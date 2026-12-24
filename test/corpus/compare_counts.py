@@ -30,7 +30,7 @@ import json
 import pathlib
 import sys
 
-from corpus import MANIFEST, read_manifest
+from corpus import MANIFEST, harmonic_mean, print_rows, read_manifest
 
 
 def make_row(name, before, after):
@@ -43,10 +43,10 @@ def mean_rows(counts, label_suffix=""):
     """Returns a list holding the row for the harmonic mean of the ratios before / after, over the programs that do not
     start at zero. The list is empty if every ratio is undefined or infinite. The caller may extend the row's label to
     say which programs the mean covers."""
-    inverse_ratios = [after / before for before, after in counts if before]
-    if not any(inverse_ratios): return []
-    mean = sum(inverse_ratios) / len(inverse_ratios)
-    return [[f"harmonic mean of {len(inverse_ratios)}{label_suffix}", "", "", f"{mean - 1:+.1%}", f"{1 / mean:.3f}x"]]
+    mean = harmonic_mean(counts)
+    if mean is None: return []
+    averaged = sum(before != 0 for before, _ in counts)
+    return [[f"harmonic mean of {averaged}{label_suffix}", "", "", f"{1 / mean - 1:+.1%}", f"{mean:.3f}x"]]
 
 
 def print_table(counter, counts, benchmarks):
@@ -60,10 +60,7 @@ def print_table(counter, counts, benchmarks):
             make_row("total", *map(sum, zip(*counts.values()))),
             *mean_rows([pair for name, pair in counts.items() if name not in benchmarks]),
             *mean_rows([pair for name, pair in counts.items() if name in benchmarks], " (benchmarks)")]
-    widths = [max(map(len, column)) for column in zip(*rows)]
-    print(counter)
-    for name, *cells in rows:
-        print(f"  {name.ljust(widths[0])}  {'  '.join(map(str.rjust, cells, widths[1:]))}".rstrip())
+    print_rows(counter, rows)
     print()
 
 

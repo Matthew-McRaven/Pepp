@@ -19,7 +19,7 @@
 
   corpus.py list                          print each program, with the reason for skipping it, if any
   corpus.py check                         compile and run each program, and compare main's result with the manifest's
-  corpus.py check matrix -O 0             check one program at one level (default: every program at 0, 1 and 2)
+  corpus.py check matrix -O 0             check one program at one level (default: every program at 0 and 1)
   corpus.py check collatz -O 1 -- --print-changed --side-by-side
                                           pass the flags after -- to cc
   corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa, and its Pep/10
@@ -31,12 +31,20 @@
   corpus.py count --save before.json      also save the counters to before.json, for compare_counts.py
   corpus.py count --emu                   also count the bytes of each program's Pep/10 code and the instructions it
                                           executes
+  corpus.py count --emu --each-pass       also count after each optional pass, and print the mean ratio of each pass
 
 check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz
 build's. Both run a skipped program only if it is named. Don't pass -c, -S or -o after --, since both choose cc's
 outputs. If the backend rejects a program, --keep reports the error without failing the check. check passes -O for each
 level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its own. --each-pass
 limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command that exits with 0.
+
+count --each-pass also adds steps, and with --emu text_bytes and emu_steps, to the input and to each optional pass. It
+measures a build that runs the optional passes up to that one, then the required passes. Each of these counters gets a
+table at the end, which compares each pass with the previous pass and with no optional pass. It shows the harmonic mean
+of the programs' before / after ratios, which exceeds 1 if the counter fell. Benchmarks have their own means. If any
+program fails with the passes up to some pass, that pass has no means, and those of the next pass include its effect.
+Programs that fail with no optional pass are left out.
 
 --emu links each program with compiler-rt and runs it under the Pep/10 OS, so a failure that appears only there points
 to a bug in the backend, the assembler or the linker. With --keep, it also writes each executable to ./corpus. To try a
@@ -47,10 +55,13 @@ the last pass. A compiler-rt call is one step. --emu adds two counters to the la
 program's code without compiler-rt, and emu_steps is the number of Pep/10 instructions executed, including those of
 compiler-rt and the OS.
 
-The exit code of check is 0 if every program that runs passes. count exits with 0 even if a command fails.
+The exit code of check is 0 if every program that runs passes. count exits with 0 even if a program fails to compile or
+run.
 """
 
 import argparse
+import collections
+import concurrent.futures
 import dataclasses
 import json
 import os
@@ -149,9 +160,9 @@ def check_program(program, level, out, arguments, limit=None):
     return None
 
 
-def optional_passes(program, level, arguments):
-    """Returns cc's optional passes at the level, in order. cc lists them on stderr."""
-    listed = run_pepp(arguments.pepp_term, ["cc", f"-O{level}", "--pass-limit=0", "--print-pipeline-passes",
+def optional_passes(program, flags, arguments):
+    """Returns cc's optional passes with the flags, in order. cc lists them on stderr."""
+    listed = run_pepp(arguments.pepp_term, ["cc", *flags, "--pass-limit=0", "--print-pipeline-passes",
                                             program.source], quiet=True)
     return re.findall(r"^BISECT: NOT running pass \(\d+\) (\S+)$", listed.stderr, re.M)
 
@@ -160,7 +171,7 @@ def check_each_pass(program, level, out, arguments):
     """Checks the program with no optional passes, then with one more each time. Returns the first failure, prefixed by
     the last pass run, or None."""
     try:
-        passes = optional_passes(program, level, arguments)
+        passes = optional_passes(program, [f"-O{level}", *arguments.cc_args], arguments)
     except CommandFailed as error:
         return str(error)
     if not passes: return "cc listed no passes"
@@ -196,6 +207,11 @@ def read_steps(ran):
     return int(re.search(r"^steps: (\d+)$", ran.stderr, re.M)[1])
 
 
+def count_steps(il, arguments):
+    """Returns the number of IL instructions and jumps executed by ilemu."""
+    return read_steps(run_pepp(arguments.pepp_term, ["ilemu", "--print-steps", il], quiet=True))
+
+
 def count_text_bytes(obj, arguments):
     """Returns the size of the object file's .text section."""
     headers = run_pepp(arguments.pepp_term, ["readelf", "-S", obj], quiet=True).stdout
@@ -213,12 +229,16 @@ def count_code(program, scratch, flags, arguments):
     return {"text_bytes": count_text_bytes(obj, arguments), "emu_steps": read_steps(ran)}
 
 
+def cc_flags(arguments):
+    """Returns the -O flag, if any, followed by the arguments after `--`."""
+    return [*([] if arguments.level is None else [f"-O{arguments.level}"]), *arguments.cc_args]
+
+
 def count_program(program, arguments):
     """Returns the pass name and nonzero module counters of each run in cc's pass log. Run 0 is the input. Also
     interprets the final IL, and stores the number of instructions and jumps executed in the last run's counters. With
-    --emu, adds the counters of the Pep/10 code there. If a program fails to run, prints the error and returns the
-    other counters."""
-    flags = [*([] if arguments.level is None else [f"-O{arguments.level}"]), *arguments.cc_args]
+    --emu, adds the counters of the Pep/10 code there. If the program fails to run, also returns the error."""
+    flags = cc_flags(arguments)
     with tempfile.TemporaryDirectory() as scratch:
         il = pathlib.Path(scratch) / f"{program.name}.ssa"
         ran = run_pepp(arguments.pepp_term,
@@ -226,34 +246,108 @@ def count_program(program, arguments):
         runs = [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
                 for run in json.loads(ran.stdout)["runs"]]
         try:
-            runs[-1]["counters"]["steps"] = read_steps(
-                run_pepp(arguments.pepp_term, ["ilemu", "--print-steps", il], quiet=True))
+            runs[-1]["counters"]["steps"] = count_steps(il, arguments)
             if arguments.emu: runs[-1]["counters"] |= count_code(program, scratch, flags, arguments)
         except CommandFailed as error:
-            print(f"{program.name}: cannot run: {error}")
-    return runs
+            return runs, error
+    return runs, None
+
+
+def count_after(program, limit, arguments):
+    """Returns the steps counter of the program compiled with only that many optional passes, and with --emu, the
+    counters of its Pep/10 code."""
+    flags = [*cc_flags(arguments), f"--pass-limit={limit}"]
+    with tempfile.TemporaryDirectory() as scratch:
+        il = pathlib.Path(scratch, "program.ssa")
+        run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-il", il, program.source], quiet=True)
+        steps = {"steps": count_steps(il, arguments)}
+        return steps | count_code(program, scratch, flags, arguments) if arguments.emu else steps
+
+
+def print_rows(title, rows):
+    """Prints a table with its first column aligned left and the others aligned right."""
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    print(title)
+    for name, *cells in rows:
+        print(f"  {name.ljust(widths[0])}  {'  '.join(map(str.rjust, cells, widths[1:]))}".rstrip())
 
 
 def print_table(title, runs):
     """Prints a counter in each row and a pass in each column."""
     names = dict.fromkeys(name for run in runs for name in run["counters"])
-    rows = [["", *(run["pass"] for run in runs)],
-            *([name, *(str(run["counters"].get(name, "")) for run in runs)] for name in names)]
-    widths = [max(map(len, column)) for column in zip(*rows)]
-    print(title)
-    for name, *cells in rows: print(f"  {name.ljust(widths[0])}  {'  '.join(map(str.rjust, cells, widths[1:]))}")
+    print_rows(title, [["", *(run["pass"] for run in runs)],
+                       *([name, *(str(run["counters"].get(name, "")) for run in runs)] for name in names)])
+
+
+def harmonic_mean(counts):
+    """Returns the harmonic mean of the ratios before / after, or None if every ratio is undefined or infinite. Takes
+    pairs of counts, and leaves out those that start at zero."""
+    inverse_ratios = [after / before for before, after in counts if before]
+    return len(inverse_ratios) / sum(inverse_ratios) if any(inverse_ratios) else None
+
+
+def print_pass_means(counter, passes, tables, benchmarks):
+    """Prints the harmonic means of the counter's before / after ratios at each pass. Takes the pass names of the first
+    runs in each table, starting with "input", and the names of the benchmarks."""
+    def mean(before, after, is_benchmark):
+        ratio = harmonic_mean([(before[name], after[name]) for name in after if (name in benchmarks) == is_benchmark])
+        return f"{ratio:.3f}x" if ratio else ""
+
+    counts = [{program: runs[index]["counters"][counter] for program, runs in tables.items()
+               if counter in runs[index]["counters"] and counter in runs[0]["counters"]}
+              for index in range(len(passes))]
+    rows = [["", "vs previous", "vs no pass", "vs previous (benchmarks)", "vs no pass (benchmarks)"]]
+    previous = counts[0]
+    for name, after in zip(passes[1:], counts[1:]):
+        if len(after) < len(counts[0]): rows.append([name, "", "", "", ""])
+        else:
+            rows.append([name, *(mean(before, after, is_benchmark) for is_benchmark in (False, True)
+                                 for before in (previous, counts[0]))])
+            previous = after
+    print_rows(f"{counter}: harmonic mean of before / after", rows)
 
 
 def count_programs(programs, arguments):
     tables = {}
+    selected = []
     for program in programs:
         if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
-        else:
+        else: selected.append(program)
+    try:
+        # The optional passes depend only on the flags, so any program's list serves for all.
+        passes = (["input", *optional_passes(selected[0], cc_flags(arguments), arguments)]
+                  if arguments.each_pass else [])
+    except CommandFailed as error:
+        sys.exit(f"corpus.py: {error}")
+    failures = collections.defaultdict(list)
+    pool = concurrent.futures.ThreadPoolExecutor(arguments.jobs)
+    try:
+        counting = [(program, pool.submit(count_program, program, arguments),
+                     [pool.submit(count_after, program, limit, arguments) for limit in range(len(passes))])
+                    for program in selected]
+        for program, counted, counted_after in counting:
             try:
-                tables[program.name] = count_program(program, arguments)
-                print_table(program.name, tables[program.name])
+                runs, error = counted.result()
             except CommandFailed as error:
                 print(f"SKIP: {program.name}: {error}")
+                continue
+            if error: print(f"{program.name}: cannot run: {error}")
+            for index, counters in enumerate(counted_after):
+                try:
+                    runs[index]["counters"] |= counters.result()
+                except CommandFailed as error:
+                    # cc lists every optional pass before its error, so keep only the last line.
+                    failures[index, str(error).splitlines()[-1]].append(program.name)
+            tables[program.name] = runs
+            print_table(program.name, runs)
+    finally:
+        # Drop the queued jobs if the user interrupts.
+        pool.shutdown(cancel_futures=True)
+    for (index, error), names in sorted(failures.items()):
+        print(f"{passes[index]} (run {index}): {len(names)} failed (e.g., {names[0]}): {error}")
+    if passes:
+        for counter in ["steps", *(["emu_steps", "text_bytes"] if arguments.emu else [])]:
+            print_pass_means(counter, passes, tables, {program.name for program in selected if program.benchmark})
     if arguments.save: pathlib.Path(arguments.save).write_text(json.dumps(tables, indent=1) + "\n")
     return 0
 
@@ -280,6 +374,9 @@ def parse_arguments(argv):
                                 help="print the IL counters after each pass and the final IL's step count",
                                 epilog="Arguments after -- go to cc (e.g., --passes=LIST in place of -O).")
     count.add_argument("-O", dest="level", type=int, choices=LEVELS, help="optimization level (default: cc's)")
+    count.add_argument("--each-pass", action="store_true", help="also count after each optional pass")
+    count.add_argument("-j", dest="jobs", type=int, metavar="N",
+                       help="number of parallel jobs (default: from the number of CPUs)")
     count.add_argument("--save", metavar="FILE", help="also write the tables to FILE as JSON")
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]
