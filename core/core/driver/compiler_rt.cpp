@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/driver/compiler_rt.hpp"
+#include <exception>
+#include <filesystem>
+#include <fmt/format.h>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "core/compile/backend/pep10/lower_module.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/observe/pass_log.hpp"
+#include "core/driver/asmb_driver.hpp"
+#include "core/formats/ar/extract_symbols.hpp"
+#include "core/formats/elf/packed_elf.hpp"
+#include "core/formats/elf/packed_io.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lower/lower.hpp"
+#include "core/langs/c/parse/parser.hpp"
+#include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/preproc.hpp"
+#include "core/resources/crt/crt.hpp"
+
+namespace pepp::tc {
+namespace {
+
+using Files = BuiltinRegistry::FilesystemProvider;
+
+// Returns the path of the source file for each stem.
+std::map<std::string, std::string> source_paths(const Files &files) {
+  std::map<std::string, std::string> ret;
+  const auto add = [&](const std::string &directory, std::string_view extension) {
+    for (const auto &path : files.enumerate_files(directory))
+      if (const std::filesystem::path file(path); file.extension() == extension)
+        ret.insert_or_assign(file.stem().string(), path);
+  };
+  add("compiler-rt", ".c");
+  add("compiler-rt/pep10", ".pep");
+  return ret;
+}
+
+std::string first_error(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources) {
+  for (const auto &[where, diagnostic] : diagnostics) {
+    if (diagnostic.severity < Severity::Error) continue;
+    else if (!where.file) return diagnostic.message;
+    return fmt::format("{}:{}: {}", sources.name(where.file), where.physical_line(), diagnostic.message);
+  }
+  return "unknown error";
+}
+
+std::expected<std::string, std::string> compile_to_assembly(const Files &files, const std::string &path) {
+  const auto layout = c::pep10();
+  c::CompileContext ctx(layout);
+  ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
+    auto text = files.read_file(std::string(file));
+    if (text.empty()) return std::nullopt;
+    return text;
+  });
+
+  c::Preprocessor pp(ctx);
+  ssa::Module module;
+  if (const auto opened = pp.open_file(path); !opened) {
+    c::report_error(ctx, opened.error());
+  } else {
+    const auto unit = c::Parser(ctx, pp).parse_translation_unit();
+    if (!ctx.has_errors()) c::lower_to_ssa(ctx, unit, module);
+  }
+  if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources()));
+
+  auto passes = ssa::optimization_passes(ssa::OptimizationLevel::O2);
+  for (const auto &required : {ssa::legalization_passes(layout), ssa::codegen_prepare_passes(layout)})
+    passes.insert(passes.end(), required.begin(), required.end());
+  observe::PassLog log;
+  ssa::PassContext context(ctx.sources());
+  // The passes and the backend throw on unsupported input.
+  try {
+    ssa::run_passes(module, passes, log, context);
+    return backend::pep10::lower_to_assembly(module);
+  } catch (const std::exception &error) {
+    return std::unexpected(fmt::format("{}: {}", path, error.what()));
+  }
+}
+
+// Returns an ELF object built from C or assembly source.
+std::expected<std::vector<u8>, std::string> build_object(const Files &files, const std::string &path) {
+  auto assembly = path.ends_with(".c") ? compile_to_assembly(files, path) : files.read_file(path);
+  if (!assembly) return std::unexpected(assembly.error());
+  auto assembled = assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*assembly));
+  if (auto *elf = assembled.elf()) return elf_bytes(*elf);
+  return std::unexpected(first_error(assembled.diagnostics, assembled.context->sources()));
+}
+
+} // namespace
+
+std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const Files &files) {
+  const auto paths = source_paths(files);
+  if (paths.empty()) return std::unexpected("compiler-rt has no source files");
+  const auto describe = [](const bts::ArchiveError &error) {
+    return std::string(bts::ArchiveError::to_string(error.code));
+  };
+
+  bts::PackedGrowableArchive archive;
+  for (const auto &[stem, path] : paths) {
+    const auto object = build_object(files, path);
+    if (!object) return std::unexpected(object.error());
+    const auto source = std::make_shared<bts::BufferSource>(std::vector<char>(object->begin(), object->end()));
+    const auto elf = bts::open_input_elf(source);
+    const auto symbols = bts::defined_globals(elf);
+    if (const auto added = archive.add_member(stem + ".o", source->slice(0, source->size()), symbols); !added)
+      return std::unexpected(describe(added.error()));
+  }
+  return bts::to_input_archive(archive).transform_error(describe);
+}
+
+const bts::PackedInputArchive &pep10_compiler_rt() {
+  static const auto instance = [] {
+    auto ret = build_pep10_compiler_rt(crt::sources());
+    if (!ret) throw std::logic_error(fmt::format("pep10_compiler_rt: {}", ret.error()));
+    return std::move(*ret);
+  }();
+  return instance;
+}
+
+} // namespace pepp::tc

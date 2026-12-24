@@ -17,11 +17,16 @@
 
 #include "core/compile/backend/pep10/lower_module.hpp"
 #include <algorithm>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
+#include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb_pep/text_format.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -46,6 +51,13 @@ void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer,
   if (std::ranges::any_of(module.functions, is_main)) place_startup(streamer);
   for (const auto &fn : module.functions) lower_function(*fn, module, streamer, max_assignments);
   place_data(module, streamer);
+}
+
+std::string lower_to_assembly(const ssa::Module &module, std::size_t max_assignments) {
+  AsmbContext ctx;
+  Streamer<PepInstruction> streamer{ctx};
+  lower_module(module, streamer, max_assignments);
+  return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
 }
 
 } // namespace pepp::tc::backend::pep10

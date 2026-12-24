@@ -22,24 +22,15 @@
 #include <string_view>
 #include <vector>
 #include <zstd.h>
+#include "../formats/tar/make_storage.hpp"
 #include "core/architectures.hpp"
 #include "core/formats/tar/packed_tar.hpp"
-#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/embedded_books.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
-
-namespace {
-// Wrap a string in a BlockStorage for PackedGrowableTar tests.
-std::shared_ptr<const pepp::bts::AStorage> make_storage(std::string_view text) {
-  auto storage = std::make_shared<pepp::bts::BlockStorage>();
-  storage->append(bits::as_u8_span(text));
-  return storage;
-}
-} // namespace
 
 TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:core.io][kind:unit][arch:*]") {
   CHECK(pepp::TarFilesystemProvider::normalize_path("") == "");

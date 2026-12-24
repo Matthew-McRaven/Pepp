@@ -17,8 +17,6 @@
 #include "cc.hpp"
 #include <exception>
 #include <expected>
-#include <fmt/format.h>
-#include <fmt/ranges.h>
 #include <iostream>
 #include <iterator>
 #include <optional>
@@ -26,16 +24,12 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/streamer.hpp"
-#include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
@@ -56,14 +50,6 @@ std::optional<CStd> parse_std(std::string_view name) {
   if (name == "c17" || name == "c18") return CStd::C17;
   if (name == "c23") return CStd::C23;
   return std::nullopt;
-}
-
-// Returns the Pep/10 assembly of the module.
-std::string assembly_of(const ssa::Module &module, std::size_t max_assignments) {
-  AsmbContext asm_ctx;
-  Streamer<PepInstruction> streamer{asm_ctx};
-  backend::pep10::lower_module(module, streamer, max_assignments);
-  return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), asm_ctx.lines()), "\n"));
 }
 
 } // namespace
@@ -150,7 +136,7 @@ int CcTask::run() {
   try {
     term::run_pass_pipeline(module, passes, log, context, pass_options, snapshots);
     if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (!_opts.asm_file.empty()) assembly = assembly_of(module, _opts.max_assignments);
+    if (!_opts.asm_file.empty()) assembly = backend::pep10::lower_to_assembly(module, _opts.max_assignments);
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return 1;
