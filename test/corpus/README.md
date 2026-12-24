@@ -2,7 +2,7 @@
 
 `manifest.json` lists the C programs used to measure the compiler. Harnesses find programs through the manifest, never
 by listing a directory. `corpus.py list` prints the programs, and `corpus.py check` compiles each one, runs it in
-`ilemu` and compares the result of `main`. With `--emu`, it also runs the assembly on the Pep/10 simulator.
+`ilemu` and compares the result of `main`. With `--emu`, it also runs the program on the Pep/10 simulator.
 `corpus.py count` prints the IL counters after each pass. It also runs the final IL in `ilemu` and reports the number of
 executed instructions and jumps as `steps`. With `--emu`, it adds the size of the Pep/10 code as `text_bytes`, and the
 number of Pep/10 instructions executed as `emu_steps`. `compare_counts.py` compares two files written by `corpus.py

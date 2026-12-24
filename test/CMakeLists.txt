@@ -35,5 +35,4 @@ endif()
 
 # Individual tests of that library are responsible for providing their own include guards.
 add_subdirectory(3rd)
-# After 3rd, since the corpus programs link against the C samples' runtime.
 add_subdirectory(corpus)
