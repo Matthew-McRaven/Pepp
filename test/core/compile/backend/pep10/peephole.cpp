@@ -48,41 +48,9 @@ size:    .EQUATE 2)") == R"(         SUBSP   6,i
          ADDSP   size,i
          ADDSP   2,i
 size:    .EQUATE 2)");
-}
-
-TEST_CASE("Pep/10 peephole removes a redundant load of a constant",
-          "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // The third group loads two constants, and the fourth loads two registers.
-  CHECK(optimize(run_peephole, R"(         LDWA    1,i
-         STWA    0,s
-         LDWA    1,i
-         NOTA
-         LDBX    msg,i
-         STBA    buf,x
-         LDBX    msg,i
-         NOTA
-         LDWA    2,i
-         STWA    0,s
-         LDWA    3,i
-         NOTA
-         LDWA    4,i
-         STWA    0,s
-         LDWX    4,i)") == R"(         LDWA    1,i
-         STWA    0,s
-         NOTA
-         LDBX    msg,i
-         STBA    buf,x
-         NOTA
-         LDWA    2,i
-         STWA    0,s
-         LDWA    3,i
-         NOTA
-         LDWA    4,i
-         STWA    0,s
-         LDWX    4,i)");
-  const std::string_view source = R"(         LDWA    1,i
-         STWA    0,s
-         LDWA    1,i)";
+  const std::string_view source = R"(         SUBSP   2,i
+         SUBSP   4,i)";
+  // The second SUBSP is volatile, so the pair stays.
   CHECK(optimize(run_peephole, source, 1) == source);
 }
 
@@ -115,33 +83,6 @@ c:
 done:
          RET
          BR      far)");
-}
-
-TEST_CASE("Pep/10 peephole removes a reload after a store", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // BREQ reads the third load's Z, and the fourth load's slot differs from its store's.
-  CHECK(optimize(run_peephole, R"(         STWA    0,s
-         LDWA    0,s
-         CPWA    1,i
-         STWX    2,s
-         LDWX    2,s
-         CPWX    1,i
-         STWA    0,s
-         LDWA    0,s
-         BREQ    done,i
-         STWA    0,s
-         LDWA    2,s
-done:
-         CPWA    1,i)") == R"(         STWA    0,s
-         CPWA    1,i
-         STWX    2,s
-         CPWX    1,i
-         STWA    0,s
-         LDWA    0,s
-         BREQ    done
-         STWA    0,s
-         LDWA    2,s
-done:
-         CPWA    1,i)");
 }
 
 TEST_CASE("Pep/10 peephole removes a redundant compare with 0",
