@@ -38,6 +38,9 @@ public:
     std::string output_file;
     // Set by -nostdlib. If true, link neither compiler-rt nor the symbols of the OS.
     bool no_standard_libraries = false;
+    // Set by -resource-dir to a directory, .tar or .tar.zst with the layout of core/crt. If empty, use the embedded
+    // compiler-rt.
+    std::string resource_dir;
     // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;
     std::string asm_file;
