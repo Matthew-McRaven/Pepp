@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <vector>
+#include "core/compile/backend/pep10/block_placement.hpp"
 #include "core/compile/backend/pep10/equivalent_memory.hpp"
 #include "core/compile/backend/pep10/indexed_address.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
@@ -36,8 +37,12 @@ namespace pepp::tc::backend::pep10 {
 struct FunctionLoweringInfo {
   const ssa::Function &fn;
   const ssa::Module &module;
+  const bool reorder_blocks = false;
   const ssa::ControlFlowGraph cfg{fn};
   const ssa::LoopInfo loops{fn, cfg};
+  // The blocks in the order to place them. Register allocation needs Function::blocks in its original order.
+  const std::vector<const ssa::Block *> block_order =
+      reorder_blocks ? rotate_loops(fn, loops) : std::vector<const ssa::Block *>(fn.blocks.begin(), fn.blocks.end());
   const ssa::UseDefLists use_defs{fn};
   const ssa::BaseOffsets base_offsets{fn, cfg, use_defs};
   // Indexed by TmpID.

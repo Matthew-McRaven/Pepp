@@ -51,6 +51,8 @@ public:
     term::PreprocessorOptions preprocessor;
     // Set by --max-allocs-per-node. If unset, the optimization level chooses the limit.
     std::optional<std::size_t> max_assignments;
+    // Set by -freorder-blocks and -fno-reorder-blocks. If unset, -O1 and above rotate loops.
+    std::optional<bool> reorder_blocks;
     // Set by -fgcse-after-reload and -fno-gcse-after-reload. If unset, -O1 and above run the pass.
     std::optional<bool> remove_redundant_loads;
     // Set by -fpeephole2 and -fno-peephole2. If unset, -O1 and above run the pass.

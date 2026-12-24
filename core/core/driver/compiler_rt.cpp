@@ -88,7 +88,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
     c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
     if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources(), path));
     ssa::run_passes(module, passes, log, context, {.records_il = false});
-    auto object = c::lower_to_object(module, {.source = path}, {}, {.remove_redundant_loads = true, .peephole = true});
+    auto object = c::lower_to_object(module, {.source = path}, {},
+                                     {.reorder_blocks = true, .remove_redundant_loads = true, .peephole = true});
     if (!object) return std::unexpected(first_error(object.error(), ctx.sources(), path));
     return std::move(*object);
   } catch (const std::exception &error) {

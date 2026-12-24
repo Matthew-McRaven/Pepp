@@ -121,8 +121,7 @@ void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::ProgramPoint poin
 
 void InstructionSelector::select(const ssa::Jump &jump, ssa::ProgramPoint point) {
   const ssa::Function &fn = _info.fn;
-  const u32 next_id = point.block->id + 1;
-  const ssa::Block *next = next_id < fn.blocks.size() ? fn.blocks[next_id] : nullptr;
+  const ssa::Block *next = _next_blocks[point.block->id];
   switch (jump.op) {
   case ssa::JumpOp::Ret:
     // Any word will do for an undef result that needs no extension.
@@ -317,9 +316,13 @@ void InstructionSelector::place_branches(ssa::Predicate predicate, const ssa::Bl
     return place_jump(if_true, next);
   default: break;
   }
-  // The inverse of each remaining predicate has a branch too, so either target can be the fall-through.
-  if (&if_true == next) place_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
-  else {
+  // The inverse of each remaining predicate has a branch too, so either target can be the fall-through. If neither is
+  // next, branch to the target that runs more often first, since only the other one then needs the BR.
+  const auto weight = [&](const ssa::Block &block) { return _info.loops.loop_weight(&block); };
+  if (&if_true == next || (&if_false != next && weight(if_false) > weight(if_true))) {
+    place_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
+    place_jump(if_true, next);
+  } else {
     place_branch(branch_behavior(predicate), if_true);
     place_jump(if_false, next);
   }

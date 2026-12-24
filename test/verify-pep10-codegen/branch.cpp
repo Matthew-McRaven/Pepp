@@ -138,23 +138,32 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
 )";
   check_random_assignments(std::string(loops) + std::string(main_il), caller);
 
-  // 65536 is nonzero although its low word is 0.
+  // 65536 is nonzero although its low word is 0. After rotation, ^count is next to neither of its targets.
   constexpr std::string_view conditions = R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
   %zero = sub %a, %a : (i16, i16) -> i16
+  %i = copy 0 : (i16) -> i16
   brif %zero, ^wrong, ^nonzero
 
 ^nonzero:
   brif %a, ^constant, ^wrong
 
 ^constant:
-  brif 65536, ^done, ^wrong
+  brif 65536, ^count, ^wrong
 
-^done:
-  ret %b
+^count:
+  brif cmp.sge %i, 3 : (i16, i16), ^done, ^step
+
+^step:
+  %i = add %i, 1 : (i16, i16) -> i16
+  jump ^count
 
 ^wrong:
   ret 0
+
+^done:
+  %r = add %b, %i : (i16, i16) -> i16
+  ret %r
 }
 )";
   check_random_assignments(std::string(conditions) + std::string(main_il), caller);

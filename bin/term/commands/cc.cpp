@@ -139,7 +139,8 @@ struct PassFOption {
   std::optional<bool> CcTask::Options::*member;
 };
 constexpr PassFOption pass_f_options[] = {{"gcse-after-reload", &CcTask::Options::remove_redundant_loads},
-                                          {"peephole2", &CcTask::Options::peephole}};
+                                          {"peephole2", &CcTask::Options::peephole},
+                                          {"reorder-blocks", &CcTask::Options::reorder_blocks}};
 
 void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
@@ -156,8 +157,9 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
                 throw CLI::ValidationError("-f" + name, "not supported");
             }
           },
-          "'gcse-after-reload' enables redundant load removal, and 'peephole2' enables the peephole pass. Add 'no-' "
-          "to disable a pass. Ignore other options that leave programs unchanged, and reject the rest")
+          "'gcse-after-reload' enables redundant load removal, 'peephole2' enables the peephole pass, and "
+          "'reorder-blocks' enables loop rotation. Add 'no-' to disable a pass. Ignore other options that leave "
+          "programs unchanged, and reject the rest")
       ->option_text("<name>")
       ->allow_extra_args(false);
   command.add_option_function<std::vector<std::string>>(
@@ -317,10 +319,11 @@ int CcTask::run() {
 
   const auto &pass_options = _opts.pass_options;
   const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
+  const bool optimizes = level >= ssa::OptimizationLevel::O1;
   settings.codegen_options = {.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level)),
-                              .remove_redundant_loads =
-                                  _opts.remove_redundant_loads.value_or(level >= ssa::OptimizationLevel::O1),
-                              .peephole = _opts.peephole.value_or(level >= ssa::OptimizationLevel::O1)};
+                              .reorder_blocks = _opts.reorder_blocks.value_or(optimizes),
+                              .remove_redundant_loads = _opts.remove_redundant_loads.value_or(optimizes),
+                              .peephole = _opts.peephole.value_or(optimizes)};
   // --pass-limit must not skip the passes that give the backend legal IL in TAC form.
   std::vector<Pass> optional_passes = pass_options.passes;
   std::vector<Pass> required_passes;

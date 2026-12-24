@@ -33,7 +33,7 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
   for (const auto &fn : module.functions) {
     try {
       const auto first = streamer.context().lines().size();
-      lower_function(*fn, module, streamer, options.max_assignments);
+      lower_function(*fn, module, streamer, options);
       auto *function = streamer.context().make_function(first);
       if (options.remove_redundant_loads) remove_redundant_loads(*function, streamer.context());
       if (options.peephole) run_peephole(*function, streamer.context());

@@ -68,7 +68,7 @@ private:
   void place_prologue();
   // Places the code of an instruction or jump. Like each select_*() below, preserves the registers live after it.
   void select(ssa::ProgramPoint point);
-  // Omits any BR to the block that follows in layout order.
+  // Omits any BR to the block placed next.
   void select(const ssa::Jump &jump, ssa::ProgramPoint point);
   // Branches through a table of target addresses, indexed by the value.
   void select_switch(const ssa::Jump &jump, ssa::ProgramPoint point);
@@ -201,7 +201,7 @@ private:
   void reserve_bytes(u32 bytes);
   // Undoes reserve_bytes() or push().
   void drop_bytes(u32 bytes);
-  // Callers must pass the block that follows in layout order, or null after the last one.
+  // Callers must pass the block placed next, or null after the last one.
   void place_branches(ssa::Predicate predicate, const ssa::Block &if_true, const ssa::Block &if_false,
                       const ssa::Block *next);
   // Places nothing if the target is the next block.
@@ -228,6 +228,8 @@ private:
   std::span<const ralloc::RegisterID> _registers;
   // Indexed by Block::id. Null for the start block.
   std::vector<core::symbol::Entry *> _block_labels;
+  // Indexed by Block::id. The next block to place, or null after the last.
+  std::vector<const ssa::Block *> _next_blocks;
   std::vector<core::symbol::Entry *> _local_labels;
   // Indexes _local_labels. Each trial rewinds it to reuse the symbols kept by a rollback.
   std::size_t _next_local_label = 0;

@@ -72,9 +72,12 @@ bool is_word_in_memory(const ValueLocation &location) {
 InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
                                          std::span<core::symbol::Entry *const> labels,
                                          Streamer<PepInstruction> &streamer)
-    : _info(info), _frame(frame), _labels(labels), _streamer(streamer), _block_labels(info.fn.blocks.size()) {
+    : _info(info), _frame(frame), _labels(labels), _streamer(streamer), _block_labels(info.fn.blocks.size()),
+      _next_blocks(info.fn.blocks.size()) {
   // The verifier rejects a jump to the start block, so only later blocks need a label.
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = _streamer.context().local_symbol();
+  for (std::size_t i = 1; i < info.block_order.size(); ++i)
+    _next_blocks[info.block_order[i - 1]->id] = info.block_order[i];
 }
 
 void InstructionSelector::select_function(std::span<const ralloc::RegisterID> registers) {
@@ -85,7 +88,7 @@ void InstructionSelector::select_function(std::span<const ralloc::RegisterID> re
   place_label(_streamer, _info.module.names.text(fn.name), fn.linkage);
 
   place_prologue();
-  for (const ssa::Block *block : fn.blocks) {
+  for (const ssa::Block *block : _info.block_order) {
     if (core::symbol::Entry *label = _block_labels[block->id]) _streamer.append_label(label);
     for (u32 i = 0; i <= block->ins.size(); ++i) select(ssa::ProgramPoint{block, i});
   }

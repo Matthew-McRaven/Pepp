@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include <cstddef>
+#include "core/compile/backend/pep10/codegen_options.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
@@ -30,7 +30,6 @@ namespace pepp::tc::backend::pep10 {
 // before the function. Callers must pass a TAC function and a streamer on a define_symbols() context. Throws
 // std::runtime_error as InstructionSelector does, and for a stack frame over 0xFFFF bytes.
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
-                                          Streamer<PepInstruction> &streamer,
-                                          std::size_t max_assignments = ralloc::default_max_assignments);
+                                          Streamer<PepInstruction> &streamer, const CodeGenOptions &options = {});
 
 } // namespace pepp::tc::backend::pep10
