@@ -78,14 +78,11 @@ struct AssignmentList {
     append_registers(from.register_row(row));
     append_costs(from.cost_row(row));
   }
-  // Appends a copy of a row and returns the copy's row number.
-  std::size_t duplicate_row(std::size_t row) {
-    // Grow the arrays before taking spans into them, since growing may move them.
-    registers.resize(registers.size() + tmp_count);
-    costs.resize(costs.size() + cost_count);
-    std::ranges::copy(register_row(row), register_row(size).begin());
-    std::ranges::copy(cost_row(row), cost_row(size).begin());
-    return size++;
+  // Appends every row of another list. Both lists must have the same number of costs in a row.
+  void append_rows(const AssignmentList &from) {
+    registers.insert(registers.end(), from.registers.begin(), from.registers.end());
+    append_costs(from.costs);
+    size += from.size;
   }
   // Exchanges the rows of two lists, but not their variables or whether they are optimal.
   void swap_rows(AssignmentList &other) {
@@ -98,7 +95,7 @@ struct AssignmentList {
 
 // Memory reused by the steps of assign_registers().
 struct Spare {
-  // Receives the rows kept by a step, then swaps them with the step's list.
+  // Collects the rows built by a step, which then swaps them with its list or appends them to it.
   AssignmentList list;
   // Row numbers to sort. Only join() uses other_rows.
   std::vector<std::size_t> rows, other_rows;
@@ -170,19 +167,20 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
       drop_worst_assignments(list, std::max<std::size_t>(1, max_assignments / growth), spare);
     // Each candidate already has the variable in memory. Also append one copy per register unused by conflicting
     // variables.
-    const std::size_t count = list.size;
-    for (std::size_t i = 0; i < count; ++i) {
+    spare.list.clear_rows(list.cost_count);
+    for (std::size_t i = 0; i < list.size; ++i) {
       for (u32 number = 1; number <= register_count; ++number) {
         const RegisterID id{static_cast<u8>(number)};
         const auto blocks_register = [&](u32 other) {
           return list.register_row(i)[conflicts.tmps[other].value] == id && conflicts.graph.has_edge(variable, other);
         };
         if (std::ranges::none_of(list.variables, blocks_register)) {
-          const std::size_t copy = list.duplicate_row(i);
-          list.register_row(copy)[conflicts.tmps[variable].value] = id;
+          spare.list.append_row(list, i);
+          spare.list.register_row(spare.list.size - 1)[conflicts.tmps[variable].value] = id;
         }
       }
     }
+    list.append_rows(spare.list);
     list.variables.insert(std::ranges::lower_bound(list.variables, variable), variable);
   }
 
