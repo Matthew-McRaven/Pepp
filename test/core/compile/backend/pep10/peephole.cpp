@@ -16,10 +16,12 @@
  */
 #include "core/compile/backend/pep10/peephole.hpp"
 #include <catch/catch.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "fmt/ranges.h"
@@ -28,12 +30,13 @@ using namespace pepp::tc;
 
 namespace {
 // Returns the source of one function after the peephole pass.
-std::string optimize(std::string_view source) {
+std::string optimize(std::string_view source, std::optional<std::size_t> volatile_line = {}) {
   AsmbContext ctx;
   DiagnosticTable diag;
   auto p = parser::PepParser(ctx, support::SeekableData{source});
   p.parse(diag);
   REQUIRE(diag.count() == 0);
+  if (volatile_line) static_cast<PepInstructionLine *>(ctx.lines()[*volatile_line])->instruction.is_volatile = true;
   MachineFunction *function = ctx.make_function(0);
   backend::pep10::run_peephole(*function, ctx);
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), function->lines), "\n"));
@@ -67,4 +70,40 @@ size:    .EQUATE 2)") == R"(         SUBSP   6,i
          ADDSP   size,i
          ADDSP   2,i
 size:    .EQUATE 2)");
+}
+
+TEST_CASE("Pep/10 peephole removes a redundant load of a constant",
+          "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+  // The third group loads two constants, and the fourth loads two registers.
+  CHECK(optimize(R"(         LDWA    1,i
+         STWA    0,s
+         LDWA    1,i
+         NOTA
+         LDBX    msg,i
+         STBA    buf,x
+         LDBX    msg,i
+         NOTA
+         LDWA    2,i
+         STWA    0,s
+         LDWA    3,i
+         NOTA
+         LDWA    4,i
+         STWA    0,s
+         LDWX    4,i)") == R"(         LDWA    1,i
+         STWA    0,s
+         NOTA
+         LDBX    msg,i
+         STBA    buf,x
+         NOTA
+         LDWA    2,i
+         STWA    0,s
+         LDWA    3,i
+         NOTA
+         LDWA    4,i
+         STWA    0,s
+         LDWX    4,i)");
+  const std::string_view source = R"(         LDWA    1,i
+         STWA    0,s
+         LDWA    1,i)";
+  CHECK(optimize(source, 1) == source);
 }

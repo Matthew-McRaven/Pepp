@@ -80,6 +80,23 @@ std::vector<PeepholeEdit<Pep10Target>> combine_stack_adjustments(const PeepholeM
   combined.operand = Immediate{.value = size, .size = word_bytes};
   return {{.index = 0, .replacement = ctx.make_line<PepInstructionLine>(combined)}, {.index = 1}};
 }
+
+// Returns each opcode sequence with a store between two equal immediate loads. Their operands may differ.
+std::vector<std::vector<u8>> redundant_load_sequences() {
+  constexpr u8 loads[] = {immediate_opcode("LDWA"), immediate_opcode("LDWX"), immediate_opcode("LDBA"),
+                          immediate_opcode("LDBX")};
+  std::vector<std::vector<u8>> ret;
+  for (std::size_t opcode = 0; opcode < pep::pep10::opcode_plane.size(); ++opcode)
+    if (pep::is_store(pep::pep10::opcode_plane[opcode].opcode))
+      for (const u8 load : loads) ret.push_back({load, static_cast<u8>(opcode), load});
+  return ret;
+}
+
+// A store writes only memory, so the register and flags still hold the first load's result.
+std::vector<PeepholeEdit<Pep10Target>> remove_redundant_load(const PeepholeMatch<Pep10Target> &match, AsmbContext &) {
+  if (match.lines[0]->instruction.operand != match.lines[2]->instruction.operand) return {};
+  else return {{.index = 2}};
+}
 } // namespace
 
 void run_peephole(MachineFunction &function, AsmbContext &ctx) {
@@ -87,6 +104,7 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
       {"combine-stack-adjustments",
        {{add_sp, add_sp}, {add_sp, sub_sp}, {sub_sp, add_sp}, {sub_sp, sub_sp}},
        combine_stack_adjustments},
+      {"remove-redundant-load", redundant_load_sequences(), remove_redundant_load},
   });
   optimizer.run(function, ctx);
 }
