@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
+#include "core/math/bitmanip/strings.hpp"
 
 std::optional<Glob::Pattern> Glob::Pattern::compile(std::string_view pat, i64 value) {
   std::vector<Token> tokens;
@@ -292,7 +293,10 @@ bool Glob::add(std::string_view pat, i64 val) {
 
   // If the pattern requires only a single substring search, the
   // Aho-Corasick algorithm is even faster than our glob matcher.
-  if (aho_corasick.can_handle(pat)) return aho_corasick.add(pat, val);
+  if (pat.size() > 2 && pat.starts_with('*') && pat.ends_with('*') && is_literal(pat.substr(1, pat.size() - 2))) {
+    aho_corasick.add(bits::as_u8_span(pat.substr(1, pat.size() - 2)), val);
+    return true;
+  }
 
   if (std::optional<Pattern> pattern = Pattern::compile(pat, val)) {
     patterns.push_back(std::move(*pattern));
@@ -336,7 +340,14 @@ i64 Glob::find(std::string_view str) {
 
   if (val == max_value) return val;
 
-  val = std::max(val, aho_corasick.find(str));
+  if (!aho_corasick.empty()) {
+    const auto bytes = bits::as_u8_span(str);
+    i32 state = AhoCorasick::root;
+    for (std::size_t i = 0; i < bytes.size() && val != max_value; ++i) {
+      state = aho_corasick.next_state(state, bytes[i]);
+      if (const auto values = aho_corasick.values(state); !values.empty()) val = std::max(val, values.back());
+    }
+  }
   if (val == max_value) return val;
 
   if (!nfa.empty()) val = std::max(val, nfa.match(str));

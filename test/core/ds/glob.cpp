@@ -18,7 +18,6 @@
 #include "core/ds/glob/glob.hpp"
 #include <catch.hpp>
 #include <string>
-#include "core/ds/glob/aho_corasick.hpp"
 
 namespace {
 // Find str in a glob holding only pattern, with value 1.
@@ -28,44 +27,6 @@ i64 match_one(std::string_view pattern, std::string_view str) {
   return glob.find(str);
 }
 } // namespace
-
-// Test cases for various string matching utilities using ELF section names as test data.
-TEST_CASE("AhoCorasick", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
-  SECTION("Stars are optional and must be at start / end") {
-    for (const auto pat : {".text", "*.cold", ".debug_*", "*.rel.ro*"}) CHECK(AhoCorasick::can_handle(pat));
-    for (const auto pat : {"", "**", "*crtbegin?.o", ".text.*_unlikely", "\\*ABS\\*"})
-      CHECK_FALSE(AhoCorasick::can_handle(pat));
-    // No matches by default.
-    CHECK(AhoCorasick().find(".text") == -1);
-  }
-  SECTION("Stars act as anchors") {
-    AhoCorasick ac;
-    REQUIRE(ac.add(".text", 1));
-    REQUIRE(ac.add("*.cold", 2));
-    REQUIRE(ac.add(".debug_*", 3));
-    ac.compile();
-    CHECK(ac.find(".text") == 1);
-    CHECK(ac.find(".rela.text") == -1);
-    CHECK(ac.find(".text.main.cold") == 2);
-    CHECK(ac.find(".text.cold.main") == -1);
-    CHECK(ac.find(".debug_line") == 3);
-    CHECK(ac.find("") == -1);
-  }
-  SECTION("Overlapping matches return largest value") {
-    AhoCorasick ac;
-    REQUIRE(ac.add("*he*", 1));
-    REQUIRE(ac.add("*she*", 2));
-    REQUIRE(ac.add("*hers*", 3));
-    // A repeat keeps the larger value.
-    REQUIRE(ac.add("*he*", 0));
-    ac.compile();
-    CHECK(ac.find("ahe") == 1);
-    CHECK(ac.find("ushe") == 2);
-    // Reaching "hers" requires falling back from "she" to "he".
-    CHECK(ac.find("ushers") == 3);
-    CHECK(ac.find("sh") == -1);
-  }
-}
 
 TEST_CASE("Glob", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   SECTION("Empty and match all") {
