@@ -19,9 +19,9 @@
 
 #include <CLI11.hpp>
 #include <string>
-#include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
+#include "preprocessor_options.hpp"
 
 class CppTask : public Task {
 public:
@@ -29,13 +29,7 @@ public:
     std::string input_file;
     std::string output_file = "-";
     std::string march = "rv32";
-    std::string std_name = "c17";
-    std::vector<std::string> include_dirs;
-    std::vector<std::string> quote_dirs;
-    std::vector<std::string> system_dirs;
-    std::vector<std::string> defines;
-    std::vector<std::string> undefines;
-    bool suppress_line_markers = false;
+    term::PreprocessorOptions preprocessor{.std_name = "gnu17"};
   };
 
   explicit CppTask(Options opts);

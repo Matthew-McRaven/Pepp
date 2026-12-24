@@ -25,16 +25,18 @@
 #include "../shared.hpp"
 #include "../task.hpp"
 #include "pass_options.hpp"
+#include "preprocessor_options.hpp"
 
 class CcTask : public Task {
 public:
   struct Options {
     // C, assembly, object, archive and linker script files in command-line order. "-" reads C from stdin.
     std::vector<std::string> input_files;
-    // Set by -S and -c. Like GCC, -S wins if both are passed.
+    // Set by -E, -S and -c. Like GCC, stop at the earliest step requested.
+    bool stop_after_preprocessing = false;
     bool stop_after_compiling = false;
     bool stop_after_assembling = false;
-    // The -o file. With -c or -S, "-" means stdout. If empty, use GCC's default name.
+    // The -o file. With -E, -S or -c, "-" means stdout. If empty, use GCC's default name.
     std::string output_file;
     // Set by -nostdlib. Omit the startup file, compiler-rt and the symbols of the OS.
     bool no_standard_libraries = false;
@@ -46,9 +48,7 @@ public:
     std::string il_file;
     std::string asm_file;
     std::string march = "pep10";
-    std::string std_name = "c23";
-    std::vector<std::string> include_dirs;
-    std::vector<std::string> defines;
+    term::PreprocessorOptions preprocessor;
     // Set by --max-allocs-per-node. If unset, the optimization level chooses the limit.
     std::optional<std::size_t> max_assignments;
     term::PassOptions pass_options;

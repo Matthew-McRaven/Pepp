@@ -17,17 +17,14 @@
 #include "cc.hpp"
 #include <algorithm>
 #include <exception>
-#include <expected>
 #include <filesystem>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <iostream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -45,7 +42,6 @@
 #include "core/formats/ar/packed_archive.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "core/link/linker_passes.hpp"
@@ -59,15 +55,6 @@ namespace {
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
-
-std::optional<CStd> parse_std(std::string_view name) {
-  if (name == "c89" || name == "c90") return CStd::C89;
-  if (name == "c99") return CStd::C99;
-  if (name == "c11") return CStd::C11;
-  if (name == "c17" || name == "c18") return CStd::C17;
-  if (name == "c23") return CStd::C23;
-  return std::nullopt;
-}
 
 // The language of an input file, chosen by its extension as in GCC.
 enum class InputLanguage : u8 {
@@ -84,18 +71,16 @@ InputLanguage language_of(const std::string &file) {
   return InputLanguage::None;
 }
 
-enum class LastStep : u8 { Compile, Assemble, Link };
+enum class LastStep : u8 { Preprocess, Compile, Assemble, Link };
 
 LastStep last_step(const CcTask::Options &opts) {
-  if (opts.stop_after_compiling) return LastStep::Compile;
+  if (opts.stop_after_preprocessing) return LastStep::Preprocess;
+  else if (opts.stop_after_compiling) return LastStep::Compile;
   else if (opts.stop_after_assembling) return LastStep::Assemble;
   // Without -o, --emit-il and --emit-asm stop cc from linking.
   else if (opts.output_file.empty() && !(opts.il_file.empty() && opts.asm_file.empty())) return LastStep::Compile;
   return LastStep::Link;
 }
-
-// Returns the name of an input file for diagnostics and debug information.
-std::string display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }
 
 // Returns the input's file name with a new extension. Drops the directory, since GCC writes default outputs to the
 // current one.
@@ -107,6 +92,7 @@ std::string default_name(const std::string &input_file, const char *extension) {
 // string.
 std::string output_name(const CcTask::Options &opts, LastStep step, const std::string &input_file) {
   if (!opts.output_file.empty()) return opts.output_file;
+  else if (step == LastStep::Preprocess) return "-";
   else if (step == LastStep::Link) return "a.out";
   else if (step == LastStep::Assemble) return default_name(input_file, ".o");
   return opts.stop_after_compiling ? default_name(input_file, ".s") : "";
@@ -119,7 +105,7 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   };
   const auto c_files = count(InputLanguage::C);
   if (step != LastStep::Link && !opts.output_file.empty() && c_files + count(InputLanguage::Assembly) > 1) {
-    std::cerr << "error: cannot specify '-o' with '-c' or '-S' with multiple files\n";
+    std::cerr << "error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files\n";
     return false;
   } else if (c_files == 1) return true;
 
@@ -162,20 +148,9 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
     if (!term::check_log_destination(pass_options.log_file, file)) return std::nullopt;
 
   CompileContext ctx(settings.layout, settings.options);
-  ctx.vfs().set_fallback(term::read_text);
-
   Preprocessor pp(ctx);
-  for (const auto &def : opts.defines) pp.define_cli(def);
-
-  const std::string source_name = display_name(input_file);
-  std::expected<void, PPError> opened;
-  if (input_file == "-") {
-    std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
-    opened = pp.open_string(source_name, std::move(stdin_text));
-  } else {
-    opened = pp.open_file(input_file);
-  }
-
+  const auto opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
+  const std::string source_name = term::display_name(input_file);
   const auto snapshots = pass_options.snapshots();
   ssa::PassContext context(ctx.sources(), pass_options.remarks);
   observe::PassLog log;
@@ -286,17 +261,13 @@ int CcTask::run() {
   const auto layout = term::parse_march(_opts.march);
   if (!layout) return 1;
 
-  const auto cstd = parse_std(_opts.std_name);
-  if (!cstd) {
-    std::cerr << "error: unsupported C standard '" << _opts.std_name << "' (expected c89, c99, c11, c17, or c23)\n";
-    return 1;
-  }
+  const auto compile_options = _opts.preprocessor.compile_options();
+  if (!compile_options) return 1;
 
   const LastStep step = last_step(_opts);
-  CompileSettings settings{.layout = *layout};
-  settings.options.std = *cstd;
-  for (const auto &dir : _opts.include_dirs) settings.options.include_dirs.push_back({dir});
-  settings.needs_object = step != LastStep::Compile || _opts.stop_after_compiling || !_opts.asm_file.empty();
+  CompileSettings settings{.layout = *layout, .options = *compile_options};
+  const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
+  settings.needs_object = step > LastStep::Compile || (step == LastStep::Compile && writes_assembly);
 
   const auto &pass_options = _opts.pass_options;
   const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
@@ -345,16 +316,20 @@ int CcTask::run() {
       if (step == LastStep::Link) inputs.push_back({std::filesystem::path(file)});
       else std::cerr << fmt::format("warning: {}: linker input file unused because linking not done\n", file);
       continue;
-    } else if (language == InputLanguage::Assembly && step == LastStep::Compile) continue;
+    } else if (language == InputLanguage::Assembly && step <= LastStep::Compile) continue;
 
     const std::string output_file = output_name(_opts, step, file);
+    if (step == LastStep::Preprocess) {
+      ok = term::preprocess_file(settings.layout, settings.options, _opts.preprocessor, file, output_file) && ok;
+      continue;
+    }
     auto result = language == InputLanguage::C ? compile_file(_opts, settings, file, output_file) : assemble_file(file);
     if (!result) {
       ok = false;
       continue;
     } else if (step == LastStep::Compile) continue;
 
-    term::print_diagnostics(result->diagnostics, result->context->sources(), display_name(file));
+    term::print_diagnostics(result->diagnostics, result->context->sources(), term::display_name(file));
     auto *elf = result->elf();
     if (!elf) ok = false;
     else if (step == LastStep::Assemble)
@@ -381,9 +356,10 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
                   "C (.c or '-' for stdin) and assembly (.s or .pep) sources. Other files go to the linker")
       ->required()
       ->option_text("<file>...");
+  cmd->add_flag("-E,--preprocess", opts.stop_after_preprocessing, "Preprocess, but do not compile");
   cmd->add_flag("-c,--compile", opts.stop_after_assembling, "Compile and assemble, but do not link");
   cmd->add_flag("-S,--assemble", opts.stop_after_compiling, "Compile to assembly, but do not assemble or link");
-  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -c or -S)")
+  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -E, -S or -c)")
       ->option_text("<file>");
   cmd->add_flag("-nostdlib", opts.no_standard_libraries,
                 "Do not link the startup file, compiler-rt or the symbols of the OS");
@@ -396,15 +372,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
       ->default_val("pep10")
       ->option_text("<arch>");
-  cmd->add_option("-std", opts.std_name, "C language standard (c89, c99, c11, c17, c23)")
-      ->default_val("c23")
-      ->option_text("<std>");
-  cmd->add_option("-I", opts.include_dirs, "Add directory to include search path")
-      ->option_text("<dir>")
-      ->allow_extra_args(false);
-  cmd->add_option("-D", opts.defines, "Define a macro (NAME or NAME=VALUE)")
-      ->option_text("<macro>")
-      ->allow_extra_args(false);
+  term::add_preprocessor_options(*cmd, opts.preprocessor);
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
                   fmt::format("Limit the register assignments kept at each node of the tree decomposition (default: "
                               "{} at -O0, {} at -O1, {} at -O2)",

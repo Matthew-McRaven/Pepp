@@ -93,6 +93,8 @@ std::optional<std::string> term::read_text(std::string_view path) {
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+std::string term::display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }
+
 std::optional<std::string> term::current_directory() {
   std::error_code error;
   const auto directory = std::filesystem::current_path(error);

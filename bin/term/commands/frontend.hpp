@@ -36,6 +36,8 @@ bool parse_il(pepp::tc::ssa::Module &module, pepp::tc::support::SourceFileTable 
               std::string_view input_file, std::string_view march);
 // Returns the contents of a regular file, or nullopt if it cannot be read.
 std::optional<std::string> read_text(std::string_view path);
+// Returns the name of an input file for diagnostics and debug information. For "-", returns "<stdin>".
+std::string display_name(const std::string &input_file);
 // Returns the working directory for debug information, or nullopt if it cannot be read.
 std::optional<std::string> current_directory();
 // Prints each diagnostic and its notes to stderr. For one without a file, prints the default file and no position.
