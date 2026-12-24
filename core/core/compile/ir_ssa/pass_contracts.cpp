@@ -46,7 +46,7 @@ struct FormTransition {
 };
 
 struct PassContract {
-  // Empty for an unimplemented pass.
+  // Empty for a pass that cannot be scheduled.
   std::span<const FormTransition> forms;
   // If false, run_passes() rejects the pass for adding undef to a function that had none.
   bool introduces_undef = false;
@@ -102,12 +102,10 @@ const auto contracts = [] {
 // Returns the output form of the pass.
 IlForm check_pass(IlForm form, Pass pass, std::size_t run_index) {
   const auto index = static_cast<std::size_t>(pass);
-  if (index >= contracts.size() || pass == Pass::Input || pass == Pass::Impossible)
+  if (index >= contracts.size() || contracts[index].forms.empty())
     throw std::invalid_argument(fmt::format("run {} ({}): cannot schedule this pass", run_index, pass_name(pass)));
 
   const auto &contract = contracts[index];
-  if (contract.forms.empty())
-    throw std::invalid_argument(fmt::format("run {} ({}): pass is unimplemented", run_index, pass_name(pass)));
   const auto transition = std::ranges::find_if(contract.forms, [&](const FormTransition &row) {
     return row.inputs.test(std::to_underlying(form));
   });

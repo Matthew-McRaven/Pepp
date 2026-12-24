@@ -30,47 +30,23 @@ struct PassName {
 
 constexpr std::array pass_names{
     PassName{Pass::Input, "input"},
-    PassName{Pass::AliasAnalysis, "alias"},
     PassName{Pass::BuildSSA, "ssa"},
     PassName{Pass::BuildTAC, "tac"},
     PassName{Pass::CoalesceStackSlots, "coalesce"},
-    PassName{Pass::ConstantFolding, "constant_folding"},
-    PassName{Pass::CopyPropagation, "copy_propagation"},
-    PassName{Pass::DeadArgumentElimination, "dead_argument_elimination"},
-    PassName{Pass::DeadCodeElimination, "dead_code_elimination"},
-    PassName{Pass::DeadStoreElimination, "dead_store_elimination"},
     PassName{Pass::EliminateRedundantLoads, "loadopt"},
     PassName{Pass::ExpandLibcalls, "expand_libcalls"},
-    PassName{Pass::FunctionMemoryEffects, "function_memory_effects"},
     PassName{Pass::GlobalCodeMotion, "gcm"},
     PassName{Pass::GlobalValueNumbering, "gvn"},
-    PassName{Pass::IdenticalCodeFolding, "identical_code_folding"},
-    PassName{Pass::InductionVariableSimplification, "induction_variable_simplification"},
     PassName{Pass::Inline, "inline"},
-    PassName{Pass::InternalCallingConvention, "internal_calling_convention"},
-    PassName{Pass::JumpThreading, "jump_threading"},
-    PassName{Pass::LoopMemoryPromotion, "loop_memory_promotion"},
-    PassName{Pass::LoopRotation, "loop_rotation"},
-    PassName{Pass::LoopStrengthReduction, "loop_strength_reduction"},
     PassName{Pass::LowerSwitches, "lowerswitch"},
-    PassName{Pass::MarkColdBlocks, "mark_cold_blocks"},
-    PassName{Pass::NamedReturnValueOptimization, "nrvo"},
-    PassName{Pass::NarrowWidthPropagation, "narrow_width_propagation"},
-    PassName{Pass::OutlineColdPaths, "outline_cold_paths"},
-    PassName{Pass::Peephole, "peephole"},
     PassName{Pass::PlaceBlocks, "place_blocks"},
-    PassName{Pass::PlaceColdBlocks, "place_cold_blocks"},
     PassName{Pass::Promote, "promote"},
     PassName{Pass::RemoveUnreachableBlocks, "remove_unreachable_blocks"},
     PassName{Pass::ScalarReplacementOfAggregates, "sroa"},
     PassName{Pass::SimplifyCFG, "simplcfg"},
-    PassName{Pass::SimplifyForTarget, "simpl"},
     PassName{Pass::SimplifyJumps, "simpljmp"},
     PassName{Pass::StrengthReduction, "strength_reduction"},
-    PassName{Pass::TailMerge, "tail_merge"},
     PassName{Pass::TailRecursionElimination, "tail_recursion_elimination"},
-    PassName{Pass::WrapConstantCalls, "wrap_constant_calls"},
-    PassName{Pass::Impossible, "impossible"},
 };
 static_assert(bits::in_enum_order(pass_names, &PassName::pass));
 static_assert(pass_names.size() == std::to_underlying(Pass::Count));
@@ -84,7 +60,7 @@ std::string_view pass_name(Pass pass) noexcept {
 
 std::optional<Pass> find_pass(std::string_view name) noexcept {
   const auto it = std::ranges::find(pass_names, name, &PassName::name);
-  if (it == pass_names.end() || it->pass == Pass::Impossible) return std::nullopt;
+  if (it == pass_names.end()) return std::nullopt;
   return it->pass;
 }
 

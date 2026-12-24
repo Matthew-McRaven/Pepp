@@ -70,9 +70,8 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   pepp::tc::support::SourceFileTable sources;
   PassContext context(sources);
 
-  constexpr std::array unimplemented{Pass::BuildSSA, Pass::DeadCodeElimination};
-  CHECK_THROWS_WITH(run_passes(module, unimplemented, log, context),
-                    "run 2 (dead_code_elimination): pass is unimplemented");
+  constexpr std::array unschedulable{Pass::BuildSSA, Pass::Input};
+  CHECK_THROWS_WITH(run_passes(module, unschedulable, log, context), "run 2 (input): cannot schedule this pass");
   CHECK(log.runs.empty());
 
   constexpr std::array rebuild{Pass::BuildSSA};
