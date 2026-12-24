@@ -15,6 +15,7 @@
  */
 #include "core/ds/alloc/pagechain.hpp"
 #include <catch.hpp>
+#include "core/ds/alloc/asan.hpp"
 TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
   using namespace pepp::bts;
   SECTION("Allocate a chain") {
@@ -46,6 +47,12 @@ TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][t
     mgr->free_buffer(buf->id());
     CHECK(mgr->free_buffers() == 1);
     CHECK(mgr->allocated_buffers() == 0);
+#ifdef PEPP_ASAN
+    CHECK(__asan_address_is_poisoned(buf->data()));
+    CHECK(__asan_address_is_poisoned(buf->data() + Buffer::SIZE - 1));
+    REQUIRE(mgr->alloc_buffer() == buf);
+    CHECK(__asan_region_is_poisoned(buf->data(), Buffer::SIZE) == nullptr);
+#endif
   }
   SECTION("BufferChain builds a chain") {
     const auto mgr = std::make_shared<BufferManager>();

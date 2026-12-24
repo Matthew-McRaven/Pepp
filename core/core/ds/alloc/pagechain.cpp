@@ -1,6 +1,7 @@
 #include "pagechain.hpp"
 #include <stdexcept>
 #include <utility>
+#include "core/ds/alloc/asan.hpp"
 
 pepp::bts::BufferChain::BufferChain(BufferManager *mgr) : _mgr(mgr) {}
 
@@ -105,6 +106,7 @@ pepp::bts::Buffer *pepp::bts::BufferManager::alloc_buffer() {
     _free_head = std::exchange(slot.next_free, NO_INDEX);
     if (_free_head == NO_INDEX) _free_tail = NO_INDEX;
     slot.live = true;
+    PEPP_ASAN_UNPOISON(slot.storage->data(), Buffer::SIZE);
     slot.storage->_id = Buffer::make_id(index, slot.generation);
     --_free_count, ++_live_count;
     return slot.storage.get();
@@ -146,6 +148,8 @@ void pepp::bts::BufferManager::free_buffer(Buffer::ID id) {
   // Reset the allocation cursor so a recycled buffer is as empty as a fresh one. Without this a buffer carries its
   // old used_capacity() back out of the pool. This only resets the capacity counter, it does not 0-out bytes.
   slot.storage->clear();
+  // Leave the Buffer itself readable, since LeakSanitizer ignores pointers in poisoned memory.
+  PEPP_ASAN_POISON(slot.storage->data(), Buffer::SIZE);
   slot.live = false;
   // Increment the generation modulo the max number of generations. Since it's a power of 2, we can use bitops rather
   // than idiv.
