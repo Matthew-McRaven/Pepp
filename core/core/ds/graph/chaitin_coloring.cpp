@@ -18,7 +18,6 @@
 #include "core/ds/graph/chaitin_coloring.hpp"
 #include <algorithm>
 #include <limits>
-#include <span>
 
 namespace pepp {
 
@@ -44,7 +43,7 @@ std::vector<u32> chaitin_ordering(const UndirectedGraph &graph) {
 }
 } // namespace
 
-std::vector<u32> chaitin_coloring(const UndirectedGraph &graph, const UndirectedGraph &copies) {
+std::vector<u32> chaitin_coloring(const UndirectedGraph &graph, std::span<const std::vector<u32>> hints) {
   constexpr u32 uncolored = std::numeric_limits<u32>::max();
   std::vector<u32> ret(graph.size(), uncolored);
   for (const u32 node : chaitin_ordering(graph)) {
@@ -52,10 +51,9 @@ std::vector<u32> chaitin_coloring(const UndirectedGraph &graph, const Undirected
     std::vector<bool> taken(graph.size());
     for (const u32 neighbor : graph.neighbors(node))
       if (ret[neighbor] != uncolored) taken[ret[neighbor]] = true;
-    const std::span<const u32> copy_related = copies.neighbors(node);
     const auto preferred =
-        std::ranges::find_if(copy_related, [&](u32 other) { return ret[other] != uncolored && !taken[ret[other]]; });
-    if (preferred != copy_related.end()) ret[node] = ret[*preferred];
+        std::ranges::find_if(hints[node], [&](u32 other) { return ret[other] != uncolored && !taken[ret[other]]; });
+    if (preferred != hints[node].end()) ret[node] = ret[*preferred];
     else ret[node] = static_cast<u32>(std::find(taken.begin(), taken.end(), false) - taken.begin());
   }
   return ret;

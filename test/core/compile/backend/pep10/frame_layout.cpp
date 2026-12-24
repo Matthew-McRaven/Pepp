@@ -64,19 +64,32 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
   CHECK(frame.offsets == expected);
   CHECK(frame.size == 14);
 
-  // %copy shares %x's slot. By conflicts alone, it could also share the slot of %y, at offset 0.
+  // %copy shares the slot of %x, which it is copied from twice. The first copy is from %w, and slot 0 is free too.
   ssa::Module copy_module;
   const ssa::Function &copy_fn = parse_function(R"(define @f() -> i16 {
 ^start:
+  %w = load @g : (i16) -> i16
   %x = load @g : (i16) -> i16
   %y = load @g : (i16) -> i16
   store %y, @g : (i16, i16) -> ()
+  brif %x, ^once, ^other
+^once:
+  %copy = copy %w : (i16) -> i16
+  jump ^done
+^other:
+  brif %w, ^then, ^else
+^then:
   %copy = copy %x : (i16) -> i16
+  jump ^done
+^else:
+  %copy = copy %x : (i16) -> i16
+  jump ^done
+^done:
   ret %copy
 }
 )",
                                                 copy_module, sources);
   const backend::pep10::FrameLayout copy_frame = backend::pep10::compute_frame_layout(
       {.fn = copy_fn, .module = copy_module}, {std::vector<RegisterID>(copy_fn.tmps.size())});
-  CHECK(copy_frame.offsets == std::vector<std::optional<u32>>{std::nullopt, 2, 0, 2});
+  CHECK(copy_frame.offsets == std::vector<std::optional<u32>>{std::nullopt, 4, 2, 0, 2});
 }

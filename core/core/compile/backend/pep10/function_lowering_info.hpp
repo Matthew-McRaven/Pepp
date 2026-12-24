@@ -20,6 +20,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
+#include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
@@ -32,6 +33,7 @@ struct FunctionLoweringInfo {
   const ssa::Function &fn;
   const ssa::Module &module;
   const ssa::ControlFlowGraph cfg{fn};
+  const ssa::LoopInfo loops{fn, cfg};
   const ssa::UseDefLists use_defs{fn};
   const ssa::BaseOffsets base_offsets{fn, cfg, use_defs};
   const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};

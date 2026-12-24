@@ -17,7 +17,11 @@
 
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include <algorithm>
+#include <functional>
+#include <iterator>
+#include <map>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -119,15 +123,26 @@ UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Instruct
   return ret;
 }
 
-UndirectedGraph build_copy_graph(const ssa::Function &fn, std::span<const ssa::TmpID> tmps) {
+std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa::LoopInfo &loops,
+                                              std::span<const ssa::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
-  UndirectedGraph ret(tmps.size());
+  // Indexed by position. Maps the position of each temporary at the other end of a copy to the weight of those copies.
+  std::vector<std::map<u32, float>> weights(tmps.size());
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins) {
       if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) continue;
       const std::optional<u32> from = positions[ins.args[0].tmp_id().value], to = positions[ins.to.tmp_id().value];
-      if (from && to) ret.add_edge(*from, *to);
+      if (!from || !to) continue;
+      const auto weight = static_cast<float>(loops.loop_weight(block));
+      weights[*from][*to] += weight;
+      weights[*to][*from] += weight;
     }
+
+  std::vector<std::vector<u32>> ret(tmps.size());
+  for (std::size_t i = 0; i < ret.size(); ++i) {
+    std::ranges::copy(weights[i] | std::views::keys, std::back_inserter(ret[i]));
+    std::ranges::stable_sort(ret[i], std::ranges::greater{}, [&](u32 other) { return weights[i].at(other); });
+  }
   return ret;
 }
 

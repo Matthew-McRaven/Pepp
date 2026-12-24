@@ -24,7 +24,6 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
-#include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -51,13 +50,12 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
 
   const ralloc::ConflictGraph conflicts =
       ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets);
-  const ssa::LoopInfo loops(fn, info.cfg);
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {
     const ssa::InsSite site = info.instruction_cfg.sites[vertex];
     const float prologue = vertex == 0 ? selector.prologue_size_in_bytes(registers) : 0;
-    return prologue + static_cast<float>(loops.loop_weight(site.block)) * selector.size_in_bytes(site, registers);
+    return prologue + static_cast<float>(info.loops.loop_weight(site.block)) * selector.size_in_bytes(site, registers);
   };
   const ralloc::RegisterAssignment assignment =
       ralloc::assign_registers(fn, info.instruction_cfg, conflicts, register_count, cost, max_assignments);
