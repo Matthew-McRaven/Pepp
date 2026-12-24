@@ -22,7 +22,7 @@ A test definition is composed of two parts: options and expected outputs.
 
 Valid options lines are as follows:
     #name: TEST-NAME          Reported instead of the test file's path.
-    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with non-zero after "not".
+    #run: [not] ARGS          Run `pepp-term ARGS`. Must exit with 0, or with 1 to 98 after "not".
                               Required, may repeat. Commands run in order, and the first to exit
                               unexpectedly fails the test.
     #cmp: PRODUCED EXPECTED   After the commands, PRODUCED must equal EXPECTED byte for byte.
@@ -68,6 +68,7 @@ import tempfile
 SINGLE = {"name"}
 REPEATABLE = {"run", "cmp"}
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
+SANITIZER_EXIT = 99  # Sanitizers exit with 1 by default, as pepp-term does for an error.
 
 
 class TestError(Exception):
@@ -130,17 +131,26 @@ def regexp_diff(actual, expected):
     return list(difflib.unified_diff(expected, actual, "expected", "actual", lineterm=""))
 
 
+def sanitizer_environment():
+    """Returns a copy of the environment in which sanitizer reports exit with SANITIZER_EXIT."""
+    environment = os.environ.copy()
+    for key in ("ASAN_OPTIONS", "UBSAN_OPTIONS"):
+        environment[key] = ":".join(filter(None, [environment.get(key), f"exitcode={SANITIZER_EXIT}"]))
+    return environment
+
+
 def execute(test, scratch, argv, verbose=False):
     """Runs the commands of test in scratch, returning the last result. argv maps ARGS to a command."""
     for command in test.commands:
-        result = subprocess.run(argv(command.arguments), cwd=scratch,
+        result = subprocess.run(argv(command.arguments), cwd=scratch, env=sanitizer_environment(),
                                 capture_output=True, text=True, timeout=60)
         if verbose:
             print(f"$ {shlex.join(argv(command.arguments))}  (exit {result.returncode})", flush=True)
             sys.stdout.write(result.stdout)
             sys.stderr.write(result.stderr)
             sys.stdout.flush(), sys.stderr.flush()
-        if (result.returncode != 0) != command.fails:
+        accepted = range(1, SANITIZER_EXIT) if command.fails else (0,)
+        if result.returncode not in accepted:
             raise TestError(f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
                             f"{result.stdout}{result.stderr}")
     return result
