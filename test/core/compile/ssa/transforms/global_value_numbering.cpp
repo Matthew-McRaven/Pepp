@@ -52,6 +52,8 @@ TEST_CASE("IL global value numbering replaces instructions", "[scope:core][scope
       {"%r = cmp.eq %x, %x : (i16, i16) -> i16", "1"},
       {"%r = add %x, 0 : (i16, i16) -> i16", "%x"},
       {"%r = and %x, %x : (i16, i16) -> i16", "%x"},
+      {"%r = mul %x, 65536 : (i16, i16) -> i16", "0"},
+      {"%r = and %x, 0 : (i16, i16) -> i16", "0"},
       {"%m = add %x, -1 : (i16, i16) -> i16 %r = add %x, 65535 : (i16, i16) -> i16", "%m"},
       {"%m = add %x, -1 : (i16, i16) -> i16 %r = sub %x, 1 : (i16, i16) -> i16", "%m"},
       {"%m = add %x, 7 : (i16, i16) -> i16 %o = add %x, 3 : (i16, i16) -> i16 "
