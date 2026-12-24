@@ -16,6 +16,9 @@
  */
 #pragma once
 
+#include <optional>
+#include <vector>
+#include "core/compile/backend/pep10/indexed_address.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
@@ -36,6 +39,9 @@ struct FunctionLoweringInfo {
   const ssa::LoopInfo loops{fn, cfg};
   const ssa::UseDefLists use_defs{fn};
   const ssa::BaseOffsets base_offsets{fn, cfg, use_defs};
+  // Indexed by TmpID.
+  const std::vector<std::optional<IndexedAddress>> indexed_addresses =
+      find_indexed_addresses(fn, base_offsets, use_defs);
   const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
   const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
 };

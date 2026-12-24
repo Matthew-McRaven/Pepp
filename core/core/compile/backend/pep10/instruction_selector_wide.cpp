@@ -100,7 +100,8 @@ void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const V
 
 void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::ProgramPoint point) {
   const bool is_load = ins.op.op == ssa::Op::Load;
-  const ValueLocation address = location_of(ins.args[is_load ? 0 : 1]);
+  const ssa::Ref pointer = ins.args[is_load ? 0 : 1];
+  const ValueLocation address = location_of(pointer);
   if (is_known_address(address)) {
     const ScratchRegister work = scavenge_register(point);
     place_word_moves(ins, work.reg, memory_location(address));
@@ -112,7 +113,7 @@ void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::ProgramPo
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
     if (address.reg != register_x) place(LDW, register_x, saved_location(address, x_pushed));
-    place_word_moves(ins, register_a, memory_location({register_x}));
+    place_word_moves(ins, register_a, sx_location(pointer).value_or(memory_location({register_x})));
     if (x_pushed) restore(register_x, point);
     if (a_pushed) restore(register_a, point);
   }

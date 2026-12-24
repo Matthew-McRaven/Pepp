@@ -17,6 +17,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 #include "core/compile/backend/pep10/frame_layout.hpp"
@@ -100,6 +101,7 @@ private:
   void select_load(const ssa::Ins &ins, ssa::ProgramPoint point);
   void select_cmp(const ssa::Ins &ins, ssa::ProgramPoint point);
   void select_store(const ssa::Ins &ins, ssa::ProgramPoint point);
+  void select_indexed_store(const ssa::Ins &ins, ssa::ProgramPoint point, const ValueLocation &memory);
   void select_wide_access(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Overwrites the register. Callers must pass the memory operand of the first byte.
   void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
@@ -153,6 +155,9 @@ private:
   // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
   ValueLocation location_of(const ssa::BaseOffset &value) const;
+  // Returns the memory addressed by a pointer that holds only an index, or nullopt for any other pointer. Callers must
+  // load the pointer into X.
+  std::optional<ValueLocation> sx_location(ssa::Ref pointer) const;
   // Word 0 is the least significant. Throws std::logic_error for a temporary with a register.
   ValueLocation word_location(ssa::Ref ref, u32 word) const;
   void place_word(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, ssa::Ref ref, u32 word);
@@ -180,7 +185,7 @@ private:
   // Clears the register's high byte. Callers must pass a value of at most a word.
   void load_low_byte(ssa::Ref ref, ralloc::RegisterID reg);
   // Preserves the registers live after the instruction or jump.
-  void store(ssa::Ref ref, ssa::TmpID to, ssa::ProgramPoint point);
+  void copy(ssa::Ref from, ssa::TmpID to, ssa::ProgramPoint point);
   void store_to_slot(ralloc::RegisterID reg, ssa::TmpID tmp);
   void copy_register(ralloc::RegisterID from, ralloc::RegisterID to);
   void push(ralloc::RegisterID reg);

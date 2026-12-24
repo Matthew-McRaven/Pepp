@@ -112,8 +112,8 @@ inline Operand with_offset(Operand operand, u32 offset) {
   return operand;
 }
 
-// Returns a known address, or a memory operand in s, d or x mode, plus a byte offset. An integer address wraps to 16
-// bits. An s mode offset keeps all 64, since it may be negative until place() adds _pushed.
+// Adds a byte offset to a known address or a memory operand. An integer wraps to 16 bits, except in s mode, where it
+// may be negative until place() adds _pushed.
 inline ValueLocation with_offset(ValueLocation address, u32 offset) {
   address.operand = with_offset(address.operand, offset);
   if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
