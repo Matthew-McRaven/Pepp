@@ -16,11 +16,15 @@
 #include <algorithm>
 #include <array>
 #include <catch.hpp>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <spdlog/spdlog.h>
 #include <string_view>
+#include <vector>
 
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/sim/cores/cpu/pep/pep_instruction_histogram.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_interpreter.hpp"
@@ -83,6 +87,16 @@ tvm::TraceBuffer::Footprint run(Harness &h, bits::span<const u8> program, int ti
 
 void report(const char *label, const tvm::TraceBuffer &tb, const tvm::TraceBuffer::Footprint &f) {
   SPDLOG_WARN("{}", tb.describe(label, f));
+}
+
+std::map<std::vector<u32>, u64> counts(const PepInstructionHistogram &histogram, u32 length) {
+  std::map<std::vector<u32>, u64> ret;
+  for (const auto sequence : histogram.histogram().sequences(length)) {
+    std::vector<u32> opcodes;
+    std::ranges::copy(sequence.elements(), std::back_inserter(opcodes));
+    ret[opcodes] = sequence.count();
+  }
+  return ret;
 }
 } // namespace
 
@@ -263,4 +277,42 @@ TEST_CASE("A recorded loop reverses back to the state it started from",
   // Nothing was committed either, so the history is the same length and ends where it did.
   CHECK(h.tbdev->instruction_count() == TICKS);
   CHECK(h.tbdev->buffer().cursor() == end);
+}
+
+TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
+          "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
+  using R = pep::Register;
+  constexpr u32 LDWA = op("LDWA"), ADDA = op("ADDA"), STWA = op("STWA", Mode::d), BR = op("BR");
+
+  const std::array<u8, 15> program{
+      LDWA, 0x00, 0x01, //
+      ADDA, 0x00, 0x01, //
+      ADDA, 0x00, 0x01, //
+      STWA, 0x90, 0x00, //
+      BR,   0x00, 0x03, //
+  };
+
+  auto h = make_traced_cpu();
+  PepInstructionHistogram histogram(*h.cpu, h.tbdev->buffer(), h.sys->buffer_manager(), 2);
+  auto capture = [&] {
+    const auto &bank = *h.cpu->registers();
+    return std::array{bank.read(R::A),  bank.read(R::X),  bank.read(R::SP),
+                      bank.read(R::PC), bank.read(R::IS), bank.read(R::OS)};
+  };
+
+  // Split between the two ADDAs to test a range whose first record has no IS delta.
+  const auto start = h.tbdev->cursor();
+  run(h, {program.data(), program.size()}, 2);
+  const auto middle = h.tbdev->cursor();
+  histogram.add(h.tbdev->range(start, middle));
+  run(h, {program.data(), program.size()}, 7);
+  const auto before = capture();
+  histogram.add(h.tbdev->range(middle, h.tbdev->cursor()));
+  CHECK(capture() == before);
+
+  // The CPU executed LDWA, then ADDA ADDA STWA BR twice.
+  CHECK(counts(histogram, 1) == std::map<std::vector<u32>, u64>{{{LDWA}, 1}, {{ADDA}, 4}, {{STWA}, 2}, {{BR}, 2}});
+  CHECK(counts(histogram, 2) ==
+        std::map<std::vector<u32>, u64>{
+            {{LDWA, ADDA}, 1}, {{ADDA, ADDA}, 2}, {{ADDA, STWA}, 2}, {{STWA, BR}, 2}, {{BR, ADDA}, 1}});
 }
