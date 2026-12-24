@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <bit>
 #include <optional>
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_ssa/arithmetic.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
@@ -162,11 +164,52 @@ bool decompose_remainder(Builder &builder, const Function &fn, Ins &ins, Archite
   return rewrite(ins, Op::Sub, ins.args[0], product.to);
 }
 
+// Returns the index of the cmp's operand which is not the value.
+std::size_t other_operand(const Ins &cmp, Ref value) { return cmp.args[0] == value ? 1 : 0; }
+
+// Returns true if the value is used, and only by brif or an eq or ne cmp with a constant in the type's range.
+bool is_only_used_in_equality_comparison(const Function &fn, const UseDefLists &lists, Ref value, DataType type) {
+  const auto uses = lists.uses(value.tmp_id());
+  return !uses.empty() && std::ranges::all_of(uses, [&](const Use &use) {
+    if (use.kind != UseKind::Ins) return use.kind == UseKind::Jump && use.point.block->jump.op == JumpOp::Brif;
+    const Ins &cmp = *use.point.ins();
+    if (cmp.op.op != Op::Cmp || !is_equality(cmp.op.predicate())) return false;
+    const auto constant = integer_constant(fn, cmp.args[other_operand(cmp, value)]);
+    if (!constant) return false;
+    // Sign-extend from the class's width first, since 65535 in i16 is also -1.
+    const u64 raw = static_cast<u64>(*constant);
+    return extended_value(type, raw) == static_cast<u64>(sign_extend(raw, class_of(fn, value)));
+  });
+}
+
+// Zero-extends each signed load and ext only compared for equality, and returns their count.
+u64 rewrite_as_unsigned(Builder &builder, Function &fn) {
+  const UseDefLists lists(fn);
+  u64 ret = 0;
+  for (Block *block : fn.blocks)
+    for (Ins &ins : block->ins) {
+      if ((ins.op.op != Op::Load && ins.op.op != Op::Ext) || ins.op.type().encoding != Encoding::Signed) continue;
+      if (!is_only_used_in_equality_comparison(fn, lists, ins.to, ins.op.type())) continue;
+      const DataType type{Encoding::Unsigned, ins.op.type().bits};
+      ins.op = ins.op.op == Op::Load ? Operation::memory(Op::Load, type, ins.op.flags()) : Operation{Op::Ext, type};
+      for (const Use &use : lists.uses(ins.to.tmp_id())) {
+        if (use.kind != UseKind::Ins) continue;
+        Ins &cmp = ins_at(fn, use.point);
+        Ref &constant = cmp.args[other_operand(cmp, ins.to)];
+        const u64 extended = *extended_value(type, static_cast<u64>(*integer_constant(fn, constant)));
+        constant = builder.get_con(Con{static_cast<i64>(extended)});
+      }
+      ++ret;
+    }
+  return ret;
+}
+
 } // namespace
 
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
   Builder builder(fn);
-  u64 strength_reductions = 0;
+  // The walk below empties the blocks, so zero-extend first.
+  u64 strength_reductions = rewrite_as_unsigned(builder, fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     if (is_integer(ins.cls) &&
         (strength_reduce_unsigned(builder, fn, ins) || strength_reduce_signed(builder, fn, ins) ||

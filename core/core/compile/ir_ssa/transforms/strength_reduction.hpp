@@ -33,9 +33,9 @@ inline constexpr auto strength_reduction_counter_names =
     pass_counter_names<StrengthReductionCounter>("strength_reductions");
 
 // Rewrites integer mul by a constant as shifts, adds and subs, after GCC's synth_mult, and div and rem by powers of two
-// as cheaper instructions, after LLVM's InstCombine and DAGCombiner. Keeps a mul which needs more adds and subs than
-// the target allows, or whose constant is negative and near zero (e.g., -3). Computes any other rem from an earlier
-// quotient in its block, after LLVM's DivRemPairs, if the mul by the divisor becomes shifts.
+// as cheaper instructions, after LLVM's InstCombine and DAGCombiner. Computes any other rem from an earlier quotient in
+// its block, after LLVM's DivRemPairs, if the mul by the divisor becomes shifts. Zero-extends each signed load or ext
+// used only in equality tests, after LLVM's InstCombine.
 void strength_reduction(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

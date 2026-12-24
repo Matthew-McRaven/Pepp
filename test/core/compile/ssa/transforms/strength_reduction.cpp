@@ -94,4 +94,46 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   ret %mul4
 }
 )");
+
+  // %addend stays signed because an add reads it, and %outside because 200 is outside s8.
+  const auto compared = run_pass(R"(define @g(%p: i16) -> i16 {
+^start:
+  %c = load.s8 %p : (i16) -> i16
+  %ne = cmp.ne %c, 0 : (i16, i16) -> i16
+  %eq = cmp.eq -1, %c : (i16, i16) -> i16
+  %addend = load.s8 %p : (i16) -> i16
+  %sum = add %addend, 1 : (i16, i16) -> i16
+  %addend_eq = cmp.eq %addend, 1 : (i16, i16) -> i16
+  %outside = load.s8 %p : (i16) -> i16
+  %outside_eq = cmp.eq %outside, 200 : (i16, i16) -> i16
+  %low = ext.s8 %p : (i16) -> i16
+  brif %low, ^one, ^two
+^one:
+  ret %ne
+^two:
+  ret %eq
+}
+)",
+                                 pepp::tc::Pass::StrengthReduction);
+  CHECK(counter_value(compared, StrengthReductionCounter::StrengthReductions) == 2);
+  CHECK(*compared.text == R"(define @g(%p: i16) -> i16 {
+^start:
+  %c = load.u8 %p : (i16) -> i16
+  %ne = cmp.ne %c, 0 : (i16, i16) -> i16
+  %eq = cmp.eq 255, %c : (i16, i16) -> i16
+  %addend = load.s8 %p : (i16) -> i16
+  %sum = add %addend, 1 : (i16, i16) -> i16
+  %addend_eq = cmp.eq %addend, 1 : (i16, i16) -> i16
+  %outside = load.s8 %p : (i16) -> i16
+  %outside_eq = cmp.eq %outside, 200 : (i16, i16) -> i16
+  %low = ext.u8 %p : (i16) -> i16
+  brif %low, ^one, ^two
+
+^one:
+  ret %ne
+
+^two:
+  ret %eq
+}
+)");
 }
