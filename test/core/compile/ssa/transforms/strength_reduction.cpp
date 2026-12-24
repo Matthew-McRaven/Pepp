@@ -32,8 +32,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %mul3 = mul %a, 3 : (i16, i16) -> i16
   %rem8 = rem %a, 8 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
   %div8 = div %a, 8 : (i16, i16) -> i16
-  ; General IL may assign the quotient to the dividend.
-  %b = div %b, 2 : (i32, i32) -> i32
+  %half = div %b, 2 : (i32, i32) -> i32
   %div1 = div %a, 1 : (i16, i16) -> i16
   %rem1 = rem %a, 1 : (i16, i16) -> i16
   %divmin = div %a, -32768 : (i16, i16) -> i16
@@ -42,11 +41,15 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %mul100 = mul %a, 100 : (i16, i16) -> i16
   %wide100 = mul %b, 100 : (i32, i32) -> i32
   %neg = mul %a, -3 : (i16, i16) -> i16
+  %div10 = div %a, 10 : (i16, i16) -> i16
+  %rem10 = rem %a, 10 : (i16, i16) -> i16
+  ; The urem stays, since no udiv precedes it.
+  %urem10 = urem %a, 10 : (i16, i16) -> i16
   ret %mul4
 }
 )",
-                               pepp::tc::Pass::StrengthReduction, {});
-  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 14);
+                               pepp::tc::Pass::StrengthReduction);
+  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 15);
   CHECK(*record.text == R"(define @f(%a: i16, %b: i32, %f: f32) -> i16 {
 ^start:
   %mul4 = shl %a, 2 : (i16, i16) -> i16
@@ -68,7 +71,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %div8 = sar %7, 3 : (i16, i16) -> i16
   %8 = shr %b, 31 : (i32, i16) -> i32
   %9 = add %b, %8 : (i32, i32) -> i32
-  %b = sar %9, 1 : (i32, i16) -> i32
+  %half = sar %9, 1 : (i32, i16) -> i32
   %div1 = copy %a : (i16) -> i16
   %rem1 = copy 0 : (i16) -> i16
   %divmin = div %a, -32768 : (i16, i16) -> i16
@@ -82,6 +85,12 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %mul100 = shl %14, 2 : (i16, i16) -> i16
   %wide100 = mul %b, 100 : (i32, i32) -> i32
   %neg = mul %a, -3 : (i16, i16) -> i16
+  %div10 = div %a, 10 : (i16, i16) -> i16
+  %15 = shl %div10, 2 : (i16, i16) -> i16
+  %16 = add %15, %div10 : (i16, i16) -> i16
+  %17 = shl %16, 1 : (i16, i16) -> i16
+  %rem10 = sub %a, %17 : (i16, i16) -> i16
+  %urem10 = urem %a, 10 : (i16, i16) -> i16
   ret %mul4
 }
 )");

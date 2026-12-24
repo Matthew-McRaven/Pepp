@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
+#include <algorithm>
 #include <bit>
 #include <optional>
 #include "core/compile/ir_ssa/builder.hpp"
@@ -143,6 +144,24 @@ bool strength_reduce_mul(Builder &builder, const Function &fn, Ins &ins, Archite
   return false;
 }
 
+// Returns false unless it rewrites a rem or urem to reuse an earlier quotient. Callers must place it after this call.
+bool decompose_remainder(Builder &builder, const Function &fn, Ins &ins, Architecture arch) {
+  if (ins.op.op != Op::Rem && ins.op.op != Op::Urem) return false;
+  const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, max_mul_adds(arch, ins.cls));
+  // Skip an undef dividend, since two reads of it may differ.
+  if (!digits || ins.args[0] == undef) return false;
+  const Op division_op = ins.op.op == Op::Rem ? Op::Div : Op::Udiv;
+  const auto &placed = builder.current()->ins;
+  const auto division = std::ranges::find_if(placed, [&](const Ins &earlier) {
+    return earlier.op.op == division_op && earlier.cls == ins.cls && earlier.args == ins.args;
+  });
+  if (division == placed.end()) return false;
+  Ins product{Operation{Op::Mul}, ins.cls, builder.new_tmp(ins.cls)};
+  rewrite_as_shifts(builder, product, division->to, *digits);
+  builder.place(product);
+  return rewrite(ins, Op::Sub, ins.args[0], product.to);
+}
+
 } // namespace
 
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
@@ -151,7 +170,8 @@ void strength_reduction(Function &fn, const Module &module, PassContext &context
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     if (is_integer(ins.cls) &&
         (strength_reduce_unsigned(builder, fn, ins) || strength_reduce_signed(builder, fn, ins) ||
-         strength_reduce_mul(builder, fn, ins, module.layout.arch)))
+         strength_reduce_mul(builder, fn, ins, module.layout.arch) ||
+         decompose_remainder(builder, fn, ins, module.layout.arch)))
       ++strength_reductions;
     builder.place(ins);
   });
