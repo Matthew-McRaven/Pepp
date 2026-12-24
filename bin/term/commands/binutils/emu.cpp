@@ -256,12 +256,15 @@ int PeppEmulator::run() {
   // Only create (and enable) trace buffer if requested,
   trace::BufferDevice *trace_buffer = nullptr;
   if (_opts.trace_stats) {
-    // Each slot holds up to 16k instructions, so 64-slots should cover ~1m instructions without overflow
-    // TODO: size with the number of max steps.
-    trace::BufferDevice::Configuration cfg{Device::Configuration{.basename = "trace"}, 64};
+    // Two slots suffice, since the callback below releases each slot as it fills.
+    trace::BufferDevice::Configuration cfg{Device::Configuration{.basename = "trace"}, 2};
     trace_buffer = system->make_device<trace::BufferDevice>(cfg);
   }
   system->initialize();
+  if (trace_buffer != nullptr) {
+    auto &tb = trace_buffer->buffer();
+    tb.on_watermark(1.0f / tb.ring_size(), [&tb] { tb.acknowledge(tb.cursor()); });
+  }
 
   if (const auto code = do_load(*system); code != 0) return code;
 
