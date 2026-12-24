@@ -35,6 +35,9 @@ constexpr bool is_branch(ControlFlow flow) {
   return flow == ControlFlow::ConditionalBranch || flow == ControlFlow::UnconditionalBranch;
 }
 
+// Returns true if the line occupies or may skip addresses.
+bool takes_space(const MachineIR &line);
+
 // MachineCFG calls branch_target and jump_table only for branches.
 template <typename Target>
 concept ControlFlowTarget =

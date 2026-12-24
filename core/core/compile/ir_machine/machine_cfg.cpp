@@ -40,13 +40,6 @@ const core::symbol::Entry *declared_label(const MachineIR &line) {
   return declaration ? declaration->entry : nullptr;
 }
 
-// Returns true if the line occupies or may skip addresses.
-bool takes_space(const MachineIR &line) {
-  const int type = line.type();
-  if (type == DotAlign::TYPE || type == DotOrg::TYPE || type == DotSection::TYPE) return true;
-  return line.object_size(0).value_or(0) != 0;
-}
-
 // Returns the label stored by an address-sized literal (e.g., .WORD case0), or null.
 const core::symbol::Entry *literal_label(const MachineIR &line) {
   if (line.type() != DotLiteral::TYPE) return nullptr;
@@ -168,6 +161,12 @@ std::unordered_set<std::string_view> mentioned_labels(std::span<MachineIR *const
   return ret;
 }
 } // namespace
+
+bool takes_space(const MachineIR &line) {
+  const int type = line.type();
+  if (type == DotAlign::TYPE || type == DotOrg::TYPE || type == DotSection::TYPE) return true;
+  return line.object_size(0).value_or(0) != 0;
+}
 
 MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::optional<LineControlFlow>> flows) {
   LineBlocks graph = split_into_blocks(lines, flows);
