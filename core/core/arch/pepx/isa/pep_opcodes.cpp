@@ -17,10 +17,6 @@
 
 namespace pep {
 namespace {
-constexpr u8 nz_bits = mask_of(StatusBit::N) | mask_of(StatusBit::Z);
-constexpr u8 nzvc_bits = nz_bits | mask_of(StatusBit::V) | mask_of(StatusBit::C);
-constexpr u8 all_bits = mask_of(Register::A) | mask_of(Register::X) | nzvc_bits;
-
 // Returns the registers and flags read by a behavior, omitting the X read by indexed addressing.
 u8 read_by_behavior(Operation op) {
   using enum SharedOpBehavior;

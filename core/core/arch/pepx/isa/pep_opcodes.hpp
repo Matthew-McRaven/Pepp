@@ -106,6 +106,9 @@ constexpr u8 mask_of(StatusBit bit) {
   if (bit == StatusBit::INVALID) throw std::logic_error("Invalid status bit has no mask bit");
   return static_cast<u8>(1u << (static_cast<u8>(Register::X) + 1 + static_cast<u8>(bit)));
 }
+inline constexpr u8 nz_bits = mask_of(StatusBit::N) | mask_of(StatusBit::Z);
+inline constexpr u8 nzvc_bits = nz_bits | mask_of(StatusBit::V) | mask_of(StatusBit::C);
+inline constexpr u8 all_bits = mask_of(Register::A) | mask_of(Register::X) | nzvc_bits;
 
 // How to interpret the low bits of the opcode?
 enum class LowBitSpecifiers {
