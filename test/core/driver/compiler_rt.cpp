@@ -72,11 +72,12 @@ main:    SUBSP   2,i
   }
 }
 
-TEST_CASE("Pep/10 assembly division", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
-  // Selects each path of the assembly through the signs and sizes of the operands.
+TEST_CASE("Pep/10 assembly division and multiplication", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+  // Vary the signs and sizes of the operands to select different paths of the assembly.
   const std::string check = R"(
 unsigned c_udivhi3(unsigned, unsigned), c_umodhi3(unsigned, unsigned);
-int c_divhi3(int, int), c_modhi3(int, int);
+int c_divhi3(int, int), c_modhi3(int, int), c_mulhi3(int, int);
+long c_mulsi3(long, long);
 const unsigned values[] = {0,      1,      2,      7,      10,     255,    256,    1000,
                            0x3FFF, 0x4000, 0x4001, 0x7FFF, 0x8000, 0x8001, 0xC003, 0xFFFF};
 // Returns the one-based index of the first pair whose assembly and C results differ, or 0.
@@ -89,11 +90,15 @@ int check(void) {
       ++index;
       if (a / b != c_udivhi3(a, b) || a % b != c_umodhi3(a, b)) return index;
       if ((int)a / (int)b != c_divhi3(a, b) || (int)a % (int)b != c_modhi3(a, b)) return index;
+      // The outer loop counter reaches every entry of the jump table in mulhi3.pep.
+      if (a * b != c_mulhi3(a, b) || i * b != c_mulhi3(i, b)) return index;
+      const unsigned long high_a = (unsigned long)a << 16 | b, high_b = (unsigned long)b << 16 | a;
+      if (high_a * high_b != c_mulsi3(high_a, high_b) || (unsigned long)a * b != c_mulsi3(a, b)) return index;
     }
   return 0;
 }
 )";
-  const std::vector<std::string> names = {"divhi3", "modhi3", "udivhi3", "umodhi3", "udivmodhi4"};
+  const std::vector<std::string> names = {"divhi3", "modhi3", "udivhi3", "umodhi3", "udivmodhi4", "mulhi3", "mulsi3"};
   std::string renames;
   for (const auto &name : names) renames += fmt::format("#define __{0} c_{0}\n", name);
 
@@ -110,4 +115,22 @@ int check(void) {
   const auto archive = tc::build_pep10_compiler_rt(*tar_files(files));
   REQUIRE(archive);
   CHECK(run_main("main: CALL check\nRET\n", *archive).a == 0);
+
+  // The calls from C above leave 0 in the byte past the arguments, so pass -1 there to test the mask in mulsi3.pep.
+  const std::string multiply = R"(
+main:    SUBSP   10,i
+         LDWA    0,i
+         STWA    0,s
+         STWA    4,s
+         LDWA    1000,i
+         STWA    2,s
+         LDWA    2,i
+         STWA    6,s
+         LDWA    -1,i
+         STWA    8,s
+         CALL    __mulsi3
+         ADDSP   10,i
+         RET
+)";
+  CHECK(run_main(multiply, *archive).x == 0);
 }
