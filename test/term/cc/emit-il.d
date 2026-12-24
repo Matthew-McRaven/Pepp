@@ -1,0 +1,14 @@
+#name: cc --emit-il writes IL before legalization, and before every pass at -O0
+#run: cc --emit-il - observability.c
+#run: cc -O1 -S -o observability.s --emit-il - observability.c
+
+#...
+  %value\.addr = alloc .*
+#...
+  .* = mul .*
+#...
+define @scale\(%value: i16\) -> i16 \{
+\^bb0:
+  %\d+ = mul %value, 3 .*
+  ret %\d+
+\}

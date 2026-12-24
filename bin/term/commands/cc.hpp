@@ -57,7 +57,7 @@ public:
     std::optional<bool> remove_redundant_loads;
     // Set by -fpeephole2 and -fno-peephole2. If unset, -O1 and above run the pass.
     std::optional<bool> peephole;
-    term::PassOptions pass_options;
+    term::PipelineOptions pipeline;
   };
 
   explicit CcTask(Options opts);

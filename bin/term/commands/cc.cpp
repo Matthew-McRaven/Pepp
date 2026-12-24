@@ -23,7 +23,6 @@
 #include <iostream>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -106,9 +105,7 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   } else if (c_files == 1) return true;
 
   const std::pair<const char *, const std::string &> outputs[] = {{"--emit-il", opts.il_file},
-                                                                  {"--emit-asm", opts.asm_file},
-                                                                  {"--save-log", opts.pass_options.log_file},
-                                                                  {"--reproducer", opts.pass_options.reproducer_file}};
+                                                                  {"--emit-asm", opts.asm_file}};
   for (const auto &[option, file] : outputs)
     if (!file.empty()) {
       std::cerr << fmt::format("error: '{}' requires exactly one C file\n", option);
@@ -167,10 +164,16 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
 struct CompileSettings {
   DataLayout layout;
   CompileOptions options;
-  std::vector<Pass> passes;
+  std::vector<Pass> optimization_passes;
+  // Run after saving the --emit-il text, and only if needs_object is true.
+  std::vector<Pass> codegen_passes;
   backend::pep10::CodeGenOptions codegen_options;
   bool needs_object = false;
 };
+
+void append(std::vector<Pass> &passes, const std::vector<Pass> &more) {
+  passes.insert(passes.end(), more.begin(), more.end());
+}
 
 // Returns the limit on register assignments for an optimization level. A lower limit compiles faster to larger code.
 std::size_t default_max_assignments(ssa::OptimizationLevel level) {
@@ -194,19 +197,15 @@ bool write_compile_dependencies(const CcTask::Options &opts, const CompileContex
   return term::write_dependencies(ctx, pp, dependencies, object_file, prefix + object_file);
 }
 
-// Returns nullopt after printing an error. Also writes the pass reports and every IL and assembly file.
+// Returns nullopt after printing an error. Also writes every IL and assembly file.
 std::optional<DriverResult> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
                                          const std::string &input_file, const std::string &output_file) {
-  const auto &pass_options = opts.pass_options;
-  for (const auto &file : {output_file, opts.il_file, opts.asm_file})
-    if (!term::check_log_destination(pass_options.log_file, file)) return std::nullopt;
-
   CompileContext ctx(settings.layout, settings.options);
   Preprocessor pp(ctx);
   const auto opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
   const std::string source_name = term::display_name(input_file);
-  const auto snapshots = pass_options.snapshots();
-  ssa::PassContext context(ctx.sources(), pass_options.remarks);
+  const ssa::PassRunOptions run_options{.records_il = false};
+  ssa::PassContext context(ctx.sources());
   observe::PassLog log;
   std::string il;
   DriverResult result;
@@ -215,9 +214,10 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
     compile_to_ssa(ctx, pp, opened, module);
     term::print_diagnostics(ctx.diagnostics(), ctx.sources());
     if (ctx.has_errors() || !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
-    term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
+    ssa::run_passes(module, settings.optimization_passes, log, context, run_options);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
     if (settings.needs_object) {
+      ssa::run_passes(module, settings.codegen_passes, log, context, run_options);
       auto object =
           lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
                           {.source = opts.stop_after_compiling || !opts.asm_file.empty()}, settings.codegen_options);
@@ -232,7 +232,6 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
     return std::nullopt;
   }
 
-  if (!term::write_pass_reports(log, pass_options, snapshots)) return std::nullopt;
   if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
   if (result.formatted_source) {
     const std::string assembly = fmt::format("{}\n", fmt::join(*result.formatted_source, "\n"));
@@ -323,47 +322,34 @@ int CcTask::run() {
   const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
   settings.needs_object = step > LastStep::Compile || (step == LastStep::Compile && writes_assembly);
 
-  const auto &pass_options = _opts.pass_options;
-  const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
+  const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
   const bool optimizes = level >= ssa::OptimizationLevel::O1;
   settings.codegen_options = {.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level)),
                               .reorder_blocks = _opts.reorder_blocks.value_or(optimizes),
                               .remove_redundant_loads = _opts.remove_redundant_loads.value_or(optimizes),
                               .peephole = _opts.peephole.value_or(optimizes)};
-  // --pass-limit must not skip the passes that give the backend legal IL in TAC form.
-  std::vector<Pass> optional_passes = pass_options.passes;
-  std::vector<Pass> required_passes;
-  if (optional_passes.empty()) {
-    optional_passes = ssa::optimization_passes(level);
-    required_passes = ssa::legalization_passes(*layout);
+  auto &optimizations = settings.optimization_passes;
+  if (optimizes) optimizations = term::limit_passes(ssa::optimization_passes(level), _opts.pipeline);
+  // Restore SSA form, since --pass-limit can end the list outside it.
+  if (!optimizations.empty()) {
+    const auto forms = ssa::check_pass_pipeline(optimizations);
+    append(optimizations, ssa::ssa_repair_passes(forms.back()));
   }
   if (settings.needs_object) {
-    const std::vector<Pass> prepare = ssa::codegen_prepare_passes(level, *layout);
-    required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
+    // Legalization needs SSA form, which the front end's IL lacks.
+    if (optimizations.empty()) append(settings.codegen_passes, ssa::ssa_repair_passes(ssa::IlForm::General));
+    append(settings.codegen_passes, ssa::legalization_passes(*layout));
+    append(settings.codegen_passes, ssa::codegen_prepare_passes(level, *layout));
   }
-  settings.passes = term::limit_passes(optional_passes, pass_options);
-  // --pass-limit can end the list outside SSA form, which the required passes reject.
-  if (settings.passes.size() < optional_passes.size()) {
-    std::vector<ssa::IlForm> forms;
-    try {
-      forms = ssa::check_pass_pipeline(settings.passes);
-    } catch (const std::invalid_argument &error) {
-      std::cerr << "error: " << error.what() << '\n';
-      return 1;
-    }
-    const auto repair = ssa::ssa_repair_passes(forms.empty() ? ssa::IlForm::General : forms.back());
-    settings.passes.insert(settings.passes.end(), repair.begin(), repair.end());
-  }
-  settings.passes.insert(settings.passes.end(), required_passes.begin(), required_passes.end());
-  if (pass_options.print_pipeline) {
-    term::print_pass_list(settings.passes);
+  if (_opts.pipeline.print_pipeline) {
+    std::vector<Pass> passes = optimizations;
+    append(passes, settings.codegen_passes);
+    term::print_pass_list(passes);
     return 0;
   } else if (settings.needs_object && _opts.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
   } else if (!check_single_outputs(_opts, step)) return 1;
-  for (const auto &file : _opts.input_files)
-    if (file != "-" && !term::check_reproducer_destination(pass_options.reproducer_file, file)) return 1;
 
   // Like GCC, process the remaining files after one fails, but do not link.
   bool ok = true;
@@ -426,7 +412,10 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-resource-dir", opts.resource_dir,
                   "Build the runtime from a directory, .tar or .tar.zst with the layout of Pepp's core/crt")
       ->option_text("<path>");
-  cmd->add_option("--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout)")->option_text("<file>");
+  cmd->add_option("--emit-il", opts.il_file,
+                  "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
+                  "write IL at -O0 and run them with il")
+      ->option_text("<file>");
   cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
       ->default_val("pep10")
@@ -439,7 +428,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
                               default_max_assignments(ssa::OptimizationLevel::O1),
                               default_max_assignments(ssa::OptimizationLevel::O2)))
       ->option_text("<count>");
-  term::add_pass_options(*cmd, opts.pass_options);
+  term::add_pipeline_options(*cmd, opts.pipeline);
   add_gcc_options(*cmd, opts);
 
   cmd->callback([&]() {

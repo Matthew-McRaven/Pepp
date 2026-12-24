@@ -271,7 +271,7 @@ CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, st
 }
 } // namespace
 
-std::vector<Pass> limit_passes(std::span<const Pass> passes, const PassOptions &options) {
+std::vector<Pass> limit_passes(std::span<const Pass> passes, const PipelineOptions &options) {
   std::vector<Pass> ret;
   for (std::size_t i = 0; i < passes.size(); ++i) {
     const bool runs = !options.pass_limit || i < *options.pass_limit;
@@ -306,10 +306,15 @@ void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option 
     for (auto *option : {side_by_side, width, context}) option->needs(diff_option);
 }
 
-void add_pass_options(CLI::App &command, PassOptions &options) {
-  using ssa::PassCaptureMode;
-  auto *passes = add_passes_option(command, options.passes);
+CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
+  command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
   command
+      .add_option_function<u32>(
+          "--pass-limit", [&options](u32 count) { options.pass_limit = count; },
+          "Run only the first <count> passes, and print which run or are skipped. cc counts only optimization passes, "
+          "and restores SSA form after those it runs, so a limit ending after gvn tests gvn and gcm together")
+      ->option_text("<count>");
+  return command
       .add_option_function<std::string>(
           "-O",
           [&options](const std::string &text) {
@@ -319,15 +324,13 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
           },
           "Run the passes of an optimization level. Levels above 2, 's', 'z' and 'fast' run 2, and 'g' runs 1")
       ->take_last()
-      ->option_text("<level>")
-      ->excludes(passes);
-  command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
-  command
-      .add_option_function<u32>(
-          "--pass-limit", [&options](u32 count) { options.pass_limit = count; },
-          "Run only the first <count> passes, and print which run or are skipped. Legalization appended by cc always "
-          "runs. cc also restores SSA, so a limit ending after gvn tests gvn and gcm together")
-      ->option_text("<count>");
+      ->option_text("<level>");
+}
+
+void add_pass_options(CLI::App &command, PassOptions &options) {
+  using ssa::PassCaptureMode;
+  auto *passes = add_passes_option(command, options.passes);
+  add_pipeline_options(command, options)->excludes(passes);
   add_pass_list_option(command, "--remarks", options.remarks, "Print remarks from the listed passes");
   auto *print_after = command
       .add_option_function<std::vector<std::string>>(

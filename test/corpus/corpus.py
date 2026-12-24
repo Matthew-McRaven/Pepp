@@ -20,7 +20,7 @@
   corpus.py list                          print each program, with the reason for skipping it, if any
   corpus.py check                         compile and run each program, and compare main's result with the manifest's
   corpus.py check matrix -O 0             check one program at one level (default: every program at 0 and 1)
-  corpus.py check collatz -O 1 -- --print-changed --side-by-side
+  corpus.py check collatz --emu -- -fno-peephole2
                                           pass the flags after -- to cc
   corpus.py check collatz --keep          also write each program's IL to ./corpus/NAME.O<level>.ssa, and its Pep/10
                                           assembly to ./corpus/NAME.O<level>.pep
@@ -33,26 +33,32 @@
                                           executes
   corpus.py count --emu --each-pass       also count after each optional pass, and print the mean ratio of each pass
 
+To inspect the passes, keep a program's unoptimized IL and give it to il:
+  corpus.py check collatz -O 0 --keep
+  pepp-term il -O1 --print-changed --side-by-side -o /dev/null corpus/collatz.O0.ssa
+
 check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz
 build's. Both run a skipped program only if it is named. Don't pass -c, -S or -o after --, since both choose cc's
 outputs. If the backend rejects a program, --keep reports the error without failing the check. check passes -O for each
 level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its own. --each-pass
 limits cc with --pass-limit and discards the stderr of each command that exits with 0. cc then restores SSA form with
-gcm or ssa if needed, and always runs legalization.
+gcm or ssa if needed. cc legalizes the IL only for the backend, so only --emu checks legalization.
 
 count --each-pass also adds steps, and with --emu text_bytes and emu_steps, to the input and to each optional pass. It
-measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form, then the
-required passes. Each of these counters gets a table at the end, which compares each pass with the previous pass and
-with no optional pass. It shows the harmonic mean of the programs' before / after ratios, which exceeds 1 if the counter
-fell. Benchmarks have their own means. If any program fails with the passes up to some pass, that pass has no means, and
-those of the next pass include its effect. Programs that fail with no optional pass are left out.
+measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form. For
+text_bytes and emu_steps, the build then runs the required passes. Each of these counters gets a table at the end, which
+compares each pass with the previous pass and with no optional pass. It shows the harmonic mean of the programs' before
+/ after ratios, which exceeds 1 if the counter fell. Benchmarks have their own means. If any program fails with the
+passes up to some pass, that pass has no means, and those of the next pass include its effect. Programs that fail with
+no optional pass are left out.
 
 --emu links each program with compiler-rt and runs it under the Pep/10 OS, so a failure that appears only there points
 to a bug in the backend, the assembler or the linker. With --keep, it also writes each executable to ./corpus. To try a
 change to compiler-rt without rebuilding pepp-term, add `-- -resource-dir core/crt` in the repository's root.
 
-count also runs the final IL in ilemu, and lists the number of executed instructions and jumps as the steps counter of
-the last pass. A compiler-rt call is one step. --emu adds two counters to the last pass: text_bytes is the size of the
+count runs the optimization passes in il, which logs the counters. count also runs the final IL in ilemu, and lists the
+number of executed instructions and jumps as the steps counter of the last pass. A multiplication or division is one
+step, since il does not legalize the IL. --emu adds two counters to the last pass: text_bytes is the size of the
 program's code without compiler-rt, and emu_steps is the number of Pep/10 instructions executed, including those of
 compiler-rt and the OS.
 
@@ -175,7 +181,7 @@ def check_each_pass(program, level, out, arguments):
         passes = optional_passes(program, [f"-O{level}", *arguments.cc_args], arguments)
     except CommandFailed as error:
         return str(error)
-    if not passes: return "cc listed no passes"
+    if level and not passes: return "cc listed no passes"
     for count in range(len(passes) + 1):
         if failure := check_program(program, level, out, arguments, count):
             last = f"after {passes[count - 1]}" if count else "with no optional pass"
@@ -236,14 +242,15 @@ def cc_flags(arguments):
 
 
 def count_program(program, arguments):
-    """Returns the pass name and nonzero module counters of each run in cc's pass log. Run 0 is the input. Also
+    """Returns the pass name and nonzero module counters of each run in il's pass log. Run 0 is the input. Also
     interprets the final IL, and stores the number of instructions and jumps executed in the last run's counters. With
     --emu, adds the counters of the Pep/10 code there. If the program fails to run, also returns the error."""
     flags = cc_flags(arguments)
     with tempfile.TemporaryDirectory() as scratch:
-        il = pathlib.Path(scratch) / f"{program.name}.ssa"
+        source_il, il = pathlib.Path(scratch, "input.ssa"), pathlib.Path(scratch, "program.ssa")
+        run_pepp(arguments.pepp_term, ["cc", *flags, "-O0", "--emit-il", source_il, program.source], quiet=True)
         ran = run_pepp(arguments.pepp_term,
-                       ["cc", *flags, "--save-log=-", "--emit-il", il, program.source], quiet=True)
+                       ["il", f"-O{arguments.level or 0}", "--save-log=-", "-o", il, source_il], quiet=True)
         runs = [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
                 for run in json.loads(ran.stdout)["runs"]]
         try:
@@ -346,7 +353,7 @@ def count_programs(programs, arguments):
         pool.shutdown(cancel_futures=True)
     for (index, error), names in sorted(failures.items()):
         print(f"{passes[index]} (run {index}): {len(names)} failed (e.g., {names[0]}): {error}")
-    if passes:
+    if len(passes) > 1:
         for counter in ["steps", *(["emu_steps", "text_bytes"] if arguments.emu else [])]:
             print_pass_means(counter, passes, tables, {program.name for program in selected if program.benchmark})
     if arguments.save: pathlib.Path(arguments.save).write_text(json.dumps(tables, indent=1) + "\n")
@@ -373,14 +380,17 @@ def parse_arguments(argv):
                        help="report the first optional pass that makes a program fail")
     count = commands.add_parser("count", parents=[common],
                                 help="print the IL counters after each pass and the final IL's step count",
-                                epilog="Arguments after -- go to cc (e.g., --passes=LIST in place of -O).")
-    count.add_argument("-O", dest="level", type=int, choices=LEVELS, help="optimization level (default: cc's)")
+                                epilog="Arguments after -- go to cc.")
+    count.add_argument("-O", dest="level", type=int, choices=LEVELS, help="optimization level (default: 0)")
     count.add_argument("--each-pass", action="store_true", help="also count after each optional pass")
     count.add_argument("-j", dest="jobs", type=int, metavar="N",
                        help="number of parallel jobs (default: from the number of CPUs)")
     count.add_argument("--save", metavar="FILE", help="also write the tables to FILE as JSON")
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]
+    # il runs the counted passes, and does not receive these arguments.
+    if arguments.command == "count" and any(arg.startswith(("-O", "--pass-limit")) for arg in arguments.cc_args):
+        parser.error("count takes -O before --, and --each-pass instead of --pass-limit")
     return arguments
 
 
