@@ -61,7 +61,7 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
     for (const ssa::Ins &ins : block->ins)
       if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
       else if (ins.op.op == ssa::Op::Call && ins.to) {
-        if (const ssa::TypeID type = fn.calls[ins.args[1].index].signature.result.aggregate) {
+        if (const ssa::TypeID type = ssa::call_site(fn, ins).signature.result.aggregate) {
           const ssa::ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
           place(ins.to.index, layout.size, layout.align);
         }

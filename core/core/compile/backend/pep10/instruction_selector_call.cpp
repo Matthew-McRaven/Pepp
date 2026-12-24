@@ -95,7 +95,7 @@ void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation
 }
 
 void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
-  const ssa::CallSite &call = _info.fn.calls[ins.args[1].index];
+  const ssa::CallSite &call = ssa::call_site(_info.fn, ins);
   const std::span<const ssa::AbiParam> params = call.signature.params;
   const DataLayout &layout = _info.module.layout;
   const ValueLocation callee = location_of(ins.args[0]);
