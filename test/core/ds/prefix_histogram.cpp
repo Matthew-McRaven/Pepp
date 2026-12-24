@@ -16,10 +16,32 @@
  */
 
 #include "core/ds/prefix_histogram.hpp"
+#include <algorithm>
 #include <catch/catch.hpp>
+#include <iterator>
 #include <vector>
 #include "core/ds/sliding_window.hpp"
 #include "core/integers.h"
+
+static_assert(std::forward_iterator<pepp::PrefixHistogram<u32>::ElementsIterator>);
+
+namespace {
+struct SequenceCount {
+  std::vector<u32> elements;
+  u64 count;
+  bool operator==(const SequenceCount &) const = default;
+};
+
+std::vector<SequenceCount> copy_sequences(const pepp::PrefixHistogram<u32> &histogram, u32 length) {
+  std::vector<SequenceCount> ret;
+  for (const auto sequence : histogram.sequences(length)) {
+    SequenceCount copy{{}, sequence.count()};
+    std::ranges::copy(sequence.elements(), std::back_inserter(copy.elements));
+    ret.push_back(copy);
+  }
+  return ret;
+}
+} // namespace
 
 TEST_CASE("PrefixHistogram", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   pepp::PrefixHistogram<u32> histogram;
@@ -28,9 +50,9 @@ TEST_CASE("PrefixHistogram", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   histogram.add(std::vector<u32>{0x100, 0x300});
   histogram.add(std::vector<u32>{0x100, 0x200});
 
-  CHECK(histogram.sequences(1) == std::vector<pepp::PrefixHistogram<u32>::Sequence>{{{0x100}, 4}});
-  CHECK(histogram.sequences(2) == std::vector<pepp::PrefixHistogram<u32>::Sequence>{
-                                      {{0x100, 0x400}, 2}, {{0x100, 0x200}, 1}, {{0x100, 0x300}, 1}});
+  CHECK(copy_sequences(histogram, 1) == std::vector<SequenceCount>{{{0x100}, 4}});
+  CHECK(copy_sequences(histogram, 2) ==
+        std::vector<SequenceCount>{{{0x400, 0x100}, 2}, {{0x300, 0x100}, 1}, {{0x200, 0x100}, 1}});
   CHECK(histogram.sequences(0).empty());
   CHECK(histogram.sequences(3).empty());
 }
@@ -43,7 +65,7 @@ TEST_CASE("PrefixHistogram counts the prefixes of a SlidingWindow", "[scope:core
     histogram.add(window.newest_first());
   }
 
-  // Sequences are newest first, so {2, 1} counts a 1 pushed before a 2.
-  CHECK(histogram.sequences(2) == std::vector<pepp::PrefixHistogram<u32>::Sequence>{{{1, 2}, 2}, {{2, 1}, 2}});
-  CHECK(histogram.sequences(3) == std::vector<pepp::PrefixHistogram<u32>::Sequence>{{{1, 2, 1}, 2}, {{2, 1, 2}, 1}});
+  // newest_first() and elements() each reverse the order, so the expected values are in push order.
+  CHECK(copy_sequences(histogram, 2) == std::vector<SequenceCount>{{{1, 2}, 2}, {{2, 1}, 2}});
+  CHECK(copy_sequences(histogram, 3) == std::vector<SequenceCount>{{{1, 2, 1}, 2}, {{2, 1, 2}, 1}});
 }
