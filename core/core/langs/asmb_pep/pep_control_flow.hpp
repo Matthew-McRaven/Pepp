@@ -20,6 +20,9 @@
 
 namespace pepp::tc {
 
+// Returns FallThrough for a call, since control returns to the next line.
+ControlFlow control_flow_of(pep::SharedOpBehavior behavior);
+
 struct PepControlFlow {
   using Line = PepInstructionLine;
   static LineControlFlow control_flow(const Line &line);

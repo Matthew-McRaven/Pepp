@@ -18,8 +18,6 @@
 
 namespace pepp::tc {
 
-namespace {
-// Returns FallThrough for a call, since control returns to the next line.
 ControlFlow control_flow_of(pep::SharedOpBehavior behavior) {
   using enum pep::SharedOpBehavior;
   switch (behavior) {
@@ -40,7 +38,6 @@ ControlFlow control_flow_of(pep::SharedOpBehavior behavior) {
   default: return ControlFlow::FallThrough;
   }
 }
-} // namespace
 
 LineControlFlow PepControlFlow::control_flow(const Line &line) {
   const Operand &operand = line.instruction.operand;
