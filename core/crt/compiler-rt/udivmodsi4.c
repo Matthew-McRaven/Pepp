@@ -30,10 +30,10 @@
 static unsigned long divide_by_word(unsigned long num, unsigned den, int modwanted) {
   const unsigned high = (unsigned)(num >> 16);
   unsigned low = (unsigned)num, remainder = high, quotient_high = 0;
-  if (!high) return __udivmodhi4(low, den, modwanted);
+  if (!high) return modwanted ? low % den : low / den;
   if (high >= den) {
-    remainder = __udivmodhi4(high, den, 1);
-    if (!modwanted) quotient_high = __udivmodhi4(high, den, 0);
+    remainder = high % den;
+    if (!modwanted) quotient_high = high / den;
   }
   // Move each bit of the low word into the remainder, and shift a bit of the quotient into its place.
   for (int i = 16; i; --i) {
