@@ -95,7 +95,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
 }
 )");
 
-  // %addend stays signed because an add reads it, and %outside because 200 is outside s8.
+  // Nothing changes %addend (an add reads it), %outside (200 does not fit in s8) or %word (the store writes 16 bits).
   const auto compared = run_pass(R"(define @g(%p: i16) -> i16 {
 ^start:
   %c = load.s8 %p : (i16) -> i16
@@ -107,6 +107,13 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %outside = load.s8 %p : (i16) -> i16
   %outside_eq = cmp.eq %outside, 200 : (i16, i16) -> i16
   %low = ext.s8 %p : (i16) -> i16
+  %byte = ext.u8 %p : (i16) -> i16
+  store.i8 %byte, %p : (i16, i16) -> ()
+  %word = ext.u8 %p : (i16) -> i16
+  store %word, %p : (i16, i16) -> ()
+  %s = load.s8 %p : (i16) -> i16
+  %char = ext.u8 %s : (i16) -> i16
+  store.i8 %char, %p : (i16, i16) -> ()
   brif %low, ^one, ^two
 ^one:
   ret %ne
@@ -115,7 +122,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
 }
 )",
                                  pepp::tc::Pass::StrengthReduction);
-  CHECK(counter_value(compared, StrengthReductionCounter::StrengthReductions) == 2);
+  CHECK(counter_value(compared, StrengthReductionCounter::StrengthReductions) == 5);
   CHECK(*compared.text == R"(define @g(%p: i16) -> i16 {
 ^start:
   %c = load.u8 %p : (i16) -> i16
@@ -127,6 +134,13 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %outside = load.s8 %p : (i16) -> i16
   %outside_eq = cmp.eq %outside, 200 : (i16, i16) -> i16
   %low = ext.u8 %p : (i16) -> i16
+  %byte = copy %p : (i16) -> i16
+  store.i8 %byte, %p : (i16, i16) -> ()
+  %word = ext.u8 %p : (i16) -> i16
+  store %word, %p : (i16, i16) -> ()
+  %s = load.u8 %p : (i16) -> i16
+  %char = copy %s : (i16) -> i16
+  store.i8 %char, %p : (i16, i16) -> ()
   brif %low, ^one, ^two
 
 ^one:

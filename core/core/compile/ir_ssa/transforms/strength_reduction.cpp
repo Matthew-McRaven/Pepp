@@ -182,24 +182,70 @@ bool is_only_used_in_equality_comparison(const Function &fn, const UseDefLists &
   });
 }
 
-// Zero-extends each signed load and ext only compared for equality, and returns their count.
-u64 rewrite_as_unsigned(Builder &builder, Function &fn) {
+// Returns true if the value is used, and only as the data of integer exts and stores no wider than the given width.
+bool has_all_n_bit_users(const UseDefLists &lists, Ref value, u8 width) {
+  const auto uses = lists.uses(value.tmp_id());
+  return !uses.empty() && std::ranges::all_of(uses, [&](const Use &use) {
+    if (use.kind != UseKind::Ins) return false;
+    const Ins &user = *use.point.ins();
+    if (user.op.op == Op::Store)
+      return user.args[1] != value && user.op.type().encoding == Encoding::Bits && user.op.type().bits <= width;
+    return user.op.op == Op::Ext && user.op.type().encoding != Encoding::Float && user.op.type().bits <= width;
+  });
+}
+
+// Callers must pass a load or ext.
+void rewrite_as_unsigned(Ins &ins) {
+  const DataType type{Encoding::Unsigned, ins.op.type().bits};
+  ins.op = ins.op.op == Op::Load ? Operation::memory(Op::Load, type, ins.op.flags()) : Operation{Op::Ext, type};
+}
+
+// Zero-extends the constants compared with the result of the load or ext.
+void zero_extend_constants(Builder &builder, Function &fn, const UseDefLists &lists, const Ins &ins) {
+  for (const Use &use : lists.uses(ins.to.tmp_id())) {
+    if (use.kind != UseKind::Ins) continue;
+    Ins &cmp = ins_at(fn, use.point);
+    Ref &constant = cmp.args[other_operand(cmp, ins.to)];
+    const u64 extended = *extended_value(ins.op.type(), static_cast<u64>(*integer_constant(fn, constant)));
+    constant = builder.get_con(Con{static_cast<i64>(extended)});
+  }
+}
+
+// Rewrites a load or ext if no user needs its upper bits, and returns the number of instructions changed.
+u64 rewrite_extension(Builder &builder, Function &fn, const UseDefLists &lists, Ins &ins) {
+  const bool is_signed = ins.op.type().encoding == Encoding::Signed;
+  if (is_signed && is_only_used_in_equality_comparison(fn, lists, ins.to, ins.op.type())) {
+    rewrite_as_unsigned(ins);
+    zero_extend_constants(builder, fn, lists, ins);
+    return 1;
+  } else if (!has_all_n_bit_users(lists, ins.to, ins.op.type().bits)) return 0;
+  else if (ins.op.op == Op::Load && is_signed) {
+    rewrite_as_unsigned(ins);
+    u64 ret = 1;
+    for (const Use &use : lists.uses(ins.to.tmp_id())) {
+      Ins &user = ins_at(fn, use.point);
+      if (user.op != Operation{Op::Ext, ins.op.type()} || user.cls != ins.cls) continue;
+      rewrite(user, Op::Copy, ins.to);
+      ++ret;
+    }
+    return ret;
+  } else if (ins.op.op == Op::Ext && class_of(fn, ins.args[0]) == ins.cls) {
+    rewrite(ins, Op::Copy, ins.args[0]);
+    return 1;
+  }
+  return 0;
+}
+
+// Rewrites loads and exts whose upper bits no user needs, and returns the rewrite count.
+u64 rewrite_extensions(Builder &builder, Function &fn) {
   const UseDefLists lists(fn);
   u64 ret = 0;
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
-      if ((ins.op.op != Op::Load && ins.op.op != Op::Ext) || ins.op.type().encoding != Encoding::Signed) continue;
-      if (!is_only_used_in_equality_comparison(fn, lists, ins.to, ins.op.type())) continue;
-      const DataType type{Encoding::Unsigned, ins.op.type().bits};
-      ins.op = ins.op.op == Op::Load ? Operation::memory(Op::Load, type, ins.op.flags()) : Operation{Op::Ext, type};
-      for (const Use &use : lists.uses(ins.to.tmp_id())) {
-        if (use.kind != UseKind::Ins) continue;
-        Ins &cmp = ins_at(fn, use.point);
-        Ref &constant = cmp.args[other_operand(cmp, ins.to)];
-        const u64 extended = *extended_value(type, static_cast<u64>(*integer_constant(fn, constant)));
-        constant = builder.get_con(Con{static_cast<i64>(extended)});
-      }
-      ++ret;
+      if (ins.op.op != Op::Load && ins.op.op != Op::Ext) continue;
+      const Encoding encoding = ins.op.type().encoding;
+      if (encoding == Encoding::Signed || encoding == Encoding::Unsigned)
+        ret += rewrite_extension(builder, fn, lists, ins);
     }
   return ret;
 }
@@ -208,8 +254,8 @@ u64 rewrite_as_unsigned(Builder &builder, Function &fn) {
 
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
   Builder builder(fn);
-  // The walk below empties the blocks, so zero-extend first.
-  u64 strength_reductions = rewrite_as_unsigned(builder, fn);
+  // The walk below empties the blocks, so rewrite the extensions first.
+  u64 strength_reductions = rewrite_extensions(builder, fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     if (is_integer(ins.cls) &&
         (strength_reduce_unsigned(builder, fn, ins) || strength_reduce_signed(builder, fn, ins) ||
