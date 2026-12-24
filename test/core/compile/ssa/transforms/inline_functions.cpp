@@ -26,8 +26,7 @@ TEST_CASE("IL inlining of a function called once", "[scope:core][scope:core.comp
   using namespace pepp::tc::ssa;
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  pepp::tc::DiagnosticTable diag;
-  parse(diag, module, sources, R"(!pair = {i16, i16}
+  parse_module(R"(!pair = {i16, i16}
 !triple = {i16, i16, i16}
 !huge = {[16777216 x i8]}
 declare @sink(i16)
@@ -161,8 +160,8 @@ define internal @self() {
   call @self() : () -> ()
   ret
 }
-)");
-  REQUIRE(diag.count() == 0);
+)",
+               module, sources);
 
   const auto log = run_module_pass(module, sources, Pass::Inline, IlForm::SSA);
   CHECK(to_string(module, sources) == R"(target pep10
@@ -361,7 +360,6 @@ TEST_CASE("IL inlining of a function with several calls", "[scope:core][scope:co
 
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  pepp::tc::DiagnosticTable diag;
   const std::string text = R"(@total = global <{i16 0}>
 
 define @main(%x: i16) -> i16 {
@@ -393,8 +391,7 @@ define internal @mixed(%x: i16) -> i16 {
 define @exported(%x: i16) -> i16 { ^start: ret %x }
 define internal @taken(%x: i16) -> i16 { ^start: ret %x }
 )" + slots + costly + "define common @merged() { ^start: ret }\n";
-  parse(diag, module, sources, text);
-  REQUIRE(diag.count() == 0);
+  parse_module(text, module, sources);
 
   const auto log = run_module_pass(module, sources, Pass::Inline, IlForm::SSA);
   const std::string expected = R"(target pep10

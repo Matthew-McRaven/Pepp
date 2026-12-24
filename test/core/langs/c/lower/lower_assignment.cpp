@@ -24,12 +24,6 @@ using namespace c_lower_test;
 
 TEST_CASE("C lowering applies compound assignment and increment in the computation types",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view int_class;
-    // The expected text of k. Empty on rv32, whose sub-word conversions the first case checks.
-    std::string_view k;
-  };
   constexpr std::string_view pep10_k = R"(define @k(%c: s8, %i: i16) -> i16 {
 ^bb0:
   %c.addr = alloc 1 {align = 1} : (i16) -> i16
@@ -55,6 +49,7 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
   ret %10
 }
 )";
+  // rv32 skips k, since lower_operations.cpp checks sub-word conversions on rv32.
   for (const auto &[layout, int_class, k] : {Target{pep10(), "i16", pep10_k}, Target{rv32(), "i32", {}}}) {
     CompileContext ctx(layout);
     ssa::Module module;

@@ -16,17 +16,12 @@
  */
 
 #include <catch/catch.hpp>
-#include <string_view>
 #include "../run_pass.hpp"
 
 TEST_CASE("IL block placement", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  const auto rewrite = [](std::string_view text) {
-    return *run_pass(text, pepp::tc::Pass::PlaceBlocks, pepp::tc::ssa::IlForm::TAC).text;
-  };
-
   // The brif lists the exit first and ^back is last in the text, but ^back has the larger loop weight, so ^back follows
   // ^head. Among equal weights, the then arm and the switch's default come first. ^dead is unreachable.
-  CHECK(rewrite(R"(define @f(%c: i32) -> i32 {
+  const auto record = run_pass(R"(define @f(%c: i32) -> i32 {
 ^start:
   brif %c, ^then, ^else
 
@@ -55,7 +50,9 @@ TEST_CASE("IL block placement", "[scope:core][scope:core.compile][kind:unit][arc
 ^back:
   jump ^head
 }
-)") == R"(define @f(%c: i32) -> i32 {
+)",
+                               pepp::tc::Pass::PlaceBlocks, pepp::tc::ssa::IlForm::TAC);
+  CHECK(*record.text == R"(define @f(%c: i32) -> i32 {
 ^start:
   brif %c, ^then, ^else
 

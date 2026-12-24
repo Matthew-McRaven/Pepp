@@ -16,14 +16,10 @@
  */
 
 #include "core/compile/ir_ssa/analysis/alias.hpp"
-#include <algorithm>
 #include <catch/catch.hpp>
-#include <string>
 #include <string_view>
-#include <vector>
 #include "../parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/global_alias.hpp"
-#include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 
 namespace {
@@ -34,23 +30,17 @@ struct Analyzed {
   Module module;
   pepp::tc::support::SourceFileTable sources;
   const Function &fn;
-  std::vector<std::string> names;
   BaseOffsets offsets;
   GlobalAliasAnalysis globals;
   AliasAnalysis alias;
 
   explicit Analyzed(std::string_view text)
-      : fn(parse_function(text, module, sources)), names(tmp_names(fn, module)),
-        offsets(fn, ControlFlowGraph(fn), UseDefLists(fn)), globals(module),
+      : fn(parse_function(text, module, sources)), offsets(fn, ControlFlowGraph(fn), UseDefLists(fn)), globals(module),
         alias(fn, offsets, module.layout, &globals) {
     CHECK(verify(fn, module).empty());
     CHECK(verify_ssa(fn, module).empty());
   }
-  BaseOffset resolve_tmp(std::string_view name) const {
-    const auto found = std::ranges::find(names, name);
-    REQUIRE(found != names.end());
-    return *offsets.resolve(Ref::tmp(TmpID{static_cast<u32>(found - names.begin())}));
-  }
+  BaseOffset resolve_tmp(std::string_view name) const { return *offsets.resolve(Ref::tmp(find_tmp(fn, module, name))); }
 };
 } // namespace
 

@@ -27,12 +27,7 @@ using namespace c_lower_test;
 
 TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view pointer_class;
-    // The instructions after the load in l. Only pep10 extends the pointer, since its long is wider.
-    std::string_view long_tail;
-  };
+  // In l, only pep10 extends the pointer, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %1 = ext.u16 %0 : (i16) -> i32\n  ret %1";
   for (const auto &[layout, pointer_class, long_tail] :
        {Target{pep10(), "i16", pep10_tail}, Target{rv32(), "i32", "  ret %0"}}) {
@@ -155,12 +150,7 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
 }
 
 TEST_CASE("C lowering adds to and subtracts pointers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view pointer_class;
-    // The instructions after the division in d. Only pep10 extends the result, since its long is wider.
-    std::string_view difference_tail;
-  };
+  // In d, only pep10 extends the difference, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %4 = ext.s16 %3 : (i16) -> i32\n  ret %4";
   for (const auto &[layout, pointer_class, difference_tail] :
        {Target{pep10(), "i16", pep10_tail}, Target{rv32(), "i32", "  ret %3"}}) {

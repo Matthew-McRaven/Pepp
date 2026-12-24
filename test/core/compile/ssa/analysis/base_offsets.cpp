@@ -16,12 +16,10 @@
  */
 
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include <algorithm>
 #include <catch/catch.hpp>
 #include <optional>
 #include <string_view>
 #include "../parse_function.hpp"
-#include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 
 TEST_CASE("IL base offsets", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -55,12 +53,7 @@ define @f(%n: i16, %rec: i16 {byval = !pair}) -> i16 {
   CHECK(verify(fn, module).empty());
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
-  const auto names = tmp_names(fn, module);
-  const auto id = [&](std::string_view name) {
-    const auto found = std::ranges::find(names, name);
-    REQUIRE(found != names.end());
-    return TmpID{static_cast<u32>(found - names.begin())};
-  };
+  const auto id = [&](std::string_view name) { return find_tmp(fn, module, name); };
   const auto find = [&](std::string_view name) -> std::optional<BaseOffset> {
     const BaseOffset *entry = offsets.find(id(name));
     return entry ? std::optional{*entry} : std::nullopt;

@@ -28,12 +28,7 @@ using namespace c_lower_test;
 
 TEST_CASE("C lowering stores each object in a slot",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  struct Target {
-    DataLayout layout;
-    std::string_view int_class;
-    // The expected text of f. Plain char is signed on pep10 and unsigned on rv32.
-    std::string_view f;
-  };
+  // Plain char is signed on pep10 and unsigned on rv32.
   constexpr std::string_view pep10_f = R"(define @f(%a: i16, %c: s8) -> i16 {
 ^bb0:
   %a.addr = alloc 2 {align = 2} : (i16) -> i16

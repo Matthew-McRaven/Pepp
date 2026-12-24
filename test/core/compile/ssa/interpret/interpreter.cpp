@@ -17,14 +17,13 @@
 
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
 #include <catch/catch.hpp>
+#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
-#include "core/langs/ssa/parser.hpp"
 
 TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
   Module module;
   pepp::tc::support::SourceFileTable sources;
-  pepp::tc::DiagnosticTable diagnostics;
   // @fact calls itself through a pointer stored in @table, and multiplies with @__mulhi3, which has no definition.
   // @wide divides 0x60003 by 3 with @__udivsi3, and returns the high word times 16 plus the low word. It first copies
   // the quotient onto itself, since equal regions are legal. @overlap copies 4 bytes to an address 2 bytes past the
@@ -35,7 +34,7 @@ TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]
   // Each of @argument, @unsigned_result and @unsigned_caller fails on a value without its extension. @argument passes
   // 255 to an s8 parameter through an i16 signature, @unsigned_result returns -1 as u8, and @unsigned_caller reads
   // @extended's result of -128 through a u8 signature.
-  parse(diagnostics, module, sources, R"(target pep10
+  parse_module(R"(target pep10
 !pair = { i16, i16 }
 @table = constant <{ i16 @fact }>
 declare @__mulhi3(i16, i16) -> i16
@@ -172,8 +171,8 @@ define @null() -> i16 {
   %v = load 0 : (i16) -> i16
   ret %v
 }
-)");
-  REQUIRE(diagnostics.count() == 0);
+)",
+               module, sources);
 
   const auto factorial = run(module, "main");
   REQUIRE(factorial);

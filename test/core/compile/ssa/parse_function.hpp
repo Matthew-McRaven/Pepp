@@ -16,8 +16,11 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <catch/catch.hpp>
 #include <string_view>
+#include "core/compile/ir_ssa/names.hpp"
+#include "core/integers.h"
 #include "core/langs/ssa/parser.hpp"
 
 // Parses text without errors into the Module.
@@ -34,4 +37,13 @@ inline pepp::tc::ssa::Function &parse_function(std::string_view text, pepp::tc::
   parse_module(text, module, sources);
   REQUIRE(module.functions.size() == 1);
   return *module.functions[0];
+}
+
+// Returns the temporary printed as %name, and fails the test if there is none.
+inline pepp::tc::ssa::TmpID find_tmp(const pepp::tc::ssa::Function &fn, const pepp::tc::ssa::Module &module,
+                                     std::string_view name) {
+  const auto names = pepp::tc::ssa::tmp_names(fn, module);
+  const auto found = std::ranges::find(names, name);
+  REQUIRE(found != names.end());
+  return pepp::tc::ssa::TmpID{static_cast<u32>(found - names.begin())};
 }
