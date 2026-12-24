@@ -1,0 +1,64 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/compile/backend/pep10/indexed_address.hpp"
+#include <catch/catch.hpp>
+#include <optional>
+#include <vector>
+#include "../../ssa/parse_function.hpp"
+#include "core/compile/backend/pep10/function_lowering_info.hpp"
+
+TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+  using namespace pepp::tc;
+  using backend::pep10::IndexedAddress;
+
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(define @f(%i: i16) -> i16 {
+^start:
+  %array = alloc 8 {align = 2} : (i16) -> i16
+  %field = add %array, 2 : (i16, i16) -> i16
+  %two = copy 2 : (i16) -> i16
+  %loaded = add %field, %i : (i16, i16) -> i16
+  %x = load %loaded : (i16) -> i16
+  %stored = add %i, %array : (i16, i16) -> i16
+  store %x, %stored : (i16, i16) -> ()
+  %constant = add %array, %two : (i16, i16) -> i16
+  store %x, %constant : (i16, i16) -> ()
+  %global = add @g, %i : (i16, i16) -> i16
+  store %x, %global : (i16, i16) -> ()
+  %escaped = add %array, %i : (i16, i16) -> i16
+  store %escaped, @g : (i16, i16) -> ()
+  %reused = add %array, %i : (i16, i16) -> i16
+  store %x, %reused : (i16, i16) -> ()
+  store %x, %reused : (i16, i16) -> ()
+  %far = add %array, %i : (i16, i16) -> i16
+  jump ^later
+^later:
+  %y = load %far : (i16) -> i16
+  ret %y
+}
+)",
+                                           module, sources);
+  const backend::pep10::FunctionLoweringInfo info{.fn = fn, .module = module};
+  const ssa::TmpID array = find_tmp(fn, module, "array"), i = find_tmp(fn, module, "i");
+  std::vector<std::optional<IndexedAddress>> expected(fn.tmps.size());
+  expected[find_tmp(fn, module, "loaded").value] = IndexedAddress{{array, 2}, i};
+  expected[find_tmp(fn, module, "stored").value] = IndexedAddress{{array, 0}, i};
+  // Each other pointer has a constant offset, a global base, a stored value, two uses or a use in another block.
+  CHECK(backend::pep10::find_indexed_addresses(fn, info.base_offsets, info.use_defs) == expected);
+}
