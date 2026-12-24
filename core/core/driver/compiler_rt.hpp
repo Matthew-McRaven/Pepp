@@ -19,6 +19,7 @@
 #include <expected>
 #include <string>
 #include "core/formats/ar/packed_archive.hpp"
+#include "core/link/link_config.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp::tc {
@@ -31,5 +32,7 @@ build_pep10_compiler_rt(const BuiltinRegistry::FilesystemProvider &files);
 // Returns the archive for the compiled-in sources. The first call builds it, and throws std::logic_error if a source
 // has an error.
 const bts::PackedInputArchive &pep10_compiler_rt();
+// Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
+std::expected<link::LinkInput, std::string> build_pep10_crt1(const BuiltinRegistry::FilesystemProvider &files);
 
 } // namespace pepp::tc

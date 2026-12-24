@@ -97,6 +97,5 @@ define @twice(%x: i32) -> i32 {
   Streamer<PepInstruction> streamer{ctx};
   backend::pep10::lower_module(module, streamer);
   const std::string text = context_source(ctx);
-  CHECK(text.starts_with("         CALL    main\n         STWA    2,s\n         RET\n"));
   CHECK(run_main(text).a == static_cast<u16>(expected));
 }

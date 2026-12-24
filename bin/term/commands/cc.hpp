@@ -36,10 +36,11 @@ public:
     bool stop_after_assembling = false;
     // The -o file. With -c or -S, "-" means stdout. If empty, use GCC's default name.
     std::string output_file;
-    // Set by -nostdlib. If true, link neither compiler-rt nor the symbols of the OS.
+    // Set by -nostdlib. Omit the startup file, compiler-rt and the symbols of the OS.
     bool no_standard_libraries = false;
-    // Set by -resource-dir to a directory, .tar or .tar.zst with the layout of core/crt. If empty, use the embedded
-    // compiler-rt.
+    // Set by -nostartfiles.
+    bool no_start_files = false;
+    // Set by -resource-dir to files laid out like core/crt. If empty, use the embedded runtime.
     std::string resource_dir;
     // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;

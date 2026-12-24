@@ -16,12 +16,9 @@
  */
 
 #include "core/compile/backend/pep10/lower_module.hpp"
-#include <algorithm>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include "core/arch/pepx/asmb/pep10.hpp"
-#include "core/arch/pepx/isa/pep10.hpp"
-#include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
@@ -30,25 +27,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-namespace {
-constexpr const auto &CALL = *pep::row_of(pep::pep10::instructions, "CALL");
-constexpr const auto &RET = *pep::row_of(pep::pep10::instructions, "RET");
-constexpr const auto &STWA = *pep::row_of(pep::pep10::instructions, "STWA");
-
-void place_startup(Streamer<PepInstruction> &streamer) {
-  const SymbolReference main = symbol_reference(streamer.context(), "main", 0);
-  streamer.append_instruction(PepInstruction{.row = &CALL, .mode = pep::AddrMode::I, .operand = main});
-  // The OS reserves the return-value slot above the return address.
-  const Immediate slot{.value = return_address_bytes, .size = word_bytes};
-  streamer.append_instruction(PepInstruction{.row = &STWA, .mode = pep::AddrMode::S, .operand = slot});
-  streamer.append_instruction(PepInstruction{.row = &RET, .mode = pep::AddrMode::Unary});
-}
-} // namespace
-
 void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
   define_symbols(streamer.context(), module);
-  const auto is_main = [&](const auto &fn) { return module.names.text(fn->name) == "main"; };
-  if (std::ranges::any_of(module.functions, is_main)) place_startup(streamer);
   for (const auto &fn : module.functions) lower_function(*fn, module, streamer, max_assignments);
   place_data(module, streamer);
 }

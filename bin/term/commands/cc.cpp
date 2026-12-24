@@ -47,6 +47,7 @@
 #include "core/langs/ssa/printer.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "core/resources/crt/crt.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
@@ -213,31 +214,41 @@ std::optional<ElfResult> assemble_file(const std::string &input_file, std::strin
   return std::move(*elf);
 }
 
-// Returns compiler-rt built from the resource directory, or the embedded copy if the path is empty. If that fails, logs
-// the error and returns nullopt.
-std::optional<pepp::bts::PackedInputArchive> load_compiler_rt(spdlog::logger &log, const std::string &resource_dir) {
-  if (resource_dir.empty()) return pep10_compiler_rt();
+// Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
+std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spdlog::logger &log,
+                                                                             const std::string &path) {
   std::error_code error;
-  if (!std::filesystem::exists(resource_dir, error)) {
-    log.error("cannot find the resource directory '{}'", resource_dir);
-    return std::nullopt;
-  }
-  auto archive = build_pep10_compiler_rt(*pepp::make_figure_filesystem(resource_dir));
-  if (archive) return std::move(*archive);
-  log.error("cannot build compiler-rt from '{}': {}", resource_dir, archive.error());
-  return std::nullopt;
+  if (std::filesystem::exists(path, error)) return pepp::make_figure_filesystem(path);
+  log.error("cannot find the resource directory '{}'", path);
+  return nullptr;
 }
 
-// Adds compiler-rt and the symbols of the Pep/10 OS to the inputs. If compiler-rt or the OS does not build, logs the
-// errors and returns false.
-bool add_standard_libraries(spdlog::logger &log, const std::string &resource_dir,
+// Adds compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false if one fails.
+bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
                             std::vector<pepp::link::LinkInput> &inputs) {
-  auto compiler_rt = load_compiler_rt(log, resource_dir);
-  if (!compiler_rt) return false;
+  std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> external;
+  if (!opts.resource_dir.empty()) {
+    external = open_resource_dir(log, opts.resource_dir);
+    if (!external) return false;
+  }
+  if (!external) inputs.push_back({pep10_compiler_rt()});
+  else if (auto archive = build_pep10_compiler_rt(*external)) inputs.push_back({std::move(*archive)});
+  else {
+    log.error("cannot build compiler-rt from '{}': {}", opts.resource_dir, archive.error());
+    return false;
+  }
   const auto os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
   if (!os.executable) return false;
-  inputs.push_back({std::move(*compiler_rt)});
   inputs.push_back({.source = os.executable->open(), .just_symbols = true});
+  if (opts.no_start_files) return true;
+  const auto *files = external ? external.get() : &pepp::crt::sources();
+  auto crt1 = build_pep10_crt1(*files);
+  if (!crt1) {
+    log.error("cannot build crt1: {}", crt1.error());
+    return false;
+  }
+  // Link crt1.o first, since the OS calls address 0.
+  inputs.insert(inputs.begin(), std::move(*crt1));
   return true;
 }
 
@@ -321,7 +332,7 @@ int CcTask::run() {
   else if (step != LastStep::Link) return 0;
 
   auto logger = term::stderr_logger("cc");
-  if (!_opts.no_standard_libraries && !add_standard_libraries(logger, _opts.resource_dir, inputs)) return 1;
+  if (!_opts.no_standard_libraries && !add_standard_libraries(logger, _opts, inputs)) return 1;
   return link_program(logger, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
 }
 
@@ -339,9 +350,11 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_flag("-S,--assemble", opts.stop_after_compiling, "Compile to assembly, but do not assemble or link");
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -c or -S)")
       ->option_text("<file>");
-  cmd->add_flag("-nostdlib", opts.no_standard_libraries, "Do not link compiler-rt or the symbols of the OS");
+  cmd->add_flag("-nostdlib", opts.no_standard_libraries,
+                "Do not link the startup file, compiler-rt or the symbols of the OS");
+  cmd->add_flag("-nostartfiles", opts.no_start_files, "Do not link the startup file");
   cmd->add_option("-resource-dir", opts.resource_dir,
-                  "Build compiler-rt from a directory, .tar or .tar.zst with the layout of Pepp's core/crt")
+                  "Build the runtime from a directory, .tar or .tar.zst with the layout of Pepp's core/crt")
       ->option_text("<path>");
   cmd->add_option("--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout)")->option_text("<file>");
   cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");

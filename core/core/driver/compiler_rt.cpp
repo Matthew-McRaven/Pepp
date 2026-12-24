@@ -98,11 +98,13 @@ std::expected<std::string, std::string> compile_to_assembly(const Files &files, 
 }
 
 // Returns an ELF object built from C or assembly source.
-std::expected<std::vector<u8>, std::string> build_object(const Files &files, const std::string &path) {
+std::expected<ElfResult, std::string> build_object(const Files &files, const std::string &path) {
   auto assembly = path.ends_with(".c") ? compile_to_assembly(files, path) : files.read_file(path);
   if (!assembly) return std::unexpected(assembly.error());
+  // read_file() returns an empty string for a missing file, and an empty source assembles without errors.
+  else if (assembly->empty()) return std::unexpected(fmt::format("{} is missing or empty", path));
   auto assembled = assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*assembly));
-  if (auto *elf = assembled.elf()) return elf_bytes(*elf);
+  if (auto *elf = assembled.elf()) return std::move(*elf);
   return std::unexpected(first_error(assembled.diagnostics, assembled.context->sources()));
 }
 
@@ -117,15 +119,22 @@ std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(cons
 
   bts::PackedGrowableArchive archive;
   for (const auto &[stem, path] : paths) {
-    const auto object = build_object(files, path);
+    auto object = build_object(files, path);
     if (!object) return std::unexpected(object.error());
-    const auto source = std::make_shared<bts::BufferSource>(std::vector<char>(object->begin(), object->end()));
+    const auto bytes = elf_bytes(*object);
+    const auto source = std::make_shared<bts::BufferSource>(std::vector<char>(bytes.begin(), bytes.end()));
     const auto elf = bts::open_input_elf(source);
     const auto symbols = bts::defined_globals(elf);
     if (const auto added = archive.add_member(stem + ".o", source->slice(0, source->size()), symbols); !added)
       return std::unexpected(describe(added.error()));
   }
   return bts::to_input_archive(archive).transform_error(describe);
+}
+
+std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files) {
+  auto object = build_object(files, "pep10/crt1.pep");
+  if (!object) return std::unexpected(object.error());
+  return link::LinkInput{link::LinkInput::Opened{"crt1.o", bts::OpenedInput{to_input_elf(*object)}}};
 }
 
 const bts::PackedInputArchive &pep10_compiler_rt() {
