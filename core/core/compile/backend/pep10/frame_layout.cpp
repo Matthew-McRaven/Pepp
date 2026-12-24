@@ -79,7 +79,7 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
     if (!stack_offsets[tmp] && !info.use_defs.uses(id).empty() && !assignment.registers[tmp] &&
-        !info.base_offsets.find(id))
+        !info.base_offsets.find(id) && !info.equivalent_memory[tmp])
       in_memory[ssa::size_of(fn.tmps[tmp].cls)].push_back(id);
   }
   // Give each color one slot, as LLVM's StackSlotColoring does. Temporaries of different sizes never share one, since

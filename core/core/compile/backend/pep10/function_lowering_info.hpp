@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <vector>
+#include "core/compile/backend/pep10/equivalent_memory.hpp"
 #include "core/compile/backend/pep10/indexed_address.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
@@ -42,6 +43,9 @@ struct FunctionLoweringInfo {
   // Indexed by TmpID.
   const std::vector<std::optional<ssa::IndexedAddress>> indexed_addresses =
       find_indexed_addresses(fn, base_offsets, use_defs);
+  // Indexed by TmpID. The memory at this address replaces the slot of a temporary without a register.
+  const std::vector<std::optional<ssa::BaseOffset>> equivalent_memory =
+      find_equivalent_memory(fn, base_offsets, use_defs);
   const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
   const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
 };

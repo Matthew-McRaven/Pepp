@@ -34,7 +34,7 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
   %byte = alloc 1 {align = 1} : (i16) -> i16
   %word = alloc 2 {align = 2} : (i16) -> i16
   %p = add %word, 2 : (i16, i16) -> i16
-  %wide = load @g : (i16) -> i32
+  %wide = load.s16 @g : (i16) -> i32
   %reg = add %a, %b : (i16, i16) -> i16
   %unread = copy %wide : (i32) -> i32
   store %p, %byte : (i16, i16) -> ()
@@ -42,7 +42,7 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 
 ^later:
   %rec = call @g() : () -> !trio
-  %big = load @g : (i16) -> i32
+  %big = load.s16 @g : (i16) -> i32
   %unread = copy %big : (i32) -> i32
   %late = add %reg, 1 : (i16, i16) -> i16
   ret %late
@@ -70,7 +70,7 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 ^start:
   %w = load @g : (i16) -> i16
   %x = load @g : (i16) -> i16
-  %y = load @g : (i16) -> i16
+  %y = load.s8 @g : (i16) -> i16
   store %y, @g : (i16, i16) -> ()
   brif %x, ^once, ^other
 ^once:

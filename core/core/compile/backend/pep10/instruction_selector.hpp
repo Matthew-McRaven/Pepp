@@ -155,6 +155,8 @@ private:
   // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
   ValueLocation location_of(const ssa::BaseOffset &value) const;
+  // Returns nullopt if the temporary has a register or no equivalent memory.
+  std::optional<ValueLocation> equivalent_memory_location(ssa::TmpID tmp) const;
   // Returns null unless the pointer holds only its index.
   const ssa::IndexedAddress *find_indexed_address(ssa::TmpID pointer) const;
   // Returns nullopt unless the pointer holds only its index. Callers must load the pointer into X before the access.

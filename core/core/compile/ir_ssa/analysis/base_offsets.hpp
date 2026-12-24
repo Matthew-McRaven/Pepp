@@ -64,6 +64,8 @@ public:
 
   // Returns null if the temporary has no known base and offset.
   const BaseOffset *find(TmpID tmp) const;
+  // Like find(TmpID), but also accepts an integer or symbol constant.
+  std::optional<BaseOffset> find(Ref ref) const;
   // Unlike find(), also returns unknown bases. Such a base holds a single value only in SSA form. Returns nullopt for a
   // null Ref, a call site, undef or a floating-point constant. A constant keeps its offset as written.
   std::optional<BaseOffset> resolve(Ref ref) const;

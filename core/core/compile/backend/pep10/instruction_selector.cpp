@@ -63,8 +63,9 @@ u8 access_bytes(const ssa::Ins &ins) {
   return bytes;
 }
 
-bool is_slot_value(const ValueLocation &location) {
-  return location.mode == pep::AddrMode::S && !location.is_slot_address;
+// Returns true for a value in d or s mode, where with_offset() reaches each byte.
+bool is_word_in_memory(const ValueLocation &location) {
+  return location.mode == pep::AddrMode::D || (location.mode == pep::AddrMode::S && !location.is_slot_address);
 }
 } // namespace
 
@@ -171,6 +172,8 @@ void InstructionSelector::select(ssa::ProgramPoint point) {
   if (_info.base_offsets.find(to)) return;
   // A volatile load must access memory even if nothing reads its result.
   else if (!is_read(to) && !_is_volatile) return;
+  // Place nothing for a load if every use can read its source.
+  else if (equivalent_memory_location(to)) return;
   else if (ins.op.op == ssa::Op::Load && ssa::load_store_size(ins) > word_bytes) select_wide_access(ins, point);
   else if (ins.op.op == ssa::Op::Load) select_load(ins, point);
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, point);
@@ -331,9 +334,8 @@ void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::ProgramPoint po
 }
 
 void InstructionSelector::place_shifted_word(ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg, u32 count) {
-  if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_slot_value(from)) {
-    // A slot holds the high byte of a word at offset 0. LDBr zero-extends it, so ASRr finishes the shift without an
-    // ANDr. A shift by 15 is shorter as a rotation.
+  if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_word_in_memory(from)) {
+    // LDBr zero-extends the high byte, so ASRr needs no ANDr. A shift by 15 is shorter as a rotation.
     place(LDB, reg, from);
     if (count > 8) place_shift(ssa::Op::Sar, reg, count - 8);
   } else {
@@ -389,6 +391,7 @@ ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
   const ssa::TmpID tmp = ref.tmp_id();
   if (const ssa::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
   else if (const ralloc::RegisterID reg = _registers[tmp.value]) return {reg};
+  else if (const auto memory = equivalent_memory_location(tmp)) return *memory;
   else if (_labels[tmp.value]) return slot_location(tmp);
   else unsupported("a temporary with neither a register nor a slot label");
 }
@@ -400,6 +403,12 @@ ValueLocation InstructionSelector::location_of(const ssa::BaseOffset &value) con
     ret.is_slot_address = true;
     return ret;
   } else return immediate_location(value.offset);
+}
+
+std::optional<ValueLocation> InstructionSelector::equivalent_memory_location(ssa::TmpID tmp) const {
+  const auto &address = _info.equivalent_memory[tmp.value];
+  if (!address || _registers[tmp.value]) return std::nullopt;
+  return memory_location(location_of(*address));
 }
 
 const ssa::IndexedAddress *InstructionSelector::find_indexed_address(ssa::TmpID pointer) const {
@@ -424,7 +433,11 @@ ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {
   if (!ref.is_tmp()) constant = ssa::constant_base_offset(_info.fn, ref);
   else if (const ssa::BaseOffset *known = _info.base_offsets.find(ref.tmp_id())) constant = *known;
   else if (_registers[ref.index]) throw std::logic_error("InstructionSelector: a wide temporary has a register");
-  else return slot_location(ref.tmp_id(), word_offset(ssa::size_of(_info.fn.tmps[ref.index].cls), word));
+  else {
+    const u32 offset = word_offset(ssa::size_of(_info.fn.tmps[ref.index].cls), word);
+    if (const auto memory = equivalent_memory_location(ref.tmp_id())) return with_offset(*memory, offset);
+    else return slot_location(ref.tmp_id(), offset);
+  }
 
   if (!constant || constant->has_base()) unsupported("a wide constant other than an integer");
   return immediate_location(constant->offset >> (8 * word_bytes * word));
@@ -503,8 +516,8 @@ void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
 
 void InstructionSelector::load_low_byte(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
-  // A slot holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
-  if (is_slot_value(from)) place(LDB, reg, with_offset(from, 1));
+  // Memory holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
+  if (is_word_in_memory(from)) place(LDB, reg, with_offset(from, 1));
   else {
     load(ref, reg);
     place(AND, reg, pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
