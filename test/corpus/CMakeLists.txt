@@ -68,6 +68,10 @@ foreach(_index RANGE ${_last})
                                    "PEPP_TERM=$<TARGET_FILE:pepp-term>")
   endif()
 endforeach()
+# Checks -O2 on one of the few programs that it compiles differently from -O1.
+add_test(NAME corpus/g723_enc_O2 COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" check -O 2
+                                         g723_enc --emu)
+set_tests_properties(corpus/g723_enc_O2 PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 # Compares compiler-rt's Pep/10 assembly with its C versions.
 add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/mutate.py")
 set_tests_properties(corpus/compiler_rt PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")

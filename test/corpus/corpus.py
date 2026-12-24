@@ -74,7 +74,7 @@ import tempfile
 MANIFEST = pathlib.Path(__file__).resolve().parent / "manifest.json"
 KEEP = pathlib.Path("corpus")
 LEVELS = [0, 1, 2]
-# The levels check runs by default. -O2 currently runs the same passes as -O1.
+# The levels check runs by default. -O2 differs from -O1 only in the register allocator's limit, so CTest runs it once.
 CHECKED_LEVELS = [0, 1]
 
 

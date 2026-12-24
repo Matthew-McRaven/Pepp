@@ -35,6 +35,7 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ralloc/register_assignment.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/compiler_rt.hpp"
@@ -134,8 +135,19 @@ struct CompileSettings {
   DataLayout layout;
   CompileOptions options;
   std::vector<Pass> passes;
+  std::size_t max_assignments = ralloc::default_max_assignments;
   bool needs_assembly = false;
 };
+
+// Returns the limit on register assignments for an optimization level. A lower limit compiles faster to larger code.
+std::size_t default_max_assignments(ssa::OptimizationLevel level) {
+  switch (level) {
+  case ssa::OptimizationLevel::O0: return 100;
+  case ssa::OptimizationLevel::O1: return 1000;
+  case ssa::OptimizationLevel::O2: break;
+  }
+  return ralloc::default_max_assignments;
+}
 
 // Returns the assembly of a C file, or nullopt after printing the errors. The assembly is empty unless
 // settings.needs_assembly. Also writes the pass reports and the --emit-il and --emit-asm files.
@@ -172,7 +184,7 @@ std::optional<std::string> compile_file(const CcTask::Options &opts, const Compi
   try {
     term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (settings.needs_assembly) assembly = backend::pep10::lower_to_assembly(module, opts.max_assignments);
+    if (settings.needs_assembly) assembly = backend::pep10::lower_to_assembly(module, settings.max_assignments);
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return std::nullopt;
@@ -282,12 +294,14 @@ int CcTask::run() {
   settings.needs_assembly = step != LastStep::Compile || _opts.stop_after_compiling || !_opts.asm_file.empty();
 
   const auto &pass_options = _opts.pass_options;
+  const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
+  settings.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level));
   // The backend needs legalized IL in TAC form, so the limit skips neither the legalization of a derived list nor
   // codegen preparation for assembly.
   std::vector<Pass> optional_passes = pass_options.passes;
   std::vector<Pass> required_passes;
   if (optional_passes.empty()) {
-    optional_passes = ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0));
+    optional_passes = ssa::optimization_passes(level);
     required_passes = ssa::legalization_passes(*layout);
   }
   if (settings.needs_assembly) {
@@ -371,8 +385,11 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
       ->option_text("<macro>")
       ->allow_extra_args(false);
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
-                  "Limit the register assignments kept at each node of the tree decomposition")
-      ->capture_default_str()
+                  fmt::format("Limit the register assignments kept at each node of the tree decomposition (default: "
+                              "{} at -O0, {} at -O1, {} at -O2)",
+                              default_max_assignments(ssa::OptimizationLevel::O0),
+                              default_max_assignments(ssa::OptimizationLevel::O1),
+                              default_max_assignments(ssa::OptimizationLevel::O2)))
       ->option_text("<count>");
   term::add_pass_options(*cmd, opts.pass_options);
 
