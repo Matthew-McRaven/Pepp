@@ -33,7 +33,7 @@ public:
   InstructionLiveness(const Function &fn, const Liveness &liveness);
   // Returns temporaries in increasing TmpID order. After a jump, they are those of Liveness::live_out(), which include
   // the jump's arguments.
-  std::span<const TmpID> live_after(InsSite site) const;
+  std::span<const TmpID> live_after(ProgramPoint point) const;
 
 private:
   // Indexed by Block::id. The position of the block's first instruction or jump, counting instructions and jumps in

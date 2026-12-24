@@ -95,8 +95,6 @@ enum class Op : u8 {
   // Calls the first operand. The second is a call site. For a callee returning an aggregate, the result points to the
   // aggregate.
   Call,
-  // Does nothing. A pass that deletes an instruction overwrites it with a Nop, because erasing shifts the InsSite of
-  // every later instruction.
   Nop,
 };
 

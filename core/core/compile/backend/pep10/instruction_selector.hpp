@@ -51,7 +51,7 @@ public:
   // non-default section or an unsupported instruction, jump or operand.
   void select_function(std::span<const ralloc::RegisterID> registers);
   // Returns the maximum size of the instruction's or jump's code, and places nothing. Throws as select_function() does.
-  u32 size_in_bytes(ssa::InsSite site, std::span<const ralloc::RegisterID> registers);
+  u32 size_in_bytes(ssa::ProgramPoint point, std::span<const ralloc::RegisterID> registers);
   u32 prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers);
 
 private:
@@ -65,12 +65,12 @@ private:
   u32 trial_size_in_bytes(std::span<const ralloc::RegisterID> registers, const std::function<void()> &place_code);
   // Reserves the frame and moves each argument to its parameter's register or slot.
   void place_prologue();
-  // Places the code of an instruction or jump. Like each select_*() below, preserves the registers live after the site.
-  void select(ssa::InsSite site);
+  // Places the code of an instruction or jump. Like each select_*() below, preserves the registers live after it.
+  void select(ssa::ProgramPoint point);
   // Omits any BR to the block that follows in layout order.
-  void select(const ssa::Jump &jump, ssa::InsSite site);
+  void select(const ssa::Jump &jump, ssa::ProgramPoint point);
   // Branches through a table of target addresses, indexed by the value.
-  void select_switch(const ssa::Jump &jump, ssa::InsSite site);
+  void select_switch(const ssa::Jump &jump, ssa::ProgramPoint point);
   // Leaves in X the byte offset of the value's table entry, or branches to the label for a value outside the cases'
   // range. Callers must pass the range's lowest value and its size.
   void place_jump_table_header(ssa::Ref value, i16 low, u32 size, core::symbol::Entry *outside);
@@ -78,18 +78,18 @@ private:
   void place_jump_table(const ssa::Jump &jump, core::symbol::Entry *table, i16 low, u32 size);
   // Returns the predicate to test, which may differ from the one passed. Callers must pass an integer class.
   ssa::Predicate select_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
-                                   ssa::InsSite site);
+                                   ssa::ProgramPoint point);
   // Like select_comparison(), but only for i32 or i64 operands.
   ssa::Predicate select_wide_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
-                                        ssa::InsSite site);
+                                        ssa::ProgramPoint point);
   // Pops any pushed register, first moving a result in N or Z to C. Returns the predicate to test afterward.
   ssa::Predicate pop_after_comparison(ssa::Predicate predicate, const ScratchRegister &work);
   // Moves the predicate's result into C, overwriting A, and returns uge (true if C is set) or ult (true if C is clear).
   // Places nothing for uge or ult.
   ssa::Predicate place_flags_to_carry(ssa::Predicate predicate);
-  void select_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
+  void select_arithmetic(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Computes an i32 or i64 result a word at a time from word 0.
-  void select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSite site);
+  void select_wide_arithmetic(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Adds two words and C, for a word above word 0. Leaves the carry out in C, except for the last word.
   void place_add_with_carry(ralloc::RegisterID work, const ValueLocation &left, const ValueLocation &right,
                             bool is_last);
@@ -97,22 +97,22 @@ private:
   void place_sub_with_borrow(ralloc::RegisterID work, const ValueLocation &left, const ValueLocation &right,
                              bool is_last);
   // Loads a byte or word, and extends it to the class of the result.
-  void select_load(const ssa::Ins &ins, ssa::InsSite site);
-  void select_cmp(const ssa::Ins &ins, ssa::InsSite site);
-  void select_store(const ssa::Ins &ins, ssa::InsSite site);
-  void select_wide_access(const ssa::Ins &ins, ssa::InsSite site);
+  void select_load(const ssa::Ins &ins, ssa::ProgramPoint point);
+  void select_cmp(const ssa::Ins &ins, ssa::ProgramPoint point);
+  void select_store(const ssa::Ins &ins, ssa::ProgramPoint point);
+  void select_wide_access(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Overwrites the register. Callers must pass the memory operand of the first byte.
   void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
   // Overwrites the register. Callers must pass the memory operand of the first byte.
   void place_word_stores(ssa::Ref value, u32 size, const ValueLocation &memory, ralloc::RegisterID work);
   // For a trunc, copies only the low words that fit the result.
-  void select_wide_copy(const ssa::Ins &ins, ssa::InsSite site);
+  void select_wide_copy(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Extends an integer of 8, 16 or 32 bits by the signedness of the data type.
-  void select_ext(const ssa::Ins &ins, ssa::InsSite site);
+  void select_ext(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Shifts by a constant count. Places nothing if the count is negative or at least the width.
-  void select_shift(const ssa::Ins &ins, ssa::InsSite site);
+  void select_shift(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Callers must pass a count below the width.
-  void select_wide_shift(const ssa::Ins &ins, ssa::InsSite site, u32 count);
+  void select_wide_shift(const ssa::Ins &ins, ssa::ProgramPoint point, u32 count);
   // Callers must pass shl, shr or sar, a count from 0 to 15, and a word in memory or in an immediate.
   void place_shifted_word(ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg, u32 count);
   // Returns the register holding the shifted pair's high word for shl, and its low word for shr and sar. Up to a count
@@ -129,9 +129,9 @@ private:
   // Callers must load the word below the given one into the register.
   void place_high_words(const ssa::Ins &ins, ralloc::RegisterID work, u32 first_word);
   // Passes must leave every blit whole, so that we can later also call a runtime helper from here.
-  void select_blit(const ssa::Ins &ins, ssa::InsSite site);
+  void select_blit(const ssa::Ins &ins, ssa::ProgramPoint point);
   // An aggregate or 8-byte result goes to the memory of the call's temporary, or above the arguments if there is none.
-  void select_call(const ssa::Ins &ins, ssa::InsSite site);
+  void select_call(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Overwrites A and X. Callers must reserve the bytes at the offset and, if a register holds the argument's address,
   // store it there first.
   void place_byval_copy(ssa::Ref argument, u32 size, u32 stack_offset);
@@ -165,29 +165,30 @@ private:
   // Returns an immediate location for the symbol's address plus a byte offset.
   ValueLocation symbol_location(bts::StringID name, i64 offset) const;
   // Returns the result's register, or else a dying operand's, or else a scavenged one.
-  ScratchRegister work_register(const ssa::Ins &ins, ssa::InsSite site);
+  ScratchRegister work_register(const ssa::Ins &ins, ssa::ProgramPoint point);
   // Returns the first unused of A and X, or else pushes and returns A.
-  ScratchRegister scavenge_register(ssa::InsSite site);
-  // Returns true if the register holds a value live after the site. Ignores the result of the instruction there.
-  bool is_register_used(ralloc::RegisterID reg, ssa::InsSite site) const;
+  ScratchRegister scavenge_register(ssa::ProgramPoint point);
+  // Returns true if the register holds a value live after the instruction or jump. Ignores the instruction's result.
+  bool is_register_used(ralloc::RegisterID reg, ssa::ProgramPoint point) const;
   bool is_read(ssa::TmpID tmp) const;
   // Returns false in a trial, since the final frame may give the values two slots.
   bool shares_slot(ssa::Ref ref, ssa::TmpID tmp) const;
   // Returns the value's register, or else a scavenged one. Callers must load the value into the register.
-  ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
+  ScratchRegister register_for_value(ssa::Ref ref, ssa::ProgramPoint point);
 
   void load(ssa::Ref ref, ralloc::RegisterID reg);
   // Clears the register's high byte. Callers must pass a value of at most a word.
   void load_low_byte(ssa::Ref ref, ralloc::RegisterID reg);
-  // Preserves the registers live after the site.
-  void store(ssa::Ref ref, ssa::TmpID to, ssa::InsSite site);
+  // Preserves the registers live after the instruction or jump.
+  void store(ssa::Ref ref, ssa::TmpID to, ssa::ProgramPoint point);
   void store_to_slot(ralloc::RegisterID reg, ssa::TmpID tmp);
   void copy_register(ralloc::RegisterID from, ralloc::RegisterID to);
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);
   void drop_word();
-  // Pops the register if live after the site, or else drops its word. Callers must restore in reverse order of pushes.
-  void restore(ralloc::RegisterID reg, ssa::InsSite site);
+  // Pops the register if live after the instruction or jump, or else drops its word. Callers must restore in reverse
+  // order of pushes.
+  void restore(ralloc::RegisterID reg, ssa::ProgramPoint point);
   // Adds the bytes to _pushed. Places nothing for 0.
   void reserve_bytes(u32 bytes);
   // Undoes reserve_bytes() or push().

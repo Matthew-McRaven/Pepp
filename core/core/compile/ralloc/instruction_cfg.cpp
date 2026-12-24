@@ -22,12 +22,12 @@
 namespace pepp::tc::ralloc {
 
 InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
-  std::vector<ssa::InsSite> sites;
+  std::vector<ssa::ProgramPoint> points;
   // Indexed by Block::id. A jump may target a later block, so record each first vertex before adding edges.
   std::vector<u32> first_vertices(fn.blocks.size());
   for (const ssa::Block *block : fn.blocks) {
-    first_vertices[block->id] = static_cast<u32>(sites.size());
-    for (u32 index = 0; index <= block->ins.size(); ++index) sites.push_back({block, index});
+    first_vertices[block->id] = static_cast<u32>(points.size());
+    for (u32 index = 0; index <= block->ins.size(); ++index) points.push_back({block, index});
   }
 
   std::vector<std::pair<u32, u32>> edges;
@@ -37,8 +37,8 @@ InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
     for (const ssa::Block *target : ssa::successor_blocks(fn, block->jump))
       edges.emplace_back(jump_vertex, first_vertices[target->id]);
   }
-  VecGraph<u32> graph(sites.size(), edges);
-  return {std::move(sites), std::move(graph)};
+  VecGraph<u32> graph(points.size(), edges);
+  return {std::move(points), std::move(graph)};
 }
 
 } // namespace pepp::tc::ralloc

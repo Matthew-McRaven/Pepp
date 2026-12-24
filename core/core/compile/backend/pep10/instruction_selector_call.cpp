@@ -34,25 +34,25 @@ bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destin
 }
 } // namespace
 
-void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::ProgramPoint point) {
   const u32 size = ins.op.size();
   const ValueLocation source = location_of(ins.args[0]), destination = location_of(ins.args[1]);
   if (can_copy_by_pieces(source, destination, size)) {
-    const ScratchRegister work = scavenge_register(site);
+    const ScratchRegister work = scavenge_register(point);
     place_copy_by_pieces(source, destination, size, work.reg);
     if (work.pushed) pop(work.reg);
   } else {
     // The loop overwrites A and X.
     const auto must_push = [&](ralloc::RegisterID reg) {
-      return reg == source.reg || reg == destination.reg || is_register_used(reg, site);
+      return reg == source.reg || reg == destination.reg || is_register_used(reg, point);
     };
     const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
 
     place_copy_loop(saved_location(source, x_pushed), saved_location(destination, x_pushed), size);
-    if (x_pushed) restore(register_x, site);
-    if (a_pushed) restore(register_a, site);
+    if (x_pushed) restore(register_x, point);
+    if (a_pushed) restore(register_a, point);
   }
 }
 
@@ -94,7 +94,7 @@ void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation
   place(store_behavior(bytes), reg, to);
 }
 
-void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select_call(const ssa::Ins &ins, ssa::ProgramPoint point) {
   const ssa::CallSite &call = ssa::call_site(_info.fn, ins);
   const std::span<const ssa::AbiParam> params = call.signature.params;
   const DataLayout &layout = _info.module.layout;
@@ -116,7 +116,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   // The callee may overwrite A and X. A push keeps both, so arguments remain readable there.
   // CALL cannot read a register, so also push a register holding the pointer.
   const auto must_push = [&](ralloc::RegisterID reg) {
-    return reg == reload_reg || reg == callee.reg || is_register_used(reg, site);
+    return reg == reload_reg || reg == callee.reg || is_register_used(reg, point);
   };
   const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
   if (a_pushed) push(register_a);
@@ -198,8 +198,8 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
       place_word(STW, register_x, ins.to, 1);
     }
   }
-  if (x_pushed) restore(register_x, site);
-  if (a_pushed) restore(register_a, site);
+  if (x_pushed) restore(register_x, point);
+  if (a_pushed) restore(register_a, point);
 }
 
 void InstructionSelector::place_byval_copy(ssa::Ref argument, u32 size, u32 stack_offset) {

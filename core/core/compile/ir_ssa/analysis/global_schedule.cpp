@@ -140,12 +140,12 @@ struct LateScheduler {
     switch (use.kind) {
     case UseKind::Ins: {
       // Code motion keeps every instruction without a result except a nop, and a nop has no operands.
-      const Ins &reader = use.site.block->ins[use.site.index];
-      return reader.to ? schedule(reader.to.tmp_id()) : use.site.block;
+      const Ins &reader = use.point.block->ins[use.point.index];
+      return reader.to ? schedule(reader.to.tmp_id()) : use.point.block;
     }
-    case UseKind::Jump: return use.site.block;
+    case UseKind::Jump: return use.point.block;
     // The predecessor reads a jump argument at its end.
-    case UseKind::JumpArgument: return passes_to_used_param(use.site.block->jump, tmp) ? use.site.block : nullptr;
+    case UseKind::JumpArgument: return passes_to_used_param(use.point.block->jump, tmp) ? use.point.block : nullptr;
     }
     PEPP_UNREACHABLE();
   }

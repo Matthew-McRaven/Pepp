@@ -37,8 +37,8 @@ enum class UseKind : u8 {
 // One read of a temporary.
 struct Use {
   UseKind kind = UseKind::Ins;
-  // For a jump argument, the site is the predecessor's jump.
-  InsSite site;
+  // For a jump argument, the predecessor's jump.
+  ProgramPoint point;
 
   bool operator==(const Use &) const = default;
 };

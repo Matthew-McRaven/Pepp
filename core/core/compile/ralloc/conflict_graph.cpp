@@ -100,25 +100,25 @@ UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Instruct
                                          const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
   // The listed temporaries holding a value at the current vertex, or on entry.
-  std::vector<u32> point;
+  std::vector<u32> clique;
   const auto add_tmp = [&](ssa::TmpID tmp) {
-    if (const std::optional<u32> position = positions[tmp.value]) point.push_back(*position);
+    if (const std::optional<u32> position = positions[tmp.value]) clique.push_back(*position);
   };
 
   UndirectedGraph ret(tmps.size());
   // Every parameter holds a value on entry without an instruction writing it, so add their edges before the walk.
   if (const ssa::Block *start = fn.start()) std::ranges::for_each(start->params, add_tmp);
-  add_clique(ret, point);
+  add_clique(ret, clique);
 
-  for (const ssa::InsSite site : cfg.sites) {
-    point.clear();
-    std::ranges::for_each(liveness.live_after(site), add_tmp);
+  for (const ssa::ProgramPoint point : cfg.points) {
+    clique.clear();
+    std::ranges::for_each(liveness.live_after(point), add_tmp);
     // Add the result even if nothing reads it, since writing it still overwrites its storage.
-    if (site.index < site.block->ins.size()) {
-      const ssa::Ref to = site.block->ins[site.index].to;
+    if (point.index < point.block->ins.size()) {
+      const ssa::Ref to = point.block->ins[point.index].to;
       if (to.is_tmp()) add_tmp(to.tmp_id());
     }
-    add_clique(ret, point);
+    add_clique(ret, clique);
   }
   return ret;
 }
@@ -163,22 +163,22 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
 
   // (vertex, variable) pairs.
   std::vector<std::pair<u32, u32>> alive;
-  for (u32 vertex = 0; vertex < cfg.sites.size(); ++vertex) {
-    const ssa::InsSite site = cfg.sites[vertex];
-    const ssa::Ins *ins = site.index < site.block->ins.size() ? &site.block->ins[site.index] : nullptr;
+  for (u32 vertex = 0; vertex < cfg.points.size(); ++vertex) {
+    const ssa::ProgramPoint point = cfg.points[vertex];
+    const ssa::Ins *ins = point.index < point.block->ins.size() ? &point.block->ins[point.index] : nullptr;
     point_variables.clear();
-    std::ranges::for_each(liveness.live_after(site), add_variable);
+    std::ranges::for_each(liveness.live_after(point), add_variable);
     if (ins) {
       add_ref(ins->to);
       ssa::for_each_operand(fn, *ins, add_ref);
     } else {
-      ssa::for_each_operand(site.block->jump, add_ref);
+      ssa::for_each_operand(point.block->jump, add_ref);
     }
     sort_unique(point_variables);
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);
   }
 
-  ConflictGraph ret{std::move(tmps), VecGraph<u32>(cfg.sites.size(), alive), std::move(graph)};
+  ConflictGraph ret{std::move(tmps), VecGraph<u32>(cfg.points.size(), alive), std::move(graph)};
   check_connected(cfg, ret.alive, ret.tmps.size());
   return ret;
 }

@@ -28,7 +28,7 @@ namespace pepp::tc::ralloc {
 // invalidates the graph.
 struct InstructionCFG {
   // Indexed by vertex. The instruction or jump at the vertex.
-  std::vector<ssa::InsSite> sites;
+  std::vector<ssa::ProgramPoint> points;
   // The successors of each vertex.
   VecGraph<u32> graph;
 };

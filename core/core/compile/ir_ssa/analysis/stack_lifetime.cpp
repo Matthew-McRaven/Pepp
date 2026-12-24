@@ -108,7 +108,7 @@ std::vector<u64> find_written_bytes(const ControlFlowGraph &cfg, const StackLife
 struct DeadStoreCandidate {
   u32 slot;
   u32 position;
-  InsSite site;
+  ProgramPoint point;
 };
 
 // The backward walk over the blocks of a function.
@@ -149,13 +149,13 @@ struct LifetimeWalk {
       read_bytes(at->slot, accessed_bytes(at->offset, size, slots[at->slot].size), position);
   }
 
-  void write(Ref address, u64 size, u32 position, InsSite site) {
+  void write(Ref address, u64 size, u32 position, ProgramPoint point) {
     const auto at = lifetime.find_slot(address);
     if (!at) return;
     else if (live[at->slot]) {
       extend(at->slot, position);
       live[at->slot] &= ~accessed_bytes(at->offset, size, slots[at->slot].size);
-    } else candidates.push_back({at->slot, position, site});
+    } else candidates.push_back({at->slot, position, point});
   }
 
   void read_live_out(const Block &block, std::size_t number) {
@@ -177,10 +177,10 @@ struct LifetimeWalk {
     for (std::size_t i = block.ins.size(); i > 0; --i) {
       const Ins &ins = block.ins[i - 1];
       const u32 position = read_position(i - 1);
-      const InsSite site{&block, static_cast<u32>(i - 1)};
+      const ProgramPoint point{&block, static_cast<u32>(i - 1)};
       // A blit reads its source before writing its destination, so the walk meets the write first.
       if (const auto destination = write_access(ins))
-        write(destination->address, destination->size, position + 1, site);
+        write(destination->address, destination->size, position + 1, point);
       if (const auto source = read_access(ins)) read(source->address, source->size, position);
       else if (ins.op.op == Op::Call) {
         const CallSite &call = call_site(fn, ins);
@@ -244,7 +244,7 @@ StackLifetime::StackLifetime(const Function &fn, const ControlFlowGraph &cfg, co
   }
   for (const DeadStoreCandidate &candidate : walk.candidates)
     if (!pepp::core::contains(_slots[candidate.slot].live_range, candidate.position))
-      _dead_stores.push_back(candidate.site);
+      _dead_stores.push_back(candidate.point);
 }
 
 } // namespace pepp::tc::ssa

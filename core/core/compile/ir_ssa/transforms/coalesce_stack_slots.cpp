@@ -59,7 +59,7 @@ namespace pepp::tc::ssa {
 namespace {
 
 struct SlotBlit {
-  InsSite site;
+  ProgramPoint point;
   SlotOffset source;
   SlotOffset destination;
   // In bytes.
@@ -83,9 +83,9 @@ std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &l
       if (ins.op.op != Op::Blit) continue;
       const auto source = lifetime.find_slot(ins.args[0]);
       const auto destination = lifetime.find_slot(ins.args[1]);
-      const InsSite site{block, i};
-      if (source && destination && !std::ranges::contains(lifetime.dead_stores(), site))
-        ret.push_back({site, *source, *destination, ins.op.size()});
+      const ProgramPoint point{block, i};
+      if (source && destination && !std::ranges::contains(lifetime.dead_stores(), point))
+        ret.push_back({point, *source, *destination, ins.op.size()});
     }
   return ret;
 }
@@ -140,7 +140,7 @@ u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, cons
   u32 ret = 0;
   for (const SlotBlit &blit : blits)
     if (leaders[blit.source.slot] == leaders[blit.destination.slot] && blit.source.offset == blit.destination.offset) {
-      ins_at(fn, blit.site) = nop;
+      ins_at(fn, blit.point) = nop;
       ++ret;
     }
   return ret;
@@ -194,7 +194,7 @@ void coalesce_stack_slots(Function &fn, const Module &module, PassContext &conte
   const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
 
   // Compute every analysis before the edits below, which invalidate them.
-  for (const InsSite &site : lifetime.dead_stores()) ins_at(fn, site) = nop;
+  for (const ProgramPoint &point : lifetime.dead_stores()) ins_at(fn, point) = nop;
   const u32 blits_removed = remove_identity_blits(fn, blits, leaders);
   fuse_allocs(fn, lifetime.slots(), groups);
   replace_addresses(fn, lifetime.slots(), leaders);

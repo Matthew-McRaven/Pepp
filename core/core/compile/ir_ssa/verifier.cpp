@@ -137,7 +137,7 @@ std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump
 
 // Returns the subject of the instruction or jump at the index, or of the block when there is no index.
 VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
-  if (ins) return InsSite{block, *ins};
+  if (ins) return ProgramPoint{block, *ins};
   else return block;
 }
 
@@ -239,14 +239,14 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
     if (lists.def_count(tmp) > 1)
       report(VerifierErrorCode::Definition_Repeated, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
     else if (lists.def_count(tmp) == 0)
-      for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.site);
+      for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.point);
   }
   return ret;
 }
 } // namespace
 
 const Block *block_of(const VerifierErrorSubject &subject) {
-  if (const auto *site = std::get_if<InsSite>(&subject)) return site->block;
+  if (const auto *point = std::get_if<ProgramPoint>(&subject)) return point->block;
   else if (const auto *block = std::get_if<const Block *>(&subject)) return *block;
   else return nullptr;
 }
@@ -381,10 +381,10 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
     const auto index = def_index(lists, tmp);
     for (const Use &use : lists.uses(tmp))
       // A parameter's index is empty, which compares less than every index.
-      if (cfg.is_reachable(use.site.block) &&
-          (use.site.block == def ? use.site.index <= index : !tree.dominates(def, use.site.block)))
+      if (cfg.is_reachable(use.point.block) &&
+          (use.point.block == def ? use.point.index <= index : !tree.dominates(def, use.point.block)))
         ret.push_back({.code = VerifierErrorCode::Use_NotDominated,
-                       .subject = use.site,
+                       .subject = use.point,
                        .argument = std::string(names.tmp(tmp))});
   }
   return ret;
@@ -401,7 +401,7 @@ std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) 
                        .argument = std::string(names.tmp(param))});
     for (u32 i = 0; i < block->ins.size(); ++i)
       if (block->ins[i].op.op == Op::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
-        ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = InsSite{block, i}});
+        ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = ProgramPoint{block, i}});
   }
   return ret;
 }

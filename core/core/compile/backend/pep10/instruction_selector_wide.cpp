@@ -31,13 +31,13 @@ namespace {
 constexpr bool reverses_pair_shift(u32 count) { return count > 8; }
 } // namespace
 
-void InstructionSelector::select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select_wide_arithmetic(const ssa::Ins &ins, ssa::ProgramPoint point) {
   const bool is_neg = ins.op.op == ssa::Op::Neg;
   const ssa::Op op = is_neg ? ssa::Op::Sub : ins.op.op;
   const ssa::Ref left = is_neg ? ssa::zero_con : ins.args[0], right = is_neg ? ins.args[0] : ins.args[1];
 
   // Every operand is in a slot or is an immediate, so one register is enough.
-  const ScratchRegister work = scavenge_register(site);
+  const ScratchRegister work = scavenge_register(point);
   const u32 words = ssa::size_of(ins.cls) / word_bytes;
   // The result may share a slot with an operand, so store a word only after the last read of that word. Add and sub
   // pass C to the next word, so code placed between words must keep C.
@@ -98,23 +98,23 @@ void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const V
   if (done) _streamer.append_label(done);
 }
 
-void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::ProgramPoint point) {
   const bool is_load = ins.op.op == ssa::Op::Load;
   const ValueLocation address = location_of(ins.args[is_load ? 0 : 1]);
   if (is_known_address(address)) {
-    const ScratchRegister work = scavenge_register(site);
+    const ScratchRegister work = scavenge_register(point);
     place_word_moves(ins, work.reg, memory_location(address));
     if (work.pushed) pop(work.reg);
   } else {
     // No mode indexes by A, so hold the pointer in X and copy each word with A.
-    const bool a_pushed = address.reg == register_a || is_register_used(register_a, site);
-    const bool x_pushed = address.reg != register_x && is_register_used(register_x, site);
+    const bool a_pushed = address.reg == register_a || is_register_used(register_a, point);
+    const bool x_pushed = address.reg != register_x && is_register_used(register_x, point);
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
     if (address.reg != register_x) place(LDW, register_x, saved_location(address, x_pushed));
     place_word_moves(ins, register_a, memory_location({register_x}));
-    if (x_pushed) restore(register_x, site);
-    if (a_pushed) restore(register_a, site);
+    if (x_pushed) restore(register_x, point);
+    if (a_pushed) restore(register_a, point);
   }
 }
 
@@ -137,19 +137,19 @@ void InstructionSelector::place_word_stores(ssa::Ref value, u32 size, const Valu
     place_move(work, word_location(value, word), with_offset(memory, word_offset(size, word)), word_bytes);
 }
 
-void InstructionSelector::select_wide_copy(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select_wide_copy(const ssa::Ins &ins, ssa::ProgramPoint point) {
   if (ins.args[0] == ins.to) return;
   // Only the result of a trunc to i16 can be in a register.
   else if (const ralloc::RegisterID reg = _registers[ins.to.tmp_id().value])
     return place_word(LDW, reg, ins.args[0], 0);
 
-  const ScratchRegister work = scavenge_register(site);
+  const ScratchRegister work = scavenge_register(point);
   for (u32 word = 0; word < ssa::size_of(ins.cls) / word_bytes; ++word)
     place_move(work.reg, word_location(ins.args[0], word), word_location(ins.to, word), word_bytes);
   if (work.pushed) pop(work.reg);
 }
 
-void InstructionSelector::select_wide_shift(const ssa::Ins &ins, ssa::InsSite site, u32 count) {
+void InstructionSelector::select_wide_shift(const ssa::Ins &ins, ssa::ProgramPoint point, u32 count) {
   const ssa::Ref operand = ins.args[0];
   const u32 words = ssa::size_of(ins.cls) / word_bytes;
   const u32 word_shift = count / word_bits, bit_shift = count % word_bits;
@@ -161,11 +161,11 @@ void InstructionSelector::select_wide_shift(const ssa::Ins &ins, ssa::InsSite si
   ScratchRegister work{register_a};
   bool a_pushed = false, x_pushed = false;
   if (needs_pair) {
-    a_pushed = is_register_used(register_a, site);
-    x_pushed = is_register_used(register_x, site);
+    a_pushed = is_register_used(register_a, point);
+    x_pushed = is_register_used(register_x, point);
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
-  } else work = scavenge_register(site);
+  } else work = scavenge_register(point);
 
   // The result may share the operand's slot, so store from the high word down for shl and from the low word up for shr
   // and sar.
@@ -193,8 +193,8 @@ void InstructionSelector::select_wide_shift(const ssa::Ins &ins, ssa::InsSite si
     for (u32 i = source_words; i < words; ++i) place_word(STW, work.reg, ins.to, result_word(i));
   }
 
-  if (x_pushed) restore(register_x, site);
-  if (a_pushed) restore(register_a, site);
+  if (x_pushed) restore(register_x, point);
+  if (a_pushed) restore(register_a, point);
   if (work.pushed) pop(work.reg);
 }
 

@@ -51,11 +51,11 @@ TEST_CASE("Instruction control flow graph", "[scope:core][scope:core.compile][ki
   // The successors of each vertex. ^loop starts at vertex 2, and ^done is vertex 6.
   const std::vector<std::vector<u32>> expected{{1}, {2}, {3}, {4, 4}, {5}, {2, 6}, {}};
   REQUIRE(cfg.graph.size() == expected.size());
-  REQUIRE(cfg.sites.size() == expected.size());
+  REQUIRE(cfg.points.size() == expected.size());
   for (u32 vertex = 0; vertex < expected.size(); ++vertex)
     CHECK(std::ranges::equal(cfg.graph.successors(vertex), expected[vertex]));
 
   const ssa::Block *loop = fn.blocks[1];
-  CHECK(cfg.sites[2] == ssa::InsSite{loop, 0});
-  CHECK(cfg.sites[3] == ssa::InsSite{loop, 1});
+  CHECK(cfg.points[2] == ssa::ProgramPoint{loop, 0});
+  CHECK(cfg.points[3] == ssa::ProgramPoint{loop, 1});
 }
