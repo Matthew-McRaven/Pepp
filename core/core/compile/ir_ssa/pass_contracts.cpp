@@ -48,7 +48,6 @@ struct FormTransition {
 struct PassContract {
   // Empty for an unimplemented pass.
   std::span<const FormTransition> forms;
-  std::bitset<analysis_count> preserved;
   // If false, run_passes() rejects the pass for adding undef to a function that had none.
   bool introduces_undef = false;
 };
@@ -67,30 +66,24 @@ const std::array repairs_dominance{
 const std::array preserves_ssa_form{
     FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), std::nullopt}};
 
-// The analyses unaffected by rewriting instructions without changing a block or jump target.
-const auto cfg_analyses =
-    mask({Analysis::ControlFlowGraph, Analysis::DominatorTree, Analysis::DominanceFrontier, Analysis::LoopInfo});
-
 const auto contracts = [] {
   std::array<PassContract, pass_count> rows;
   rows[std::to_underlying(Pass::BuildSSA)] = {builds_ssa};
   rows[std::to_underlying(Pass::BuildTAC)] = {builds_tac};
-  rows[std::to_underlying(Pass::CoalesceStackSlots)] = {requires_ssa, cfg_analyses};
-  rows[std::to_underlying(Pass::EliminateRedundantLoads)] = {requires_ssa, cfg_analyses};
-  rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving, cfg_analyses};
+  rows[std::to_underlying(Pass::CoalesceStackSlots)] = {requires_ssa};
+  rows[std::to_underlying(Pass::EliminateRedundantLoads)] = {requires_ssa};
+  rows[std::to_underlying(Pass::ExpandLibcalls)] = {preserving};
   rows[std::to_underlying(Pass::GlobalCodeMotion)] = {repairs_dominance};
   rows[std::to_underlying(Pass::GlobalValueNumbering)] = {breaks_dominance};
-  rows[std::to_underlying(Pass::Inline)] = {.forms = preserving, .preserved = {}, .introduces_undef = true};
+  rows[std::to_underlying(Pass::Inline)] = {.forms = preserving, .introduces_undef = true};
   rows[std::to_underlying(Pass::LowerSwitches)] = {requires_tac};
   rows[std::to_underlying(Pass::PlaceBlocks)] = {requires_tac};
-  rows[std::to_underlying(Pass::Promote)] = {
-      .forms = general_output, .preserved = cfg_analyses, .introduces_undef = true};
+  rows[std::to_underlying(Pass::Promote)] = {.forms = general_output, .introduces_undef = true};
   rows[std::to_underlying(Pass::RemoveUnreachableBlocks)] = {preserving_with_tac};
-  rows[std::to_underlying(Pass::ScalarReplacementOfAggregates)] = {
-      .forms = preserving, .preserved = cfg_analyses, .introduces_undef = true};
+  rows[std::to_underlying(Pass::ScalarReplacementOfAggregates)] = {.forms = preserving, .introduces_undef = true};
   rows[std::to_underlying(Pass::SimplifyCFG)] = {preserves_ssa_form};
   rows[std::to_underlying(Pass::SimplifyJumps)] = {requires_tac};
-  rows[std::to_underlying(Pass::StrengthReduction)] = {preserving, cfg_analyses};
+  rows[std::to_underlying(Pass::StrengthReduction)] = {preserving};
   rows[std::to_underlying(Pass::TailRecursionElimination)] = {requires_ssa};
   return rows;
 }();
@@ -134,8 +127,6 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm inp
   }
   return forms;
 }
-
-std::bitset<analysis_count> preserved_analyses(Pass pass) { return contracts.at(std::to_underlying(pass)).preserved; }
 
 bool may_introduce_undef(Pass pass) { return contracts.at(std::to_underlying(pass)).introduces_undef; }
 

@@ -28,8 +28,6 @@ namespace pepp::tc::ssa {
 struct RegisterPressure {
   u32 integer = 0;
   u32 floating = 0;
-
-  bool operator==(const RegisterPressure &) const = default;
 };
 
 // The temporaries live at the head and end of each block of a function, as bit sets indexed by TmpID. An unreachable
@@ -48,15 +46,11 @@ public:
   // two may come from different points.
   RegisterPressure max_pressure(const Block *block) const;
 
-  bool operator==(const Liveness &) const = default;
-
 private:
   struct LivenessBlockInfo {
     DynamicBitset in;
     DynamicBitset out;
     RegisterPressure pressure;
-
-    bool operator==(const LivenessBlockInfo &) const = default;
   };
 
   // Indexed by Block::id.

@@ -36,8 +36,6 @@ public:
   // An unreachable block has an empty frontier and lies in no other block's frontier.
   std::span<Block *const> find(const Block *block) const;
 
-  bool operator==(const DominanceFrontier &) const = default;
-
 private:
   // Indexed by Block::id. Each edge points from a block to a member of its frontier.
   VecGraph<Block *> _frontiers;

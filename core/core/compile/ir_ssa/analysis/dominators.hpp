@@ -45,14 +45,10 @@ public:
   // Returns null if the blocks differ and either is unreachable.
   Block *find_nearest_common_dominator(Block *a, Block *b) const;
 
-  bool operator==(const DominatorTree &) const = default;
-
 private:
   struct DominatorTreeNode {
     Block *idom = nullptr;
     u32 level = 0;
-
-    bool operator==(const DominatorTreeNode &) const = default;
   };
 
   const DominatorTreeNode &node(const Block *block) const { return _nodes.at(block->id); }

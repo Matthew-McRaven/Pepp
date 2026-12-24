@@ -16,10 +16,8 @@
  */
 #pragma once
 
-#include <bitset>
 #include <span>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/function_analyses.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/pass.hpp"
 
@@ -31,8 +29,6 @@ namespace pepp::tc::ssa {
 // Returns the output form of each scheduled pass. Throws std::invalid_argument for an invalid sequence.
 std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form = IlForm::General);
 
-// Returns the analyses preserved by the pass in every function. Throws std::out_of_range for Pass::Count.
-std::bitset<analysis_count> preserved_analyses(Pass pass);
 // Returns true if the pass may add undef to a function that had none. Throws std::out_of_range for Pass::Count.
 bool may_introduce_undef(Pass pass);
 

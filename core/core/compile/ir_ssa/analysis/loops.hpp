@@ -40,8 +40,6 @@ public:
   // Stable-sorts the blocks by increasing loop_weight().
   void sort_by_weight(std::span<Block *> blocks) const;
 
-  bool operator==(const LoopInfo &) const = default;
-
 private:
   // Indexed by Block::id. Each edge points from a header to a block of its loop.
   VecGraph<Block *> _blocks;

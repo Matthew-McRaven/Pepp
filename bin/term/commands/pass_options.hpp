@@ -59,7 +59,6 @@ struct PassOptions {
   bool stats = false;
   bool time_passes = false;
   bool pass_summary = false;
-  bool verify_analyses = false;
   bool verify_determinism = false;
   bool verify_round_trip = false;
   bool reproducer_log = false;

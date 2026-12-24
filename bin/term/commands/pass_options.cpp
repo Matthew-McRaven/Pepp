@@ -257,8 +257,6 @@ struct VerifyFlag {
 };
 
 const std::array verify_flags{
-    VerifyFlag{"--verify-analyses", &PassOptions::verify_analyses,
-               "Recompute the analyses preserved by each pass, and fail on a difference"},
     VerifyFlag{"--verify-determinism", &PassOptions::verify_determinism,
                "Run the passes on two parses of the input, and fail if the results differ"},
     VerifyFlag{"--verify-round-trip", &PassOptions::verify_round_trip,
@@ -391,7 +389,7 @@ void print_pass_list(std::span<const Pass> passes) {
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
                        ssa::PassContext &context, const PassOptions &options,
                        const ssa::PassSnapshotOptions &snapshots) {
-  ssa::PassRunOptions run_options{.snapshots = &snapshots, .verify_analyses = options.verify_analyses};
+  ssa::PassRunOptions run_options{.snapshots = &snapshots};
   const bool reproduce = !options.reproducer_file.empty() && !passes.empty();
   const bool stepped = options.verify_round_trip && !passes.empty();
   const bool keeps_reference_text = stepped && snapshots.capture == ssa::PassCaptureMode::ChangedFunctions;

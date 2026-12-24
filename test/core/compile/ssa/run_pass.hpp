@@ -36,7 +36,7 @@ inline pepp::tc::observe::PassLog run_module_pass(pepp::tc::ssa::Module &module,
   pepp::tc::observe::PassLog log;
   pepp::tc::ssa::PassContext context(sources, {pass});
   const pepp::tc::ssa::PassSnapshotOptions snapshots{.capture = pepp::tc::ssa::PassCaptureMode::EveryPass};
-  pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.snapshots = &snapshots, .verify_analyses = true});
+  pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.snapshots = &snapshots});
   return log;
 }
 

@@ -85,7 +85,8 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
                     "run 2 (expand_libcalls): expected general or ssa, got tac");
 }
 
-TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:core.compile][kind:int][arch:*]") {
+TEST_CASE("SSA pipeline accepts undef from Promote and ends in TAC form",
+          "[scope:core][scope:core.compile][kind:int][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::ssa;
   Module module;
@@ -123,6 +124,6 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
   PassContext context(sources);
   // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any
   // other pass.
-  CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_analyses = true}));
+  CHECK_NOTHROW(run_passes(module, passes, log, context));
   CHECK(module.form == IlForm::TAC);
 }

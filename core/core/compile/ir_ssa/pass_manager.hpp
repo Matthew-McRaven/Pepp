@@ -49,8 +49,6 @@ struct PassRunOptions {
   const PassSnapshotOptions *snapshots = nullptr;
   // Must return normally.
   PassFailureHandler on_failure;
-  // Recompute the analyses preserved by each pass, and throw std::logic_error if one changed.
-  bool verify_analyses = false;
 };
 
 // Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
