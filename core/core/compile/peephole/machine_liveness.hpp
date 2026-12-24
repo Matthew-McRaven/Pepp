@@ -47,6 +47,7 @@ public:
   static constexpr RegisterMask all_registers = std::numeric_limits<RegisterMask>::max();
   // The lines must be flattened and outlive the analysis.
   explicit MachineLiveness(std::span<MachineIR *const> lines);
+  const MachineCFG &graph() const { return _graph; }
   RegisterMask live_after(std::size_t index) const;
   // Takes the registers live before the next line. Unlike live_after(index), lets a jump table branch go anywhere.
   RegisterMask live_after(const MachineIR &line, RegisterMask next) const;

@@ -1,0 +1,77 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/compile/backend/pep10/redundant_loads.hpp"
+#include <catch/catch.hpp>
+#include <string_view>
+#include "optimize.hpp"
+
+using pepp::tc::backend::pep10::remove_redundant_loads;
+
+TEST_CASE("Pep/10 redundant load removal within a block", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+  // A load stays if a store may overwrite its slot, its register is overwritten, BREQ reads its Z, it is volatile, or a
+  // branch, call or label intervenes.
+  const std::string_view source = R"(slot:    .EQUATE 2
+         STWA    slot,s
+         LDWA    slot,s
+         SUBSP   4,i
+         LDWA    6,s
+         ADDSP   4,i
+         STWA    count,d
+         LDWA    slot,s
+         LDWX    5,i
+         STWX    0,sf
+         LDWX    5,i
+         LDWA    slot,s
+         STBA    3,s
+         LDWA    slot,s
+         STWX    1,s
+         LDWA    slot,s
+         LDWX    6,i
+         LDWX    5,i
+         LDWA    slot,s
+         BREQ    done
+         LDWX    5,i
+         CALL    f
+         LDWX    5,i
+done:
+         LDWX    5,i
+         LDWX    5,i
+         RET)";
+  CHECK(optimize(remove_redundant_loads, source, 25) == R"(slot:    .EQUATE 2
+         STWA    slot,s
+         SUBSP   4,i
+         ADDSP   4,i
+         STWA    count,d
+         LDWX    5,i
+         STWX    0,sf
+         LDWA    slot,s
+         STBA    3,s
+         LDWA    slot,s
+         STWX    1,s
+         LDWA    slot,s
+         LDWX    6,i
+         LDWX    5,i
+         LDWA    slot,s
+         BREQ    done
+         LDWX    5,i
+         CALL    f
+         LDWX    5,i
+done:
+         LDWX    5,i
+         LDWX    5,i
+         RET)");
+}

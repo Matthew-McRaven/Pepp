@@ -33,6 +33,7 @@
 #include <utility>
 #include "core/compile/ralloc/elimination_ordering.hpp"
 #include "core/compile/ralloc/tree_decomposition.hpp"
+#include "core/ds/insert_sorted.hpp"
 #include "core/ds/sort_unique.hpp"
 
 namespace pepp::tc::ralloc {
@@ -203,7 +204,7 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
       }
     }
     list.append_rows(spare.list);
-    list.variables.insert(std::ranges::lower_bound(list.variables, variable), variable);
+    insert_sorted(list.variables, variable);
   }
 
   // Compute the cost here, so that later introductions copy only usable candidates. The cost must depend only on the
