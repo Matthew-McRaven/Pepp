@@ -80,8 +80,7 @@ inline ValueLocation immediate_location(i64 integer) {
 
 // Returns true only for an immediate 0.
 inline bool is_zero(const ValueLocation &location) {
-  const auto *immediate = std::get_if<Immediate>(&location.operand);
-  return location.mode == pep::AddrMode::I && immediate && immediate->value == 0;
+  return location.mode == pep::AddrMode::I && is_zero(location.operand);
 }
 
 // No mode addresses memory through A, so callers must first push an address held there.

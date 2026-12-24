@@ -121,11 +121,6 @@ std::vector<std::vector<u8>> redundant_compare_sequences() {
   return ret;
 }
 
-bool is_zero(const Operand &operand) {
-  const auto *immediate = std::get_if<Immediate>(&operand);
-  return immediate && immediate->value == 0;
-}
-
 // The first line already sets the N and Z of a compare with 0, so removing the compare changes only V and C.
 std::vector<PeepholeEdit<Pep10Target>> remove_redundant_compare(const PeepholeMatch<Pep10Target> &match,
                                                                 AsmbContext &) {

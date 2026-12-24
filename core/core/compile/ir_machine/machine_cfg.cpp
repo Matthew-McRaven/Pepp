@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ir_machine/machine_cfg.hpp"
-#include <algorithm>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
@@ -27,6 +26,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/ds/sort_unique.hpp"
 #include "core/langs/expr/traversal.hpp"
 
 namespace pepp::tc {
@@ -182,8 +182,7 @@ MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::o
   for (const auto &[label, block] : graph.blocks_by_label)
     if (mentioned.contains(label->name)) graph.blocks[block].has_unknown_predecessors = true;
 
-  std::ranges::sort(graph.edges);
-  graph.edges.erase(std::ranges::unique(graph.edges).begin(), graph.edges.end());
+  sort_unique(graph.edges);
   _successors = VecGraph<u32>(graph.blocks.size(), graph.edges);
   for (auto &[from, to] : graph.edges) std::swap(from, to);
   _predecessors = VecGraph<u32>(graph.blocks.size(), graph.edges);

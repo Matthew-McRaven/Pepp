@@ -29,8 +29,8 @@
  */
 
 #include "core/ds/aho_corasick.hpp"
-#include <algorithm>
 #include <queue>
+#include "core/ds/sort_unique.hpp"
 
 AhoCorasick::AhoCorasick() : nodes(1) { root_children.fill(-1); }
 
@@ -83,10 +83,7 @@ void AhoCorasick::compile() {
     i32 idx = queue.front();
     queue.pop();
 
-    std::vector<i64> &node_values = nodes[idx].values;
-    std::ranges::sort(node_values);
-    const auto duplicates = std::ranges::unique(node_values);
-    node_values.erase(duplicates.begin(), duplicates.end());
+    pepp::sort_unique(nodes[idx].values);
 
     for (i32 child = nodes[idx].first_child; child != -1; child = nodes[child].next_sibling) {
       i32 suffix = nodes[idx].suffix_link;

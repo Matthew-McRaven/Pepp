@@ -28,6 +28,7 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/disjoint_set.hpp"
+#include "core/ds/sort_unique.hpp"
 
 namespace pepp::tc::ralloc {
 
@@ -49,11 +50,6 @@ std::vector<std::optional<u32>> tmp_positions(const ssa::Function &fn, std::span
   std::vector<std::optional<u32>> ret(fn.tmps.size());
   for (u32 position = 0; position < tmps.size(); ++position) ret[tmps[position].value] = position;
   return ret;
-}
-
-void sort_unique(std::vector<u32> &variables) {
-  std::ranges::sort(variables);
-  variables.erase(std::ranges::unique(variables).begin(), variables.end());
 }
 
 // Adds an edge between every two of the variables.
