@@ -43,7 +43,7 @@ TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:
   std::array passed{p, x};
   std::array params{AbiParam{{Encoding::Bits, 16}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref site = builder.new_call_site({.args = passed, .signature = {.params = params}});
-  builder.place({Op::Call, ValueClass::I16, {}, {zero_con, site}});
+  builder.place({Op::Call, ValueClass::None, {}, {zero_con, site}});
   builder.place_jump({JumpOp::Brif, p, {BlockCall{loop, {x}}, BlockCall{done}}});
   builder.switch_to_block(done);
   builder.place_jump({JumpOp::Ret, p});

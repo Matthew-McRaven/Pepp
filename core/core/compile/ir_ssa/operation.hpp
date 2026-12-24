@@ -122,7 +122,7 @@ bool has_type_suffix(const Operation &operation) noexcept;
 // operation accepts no Bits or Float type, returns 0 bits.
 DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept;
 
-// Returns true if an instruction of the operation may have the class, by its result_classes and result_constraint.
+// Returns true if an instruction of the operation may have the class. None passes unless OpInfo requires a result.
 bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept;
 
 // Returns true if the data type passes is_valid() and has an encoding accepted by the operation. If the type is

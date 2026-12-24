@@ -198,7 +198,7 @@ std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
 std::string trailing_type(const Printer &printer, const Ins &ins) {
   const auto &info = op_info(ins.op.op);
   std::vector<std::string> operands;
-  std::string result = ins.to ? to_string(ins.cls) : "()";
+  std::string result = to_string(ins.cls);
   if (info.second_operand == OperandConstraint::CallSite) {
     const Ref site = ins.args[1];
     if (site.kind != RefKind::Call || !printer.fn.is_valid(site)) operands = {unknown_value};

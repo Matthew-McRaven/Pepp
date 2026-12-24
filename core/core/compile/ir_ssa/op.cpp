@@ -52,7 +52,6 @@ using namespace bits;
 constexpr ClassSet all_classes{.i16 = true, .i32 = true, .i64 = true, .f32 = true, .f64 = true};
 constexpr ClassSet integer_classes{.i16 = true, .i32 = true, .i64 = true};
 constexpr ClassSet float_classes{.f32 = true, .f64 = true};
-constexpr ClassSet i16_only{.i16 = true};
 // Ext rejects F32, the narrowest floating-point class.
 constexpr ClassSet all_but_f32{.i16 = true, .i32 = true, .i64 = true, .f64 = true};
 // No operand is wider than I64 or F64, so a Trunc cannot yield either.
@@ -112,7 +111,7 @@ constexpr std::array table{
                   Encoding::Signed | Encoding::Unsigned, ResultConstraint::Wider, ResultCount::OneResult, true}),
     OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None},
     OpInfo{Op::Cmp, "cmp", integer_classes, Typed, Typed, OperationFormat::Compare, Encoding::Bits | Encoding::Float},
-    pinned(OpInfo{Op::Store, "store", i16_only, Promoted, Pointer, OperationFormat::Memory,
+    pinned(OpInfo{Op::Store, "store", ClassSet{}, Promoted, Pointer, OperationFormat::Memory,
                   Encoding::Bits | Encoding::Float, ResultConstraint::Any, ResultCount::ZeroResults}),
     OpInfo{Op::Ext, "ext", all_but_f32, Promoted, None, OperationFormat::Type,
            Encoding::Signed | Encoding::Unsigned | Encoding::Float, ResultConstraint::Wider},
@@ -124,14 +123,14 @@ constexpr std::array table{
     OpInfo{Op::Bitcast, "bitcast", all_but_i16, SameSizeAsResult, None},
     pinned(OpInfo{Op::Alloc, "alloc", all_classes, Pointer, None, OperationFormat::Alignment, Encoding{},
                   ResultConstraint::Pointer}),
-    pinned(OpInfo{Op::Blit, "blit", i16_only, Pointer, Pointer, OperationFormat::Size, Encoding{},
+    pinned(OpInfo{Op::Blit, "blit", ClassSet{}, Pointer, Pointer, OperationFormat::Size, Encoding{},
                   ResultConstraint::Any, ResultCount::ZeroResults}),
     pinned(OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None}),
-    pinned(OpInfo{Op::Vastart, "vastart", i16_only, Pointer, None, OperationFormat::None, Encoding{},
+    pinned(OpInfo{Op::Vastart, "vastart", ClassSet{}, Pointer, None, OperationFormat::None, Encoding{},
                   ResultConstraint::Any, ResultCount::ZeroResults}),
     pinned(OpInfo{Op::Call, "call", all_classes, Pointer, CallSite, OperationFormat::None, Encoding{},
                   ResultConstraint::Any, ResultCount::VariadicResults}),
-    OpInfo{Op::Nop, "nop", i16_only, None, None, OperationFormat::None, Encoding{}, ResultConstraint::Any,
+    OpInfo{Op::Nop, "nop", ClassSet{}, None, None, OperationFormat::None, Encoding{}, ResultConstraint::Any,
            ResultCount::ZeroResults},
 };
 

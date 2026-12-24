@@ -170,14 +170,15 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
   }
 }
 
-// Reports a wrong result count or class, then every rule checked by verify_operands(). The instruction must pass
+// Reports each broken rule of the result and operands, or only a wrong result count. The instruction must pass
 // has_valid_refs().
 template <typename Report>
 void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
-  if ((info.result_count == ResultCount::ZeroResults && ins.to) ||
+  if (static_cast<bool>(ins.to) != (ins.cls != ValueClass::None) ||
+      (info.result_count == ResultCount::ZeroResults && ins.to) ||
       (info.result_count == ResultCount::OneResult && !ins.to))
-    report(VerifierErrorCode::Result_Count, info.name);
+    return report(VerifierErrorCode::Result_Count, info.name);
   else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
     report(VerifierErrorCode::Class_Mismatch, names.tmp(ins.to.tmp_id()));
   verify_operands(fn, module, names, ins, report);

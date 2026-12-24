@@ -26,8 +26,8 @@
 
 namespace pepp::tc::ssa {
 
-// The size and integer-or-floating kind of an IL value.
-enum class ValueClass : u8 { I16, I32, I64, F32, F64 };
+// The size and integer-or-floating kind of an IL value. None is the class of an instruction without a result.
+enum class ValueClass : u8 { None, I16, I32, I64, F32, F64 };
 
 // A set of value classes.
 struct ClassSet {
@@ -35,6 +35,7 @@ struct ClassSet {
 
   constexpr bool operator[](ValueClass cls) const noexcept {
     switch (cls) {
+    case ValueClass::None: return false;
     case ValueClass::I16: return i16;
     case ValueClass::I32: return i32;
     case ValueClass::I64: return i64;
@@ -48,6 +49,7 @@ struct ClassSet {
 // Returns the size in bytes.
 constexpr u8 size_of(ValueClass cls) noexcept {
   switch (cls) {
+  case ValueClass::None: return 0;
   case ValueClass::I16: return 2;
   case ValueClass::I32:
   case ValueClass::F32: return 4;
@@ -73,20 +75,21 @@ constexpr bool is_integer(ValueClass cls) noexcept {
   case ValueClass::I16:
   case ValueClass::I32:
   case ValueClass::I64: return true;
+  case ValueClass::None:
   case ValueClass::F32:
   case ValueClass::F64: return false;
   }
   PEPP_UNREACHABLE();
 }
 
-constexpr bool is_floating(ValueClass cls) noexcept { return !is_integer(cls); }
+constexpr bool is_floating(ValueClass cls) noexcept { return cls == ValueClass::F32 || cls == ValueClass::F64; }
 
 // Returns true for an integer class wider than one 16-bit word.
 constexpr bool is_wide(ValueClass cls) noexcept { return cls == ValueClass::I32 || cls == ValueClass::I64; }
 
-// Returns the text form of the class (e.g., i16, f64).
+// Returns the text form of the class (e.g., i16, f64), or () for None.
 std::string to_string(ValueClass cls);
-// Returns the class with the given text form, or nullopt if there is none.
+// Returns the class with the given text form, or nullopt for () and for unknown text.
 std::optional<ValueClass> find_value_class(std::string_view name) noexcept;
 
 // Returns the integer class occupying the given number of bytes, or nullopt if no class has that size.

@@ -71,7 +71,7 @@ struct Jump {
   Ref rhs;
 
   bool has_comparison() const noexcept { return comparison.op != Op::Nop; }
-  // Returns the comparison as an Ins without a result. Without a comparison, its op is Op::Nop.
+  // Returns the comparison as an Ins with a null `to`. Its class is I16, not None, since the jump reads the value.
   Ins comparison_ins() const noexcept { return {comparison, ValueClass::I16, {}, {arg, rhs}}; }
   std::span<const BlockCall> successors() const noexcept;
   std::span<BlockCall> successors() noexcept;

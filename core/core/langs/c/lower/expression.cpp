@@ -581,9 +581,8 @@ std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state
 
 void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {
   const ssa::DataType type{ssa::Encoding::Bits, target.access.load.bits};
-  // A Store has no result, so it carries I16, the only class its row allows.
-  state.builder.place({ssa::Operation::memory(ssa::Op::Store, type, target.flags), ssa::ValueClass::I16, {},
-                       {value, target.address}});
+  state.builder.place(
+      {ssa::Operation::memory(ssa::Op::Store, type, target.flags), ssa::ValueClass::None, {}, {value, target.address}});
 }
 
 } // namespace pepp::tc::c

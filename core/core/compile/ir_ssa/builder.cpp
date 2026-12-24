@@ -111,8 +111,7 @@ Ref Builder::place(Operation op, ValueClass cls, std::array<Ref, 2> args) {
 }
 
 void Builder::place_blit(u32 size, Ref source, Ref destination) {
-  // A blit has no result, so its class is I16, the only class its OpInfo allows.
-  place({Operation::blit(size), ValueClass::I16, {}, {source, destination}});
+  place({Operation::blit(size), ValueClass::None, {}, {source, destination}});
 }
 
 Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {

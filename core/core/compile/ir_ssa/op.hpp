@@ -169,7 +169,7 @@ constexpr bool has_type(OperationFormat format) noexcept {
 struct OpInfo {
   Op op;
   std::string_view name;
-  // The classes allowed for an instruction of the operation.
+  // The classes allowed for a result of the operation. Empty for ResultCount::ZeroResults.
   ClassSet result_classes;
   OperandConstraint first_operand;
   OperandConstraint second_operand;

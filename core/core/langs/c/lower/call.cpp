@@ -45,8 +45,7 @@ std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Ex
   const ssa::Operation call_operation{ssa::Op::Call};
   const auto cls = ssa::promoted_class(info->result.type, state.layout());
   if (cls) return state.builder.place(call_operation, *cls, {*target, call_site});
-  // An instruction with no result carries I16 (Ins::cls).
-  state.builder.place({call_operation, ssa::ValueClass::I16, {}, {*target, call_site}});
+  state.builder.place({call_operation, ssa::ValueClass::None, {}, {*target, call_site}});
   return ssa::Ref{};
 }
 

@@ -83,8 +83,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(error_codes(malformed, module) == std::vector{DataType_Invalid, Parameter_Mismatch, Jump_Expected});
 
   // The reader gives each Call a call site with one argument per parameter and a result in the signature's class, and
-  // uses a call site nowhere else. It also rejects a wrong operand count, a temporary with two classes and a predicate
-  // that does not apply to its data type. Only a Builder can break these rules.
+  // uses a call site nowhere else. It gives the class None to exactly the instructions without a result. It also
+  // rejects a wrong operand count, a temporary with two classes and a predicate that does not apply to its data type.
+  // Only a Builder can break these rules.
   Function caller;
   Builder caller_builder(caller);
   Block *body = caller_builder.new_block(module.names.intern("start"));
@@ -98,15 +99,15 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   caller_builder.place({Op::Add, ValueClass::I16, result, {site, undef}});
   // The verifier rejects a blit of size 0 and a blit with a non-pointer operand.
   const Ref i32_tmp = caller_builder.new_tmp(ValueClass::I32);
-  caller_builder.place({Operation::blit(0), ValueClass::I16, {}, {undef, undef}});
-  caller_builder.place({Operation::blit(4), ValueClass::I16, {}, {i32_tmp, undef}});
+  caller_builder.place({Operation::blit(0), ValueClass::None, {}, {undef, undef}});
+  caller_builder.place({Operation::blit(4), ValueClass::None, {}, {i32_tmp, undef}});
   caller_builder.place_jump({JumpOp::Trap});
-  CHECK(error_codes(caller, module) == std::vector{CallSite_Invalid, CallArgument_Count, CallResult_Mismatch,
-                                                   Class_Mismatch, Operand_Count, Operation_Invalid, Value_Invalid,
-                                                   Operation_Invalid, Operand_Mismatch});
+  CHECK(error_codes(caller, module) ==
+        std::vector{Result_Count, CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
+                    Operand_Count, Operation_Invalid, Value_Invalid, Operation_Invalid, Operand_Mismatch});
   // An unnamed temporary quotes the printer's number, 0.
-  CHECK(verify(caller, module)[3].argument == "0");
-  CHECK(to_string(caller, module, sources).contains("call undef : (<<UNKNOWN SSA VALUE>>) -> ()\n"));
+  CHECK(verify(caller, module)[4].argument == "0");
+  CHECK(to_string(caller, module, sources).contains("call undef : (<<UNKNOWN SSA VALUE>>) -> i16\n"));
 
   // The reader creates a temporary for each value name and accepts only a value name as a result, so only a Builder can
   // break these rules. The four errors come from a Con result, a call argument, a parameter and a ret value.
@@ -122,7 +123,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   copy.set_location(SourceLocationID{9});
   dangling_builder.switch_to_block(first);
   dangling_builder.place(copy);
-  dangling_builder.place({Op::Call, ValueClass::I16, {}, {undef, dangling_site}});
+  dangling_builder.place({Op::Call, ValueClass::None, {}, {undef, dangling_site}});
   dangling_builder.place_jump({JumpOp::Jump, {}, {BlockCall{second, {undef}}}});
   dangling_builder.append_block_param(second, missing);
   dangling_builder.switch_to_block(second);
