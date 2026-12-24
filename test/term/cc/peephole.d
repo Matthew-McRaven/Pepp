@@ -54,7 +54,7 @@ next_is_zero:
 next_is_zero:
 #...
          ADDA    1,i
-         BREQ    \.L6
+         BREQ    \.L\d+
 #...
 clear:
          LDWA    0,i
