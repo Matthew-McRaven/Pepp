@@ -52,7 +52,10 @@ std::optional<CompileOptions> PreprocessorOptions::compile_options() const {
               << "' (expected c89, c99, c11, c17, c23, or a GNU name such as gnu23)\n";
     return std::nullopt;
   }
-  CompileOptions ret{.std = *standard, .gnu_keywords = std_name.starts_with("gnu")};
+  CompileOptions ret{.std = *standard,
+                     .suppress_warnings = suppress_warnings,
+                     .warnings_as_errors = warnings_as_errors,
+                     .gnu_keywords = std_name.starts_with("gnu")};
   for (const auto &dir : quote_dirs) ret.include_dirs.push_back({dir, true});
   for (const auto &dir : include_dirs) ret.include_dirs.push_back({dir});
   for (const auto &dir : system_dirs) ret.include_dirs.push_back({dir});
@@ -90,6 +93,20 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options) {
       ->allow_extra_args(false)
       ->trigger_on_parse();
   command.add_flag("-P", options.suppress_line_markers, "Inhibit generation of #line markers");
+  command.add_flag("-w", options.suppress_warnings, "Suppress all warnings");
+  command
+      .add_option_function<std::vector<std::string>>(
+          "-W",
+          [&options](const std::vector<std::string> &names) {
+            for (const auto &name : names)
+              if (name == "error" || name == "no-error") options.warnings_as_errors = name == "error";
+              // In GCC, `-Wa,`, `-Wl,` and `-Wp,` pass options to other tools, so cc cannot ignore them.
+              else if (name.starts_with("a,") || name.starts_with("l,") || name.starts_with("p,"))
+                throw CLI::ValidationError("-W" + name, "not supported");
+          },
+          "With 'error', make warnings errors. Other names, including 'error=<name>', are ignored")
+      ->option_text("<warning>")
+      ->allow_extra_args(false);
 }
 
 std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, const PreprocessorOptions &options,

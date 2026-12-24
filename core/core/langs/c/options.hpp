@@ -40,6 +40,7 @@ struct IncludeDir {
 
 struct CompileOptions {
   CStd std = CStd::C23;
+  bool suppress_warnings = false;
   bool warnings_as_errors = false;
   bool gnu_keywords = true;
   // Search directories in order. The index identifies the directory for #include_next.

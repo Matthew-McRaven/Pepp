@@ -50,6 +50,8 @@ struct PreprocessorOptions {
   // The -D and -U options in command-line order.
   std::vector<MacroOption> macros;
   bool suppress_line_markers = false;
+  bool suppress_warnings = false;
+  bool warnings_as_errors = false;
 
   // Returns nullopt after printing an error if the -std value is unknown.
   std::optional<pepp::tc::c::CompileOptions> compile_options() const;

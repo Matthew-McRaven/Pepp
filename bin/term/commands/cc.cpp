@@ -25,9 +25,11 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
+#include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
@@ -121,6 +123,35 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   return true;
 }
 
+Severity least_severity(const CompileOptions &options) {
+  return options.suppress_warnings ? Severity::Error : Severity::Note;
+}
+
+// GCC's -f options matching how cc already compiles, or leaving a program's behavior unchanged.
+constexpr std::string_view ignored_f_options[] = {
+    "data-sections", "diagnostics-color", "freestanding", "function-sections", "no-asynchronous-unwind-tables",
+    "no-builtin", "no-common", "no-diagnostics-color", "no-exceptions", "no-pic", "no-pie", "no-stack-protector",
+    "no-strict-aliasing", "no-strict-overflow", "no-unwind-tables", "omit-frame-pointer", "wrapv"};
+
+void add_ignored_options(CLI::App &command) {
+  command
+      .add_option_function<std::vector<std::string>>(
+          "-f",
+          [](const std::vector<std::string> &names) {
+            for (const auto &name : names)
+              if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
+                throw CLI::ValidationError("-f" + name, "not supported");
+          },
+          "Ignore an option that leaves programs unchanged, and reject the rest")
+      ->option_text("<name>")
+      ->allow_extra_args(false);
+  command.add_option_function<std::vector<std::string>>(
+             "-g", [](const auto &) {}, "Ignored")
+      ->option_text("<level>")
+      ->allow_extra_args(false);
+  command.add_flag_callback("-pipe", [] {}, "Ignored");
+}
+
 // The settings for compiling each C file.
 struct CompileSettings {
   DataLayout layout;
@@ -168,7 +199,7 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
                                     {.source = opts.stop_after_compiling || !opts.asm_file.empty()},
                                     settings.max_assignments);
       if (!object) {
-        term::print_diagnostics(object.error(), ctx.sources(), source_name);
+        term::print_diagnostics(object.error(), ctx.sources(), source_name, least_severity(settings.options));
         return std::nullopt;
       }
       result = std::move(*object);
@@ -329,7 +360,8 @@ int CcTask::run() {
       continue;
     } else if (step == LastStep::Compile) continue;
 
-    term::print_diagnostics(result->diagnostics, result->context->sources(), term::display_name(file));
+    term::print_diagnostics(result->diagnostics, result->context->sources(), term::display_name(file),
+                            least_severity(settings.options));
     auto *elf = result->elf();
     if (!elf) ok = false;
     else if (step == LastStep::Assemble)
@@ -381,6 +413,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
                               default_max_assignments(ssa::OptimizationLevel::O2)))
       ->option_text("<count>");
   term::add_pass_options(*cmd, opts.pass_options);
+  add_ignored_options(*cmd);
 
   cmd->callback([&]() {
     flags.kind = ::detail::SharedFlags::Kind::TERM;

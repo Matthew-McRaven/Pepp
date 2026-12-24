@@ -36,6 +36,7 @@
 #include "core/ds/line_diff.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "frontend.hpp"
 #include "repro_archive.hpp"
 
@@ -53,6 +54,16 @@ std::vector<Pass> parse_passes(std::string_view option, const std::vector<std::s
     passes.push_back(*pass);
   }
   return passes;
+}
+
+// Returns the level closest to GCC's -O<text>, or nullopt if GCC rejects the text.
+std::optional<ssa::OptimizationLevel> parse_level(std::string_view text) {
+  using enum ssa::OptimizationLevel;
+  if (text == "0") return O0;
+  else if (text == "1" || text == "g") return O1;
+  else if (text == "s" || text == "z" || text == "fast") return O2;
+  else if (!text.empty() && std::ranges::all_of(text, bits::is_ascii_digit)) return O2;
+  return std::nullopt;
 }
 
 bool same_path(std::string_view left, std::string_view right) {
@@ -299,11 +310,15 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
   using ssa::PassCaptureMode;
   auto *passes = add_passes_option(command, options.passes);
   command
-      .add_option_function<int>(
-          "-O", [&options](int level) { options.level = static_cast<ssa::OptimizationLevel>(level); },
-          "Run the passes of an optimization level (0, 1 or 2)")
-      ->check(CLI::Range(int{std::to_underlying(ssa::OptimizationLevel::O0)},
-                         int{std::to_underlying(ssa::OptimizationLevel::O2)}))
+      .add_option_function<std::string>(
+          "-O",
+          [&options](const std::string &text) {
+            options.level = parse_level(text);
+            if (!options.level)
+              throw CLI::ValidationError("-O", "argument should be a non-negative integer, 'g', 's', 'z' or 'fast'");
+          },
+          "Run the passes of an optimization level. Levels above 2, 's', 'z' and 'fast' run 2, and 'g' runs 1")
+      ->take_last()
       ->option_text("<level>")
       ->excludes(passes);
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");

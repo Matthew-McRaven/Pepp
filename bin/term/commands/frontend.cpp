@@ -15,11 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "frontend.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <ranges>
 #include <system_error>
+#include <utility>
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/ssa/parser.hpp"
 
@@ -103,8 +106,9 @@ std::optional<std::string> term::current_directory() {
 }
 
 void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
-                             std::string_view default_file) {
+                             std::string_view default_file, Severity least_severity) {
   for (const auto &[where, diag] : diagnostics) {
+    if (diag.severity < least_severity) continue;
     print_message(sources, where, severity_label(diag.severity), diag.message, default_file);
     for (const auto &note : diag.notes)
       print_message(sources, note.where, severity_label(Severity::Note), note.message, default_file);
@@ -122,4 +126,14 @@ bool term::write_output(const std::string &path, std::string_view text) {
     out << text;
   }
   return true;
+}
+
+void term::add_default_values(std::vector<const char *> &args) {
+  static constexpr std::pair<std::string_view, const char *> defaults[] = {
+      {"-O", "-O1"}, {"-W", "-Wextra"}, {"-g", "-g2"}};
+  const auto command = std::ranges::find_if(
+      args, [](std::string_view arg) { return arg == "cc" || arg == "pcc" || arg == "cpp" || arg == "il"; });
+  for (auto &arg : std::ranges::subrange(command, args.end()))
+    for (const auto &[option, with_value] : defaults)
+      if (option == arg) arg = with_value;
 }

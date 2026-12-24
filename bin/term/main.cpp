@@ -41,6 +41,7 @@
 #include "commands/cpp.hpp"
 #include "commands/dumpbooks.hpp"
 #include "commands/dumptex.hpp"
+#include "commands/frontend.hpp"
 #include "commands/get.hpp"
 #include "commands/il.hpp"
 #include "commands/ilemu.hpp"
@@ -83,7 +84,6 @@ int main(int argc, char **argv) {
                          [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
   const bool is_pepp_term = lower_name.ends_with("term");
   CLI::App app{"Pepp", "pepp"};
-  app.prefix_command(is_pepp_term);
   app.set_help_flag("-h,--help", "Display this help message and exit.");
 
   auto shared_flags = detail::SharedFlags{.kind = detail::SharedFlags::Kind::DEFAULT};
@@ -139,6 +139,7 @@ int main(int argc, char **argv) {
   // If being called via symlink, use the symlink name as the command name
   if (!is_pepp_term) modified_args.insert(modified_args.cbegin() + 1, name_as_stdstr.c_str());
   dash_ar_keys(modified_args);
+  term::add_default_values(modified_args);
 
   try {
     app.parse(modified_args.size(), modified_args.data());

@@ -19,7 +19,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/target/data_layout.hpp"
 
@@ -40,10 +42,13 @@ std::optional<std::string> read_text(std::string_view path);
 std::string display_name(const std::string &input_file);
 // Returns the working directory for debug information, or nullopt if it cannot be read.
 std::optional<std::string> current_directory();
-// Prints each diagnostic and its notes to stderr. For one without a file, prints the default file and no position.
+// Prints the diagnostics of at least the severity to stderr. One without a file gets the default file and no position.
 void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp::tc::support::SourceFileTable &sources,
-                       std::string_view default_file = {});
+                       std::string_view default_file = {},
+                       pepp::tc::Severity least_severity = pepp::tc::Severity::Note);
 // Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
 bool write_output(const std::string &path, std::string_view text);
+// Appends GCC's default to each bare -O, -W and -g of cc, cpp and il. Otherwise CLI11 consumes the next argument.
+void add_default_values(std::vector<const char *> &args);
 
 } // namespace term
