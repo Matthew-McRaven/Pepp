@@ -99,6 +99,10 @@ struct Spare {
   AssignmentList list;
   // Row numbers to sort. Only join() uses other_rows.
   std::vector<std::size_t> rows, other_rows;
+  // Receives the row numbers in each pass of sort_rows().
+  std::vector<std::size_t> sorted_rows;
+  // The next position in sorted_rows for each register, indexed by RegisterID.
+  std::vector<std::size_t> next_positions;
   // The introduced vertex's cost for each row, indexed by row number.
   std::vector<float> vertex_costs;
 };
@@ -117,6 +121,22 @@ std::strong_ordering compare_registers(std::span<const RegisterID> a, std::span<
 void number_rows(std::vector<std::size_t> &rows, std::size_t count) {
   rows.resize(count);
   std::iota(rows.begin(), rows.end(), std::size_t{0});
+}
+
+// Radix sorts the list's row numbers into the vector by the registers of the variables. Keeps equal rows in order.
+void sort_rows(std::vector<std::size_t> &rows, AssignmentList &list, std::span<const u32> variables,
+               std::span<const ssa::TmpID> tmps, Spare &spare) {
+  number_rows(rows, list.size);
+  spare.sorted_rows.resize(list.size);
+  for (const u32 variable : variables | std::views::reverse) {
+    const auto register_of = [&](std::size_t row) { return list.register_row(row)[tmps[variable].value].value; };
+    std::ranges::fill(spare.next_positions, std::size_t{0});
+    for (const std::size_t row : rows) ++spare.next_positions[register_of(row)];
+    std::exclusive_scan(spare.next_positions.begin(), spare.next_positions.end(), spare.next_positions.begin(),
+                        std::size_t{0});
+    for (const std::size_t row : rows) spare.sorted_rows[spare.next_positions[register_of(row)]++] = row;
+    rows.swap(spare.sorted_rows);
+  }
 }
 
 // Resets the list to a leaf's, with one row placing every temporary in memory.
@@ -139,7 +159,7 @@ void drop_worst_assignments(AssignmentList &list, std::size_t max_kept, Spare &s
   };
   number_rows(spare.rows, list.size);
   // Leave the first row in place. It has every variable in memory, so the cost function accepts it at later vertices.
-  // As in forget(), use a stable sort.
+  // Use a stable sort, since an unstable one orders ties differently across standard libraries.
   std::ranges::stable_sort(spare.rows | std::views::drop(1), {}, cost_so_far);
   spare.list.clear_rows(list.cost_count);
   for (const std::size_t row : std::span(spare.rows).first(max_kept)) spare.list.append_row(list, row);
@@ -187,16 +207,15 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
   // Compute the cost here, so that later introductions copy only usable candidates. The cost must depend only on the
   // registers of the variables alive at the vertex, so candidates that agree on those registers share one call.
   const std::span<const u32> alive = conflicts.alive.successors(vertex);
-  const auto less = [&](std::size_t a, std::size_t b) {
-    return compare_registers(list.register_row(a), list.register_row(b), alive, conflicts.tmps) < 0;
+  const auto differs = [&](std::size_t a, std::size_t b) {
+    return compare_registers(list.register_row(a), list.register_row(b), alive, conflicts.tmps) != 0;
   };
-  number_rows(spare.rows, list.size);
-  std::ranges::sort(spare.rows, less);
+  sort_rows(spare.rows, list, alive, conflicts.tmps, spare);
   spare.vertex_costs.resize(list.size);
   float price = 0;
   for (std::size_t i = 0; i < list.size; ++i) {
     const std::size_t row = spare.rows[i];
-    if (i == 0 || less(spare.rows[i - 1], row)) price = cost(vertex, list.register_row(row));
+    if (i == 0 || differs(spare.rows[i - 1], row)) price = cost(vertex, list.register_row(row));
     spare.vertex_costs[row] = price;
   }
   spare.list.clear_rows(list.cost_count + 1);
@@ -221,18 +240,16 @@ void forget(AssignmentList &list, std::size_t position, std::span<const u32> bag
   for (std::size_t row = 0; row < list.size; ++row) list.cost_row(row)[0] += list.cost_row(row)[position + 1];
   set_bag_variables(list.variables, conflicts, bag);
 
-  // Keep the cheapest row for each choice of registers for the remaining variables. Use a stable sort, since an
-  // unstable one orders ties differently across standard libraries.
-  const auto compare = [&](std::size_t a, std::size_t b) {
-    return compare_registers(list.register_row(a), list.register_row(b), list.variables, conflicts.tmps);
-  };
-  number_rows(spare.rows, list.size);
-  std::ranges::stable_sort(spare.rows, [&](std::size_t a, std::size_t b) {
-    const auto order = compare(a, b);
-    return order < 0 || (order == 0 && list.cost_row(a)[0] < list.cost_row(b)[0]);
-  });
-  const auto tail = std::ranges::unique(spare.rows, [&](std::size_t a, std::size_t b) { return compare(a, b) == 0; });
-  spare.rows.erase(tail.begin(), tail.end());
+  // For each choice of registers for the remaining variables, keep the cheapest row, and the first one in a tie.
+  sort_rows(spare.rows, list, list.variables, conflicts.tmps, spare);
+  std::size_t kept = 0;
+  for (const std::size_t row : spare.rows) {
+    if (kept == 0 || compare_registers(list.register_row(spare.rows[kept - 1]), list.register_row(row), list.variables,
+                                       conflicts.tmps) != 0)
+      spare.rows[kept++] = row;
+    else if (list.cost_row(row)[0] < list.cost_row(spare.rows[kept - 1])[0]) spare.rows[kept - 1] = row;
+  }
+  spare.rows.resize(kept);
 
   spare.list.clear_rows(list.cost_count - 1);
   for (const std::size_t row : spare.rows) {
@@ -246,14 +263,8 @@ void forget(AssignmentList &list, std::size_t position, std::span<const u32> bag
 
 // Keeps the candidates on which both children of a join agree, and sums their two costs.
 void join(AssignmentList &list, AssignmentList &other, std::span<const ssa::TmpID> tmps, Spare &spare) {
-  const auto sort_rows = [&](AssignmentList &from, std::vector<std::size_t> &rows) {
-    number_rows(rows, from.size);
-    std::ranges::stable_sort(rows, [&](std::size_t a, std::size_t b) {
-      return compare_registers(from.register_row(a), from.register_row(b), list.variables, tmps) < 0;
-    });
-  };
-  sort_rows(list, spare.rows);
-  sort_rows(other, spare.other_rows);
+  sort_rows(spare.rows, list, list.variables, tmps, spare);
+  sort_rows(spare.other_rows, other, list.variables, tmps, spare);
 
   spare.list.clear_rows(list.cost_count);
   for (auto a = spare.rows.begin(), b = spare.other_rows.begin();
@@ -288,7 +299,8 @@ RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCF
   std::vector<AssignmentList> lists;
   // Lists consumed by joins, whose memory later leaves reuse.
   std::vector<AssignmentList> free_lists;
-  Spare spare{.list = {.tmp_count = fn.tmps.size()}};
+  Spare spare{.list = {.tmp_count = fn.tmps.size()},
+              .next_positions = std::vector<std::size_t>(register_count + std::size_t{1})};
   // Walk the nodes backward, since every node precedes its children.
   for (const TreeDecomposition::Node &node : tree.nodes | std::views::reverse) {
     if (node.children.empty()) {
