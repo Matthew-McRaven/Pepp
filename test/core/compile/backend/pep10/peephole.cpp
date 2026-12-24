@@ -138,3 +138,30 @@ done:
          RET
          BR      far)");
 }
+
+TEST_CASE("Pep/10 peephole removes a reload after a store", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+  // BREQ reads the third load's Z, and the fourth load's slot differs from its store's.
+  CHECK(optimize(R"(         STWA    0,s
+         LDWA    0,s
+         CPWA    1,i
+         STWX    2,s
+         LDWX    2,s
+         CPWX    1,i
+         STWA    0,s
+         LDWA    0,s
+         BREQ    done,i
+         STWA    0,s
+         LDWA    2,s
+done:
+         CPWA    1,i)") == R"(         STWA    0,s
+         CPWA    1,i
+         STWX    2,s
+         CPWX    1,i
+         STWA    0,s
+         LDWA    0,s
+         BREQ    done
+         STWA    0,s
+         LDWA    2,s
+done:
+         CPWA    1,i)");
+}

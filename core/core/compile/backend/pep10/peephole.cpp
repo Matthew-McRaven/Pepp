@@ -58,10 +58,11 @@ struct Pep10Target : PepControlFlow {
 };
 static_assert(PeepholeTarget<Pep10Target>);
 
-// Returns the instruction specifier of the mnemonic in immediate mode.
-consteval u8 immediate_opcode(std::string_view mnemonic) {
-  return pep::encode(*pep::row_of(pep::pep10::instructions, mnemonic), pep::AddrMode::I);
+consteval u8 opcode_of(std::string_view mnemonic, pep::AddrMode mode) {
+  return pep::encode(*pep::row_of(pep::pep10::instructions, mnemonic), mode);
 }
+consteval u8 immediate_opcode(std::string_view mnemonic) { return opcode_of(mnemonic, pep::AddrMode::I); }
+consteval u8 stack_relative_opcode(std::string_view mnemonic) { return opcode_of(mnemonic, pep::AddrMode::S); }
 constexpr u8 add_sp = immediate_opcode("ADDSP"), sub_sp = immediate_opcode("SUBSP"), br = immediate_opcode("BR");
 
 // Combines two stack adjustments into one, or deletes both if they cancel.
@@ -98,6 +99,12 @@ std::vector<PeepholeEdit<Pep10Target>> remove_redundant_load(const PeepholeMatch
   else return {{.index = 2}};
 }
 
+std::vector<PeepholeEdit<Pep10Target>> promote_load_from_store(const PeepholeMatch<Pep10Target> &match, AsmbContext &) {
+  const PepInstruction &store = match.lines[0]->instruction, &load = match.lines[1]->instruction;
+  if (store.operand != load.operand || !match.is_dead(pep::nz_bits)) return {};
+  else return {{.index = 1}};
+}
+
 // Returns a one-opcode sequence for each branch in immediate mode.
 std::vector<std::vector<u8>> branch_sequences() {
   std::vector<std::vector<u8>> ret;
@@ -130,6 +137,12 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
        {{add_sp, add_sp}, {add_sp, sub_sp}, {sub_sp, add_sp}, {sub_sp, sub_sp}},
        combine_stack_adjustments},
       {"remove-redundant-load", redundant_load_sequences(), remove_redundant_load},
+      // Matches only words in mode s. A byte load clears the register's high byte, and a store through a pointer may
+      // overwrite that pointer.
+      {"promote-load-from-store",
+       {{stack_relative_opcode("STWA"), stack_relative_opcode("LDWA")},
+        {stack_relative_opcode("STWX"), stack_relative_opcode("LDWX")}},
+       promote_load_from_store},
       {"remove-redundant-jump", branch_sequences(), remove_redundant_jump},
       {"replace-jump-to-return", {{br}}, replace_jump_to_return},
   });
