@@ -80,9 +80,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 
   c::Preprocessor pp(ctx);
   ssa::Module module;
-  auto passes = ssa::optimization_passes(ssa::OptimizationLevel::O2);
-  for (const auto &required : {ssa::legalization_passes(layout), ssa::codegen_prepare_passes(layout)})
-    passes.insert(passes.end(), required.begin(), required.end());
+  const auto passes = ssa::default_passes(ssa::OptimizationLevel::O2, layout);
   observe::PassLog log;
   ssa::PassContext context(ctx.sources());
   // The passes and the backend throw on unsupported input, and C lowering on a broken invariant.

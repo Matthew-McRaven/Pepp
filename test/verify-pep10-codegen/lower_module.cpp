@@ -19,7 +19,6 @@
 #include <catch/catch.hpp>
 #include <string>
 #include <string_view>
-#include <vector>
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
@@ -86,12 +85,9 @@ define @twice(%x: i32) -> i32 {
   parse_module(il, module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
 
-  std::vector<Pass> passes = ssa::optimization_passes(ssa::OptimizationLevel::O1);
-  for (const auto &more : {ssa::legalization_passes(module.layout), ssa::codegen_prepare_passes(module.layout)})
-    passes.insert(passes.end(), more.begin(), more.end());
   observe::PassLog log;
   ssa::PassContext context(sources);
-  ssa::run_passes(module, passes, log, context);
+  ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
 
   AsmbContext ctx;
   Streamer<PepInstruction> streamer{ctx};

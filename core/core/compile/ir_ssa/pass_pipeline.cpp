@@ -59,4 +59,11 @@ std::vector<Pass> optimization_passes(OptimizationLevel level) {
           Pass::GlobalCodeMotion};
 }
 
+std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target) {
+  std::vector<Pass> ret = optimization_passes(level);
+  for (const auto &required : {legalization_passes(target), codegen_prepare_passes(target)})
+    ret.insert(ret.end(), required.begin(), required.end());
+  return ret;
+}
+
 } // namespace pepp::tc::ssa
