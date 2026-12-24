@@ -133,16 +133,18 @@ constexpr std::string_view ignored_f_options[] = {
     "no-builtin", "no-common", "no-diagnostics-color", "no-exceptions", "no-pic", "no-pie", "no-stack-protector",
     "no-strict-aliasing", "no-strict-overflow", "no-unwind-tables", "omit-frame-pointer", "wrapv"};
 
-void add_ignored_options(CLI::App &command) {
+void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
       .add_option_function<std::vector<std::string>>(
           "-f",
-          [](const std::vector<std::string> &names) {
+          [&opts](const std::vector<std::string> &names) {
             for (const auto &name : names)
-              if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
+              if (name == "peephole2" || name == "no-peephole2") opts.peephole = name == "peephole2";
+              else if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
                 throw CLI::ValidationError("-f" + name, "not supported");
           },
-          "Ignore an option that leaves programs unchanged, and reject the rest")
+          "'peephole2' turns the peephole pass on, and 'no-peephole2' turns it off. Ignore other options that leave "
+          "programs unchanged, and reject the rest")
       ->option_text("<name>")
       ->allow_extra_args(false);
   command.add_option_function<std::vector<std::string>>(
@@ -303,7 +305,7 @@ int CcTask::run() {
   const auto &pass_options = _opts.pass_options;
   const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
   settings.codegen_options = {.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level)),
-                              .peephole = level >= ssa::OptimizationLevel::O1};
+                              .peephole = _opts.peephole.value_or(level >= ssa::OptimizationLevel::O1)};
   // --pass-limit must not skip the passes that give the backend legal IL in TAC form.
   std::vector<Pass> optional_passes = pass_options.passes;
   std::vector<Pass> required_passes;
@@ -414,7 +416,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
                               default_max_assignments(ssa::OptimizationLevel::O2)))
       ->option_text("<count>");
   term::add_pass_options(*cmd, opts.pass_options);
-  add_ignored_options(*cmd);
+  add_gcc_options(*cmd, opts);
 
   cmd->callback([&]() {
     flags.kind = ::detail::SharedFlags::Kind::TERM;
