@@ -22,6 +22,7 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
@@ -38,10 +39,9 @@ struct FunctionLoweringInfo {
   const ssa::Module &module;
   // Selection reads only the size, so a trial may pass a provisional frame.
   const FrameLayout &frame;
-  // Selection reads the registers at each call.
-  const ralloc::RegisterAssignment &assignment;
   // The labels that create_slot_labels() returns, indexed by TmpID. A null label marks a temporary without memory.
   std::span<core::symbol::Entry *const> labels;
+  const ssa::UseDefLists &use_defs;
   const ssa::BaseOffsets &base_offsets;
   const ssa::InstructionLiveness &liveness;
 };
@@ -62,14 +62,13 @@ public:
   // Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
   InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer);
 
-  // Places the function's label and code. Throws std::runtime_error for a non-default section or an unsupported
-  // instruction, jump or operand.
-  void select_function();
-  // Returns the size of the code selected for an instruction or jump, and leaves the context's lines unchanged. Callers
-  // may change the assignment between calls. Throws std::runtime_error as select_function() does.
-  u32 size_in_bytes(ssa::InsSite site);
+  // Places the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
+  // non-default section or an unsupported instruction, jump or operand.
+  void select_function(std::span<const ralloc::RegisterID> registers);
+  // Returns the code size of an instruction or jump, and rolls the code back. Throws as select_function() does.
+  u32 size_in_bytes(ssa::InsSite site, std::span<const ralloc::RegisterID> registers);
   // Like size_in_bytes(), but for the prologue, which reserves the frame and moves each parameter.
-  u32 prologue_size_in_bytes();
+  u32 prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers);
 
 private:
   // A register to compute in.
@@ -80,7 +79,7 @@ private:
   };
 
   // Returns the size of the code that a callback places, then rolls back the lines and rewinds the local label index.
-  u32 trial_size_in_bytes(const std::function<void()> &place_code);
+  u32 trial_size_in_bytes(std::span<const ralloc::RegisterID> registers, const std::function<void()> &place_code);
   // Reserves the frame, then copies each incoming argument to its parameter's register or slot.
   void place_prologue();
   // Places the code of an instruction or jump.
@@ -130,9 +129,7 @@ private:
   // Loads or stores more than a word, preserving the registers live after the site. Throws std::runtime_error for a
   // float constant.
   void select_wide_access(const ssa::Ins &ins, ssa::InsSite site);
-  // Copies each word of a load or store, overwriting the register. For an extending load, also stores the high words of
-  // the result. A load whose result has no slot only reads memory. Callers must pass the memory operand of the value's
-  // first byte.
+  // Copies each word of a load or store, overwriting the register. Callers must pass the first byte's memory operand.
   void place_word_moves(const ssa::Ins &ins, ralloc::RegisterID work, const ValueLocation &memory);
   // Copies each word of a wide value to memory, overwriting the register. Callers must pass the memory operand of the
   // value's first byte.
@@ -221,6 +218,7 @@ private:
   ScratchRegister scavenge_register(ssa::InsSite site);
   // Returns true if the register holds a value live after the site. Ignores the result of the instruction there.
   bool is_register_used(ralloc::RegisterID reg, ssa::InsSite site) const;
+  bool is_read(ssa::TmpID tmp) const;
   // Returns the value's register if it has one, and otherwise scavenges one, since STWr and CPWr read a register.
   // Callers must load the value into it and pop a pushed register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::InsSite site);
@@ -263,6 +261,8 @@ private:
 
   FunctionLoweringInfo _info;
   Streamer<PepInstruction> &_streamer;
+  // Indexed by TmpID. Valid only during the public call that passed the span.
+  std::span<const ralloc::RegisterID> _registers;
   // Indexed by Block::id. Null for the start block.
   std::vector<core::symbol::Entry *> _block_labels;
   // Labels for branches inside the code of one IL instruction.

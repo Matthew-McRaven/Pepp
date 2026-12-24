@@ -81,11 +81,11 @@ define @main() -> i16 {
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 0}) == 3);
-  CHECK(selector.size_in_bytes({fn.start(), 1}) == 0);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 6);
-  CHECK(selector.size_in_bytes({fn.start(), 3}) == 0);
+  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 0}, assignment.registers) == 3);
+  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 0);
+  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 6);
+  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 0);
 }
 
 TEST_CASE("Pep/10 pointer selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

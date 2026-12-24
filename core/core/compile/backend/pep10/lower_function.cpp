@@ -16,7 +16,6 @@
  */
 
 #include "core/compile/backend/pep10/lower_function.hpp"
-#include <algorithm>
 #include <fmt/format.h>
 #include <span>
 #include <stdexcept>
@@ -56,16 +55,16 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
   const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
 
-  // The selector reads the frame and the assignment, which we replace after allocating. Start with every value in
-  // memory, so that each temporary that allocation may keep in memory has a slot and a label.
-  ralloc::RegisterAssignment assignment{std::vector<ralloc::RegisterID>(fn.tmps.size())};
-  FrameLayout frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
+  // Start with every value in memory, so that each temporary that may spill has a slot and a label.
+  const ralloc::RegisterAssignment all_in_memory{std::vector<ralloc::RegisterID>(fn.tmps.size())};
+  FrameLayout frame =
+      compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, all_in_memory);
   const std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
   InstructionSelector selector({.fn = fn,
                                 .module = module,
                                 .frame = frame,
-                                .assignment = assignment,
                                 .labels = labels,
+                                .use_defs = use_defs,
                                 .base_offsets = base_offsets,
                                 .liveness = liveness},
                                streamer);
@@ -75,17 +74,17 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {
-    std::ranges::copy(registers, assignment.registers.begin());
     const ssa::InsSite site = instruction_cfg.sites[vertex];
-    const float prologue = vertex == 0 ? selector.prologue_size_in_bytes() : 0;
-    return prologue + static_cast<float>(loops.loop_weight(site.block)) * selector.size_in_bytes(site);
+    const float prologue = vertex == 0 ? selector.prologue_size_in_bytes(registers) : 0;
+    return prologue + static_cast<float>(loops.loop_weight(site.block)) * selector.size_in_bytes(site, registers);
   };
-  assignment = ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost, max_assignments);
+  const ralloc::RegisterAssignment assignment =
+      ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost, max_assignments);
   frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
   check_stack_frame_size(fn, module, frame);
 
   if (!assignment.optimal) streamer.append_comment("Register assignment might be sub-optimal.");
-  selector.select_function();
+  selector.select_function(assignment.registers);
   append_slot_equates(fn, module, frame, labels, streamer);
   return assignment;
 }

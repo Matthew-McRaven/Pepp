@@ -242,9 +242,9 @@ define @main() -> i16 {
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 22);
-  CHECK(selector.size_in_bytes({fn.start(), 3}) == 24);
+  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 22);
+  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 24);
 }
 
 TEST_CASE("Pep/10 wide comparison selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -352,11 +352,11 @@ define @main() -> i16 {
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 2}) == 15 + 10);
-  CHECK(selector.size_in_bytes({fn.start(), 3}) == 17 + 14);
-  CHECK(selector.size_in_bytes({fn.start(), 4}) == 6 + 14);
-  CHECK(selector.size_in_bytes({fn.start(), 5}) == 3 + 14);
+  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) == 15 + 10);
+  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 17 + 14);
+  CHECK(selector.size_in_bytes({fn.start(), 4}, assignment.registers) == 6 + 14);
+  CHECK(selector.size_in_bytes({fn.start(), 5}, assignment.registers) == 3 + 14);
 }
 
 TEST_CASE("Pep/10 wide call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

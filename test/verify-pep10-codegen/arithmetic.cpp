@@ -87,15 +87,13 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(fmt::format(fmt::runtime(moves), "%d"), module, sources);
   SelectorFixture fixture(fn, module);
-  ralloc::RegisterAssignment assignment{assignments[0]};
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
+  const backend::pep10::FrameLayout frame = frame_of(fn, module, {assignments[0]});
+  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
   const ssa::InsSite copy{fn.start(), 0};
   // The copy selects SUBSP, STWA, LDWA, STWA, LDWA and ADDSP, since A must be saved.
-  CHECK(selector.size_in_bytes(copy) == 18);
-  assignment = in_memory(fn);
+  CHECK(selector.size_in_bytes(copy, assignments[0]) == 18);
   // The copy selects LDWA and STWA.
-  CHECK(selector.size_in_bytes(copy) == 6);
+  CHECK(selector.size_in_bytes(copy, in_memory(fn).registers) == 6);
   CHECK(fixture.ctx.lines().empty());
 }
 

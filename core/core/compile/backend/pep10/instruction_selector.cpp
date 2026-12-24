@@ -252,7 +252,8 @@ InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Strea
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = _streamer.context().local_symbol();
 }
 
-void InstructionSelector::select_function() {
+void InstructionSelector::select_function(std::span<const ralloc::RegisterID> registers) {
+  _registers = registers;
   const ssa::Function &fn = _info.fn;
 
   if (fn.section.name) unsupported("a function in a non-default section");
@@ -265,15 +266,17 @@ void InstructionSelector::select_function() {
   }
 }
 
-u32 InstructionSelector::size_in_bytes(ssa::InsSite site) {
-  return trial_size_in_bytes([&] { select(site); });
+u32 InstructionSelector::size_in_bytes(ssa::InsSite site, std::span<const ralloc::RegisterID> registers) {
+  return trial_size_in_bytes(registers, [&] { select(site); });
 }
 
-u32 InstructionSelector::prologue_size_in_bytes() {
-  return trial_size_in_bytes([&] { place_prologue(); });
+u32 InstructionSelector::prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers) {
+  return trial_size_in_bytes(registers, [&] { place_prologue(); });
 }
 
-u32 InstructionSelector::trial_size_in_bytes(const std::function<void()> &place_code) {
+u32 InstructionSelector::trial_size_in_bytes(std::span<const ralloc::RegisterID> registers,
+                                             const std::function<void()> &place_code) {
+  _registers = registers;
   const AsmbContext &ctx = _streamer.context();
   StreamerBase::Checkpoint trial(_streamer);
   const std::size_t first = ctx.lines().size(), first_label = _next_local_label;
@@ -294,11 +297,9 @@ void InstructionSelector::place_prologue() {
     const ssa::TmpID param = _info.fn.start()->params.at(i);
     // A byval parameter needs no move, since we recompute its address at each use.
     if (_info.base_offsets.find(param)) continue;
-    // A parameter that nothing reads has no register, and has a label only if its argument is on the stack.
-    const ralloc::RegisterID argument_reg = locations.arguments[i].reg,
-                             param_reg = _info.assignment.registers[param.value];
+    const ralloc::RegisterID argument_reg = locations.arguments[i].reg, param_reg = _registers[param.value];
     if (argument_reg && param_reg) copy_register(argument_reg, param_reg);
-    else if (argument_reg && _info.labels[param.value]) store_to_slot(argument_reg, param);
+    else if (argument_reg && is_read(param)) store_to_slot(argument_reg, param);
     // A stack argument is already in its slot, so only a parameter with a register needs a load.
     else if (param_reg) place(LDW, param_reg, slot_location(param));
   }
@@ -342,9 +343,8 @@ void InstructionSelector::select(ssa::InsSite site) {
   const ssa::TmpID to = ins.to.tmp_id();
   // Place nothing for a known value, since we recompute it at each use.
   if (_info.base_offsets.find(to)) return;
-  // Omit an instruction whose result has neither a register nor a label, since nothing reads it. If it is a volatile
-  // load, keep it for the memory access.
-  else if (!_info.assignment.registers[to.value] && !_info.labels[to.value] && !ssa::is_volatile(ins.op)) return;
+  // A volatile load must access memory even if nothing reads its result.
+  else if (!is_read(to) && !ssa::is_volatile(ins.op)) return;
   else if (ins.op.op == ssa::Op::Load && ssa::load_store_size(ins) > word_bytes) select_wide_access(ins, site);
   else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
@@ -356,7 +356,7 @@ void InstructionSelector::select(ssa::InsSite site) {
   // Place nothing to copy undef, since any value will do.
   else if (ins.args[0] == ssa::undef) return;
   else if (wider_than_word) select_wide_copy(ins, site);
-  else if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) load(ins.args[0], reg);
+  else if (const ralloc::RegisterID reg = _registers[to.value]) load(ins.args[0], reg);
   else store(ins.args[0], to, site);
 }
 
@@ -397,7 +397,7 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
     place(arithmetic_behavior(negate ? ssa::Op::Add : ins.op.op), work.reg,
           right_reg ? stack_location() : right_location);
 
-  if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
+  if (!_registers[to.value]) store_to_slot(work.reg, to);
   if (right_reg) drop_word();
   if (work.pushed) pop(work.reg);
 }
@@ -475,8 +475,7 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
   if (pointer_pushed) push(register_a);
   place(load_behavior(bytes), work.reg, memory_location(pointer_pushed ? stack_location() : address));
   if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
-  // An unread volatile load has no slot.
-  if (!_info.assignment.registers[to.value] && _info.labels[to.value]) {
+  if (!_registers[to.value] && is_read(to)) {
     place_word(STW, work.reg, ins.to, 0);
     place_high_words(ins, work.reg, 1);
   }
@@ -499,7 +498,7 @@ void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::InsSite site) {
   place(LDW, work.reg, pep::AddrMode::I, word_immediate(0));
   place(ROL, work.reg);
   if (predicate == ssa::Predicate::Ult) place(XOR, work.reg, pep::AddrMode::I, word_immediate(1));
-  if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
+  if (!_registers[to.value]) store_to_slot(work.reg, to);
   if (work.pushed) pop(work.reg);
 }
 
@@ -547,12 +546,11 @@ void InstructionSelector::place_word_moves(const ssa::Ins &ins, ralloc::Register
 
   for (u32 word = 0; word < size / word_bytes; ++word) {
     const ValueLocation piece = with_offset(memory, word_offset(size, word));
-    // An unread volatile load has no slot.
-    if (_info.labels[ins.to.index]) place_move(work, piece, word_location(ins.to, word), word_bytes);
+    if (is_read(ins.to.tmp_id())) place_move(work, piece, word_location(ins.to, word), word_bytes);
     else place(LDW, work, piece);
   }
   // The loop leaves the highest loaded word in the register, where place_high_words() expects it.
-  if (_info.labels[ins.to.index]) place_high_words(ins, work, size / word_bytes);
+  if (is_read(ins.to.tmp_id())) place_high_words(ins, work, size / word_bytes);
 }
 
 void InstructionSelector::place_word_stores(ssa::Ref value, u32 size, const ValueLocation &memory,
@@ -564,7 +562,7 @@ void InstructionSelector::place_word_stores(ssa::Ref value, u32 size, const Valu
 void InstructionSelector::select_wide_copy(const ssa::Ins &ins, ssa::InsSite site) {
   if (ins.args[0] == ins.to) return;
   // Only the result of a trunc to i16 can be in a register.
-  else if (const ralloc::RegisterID reg = _info.assignment.registers[ins.to.tmp_id().value])
+  else if (const ralloc::RegisterID reg = _registers[ins.to.tmp_id().value])
     return place_word(LDW, reg, ins.args[0], 0);
 
   const ScratchRegister work = scavenge_register(site);
@@ -588,7 +586,7 @@ void InstructionSelector::select_ext(const ssa::Ins &ins, ssa::InsSite site) {
       if (type.encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
     } else load(operand, work.reg);
     // Store the low word of a result that has no register.
-    if (!_info.assignment.registers[to.value]) place_word(STW, work.reg, ins.to, 0);
+    if (!_registers[to.value]) place_word(STW, work.reg, ins.to, 0);
   }
   place_high_words(ins, work.reg, source_words);
   if (work.pushed) pop(work.reg);
@@ -613,7 +611,7 @@ void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::InsSite site) {
     load(operand, work.reg);
     if (count != 0) place_shift(ins.op.op, work.reg, count);
   } else place_shifted_word(ins.op.op, from, work.reg, count);
-  if (!_info.assignment.registers[to.value]) store_to_slot(work.reg, to);
+  if (!_registers[to.value]) store_to_slot(work.reg, to);
   if (work.pushed) pop(work.reg);
 }
 
@@ -820,8 +818,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const ValueLocation saved_argument = saved_location({reload_reg}, x_pushed),
                       saved_callee = saved_location(callee, x_pushed);
 
-  // The callee writes through the hidden pointer even if nothing reads the result, so reserve memory above the
-  // arguments.
+  // Reserve memory above the arguments for a result with no slot, since the callee writes it anyway.
   const bool discards_result = result_in_memory && (!ins.to || !_info.labels[ins.to.index]);
   u32 discarded_result_bytes = 0;
   if (discards_result) {
@@ -888,9 +885,9 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   drop_bytes(reserved_bytes);
   if (ins.to && !result_in_memory) {
     const ssa::TmpID to = ins.to.tmp_id();
-    if (const ralloc::RegisterID reg = _info.assignment.registers[to.value]) copy_register(register_a, reg);
-    else if (_info.labels[to.value] && ssa::size_of(ins.cls) <= word_bytes) store_to_slot(register_a, to);
-    else if (_info.labels[to.value]) {
+    if (const ralloc::RegisterID reg = _registers[to.value]) copy_register(register_a, reg);
+    else if (is_read(to) && ssa::size_of(ins.cls) <= word_bytes) store_to_slot(register_a, to);
+    else if (is_read(to)) {
       // A 4-byte result arrives with its low word in A and its high word in X.
       place_word(STW, register_a, ins.to, 0);
       place_word(STW, register_x, ins.to, 1);
@@ -1172,7 +1169,7 @@ ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
 
   const ssa::TmpID tmp = ref.tmp_id();
   if (const ssa::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
-  else if (const ralloc::RegisterID reg = _info.assignment.registers[tmp.value]) return {reg};
+  else if (const ralloc::RegisterID reg = _registers[tmp.value]) return {reg};
   else if (_info.labels[tmp.value]) return slot_location(tmp);
   else unsupported("a temporary with neither a register nor a slot label");
 }
@@ -1192,8 +1189,7 @@ ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {
   std::optional<ssa::BaseOffset> constant;
   if (!ref.is_tmp()) constant = ssa::constant_base_offset(_info.fn, ref);
   else if (const ssa::BaseOffset *known = _info.base_offsets.find(ref.tmp_id())) constant = *known;
-  else if (_info.assignment.registers[ref.index])
-    throw std::logic_error("InstructionSelector: a wide temporary has a register");
+  else if (_registers[ref.index]) throw std::logic_error("InstructionSelector: a wide temporary has a register");
   else return slot_location(ref.tmp_id(), word_offset(ssa::size_of(_info.fn.tmps[ref.index].cls), word));
 
   if (!constant || constant->has_base()) unsupported("a wide constant other than an integer");
@@ -1224,7 +1220,7 @@ ValueLocation InstructionSelector::symbol_location(bts::StringID name, i64 offse
 }
 
 InstructionSelector::ScratchRegister InstructionSelector::work_register(const ssa::Ins &ins, ssa::InsSite site) {
-  if (const ralloc::RegisterID reg = _info.assignment.registers[ins.to.tmp_id().value]) return {reg};
+  if (const ralloc::RegisterID reg = _registers[ins.to.tmp_id().value]) return {reg};
   const std::span<const ssa::TmpID> live = _info.liveness.live_after(site);
   for (const ssa::Ref operand : ins.args) {
     if (!operand.is_tmp() || std::ranges::find(live, operand.tmp_id()) != live.end()) continue;
@@ -1244,11 +1240,11 @@ bool InstructionSelector::is_register_used(ralloc::RegisterID reg, ssa::InsSite 
   // Ignore the result, since the instruction writes it last. Callers must push an operand sharing the result's register
   // before overwriting that register.
   const ssa::Ref result = site.index < site.block->ins.size() ? site.block->ins[site.index].to : ssa::Ref{};
-  const auto holds = [&](ssa::TmpID tmp) {
-    return ssa::Ref::tmp(tmp) != result && _info.assignment.registers[tmp.value] == reg;
-  };
+  const auto holds = [&](ssa::TmpID tmp) { return ssa::Ref::tmp(tmp) != result && _registers[tmp.value] == reg; };
   return std::ranges::any_of(_info.liveness.live_after(site), holds);
 }
+
+bool InstructionSelector::is_read(ssa::TmpID tmp) const { return !_info.use_defs.uses(tmp).empty(); }
 
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);

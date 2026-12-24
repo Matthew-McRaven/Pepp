@@ -56,13 +56,12 @@ struct SelectorFixture {
     backend::pep10::define_symbols(ctx, module);
     labels = backend::pep10::create_slot_labels(frame_of(fn, module, in_memory(fn)), ctx);
   }
-  backend::pep10::FunctionLoweringInfo info(const backend::pep10::FrameLayout &frame,
-                                            const ralloc::RegisterAssignment &assignment) const {
+  backend::pep10::FunctionLoweringInfo info(const backend::pep10::FrameLayout &frame) const {
     return {.fn = fn,
             .module = module,
             .frame = frame,
-            .assignment = assignment,
             .labels = labels,
+            .use_defs = use_defs,
             .base_offsets = base_offsets,
             .liveness = liveness};
   }
@@ -70,7 +69,8 @@ struct SelectorFixture {
   const ssa::Function &fn;
   const ssa::Module &module;
   const ssa::ControlFlowGraph cfg{fn};
-  const ssa::BaseOffsets base_offsets{fn, cfg, ssa::UseDefLists(fn)};
+  const ssa::UseDefLists use_defs{fn};
+  const ssa::BaseOffsets base_offsets{fn, cfg, use_defs};
   const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
   AsmbContext ctx;
   Streamer<PepInstruction> streamer{ctx};
@@ -86,7 +86,7 @@ inline std::string select_source(const ssa::Function &fn, const ssa::Module &mod
                                  const ralloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector(fixture.info(frame, assignment), fixture.streamer).select_function();
+  backend::pep10::InstructionSelector(fixture.info(frame), fixture.streamer).select_function(assignment.registers);
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
   return context_source(fixture.ctx);
 }

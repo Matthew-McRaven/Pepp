@@ -139,6 +139,6 @@ define @main() -> i16 {
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 1}) == 6);
+  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 6);
 }

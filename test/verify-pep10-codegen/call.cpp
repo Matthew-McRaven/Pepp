@@ -95,10 +95,10 @@ define @main() -> i16 {
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame, assignment), fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 0}) == 9);
-  CHECK(selector.size_in_bytes({fn.start(), 0}) == 9);
-  CHECK(selector.size_in_bytes({fn.start(), 1}) == 3);
+  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
+  CHECK(selector.size_in_bytes({fn.start(), 0}, assignment.registers) == 9);
+  CHECK(selector.size_in_bytes({fn.start(), 0}, assignment.registers) == 9);
+  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 3);
   CHECK(fixture.ctx.lines().empty());
 }
 
