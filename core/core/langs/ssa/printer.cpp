@@ -50,8 +50,8 @@ struct Printer {
   std::vector<std::string> block_names;
 };
 
-// Returns the bytes as a string-literal. Formats one byte at a time, since fmt's {:?} writes some multibyte code
-// points (e.g., U+00A0) as one \x escape, and the lexer decodes a \x escape as one byte.
+// Formats one byte at a time, since fmt's {:?} writes some multibyte code points (e.g., U+00A0) as one \x escape,
+// which the lexer decodes as one byte.
 std::string string_literal(std::string_view bytes) {
   std::string ret = "\"";
   for (const char c : bytes) {
@@ -65,14 +65,13 @@ std::string string_literal(std::string_view bytes) {
   return ret + '"';
 }
 
-// Returns the symbol after an '@'. Quotes and escapes a symbol holding any character other than an ASCII letter,
-// digit, '_', '.' or '$'.
+// Prefixes '@', and quotes a name unless is_ident_char() accepts every character.
 std::string global_name(std::string_view name) {
   return std::ranges::all_of(name, is_ident_char) ? fmt::format("@{}", name) : "@" + string_literal(name);
 }
 
-// Returns the shortest decimal that reads back as the value. For infinities and NaNs, returns Cranelift's form without
-// the plus sign (e.g., -Inf, NaN, NaN:0x1, sNaN:0x1).
+// Returns the shortest decimal that reads back as the value, or Cranelift's form of an infinity or NaN (e.g., -Inf,
+// NaN, NaN:0x1, sNaN:0x1).
 template <std::floating_point T> std::string float_text(T value) {
   if (std::isfinite(value)) return fmt::format("{}", value);
   const std::string_view sign = std::signbit(value) ? "-" : "";
@@ -96,8 +95,7 @@ std::string to_string(const Con &con, const Module &module) {
 
 std::string to_string(const Printer &printer, Ref ref);
 
-// Returns the Refs as a parenthesized, comma-separated list (e.g., (%x, 2)). Returns a marker in place of a Call ref,
-// since only an instruction's operand may name a call site.
+// Returns text such as (%x, 2), with a marker for a Call ref, since only an instruction's operand may name a call site.
 std::string ref_list(const Printer &printer, std::span<const Ref> refs) {
   const auto text = [&](Ref ref) { return ref.kind == RefKind::Call ? unknown_value : to_string(printer, ref); };
   return fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
@@ -113,7 +111,7 @@ std::string to_string(const Printer &printer, Ref ref) {
   return {};
 }
 
-// Returns the text form of the operation (e.g., cmp.slt, load.s8).
+// Returns text such as cmp.slt or load.s8.
 std::string to_string(const Operation &operation) {
   const auto &info = op_info(operation.op);
   std::string ret{info.name};
@@ -122,13 +120,12 @@ std::string to_string(const Operation &operation) {
   return ret;
 }
 
-// Returns the entries as an attribute dictionary (e.g., {align = 2}).
+// Returns text such as {align = 2}.
 std::string dictionary(std::span<const std::string> entries) {
   return fmt::format("{{{}}}", fmt::join(entries, ", "));
 }
 
-// Returns a space and the instruction's attribute dictionary. If the instruction has no attributes, returns an empty
-// string.
+// Includes a leading space. Returns an empty string if there are no attributes.
 std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
   if (const auto format = op_info(ins.op.op).format; format == OperationFormat::Alignment)
@@ -146,26 +143,25 @@ std::string attributes(const Printer &printer, const Ins &ins) {
   return entries.empty() ? "" : " " + dictionary(entries);
 }
 
-// Returns the temporary's class. For a temporary missing from the function, returns a null type.
+// Returns the class, or a marker for a temporary missing from the function.
 std::string tmp_type(const Printer &printer, Ref ref) {
   return printer.fn.is_valid(ref) ? to_string(printer.fn.tmps[ref.index].cls) : null_type;
 }
 
-// Returns a temporary's class. For any other operand, returns the class required by the operation. Returns a null type
-// for a temporary missing from the function or an operand without a required class.
+// Returns a temporary's class, or the class the operation requires of another operand, or else a null type.
 std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, OperandConstraint constraint) {
   if (ref.kind == RefKind::Tmp) return tmp_type(printer, ref);
   const auto cls = operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
   return cls ? to_string(*cls) : null_type;
 }
 
-// Returns the type after a '!'. For a TypeID outside the Module, returns a marker that the reader rejects.
+// Returns '!' and the type's name, or a marker that the reader rejects for a TypeID outside the Module.
 std::string type_name(TypeID id, const Module &module) {
   if (!id || id.value >= module.types.size()) return null_type;
   return fmt::format("!{}", module.names.text(module.types[id.value].name));
 }
 
-// Returns the data type. For a StructArgument, appends the byval entry.
+// For a StructArgument, appends the byval dictionary.
 std::string to_string(const AbiParam &param, const Module &module) {
   auto ret = to_string(param.type);
   if (param.is_byval())
@@ -173,7 +169,7 @@ std::string to_string(const AbiParam &param, const Module &module) {
   return ret;
 }
 
-// Returns the result's aggregate type. Without an aggregate, returns the data type.
+// Returns the aggregate type, if any, in place of the data type.
 std::string result_text(const AbiParam &result, const Module &module) {
   return result.aggregate ? type_name(result.aggregate, module) : to_string(result.type);
 }
@@ -192,9 +188,8 @@ std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
   return ret;
 }
 
-// Returns " : (operand types) -> result type". For a call, uses the callee's signature, which keeps the data types
-// (e.g., s8) lost in value classes. If the second operand is not a call site of the function, returns a marker as the
-// operand types.
+// Returns " : (operand types) -> type". For a call, uses the callee's signature, which keeps the data types (e.g., s8)
+// lost in value classes. If the second operand is not a call site, returns a marker as the operand types.
 std::string trailing_type(const Printer &printer, const Ins &ins) {
   const auto &info = op_info(ins.op.op);
   std::vector<std::string> operands;
@@ -232,18 +227,18 @@ std::string to_string(const Printer &printer, const Ins &ins) {
                      trailing_type(printer, ins));
 }
 
-// Returns the label after a '^', or a marker for a Block missing from the function.
+// Returns ^name, or a marker for a Block missing from the function.
 std::string block_label(const Printer &printer, const Block *block) {
   return printer.fn.is_valid(block) ? "^" + printer.block_names[block->id] : unlinked_block;
 }
 
-// Returns the text of a jump target (e.g., ^loop(%x)).
+// Returns text such as ^loop(%x).
 std::string to_string(const Printer &printer, const BlockCall &target) {
   const auto args = target.args.empty() ? "" : ref_list(printer, target.args);
   return block_label(printer, target.block) + args;
 }
 
-// Returns the cases of a jump (e.g., [1: ^a, -5: ^b(%y)]), with a marker in place of a missing case value or target.
+// Returns text such as [1: ^a, -5: ^b(%y)], with a marker in place of a missing case value or target.
 std::string case_list(const Printer &printer, const Jump &jump) {
   const std::size_t first_case = std::min<std::size_t>(jump_info(jump.op).target_count, jump.targets.size());
   const std::span<const BlockCall> cases = std::span{jump.targets}.subspan(first_case);
@@ -255,7 +250,7 @@ std::string case_list(const Printer &printer, const Jump &jump) {
   return fmt::format("[{}]", fmt::join(items, ", "));
 }
 
-// Returns a brif's comparison in text form (e.g., cmp.slt %a, %b : (i16, i16)).
+// Returns text such as cmp.slt %a, %b : (i16, i16).
 std::string comparison_text(const Printer &printer, const Jump &jump) {
   const Ins compare = jump.comparison_ins();
   return fmt::format("{}{} : ({})", to_string(compare.op), operand_list(operand_texts(printer, compare)),
@@ -273,7 +268,6 @@ std::string to_string(const Printer &printer, const Jump &jump) {
   return fmt::format("  {}{}\n", info.name, operand_list(operands));
 }
 
-// Returns a parameter and its type (e.g., %i: i16).
 std::string typed_param(std::string_view name, std::string_view type) { return fmt::format("{}: {}", name, type); }
 
 std::string to_string(const Printer &printer, const Block &block) {
@@ -289,7 +283,7 @@ std::string to_string(const Printer &printer, const Block &block) {
   return ret;
 }
 
-// Returns the linkage's keyword and a space, or an empty string for External, which has no keyword.
+// Returns the keyword and a space, or nothing for External.
 std::string_view linkage_prefix(Linkage linkage) {
   switch (linkage) {
   case Linkage::Internal: return "internal ";
@@ -299,13 +293,13 @@ std::string_view linkage_prefix(Linkage linkage) {
   return "";
 }
 
-// Returns the parameters in parentheses. Adds '...' last for a variadic signature.
+// Returns the parameters in parentheses, with '...' last for a variadic signature.
 std::string param_list(std::vector<std::string> params, bool variadic) {
   if (variadic) params.emplace_back("...");
   return fmt::format("({})", fmt::join(params, ", "));
 }
 
-// Returns the arrow and the result type (e.g., " -> i32"). If there is no result, returns an empty string.
+// Returns " -> type", or an empty string if there is no result.
 std::string result_arrow(const AbiParam &result, const Module &module) {
   return result.type.bits ? fmt::format(" -> {}", result_text(result, module)) : "";
 }
@@ -318,7 +312,6 @@ std::string declare_line(const Declaration &declaration, const Module &module) {
                      result_arrow(signature.result, module));
 }
 
-// Appends the section's attributes to a dictionary's entries.
 void section_entries(std::vector<std::string> &entries, const Section &section, const Module &module) {
   if (const auto name = module.names.text(section.name); !name.empty())
     entries.push_back(fmt::format("section = {}", string_literal(name)));
@@ -341,7 +334,6 @@ std::string to_string(const Field &field, const Module &module) {
   return field.count == 1 ? element : fmt::format("[{} x {}]", field.count, element);
 }
 
-// Returns the line defining an aggregate type.
 std::string type_line(TypeID id, const Module &module) {
   const AggregateType &type = module.types[id.value];
   std::vector<std::string> fields;
@@ -352,7 +344,6 @@ std::string type_line(TypeID id, const Module &module) {
   return fmt::format("{} = {{ {} }}{}\n", type_name(id, module), fmt::join(fields, ", "), attributes);
 }
 
-// Returns the line defining an object.
 std::string data_line(const DataDefinition &data, const Module &module) {
   std::vector<std::string> items;
   for (const DataItem &item : data.items) items.push_back(to_string(item, module));
@@ -366,7 +357,6 @@ std::string data_line(const DataDefinition &data, const Module &module) {
                      attributes);
 }
 
-// Returns the line opening the function, with its linkage, signature and section.
 std::string define_line(const Printer &printer) {
   const Function &fn = printer.fn;
   std::vector<std::string> params;

@@ -34,15 +34,15 @@
 #include "core/langs/ssa/lexer.hpp"
 #include "core/langs/ssa/parser_error.hpp"
 
-// Only the parser*.cpp files include this header. Other code includes parser.hpp and calls parse().
+// Private to parser*.cpp. Other code calls parse() from parser.hpp.
 namespace pepp::tc::ssa::detail {
 using lex::TokenCategory;
 using NullaryError = ParserError::NullaryError;
 using UnaryError = ParserError::UnaryError;
 using Cursor = lex::TokenBuffer<Token, Lexer>;
 
-// Returns the constant denoted by a literal in a class. An integer literal yields an i64 and a float literal a double,
-// unless the class is floating-point. Rejects a float literal in an integer class.
+// An integer literal yields an i64 and a float literal a double, unless the class is floating-point. Rejects a float
+// literal in an integer class.
 Con literal_con(const Token &tok, std::optional<ValueClass> cls);
 
 // Returns true for a bare-id, keywords included.
@@ -50,17 +50,16 @@ inline bool is_bare_id(const Token &tok) noexcept {
   return tok.category == TokenCategory::Ident || tok.is_category(Category::Keyword);
 }
 
-// Returns true for the keyword that starts a function's declaration or definition.
+// Returns true for define or declare.
 inline bool starts_function(const Token &tok) noexcept {
   return tok.is_keyword(Keyword::Define) || tok.is_keyword(Keyword::Declare);
 }
 
-// Returns true for a keyword starting a target, form, declaration or function definition.
+// Returns true for define, declare, target or form.
 inline bool starts_item(const Token &tok) noexcept {
   return starts_function(tok) || tok.is_keyword(Keyword::Target) || tok.is_keyword(Keyword::Form);
 }
 
-// A key accepted in an attribute dictionary.
 enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, Size, ThreadLocal, Volatile };
 
 struct AttributeInfo {
@@ -69,15 +68,13 @@ struct AttributeInfo {
   bool takes_value = true;
 };
 
-// Returns the table entry for an attribute name, or nullopt for an unknown name.
 std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept;
 
-// A value or block name seen in the function being read. A Ref is an index, so a use before the definition needs no
-// rewriting.
+// A value or block name of one function. A Ref is an index, so a use before the definition needs no rewriting.
 template <typename T> struct NameEntry {
   T target{};
   bool defined = false;
-  // Set once a definition or trailing type gives the value its class. Block entries never set it.
+  // Set once a definition or trailing type gives the value its class. Unused for blocks.
   bool typed = false;
   support::SourceLocation first_location;
 };
@@ -90,7 +87,7 @@ struct LiteralArgument {
   Token literal;
 };
 
-// A partly read function. Its names and literals may depend on later text (e.g., a value used before its definition).
+// A partly read function. Its names and literals may depend on later text.
 struct Body {
   Function &fn;
   Builder builder;
@@ -124,7 +121,6 @@ struct Parameter {
   ValueClass cls;
 };
 
-// Recursive descent parser for the text form of the IL.
 // See: grammar.md
 class Parser {
 public:
@@ -147,34 +143,34 @@ private:
   Field field();
   // An i or f <data-type>, or a <type-alias>.
   std::variant<DataType, TypeID> element_type();
-  // Reads a <type-alias> and returns its aggregate type. Rejects an undefined alias.
+  // Reads a <type-alias>. Rejects an undefined alias.
   TypeID type_alias();
   // <data-type> <dictionary-attribute>?. Accepts only the key byval.
   AbiParam abi_param();
   // <data-type> | <type-alias>
   AbiParam result_type();
-  // Reads <decimal-literal> x after the '[' of an array, and returns the literal.
+  // Reads <decimal-literal> x after the '[' of an array.
   Token array_length();
-  // Returns the type with the name, or the null TypeID if there is none.
+  // Returns the null TypeID for an unknown name.
   TypeID find_type(bts::StringID name) const;
   // <symbol-ref-id> = <linkage>? (global | constant) <{ <data-item> (, <data-item>)* }> <dictionary-attribute>?
-  // If verify() finds an error, reports each error and does not add the definition to the Module.
+  // If verify() finds errors, reports them and omits the definition from the Module.
   void data_definition();
   // <data-type> <constant> | '[' <decimal-literal> x i8 ']' (zeroinitializer | c <string-literal>)
   DataItem data_item();
   // Reads a constant. Rejects an integer literal that does not fit the data type.
   Con data_value(DataType type, ValueClass cls);
-  // Reads the symbol of a declaration or definition. Rejects a symbol already declared or defined in the Module.
+  // Reads a symbol. Rejects one already declared or defined in the Module.
   bts::StringID new_symbol();
   // The rest of a definition, after define.
   // <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
-  // If finish() fails or the function breaks a rule, reports each error and returns nullptr.
+  // If finish() or verification fails, reports each error and returns nullptr.
   std::unique_ptr<Function> function();
   // (internal | common)?
   Linkage linkage();
   // ( <param-list>? ) (-> <result-type>)? (attributes <dictionary-attribute>)?
   std::vector<Parameter> signature(Function &fn);
-  // Stores the string following section or section_flags in the Section. Returns false for any other key.
+  // Returns false for a key other than section or section_flags.
   bool section_attribute(AttributeKey key, Section &section);
   // (-> <result-type>)?. Without an arrow, the result type has zero bits.
   AbiParam signature_result();
@@ -184,31 +180,29 @@ private:
   void block(Body &body);
   // <instruction>* <terminator>
   void block_body(Body &body, Block *block, const support::SourceLocation &label_location);
-  // (<value-id> =)? <operation> <operand-list> <dictionary-attribute>? : <trailing-type>
+  // (<value-id> =)? <operation> <operand-list>? <dictionary-attribute>? : <trailing-type>
   // (<value-id> =)? call <operand> '(' <operand-list>? ')' <dictionary-attribute>? : <function-type>
   void instruction(Body &body);
   // The rest of the call form, after call.
   void call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
   // The rest of the other form, after the operation.
   void operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
-  // Reads <operation> <operand-list> : '(' <value-class> (, <value-class>)* ')' after brif into the jump's comparison.
+  // Reads <operation> <operand-list> : '(' <value-class> (, <value-class>)* ')' after brif.
   void comparison(Body &body, Jump &jump, Op op);
   // Reads <operand-list>, or nothing for an operation without operands.
   std::vector<Operand> operand_list(Op op);
   // : '(' (<value-class> (, <value-class>)*)? ')'
   std::vector<ValueClass> operand_classes();
-  // Returns the Operation named by the token and a Ref per operand, with each constant converted in its operand's
-  // class. Rejects a wrong number of operands or classes, a constant of the wrong class, a missing attribute and a
-  // wrong suffix. Callers must pass the class of the result.
+  // Rejects a wrong number of operands or classes, a constant of the wrong class, a missing attribute and a wrong
+  // suffix. Callers must pass the class of the result.
   std::pair<Operation, std::array<Ref, 2>> bind_operands(Body &body, const Token &name, Op op,
                                                          std::span<const Operand> operands,
                                                          std::span<const ValueClass> classes, ValueClass cls,
                                                          const Attributes &attributes);
-  // Defines the result, if there is one, then places the instruction with the source location.
+  // Also defines the result, if there is one.
   void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
              std::array<Ref, 2> args, const support::SourceLocation &location);
-  // Reads the attribute dictionary, if present. Only alloc accepts align, only blit accepts size, and only a load or
-  // store accepts volatile.
+  // Accepts align only on alloc, size only on blit, and volatile only on a load or store.
   Attributes instruction_attributes(Op op);
   u32 alignment();
   // Reads a byte count below 2^24.
@@ -219,47 +213,42 @@ private:
   u32 line_or_column();
   // <value-class> | '(' ')'. Returns nullopt for '(' ')'.
   std::optional<ValueClass> result_class();
-  // <function-type>. Returns the parameters and the result, which has zero bits for '(' ')'.
+  // <function-type>. The result has zero bits for '(' ')'.
   std::pair<std::vector<AbiParam>, AbiParam> function_type();
-  // Reads the jump that ends the block, then places the block.
+  // Reads and places the jump that ends the block.
   void terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
   void successor(Body &body, Block *from, std::size_t target, BlockCall &call);
-  // Reads ',' and a bracketed list of <integer> ':' <successor> cases, and appends each case value and target to the
-  // jump.
+  // Reads ',' and a bracketed list of <integer-literal> ':' <successor> cases.
   void cases(Body &body, Block *block, Jump &jump);
   // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
   Operand read_operand();
-  // Returns the operand's Ref, without giving a value a class. Converts a literal in the class, if there is one.
+  // Converts a literal in the class, if any, but gives no class to a value.
   Ref operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls);
-  // Returns the constant denoted by a symbol, undef or literal operand.
+  // The operand must be a symbol, undef or a literal.
   Con operand_con(const Operand &operand, std::optional<ValueClass> cls);
-  // Reads the offset attached to the symbol just read (e.g., @a+4, @a-4). Returns 0 if there is none.
+  // Returns the offset attached to the symbol just read (e.g., @a-4), or 0 if there is none.
   i64 offset();
-  // If a value or block is undefined, reports each one and returns false. Otherwise fills in the literal jump
-  // arguments, and returns false if one cannot be converted.
+  // Reports undefined values and blocks, or else fills in the literal jump arguments. Returns false after any error.
   bool finish(Body &body);
 
   // Returns the entry for the name, creating it on first sight.
   NameEntry<Ref> &value_entry(Body &body, const Token &name);
   NameEntry<Block *> &block_entry(Body &body, const Token &label);
-  // Gives the value a class and returns its entry. Rejects a class that differs from an earlier one.
+  // Gives the value a class. Rejects a class that differs from an earlier one.
   NameEntry<Ref> &typed_entry(Body &body, const Token &name, ValueClass cls);
-  // Gives the value a class, marks it as defined and returns its Ref.
   Ref define_value(Body &body, const Token &name, ValueClass cls);
-  // Returns the block. Rejects a second definition.
+  // Rejects a second definition.
   Block *define_block(Body &body, const Token &label);
 
-  // Reads a data type and returns it with its promoted class. Rejects a type that has none.
+  // Returns a data type and its promoted class.
   std::pair<DataType, ValueClass> data_type();
-  // Reads a value class (e.g., i16).
   ValueClass value_class_name();
 
   bool at_instruction();
   bool at_operand();
   bool at_literal();
-  // Returns true if the next token is a symbol or a type alias and '=' follows it, since only a definition starts that
-  // way.
+  // Only a definition starts with a symbol or type alias followed by '='.
   bool at_definition();
   std::optional<Token> match_punct(Punct p);
   std::optional<Token> match_keyword(Keyword keyword);
