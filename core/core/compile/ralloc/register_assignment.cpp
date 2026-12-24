@@ -104,6 +104,8 @@ struct Spare {
   std::vector<std::size_t> next_positions;
   // The introduced vertex's cost for each row, indexed by row number.
   std::vector<float> vertex_costs;
+  // The sum of each row's costs, indexed by row number. Only drop_worst_assignments() uses it.
+  std::vector<float> total_costs;
   // The cost function's argument, indexed by TmpID. Places every temporary in memory between vertices.
   std::vector<RegisterID> tmp_registers;
 };
@@ -151,14 +153,16 @@ void make_leaf(AssignmentList &list, std::size_t variable_count) {
 // Keeps at most the given number of rows, starting with the first one and then the cheapest of the rest.
 void drop_worst_assignments(AssignmentList &list, std::size_t max_kept, Spare &spare) {
   if (list.size <= max_kept) return;
-  const auto cost_so_far = [&](std::size_t row) {
+  spare.total_costs.clear();
+  for (std::size_t row = 0; row < list.size; ++row) {
     const std::span<const float> costs = list.cost_row(row);
-    return std::accumulate(costs.begin(), costs.end(), 0.f);
-  };
+    spare.total_costs.push_back(std::accumulate(costs.begin(), costs.end(), 0.f));
+  }
   number_rows(spare.rows, list.size);
   // Leave the first row in place. It has every variable in memory, so the cost function accepts it at later vertices.
   // Use a stable sort, since an unstable one orders ties differently across standard libraries.
-  std::ranges::stable_sort(spare.rows | std::views::drop(1), {}, cost_so_far);
+  std::ranges::stable_sort(spare.rows | std::views::drop(1), {},
+                           [&](std::size_t row) { return spare.total_costs[row]; });
   spare.list.clear_rows(list.cost_count);
   for (const std::size_t row : std::span(spare.rows).first(max_kept)) spare.list.append_row(list, row);
   list.swap_rows(spare.list);
