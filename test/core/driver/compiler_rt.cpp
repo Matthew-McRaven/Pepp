@@ -72,7 +72,7 @@ main:    SUBSP   2,i
   }
 }
 
-TEST_CASE("Pep/10 assembly division and multiplication", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+TEST_CASE("Pep/10 assembly routines", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   // Vary the signs and sizes of the operands to select different paths of the assembly.
   const std::string check = R"(
 unsigned c_udivhi3(unsigned, unsigned), c_umodhi3(unsigned, unsigned);
@@ -80,10 +80,12 @@ int c_divhi3(int, int), c_modhi3(int, int), c_mulhi3(int, int);
 long c_mulsi3(long, long);
 unsigned long c_udivsi3(unsigned long, unsigned long), c_umodsi3(unsigned long, unsigned long);
 long c_divsi3(long, long), c_modsi3(long, long);
+long c_ashlsi3(long, int), c_ashrsi3(long, int);
 const unsigned values[] = {0,      1,      2,      7,      10,     255,    256,    1000,
                            0x3FFF, 0x4000, 0x4001, 0x7FFF, 0x8000, 0x8001, 0xC003, 0xFFFF};
 const unsigned long long_values[] = {0,       7,         1000,       0x4000,     0x4001,     0xC003,
                                      0x10003, 0x2345678, 0x7ABC1234, 0x80000000, 0xFFFF0000, 0xFFFFFFF9};
+const long shift_values[] = {0x12345678, 0x89ABCDEF, 0x80000000, 0x00FF80FF, -1};
 // Returns the one-based index of the first pair whose assembly and C results differ, or 0.
 int check(void) {
   const int count = sizeof values / sizeof *values;
@@ -114,9 +116,21 @@ int check_long(void) {
     }
   return 0;
 }
+// Returns the one-based index of the first pair of value and count whose assembly and C results differ, or 0.
+int check_shift(void) {
+  int index = 0;
+  for (int i = 0; i < sizeof shift_values / sizeof *shift_values; ++i)
+    for (int count = -1; count <= 34; ++count) {
+      const long a = shift_values[i];
+      ++index;
+      if (a << count != c_ashlsi3(a, count) || a >> count != c_ashrsi3(a, count)) return index;
+    }
+  return 0;
+}
 )";
-  const std::vector<std::string> names = {"divhi3", "modhi3",     "udivhi3", "umodhi3", "udivmodhi4", "mulhi3",
-                                          "mulsi3", "udivmodsi4", "divsi3",  "modsi3",  "udivsi3",    "umodsi3"};
+  const std::vector<std::string> names = {"divhi3",  "modhi3",  "udivhi3",    "umodhi3", "udivmodhi4",
+                                          "mulhi3",  "mulsi3",  "udivmodsi4", "divsi3",  "modsi3",
+                                          "udivsi3", "umodsi3", "ashlsi3",    "ashrsi3"};
   std::string renames;
   for (const auto &name : names) renames += fmt::format("#define __{0} c_{0}\n", name);
 
@@ -134,6 +148,7 @@ int check_long(void) {
   REQUIRE(archive);
   CHECK(run_main("main: CALL check\nRET\n", *archive).a == 0);
   CHECK(run_main("main: CALL check_long\nRET\n", *archive).a == 0);
+  CHECK(run_main("main: CALL check_shift\nRET\n", *archive).a == 0);
 
   // The calls from C above leave 0 in the byte past the arguments, so pass -1 there to test the mask in mulsi3.pep.
   const std::string multiply = R"(
