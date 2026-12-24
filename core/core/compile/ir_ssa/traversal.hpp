@@ -36,11 +36,23 @@ template <typename Instruction, typename F> void for_each_operand(const Function
   }
 }
 
-// Call f on each non-null operand of the jump, left to right. Callers must visit the arguments of the targets
-// themselves.
-template <typename F> void for_each_operand(const Jump &jump, F &&f) {
-  for (const Ref operand : {jump.arg, jump.rhs})
-    if (operand) f(operand);
+// Call f on each non-null operand of the jump. for_each_use() also visits the arguments of the targets.
+template <typename Terminator, typename F> void for_each_operand(Terminator &jump, F &&f) {
+  for (auto *operand : {&jump.arg, &jump.rhs})
+    if (*operand) f(*operand);
+}
+
+// Call f on each non-null operand of the jump and on each argument of its targets.
+template <typename Terminator, typename F> void for_each_use(Terminator &jump, F &&f) {
+  for_each_operand(jump, f);
+  for (auto &target : jump.successors())
+    for (auto &arg : target.args) f(arg);
+}
+
+// Call f on each use in the block, and on the null operands of its instructions.
+template <typename BasicBlock, typename F> void for_each_use(const Function &fn, BasicBlock &block, F &&f) {
+  for (auto &ins : block.ins) for_each_operand(fn, ins, f);
+  for_each_use(block.jump, f);
 }
 
 // Calls f on the symbol of each address in the data definitions.

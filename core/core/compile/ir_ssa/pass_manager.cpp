@@ -221,11 +221,7 @@ void verify_after_pass(const Module &module, Pass pass) {
 
 bool reads_undef(const Function &fn) {
   bool ret = false;
-  for (const Block *block : fn.blocks) {
-    for (const Ins &ins : block->ins) for_each_operand(fn, ins, [&](Ref arg) { ret |= arg == undef; });
-    for_each_operand(block->jump, [&](Ref arg) { ret |= arg == undef; });
-    for (const BlockCall &target : block->jump.successors()) ret |= std::ranges::contains(target.args, undef);
-  }
+  for (const Block *block : fn.blocks) for_each_use(fn, *block, [&](Ref arg) { ret |= arg == undef; });
   return ret;
 }
 

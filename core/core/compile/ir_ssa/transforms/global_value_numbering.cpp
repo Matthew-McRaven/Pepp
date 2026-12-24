@@ -334,11 +334,7 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
   const auto need = [&](Ref ref) {
     if (ref.is_tmp()) needed[ref.index] = true;
   };
-  for (const Block *block : folded.rpo) {
-    for (const Ins &ins : block->ins) for_each_operand(fn, ins, need);
-    need(block->jump.arg);
-    for (const BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, need);
-  }
+  for (const Block *block : folded.rpo) for_each_use(fn, *block, need);
   // One backward pass finds every needed definition, since each precedes its readers in rpo.
   std::vector<Ins> moved;
   for (Block *block : std::views::reverse(rpo)) {

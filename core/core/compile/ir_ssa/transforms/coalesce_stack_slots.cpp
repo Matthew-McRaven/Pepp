@@ -174,7 +174,6 @@ void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vect
   }
 }
 
-// Skips block arguments, since passing a slot's address makes the slot escape.
 void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std::vector<u32> &leaders) {
   // Indexed by TmpID. Null for a temporary without a replacement.
   std::vector<Ref> replacements(fn.tmps.size());
@@ -183,10 +182,7 @@ void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std
   const auto replace = [&](Ref &arg) {
     if (arg.is_tmp() && replacements[arg.index]) arg = replacements[arg.index];
   };
-  for (Block *block : fn.blocks) {
-    for (Ins &ins : block->ins) for_each_operand(fn, ins, replace);
-    replace(block->jump.arg);
-  }
+  for (Block *block : fn.blocks) for_each_use(fn, *block, replace);
 }
 
 } // namespace
