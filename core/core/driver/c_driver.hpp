@@ -16,8 +16,11 @@
  */
 
 #pragma once
+#include <cstddef>
 #include <expected>
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/driver/asmb_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
 
@@ -28,5 +31,9 @@ class Preprocessor;
 // source, in the context's diagnostics. If the context has errors, do not use the module.
 void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
                     ssa::Module &module);
+
+// Lowers the module to a Pep/10 object. Callers must pass functions in TAC form. Throws as lower_module() does.
+DriverResult lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingConfig &,
+                             std::size_t max_assignments = ralloc::default_max_assignments);
 
 } // namespace pepp::tc::c

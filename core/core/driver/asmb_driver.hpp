@@ -96,6 +96,9 @@ DriverResult assemble(const DriverConfig &config, const FormattingConfig &, std:
 // Per-architecture entry points, for callers that already know the target.
 DriverResult assemble_riscv(const RISCVDriverConfig &config, const FormattingConfig &, std::string source);
 DriverResult assemble_pep10(const Pep10DriverConfig &config, const FormattingConfig &, std::string source);
+// Assembles the lines held by the context. The result takes ownership of it.
+DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingConfig &,
+                            std::unique_ptr<AsmbContext> context);
 DriverResult assemble_pep9(const Pep9DriverConfig &config, const FormattingConfig &, std::string source);
 
 // A helper to copy command-line / external symbol definitions into a symtab as weak constants.

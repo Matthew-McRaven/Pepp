@@ -26,7 +26,6 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
@@ -60,16 +59,17 @@ std::map<std::string, std::string> source_paths(const Files &files) {
   return ret;
 }
 
-std::string first_error(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources) {
+std::string first_error(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
+                        const std::string &path) {
   for (const auto &[where, diagnostic] : diagnostics) {
     if (diagnostic.severity < Severity::Error) continue;
-    else if (!where.file) return diagnostic.message;
+    else if (!where.file) return fmt::format("{}: {}", path, diagnostic.message);
     return fmt::format("{}:{}: {}", sources.name(where.file), where.physical_line(), diagnostic.message);
   }
   return "unknown error";
 }
 
-std::expected<std::string, std::string> compile_to_assembly(const Files &files, const std::string &path) {
+std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
   const auto layout = c::pep10();
   c::CompileContext ctx(layout);
   ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
@@ -80,32 +80,35 @@ std::expected<std::string, std::string> compile_to_assembly(const Files &files, 
 
   c::Preprocessor pp(ctx);
   ssa::Module module;
-  c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
-  if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources()));
-
   auto passes = ssa::optimization_passes(ssa::OptimizationLevel::O2);
   for (const auto &required : {ssa::legalization_passes(layout), ssa::codegen_prepare_passes(layout)})
     passes.insert(passes.end(), required.begin(), required.end());
   observe::PassLog log;
   ssa::PassContext context(ctx.sources());
-  // The passes and the backend throw on unsupported input.
+  // The passes and the backend throw on unsupported input, and C lowering on a broken invariant.
   try {
+    c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
+    if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources(), path));
     ssa::run_passes(module, passes, log, context);
-    return backend::pep10::lower_to_assembly(module);
+    return c::lower_to_object(module, {.source = path}, {});
   } catch (const std::exception &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
 }
 
+std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path) {
+  auto source = files.read_file(path);
+  // read_file() returns an empty string for a missing file, and an empty source assembles without errors.
+  if (source.empty()) return std::unexpected(fmt::format("{} is missing or empty", path));
+  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(source));
+}
+
 // Returns an ELF object built from C or assembly source.
 std::expected<ElfResult, std::string> build_object(const Files &files, const std::string &path) {
-  auto assembly = path.ends_with(".c") ? compile_to_assembly(files, path) : files.read_file(path);
-  if (!assembly) return std::unexpected(assembly.error());
-  // read_file() returns an empty string for a missing file, and an empty source assembles without errors.
-  else if (assembly->empty()) return std::unexpected(fmt::format("{} is missing or empty", path));
-  auto assembled = assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*assembly));
-  if (auto *elf = assembled.elf()) return std::move(*elf);
-  return std::unexpected(first_error(assembled.diagnostics, assembled.context->sources()));
+  auto result = path.ends_with(".c") ? compile_to_object(files, path) : assemble_file(files, path);
+  if (!result) return std::unexpected(result.error());
+  else if (auto *elf = result->elf()) return std::move(*elf);
+  return std::unexpected(first_error(result->diagnostics, result->context->sources(), path));
 }
 
 } // namespace

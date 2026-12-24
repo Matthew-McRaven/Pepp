@@ -20,7 +20,6 @@
 #include <string_view>
 #include <utility>
 #include "core/driver/asmb_driver.hpp"
-#include "core/langs/asmb/debug_line.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/macro/macro_registry.hpp"
@@ -43,20 +42,11 @@ std::string_view extension(ListingKind kind) {
   return {};
 }
 
-// The pipeline shared by every Pep architecture.
-DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machine,
-                          const std::vector<std::pair<std::string, u32>> &symdefs,
-                          std::shared_ptr<MacroRegistry> macros, const DebugLineFiles &debug_files,
-                          const FormattingConfig &fmtcfg, std::string source) {
-  DriverResult result;
-  result.context = std::make_unique<AsmbContext>(std::move(macros));
+// Assembles the lines already in the result's context.
+DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, bts::ElfMachineType machine,
+                              const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg) {
   auto &ctx = *result.context;
-  const auto file = ctx.sources().find_or_add(std::string{source_unit_name(debug_files)});
-  auto pep_parser = parser::PepParser(ctx, support::SeekableData{source}, dialect, file);
-  inject_symdefs(symdefs, *ctx.symbol_table(), 2);
-
-  auto program = pep_parser.parse(result.diagnostics);
-  if (result.diagnostics.count(Severity::Fatal) > 0) return result;
+  const auto program = ctx.lines();
   if (fmtcfg.source) result.formatted_source = format_source(dialect, program);
 
   auto flattened =
@@ -79,11 +69,35 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }
+
+// The pipeline shared by every Pep architecture.
+DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machine,
+                          const std::vector<std::pair<std::string, u32>> &symdefs,
+                          std::shared_ptr<MacroRegistry> macros, const DebugLineFiles &debug_files,
+                          const FormattingConfig &fmtcfg, std::string source) {
+  DriverResult result;
+  result.context = std::make_unique<AsmbContext>(std::move(macros));
+  auto &ctx = *result.context;
+  const auto file = ctx.sources().find_or_add(std::string{source_unit_name(debug_files)});
+  auto pep_parser = parser::PepParser(ctx, support::SeekableData{source}, dialect, file);
+  inject_symdefs(symdefs, *ctx.symbol_table(), 2);
+
+  pep_parser.parse(result.diagnostics);
+  if (result.diagnostics.count(Severity::Fatal) > 0) return result;
+  return assemble_context(std::move(result), dialect, machine, debug_files, fmtcfg);
+}
 } // namespace
 
 DriverResult assemble_pep10(const Pep10DriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
   return assemble_pep(pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, cfg.symdefs, cfg.macros, cfg.debug_files,
                       fmtcfg, std::move(source));
+}
+
+DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg,
+                            std::unique_ptr<AsmbContext> context) {
+  DriverResult result;
+  result.context = std::move(context);
+  return assemble_context(std::move(result), pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, debug_files, fmtcfg);
 }
 
 DriverResult assemble_pep9(const Pep9DriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
