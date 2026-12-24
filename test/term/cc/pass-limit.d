@@ -1,5 +1,5 @@
 #name: cc limits its optimization passes and still legalizes
-#run: cc -O1 --pass-limit=1 --print-pipeline-passes observability.c
+#run: cc -O1 --pass-limit=1 --print-pipeline-passes --emit-il - observability.c
 
 inline,strength_reduction,expand_libcalls
 BISECT: running pass \(1\) inline

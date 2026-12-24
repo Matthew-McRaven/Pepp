@@ -32,12 +32,11 @@
   corpus.py count --emu                   also count the bytes of each program's Pep/10 code and the instructions it
                                           executes
 
-check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the
-fuzz build's. Both run a skipped program only if it is named. Both pass -o to cc, and --keep passes -S, so don't pass
-either after --. If the backend rejects a program, --keep reports the error without failing the check. check
-passes -O for each level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its
-own. --each-pass limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command
-that exits with 0.
+check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz
+build's. Both run a skipped program only if it is named. Don't pass -c, -S or -o after --, since both choose cc's
+outputs. If the backend rejects a program, --keep reports the error without failing the check. check passes -O for each
+level it checks, and count only when given -O. check lets the stderr of cc and ilemu through to its own. --each-pass
+limits cc with --pass-limit, which never skips legalization, and discards the stderr of each command that exits with 0.
 
 --emu links each program with compiler-rt and runs it under the Pep/10 OS, so a failure that appears only there points
 to a bug in the backend, the assembler or the linker. It needs make, and builds compiler-rt and the OS in a temporary
@@ -114,7 +113,7 @@ def write_assembly(program, level, asm, flags, arguments):
     # A failing cc leaves the previous file in place.
     asm.unlink(missing_ok=True)
     try:
-        run_pepp(arguments.pepp_term, ["cc", *flags, "-S", asm, program.source], quiet=True)
+        run_pepp(arguments.pepp_term, ["cc", *flags, "-S", "-o", asm, program.source], quiet=True)
     except CommandFailed as error:
         print(f"NOTE: {program.name} -O{level}: no assembly: {error}")
 
@@ -134,7 +133,7 @@ def build_executable(program, asm, flags, arguments, quiet):
     """Compiles the program to the assembly file, assembles it and links it. Returns the paths of the object file and
     the executable, both beside asm."""
     obj, elf, runtime = asm.with_suffix(".o"), asm.with_suffix(".elf"), arguments.runtime
-    run_pepp(arguments.pepp_term, ["cc", *flags, "-S", asm, program.source], quiet)
+    run_pepp(arguments.pepp_term, ["cc", *flags, "-S", "-o", asm, program.source], quiet)
     # as warns about each name too long for its column in a listing.
     run_pepp(arguments.pepp_term, ["as", "-march", "pep10", asm, "-o", obj], quiet=True)
     run_pepp(arguments.pepp_term, ["ld", "-T", runtime / "user.ld", "-R", runtime / "os.elf", "-o", elf, obj,
@@ -158,7 +157,7 @@ def check_program(program, level, out, arguments, limit=None):
     limits = [] if limit is None else [f"--pass-limit={limit}"]
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
-        run_pepp(arguments.pepp_term, ["cc", *flags, "-o", il, program.source], quiet)
+        run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-il", il, program.source], quiet)
         # cc writes neither output if one fails, so the assembly takes a second run.
         if arguments.keep: write_assembly(program, level, asm, flags, arguments)
         returned = run_pepp(arguments.pepp_term, ["ilemu", il], quiet).stdout.strip()
@@ -245,7 +244,7 @@ def count_program(program, arguments):
     with tempfile.TemporaryDirectory() as scratch:
         il = pathlib.Path(scratch) / f"{program.name}.ssa"
         ran = run_pepp(arguments.pepp_term,
-                       ["cc", *flags, "--save-log=-", "-o", il, program.source], quiet=True)
+                       ["cc", *flags, "--save-log=-", "--emit-il", il, program.source], quiet=True)
         runs = [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
                 for run in json.loads(ran.stdout)["runs"]]
         try:

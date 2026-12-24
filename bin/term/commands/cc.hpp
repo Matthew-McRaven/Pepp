@@ -30,8 +30,12 @@ class CcTask : public Task {
 public:
   struct Options {
     std::string input_file;
-    // Where to write the SSA IL and the Pep/10 assembly. Empty means not requested, and "-" means stdout. If neither
-    // is requested, the IL goes to stdout.
+    // Set by -S and -c. Like GCC, -S wins if both are passed.
+    bool stop_after_compiling = false;
+    bool stop_after_assembling = false;
+    // The -o file, or "-" for stdout. If empty, -S and -c use GCC's default name.
+    std::string output_file;
+    // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;
     std::string asm_file;
     std::string march = "pep10";

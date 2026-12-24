@@ -17,6 +17,7 @@
 #include "cc.hpp"
 #include <exception>
 #include <expected>
+#include <filesystem>
 #include <iostream>
 #include <iterator>
 #include <optional>
@@ -30,12 +31,14 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/driver/asmb_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "frontend.hpp"
 
 namespace {
@@ -49,6 +52,16 @@ std::optional<CStd> parse_std(std::string_view name) {
   if (name == "c11") return CStd::C11;
   if (name == "c17" || name == "c18") return CStd::C17;
   if (name == "c23") return CStd::C23;
+  return std::nullopt;
+}
+
+// Returns an ELF object assembled from the text, or nullopt after printing the errors. The object's line table uses the
+// file name.
+std::optional<std::vector<u8>> assemble_object(std::string assembly, std::string asm_file) {
+  DebugLineFiles debug_files{.source = std::move(asm_file), .directory = term::current_directory()};
+  auto assembled = assemble_pep10({.debug_files = std::move(debug_files)}, {}, std::move(assembly));
+  if (auto *elf = assembled.elf()) return elf_bytes(*elf);
+  term::print_diagnostics(assembled.diagnostics, assembled.context->sources());
   return std::nullopt;
 }
 
@@ -69,6 +82,13 @@ int CcTask::run() {
     return 1;
   }
 
+  const bool compiles = _opts.stop_after_compiling;
+  const bool assembles = _opts.stop_after_assembling && !compiles;
+  const bool emits = !_opts.il_file.empty() || !_opts.asm_file.empty();
+  // Without -c, -S or -o, --emit-il and --emit-asm stop cc from linking.
+  const bool links = !compiles && !assembles && !(emits && _opts.output_file.empty());
+  const bool needs_assembly = compiles || assembles || links || !_opts.asm_file.empty();
+
   const auto &pass_options = _opts.pass_options;
   // The backend needs legalized IL in TAC form, so the limit skips neither the legalization of a derived list nor
   // codegen preparation for assembly.
@@ -78,7 +98,7 @@ int CcTask::run() {
     optional_passes = ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0));
     required_passes = ssa::legalization_passes(*layout);
   }
-  if (!_opts.asm_file.empty()) {
+  if (needs_assembly) {
     const std::vector<Pass> prepare = ssa::codegen_prepare_passes(*layout);
     required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
   }
@@ -86,6 +106,10 @@ int CcTask::run() {
   if (pass_options.print_pipeline) {
     term::print_pass_list(passes);
     return 0;
+  } else if (links) {
+    // TODO: link with compiler-rt and the symbols of the OS.
+    std::cerr << "error: linking is not supported yet, so pass -c or -S\n";
+    return 1;
   }
 
   CompileOptions compile_opts;
@@ -117,16 +141,18 @@ int CcTask::run() {
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) return 1;
 
-  if (!_opts.asm_file.empty() && _opts.march != "pep10") {
-    std::cerr << "error: assembly output supports only -march pep10\n";
+  if (needs_assembly && _opts.march != "pep10") {
+    std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
   }
 
-  const bool default_il = _opts.il_file.empty() && _opts.asm_file.empty() && pass_options.log_file != "-";
-  const std::string il_file = default_il ? "-" : _opts.il_file;
-  if (!term::check_log_destination(pass_options.log_file, il_file) ||
-      !term::check_log_destination(pass_options.log_file, _opts.asm_file))
-    return 1;
+  // GCC writes default outputs to the current directory, so drop the input's directory.
+  const std::string stem = std::filesystem::path(_opts.input_file).stem().string();
+  std::string output_file = _opts.output_file;
+  if (output_file.empty() && compiles) output_file = stem + ".s";
+  else if (output_file.empty() && assembles) output_file = stem + ".o";
+  for (const auto &file : {output_file, _opts.il_file, _opts.asm_file})
+    if (!term::check_log_destination(pass_options.log_file, file)) return 1;
 
   const auto snapshots = pass_options.snapshots();
   ssa::PassContext context(ctx.sources(), pass_options.remarks);
@@ -135,30 +161,40 @@ int CcTask::run() {
   std::string assembly;
   try {
     term::run_pass_pipeline(module, passes, log, context, pass_options, snapshots);
-    if (!il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (!_opts.asm_file.empty()) assembly = backend::pep10::lower_to_assembly(module, _opts.max_assignments);
+    if (!_opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
+    if (needs_assembly) assembly = backend::pep10::lower_to_assembly(module, _opts.max_assignments);
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return 1;
   }
 
+  std::vector<u8> object;
+  if (assembles) {
+    auto assembled = assemble_object(assembly, stem + ".s");
+    if (!assembled) return 1;
+    object = std::move(*assembled);
+  }
+
   if (!term::write_pass_reports(log, pass_options, snapshots)) return 1;
-  if (!il_file.empty() && !term::write_output(il_file, il)) return 1;
+  if (!_opts.il_file.empty() && !term::write_output(_opts.il_file, il)) return 1;
   if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return 1;
+  if (compiles && !term::write_output(output_file, assembly)) return 1;
+  if (assembles && !term::write_output(output_file, bits::as_string_view(object))) return 1;
   return 0;
 }
 
 void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {
   static CcTask::Options opts;
-  static auto *cmd = app.add_subcommand("cc", "Compile a C source file to SSA IL or Pep/10 assembly");
+  static auto *cmd = app.add_subcommand("cc", "Compile a C source file");
   cmd->alias("pcc");
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "C source file to compile ('-' for stdin)")->required();
-  cmd->add_option("-o,--output,--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout, the default)")
-      ->option_text("<file>");
-  cmd->add_option("-S,--emit-asm", opts.asm_file, "Write Pep/10 assembly to the file ('-' for stdout)")
-      ->option_text("<file>");
+  cmd->add_flag("-c,--compile", opts.stop_after_assembling, "Compile and assemble, but do not link");
+  cmd->add_flag("-S,--assemble", opts.stop_after_compiling, "Compile to assembly, but do not assemble or link");
+  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout)")->option_text("<file>");
+  cmd->add_option("--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout)")->option_text("<file>");
+  cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
       ->default_val("pep10")
       ->option_text("<arch>");
@@ -172,7 +208,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
       ->option_text("<macro>")
       ->allow_extra_args(false);
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
-                  "Limit the register assignments kept at each node of the tree decomposition (with -S)")
+                  "Limit the register assignments kept at each node of the tree decomposition")
       ->capture_default_str()
       ->option_text("<count>");
   term::add_pass_options(*cmd, opts.pass_options);

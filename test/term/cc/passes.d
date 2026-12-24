@@ -1,5 +1,5 @@
 #name: cc runs the requested IL pipeline before writing IL
-#run: cc --passes=expand_libcalls --print-after-all --filter-functions=scale observability.c
+#run: cc --passes=expand_libcalls --print-after-all --filter-functions=scale --emit-il - observability.c
 
 #...
   .*call @__mulhi3\(.*\).*

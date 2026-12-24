@@ -91,6 +91,13 @@ std::optional<std::string> term::read_text(std::string_view path) {
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+std::optional<std::string> term::current_directory() {
+  std::error_code error;
+  const auto directory = std::filesystem::current_path(error);
+  if (error) return std::nullopt;
+  return directory.string();
+}
+
 void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources) {
   for (const auto &[where, diag] : diagnostics) {
     print_message(sources, where, severity_label(diag.severity), diag.message);

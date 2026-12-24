@@ -42,11 +42,11 @@ all:
 # C -> Pep/10 assembly. Each product depends on PEPP_BIN, so a new pepp-term rebuilds them all.
 $(BUILD)/obj/%.pep: $(HERE)%.c $(HEADERS) $(PEPP_BIN)
 	@mkdir -p $(dir $@)
-	$(PEPP) cc $(CFLAGS) $< -S $@
+	$(PEPP) cc $(CFLAGS) -S -o $@ $<
 
 $(BUILD)/obj/rt/%.pep: $(RTDIR)/%.c $(HEADERS) $(PEPP_BIN)
 	@mkdir -p $(dir $@)
-	$(PEPP) cc $(CFLAGS) -O2 -I$(RTDIR) $< -S $@
+	$(PEPP) cc $(CFLAGS) -O2 -I$(RTDIR) -S -o $@ $<
 
 $(BUILD)/obj/%.o: $(BUILD)/obj/%.pep
 	$(PEPP) as -march pep10 $< -o $@
