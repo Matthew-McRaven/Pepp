@@ -63,7 +63,7 @@ struct LineControlFlow {
 struct MachineBlock {
   // Indices into the lines of the graph.
   core::Interval<u32> lines;
-  // Control may arrive from, or leave to, a place outside the graph's edges.
+  // Control may arrive from, or leave to, a place outside the graph's edges. A return has no successors, known or not.
   bool has_unknown_predecessors = false, has_unknown_successors = false;
 };
 
@@ -71,7 +71,7 @@ struct MachineBlock {
 // Assumes that control enters code only at a label or from the line above.
 class MachineCFG {
 public:
-  // The lines must be flattened and lie in one section.
+  // The lines must be flattened and include every line that mentions a label declared in them.
   template <ControlFlowTarget Target> static MachineCFG from_lines(std::span<MachineIR *const> lines);
   // In line order. The other members identify a block by its index here.
   std::span<const MachineBlock> blocks() const;

@@ -41,10 +41,18 @@ msg:     .WORD sub
 case0:   LDWA done+2,i
          BREQ case0,i
 case1:   BR done,i
-sub:     ASLA
+sub:     .BLOCK 0
+entry:   ASLA
+k:       .EQUATE 3
          RET
-done:    ASRA
          .WORD 5
+         NEGA
+         .ALIGN 2
+loop:    BRNE loop,i
+done:    BR far,i
+alias:   .BLOCK 0
+tbl3:    .WORD sub
+use:     BR tbl3,x
          BR tbl2,x
 tbl2:    .WORD again
 again:   LDWA tbl2,i
@@ -62,15 +70,23 @@ again:   LDWA tbl2,i
       // The string ends msg's run of .WORD lines, so msg might not be a table.
       {.block = {.lines = {2, 2}, .has_unknown_successors = true}, .successors = {}, .predecessors = {0}},
       {.block = {.lines = {8, 9}}, .successors = {2, 3}, .predecessors = {0, 2}},
-      {.block = {.lines = {10, 10}}, .successors = {5}, .predecessors = {0, 2}},
-      {.block = {.lines = {11, 12}, .has_unknown_predecessors = true}, .successors = {}, .predecessors = {}},
-      {.block = {.lines = {13, 13}, .has_unknown_predecessors = true, .has_unknown_successors = true},
+      {.block = {.lines = {10, 10}}, .successors = {7}, .predecessors = {0, 2}},
+      {.block = {.lines = {11, 14}, .has_unknown_predecessors = true}, .successors = {}, .predecessors = {}},
+      {.block = {.lines = {16, 16}, .has_unknown_predecessors = true, .has_unknown_successors = true},
        .successors = {},
-       .predecessors = {3}},
-      {.block = {.lines = {15, 15}}, .successors = {7}, .predecessors = {}},
-      {.block = {.lines = {17, 17}, .has_unknown_predecessors = true, .has_unknown_successors = true},
+       .predecessors = {}},
+      {.block = {.lines = {18, 18}, .has_unknown_predecessors = true}, .successors = {6, 7}, .predecessors = {6}},
+      {.block = {.lines = {19, 19}, .has_unknown_predecessors = true, .has_unknown_successors = true},
        .successors = {},
-       .predecessors = {6}},
+       .predecessors = {3, 6}},
+      // tbl3 and alias label the same data, so the branch may go anywhere.
+      {.block = {.lines = {22, 22}, .has_unknown_predecessors = true, .has_unknown_successors = true},
+       .successors = {},
+       .predecessors = {}},
+      {.block = {.lines = {23, 23}}, .successors = {10}, .predecessors = {}},
+      {.block = {.lines = {25, 25}, .has_unknown_predecessors = true, .has_unknown_successors = true},
+       .successors = {},
+       .predecessors = {9}},
   };
   REQUIRE(cfg.blocks().size() == expected.size());
   for (u32 i = 0; i < expected.size(); ++i) {
@@ -84,6 +100,7 @@ again:   LDWA tbl2,i
     CHECK(std::ranges::equal(cfg.predecessors(i), predecessors));
   }
   const auto label = [&](std::string_view name) { return ctx.symbol_table()->get(name).value().get(); };
-  CHECK(cfg.find_block(label("again")) == 7u);
+  CHECK(cfg.find_block(label("sub")) == 4u);
+  CHECK(cfg.find_block(label("entry")) == 4u);
   CHECK_FALSE(cfg.find_block(label("tbl")).has_value());
 }

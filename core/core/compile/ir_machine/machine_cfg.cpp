@@ -51,9 +51,11 @@ const core::symbol::Entry *literal_label(const MachineIR &line) {
 struct LineBlocks {
   std::vector<MachineBlock> blocks;
   std::unordered_map<const core::symbol::Entry *, u32> blocks_by_label;
-  // Includes the labels of data.
-  std::unordered_map<const core::symbol::Entry *, u32> lines_by_label;
+  // The line of each label of data. Omits a label that shares its place with another.
+  std::unordered_map<const core::symbol::Entry *, u32> data_lines_by_label;
   std::vector<std::pair<u32, u32>> edges;
+  // Blocks after data that nothing falls into. Each has unknown predecessors if no edge enters it.
+  std::vector<u32> blocks_after_data;
 };
 
 // Returns the blocks, joined only by fall-through edges.
@@ -62,7 +64,7 @@ LineBlocks split_into_blocks(std::span<MachineIR *const> lines, std::span<const 
   // The labels declared since the last instruction or data, and the line of the first.
   std::vector<const core::symbol::Entry *> pending;
   u32 first_label = 0;
-  bool falls_through = false;
+  bool falls_through = false, data_since_instruction = false;
   for (u32 i = 0; i < lines.size(); ++i) {
     const int type = lines[i]->type();
     if (type == InlineMacroDefinition::TYPE || type == MacroInstantiation::TYPE || type == MachineFunction::TYPE)
@@ -70,23 +72,27 @@ LineBlocks split_into_blocks(std::span<MachineIR *const> lines, std::span<const 
     if (const auto *label = declared_label(*lines[i])) {
       if (pending.empty()) first_label = i;
       pending.push_back(label);
-      ret.lines_by_label.emplace(label, i);
     }
     if (const auto &flow = flows[i]) {
-      if (falls_through && pending.empty() &&
+      if (falls_through && !data_since_instruction && pending.empty() &&
           flows[ret.blocks.back().lines.upper()]->flow == ControlFlow::FallThrough) {
         ret.blocks.back().lines = {ret.blocks.back().lines.lower(), i};
       } else {
         const u32 block = ret.blocks.size();
-        if (falls_through) ret.edges.emplace_back(block - 1, block);
-        ret.blocks.push_back({.lines = {pending.empty() ? i : first_label, i}});
+        const bool falls_into_data = falls_through && data_since_instruction;
+        if (falls_into_data) ret.blocks.back().has_unknown_successors = true;
+        else if (falls_through) ret.edges.emplace_back(block - 1, block);
+        else if (data_since_instruction) ret.blocks_after_data.push_back(block);
+        ret.blocks.push_back(
+            {.lines = {pending.empty() ? i : first_label, i}, .has_unknown_predecessors = falls_into_data});
         for (const auto *label : pending) ret.blocks_by_label.emplace(label, block);
         pending.clear();
       }
       falls_through = flow->flow == ControlFlow::FallThrough || flow->flow == ControlFlow::ConditionalBranch;
+      data_since_instruction = false;
     } else if (takes_space(*lines[i])) {
-      if (falls_through) ret.blocks.back().has_unknown_successors = true;
-      falls_through = false;
+      data_since_instruction = true;
+      if (pending.size() == 1) ret.data_lines_by_label.emplace(pending.front(), first_label);
       pending.clear();
     }
   }
@@ -104,8 +110,8 @@ struct TableEntry {
 std::vector<TableEntry> table_entries(std::span<MachineIR *const> lines, const LineBlocks &graph,
                                       const core::symbol::Entry *table) {
   std::vector<TableEntry> ret;
-  const auto first = graph.lines_by_label.find(table);
-  if (first == graph.lines_by_label.end()) return ret;
+  const auto first = graph.data_lines_by_label.find(table);
+  if (first == graph.data_lines_by_label.end()) return ret;
   for (u32 i = first->second; i < lines.size() && (i == first->second || !declared_label(*lines[i])); ++i)
     if (const auto *label = literal_label(*lines[i])) ret.push_back({table, label, i});
     else if (takes_space(*lines[i])) return {};
@@ -181,6 +187,8 @@ MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::o
   _successors = VecGraph<u32>(graph.blocks.size(), graph.edges);
   for (auto &[from, to] : graph.edges) std::swap(from, to);
   _predecessors = VecGraph<u32>(graph.blocks.size(), graph.edges);
+  for (const u32 block : graph.blocks_after_data)
+    if (predecessors(block).empty()) graph.blocks[block].has_unknown_predecessors = true;
   _blocks = std::move(graph.blocks);
   _blocks_by_label = std::move(graph.blocks_by_label);
 }
