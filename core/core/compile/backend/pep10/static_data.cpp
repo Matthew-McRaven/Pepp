@@ -45,13 +45,12 @@ SectionDescriptor section_for(const ssa::DataDefinition &data) {
   return {.name = ".data", .flags = SectionFlags(true, true, false, false)};
 }
 
-// Places a .BLOCK of zeros. Throws for a count that its 16-bit operand cannot hold.
 void place_zeros(StreamerBase &streamer, u64 count) {
   if (count > bits::mask(word_bytes)) unsupported("a run of more than 0xFFFF zero bytes");
   else if (count != 0) streamer.allocate_line<DotBlock>(Argument{Immediate{.value = count, .size = word_bytes}});
 }
 
-// Places the value's low bytes, up to the data type's width, as one .BYTE or as .WORDs with the high word first.
+// Places one .BYTE, or .WORDs with the high word first.
 void place_int_value(StreamerBase &streamer, u64 value, u32 size) {
   if (size == 1)
     streamer.append_data(DotLiteral::Which::Byte1,

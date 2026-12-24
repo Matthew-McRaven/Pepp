@@ -27,7 +27,6 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-// Returns an Alloc's size in bytes.
 u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
   // Calls keep the stack pointer aligned only to max_align.
   if (ins.op.alignment() > max_align)
@@ -35,7 +34,6 @@ u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
   else return static_cast<u32>(ssa::integer_constant(fn, ins.args[0]).value());
 }
 
-// Returns the layout of a call's aggregate result.
 ssa::ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::TmpID result,
                                 const ssa::UseDefLists &use_defs) {
   const ssa::ObjectLayout layout = module.types.at(type.value).layout;
@@ -53,7 +51,6 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
   const ssa::Module &module = info.module;
   const u32 max_align = module.layout.max_align;
   FrameLayout ret{std::vector<std::optional<u32>>(fn.tmps.size())};
-  // Places the temporary's memory at the end of the frame, padded to the alignment.
   const auto place = [&](u32 tmp, u32 size, u32 align) {
     ret.size = bits::align_up(ret.size, align);
     ret.offsets[tmp] = ret.size;
@@ -85,8 +82,9 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
         !info.base_offsets.find(id))
       in_memory[ssa::size_of(fn.tmps[tmp].cls)].push_back(id);
   }
-  // Give each color one slot, as LLVM's StackSlotColoring does. Equal slots pack without padding, since a size is a
-  // multiple of its alignment.
+  // Give each color one slot, as LLVM's StackSlotColoring does. Temporaries of different sizes never share one, since
+  // selection may store one word of a result before it reads the next word of an operand. Equal slots pack without
+  // padding, since a size is a multiple of its alignment.
   for (const auto &[size, tmps] : in_memory) {
     const std::vector<u32> colors =
         chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps),

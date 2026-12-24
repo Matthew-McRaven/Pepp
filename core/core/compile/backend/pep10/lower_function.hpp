@@ -25,13 +25,10 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Allocates registers, then places the function's label, code and slot equates. Returns the assignment, whose cost is
-// the size of the prologue in bytes, plus each instruction's trial size times the LoopInfo::loop_weight() of its block.
-// Limits register allocation as assign_registers() does. If the limit may have dropped a cheaper assignment, also places
-// a comment before the function. Callers must pass a function in TAC form and a streamer on a context given to
-// define_symbols().
-// Throws std::runtime_error if the stack frame, with its return address and stack arguments, exceeds 0xFFFF bytes. Also
-// throws as InstructionSelector, compute_frame_layout() and build_conflict_graph() do.
+// Allocates registers, then places the function's label, code and slot equates. The returned cost counts code bytes,
+// weighted by LoopInfo::loop_weight(). If the search limit may have dropped a cheaper assignment, also places a comment
+// before the function. Callers must pass a TAC function and a streamer on a define_symbols() context. Throws
+// std::runtime_error as InstructionSelector does, and for a stack frame over 0xFFFF bytes.
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
                                           Streamer<PepInstruction> &streamer,
                                           std::size_t max_assignments = ralloc::default_max_assignments);

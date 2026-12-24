@@ -27,9 +27,8 @@ namespace pepp::tc::backend::pep10 {
 // must pass a layout computed with every register 0, since assigning registers only removes temporaries from the frame.
 std::vector<core::symbol::Entry *> create_slot_labels(const FrameLayout &frame, AsmbContext &ctx);
 
-// Sets the label of each temporary with an offset in the frame to that offset, and appends the label's .EQUATE line,
-// with the temporary's name, if any, as the comment. Callers must pass a frame whose offsets fit in 2 bytes. Throws
-// std::logic_error if an offset has no label.
+// Sets each temporary's label to its frame offset and appends its .EQUATE line, commented with the temporary's name, if
+// any. Callers must pass offsets that fit in 2 bytes. Throws std::logic_error for an offset without a label.
 void append_slot_equates(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame,
                          std::span<core::symbol::Entry *const> labels, StreamerBase &streamer);
 

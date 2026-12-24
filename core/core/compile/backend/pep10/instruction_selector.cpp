@@ -57,14 +57,12 @@ bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
 }
 
-// Returns the number of bytes accessed by a load or store of at most a word.
 u8 access_bytes(const ssa::Ins &ins) {
   const u32 bytes = ssa::load_store_size(ins);
   if (bytes > word_bytes) unsupported(fmt::format("a {} of {} bytes", ssa::op_info(ins.op.op).name, bytes));
   return bytes;
 }
 
-// Returns true for a value in a slot, but not for a slot address.
 bool is_slot_value(const ValueLocation &location) {
   return location.mode == pep::AddrMode::S && !location.is_slot_address;
 }
@@ -142,8 +140,7 @@ void InstructionSelector::select(ssa::InsSite site) {
   // The frame layout already reserves an Alloc's memory.
   case ssa::Op::Alloc: [[fallthrough]];
   case ssa::Op::Nop: return;
-  // A store or blit has no result, and a call must run even if nothing reads its value, so select all three before the
-  // checks below.
+  // Select these three first, since the checks below skip an instruction whose result nothing reads.
   case ssa::Op::Store: return select_store(ins, site);
   case ssa::Op::Blit: return select_blit(ins, site);
   case ssa::Op::Call: return select_call(ins, site);
@@ -211,8 +208,7 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::InsSite si
     negate = ins.op.op == ssa::Op::Sub;
   }
   const ValueLocation right_location = right ? location_of(right) : ValueLocation{};
-  // Both operands are slot addresses if the right one still is, so computing it in the work register overwrites
-  // neither.
+  // A right slot address implies a left one, so computing it in the work register overwrites neither.
   if (right_location.is_slot_address) load(right, work.reg);
   // No instruction reads two registers, so push a right operand held in one. Both operands may be the same temporary,
   // so push before negating.
@@ -281,7 +277,6 @@ void InstructionSelector::select_ext(const ssa::Ins &ins, ssa::InsSite site) {
       load_low_byte(operand, work.reg);
       if (type.encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
     } else load(operand, work.reg);
-    // Store the low word of a result that has no register.
     if (!_registers[to.value]) place_word(STW, work.reg, ins.to, 0);
   }
   place_high_words(ins, work.reg, source_words);
@@ -313,8 +308,8 @@ void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::InsSite site) {
 
 void InstructionSelector::place_shifted_word(ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg, u32 count) {
   if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_slot_value(from)) {
-    // A slot holds the high byte of a word at offset 0. LDBr loads it with a zero sign bit, so ASRr finishes the shift
-    // without an ANDr. A shift by 15 is shorter as a rotation.
+    // A slot holds the high byte of a word at offset 0. LDBr zero-extends it, so ASRr finishes the shift without an
+    // ANDr. A shift by 15 is shorter as a rotation.
     place(LDB, reg, from);
     if (count > 8) place_shift(ssa::Op::Sar, reg, count - 8);
   } else {
@@ -332,8 +327,7 @@ void InstructionSelector::place_shift(ssa::Op op, ralloc::RegisterID reg, u32 co
   const pep::SharedOpBehavior behavior = op == ssa::Op::Shl ? (rotates ? ROR : ASL) : (rotates ? ROL : ASR);
   for (u32 step = 0; step < (rotates ? word_bits + 1 - count : count); ++step) place(behavior, reg);
 
-  // Clear the vacated bits. ASRr fills them with the sign bit, and a rotation fills them with the bits it wraps around,
-  // including the incoming C.
+  // Clear the vacated bits, which hold sign copies after ASRr, or wrapped bits and C after a rotation.
   if (op == ssa::Op::Shr || rotates) {
     const u64 ones = bits::mask(word_bytes), kept = op == ssa::Op::Shl ? ones << count : ones >> count;
     place(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, Radix::Hexadecimal));

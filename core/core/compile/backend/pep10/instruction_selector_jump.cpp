@@ -48,7 +48,6 @@ pep::SharedOpBehavior branch_behavior(ssa::Predicate predicate) {
   }
 }
 
-// Returns true for an unsigned predicate.
 bool is_unsigned(ssa::Predicate predicate) {
   using enum ssa::Predicate;
   return predicate == Uge || predicate == Ugt || predicate == Ule || predicate == Ult;
@@ -69,7 +68,6 @@ struct FlagsToCarry {
   ssa::Predicate predicate = ssa::Predicate::None;
 };
 
-// Returns how to move the predicate's result into C.
 FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   using enum ssa::Predicate;
   using pep::uarch::csr_mask;
@@ -88,20 +86,17 @@ FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   }
 }
 
-// Returns the class of a comparison's operands. Throws std::runtime_error unless they are integers of 16, 32 or 64
-// bits.
 ssa::ValueClass compared_class(const ssa::Operation &comparison) {
   const auto cls = ssa::value_class(comparison.type());
   if (!cls || !ssa::is_integer(*cls)) unsupported("a comparison of a type other than a 16-, 32- or 64-bit integer");
   return *cls;
 }
 
-// Returns an immediate location for the label's address.
 ValueLocation label_location(core::symbol::Entry *label) {
   return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
 }
 
-// Returns a case value of a switch as an i16, since 65535 and -1 are the same word.
+// 65535 and -1 are the same word.
 i16 case_word(i64 value) { return static_cast<i16>(value); }
 } // namespace
 
@@ -209,10 +204,9 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
                                                       ssa::Ref right, ssa::InsSite site) {
   if (cls != ssa::ValueClass::I16) return select_wide_comparison(cls, predicate, left, right, site);
 
-  // Put a slot address on the left if the other operand is in a register, since pushing the register is cheaper than
-  // computing and pushing the address. Otherwise put the only operand held in a register on the left, which then needs
-  // no load. With both operands in registers or neither, swap ugt and ule, since each tests Z and C while its swapped
-  // predicate tests only C.
+  // Given a slot address and a register, put the address on the left, since the register is cheaper to push. Otherwise
+  // put a lone register on the left, to skip its load. With both or neither in registers, swap the operands of ugt and
+  // ule, since the swapped predicates test only C.
   const bool tests_z_and_c = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
   ValueLocation from_left = location_of(left), from_right = location_of(right);
   bool swaps = tests_z_and_c;

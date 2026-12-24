@@ -29,7 +29,6 @@ namespace pepp::tc::backend::pep10 {
 using namespace detail;
 
 namespace {
-// Returns true if we copy a record or array by pieces instead of in a loop.
 bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destination, u32 size) {
   return is_known_address(source) && is_known_address(destination) && size <= 2 * word_bytes;
 }
@@ -43,7 +42,7 @@ void InstructionSelector::select_blit(const ssa::Ins &ins, ssa::InsSite site) {
     place_copy_by_pieces(source, destination, size, work.reg);
     if (work.pushed) pop(work.reg);
   } else {
-    // The loop overwrites A and X, so push either one that holds an address or a value live after the site.
+    // The loop overwrites A and X.
     const auto must_push = [&](ralloc::RegisterID reg) {
       return reg == source.reg || reg == destination.reg || is_register_used(reg, site);
     };
@@ -195,7 +194,6 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
     if (const ralloc::RegisterID reg = _registers[to.value]) copy_register(register_a, reg);
     else if (is_read(to) && ssa::size_of(ins.cls) <= word_bytes) store_to_slot(register_a, to);
     else if (is_read(to)) {
-      // A 4-byte result arrives with its low word in A and its high word in X.
       place_word(STW, register_a, ins.to, 0);
       place_word(STW, register_x, ins.to, 1);
     }
