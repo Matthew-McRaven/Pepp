@@ -58,9 +58,8 @@ enum class CoalesceStackSlotsCounter : u32 {
 inline constexpr auto coalesce_stack_slots_counter_names =
     pass_counter_names<CoalesceStackSlotsCounter>("stores_removed", "slots_fused", "blits_removed");
 
-// Fuses stack slots with disjoint live ranges into one alloc, after QBE's coalesce. Overwrites with a Nop each dead
-// store and each blit between slots that is an identity copy after fusing. StackLifetime defines the slots, live ranges
-// and dead stores. Leaves unused allocs and address computations for global_code_motion() to remove.
+// Fuses stack slots with disjoint live ranges into one alloc, after QBE's coalesce, and removes dead stores and
+// identity blits. Leaves unused allocs and address computations for global_code_motion().
 void coalesce_stack_slots(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

@@ -55,7 +55,6 @@ namespace pepp::tc::ssa {
 
 namespace {
 
-// The reason a stack slot stays in memory.
 enum class MissedReason : u8 { Redefined, Escapes, Volatile, MixedClasses, MixedSizes, ExtendsFloat };
 
 // Indexed by MissedReason. Each reason completes "%<slot> stays in memory because ...".
@@ -70,9 +69,8 @@ constexpr std::array missed_remarks{
 static_assert(missed_remarks.size() == std::to_underlying(MissedReason::ExtendsFloat) + 1,
               "promote: give every MissedReason a remark");
 
-// The address, stored class and first load of a stack slot that qualifies for promotion.
+// A stack slot qualifying for promotion.
 struct SlotInfo {
-  // The result of the slot's alloc.
   Ref address;
   // The class of every stored value, or nullopt if the slot has no store.
   std::optional<ValueClass> cls;
@@ -80,7 +78,8 @@ struct SlotInfo {
   std::optional<InsSite> load;
 };
 
-// Returns the stored class and first load of a slot, or the reason it must stay in memory.
+// A slot qualifies if one alloc defines it, only non-volatile loads and stores use it as their address, they agree on
+// size and stored class, and no load extends a stored float.
 std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, const DataLayout &layout, TmpID slot) {
   if (lists.def_count(slot) != 1) return std::unexpected(MissedReason::Redefined);
   const Ref address = Ref::tmp(slot);
@@ -149,11 +148,10 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
     }
     // The temporary held the slot's address and now holds the stored values, so give it their class.
     if (info.cls) fn.tmps[tmp.index].cls = *info.cls;
-    // Clear the result, since the alloc no longer defines the temporary.
+    // Liveness must not see the alloc as a definition.
     alloc->to = {};
   }
-  // If a temporary is live into the start block, some path loads the slot before storing to it. Define the temporary as
-  // undef on that path.
+  // If a temporary is live into the start block, some path loads the slot before storing to it.
   const Liveness liveness(fn, ControlFlowGraph(fn));
   for (const auto &[alloc, info] : slots)
     if (liveness.live_in(start).test(info.address.index)) {

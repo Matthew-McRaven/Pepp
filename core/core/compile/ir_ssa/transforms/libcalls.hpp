@@ -20,9 +20,7 @@ namespace pepp::tc::ssa {
 
 struct Module;
 
-// The compiler includes implementations for integer multiplication, division, remainder, non-constant shifts, etc.
-// On platforms missing these instructions, the compiler will replace an SSA instruction with a call to these functions.
-// Function names are modeled after GCC's runtime methods.
+// Replaces integer mul, div, rem and non-constant shifts with calls to compiler-rt functions, declaring each one.
 void expand_libcalls(Module &module);
 
 } // namespace pepp::tc::ssa

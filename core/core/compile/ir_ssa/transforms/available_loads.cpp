@@ -46,12 +46,11 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// A load or store makes a value available only if it covers exactly the location's bytes.
 bool covers_exactly(const AliasAnalysis &aliases, const MemoryLocation &access, const MemoryLocation &location) {
   return access.size == location.size && aliases.alias(access, location) == AliasResult{Aliasing::MustAlias, 0};
 }
 
-// Returns true if a write may change the location, including every write through an unresolved address.
+// A nullopt write, through an unresolved address, may change any location.
 bool may_write(const AliasAnalysis &aliases, const std::optional<MemoryLocation> &written,
                const MemoryLocation &location) {
   return !written || aliases.alias(*written, location).aliasing != Aliasing::NoAlias;
@@ -95,8 +94,7 @@ SearchStep search_instruction(const SearchState &state, const Ins &ins, const Me
   }
 }
 
-// Returns the source of the location's bytes if the instruction is a blit writing all of them from a resolved address,
-// or nullopt.
+// Returns the resolved address from which a blit copies all of the location's bytes, or nullopt.
 std::optional<MemoryLocation> blit_source(const SearchState &state, const Ins &ins, const MemoryLocation &location) {
   if (ins.op.op != Op::Blit) return std::nullopt;
   const auto written = location_of(state, *write_access(ins));
@@ -119,24 +117,20 @@ SearchStep search_top(const SearchState &state, const Block &block, const Memory
   for (const AddedParam &param : state.added_params[block.id])
     if (param.location == location) return param.available;
   const auto preds = state.cfg.preds(&block);
-  // The start block has no predecessor, and an unreachable one has no value to pass.
+  // An unreachable predecessor has no value to pass.
   if (preds.empty() || !std::ranges::all_of(preds, [&](const Block *pred) { return state.cfg.is_reachable(pred); }))
     return std::unexpected(Clobbered{});
   return std::nullopt;
 }
 
-// Whether a search uses or skips the values of loads.
 enum class LoadValues : u8 { Use, Skip };
 
-// Searches the instructions above a point, stopping at a value or a clobber. Returns nullopt on reaching a lower bound
-// in the point's block. Callers may skip loads, since loads write nothing. At a blit writing the whole location,
-// searches for the blit's source instead, taking the values of loads and following single incoming edges until it
-// returns a value or Clobbered.
+// Returns nullopt on reaching a lower bound in the point's block. Past a blit of the location, searches for the blit's
+// source instead, taking the values of loads and following single incoming edges until it returns a value or Clobbered.
 SearchStep search_instructions(const SearchState &state, SearchPoint point, std::size_t first, LoadValues loads) {
   bool past_blit = false;
   SearchStep ret;
-  // Ends, since each step moves up one instruction or to the only predecessor. No jump targets the start block, so
-  // these steps form no cycle among reachable blocks.
+  // The walk ends, since every cycle of reachable blocks has a join.
   while (ret && !*ret && (point.index > first || past_blit)) {
     if (point.index > first) {
       const Ins &ins = point.block->ins[--point.index];
@@ -159,8 +153,7 @@ SearchStep search_instructions(const SearchState &state, SearchPoint point, std:
   return ret;
 }
 
-// Returns the value from above a point in its block, parameters included, or nullopt if the predecessors must supply
-// it.
+// Returns the value from above a point, parameters included, or nullopt if the predecessors must supply it.
 SearchStep search_block(const SearchState &state, const SearchPoint &point) {
   SearchStep ret = search_instructions(state, point, 0, LoadValues::Use);
   if (ret && !*ret) ret = search_top(state, *point.block, point.location);
@@ -180,8 +173,8 @@ std::vector<Block *> find_load_preds(const SearchState &state, const Block &bloc
   return ret;
 }
 
-// Searches every path backward from a load for the value of its location. A path also ends at a predecessor where the
-// caller allows an inserted load. Returns nullopt if a path lacks the value.
+// Returns nullopt if a path lacks the value. A path also ends at a predecessor where the caller allows an inserted
+// load.
 std::optional<SearchResult> search_backward(const SearchState &state, const SearchPoint &load, LoadValues dominated,
                                             std::span<Block *const> load_preds) {
   Block &block = *load.block;
@@ -210,8 +203,7 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
       ret.load_preds.push_back(&next);
       continue;
     }
-    // A loop leads back to the load's block. Search only below the load there, since the search above it already ran. A
-    // blit copying the location's bytes back may carry the load's own value to the back edge.
+    // A loop leads back to the load's block, where the search above the load already ran.
     const bool is_load_block = &next == &block;
     const bool is_dominated = is_load_block || state.dominators.properly_dominates(&block, &next);
     const LoadValues loads = is_dominated ? dominated : LoadValues::Use;

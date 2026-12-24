@@ -32,9 +32,8 @@ enum class SroaCounter : u32 {
 
 inline constexpr auto sroa_counter_names = pass_counter_names<SroaCounter>("slots_split", "blits_split");
 
-// Splits each unescaped local alloc accessed at fixed, disjoint byte ranges into one slot per range, after LLVM's SROA,
-// and replaces a blit of it by loads, stores and smaller blits. Turns a load of a never-stored range into undef. Leaves
-// a local accessed only by loads and stores of its own address, since promote takes it and reports one never stored.
+// Splits each unescaped, non-volatile slot accessed at fixed, disjoint ranges into one per range, after LLVM's SROA.
+// Turns a load of a range never stored into undef.
 void sroa(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

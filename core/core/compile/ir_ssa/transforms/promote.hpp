@@ -34,13 +34,9 @@ enum class PromoteCounter : u32 {
 
 inline constexpr auto promote_counter_names = pass_counter_names<PromoteCounter>("slots_promoted");
 
-// Turns each qualifying stack slot into a temporary, which the function may then define more than once. A slot
-// qualifies if an alloc in the start block is its only definition, its only uses are as the address of a load or store,
-// every access has the same size, every stored value has the same class, and no load extends a stored float. If some
-// path loads a slot before storing to it, defines the temporary as undef in the start block. Returns an error for each
-// qualifying slot with a load and no store, and leaves the function unchanged. Callers must pass a function passing
-// verify(), with its names in the Module. Counts the promoted slots and, if the context keeps remarks, records a missed
-// remark for each slot that does not qualify.
+// Turns each qualifying stack slot into a temporary, which the function may then define more than once. The temporary
+// is undef on a path loading the slot before storing to it. Returns an error for each qualifying slot with a load and
+// no store, and then leaves the function unchanged.
 std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

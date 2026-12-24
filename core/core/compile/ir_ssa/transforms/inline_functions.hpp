@@ -31,10 +31,8 @@ enum class InlineCounter : u32 {
 
 inline constexpr auto inline_counter_names = pass_counter_names<InlineCounter>("calls_inlined");
 
-// Replaces calls with copies of the callee's body, after LLVM's inliner. Inlines an internal function used by one call
-// at any size, and other callees up to a cost threshold. Removes an internal function after replacing all its uses.
-// Keeps calls of recursive, variadic and common functions and of functions with a non-static alloc, and calls with a
-// mismatched signature or an aggregate too large for one blit.
+// Inlines calls, after LLVM's inliner. Inlines an internal function used by one call at any size, and other callees up
+// to a cost threshold. Removes each internal function once it inlines every use.
 void inline_functions(Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

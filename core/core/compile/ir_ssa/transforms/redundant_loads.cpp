@@ -58,7 +58,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// One run of the pass over a function.
 struct PassState {
   SearchState search;
   u64 loads_replaced = 0;
@@ -66,8 +65,7 @@ struct PassState {
   u64 params_inserted = 0;
 };
 
-// Returns nullopt for undef, accepted by every class, and for an integer or address constant, accepted by any integer
-// class.
+// Nullopt means any class for undef, and any integer class for an integer or address constant.
 std::optional<ValueClass> required_class(const Function &fn, Ref value) {
   if (value.is_tmp()) return fn.tmps[value.index].cls;
   const Con &con = fn.cons[value.index];
@@ -108,7 +106,7 @@ std::optional<Replacement> choose_replacement(const Function &fn, const DataLayo
   return Replacement{load_replacement(load, cls), cls, load_op};
 }
 
-// Returns the value at the load, adding parameters and arguments at joins if the values differ.
+// Adds parameters and arguments at joins if the values differ.
 Ref join_values(Function &fn, PassState &state, const SearchResult &result, std::span<const AvailableValue> values,
                 const Block &block, const MemoryLocation &location, ValueClass cls) {
   const AvailableValue &first = values.front();
@@ -139,8 +137,7 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   return params[block.id] ? params[block.id] : value_at_end(state.search.cfg.preds(&block).front());
 }
 
-// Returns an operand holding a load's address for use in the builder's block. A temporary base must dominate that
-// block.
+// A temporary base must dominate the builder's block.
 Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
                   const DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
@@ -206,8 +203,7 @@ void replace_function_loads(Function &fn, const DataLayout &layout, const Global
 } // namespace
 
 void eliminate_redundant_loads(Module &module, PassContext &context) {
-  // Rewriting a function never invalidates the analysis. The pass adds no store and reuses only values already loaded
-  // or stored, so no further address escapes.
+  // The pass adds no store and reuses only loaded or stored values, so rewriting never invalidates the analysis.
   const GlobalAliasAnalysis globals(module);
   for (const auto &fn : module.functions) replace_function_loads(*fn, module.layout, globals, context);
 }

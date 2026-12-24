@@ -34,10 +34,8 @@ enum class SimplifyCFGCounter : u32 {
 inline constexpr auto simplify_cfg_counter_names =
     pass_counter_names<SimplifyCFGCounter>("block_params_removed", "blocks_merged", "jumps_replaced");
 
-// Replaces the parameters of each block with one incoming edge by copies of the edge's arguments, and appends the block
-// to a predecessor ending in a `jump` to it. Replaces a `brif` or `switch` with one jump if its targets are one block
-// with equal arguments, or empty blocks sharing a `jump`, `ret` or `trap`. Removes unreachable blocks, and repeats
-// until no block merges and no jump changes.
+// Merges blocks, removes unreachable ones, and replaces a `brif` or `switch` with one jump where possible. Leaves
+// copies in place of the parameters it removes.
 void simplify_cfg(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

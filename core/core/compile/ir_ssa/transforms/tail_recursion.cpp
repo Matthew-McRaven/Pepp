@@ -41,7 +41,7 @@ bool allows_frame_reuse(const Function &fn) {
          std::ranges::none_of(fn.signature.params, &AbiParam::is_byval) && has_only_static_allocs(fn);
 }
 
-// Returns true if the address of any local escapes. Callers must pass a function with only static allocs.
+// Callers must pass a function with only static allocs.
 bool has_escaping_local(const Function &fn, const DataLayout &layout) {
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
@@ -85,13 +85,13 @@ std::vector<Block *> find_tail_call_blocks(const Function &fn, const DataLayout 
   if (!allows_frame_reuse(fn)) return ret;
   std::ranges::copy_if(fn.blocks, std::back_inserter(ret),
                        [&](const Block *block) { return has_tail_call(fn, *block); });
-  // Alias analysis is costly and few functions call themselves, so run it only after finding a tail call.
+  // Alias analysis is costly, so run it only after finding a tail call.
   if (!ret.empty() && has_escaping_local(fn, layout)) ret.clear();
   return ret;
 }
 
-// Returns a loop header placed second, holding the start block's parameters, jump and non-alloc instructions. In their
-// place, the start block takes fresh parameters and jumps there with them.
+// Moves the start block's parameters, jump and non-alloc instructions into a new second block, and returns it. The
+// start block takes fresh parameters and jumps there with them.
 Block *insert_header(Function &fn) {
   Builder builder(fn);
   Block &start = *fn.start();
@@ -113,8 +113,7 @@ Block *insert_header(Function &fn) {
   return header;
 }
 
-// Ends the block by passing the tail call's arguments to the header, and overwrites the call with a nop. Callers must
-// pass a block with a tail call.
+// Overwrites the tail call with a nop. Callers must pass a block with a tail call.
 void jump_to_header(const Function &fn, Block &block, Block *header) {
   Ins &call = *last_instruction(std::span{block.ins});
   const std::span<const Ref> args = call_site(fn, call).args;

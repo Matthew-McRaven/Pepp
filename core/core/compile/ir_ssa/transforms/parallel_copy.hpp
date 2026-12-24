@@ -22,9 +22,7 @@
 
 namespace pepp::tc::ssa {
 
-// A jump reads all of its arguments before it writes any parameter of its target. Returns copies that have the same
-// effect when run one at a time. If some copies form a cycle (e.g., a swap), saves one value in a new temporary.
-// The function must pass verify(), and the arguments must come from a jump to the block with these parameters.
+// Returns copies that, run one at a time, have the effect of a jump passing these arguments. May add temporaries.
 std::vector<Ins> sequence_copies(Function &fn, std::span<const TmpID> params, std::span<const Ref> args);
 
 } // namespace pepp::tc::ssa

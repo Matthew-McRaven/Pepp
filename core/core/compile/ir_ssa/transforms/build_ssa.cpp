@@ -66,13 +66,11 @@ struct Name {
   u32 up = 0;
 };
 
-// The renaming state of a function.
 struct Renaming {
   Renaming(Function &fn, const DominatorTree &tree)
       : fn(fn), tree(tree), builder(fn), originals(fn.tmps.size()), heads(fn.tmps.size()) {}
 
-  // Returns the temporary renamed by the walk of the dominator tree, for its own Ref or an SSA name pushed on its
-  // stack. Otherwise returns null.
+  // Returns null unless the Ref is a renamed temporary or an SSA name pushed on its stack.
   TmpID original_of(Ref ref) const {
     return ref.is_tmp() && ref.index < originals.size() ? originals[ref.index] : TmpID{};
   }
@@ -80,18 +78,16 @@ struct Renaming {
   Function &fn;
   const DominatorTree &tree;
   Builder builder;
-  // Indexed by TmpID. Maps each renamed temporary, and each SSA name pushed on its stack, to that temporary. Other
-  // entries, including those of the names of dead definitions, are null or past the end.
+  // Indexed by TmpID. Maps each renamed temporary and its pushed names to it. Others are null or past the end.
   std::vector<TmpID> originals;
   // Indexed by TmpID. The top of each temporary's stack, as an index into `names`. Zero marks an empty stack.
   std::vector<u32> heads;
-  // One stack per renamed temporary, linked through Name::up. Entry 0 is unused.
+  // Entry 0 is unused.
   std::vector<Name> names{Name{}};
   u64 params_inserted = 0;
 };
 
 Ref make_ssa_name(Renaming &renaming, TmpID original) {
-  // Copy the entry, since new_tmp() may reallocate the table.
   const Tmp tmp = renaming.fn.tmps[original.value];
   return renaming.builder.new_tmp(tmp.cls, tmp.name);
 }
@@ -109,13 +105,11 @@ std::vector<VerifierError> find_uninitialized(const Function &fn, const Module &
   return ret;
 }
 
-// Returns true if a parameter or instruction of the block defines the temporary.
 bool defines(const Block &block, TmpID tmp) {
   return std::ranges::contains(block.params, tmp) || std::ranges::contains(block.ins, Ref::tmp(tmp), &Ins::to);
 }
 
-// Gives each definition of the temporary in the block an SSA name, and rewrites the reads following it to use the name.
-// Callers must pass a temporary dead at the end of the block.
+// Also renames the reads following each definition. Callers must pass a temporary dead at the end of the block.
 void rename_dead_defs(Renaming &renaming, Block &block, TmpID tmp) {
   const Ref original = Ref::tmp(tmp);
   // The SSA name of the latest definition, or null.
@@ -136,8 +130,8 @@ void rename_dead_defs(Renaming &renaming, Block &block, TmpID tmp) {
   if (latest && block.jump.arg == original) block.jump.arg = latest;
 }
 
-// Gives each definition dead at the end of its block an SSA name. For the other definitions, appends a parameter
-// wherever the temporary is live on entry in the iterated dominance frontier of their blocks.
+// Appends a parameter wherever a redefined temporary is live on entry in the iterated dominance frontier of its
+// live-out definitions. Also renames its dead definitions.
 void insert_block_params(Renaming &renaming, const UseDefLists &lists, const Liveness &liveness,
                          const DominanceFrontier &frontiers) {
   Function &fn = renaming.fn;
@@ -176,7 +170,7 @@ void insert_block_params(Renaming &renaming, const UseDefLists &lists, const Liv
   }
 }
 
-// If the Ref defines a renamed temporary, replaces it with an SSA name and pushes the name onto its stack.
+// Replaces the definition of a renamed temporary with an SSA name, and pushes the name onto its stack.
 void rename_def(Renaming &renaming, Ref &def, const Block &block) {
   const TmpID original = renaming.original_of(def);
   if (!original) return;
@@ -187,9 +181,8 @@ void rename_def(Renaming &renaming, Ref &def, const Block &block) {
   renaming.heads[original.value] = static_cast<u32>(renaming.names.size() - 1);
 }
 
-// Returns the latest SSA name of the temporary defined in a dominator of the block. Discards the names whose blocks do
-// not dominate it, so callers must visit blocks in preorder of the dominator tree. If no dominator defines the
-// temporary, throws std::logic_error.
+// Discards names from blocks not dominating this one, so callers must visit blocks in dominator tree preorder.
+// Throws std::logic_error if no dominator defines the temporary.
 Ref reaching_def(Renaming &renaming, TmpID original, const Block &block) {
   u32 &head = renaming.heads[original.value];
   while (head && !renaming.tree.dominates(renaming.names[head].block, &block)) head = renaming.names[head].up;
@@ -201,8 +194,7 @@ void rename_use(Renaming &renaming, Ref &use, const Block &block) {
   if (const TmpID original = renaming.original_of(use)) use = reaching_def(renaming, original, block);
 }
 
-// Renames the definitions and reads of the block, then passes an argument to each parameter appended to a successor.
-// The counts, indexed by Block::id, give the number of parameters of each block before the pass.
+// Also appends an argument for each new parameter of a successor. The counts are indexed by Block::id.
 void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t> input_param_counts) {
   for (TmpID &param : block.params) {
     Ref def = Ref::tmp(param);
@@ -243,7 +235,7 @@ std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassCon
 
   Renaming renaming(fn, tree);
   insert_block_params(renaming, lists, liveness, frontiers);
-  // Walk the dominator tree in preorder on an explicit stack, since recursion depth grows with the height of the tree.
+  // Use an explicit stack, since a deep dominator tree would overflow the call stack.
   std::vector<Block *> stack{fn.start()};
   while (!stack.empty()) {
     Block *block = stack.back();

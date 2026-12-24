@@ -22,7 +22,7 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns a copy from each argument to its parameter, in parameter order. Omits copies of a temporary to itself.
+// Omits copies of a temporary to itself.
 std::vector<Ins> collect_copies(const Function &fn, std::span<const TmpID> params, std::span<const Ref> args) {
   std::vector<Ins> ret;
   for (std::size_t i = 0; i < params.size(); ++i) {
@@ -32,7 +32,7 @@ std::vector<Ins> collect_copies(const Function &fn, std::span<const TmpID> param
   return ret;
 }
 
-// Returns a copy of the temporary to a new one. Changes each pending copy that reads the old temporary to read the new.
+// Redirects the pending reads of the temporary to the scratch temporary.
 Ins copy_to_scratch(Function &fn, std::span<Ins> pending, Ref tmp) {
   const ValueClass cls = fn.tmps[tmp.index].cls;
   const Ref scratch = Builder(fn).new_tmp(cls);

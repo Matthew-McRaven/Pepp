@@ -58,7 +58,6 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// A blit whose source and destination lie in stack slots.
 struct SlotBlit {
   InsSite site;
   SlotOffset source;
@@ -67,8 +66,7 @@ struct SlotBlit {
   u32 size;
 };
 
-// Returns a graph built by a depth-first search that visits successors by increasing loop weight. Reverse postorder
-// then numbers a loop's body before its exit, so a live range spanning the body stops before the exit.
+// Orders a loop's body before its exit, so that a live range spanning the body stops before the exit.
 ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
   return ControlFlowGraph(fn, [&](const Block &block) {
     std::vector<Block *> ret = successor_blocks(fn, block.jump);
@@ -92,8 +90,7 @@ std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &l
   return ret;
 }
 
-// Returns true if fusing two slots would make the regions of a blit between them overlap partly. A blit's regions must
-// be disjoint or equal.
+// A blit's regions must be disjoint or equal, and fusing its two slots could make them overlap partly.
 bool blit_forbids_fusing(const std::vector<SlotBlit> &blits, u32 first, u32 second) {
   return std::ranges::any_of(blits, [&](const SlotBlit &blit) {
     const u32 from = blit.source.slot, to = blit.destination.slot;
@@ -105,7 +102,7 @@ bool blit_forbids_fusing(const std::vector<SlotBlit> &blits, u32 first, u32 seco
   });
 }
 
-// Returns groups of the slots with nonempty live ranges. Each group can share one alloc.
+// Returns groups of slots that can each share one alloc. Omits slots with empty live ranges.
 std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, const std::vector<SlotBlit> &blits) {
   std::vector<u32> order;
   for (u32 slot = 0; slot < slots.size(); ++slot)
@@ -129,8 +126,7 @@ std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, cons
   return ret;
 }
 
-// Returns each slot's leader, i.e., the first slot of its group, indexed like the slots. An ungrouped slot leads
-// itself.
+// Returns each slot's leader, the first slot of its group. An ungrouped slot leads itself.
 std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vector<u32>> &groups) {
   std::vector<u32> ret(slot_count);
   std::iota(ret.begin(), ret.end(), u32{0});
@@ -139,7 +135,7 @@ std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vec
   return ret;
 }
 
-// Overwrites with a Nop each blit that is an identity copy after fusing, and returns the count.
+// Overwrites with a nop each blit that is an identity copy after fusing, and returns the count.
 u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, const std::vector<u32> &leaders) {
   u32 ret = 0;
   for (const SlotBlit &blit : blits)
@@ -150,8 +146,8 @@ u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, cons
   return ret;
 }
 
-// Fuses each group into one alloc with the group's largest alignment. Places it at the group's earliest alloc, so that
-// it precedes every use.
+// Places each fused alloc at its group's earliest alloc, so that it precedes every use. Gives it the group's largest
+// alignment.
 void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vector<std::vector<u32>> &groups) {
   std::vector<Ins> &ins = fn.start()->ins;
   for (const auto &group : groups) {
@@ -197,7 +193,7 @@ void coalesce_stack_slots(Function &fn, const Module &module, PassContext &conte
   const std::vector<std::vector<u32>> groups = group_slots(lifetime.slots(), blits);
   const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
 
-  // Read every analysis before editing the function, since edits invalidate the analyses.
+  // Compute every analysis before the edits below, which invalidate them.
   for (const InsSite &site : lifetime.dead_stores()) ins_at(fn, site) = nop;
   const u32 blits_removed = remove_identity_blits(fn, blits, leaders);
   fuse_allocs(fn, lifetime.slots(), groups);

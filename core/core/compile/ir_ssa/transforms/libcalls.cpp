@@ -23,7 +23,7 @@
 
 namespace pepp::tc::ssa {
 namespace {
-// Returns true for a shift by a constant, which the backend expands inline.
+// The backend expands a constant shift inline.
 bool is_constant_shift(const Function &fn, const Ins &ins) {
   const Op op = ins.op.op;
   return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && integer_constant(fn, ins.args[1]).has_value();

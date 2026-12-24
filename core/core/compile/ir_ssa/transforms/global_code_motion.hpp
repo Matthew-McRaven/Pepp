@@ -56,10 +56,8 @@ enum class GlobalCodeMotionCounter : u32 {
 inline constexpr auto global_code_motion_counter_names =
     pass_counter_names<GlobalCodeMotionCounter>("instructions_moved", "instructions_removed", "block_params_removed");
 
-// Moves each instruction to the block chosen by GlobalSchedule, then orders each block so that every definition
-// precedes its uses. These moves include loop-invariant code motion (LICM), but pinned instructions (e.g., loads) keep
-// their block and relative order. Removes nops, unreachable blocks, and unused instructions and block parameters. The
-// input's definitions need not dominate their uses.
+// Moves instructions to the blocks chosen by GlobalSchedule, which includes LICM, and removes dead code. Restores the
+// dominance of definitions over uses. Pinned instructions (e.g., loads) keep their block and relative order.
 void global_code_motion(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

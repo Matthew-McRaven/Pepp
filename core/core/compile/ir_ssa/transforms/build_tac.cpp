@@ -28,8 +28,7 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Replaces the arguments of an edge with copies. Adds a block to the edge if neither its source nor its target can hold
-// the copies.
+// Clears the arguments. Adds a block to the edge if neither its source nor its target can hold the copies.
 void place_copies(Function &fn, Block &pred, BlockCall &target, std::span<const u32> incoming) {
   const std::vector<Ins> copies = sequence_copies(fn, target.block->params, target.args);
   target.args.clear();
@@ -76,7 +75,6 @@ void build_tac(Function &fn) {
     if (block != fn.start()) block->params.clear();
     std::erase_if(block->ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
   }
-  // Count uses after placing the copies, since each copy adds one.
   const UseDefLists lists(fn);
   for (Block *block : fn.blocks) move_comparison(*block, lists);
 }

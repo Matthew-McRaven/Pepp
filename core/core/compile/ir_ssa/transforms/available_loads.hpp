@@ -54,18 +54,16 @@ namespace pepp::tc::ssa {
 // A value holding the bytes of a location.
 struct AvailableValue {
   Ref value;
-  // The producing load's operation, or nullopt for a stored value. A block parameter takes the operation shared by all
-  // its joined values, or nullopt if they lack a shared one.
+  // The one load operation producing the value, or nullopt (e.g., for a stored value).
   std::optional<Operation> load_op;
 };
 
-// A block parameter added by redundant load elimination to hold a location's value.
 struct AddedParam {
   MemoryLocation location;
   AvailableValue available;
 };
 
-// What a search reads about one function. The analyses predate any rewriting and lack new temporaries.
+// The analyses predate any rewriting and lack new temporaries.
 struct SearchState {
   const ControlFlowGraph &cfg;
   const DominatorTree &dominators;
@@ -79,35 +77,31 @@ struct SearchState {
   std::map<TmpID, BaseOffset> inserted_addresses{};
 };
 
-// The start of a search for a location's value.
 struct SearchPoint {
   Block *block;
-  // An index into Block::ins of the first instruction below the point. Block::ins.size() is the block's end.
+  // The index in Block::ins of the first instruction below the point. Block::ins.size() is the block's end.
   std::size_t index;
   MemoryLocation location;
 };
 
-// The outcome of a successful search for a load's value.
 struct SearchResult {
   // A value found on a straight line above the load, or in a parameter at the top of its block.
   std::optional<AvailableValue> above;
-  // The blocks inheriting the value from their predecessors, the load's block first.
+  // The blocks inheriting the value from their predecessors.
   std::vector<Block *> inherited;
   // The values available at block ends, keyed by Block::id.
   std::map<u32, AvailableValue> end_values;
-  // The predecessors ending a path with an inserted load.
+  // The predecessors needing an inserted load.
   std::vector<Block *> load_preds;
 };
 
 // Returns nullopt for an unresolved address (e.g., undef).
 std::optional<MemoryLocation> location_of(const SearchState &state, const MemoryAccess &access);
 
-// Returns the first successful search backward from a load, or nullopt. Lists predecessors for inserted loads only if
-// every search without them fails. Either way, first skips the loads dominated by this load, and takes their values
-// only if that fails. Above a blit, every search takes them.
+// Returns nullopt if every search fails. Prefers a result with no inserted load, and then one skipping the loads
+// dominated by this load.
 std::optional<SearchResult> search_for_value(const SearchState &state, const SearchPoint &load);
 
-// Returns every value found by a successful search.
 std::vector<AvailableValue> available_values(const SearchResult &result);
 
 } // namespace pepp::tc::ssa

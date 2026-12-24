@@ -20,12 +20,9 @@
 
 namespace pepp::tc::ssa {
 
-// Points each jump target past empty blocks, since every trip through a block holding only a `jump` costs a branch. For
-// example, `jump ^a` becomes `jump ^b` if ^a holds only `jump ^b`. Then turns each `brif` or `switch` with only one
-// distinct target into a `jump`, and removes unreachable blocks. The function must pass verify() and be in TAC.
-//
-// A cycle of empty blocks becomes one block that jumps to itself. Makes one pass, so a block stays if it becomes empty
-// only when its `brif` or `switch` turns into a `jump`.
+// Points jump targets past empty blocks, turns each `brif` or `switch` with one distinct target into a `jump`, and
+// removes unreachable blocks. Makes one pass, so a block that becomes empty only when its `brif` or `switch` turns into
+// a `jump` stays.
 void simplify_jumps(Function &fn);
 
 } // namespace pepp::tc::ssa
