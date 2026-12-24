@@ -4,20 +4,6 @@ if(IOS
    OR NOT TARGET pepp-term)
   return()
 endif()
-# --emu links against the runtime that csample-programs builds, so it needs that
-# target.
-set(_emu "")
-set(_emu_rows "")
-set(_check_emu "")
-if(TARGET csample-programs)
-  set(_emu --emu --runtime
-           "${PROJECT_BINARY_DIR}/test/3rd/c_samples/programs")
-  set(_emu_rows "\n  text_bytes +[1-9].*\n  emu_steps +[1-9]")
-  # Debug builds are too slow to compile and simulate every program in CI, so
-  # run the programs only in ilemu. Must start with a semicolon, or debug builds
-  # pass an empty argument.
-  set(_check_emu "$<$<NOT:$<CONFIG:Debug>>:;${_emu}>")
-endif()
 # Adds one test per program that the manifest neither skips nor checks only
 # through io fixtures.
 set(_manifest "${CMAKE_CURRENT_SOURCE_DIR}/manifest.json")
@@ -58,10 +44,12 @@ foreach(_index RANGE ${_last})
     ${_index}
     result)
   if(_no_skip AND NOT _no_result)
+    # Debug builds are too slow to simulate every program in CI. Must join with a
+    # semicolon, or debug builds pass an empty argument.
     add_test(
       NAME "corpus/${_name}"
       COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py"
-              check "${_name}${_check_emu}"
+              check "${_name}$<$<NOT:$<CONFIG:Debug>>:;--emu>"
       COMMAND_EXPAND_LISTS)
     set_tests_properties(
       "corpus/${_name}" PROPERTIES ENVIRONMENT
