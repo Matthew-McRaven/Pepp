@@ -41,7 +41,6 @@
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/compile/ralloc/instruction_cfg.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
-#include "core/langs/ssa/parser.hpp"
 
 using namespace pepp::tc;
 
@@ -149,12 +148,9 @@ inline constexpr std::string_view call_f = R"(main:    CALL    f
 // A and X. If those values are the first variables, 50 seeds reach all of them. A test of wide values may pass fewer
 // seeds, since only its other values vary between assignments.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
-  DiagnosticTable diag;
   ssa::Module module;
   support::SourceFileTable sources;
-  ssa::parse(diag, module, sources, il);
-  for (const auto &[where, diagnostic] : diag) UNSCOPED_INFO(where.physical_line() << ": " << diagnostic.message);
-  REQUIRE(diag.count() == 0);
+  parse_module(il, module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
   const ssa::Function &fn = *module.functions[0];
   const SelectorFixture fixture(fn, module);

@@ -1,12 +1,8 @@
-#name: cc links C, assembly and archive files
+#name: cc links C, assembly and archive files into a program that runs
 #run: cc -O1 -c divide.c observability.c
 #run: ar rcs libscale.a divide.o observability.o
 # divide.o also defines main, so the test fails if the linker loads every member of the archive.
 #run: cc -O1 -o mixed.elf mixed.c quadruple.pep libscale.a
-#run: readelf -s mixed.elf
+#run: emu --system pep10 --max-steps 10000 mixed.elf --mmo charOut=-
 
-#...
- +\d+: [0-9a-f]{8} +\d+ FUNC +GLOBAL DEFAULT +\d+ main
- +\d+: [0-9a-f]{8} +\d+ FUNC +GLOBAL DEFAULT +\d+ quadruple
- +\d+: [0-9a-f]{8} +\d+ FUNC +GLOBAL DEFAULT +\d+ scale
-#...
+M

@@ -25,6 +25,7 @@ inline void parse_module(std::string_view text, pepp::tc::ssa::Module &module,
                          pepp::tc::support::SourceFileTable &sources) {
   pepp::tc::DiagnosticTable diag;
   pepp::tc::ssa::parse(diag, module, sources, text);
+  for (const auto &[where, diagnostic] : diag) UNSCOPED_INFO(where.physical_line() << ": " << diagnostic.message);
   REQUIRE(diag.count() == 0);
 }
 

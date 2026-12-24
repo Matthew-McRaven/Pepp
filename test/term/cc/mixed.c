@@ -16,4 +16,11 @@
  */
 int scale(int value);
 int quadruple(int value);
-int main(void) { return quadruple(scale(1)) - 12; }
+// The memory-mapped output port, which the OS exports.
+extern volatile unsigned char charOut;
+// The linker fills in this pointer, since another object defines scale.
+int (*scale_pointer)(int) = scale;
+int main(void) {
+  charOut = (unsigned char)(quadruple(scale_pointer(1)) + 'A');
+  return 0;
+}

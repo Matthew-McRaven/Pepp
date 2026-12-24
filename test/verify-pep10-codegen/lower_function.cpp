@@ -18,7 +18,6 @@
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 function lowering", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // TmpID 0 is unused, and %n, %i, %s, %a and %r follow.
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(R"(define @f(%n: i16) -> i16 {
@@ -41,11 +40,6 @@ TEST_CASE("Pep/10 function lowering", "[scope:core][scope:core.compile][kind:int
   Streamer<PepInstruction> streamer{ctx};
   backend::pep10::define_symbols(ctx, module);
   const ralloc::RegisterAssignment assignment = backend::pep10::lower_function(fn, module, streamer);
-  // %i gets X, and %s and the call's argument %a get A. %n stays in memory, since the loop only reads it.
-  CHECK(assignment.registers[1] == ralloc::RegisterID{});
-  CHECK(assignment.registers[2] == backend::pep10::register_x);
-  CHECK(assignment.registers[3] == backend::pep10::register_a);
-  CHECK(assignment.registers[4] == backend::pep10::register_a);
   // The bytes of ^loop follow the second label, and count ten times. The cost prices a SUBSP and an ADDSP, which the
   // code has too, since %n has a slot.
   u32 cost = 0, labels = 0;

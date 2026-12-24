@@ -68,14 +68,13 @@ define @main() -> i16 {
 
   ssa::Module module;
   support::SourceFileTable sources;
-  DiagnosticTable diag;
-  ssa::parse(diag, module, sources, R"(@k = constant <{ i16 258 }>
+  parse_module(R"(@k = constant <{ i16 258 }>
 @.str = internal constant <{ [3 x i8] c"hi\x00" }>
 @a = global <{ i32 -2 }> {align = 4}
 @b = internal global <{ i8 5, [2 x i8] zeroinitializer, i16 undef, i16 @a+2 }>
 @z = global <{ [3 x i8] zeroinitializer }>
-)");
-  REQUIRE(diag.count() == 0);
+)",
+               module, sources);
   CHECK(data_source(module) == R"(         .SECTION ".rodata", "r"
          .EXPORT k
 k:

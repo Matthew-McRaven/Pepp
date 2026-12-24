@@ -18,7 +18,7 @@
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include <array>
 #include <catch/catch.hpp>
-#include "core/langs/ssa/parser.hpp"
+#include "../../ssa/parse_function.hpp"
 
 TEST_CASE("Pep/10 argument locations", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
@@ -26,16 +26,15 @@ TEST_CASE("Pep/10 argument locations", "[scope:core][scope:core.compile][kind:un
 
   ssa::Module module;
   support::SourceFileTable sources;
-  DiagnosticTable diag;
-  ssa::parse(diag, module, sources, R"(!trio = { i8, i8, i8 }
+  parse_module(R"(!trio = { i8, i8, i8 }
 declare @scalars(i16, s8, i32, i16) -> i16
 declare @wide_first(i32, i16) -> i16
 declare @record(i16 {byval = !trio}, i16) -> !trio
 declare @variadic(i16, ...)
 declare @result_in_registers(i16) -> i32
 declare @result_in_memory(i16, i64) -> i64
-)");
-  REQUIRE(diag.count() == 0);
+)",
+               module, sources);
 
   const ArgumentLocation in_a{backend::pep10::register_a};
   const auto on_stack = [](u32 offset) { return ArgumentLocation{{}, offset}; };
