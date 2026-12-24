@@ -18,12 +18,7 @@
 
 #include <optional>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/compile/backend/pep10/function_lowering_info.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/integers.h"
 
@@ -47,9 +42,6 @@ struct FrameLayout {
 // current state. Throws std::logic_error for an Alloc outside the start block or without a non-negative constant size,
 // and for an aggregate call result with more than one definition. Also throws it if an Alloc or an aggregate call
 // result is aligned above module.layout.max_align.
-FrameLayout compute_frame_layout(const ssa::Function &fn, const ssa::Module &module, const ssa::UseDefLists &use_defs,
-                                 const ssa::BaseOffsets &base_offsets, const ralloc::InstructionCFG &cfg,
-                                 const ssa::InstructionLiveness &liveness,
-                                 const ralloc::RegisterAssignment &assignment);
+FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc::RegisterAssignment &assignment);
 
 } // namespace pepp::tc::backend::pep10

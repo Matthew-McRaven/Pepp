@@ -127,7 +127,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
                       saved_callee = saved_location(callee, x_pushed);
 
   // Reserve memory above the arguments for a result with no slot, since the callee writes it anyway.
-  const bool discards_result = result_in_memory && (!ins.to || !_info.labels[ins.to.index]);
+  const bool discards_result = result_in_memory && (!ins.to || !_labels[ins.to.index]);
   u32 discarded_result_bytes = 0;
   if (discards_result) {
     const u32 size = result_type ? _info.module.types.at(result_type.value).layout.size
@@ -224,7 +224,7 @@ void InstructionSelector::place_result_copy(ssa::Ref address) {
 }
 
 ValueLocation InstructionSelector::hidden_pointer_location() const {
-  return {{}, pep::AddrMode::S, word_immediate(_info.frame.size + return_address_bytes)};
+  return {{}, pep::AddrMode::S, word_immediate(_frame.size + return_address_bytes)};
 }
 
 void InstructionSelector::place_return_value(ssa::Ref value) {

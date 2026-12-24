@@ -24,14 +24,8 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
-#include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/analysis/loops.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
-#include "core/compile/ralloc/instruction_cfg.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -49,38 +43,27 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
                                           Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
-  const ssa::ControlFlowGraph cfg(fn);
-  const ssa::UseDefLists use_defs(fn);
-  const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
-  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
-  const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
+  const FunctionLoweringInfo info{.fn = fn, .module = module};
 
   // Start with every value in memory, so that each temporary that may spill has a slot and a label.
   const ralloc::RegisterAssignment all_in_memory{std::vector<ralloc::RegisterID>(fn.tmps.size())};
-  FrameLayout frame =
-      compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, all_in_memory);
+  FrameLayout frame = compute_frame_layout(info, all_in_memory);
   const std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
-  InstructionSelector selector({.fn = fn,
-                                .module = module,
-                                .frame = frame,
-                                .labels = labels,
-                                .use_defs = use_defs,
-                                .base_offsets = base_offsets,
-                                .liveness = liveness},
-                               streamer);
+  InstructionSelector selector(info, frame, labels, streamer);
 
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, instruction_cfg, liveness, base_offsets);
-  const ssa::LoopInfo loops(fn, cfg);
+  const ralloc::ConflictGraph conflicts =
+      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets);
+  const ssa::LoopInfo loops(fn, info.cfg);
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {
-    const ssa::InsSite site = instruction_cfg.sites[vertex];
+    const ssa::InsSite site = info.instruction_cfg.sites[vertex];
     const float prologue = vertex == 0 ? selector.prologue_size_in_bytes(registers) : 0;
     return prologue + static_cast<float>(loops.loop_weight(site.block)) * selector.size_in_bytes(site, registers);
   };
   const ralloc::RegisterAssignment assignment =
-      ralloc::assign_registers(fn, instruction_cfg, conflicts, register_count, cost, max_assignments);
-  frame = compute_frame_layout(fn, module, use_defs, base_offsets, instruction_cfg, liveness, assignment);
+      ralloc::assign_registers(fn, info.instruction_cfg, conflicts, register_count, cost, max_assignments);
+  frame = compute_frame_layout(info, assignment);
   check_stack_frame_size(fn, module, frame);
 
   if (!assignment.optimal) streamer.append_comment("Register assignment might be sub-optimal.");

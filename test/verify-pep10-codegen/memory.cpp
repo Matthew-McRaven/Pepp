@@ -17,7 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../core/compile/backend/pep10/frame_of.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
@@ -80,8 +79,8 @@ define @main() -> i16 {
                                            module, sources);
   SelectorFixture fixture(fn, module);
   const ralloc::RegisterAssignment assignment = in_memory(fn);
-  const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  backend::pep10::InstructionSelector selector(fixture.info(frame), fixture.streamer);
+  const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
+  backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
   CHECK(selector.size_in_bytes({fn.start(), 0}, assignment.registers) != 0);
   CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) == 0);
   CHECK(selector.size_in_bytes({fn.start(), 2}, assignment.registers) != 0);

@@ -20,31 +20,15 @@
 #include <span>
 #include <vector>
 #include "core/compile/backend/pep10/frame_layout.hpp"
+#include "core/compile/backend/pep10/function_lowering_info.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
 namespace pepp::tc::backend::pep10 {
-
-// The data that instruction selection reads for one TAC function. Callers must build every member from the function's
-// current state.
-struct FunctionLoweringInfo {
-  const ssa::Function &fn;
-  const ssa::Module &module;
-  // Selection reads only the size, so a trial may pass a provisional frame.
-  const FrameLayout &frame;
-  // The labels that create_slot_labels() returns, indexed by TmpID. A null label marks a temporary without memory.
-  std::span<core::symbol::Entry *const> labels;
-  const ssa::UseDefLists &use_defs;
-  const ssa::BaseOffsets &base_offsets;
-  const ssa::InstructionLiveness &liveness;
-};
 
 // The location of a value. Operands in s, sf, sx and sfx modes count from SP after the prologue.
 struct ValueLocation {
@@ -59,8 +43,9 @@ struct ValueLocation {
 // A selector of Pep/10 instructions for one TAC function.
 class InstructionSelector {
 public:
-  // Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
-  InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer);
+  // Callers must pass a TAC function and a streamer on a define_symbols() context. Arguments must outlive the selector.
+  InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
+                      std::span<core::symbol::Entry *const> labels, Streamer<PepInstruction> &streamer);
 
   // Places the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
   // non-default section or an unsupported instruction, jump or operand.
@@ -259,7 +244,11 @@ private:
   void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
   void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
 
-  FunctionLoweringInfo _info;
+  const FunctionLoweringInfo &_info;
+  // Selection reads only the size, so callers may assign the final layout after the trials.
+  const FrameLayout &_frame;
+  // The labels from create_slot_labels(), indexed by TmpID. A null label marks a temporary without memory.
+  std::span<core::symbol::Entry *const> _labels;
   Streamer<PepInstruction> &_streamer;
   // Indexed by TmpID. Valid only during the public call that passed the span.
   std::span<const ralloc::RegisterID> _registers;

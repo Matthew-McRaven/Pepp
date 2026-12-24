@@ -23,7 +23,6 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
-#include "frame_of.hpp"
 
 TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
@@ -41,10 +40,12 @@ TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][kind:unit][arc
   AsmbContext ctx;
   StreamerBase streamer(ctx);
   ralloc::RegisterAssignment assignment{std::vector<ralloc::RegisterID>(fn.tmps.size())};
-  const auto labels = backend::pep10::create_slot_labels(frame_of(fn, module, assignment), ctx);
+  const auto labels = backend::pep10::create_slot_labels(
+      backend::pep10::compute_frame_layout({.fn = fn, .module = module}, assignment), ctx);
   // The parser numbers %n, %m and %i as temporaries 1, 2 and 3. Only %n is in A, so it gets no slot.
   assignment.registers[1] = backend::pep10::register_a;
-  backend::pep10::append_slot_equates(fn, module, frame_of(fn, module, assignment), labels, streamer);
+  backend::pep10::append_slot_equates(
+      fn, module, backend::pep10::compute_frame_layout({.fn = fn, .module = module}, assignment), labels, streamer);
   CHECK(labels[2]->value->value()() == 4);
   CHECK(labels[3]->value->value()() == 0);
   REQUIRE(ctx.lines().size() == 2);

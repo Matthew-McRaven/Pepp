@@ -70,8 +70,10 @@ bool is_slot_value(const ValueLocation &location) {
 }
 } // namespace
 
-InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, Streamer<PepInstruction> &streamer)
-    : _info(info), _streamer(streamer), _block_labels(info.fn.blocks.size()) {
+InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
+                                         std::span<core::symbol::Entry *const> labels,
+                                         Streamer<PepInstruction> &streamer)
+    : _info(info), _frame(frame), _labels(labels), _streamer(streamer), _block_labels(info.fn.blocks.size()) {
   // The verifier rejects a jump to the start block, so only later blocks need a label.
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = _streamer.context().local_symbol();
 }
@@ -114,7 +116,7 @@ u32 InstructionSelector::trial_size_in_bytes(std::span<const ralloc::RegisterID>
 }
 
 void InstructionSelector::place_prologue() {
-  if (_info.frame.size != 0) place(SUBSP, pep::AddrMode::I, word_immediate(_info.frame.size));
+  if (_frame.size != 0) place(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
   for (std::size_t i = 0; i < locations.arguments.size(); ++i) {
@@ -365,7 +367,7 @@ ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
   const ssa::TmpID tmp = ref.tmp_id();
   if (const ssa::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
   else if (const ralloc::RegisterID reg = _registers[tmp.value]) return {reg};
-  else if (_info.labels[tmp.value]) return slot_location(tmp);
+  else if (_labels[tmp.value]) return slot_location(tmp);
   else unsupported("a temporary with neither a register nor a slot label");
 }
 
@@ -396,7 +398,7 @@ void InstructionSelector::place_word(pep::SharedOpBehavior behavior, ralloc::Reg
 }
 
 ValueLocation InstructionSelector::slot_location(ssa::TmpID tmp, i64 offset) const {
-  const SymbolReference reference{.target = {.symbol = _info.labels[tmp.value], .addend = offset}, .size = word_bytes};
+  const SymbolReference reference{.target = {.symbol = _labels[tmp.value], .addend = offset}, .size = word_bytes};
   return {{}, pep::AddrMode::S, reference};
 }
 

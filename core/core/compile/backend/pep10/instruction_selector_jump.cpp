@@ -139,7 +139,7 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
     // Any word will do for an undef result that needs no extension.
     if (jump.arg && (jump.arg != ssa::undef || needs_extension(fn.signature.result.type, _info.module.layout)))
       place_return_value(jump.arg);
-    if (_info.frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_info.frame.size));
+    if (_frame.size != 0) place(ADDSP, pep::AddrMode::I, word_immediate(_frame.size));
     return place(RET);
   case ssa::JumpOp::Jump: return place_jump(*jump.targets[0].block, next);
   case ssa::JumpOp::Brif: {
