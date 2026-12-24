@@ -116,6 +116,8 @@ u32 InstructionSelector::trial_size_in_bytes(std::span<const ralloc::RegisterID>
 }
 
 void InstructionSelector::place_prologue() {
+  // A trial may have ended at a volatile access.
+  _is_volatile = false;
   if (_frame.size != 0) place(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
@@ -132,7 +134,9 @@ void InstructionSelector::place_prologue() {
 }
 
 void InstructionSelector::select(ssa::InsSite site) {
-  if (site.index == site.block->ins.size()) return select(site.block->jump, site);
+  const bool is_jump = site.index == site.block->ins.size();
+  _is_volatile = !is_jump && ssa::is_volatile(site.block->ins[site.index].op);
+  if (is_jump) return select(site.block->jump, site);
   const ssa::Ins &ins = site.block->ins[site.index];
   switch (ins.op.op) {
   // The frame layout already reserves an Alloc's memory.
@@ -170,7 +174,7 @@ void InstructionSelector::select(ssa::InsSite site) {
   // Place nothing for a known value, since we recompute it at each use.
   if (_info.base_offsets.find(to)) return;
   // A volatile load must access memory even if nothing reads its result.
-  else if (!is_read(to) && !ssa::is_volatile(ins.op)) return;
+  else if (!is_read(to) && !_is_volatile) return;
   else if (ins.op.op == ssa::Op::Load && ssa::load_store_size(ins) > word_bytes) select_wide_access(ins, site);
   else if (ins.op.op == ssa::Op::Load) select_load(ins, site);
   else if (ins.op.op == ssa::Op::Cmp) select_cmp(ins, site);
@@ -248,7 +252,7 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::InsSite site) {
 void InstructionSelector::select_store(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::Ref value = ins.args[0];
   // Place nothing to store undef, since any value will do. If volatile, the store must still access memory.
-  if (value == ssa::undef && !ssa::is_volatile(ins.op)) return;
+  if (value == ssa::undef && !_is_volatile) return;
   else if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(ins, site);
   const u8 bytes = access_bytes(ins);
 
@@ -536,7 +540,7 @@ void InstructionSelector::place(pep::SharedOpBehavior behavior, ralloc::Register
   const pep::InstructionDefinition *row = instruction_rows[std::to_underlying(behavior)][reg.value];
   if (!row) throw std::logic_error("InstructionSelector: no instruction has the behavior and target register");
   if (mode == S || mode == SF || mode == SX || mode == SFX) operand = with_offset(operand, _pushed);
-  _streamer.append_instruction(PepInstruction{.row = row, .mode = mode, .operand = operand});
+  _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
 }
 
 void InstructionSelector::place(pep::SharedOpBehavior behavior, pep::AddrMode mode, Operand operand) {

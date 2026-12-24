@@ -35,8 +35,8 @@ struct PepInstruction {
   using Line = PepInstructionLine;
   const pep::InstructionDefinition *row = nullptr;
   pep::AddrMode mode = pep::AddrMode::INVALID;
-  // Mask bits (from pep::mask_of) of the registers and flags dead after the instruction. Zero means unknown.
-  u8 dead = 0;
+  // True if the line belongs to a volatile access, which optimizations must not change. False for parsed source.
+  bool is_volatile = false;
   // The operand. Stays std::monostate for a unary row.
   Operand operand;
 };

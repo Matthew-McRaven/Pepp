@@ -264,6 +264,8 @@ private:
   std::size_t _next_local_label = 0;
   // The count of bytes reserved below the frame by reserve_bytes().
   u32 _pushed = 0;
+  // True while selecting a volatile load or store.
+  bool _is_volatile = false;
 };
 
 } // namespace pepp::tc::backend::pep10
