@@ -33,8 +33,10 @@ public:
     // Set by -S and -c. Like GCC, -S wins if both are passed.
     bool stop_after_compiling = false;
     bool stop_after_assembling = false;
-    // The -o file, or "-" for stdout. If empty, -S and -c use GCC's default name.
+    // The -o file. With -c or -S, "-" means stdout. If empty, use GCC's default name.
     std::string output_file;
+    // Set by -nostdlib. If true, link neither compiler-rt nor the symbols of the OS.
+    bool no_standard_libraries = false;
     // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;
     std::string asm_file;

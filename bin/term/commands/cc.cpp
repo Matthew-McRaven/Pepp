@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -32,14 +33,22 @@
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
+#include "core/driver/c_driver.hpp"
+#include "core/driver/compiler_rt.hpp"
+#include "core/formats/elf/packed_input_group.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/lower/lower.hpp"
-#include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
+#include "link_os.hpp"
+#include "spdlog/logger.h"
+#include "spdlog/sinks/stdout_sinks.h"
 
 namespace {
 
@@ -57,12 +66,37 @@ std::optional<CStd> parse_std(std::string_view name) {
 
 // Returns an ELF object assembled from the text, or nullopt after printing the errors. The object's line table uses the
 // file name.
-std::optional<std::vector<u8>> assemble_object(std::string assembly, std::string asm_file) {
+std::optional<ElfResult> assemble_object(std::string assembly, std::string asm_file) {
   DebugLineFiles debug_files{.source = std::move(asm_file), .directory = term::current_directory()};
   auto assembled = assemble_pep10({.debug_files = std::move(debug_files)}, {}, std::move(assembly));
-  if (auto *elf = assembled.elf()) return elf_bytes(*elf);
+  if (auto *elf = assembled.elf()) return std::move(*elf);
   term::print_diagnostics(assembled.diagnostics, assembled.context->sources());
   return std::nullopt;
+}
+
+// Adds compiler-rt and the symbols of the Pep/10 OS to the inputs. If the OS does not build, logs the errors and
+// returns false.
+bool add_standard_libraries(spdlog::logger &log, std::vector<pepp::link::LinkInput> &inputs) {
+  const pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
+  const auto book = books.find_book(pepp::edition_name(6));
+  if (!book) {
+    log.error("Failed to find the book with the Pep/10 OS");
+    return false;
+  }
+  const auto os = term::link_os(log, *book, OSKind::Full, std::nullopt);
+  if (!os.executable) return false;
+  inputs.push_back({pep10_compiler_rt()});
+  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
+  return true;
+}
+
+// Links the inputs with the user linker script into a program at the path. Logs the linker's messages, and returns
+// false if the link has an error.
+bool link_program(spdlog::logger &log, std::vector<pepp::link::LinkInput> inputs, const std::string &path) {
+  inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
+  const auto context = pepp::link::do_link({.inputs = std::move(inputs), .output = path});
+  term::log_link_diagnostics(log, context);
+  return context.ok();
 }
 
 } // namespace
@@ -106,10 +140,6 @@ int CcTask::run() {
   if (pass_options.print_pipeline) {
     term::print_pass_list(passes);
     return 0;
-  } else if (links) {
-    // TODO: link with compiler-rt and the symbols of the OS.
-    std::cerr << "error: linking is not supported yet, so pass -c or -S\n";
-    return 1;
   }
 
   CompileOptions compile_opts;
@@ -131,13 +161,7 @@ int CcTask::run() {
   }
 
   ssa::Module module;
-  if (!opened) {
-    report_error(ctx, opened.error());
-  } else {
-    const auto unit = Parser(ctx, pp).parse_translation_unit();
-    if (!ctx.has_errors()) lower_to_ssa(ctx, unit, module);
-  }
-
+  compile_to_ssa(ctx, pp, opened, module);
   term::print_diagnostics(ctx.diagnostics(), ctx.sources());
   if (ctx.has_errors()) return 1;
 
@@ -151,6 +175,7 @@ int CcTask::run() {
   std::string output_file = _opts.output_file;
   if (output_file.empty() && compiles) output_file = stem + ".s";
   else if (output_file.empty() && assembles) output_file = stem + ".o";
+  else if (output_file.empty() && links) output_file = "a.out";
   for (const auto &file : {output_file, _opts.il_file, _opts.asm_file})
     if (!term::check_log_destination(pass_options.log_file, file)) return 1;
 
@@ -168,31 +193,39 @@ int CcTask::run() {
     return 1;
   }
 
-  std::vector<u8> object;
-  if (assembles) {
-    auto assembled = assemble_object(assembly, stem + ".s");
-    if (!assembled) return 1;
-    object = std::move(*assembled);
+  std::optional<ElfResult> object;
+  if (assembles || links) {
+    object = assemble_object(assembly, stem + ".s");
+    if (!object) return 1;
   }
 
   if (!term::write_pass_reports(log, pass_options, snapshots)) return 1;
   if (!_opts.il_file.empty() && !term::write_output(_opts.il_file, il)) return 1;
   if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return 1;
   if (compiles && !term::write_output(output_file, assembly)) return 1;
-  if (assembles && !term::write_output(output_file, bits::as_string_view(object))) return 1;
-  return 0;
+  if (assembles && !term::write_output(output_file, bits::as_string_view(elf_bytes(*object)))) return 1;
+  if (!links) return 0;
+
+  spdlog::logger logger("cc", std::make_shared<spdlog::sinks::stderr_sink_mt>());
+  logger.set_pattern("%l: %v");
+  std::vector<pepp::link::LinkInput> inputs;
+  inputs.push_back({pepp::link::LinkInput::Opened{stem + ".o", pepp::bts::OpenedInput{to_input_elf(*object)}}});
+  if (!_opts.no_standard_libraries && !add_standard_libraries(logger, inputs)) return 1;
+  return link_program(logger, std::move(inputs), output_file) ? 0 : 1;
 }
 
 void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {
   static CcTask::Options opts;
-  static auto *cmd = app.add_subcommand("cc", "Compile a C source file");
+  static auto *cmd = app.add_subcommand("cc", "Compile and link a C source file");
   cmd->alias("pcc");
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "C source file to compile ('-' for stdin)")->required();
   cmd->add_flag("-c,--compile", opts.stop_after_assembling, "Compile and assemble, but do not link");
   cmd->add_flag("-S,--assemble", opts.stop_after_compiling, "Compile to assembly, but do not assemble or link");
-  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout)")->option_text("<file>");
+  cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -c or -S)")
+      ->option_text("<file>");
+  cmd->add_flag("-nostdlib", opts.no_standard_libraries, "Do not link compiler-rt or the symbols of the OS");
   cmd->add_option("--emit-il", opts.il_file, "Write SSA IL to the file ('-' for stdout)")->option_text("<file>");
   cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")

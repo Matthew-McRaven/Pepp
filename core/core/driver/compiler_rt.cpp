@@ -34,13 +34,11 @@
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/driver/asmb_driver.hpp"
+#include "core/driver/c_driver.hpp"
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/lower/lower.hpp"
-#include "core/langs/c/parse/parser.hpp"
-#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/resources/crt/crt.hpp"
 
@@ -82,12 +80,7 @@ std::expected<std::string, std::string> compile_to_assembly(const Files &files, 
 
   c::Preprocessor pp(ctx);
   ssa::Module module;
-  if (const auto opened = pp.open_file(path); !opened) {
-    c::report_error(ctx, opened.error());
-  } else {
-    const auto unit = c::Parser(ctx, pp).parse_translation_unit();
-    if (!ctx.has_errors()) c::lower_to_ssa(ctx, unit, module);
-  }
+  c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
   if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources()));
 
   auto passes = ssa::optimization_passes(ssa::OptimizationLevel::O2);
