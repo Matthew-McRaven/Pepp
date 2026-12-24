@@ -81,7 +81,7 @@ inline RunResult run_main(std::string_view text, std::optional<pepp::bts::Packed
   REQUIRE(loader.run());
 
   // Writing pwrOff disables the clock, which makes tick_while() return.
-  constexpr u64 max_ticks = 200'000;
+  constexpr u64 max_ticks = 1'000'000;
   u64 ticks = 0;
   system->tick_while([&](Device::ID, u64) { return ++ticks < max_ticks; });
   REQUIRE(ticks != max_ticks);

@@ -17,20 +17,22 @@
 
 #include "core/driver/compiler_rt.hpp"
 #include <catch/catch.hpp>
-#include <initializer_list>
+#include <fmt/format.h>
 #include <memory>
-#include <string_view>
+#include <string>
 #include <utility>
+#include <vector>
 #include "../compile/backend/pep10/run_main.hpp"
 #include "../formats/tar/make_storage.hpp"
 #include "core/formats/tar/packed_tar.hpp"
+#include "core/resources/crt/crt.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 
 namespace {
 using namespace pepp;
 
 std::unique_ptr<TarFilesystemProvider>
-tar_files(std::initializer_list<std::pair<std::string_view, std::string_view>> files) {
+tar_files(const std::vector<std::pair<std::string, std::string>> &files) {
   bts::PackedGrowableTar writer;
   for (const auto &[path, text] : files) REQUIRE(writer.add_file(path, make_storage(text)));
   auto tar = bts::to_input_tar(writer);
@@ -41,7 +43,7 @@ tar_files(std::initializer_list<std::pair<std::string_view, std::string_view>> f
 
 TEST_CASE("Pep/10 compiler-rt", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   SECTION("Embedded sources") {
-    constexpr std::string_view divide = R"(
+    const std::string divide = R"(
 main:    SUBSP   2,i
          LDWA    10,i
          STWA    0,s
@@ -68,4 +70,44 @@ main:    SUBSP   2,i
     CHECK(undeclared.error().starts_with("compiler-rt/value.c:2: "));
     CHECK(!tc::build_pep10_compiler_rt(TarFilesystemProvider(nullptr)));
   }
+}
+
+TEST_CASE("Pep/10 assembly division", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+  // Selects each path of the assembly through the signs and sizes of the operands.
+  const std::string check = R"(
+unsigned c_udivhi3(unsigned, unsigned), c_umodhi3(unsigned, unsigned);
+int c_divhi3(int, int), c_modhi3(int, int);
+const unsigned values[] = {0,      1,      2,      7,      10,     255,    256,    1000,
+                           0x3FFF, 0x4000, 0x4001, 0x7FFF, 0x8000, 0x8001, 0xC003, 0xFFFF};
+// Returns the one-based index of the first pair whose assembly and C results differ, or 0.
+int check(void) {
+  const int count = sizeof values / sizeof *values;
+  int index = 0;
+  for (int i = 0; i < count; ++i)
+    for (int j = 0; j < count; ++j) {
+      const unsigned a = values[i], b = values[j];
+      ++index;
+      if (a / b != c_udivhi3(a, b) || a % b != c_umodhi3(a, b)) return index;
+      if ((int)a / (int)b != c_divhi3(a, b) || (int)a % (int)b != c_modhi3(a, b)) return index;
+    }
+  return 0;
+}
+)";
+  const std::vector<std::string> names = {"divhi3", "modhi3", "udivhi3", "umodhi3", "udivmodhi4"};
+  std::string renames;
+  for (const auto &name : names) renames += fmt::format("#define __{0} c_{0}\n", name);
+
+  // Assembly replaces a C file of the same name, so include each C file from one with a different name.
+  std::vector<std::pair<std::string, std::string>> files = {{"compiler-rt/check.c", check}};
+  const auto &sources = crt::sources();
+  const auto add = [&](const std::string &path) { files.emplace_back(path, sources.read_file(path)); };
+  add("compiler-rt/int_lib.h");
+  for (const auto &name : names) {
+    add(fmt::format("compiler-rt/{}.c", name));
+    add(fmt::format("compiler-rt/pep10/{}.pep", name));
+    files.emplace_back(fmt::format("compiler-rt/c_{}.c", name), fmt::format("{}#include \"{}.c\"\n", renames, name));
+  }
+  const auto archive = tc::build_pep10_compiler_rt(*tar_files(files));
+  REQUIRE(archive);
+  CHECK(run_main("main: CALL check\nRET\n", *archive).a == 0);
 }
