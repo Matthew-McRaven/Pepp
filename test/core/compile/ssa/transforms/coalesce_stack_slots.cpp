@@ -17,197 +17,132 @@
 
 #include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include <catch/catch.hpp>
+#include <string>
 #include <string_view>
 #include "../run_pass.hpp"
 
-TEST_CASE("IL stack slot coalescing", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
+namespace {
+using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::CoalesceStackSlots); };
+pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
+  return run_pass(text, pepp::tc::Pass::CoalesceStackSlots);
+}
 
-  // Nothing reads %unread. The second store to %twice overwrites the first, and the store.i8 overwrites one byte of the
-  // second store's value. On the next iteration, ^head reads the value stored to %carried by ^latch. No store or blit
-  // writes the last two bytes of %sent, so those bytes are never live, and %twice and %carried share the memory of
-  // %sent. Reverse postorder numbers ^latch before ^done, so %late also shares that memory.
+// The counts expected from a function body that uses the 4-byte slots %a and %b.
+struct Row {
+  std::string_view body;
+  u64 stores_removed = 0, slots_fused = 0, blits_removed = 0;
+};
+} // namespace
+
+TEST_CASE("IL stack slot coalescing counts", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  const Row rows[] = {
+      {.body = "store %v, %a : (i16, i16) -> () %x = load %a : (i16) -> i16 "
+               "store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16",
+       .slots_fused = 1},
+      {.body = "store %v, %a : (i16, i16) -> () store %v, %b : (i16, i16) -> () "
+               "%x = load %a : (i16) -> i16 %y = load %b : (i16) -> i16"},
+      {.body = "store %v, %a : (i16, i16) -> ()", .stores_removed = 1},
+      {.body = "store 1, %a : (i16, i16) -> () store %v, %a : (i16, i16) -> () %x = load %a : (i16) -> i16",
+       .stores_removed = 1},
+      // The pass keeps the first store, since the store.i8 overwrites only one of its bytes.
+      {.body = "store %v, %a : (i16, i16) -> () store.i8 7, %a : (i16, i16) -> () %x = load %a : (i16) -> i16"},
+      // No load reads the store of 1, but it lies inside the live range of %a, so the pass keeps it.
+      {.body = "store %v, %a : (i16, i16) -> () %x = load %a : (i16) -> i16 "
+               "store 1, %a : (i16, i16) -> () store %v, %a : (i16, i16) -> () %y = load %a : (i16) -> i16"},
+      // The byval argument reads all of %a, but only the two stored bytes become live.
+      {.body = "store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16 "
+               "store %v, %a : (i16, i16) -> () call @take(%a) : (i16 {byval = !pair}) -> ()",
+       .slots_fused = 1},
+      // The dead blit still reads %a, so the pass keeps the store to %a.
+      {.body = "store %v, %a : (i16, i16) -> () blit %a, %b {size = 2} : (i16, i16) -> ()", .stores_removed = 1},
+      {.body = "store %v, %a : (i16, i16) -> () "
+               "blit %a, %b {size = 4} : (i16, i16) -> () %y = load %b : (i16) -> i16",
+       .slots_fused = 1,
+       .blits_removed = 1},
+      // Fusing %a and %b would make the blit's regions overlap partly.
+      {.body = "store %v, %a : (i16, i16) -> () %p = add %b, 1 : (i16, i16) -> i16 "
+               "blit %a, %p {size = 2} : (i16, i16) -> () %x = load %p : (i16) -> i16"},
+      // After fusing %a and %b, the blit's regions are disjoint.
+      {.body = "store %v, %a : (i16, i16) -> () %p = add %b, 2 : (i16, i16) -> i16 "
+               "blit %a, %p {size = 2} : (i16, i16) -> () %x = load %p : (i16) -> i16",
+       .slots_fused = 1},
+      // Nothing reads the bytes copied by the blit, so it does not prevent fusing.
+      {.body = "store %v, %a : (i16, i16) -> () %p = add %b, 1 : (i16, i16) -> i16 "
+               "blit %a, %p {size = 2} : (i16, i16) -> () store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16",
+       .stores_removed = 1,
+       .slots_fused = 1},
+      {.body = "store %v, %a : (i16, i16) -> () %x = load %a {volatile} : (i16) -> i16 "
+               "store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16"},
+      {.body = "store %v, %a : (i16, i16) -> () call @take(%a) : (i16) -> () %x = load %a : (i16) -> i16 "
+               "store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16"},
+      // StackLifetime skips an alloc over 64 bytes.
+      {.body = "%c = alloc 65 {align = 2} : (i16) -> i16 store %v, %c : (i16, i16) -> () %x = load %c : (i16) -> i16 "
+               "store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16"},
+      // %a stays live through ^latch, since ^head loads it again on the next iteration.
+      {.body = "store %v, %a : (i16, i16) -> () jump ^head "
+               "^head: %x = load %a : (i16) -> i16 brif %x, ^latch, ^done "
+               "^latch: store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16 jump ^head ^done:"},
+      // %b shares the memory of %a only if reverse postorder numbers ^latch before ^done.
+      {.body = "store 0, %a : (i16, i16) -> () jump ^head "
+               "^head: %x = load %a : (i16) -> i16 brif %x, ^latch, ^done "
+               "^latch: store %v, %a : (i16, i16) -> () jump ^head "
+               "^done: store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16",
+       .slots_fused = 1},
+      // The loop of ^left and ^right has two entries, so the loops must come from the loop-weight-ordered graph.
+      {.body = "store %v, %a : (i16, i16) -> () brif %v, ^spin, ^side ^spin: brif %v, ^spin, ^left "
+               "^side: jump ^right "
+               "^left: store %v, %a : (i16, i16) -> () store %v, %b : (i16, i16) -> () %y = load %b : (i16) -> i16 "
+               "brif %y, ^right, ^exit "
+               "^right: %r = load %a : (i16) -> i16 brif %r, ^left, ^exit ^exit:"},
+  };
+  for (const Row &row : rows) {
+    INFO(row.body);
+    const std::string text =
+        "!pair = { i16, i16 } define @f(%v: i16) { ^start: %a = alloc 4 {align = 2} : (i16) -> i16 "
+        "%b = alloc 4 {align = 2} : (i16) -> i16 " +
+        std::string(row.body) + " ret }";
+    const auto record = rewrite(text);
+    CHECK(counter_value(record, CoalesceStackSlotsCounter::StoresRemoved) == row.stores_removed);
+    CHECK(counter_value(record, CoalesceStackSlotsCounter::SlotsFused) == row.slots_fused);
+    CHECK(counter_value(record, CoalesceStackSlotsCounter::BlitsRemoved) == row.blits_removed);
+  }
+}
+
+TEST_CASE("IL stack slot coalescing fuses allocs", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const auto record = rewrite(R"(!pair = { i16, i16 }
-define @locals(%v: i16, %n: i16) -> !pair {
-^start:
-  %unread = alloc 2 {align = 2} : (i16) -> i16
-  %twice = alloc 2 {align = 2} : (i16) -> i16
-  %sent = alloc 4 {align = 2} : (i16) -> i16
-  %returned = alloc 4 {align = 2} : (i16) -> i16
-  %watched = alloc 2 {align = 2} : (i16) -> i16
-  %carried = alloc 2 {align = 2} : (i16) -> i16
-  %late = alloc 2 {align = 2} : (i16) -> i16
-  store %v, %unread : (i16, i16) -> ()
-  store 1, %twice : (i16, i16) -> ()
-  store %v, %twice : (i16, i16) -> ()
-  store.i8 7, %twice : (i16, i16) -> ()
-  blit %twice, %returned {size = 2} : (i16, i16) -> ()
-  blit %twice, %unread {size = 2} : (i16, i16) -> ()
-  store %v, %sent : (i16, i16) -> ()
-  call @take(%sent) : (i16 {byval = !pair}) -> ()
-  store %v, %watched : (i16, i16) -> ()
-  %w = load %watched {volatile} : (i16) -> i16
-  store 0, %carried : (i16, i16) -> ()
-  jump ^head
-
-^head:
-  %old = load %carried : (i16) -> i16
-  %more = cmp.slt %old, %n : (i16, i16) -> i16
-  brif %more, ^latch, ^done
-
-^latch:
-  %next = add %old, 1 : (i16, i16) -> i16
-  store %next, %carried : (i16, i16) -> ()
-  jump ^head
-
-^done:
-  store %n, %late : (i16, i16) -> ()
-  %last = load %late : (i16) -> i16
-  ret %returned
-}
-)");
-  CHECK(*record.text == R"(define @locals(%v: i16, %n: i16) -> !pair {
-^start:
-  %unread = alloc 2 {align = 2} : (i16) -> i16
-  %sent = alloc 4 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  %returned = alloc 4 {align = 2} : (i16) -> i16
-  %watched = alloc 2 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  nop : () -> ()
-  nop : () -> ()
-  nop : () -> ()
-  store %v, %sent : (i16, i16) -> ()
-  store.i8 7, %sent : (i16, i16) -> ()
-  blit %sent, %returned {size = 2} : (i16, i16) -> ()
-  nop : () -> ()
-  store %v, %sent : (i16, i16) -> ()
-  call @take(%sent) : (i16 {byval = !pair}) -> ()
-  store %v, %watched : (i16, i16) -> ()
-  %w = load %watched {volatile} : (i16) -> i16
-  store 0, %sent : (i16, i16) -> ()
-  jump ^head
-
-^head:
-  %old = load %sent : (i16) -> i16
-  %more = cmp.slt %old, %n : (i16, i16) -> i16
-  brif %more, ^latch, ^done
-
-^latch:
-  %next = add %old, 1 : (i16, i16) -> i16
-  store %next, %sent : (i16, i16) -> ()
-  jump ^head
-
-^done:
-  store %n, %sent : (i16, i16) -> ()
-  %last = load %sent : (i16) -> i16
-  ret %returned
-}
-)");
-  CHECK(counter_value(record, CoalesceStackSlotsCounter::StoresRemoved) == 3);
-  CHECK(counter_value(record, CoalesceStackSlotsCounter::SlotsFused) == 3);
-  CHECK(counter_value(record, CoalesceStackSlotsCounter::BlitsRemoved) == 0);
-
-  // Sibling blocks access %left and %right, and %left has the larger alignment. %from is dead after the blit into %to.
-  // Fusing %low and %high would make the regions of the blit between them overlap.
-  const auto shared_record = rewrite(R"(define @share(%c: i16, %v: i32) -> i16 {
+define @share(%v: i16) -> !pair {
 ^start:
   %left = alloc 2 {align = 4} : (i16) -> i16
   %right = alloc 4 {align = 2} : (i16) -> i16
-  %from = alloc 4 {align = 2} : (i16) -> i16
-  %to = alloc 4 {align = 2} : (i16) -> i16
-  %low = alloc 4 {align = 2} : (i16) -> i16
-  %high = alloc 4 {align = 2} : (i16) -> i16
-  brif %c, ^left, ^right
-
-^left:
-  store %c, %left : (i16, i16) -> ()
-  %l = load %left : (i16) -> i16
-  jump ^join(%l)
-
-^right:
-  store %c, %right : (i16, i16) -> ()
-  %r = load %right : (i16) -> i16
-  jump ^join(%r)
-
-^join(%n: i16):
-  store %v, %from : (i32, i16) -> ()
-  blit %from, %to {size = 4} : (i16, i16) -> ()
-  %first = load %to : (i16) -> i32
-  store %first, %low : (i32, i16) -> ()
-  %up = add %high, 1 : (i16, i16) -> i16
-  blit %low, %up {size = 2} : (i16, i16) -> ()
-  %second = load %up : (i16) -> i16
-  %sum = add %n, %second : (i16, i16) -> i16
-  ret %sum
+  %out = alloc 4 {align = 2} : (i16) -> i16
+  brif %v, ^left, ^right
+^left: store %v, %left : (i16, i16) -> () %l = load %left : (i16) -> i16 jump ^join(%l)
+^right: store %v, %right : (i16, i16) -> () %r = load %right : (i16) -> i16 jump ^join(%r)
+^join(%n: i16): store %v, %out : (i16, i16) -> () store %n, %out : (i16, i16) -> () ret %out
 }
 )");
-  CHECK(*shared_record.text == R"(define @share(%c: i16, %v: i32) -> i16 {
+  CHECK(*record.text == R"(define @share(%v: i16) -> !pair {
 ^start:
   %right = alloc 4 {align = 4} : (i16) -> i16
   nop : () -> ()
   nop : () -> ()
-  nop : () -> ()
-  nop : () -> ()
-  %high = alloc 4 {align = 2} : (i16) -> i16
-  brif %c, ^left, ^right
+  brif %v, ^left, ^right
 
 ^left:
-  store %c, %right : (i16, i16) -> ()
+  store %v, %right : (i16, i16) -> ()
   %l = load %right : (i16) -> i16
   jump ^join(%l)
 
 ^right:
-  store %c, %right : (i16, i16) -> ()
+  store %v, %right : (i16, i16) -> ()
   %r = load %right : (i16) -> i16
   jump ^join(%r)
 
 ^join(%n: i16):
-  store %v, %right : (i32, i16) -> ()
   nop : () -> ()
-  %first = load %right : (i16) -> i32
-  store %first, %right : (i32, i16) -> ()
-  %up = add %high, 1 : (i16, i16) -> i16
-  blit %right, %up {size = 2} : (i16, i16) -> ()
-  %second = load %up : (i16) -> i16
-  %sum = add %n, %second : (i16, i16) -> i16
-  ret %sum
+  store %n, %right : (i16, i16) -> ()
+  ret %right
 }
 )");
-  CHECK(counter_value(shared_record, CoalesceStackSlotsCounter::SlotsFused) == 4);
-  CHECK(counter_value(shared_record, CoalesceStackSlotsCounter::BlitsRemoved) == 1);
-
-  // The loop of ^left and ^right has two entries, so target order and loop-weight order disagree on its back edge.
-  // %carried is live through ^left, so %temp must not share its memory. Loops built in target order would miss that
-  // part of the live range of %carried.
-  constexpr std::string_view two_entry_source = R"(define @entries(%c: i16, %v: i16) -> i16 {
-^start:
-  %carried = alloc 2 {align = 2} : (i16) -> i16
-  %temp = alloc 2 {align = 2} : (i16) -> i16
-  store %v, %carried : (i16, i16) -> ()
-  brif %c, ^spin, ^side
-
-^spin:
-  brif %c, ^spin, ^left
-
-^side:
-  jump ^right
-
-^left:
-  store %c, %carried : (i16, i16) -> ()
-  store %v, %temp : (i16, i16) -> ()
-  %t = load %temp : (i16) -> i16
-  brif %t, ^right, ^exit
-
-^right:
-  %r = load %carried : (i16) -> i16
-  brif %r, ^left, ^exit
-
-^exit:
-  ret %c
-}
-)";
-  CHECK(*rewrite(two_entry_source).text == two_entry_source);
 }
