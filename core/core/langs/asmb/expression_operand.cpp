@@ -117,7 +117,7 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
   }
 
-  // Record the current location so that the host lexer knows the correct line number
+  // Record where the expression starts, for the placeholder's location and text.
   const auto start = lexer.first_character();
   auto result = expr::parse(lexer.cursor(), options, location_counter, constant_of);
   if (const auto *error = std::get_if<expr::Error>(&result)) return std::unexpected(*error);

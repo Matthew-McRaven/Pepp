@@ -54,17 +54,17 @@ TEST_CASE("ld script lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]"
 TEST_CASE("ld script lexer preserves the source span of an expression",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  ldscript::Lexer lexer{support::SeekableData("1+2;")};
+  ldscript::Lexer lexer{support::SeekableData("\n 1+2;")};
   lex::TokenBuffer<ldscript::Token, ldscript::Lexer> buffer(lexer);
 
   const auto first = lexer.first_character();
-  auto result = expr::parse(lexer.cursor());
+  auto result = expr::parse(lexer.cursor(), {.newline_whitespace = true});
   auto *parsed = std::get_if<expr::Parsed>(&result);
   REQUIRE(parsed);
   buffer.push(lexer.resume_after(parsed->after, first));
   const auto &placeholder = buffer.advance();
   CHECK(token_repr(placeholder) == "ExpressionPlaceholder(1+2)");
-  CHECK(placeholder.location.span.lower() == first);
+  CHECK(placeholder.location.span.lower() == first.location());
   CHECK(buffer.end_location() == parsed->after.location());
   CHECK(token_repr(buffer.advance()) == "Literal(;)");
 }

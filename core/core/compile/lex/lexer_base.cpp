@@ -31,14 +31,14 @@ const support::SeekableData &LexerBase::cursor() const noexcept { return _cursor
 
 std::string_view LexerBase::view(support::LocationInterval interval) const noexcept { return _cursor.view(interval); }
 
-support::Location LexerBase::first_character() const noexcept {
+support::SeekableData LexerBase::first_character() const noexcept {
   auto text = _cursor;
   while (text.input_remains() && bits::is_ascii_space(text.peek())) {
     const bool newline = text.peek() == '\n';
     text.skip(1);
     if (newline) text.newline();
   }
-  return text.location();
+  return text;
 }
 
 void LexerBase::resume_at(support::SeekableData cursor) { _cursor = std::move(cursor); }
@@ -77,6 +77,10 @@ std::optional<std::string_view> LexerBase::scan_block_comment() {
 
 support::LocationInterval LexerBase::since(support::Location start) const noexcept {
   return {start, _cursor.location()};
+}
+
+std::string_view LexerBase::text_since(const support::SeekableData &start) const noexcept {
+  return _cursor.view_between(start.end(), _cursor.end());
 }
 
 TokenHeader LexerBase::make_header(TokenCategory category, support::Location start,

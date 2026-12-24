@@ -78,9 +78,10 @@ AsmbToken AsmbLexer::make_token(Kind kind, support::Location start, std::string_
   }
 }
 
-AsmbToken *AsmbLexer::resume_after(support::SeekableData after, support::Location start) {
+AsmbToken *AsmbLexer::resume_after(support::SeekableData after, const support::SeekableData &start) {
   resume_at(std::move(after));
-  return token_arena().make<AsmbToken>(make_token(AsmbCategory::ExpressionPlaceholder, start, view(since(start))));
+  return token_arena().make<AsmbToken>(
+      make_token(AsmbCategory::ExpressionPlaceholder, start.location(), text_since(start)));
 }
 
 AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(read_token()); }
