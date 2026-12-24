@@ -134,6 +134,30 @@ std::vector<PeepholeEdit<Pep10Target>> remove_redundant_compare(const PeepholeMa
   else return {{.index = 1}};
 }
 
+// Omits STWX and STBX, since folding drops the sum they store.
+std::vector<std::vector<u8>> indexed_access_sequences() {
+  constexpr u8 additions[] = {immediate_opcode("ADDX"), stack_relative_opcode("ADDX")};
+  using enum pep::AddrMode;
+  constexpr u8 accesses[] = {opcode_of("LDWA", X), opcode_of("LDBA", X), opcode_of("LDWX", X),
+                             opcode_of("LDBX", X), opcode_of("STWA", X), opcode_of("STBA", X)};
+  std::vector<std::vector<u8>> ret;
+  for (const u8 addition : additions)
+    for (const u8 access : accesses) ret.push_back({addition, access});
+  return ret;
+}
+
+// Modes x and sfx add X to an address modulo 2^16, like ADDX.
+std::vector<PeepholeEdit<Pep10Target>> fold_into_addr_mode(const PeepholeMatch<Pep10Target> &match, AsmbContext &ctx) {
+  const PepInstructionLine &addition = *match.lines[0], &access = *match.lines[1];
+  const u8 addx_only_bits =
+      static_cast<u8>(Pep10Target::registers_written(addition) & ~Pep10Target::registers_written(access));
+  if (!is_zero(access.instruction.operand) || !match.is_dead(addx_only_bits)) return {};
+  PepInstruction folded = access.instruction;
+  folded.operand = addition.instruction.operand;
+  folded.mode = addition.instruction.mode == pep::AddrMode::I ? pep::AddrMode::X : pep::AddrMode::SFX;
+  return {{.index = 0}, {.index = 1, .replacement = ctx.make_line<PepInstructionLine>(folded)}};
+}
+
 // Returns a one-opcode sequence for each branch in immediate mode.
 std::vector<std::vector<u8>> branch_sequences() {
   std::vector<std::vector<u8>> ret;
@@ -173,6 +197,7 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
         {stack_relative_opcode("STWX"), stack_relative_opcode("LDWX")}},
        promote_load_from_store},
       {"remove-redundant-compare", redundant_compare_sequences(), remove_redundant_compare},
+      {"fold-into-addr-mode", indexed_access_sequences(), fold_into_addr_mode},
       {"remove-redundant-jump", branch_sequences(), remove_redundant_jump},
       {"replace-jump-to-return", {{br}}, replace_jump_to_return},
   });
