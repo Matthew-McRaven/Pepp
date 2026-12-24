@@ -29,6 +29,7 @@ namespace pepp::tc::ssa {
 // A rule broken by a function or data definition.
 enum class VerifierErrorCode : u8 {
   Block_Invalid,
+  BlockID_Invalid,
   // An operand, result, argument or parameter is out of range or of the wrong kind.
   Value_Invalid,
   // For the next two, the argument is the target's name without its sigil.

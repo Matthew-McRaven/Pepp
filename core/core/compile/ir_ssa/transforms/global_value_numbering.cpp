@@ -158,8 +158,6 @@ bool is_known_nonzero(const ValueNumbering &numbering, Ref ref, const Block &blo
 
 Ref one_con(Function &fn) { return Builder(fn).get_con(Con{i64{1}}); }
 
-bool is_equality(Predicate predicate) { return predicate == Predicate::Eq || predicate == Predicate::Ne; }
-
 // Records the facts implied in the block by a zero or nonzero condition.
 void record_condition(ValueNumbering &numbering, const Block &block, Ref condition, bool is_nonzero) {
   const Ins *cmp = numbering.definitions[condition.index];

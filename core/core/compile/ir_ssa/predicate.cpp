@@ -97,6 +97,8 @@ std::optional<Predicate> find_predicate(std::string_view name) noexcept {
 
 Predicate swapped_predicate(Predicate predicate) noexcept { return table[std::to_underlying(predicate)].swapped; }
 
+bool is_equality(Predicate predicate) noexcept { return predicate == Predicate::Eq || predicate == Predicate::Ne; }
+
 std::optional<Predicate> inverse_predicate(Predicate predicate) noexcept {
   const Predicate ret = table[std::to_underlying(predicate)].inverse;
   if (ret == Predicate::None) return std::nullopt;
