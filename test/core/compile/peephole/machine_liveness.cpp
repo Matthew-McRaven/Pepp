@@ -46,7 +46,7 @@ TEST_CASE("MachineLiveness propagates live registers across branches to a fixed 
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using enum ControlFlow;
   AsmbContext ctx;
-  Entry *loop = ctx.local_symbol(), *done = ctx.local_symbol();
+  Entry *loop = ctx.local_symbol(), *nested = ctx.local_symbol(), *done = ctx.local_symbol();
   const auto label = [&](Entry *entry) { ctx.append_line(ctx.make_line<SymbolLine>(SymbolDeclaration(entry))); };
   const auto append = [&](u8 read, u8 written, ControlFlow flow = FallThrough, const Entry *target = nullptr) {
     ctx.append_line(ctx.make_line<TestLine>(read, written, flow, target));
@@ -54,21 +54,24 @@ TEST_CASE("MachineLiveness propagates live registers across branches to a fixed 
   append(0, 0);
   label(loop);
   append(1, 1);
+  label(nested);
   append(0, 2 | 4);
   append(2, 0, ConditionalBranch, loop);
   append(0, 0, UnconditionalBranch, done);
   append(0, 0, UnconditionalBranch);
+  append(0, 0, ConditionalBranch, nested);
   label(done);
   append(4, 0, Return);
   append(0, 0);
 
   const MachineLiveness<TestTarget> liveness(ctx.lines());
-  CHECK(liveness.live_after(0) == 1);    // Passes through the label, from a line that reads and writes register 1.
-  CHECK(liveness.live_after(2) == 1);    // The next line overwrites registers 2 and 4.
-  CHECK(liveness.live_after(3) == 7);    // Register 1 is live here only through the back edge.
-  CHECK(liveness.live_after(4) == 5);    // Joins the sets at the branch target and the next line.
-  CHECK(liveness.live_after(5) == 4);    // An unconditional branch keeps only its target's set.
-  CHECK(liveness.live_after(6) == 0xFF); // Unknown target.
-  CHECK(liveness.live_after(8) == 0);    // Return.
-  CHECK(liveness.live_after(9) == 0xFF); // Control runs past the last line.
+  CHECK(liveness.live_after(0) == 1);     // Passes through the label, from a line that reads and writes register 1.
+  CHECK(liveness.live_after(2) == 1);     // The next instruction overwrites registers 2 and 4.
+  CHECK(liveness.live_after(4) == 7);     // Register 1 is live here only through the back edge.
+  CHECK(liveness.live_after(5) == 5);     // Joins the sets at the branch target and the next line.
+  CHECK(liveness.live_after(6) == 4);     // An unconditional branch keeps only its target's set.
+  CHECK(liveness.live_after(7) == 0xFF);  // Unknown target.
+  CHECK(liveness.live_after(8) == 5);     // Register 1 arrives through two back edges, which takes three passes.
+  CHECK(liveness.live_after(10) == 0);    // Return.
+  CHECK(liveness.live_after(11) == 0xFF); // Control runs past the last line.
 }
