@@ -29,7 +29,8 @@
 class CcTask : public Task {
 public:
   struct Options {
-    std::string input_file;
+    // C, assembly, object, archive and linker script files in command-line order. "-" reads C from stdin.
+    std::vector<std::string> input_files;
     // Set by -S and -c. Like GCC, -S wins if both are passed.
     bool stop_after_compiling = false;
     bool stop_after_assembling = false;

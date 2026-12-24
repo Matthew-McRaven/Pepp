@@ -17,9 +17,12 @@
 
 #include "link_os.hpp"
 #include <fmt/format.h>
+#include <stdexcept>
 #include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 
 namespace {
@@ -28,6 +31,13 @@ void log_at(spdlog::logger &log, pepp::tc::Severity severity, const std::string 
   else log.error("{}", message);
 }
 } // namespace
+
+const pepp::Book &term::pep10_book() {
+  static const pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
+  static const auto book = books.find_book(pepp::edition_name(6));
+  if (!book) throw std::logic_error("pep10_book: the book is not embedded");
+  return *book;
+}
 
 void term::log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result) {
   for (const auto &assembly : result.assemblies)

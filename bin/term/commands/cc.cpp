@@ -15,9 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "cc.hpp"
+#include <algorithm>
 #include <exception>
 #include <expected>
 #include <filesystem>
+#include <fmt/format.h>
 #include <iostream>
 #include <iterator>
 #include <memory>
@@ -35,6 +37,7 @@
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/compiler_rt.hpp"
+#include "core/driver/figure_build.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
@@ -42,9 +45,6 @@
 #include "core/langs/ssa/printer.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/figures/book.hpp"
-#include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
 #include "spdlog/logger.h"
@@ -64,26 +64,158 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
-// Returns an ELF object assembled from the text, or nullopt after printing the errors. The object's line table uses the
-// file name.
-std::optional<ElfResult> assemble_object(std::string assembly, std::string asm_file) {
-  DebugLineFiles debug_files{.source = std::move(asm_file), .directory = term::current_directory()};
-  auto assembled = assemble_pep10({.debug_files = std::move(debug_files)}, {}, std::move(assembly));
-  if (auto *elf = assembled.elf()) return std::move(*elf);
-  term::print_diagnostics(assembled.diagnostics, assembled.context->sources());
-  return std::nullopt;
+// The language of an input file, chosen by its extension as in GCC.
+enum class InputLanguage : u8 {
+  C,
+  Assembly,
+  // Any other file (e.g., an object, archive or linker script). The linker reads it unchanged.
+  None,
+};
+
+InputLanguage language_of(const std::string &file) {
+  const auto extension = std::filesystem::path(file).extension();
+  if (file == "-" || extension == ".c") return InputLanguage::C;
+  else if (extension == ".s" || extension == ".pep") return InputLanguage::Assembly;
+  return InputLanguage::None;
+}
+
+enum class LastStep : u8 { Compile, Assemble, Link };
+
+LastStep last_step(const CcTask::Options &opts) {
+  if (opts.stop_after_compiling) return LastStep::Compile;
+  else if (opts.stop_after_assembling) return LastStep::Assemble;
+  // Without -o, --emit-il and --emit-asm stop cc from linking.
+  else if (opts.output_file.empty() && !(opts.il_file.empty() && opts.asm_file.empty())) return LastStep::Compile;
+  return LastStep::Link;
+}
+
+// Returns the input's file name with a new extension. Drops the directory, since GCC writes default outputs to the
+// current one.
+std::string default_name(const std::string &input_file, const char *extension) {
+  return std::filesystem::path(input_file).stem().string() + extension;
+}
+
+// Returns the -o file, or GCC's default for the step. If only --emit-il and --emit-asm request output, returns an empty
+// string.
+std::string output_name(const CcTask::Options &opts, LastStep step, const std::string &input_file) {
+  if (!opts.output_file.empty()) return opts.output_file;
+  else if (step == LastStep::Link) return "a.out";
+  else if (step == LastStep::Assemble) return default_name(input_file, ".o");
+  return opts.stop_after_compiling ? default_name(input_file, ".s") : "";
+}
+
+// Returns false after printing an error if an option giving one output file does not apply to exactly one input.
+bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
+  const auto count = [&](InputLanguage language) {
+    return std::ranges::count(opts.input_files, language, language_of);
+  };
+  const auto c_files = count(InputLanguage::C);
+  if (step != LastStep::Link && !opts.output_file.empty() && c_files + count(InputLanguage::Assembly) > 1) {
+    std::cerr << "error: cannot specify '-o' with '-c' or '-S' with multiple files\n";
+    return false;
+  } else if (c_files == 1) return true;
+
+  const std::pair<const char *, const std::string &> outputs[] = {{"--emit-il", opts.il_file},
+                                                                  {"--emit-asm", opts.asm_file},
+                                                                  {"--save-log", opts.pass_options.log_file},
+                                                                  {"--reproducer", opts.pass_options.reproducer_file}};
+  for (const auto &[option, file] : outputs)
+    if (!file.empty()) {
+      std::cerr << fmt::format("error: '{}' requires exactly one C file\n", option);
+      return false;
+    }
+  return true;
+}
+
+// The settings for compiling each C file.
+struct CompileSettings {
+  DataLayout layout;
+  CompileOptions options;
+  std::vector<Pass> passes;
+  bool needs_assembly = false;
+};
+
+// Returns the assembly of a C file, or nullopt after printing the errors. The assembly is empty unless
+// settings.needs_assembly. Also writes the pass reports and the --emit-il and --emit-asm files.
+std::optional<std::string> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
+                                        const std::string &input_file, const std::string &output_file) {
+  const auto &pass_options = opts.pass_options;
+  for (const auto &file : {output_file, opts.il_file, opts.asm_file})
+    if (!term::check_log_destination(pass_options.log_file, file)) return std::nullopt;
+
+  CompileContext ctx(settings.layout, settings.options);
+  ctx.vfs().set_fallback(term::read_text);
+
+  Preprocessor pp(ctx);
+  for (const auto &def : opts.defines) pp.define_cli(def);
+
+  std::expected<void, PPError> opened;
+  if (input_file == "-") {
+    std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
+    opened = pp.open_string("<stdin>", std::move(stdin_text));
+  } else {
+    opened = pp.open_file(input_file);
+  }
+
+  ssa::Module module;
+  compile_to_ssa(ctx, pp, opened, module);
+  term::print_diagnostics(ctx.diagnostics(), ctx.sources());
+  if (ctx.has_errors()) return std::nullopt;
+
+  const auto snapshots = pass_options.snapshots();
+  ssa::PassContext context(ctx.sources(), pass_options.remarks);
+  observe::PassLog log;
+  std::string il;
+  std::string assembly;
+  try {
+    term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
+    if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
+    if (settings.needs_assembly) assembly = backend::pep10::lower_to_assembly(module, opts.max_assignments);
+  } catch (const std::exception &error) {
+    std::cerr << "error: " << error.what() << '\n';
+    return std::nullopt;
+  }
+
+  if (!term::write_pass_reports(log, pass_options, snapshots)) return std::nullopt;
+  if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
+  if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
+  return assembly;
+}
+
+std::optional<std::string> read_assembly(const std::string &file) {
+  auto text = term::read_text(file);
+  if (!text) std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
+  return text;
+}
+
+// Returns an ELF object assembled from the text, or nullopt after printing the errors. The line table of compiled C
+// uses the name of the .s file, and the line table of an assembly file uses the file's own name.
+std::optional<ElfResult> assemble_file(const std::string &input_file, std::string text) {
+  const bool compiled = language_of(input_file) == InputLanguage::C;
+  Pep10DriverConfig config;
+  config.debug_files.source = compiled ? default_name(input_file, ".s") : input_file;
+  config.debug_files.directory = term::current_directory();
+  // Assembly files may call the book's macros, which `as` also defines.
+  if (!compiled) {
+    auto macros = pep10_book_macros(term::pep10_book());
+    if (!macros) {
+      std::cerr << "error: " << macros.error() << '\n';
+      return std::nullopt;
+    }
+    config.macros = std::move(*macros);
+  }
+  auto assembled = assemble_pep10(config, {}, std::move(text));
+  auto *elf = assembled.elf();
+  // Compiled C often has long symbols, so print its assembler warnings only if assembly fails.
+  if (!compiled || !elf) term::print_diagnostics(assembled.diagnostics, assembled.context->sources());
+  if (!elf) return std::nullopt;
+  return std::move(*elf);
 }
 
 // Adds compiler-rt and the symbols of the Pep/10 OS to the inputs. If the OS does not build, logs the errors and
 // returns false.
 bool add_standard_libraries(spdlog::logger &log, std::vector<pepp::link::LinkInput> &inputs) {
-  const pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
-  const auto book = books.find_book(pepp::edition_name(6));
-  if (!book) {
-    log.error("Failed to find the book with the Pep/10 OS");
-    return false;
-  }
-  const auto os = term::link_os(log, *book, OSKind::Full, std::nullopt);
+  const auto os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
   if (!os.executable) return false;
   inputs.push_back({pep10_compiler_rt()});
   inputs.push_back({.source = os.executable->open(), .just_symbols = true});
@@ -104,9 +236,6 @@ bool link_program(spdlog::logger &log, std::vector<pepp::link::LinkInput> inputs
 CcTask::CcTask(Options opts) : _opts(std::move(opts)) {}
 
 int CcTask::run() {
-  if (_opts.input_file != "-" &&
-      !term::check_reproducer_destination(_opts.pass_options.reproducer_file, _opts.input_file))
-    return 1;
   const auto layout = term::parse_march(_opts.march);
   if (!layout) return 1;
 
@@ -116,12 +245,11 @@ int CcTask::run() {
     return 1;
   }
 
-  const bool compiles = _opts.stop_after_compiling;
-  const bool assembles = _opts.stop_after_assembling && !compiles;
-  const bool emits = !_opts.il_file.empty() || !_opts.asm_file.empty();
-  // Without -c, -S or -o, --emit-il and --emit-asm stop cc from linking.
-  const bool links = !compiles && !assembles && !(emits && _opts.output_file.empty());
-  const bool needs_assembly = compiles || assembles || links || !_opts.asm_file.empty();
+  const LastStep step = last_step(_opts);
+  CompileSettings settings{.layout = *layout};
+  settings.options.std = *cstd;
+  for (const auto &dir : _opts.include_dirs) settings.options.include_dirs.push_back({dir});
+  settings.needs_assembly = step != LastStep::Compile || _opts.stop_after_compiling || !_opts.asm_file.empty();
 
   const auto &pass_options = _opts.pass_options;
   // The backend needs legalized IL in TAC form, so the limit skips neither the legalization of a derived list nor
@@ -132,95 +260,63 @@ int CcTask::run() {
     optional_passes = ssa::optimization_passes(pass_options.level.value_or(ssa::OptimizationLevel::O0));
     required_passes = ssa::legalization_passes(*layout);
   }
-  if (needs_assembly) {
+  if (settings.needs_assembly) {
     const std::vector<Pass> prepare = ssa::codegen_prepare_passes(*layout);
     required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
   }
-  const auto passes = term::limit_passes(optional_passes, required_passes, pass_options);
+  settings.passes = term::limit_passes(optional_passes, required_passes, pass_options);
   if (pass_options.print_pipeline) {
-    term::print_pass_list(passes);
+    term::print_pass_list(settings.passes);
     return 0;
-  }
-
-  CompileOptions compile_opts;
-  compile_opts.std = *cstd;
-  for (const auto &dir : _opts.include_dirs) compile_opts.include_dirs.push_back({dir});
-
-  CompileContext ctx(*layout, std::move(compile_opts));
-  ctx.vfs().set_fallback(term::read_text);
-
-  Preprocessor pp(ctx);
-  for (const auto &def : _opts.defines) pp.define_cli(def);
-
-  std::expected<void, PPError> opened;
-  if (_opts.input_file == "-") {
-    std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
-    opened = pp.open_string("<stdin>", std::move(stdin_text));
-  } else {
-    opened = pp.open_file(_opts.input_file);
-  }
-
-  ssa::Module module;
-  compile_to_ssa(ctx, pp, opened, module);
-  term::print_diagnostics(ctx.diagnostics(), ctx.sources());
-  if (ctx.has_errors()) return 1;
-
-  if (needs_assembly && _opts.march != "pep10") {
+  } else if (settings.needs_assembly && _opts.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
+  } else if (!check_single_outputs(_opts, step)) return 1;
+  for (const auto &file : _opts.input_files)
+    if (file != "-" && !term::check_reproducer_destination(pass_options.reproducer_file, file)) return 1;
+
+  // Like GCC, process the remaining files after one fails, but do not link.
+  bool ok = true;
+  std::vector<pepp::link::LinkInput> inputs;
+  for (const auto &file : _opts.input_files) {
+    const auto language = language_of(file);
+    if (language == InputLanguage::None) {
+      if (step == LastStep::Link) inputs.push_back({std::filesystem::path(file)});
+      else std::cerr << fmt::format("warning: {}: linker input file unused because linking not done\n", file);
+      continue;
+    } else if (language == InputLanguage::Assembly && step == LastStep::Compile) continue;
+
+    const std::string output_file = output_name(_opts, step, file);
+    auto assembly =
+        language == InputLanguage::C ? compile_file(_opts, settings, file, output_file) : read_assembly(file);
+    if (!assembly) ok = false;
+    else if (step == LastStep::Compile) ok = (output_file.empty() || term::write_output(output_file, *assembly)) && ok;
+    else if (auto object = assemble_file(file, std::move(*assembly)); !object) ok = false;
+    else if (step == LastStep::Assemble)
+      ok = term::write_output(output_file, bits::as_string_view(elf_bytes(*object))) && ok;
+    else
+      inputs.push_back({pepp::link::LinkInput::Opened{default_name(file, ".o"),
+                                                      pepp::bts::OpenedInput{to_input_elf(*object)}}});
   }
-
-  // GCC writes default outputs to the current directory, so drop the input's directory.
-  const std::string stem = std::filesystem::path(_opts.input_file).stem().string();
-  std::string output_file = _opts.output_file;
-  if (output_file.empty() && compiles) output_file = stem + ".s";
-  else if (output_file.empty() && assembles) output_file = stem + ".o";
-  else if (output_file.empty() && links) output_file = "a.out";
-  for (const auto &file : {output_file, _opts.il_file, _opts.asm_file})
-    if (!term::check_log_destination(pass_options.log_file, file)) return 1;
-
-  const auto snapshots = pass_options.snapshots();
-  ssa::PassContext context(ctx.sources(), pass_options.remarks);
-  observe::PassLog log;
-  std::string il;
-  std::string assembly;
-  try {
-    term::run_pass_pipeline(module, passes, log, context, pass_options, snapshots);
-    if (!_opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (needs_assembly) assembly = backend::pep10::lower_to_assembly(module, _opts.max_assignments);
-  } catch (const std::exception &error) {
-    std::cerr << "error: " << error.what() << '\n';
-    return 1;
-  }
-
-  std::optional<ElfResult> object;
-  if (assembles || links) {
-    object = assemble_object(assembly, stem + ".s");
-    if (!object) return 1;
-  }
-
-  if (!term::write_pass_reports(log, pass_options, snapshots)) return 1;
-  if (!_opts.il_file.empty() && !term::write_output(_opts.il_file, il)) return 1;
-  if (!_opts.asm_file.empty() && !term::write_output(_opts.asm_file, assembly)) return 1;
-  if (compiles && !term::write_output(output_file, assembly)) return 1;
-  if (assembles && !term::write_output(output_file, bits::as_string_view(elf_bytes(*object)))) return 1;
-  if (!links) return 0;
+  if (!ok) return 1;
+  else if (step != LastStep::Link) return 0;
 
   spdlog::logger logger("cc", std::make_shared<spdlog::sinks::stderr_sink_mt>());
   logger.set_pattern("%l: %v");
-  std::vector<pepp::link::LinkInput> inputs;
-  inputs.push_back({pepp::link::LinkInput::Opened{stem + ".o", pepp::bts::OpenedInput{to_input_elf(*object)}}});
   if (!_opts.no_standard_libraries && !add_standard_libraries(logger, inputs)) return 1;
-  return link_program(logger, std::move(inputs), output_file) ? 0 : 1;
+  return link_program(logger, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
 }
 
 void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {
   static CcTask::Options opts;
-  static auto *cmd = app.add_subcommand("cc", "Compile and link a C source file");
+  static auto *cmd = app.add_subcommand("cc", "Compile and link C and assembly files");
   cmd->alias("pcc");
   cmd->allow_non_standard_option_names();
 
-  cmd->add_option("file", opts.input_file, "C source file to compile ('-' for stdin)")->required();
+  cmd->add_option("files", opts.input_files,
+                  "C (.c or '-' for stdin) and assembly (.s or .pep) sources. Other files go to the linker")
+      ->required()
+      ->option_text("<file>...");
   cmd->add_flag("-c,--compile", opts.stop_after_assembling, "Compile and assemble, but do not link");
   cmd->add_flag("-S,--assemble", opts.stop_after_compiling, "Compile to assembly, but do not assemble or link");
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -c or -S)")
