@@ -55,8 +55,10 @@ inline bool starts_function(const Token &tok) noexcept {
   return tok.is_keyword(Keyword::Define) || tok.is_keyword(Keyword::Declare);
 }
 
-// Returns true for the keyword that starts a target, a declaration or a function definition.
-inline bool starts_item(const Token &tok) noexcept { return starts_function(tok) || tok.is_keyword(Keyword::Target); }
+// Returns true for a keyword starting a target, form, declaration or function definition.
+inline bool starts_item(const Token &tok) noexcept {
+  return starts_function(tok) || tok.is_keyword(Keyword::Target) || tok.is_keyword(Keyword::Form);
+}
 
 // A key accepted in an attribute dictionary.
 enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, Size, ThreadLocal, Volatile };
@@ -129,12 +131,14 @@ public:
   Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
          support::SourceFileID file);
 
-  // <target>? (<type-def> | <declare> | <data-def> | <function>)*
+  // <target>? <form>? (<type-def> | <declare> | <data-def> | <function>)*
   void read_module();
 
 private:
   // The rest of a target, after target.
   void target();
+  // The rest of a form, after form.
+  void form();
   // The rest of a declaration, after declare.
   void declare();
   // <type-alias> = { <field> (, <field>)* } <dictionary-attribute>?
@@ -164,7 +168,7 @@ private:
   bts::StringID new_symbol();
   // The rest of a definition, after define.
   // <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
-  // If finish() fails or verify() finds an error, reports each error and returns nullptr.
+  // If finish() fails or the function breaks a rule, reports each error and returns nullptr.
   std::unique_ptr<Function> function();
   // (internal | common)?
   Linkage linkage();

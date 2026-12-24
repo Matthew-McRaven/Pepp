@@ -21,7 +21,7 @@
 
 TEST_CASE("IL block placement", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const auto rewrite = [](std::string_view text) {
-    return *run_pass(text, pepp::tc::Pass::PlaceBlocks, {pepp::tc::Pass::BuildSSA, pepp::tc::Pass::BuildTAC}).text;
+    return *run_pass(text, pepp::tc::Pass::PlaceBlocks, pepp::tc::ssa::IlForm::TAC).text;
   };
 
   // The brif lists the exit first and ^back is last in the text, but ^back has the larger loop weight, so ^back follows

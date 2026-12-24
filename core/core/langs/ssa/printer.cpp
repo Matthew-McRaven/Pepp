@@ -24,6 +24,7 @@
 #include <ranges>
 #include <span>
 #include <vector>
+#include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "fmt/format.h"
@@ -400,8 +401,11 @@ std::string to_string(const Function &fn, const Module &module, const support::S
 
 std::string module_preamble(const Module &module) {
   std::vector<std::string> items;
+  std::string header;
   if (const auto target = c::data_layout_name(module.layout); !target.empty())
-    items.push_back(fmt::format("target {}\n", target));
+    header = fmt::format("target {}\n", target);
+  if (module.form != IlForm::General) header += fmt::format("form {}\n", il_form_name(module.form));
+  if (!header.empty()) items.push_back(std::move(header));
   std::string types;
   for (u32 i = 1; i < module.types.size(); ++i) types += type_line(TypeID{i}, module);
   if (!types.empty()) items.push_back(std::move(types));

@@ -29,7 +29,7 @@
 TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::Promote, {}); };
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::Promote, IlForm::General); };
 
   // The call takes the address in %p, and the load and store of %m differ in size.
   const auto record = rewrite(R"(define @f(%v: f32) -> i32 {

@@ -388,6 +388,12 @@ std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) 
   return ret;
 }
 
+std::vector<VerifierError> verify_form(const Function &fn, const Module &module) {
+  if (module.form == IlForm::SSA) return verify_ssa(fn, module);
+  else if (module.form == IlForm::TAC) return verify_tac(fn, module);
+  return {};
+}
+
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";

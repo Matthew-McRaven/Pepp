@@ -47,8 +47,7 @@ TEST_CASE("IL global value numbering", "[scope:core][scope:core.compile][kind:un
   const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::GlobalValueNumbering); };
   // Fails the test unless global_code_motion() restores SSA dominance to the text.
   const auto check_repairs_dominance = [](std::string_view text) {
-    CHECK_NOTHROW(run_pass(text, pepp::tc::Pass::GlobalCodeMotion,
-                           {pepp::tc::Pass::BuildSSA, pepp::tc::Pass::GlobalValueNumbering}));
+    CHECK_NOTHROW(run_pass(text, pepp::tc::Pass::GlobalCodeMotion, IlForm::SSADominanceBroken));
   };
 
   // ^right precedes ^left in reverse postorder, so ^left's repeated computations merge into ^right's. %d.1 receives the

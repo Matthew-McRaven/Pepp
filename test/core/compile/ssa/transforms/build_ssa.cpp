@@ -28,7 +28,7 @@
 TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::BuildSSA, {}); };
+  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::BuildSSA, IlForm::General); };
 
   // Both ^start and ^loop assign %x and %s, so ^loop takes each as a parameter.
   CHECK(*rewrite(R"(define @f() -> i32 {

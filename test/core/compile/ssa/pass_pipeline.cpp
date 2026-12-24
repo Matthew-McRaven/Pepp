@@ -18,7 +18,6 @@
 #include <catch/catch.hpp>
 #include <vector>
 #include "core/compile/ir_ssa/pass_contracts.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/langs/c/data_layout.hpp"
 
 TEST_CASE("SSA optimization, legalization and codegen preparation passes",
@@ -27,18 +26,17 @@ TEST_CASE("SSA optimization, legalization and codegen preparation passes",
   using namespace pepp::tc::ssa;
   namespace c = pepp::tc::c;
 
-  const pepp::tc::observe::PassLog log;
   // cc runs a level's optimizations, then the target's legalization and, for assembly, codegen preparation. A pass
   // limit of 0 runs only the legalization and the codegen preparation.
   for (const auto &target : {c::pep10(), c::rv32()}) {
     auto required = legalization_passes(target);
     const auto prepare = codegen_prepare_passes(target);
     required.insert(required.end(), prepare.begin(), prepare.end());
-    CHECK_NOTHROW(check_pass_pipeline(required, log));
+    CHECK_NOTHROW(check_pass_pipeline(required));
     for (const auto level : {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2}) {
       auto passes = optimization_passes(level);
       passes.insert(passes.end(), required.begin(), required.end());
-      CHECK_NOTHROW(check_pass_pipeline(passes, log));
+      CHECK_NOTHROW(check_pass_pipeline(passes));
     }
   }
   CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});

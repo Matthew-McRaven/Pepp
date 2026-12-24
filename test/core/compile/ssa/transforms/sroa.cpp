@@ -25,7 +25,7 @@ TEST_CASE("IL scalar replacement of aggregates", "[scope:core][scope:core.compil
   using namespace pepp::tc::ssa;
 
   const auto rewrite = [](std::string_view text) {
-    return run_pass(text, pepp::tc::Pass::ScalarReplacementOfAggregates, {});
+    return run_pass(text, pepp::tc::Pass::ScalarReplacementOfAggregates, IlForm::General);
   };
 
   // %s has fields at bytes 0, 2 and 6, and a gap between the last two. Nothing stores to the field at byte 6. %n has

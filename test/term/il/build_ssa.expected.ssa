@@ -1,4 +1,5 @@
 target pep10
+form ssa
 
 define @f() -> i32 {
 ^start:

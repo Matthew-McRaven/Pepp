@@ -1,2 +1,2 @@
-#name: il verifies round trips and determinism while expanding libcalls
-#run: il --passes=ssa,expand_libcalls --verify-round-trip --verify-determinism -o out.ssa collatz.ssa
+#name: il verifies round trips and determinism in each form
+#run: il --passes=ssa,gvn,gcm,expand_libcalls,tac --verify-round-trip --verify-determinism -o out.ssa collatz.ssa

@@ -140,6 +140,7 @@ struct KeywordText {
 
 constexpr KeywordText keywords[] = {
     {"target", Keyword::Target},
+    {"form", Keyword::Form},
     {"define", Keyword::Define},
     {"declare", Keyword::Declare},
     {"attributes", Keyword::Attributes},

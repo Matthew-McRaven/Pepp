@@ -114,11 +114,10 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   }
 }
 
-void verify_after_pass(const Module &module, Pass pass, IlForm form) {
+void verify_after_pass(const Module &module, Pass pass) {
   for (const auto &fn : module.functions) {
     require_no_errors(pass, module, *fn, verify(*fn, module));
-    if (form == IlForm::SSA) require_no_errors(pass, module, *fn, verify_ssa(*fn, module));
-    else if (form == IlForm::TAC) require_no_errors(pass, module, *fn, verify_tac(*fn, module));
+    require_no_errors(pass, module, *fn, verify_form(*fn, module));
   }
 }
 
@@ -230,7 +229,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options) {
   const auto *snapshots = options.snapshots;
-  const auto forms = check_pass_pipeline(passes, log);
+  const auto forms = check_pass_pipeline(passes, module.form);
   // Each run owns its function vector, whose storage survives relocation of the run.
   std::unordered_map<std::string_view, std::string_view> previous;
   if (snapshots && snapshots->capture == PassCaptureMode::ChangedFunctions && !log.runs.empty()) {
@@ -258,7 +257,8 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
       const auto start = std::chrono::steady_clock::now();
       run_pass(module, pass, context);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
-      verify_after_pass(module, pass, forms[i]);
+      module.form = forms[i];
+      verify_after_pass(module, pass);
       verify_no_undef(module, pass, without_undef);
       if (options.verify_analyses) verify_preserved_analyses(module, pass, preserved);
     } catch (...) {

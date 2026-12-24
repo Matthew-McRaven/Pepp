@@ -434,7 +434,7 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
     ssa::run_passes(module, passes, log, context, run_options);
   } else {
     // Reject an invalid pass list before any pass runs, since each run_passes call below sees one pass.
-    ssa::check_pass_pipeline(passes, log);
+    ssa::check_pass_pipeline(passes, module.form);
     for (; completed_passes < passes.size(); ++completed_passes) {
       ssa::run_passes(module, passes.subspan(completed_passes, 1), log, context, run_options);
       const auto pass = passes[completed_passes];

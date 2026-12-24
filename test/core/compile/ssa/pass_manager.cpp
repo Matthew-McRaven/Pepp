@@ -57,7 +57,7 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   CHECK(log.runs[2].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 1);
 
   constexpr std::array continuation{Pass::BuildSSA, Pass::RemoveUnreachableBlocks, Pass::Promote, Pass::BuildSSA};
-  CHECK(check_pass_pipeline(continuation, log) ==
+  CHECK(check_pass_pipeline(continuation, module.form) ==
         std::vector{IlForm::SSA, IlForm::SSA, IlForm::General, IlForm::SSA});
 }
 
@@ -76,13 +76,13 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   CHECK(log.runs.empty());
 
   constexpr std::array rebuild{Pass::BuildSSA};
-  CHECK_THROWS_WITH(check_pass_pipeline(rebuild, log, IlForm::SSADominanceBroken),
-                    "run 1 (ssa): expected general IL or SSA, got SSA requiring dominance repair");
+  CHECK_THROWS_WITH(check_pass_pipeline(rebuild, IlForm::SSADominanceBroken),
+                    "run 1 (ssa): expected general or ssa, got ssa_dominance_broken");
 
   // The first pass accepts and preserves TAC, so only the second rejects it.
   constexpr std::array on_tac{Pass::RemoveUnreachableBlocks, Pass::ExpandLibcalls};
-  CHECK_THROWS_WITH(check_pass_pipeline(on_tac, log, IlForm::TAC),
-                    "run 2 (expand_libcalls): expected general IL or SSA, got TAC");
+  CHECK_THROWS_WITH(check_pass_pipeline(on_tac, IlForm::TAC),
+                    "run 2 (expand_libcalls): expected general or ssa, got tac");
 }
 
 TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:core.compile][kind:int][arch:*]") {
@@ -124,4 +124,5 @@ TEST_CASE("SSA passes do not modify preserved analyses", "[scope:core][scope:cor
   // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any
   // other pass.
   CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_analyses = true}));
+  CHECK(module.form == IlForm::TAC);
 }

@@ -68,7 +68,8 @@ std::unique_ptr<Function> Parser::function() {
   entry_block(body, params);
   while (!match_punct(Punct::RBrace)) block(body);
   if (!finish(body)) return nullptr;
-  const auto errors = verify(*ret, _module);
+  auto errors = verify(*ret, _module);
+  if (errors.empty()) errors = verify_form(*ret, _module);
   for (const VerifierError &error : errors) {
     // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or InsSite.
     const auto *site = std::get_if<InsSite>(&error.subject);

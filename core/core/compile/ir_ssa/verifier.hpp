@@ -133,6 +133,8 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
 // Returns the errors in block order, one for each parameter outside the start block. The function must pass verify(),
 // and the Module must hold its names.
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module);
+// Returns the function's errors under Module::form. The function must pass verify().
+std::vector<VerifierError> verify_form(const Function &fn, const Module &module);
 std::string to_string(VerifierErrorCode code, std::string_view argument = {});
 
 } // namespace pepp::tc::ssa

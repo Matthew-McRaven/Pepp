@@ -323,7 +323,12 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
-      // The reader reports each error found by verify() at its label, instruction, jump or data item.
+      {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
+      {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
+      {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},
+      // The reader reports each verifier error at its label, instruction, jump or data item.
+      {"form ssa\ndefine @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
+       to_string(VerifierErrorCode::Definition_Repeated, "x"), 4, 2},
       {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},
       {"define @f() {\n^a:\n  %x = load.s16 undef : (i16) -> i16\n  ret\n}",

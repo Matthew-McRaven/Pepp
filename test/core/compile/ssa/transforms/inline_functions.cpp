@@ -164,9 +164,9 @@ define internal @self() {
 )");
   REQUIRE(diag.count() == 0);
 
-  // Listing ssa as an earlier pass makes run_passes() verify the result as SSA.
-  const auto log = run_module_pass(module, sources, Pass::Inline, {Pass::BuildSSA});
+  const auto log = run_module_pass(module, sources, Pass::Inline, IlForm::SSA);
   CHECK(to_string(module, sources) == R"(target pep10
+form ssa
 
 !pair = { i16, i16 }
 !triple = { i16, i16, i16 }
@@ -396,8 +396,9 @@ define internal @taken(%x: i16) -> i16 { ^start: ret %x }
   parse(diag, module, sources, text);
   REQUIRE(diag.count() == 0);
 
-  const auto log = run_module_pass(module, sources, Pass::Inline, {Pass::BuildSSA});
+  const auto log = run_module_pass(module, sources, Pass::Inline, IlForm::SSA);
   const std::string expected = R"(target pep10
+form ssa
 
 @total = global <{ i16 0 }>
 

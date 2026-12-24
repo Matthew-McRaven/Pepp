@@ -57,7 +57,7 @@ struct PassRunOptions {
 std::string_view counter_name(Pass pass, u32 index) noexcept;
 
 // Validate the pipeline before running, then verify and record each pass. An empty log starts with the input snapshot.
-// Callers must supply valid IL. A populated log must cover the pipeline from Pass::Input through the incoming module.
+// Callers must supply valid IL. The last run of a populated log must describe the incoming module.
 // A failing pass may leave the module partly rewritten.
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options = {});
