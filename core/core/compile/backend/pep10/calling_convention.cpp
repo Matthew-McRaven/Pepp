@@ -43,8 +43,7 @@ ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::M
     if (i == 0 && !signature.variadic && !by_value && size <= 2) ret.arguments.push_back({register_a});
     else {
       ret.arguments.push_back({{}, ret.stack_bytes});
-      // Give every argument whole words, since a char argument is an i16 temporary. The caller and the callee can then
-      // use word instructions.
+      // Give every argument whole words, since a char argument is an i16 temporary moved by word instructions.
       ret.stack_bytes += bits::align_up(size, layout.max_align);
     }
   }

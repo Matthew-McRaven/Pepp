@@ -22,10 +22,9 @@
 
 namespace pepp::tc::ralloc {
 
-// Returns every node of a control flow graph, in the order to eliminate them. Uses Thorup's heuristic, which gives a
-// tree decomposition with small bags for structured code (Mikkel Thorup, "All Structured Programs have Small Tree-Width
-// and Good Register Allocation", Appendix A). Nodes must follow layout order, since the heuristic treats an edge from
-// node i to node i + 1 as falling through and skips it. Every edge must target a node.
+// Returns every node in elimination order. Thorup's heuristic gives small bags for structured code (Mikkel Thorup, "All
+// Structured Programs have Small Tree-Width and Good Register Allocation", Appendix A). Nodes must follow layout order,
+// since the heuristic skips an edge from node i to i + 1 as falling through. Every edge must target a node.
 std::vector<u32> thorup_elimination_ordering(const VecGraph<u32> &cfg);
 
 } // namespace pepp::tc::ralloc

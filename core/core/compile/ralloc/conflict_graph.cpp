@@ -109,8 +109,7 @@ UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Instruct
   for (const ssa::InsSite site : cfg.sites) {
     point.clear();
     std::ranges::for_each(liveness.live_after(site), add_tmp);
-    // Add the result even if nothing reads it, since writing it still overwrites its storage. Dying operands are absent
-    // from the live temporaries, so a result does not conflict with them.
+    // Add the result even if nothing reads it, since writing it still overwrites its storage.
     if (site.index < site.block->ins.size()) {
       const ssa::Ref to = site.block->ins[site.index].to;
       if (to.is_tmp()) add_tmp(to.tmp_id());

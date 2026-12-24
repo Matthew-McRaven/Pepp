@@ -24,8 +24,7 @@
 
 namespace pepp::tc::ralloc {
 
-// The control flow graph of a function with one vertex per instruction and jump, since register allocation places
-// values at each one. Vertices follow layout order. Adding or removing a block, or changing instructions or a jump,
+// A control flow graph with one vertex per instruction and jump, in layout order. Any change to the function
 // invalidates the graph.
 struct InstructionCFG {
   // Indexed by vertex. The instruction or jump at the vertex.
@@ -34,8 +33,7 @@ struct InstructionCFG {
   VecGraph<u32> graph;
 };
 
-// Builds the graph, with an edge from each instruction to the next vertex and from each jump to the first vertex of
-// each target, keeping duplicates. Throws std::logic_error if a jump targets a block outside the function.
+// Keeps duplicate edges. Throws std::logic_error if a jump targets a block outside the function.
 InstructionCFG build_instruction_cfg(const ssa::Function &fn);
 
 } // namespace pepp::tc::ralloc

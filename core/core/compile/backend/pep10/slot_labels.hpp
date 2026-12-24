@@ -23,9 +23,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Returns a new local label for each temporary with an offset in the frame and null for each other temporary, in a
-// vector indexed by TmpID. Register allocation needs the labels before the final offsets are known. Callers must pass a
-// layout computed with every register 0, since assigning registers only removes temporaries from the frame.
+// Returns a new local label for each temporary with a frame offset, indexed by TmpID, and null for the others. Callers
+// must pass a layout computed with every register 0, since assigning registers only removes temporaries from the frame.
 std::vector<core::symbol::Entry *> create_slot_labels(const FrameLayout &frame, AsmbContext &ctx);
 
 // Sets the label of each temporary with an offset in the frame to that offset, and appends the label's .EQUATE line,

@@ -50,14 +50,12 @@ struct ArgumentLocations {
   u32 stack_bytes = 0;
 };
 
-// Returns true if the caller passes a hidden pointer to memory for the result, instead of reading the result from
-// registers. Otherwise a result of 1 or 2 bytes returns in A. A result of 4 bytes returns its low word in A and its
-// high word in X, which lets truncation to int read A alone.
+// Returns true if the caller passes a hidden pointer to memory for the result. Otherwise A holds a result of 1 or 2
+// bytes. A result of 4 bytes has its low word in A, so truncation to int reads A alone, and its high word in X.
 bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout);
 
-// Returns the argument locations of a call, shared by the caller and the callee. If returns_in_memory(), the hidden
-// pointer takes stack offset 0, below the arguments. A wide argument keeps its memory order on the stack, with the most
-// significant word at the lowest offset. Callers must pass the module holding the signature's aggregate types.
+// If returns_in_memory(), the hidden pointer takes stack offset 0. A wide argument has its most significant word at the
+// lowest offset, as in memory. Callers must pass the module holding the signature's aggregate types.
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module);
 
 } // namespace pepp::tc::backend::pep10
