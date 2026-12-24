@@ -70,8 +70,10 @@ std::string_view il_counter_name(u32 index) noexcept;
 
 // Compute all shared counters for a function.
 std::vector<u64> count_il(const Function &fn, const Module &module);
-// Append a new entry to the pass log, filling in module and function shared counters.
-// Call PassContext::finish_pass() next to add the pass's counters and remarks to that entry.
+// Append an entry listing the module's functions to the pass log. The entry has no counters until count_run(). Call
+// PassContext::finish_pass() last to add the pass's counters and remarks to that entry.
 void record_run(observe::PassLog &log, Pass pass, const Module &module);
+// Fill in the shared counters of a run and its functions. Call before PassContext::finish_pass().
+void count_run(observe::PassRun &run, const Module &module);
 
 } // namespace pepp::tc::ssa

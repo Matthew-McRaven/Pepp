@@ -51,6 +51,8 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   CHECK_FALSE(log.runs[0].duration.has_value());
   CHECK(log.runs[1].duration.has_value());
   CHECK(log.runs[2].duration.has_value());
+  CHECK_FALSE(log.runs[0].functions.at(0).changed);
+  CHECK(log.runs[1].functions.at(0).changed);
   CHECK(log.runs[0].counters.at(std::to_underlying(IlCounter::Blocks)) == 2);
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::Blocks)) == 1);
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 0);

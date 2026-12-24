@@ -90,7 +90,7 @@ std::expected<std::string, std::string> compile_to_assembly(const Files &files, 
   ssa::PassContext context(ctx.sources());
   // The passes and the backend throw on unsupported input.
   try {
-    ssa::run_passes(module, passes, log, context);
+    ssa::run_passes(module, passes, log, context, {.records_il = false});
     return backend::pep10::lower_to_assembly(module);
   } catch (const std::exception &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));

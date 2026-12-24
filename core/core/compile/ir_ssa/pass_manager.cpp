@@ -246,28 +246,29 @@ void verify_no_undef(const Module &module, Pass pass, const std::unordered_set<c
           fmt::format("@{}: undef introduced (after {})", module.names.text(fn->name), pass_name(pass)));
 }
 
-void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options,
+// Compares every function for FunctionRecord::changed, but stores texts only for the selected functions.
+void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options, bool compares_text,
                   const support::SourceFileTable &sources,
-                  std::unordered_map<std::string_view, std::string_view> &previous) {
+                  std::unordered_map<std::string, std::string> &previous_text) {
   const bool keep_snapshot = options.captures_pass_snapshot(run.pass);
-  if (!keep_snapshot && options.capture != PassCaptureMode::ChangedFunctions) return;
+  const bool keep_changed_text = options.capture == PassCaptureMode::ChangedFunctions;
+  if (!keep_snapshot && !compares_text) return;
   if (keep_snapshot && options.functions.empty()) run.text = module_preamble(module);
-  std::unordered_map<std::string_view, std::string_view> current;
+  std::unordered_map<std::string, std::string> current;
   for (std::size_t i = 0; i < run.functions.size(); ++i) {
     auto &record = run.functions[i];
-    if (!options.selects(record.name)) continue;
+    const bool selected = options.selects(record.name);
+    if (!selected && !compares_text) continue;
     auto text = to_string(*module.functions[i], module, sources);
-    if (keep_snapshot) {
-      record.text = std::move(text);
-      continue;
+    if (compares_text && run.pass != Pass::Input) {
+      const auto before = previous_text.find(record.name);
+      record.changed = before == previous_text.end() || before->second != text;
     }
-    const auto before = previous.find(record.name);
-    const bool differs = before == previous.end() || before->second != text;
-    record.changed = run.pass != Pass::Input && differs;
-    if (differs) record.text = std::move(text);
-    current.emplace(record.name, record.text ? std::string_view(*record.text) : before->second);
+    if (selected && (keep_snapshot || (keep_changed_text && (record.changed || run.pass == Pass::Input))))
+      record.text = text;
+    if (compares_text) current.emplace(record.name, std::move(text));
   }
-  previous = std::move(current);
+  previous_text = std::move(current);
 }
 
 } // namespace
@@ -301,22 +302,18 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm inp
 
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options) {
-  const auto *snapshots = options.snapshots;
+  const auto snapshots = options.snapshots ? *options.snapshots : PassSnapshotOptions{};
+  const bool compares_text = options.records_il || snapshots.capture == PassCaptureMode::ChangedFunctions;
   const auto forms = check_pass_pipeline(passes, module.form);
-  // Each run owns its function vector, whose storage survives relocation of the run.
-  std::unordered_map<std::string_view, std::string_view> previous;
-  if (snapshots && snapshots->capture == PassCaptureMode::ChangedFunctions && !log.runs.empty()) {
-    auto &functions = log.runs.back().functions;
-    for (std::size_t i = 0; i < functions.size(); ++i) {
-      auto &record = functions[i];
-      if (!snapshots->selects(record.name)) continue;
-      if (!record.text) record.text = to_string(*module.functions[i], module, context.sources());
-      previous.emplace(record.name, *record.text);
-    }
-  }
+  // Keyed by name, since a pass may delete functions.
+  std::unordered_map<std::string, std::string> previous_text;
+  if (compares_text && !log.runs.empty())
+    for (const auto &fn : module.functions)
+      previous_text.emplace(module.names.text(fn->name), to_string(*fn, module, context.sources()));
   const auto record = [&](Pass pass) {
     record_run(log, pass, module);
-    if (snapshots) capture_text(log.runs.back(), module, *snapshots, context.sources(), previous);
+    if (options.records_il) count_run(log.runs.back(), module);
+    capture_text(log.runs.back(), module, snapshots, compares_text, context.sources(), previous_text);
   };
   if (log.runs.empty()) record(Pass::Input);
   for (std::size_t i = 0; i < passes.size(); ++i) {

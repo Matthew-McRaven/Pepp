@@ -48,6 +48,7 @@ define @g(%a: i16) -> i16 {
 
   pepp::tc::observe::PassLog log;
   record_run(log, Pass::Input, module);
+  count_run(log.runs.back(), module);
   REQUIRE(log.runs.size() == 1);
   const auto &run = log.runs[0];
   CHECK(run.pass == Pass::Input);

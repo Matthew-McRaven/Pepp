@@ -51,6 +51,8 @@ struct PassRunOptions {
   const PassSnapshotOptions *snapshots = nullptr;
   // Must return normally.
   PassFailureHandler on_failure;
+  // If false, skip the IL counts, and set FunctionRecord::changed only under PassCaptureMode::ChangedFunctions.
+  bool records_il = true;
 };
 
 // A pass accepts and returns the IL forms in its row of pass_manager.cpp, and verify() must accept its input and
