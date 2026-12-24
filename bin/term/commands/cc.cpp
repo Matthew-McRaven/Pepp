@@ -76,18 +76,12 @@ InputLanguage language_of(const std::string &file) {
 enum class LastStep : u8 { Preprocess, Compile, Assemble, Link };
 
 LastStep last_step(const CcTask::Options &opts) {
-  if (opts.stop_after_preprocessing) return LastStep::Preprocess;
+  if (opts.stop_after_preprocessing || opts.preprocessor.dependencies.replaces_output()) return LastStep::Preprocess;
   else if (opts.stop_after_compiling) return LastStep::Compile;
   else if (opts.stop_after_assembling) return LastStep::Assemble;
   // Without -o, --emit-il and --emit-asm stop cc from linking.
   else if (opts.output_file.empty() && !(opts.il_file.empty() && opts.asm_file.empty())) return LastStep::Compile;
   return LastStep::Link;
-}
-
-// Returns the input's file name with a new extension. Drops the directory, since GCC writes default outputs to the
-// current one.
-std::string default_name(const std::string &input_file, const char *extension) {
-  return std::filesystem::path(input_file).stem().string() + extension;
 }
 
 // Returns the -o file, or GCC's default for the step. If only --emit-il and --emit-asm request output, returns an empty
@@ -96,8 +90,8 @@ std::string output_name(const CcTask::Options &opts, LastStep step, const std::s
   if (!opts.output_file.empty()) return opts.output_file;
   else if (step == LastStep::Preprocess) return "-";
   else if (step == LastStep::Link) return "a.out";
-  else if (step == LastStep::Assemble) return default_name(input_file, ".o");
-  return opts.stop_after_compiling ? default_name(input_file, ".s") : "";
+  else if (step == LastStep::Assemble) return term::default_name(input_file, ".o");
+  return opts.stop_after_compiling ? term::default_name(input_file, ".s") : "";
 }
 
 // Returns false after printing an error if an option giving one output file does not apply to exactly one input.
@@ -188,6 +182,18 @@ std::size_t default_max_assignments(ssa::OptimizationLevel level) {
   return ralloc::default_max_assignments;
 }
 
+// Writes the make rule of -MD or -MMD for a compiled file. Returns false after printing an error.
+bool write_compile_dependencies(const CcTask::Options &opts, const CompileContext &ctx, const Preprocessor &pp,
+                                const std::string &input_file) {
+  const std::string object_file = term::default_name(input_file, ".o");
+  const auto &dependencies = opts.preprocessor.dependencies;
+  if (!opts.output_file.empty() && opts.output_file != "-")
+    return term::write_dependencies(ctx, pp, dependencies, opts.output_file, opts.output_file);
+  // Like GCC, a link without -o names the .d file a-<source>.d.
+  const std::string prefix = last_step(opts) == LastStep::Link ? "a-" : "";
+  return term::write_dependencies(ctx, pp, dependencies, object_file, prefix + object_file);
+}
+
 // Returns nullopt after printing an error. Also writes the pass reports and every IL and assembly file.
 std::optional<DriverResult> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
                                          const std::string &input_file, const std::string &output_file) {
@@ -208,7 +214,7 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
     ssa::Module module;
     compile_to_ssa(ctx, pp, opened, module);
     term::print_diagnostics(ctx.diagnostics(), ctx.sources());
-    if (ctx.has_errors()) return std::nullopt;
+    if (ctx.has_errors() || !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
     term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
     if (settings.needs_object) {
@@ -388,8 +394,8 @@ int CcTask::run() {
     else if (step == LastStep::Assemble)
       ok = term::write_output(output_file, bits::as_string_view(elf_bytes(*elf))) && ok;
     else
-      inputs.push_back({pepp::link::LinkInput::Opened{default_name(file, ".o"),
-                                                      pepp::bts::OpenedInput{to_input_elf(*elf)}}});
+      inputs.push_back(
+          {pepp::link::LinkInput::Opened{term::default_name(file, ".o"), pepp::bts::OpenedInput{to_input_elf(*elf)}}});
   }
   if (!ok) return 1;
   else if (step != LastStep::Link) return 0;

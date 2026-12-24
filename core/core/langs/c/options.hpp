@@ -36,6 +36,8 @@ struct IncludeDir {
   std::string path;
   // Restrict the directory to quoted #include directives when set.
   bool quote_only = false;
+  // Set by -isystem. Treat the files found in the directory, and those they include, as system headers.
+  bool is_system = false;
 };
 
 struct CompileOptions {

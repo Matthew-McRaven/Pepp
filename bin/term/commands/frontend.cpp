@@ -98,6 +98,10 @@ std::optional<std::string> term::read_text(std::string_view path) {
 
 std::string term::display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }
 
+std::string term::default_name(const std::string &input_file, const char *extension) {
+  return std::filesystem::path(input_file).stem().string() + extension;
+}
+
 std::optional<std::string> term::current_directory() {
   std::error_code error;
   const auto directory = std::filesystem::current_path(error);
@@ -128,12 +132,12 @@ bool term::write_output(const std::string &path, std::string_view text) {
   return true;
 }
 
-void term::add_default_values(std::vector<const char *> &args) {
-  static constexpr std::pair<std::string_view, const char *> defaults[] = {
-      {"-O", "-O1"}, {"-W", "-Wextra"}, {"-g", "-g2"}};
+void term::replace_gcc_options(std::vector<const char *> &args) {
+  static constexpr std::pair<std::string_view, const char *> replacements[] = {
+      {"-O", "-O1"}, {"-W", "-Wextra"}, {"-g", "-g2"}, {"-M", "--dependencies"}};
   const auto command = std::ranges::find_if(
       args, [](std::string_view arg) { return arg == "cc" || arg == "pcc" || arg == "cpp" || arg == "il"; });
   for (auto &arg : std::ranges::subrange(command, args.end()))
-    for (const auto &[option, with_value] : defaults)
-      if (option == arg) arg = with_value;
+    for (const auto &[option, replacement] : replacements)
+      if (option == arg) arg = replacement;
 }

@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
   // If being called via symlink, use the symlink name as the command name
   if (!is_pepp_term) modified_args.insert(modified_args.cbegin() + 1, name_as_stdstr.c_str());
   dash_ar_keys(modified_args);
-  term::add_default_values(modified_args);
+  term::replace_gcc_options(modified_args);
 
   try {
     app.parse(modified_args.size(), modified_args.data());

@@ -40,6 +40,8 @@ bool parse_il(pepp::tc::ssa::Module &module, pepp::tc::support::SourceFileTable 
 std::optional<std::string> read_text(std::string_view path);
 // Returns the name of an input file for diagnostics and debug information. For "-", returns "<stdin>".
 std::string display_name(const std::string &input_file);
+// Returns the input's file name, without its directory, with a new extension. GCC names default outputs this way.
+std::string default_name(const std::string &input_file, const char *extension);
 // Returns the working directory for debug information, or nullopt if it cannot be read.
 std::optional<std::string> current_directory();
 // Prints the diagnostics of at least the severity to stderr. One without a file gets the default file and no position.
@@ -48,7 +50,7 @@ void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp:
                        pepp::tc::Severity least_severity = pepp::tc::Severity::Note);
 // Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
 bool write_output(const std::string &path, std::string_view text);
-// Appends GCC's default to each bare -O, -W and -g of cc, cpp and il. Otherwise CLI11 consumes the next argument.
-void add_default_values(std::vector<const char *> &args);
+// Rewrites arguments of cc, cpp and il that CLI11 misreads (e.g., -MD as -M -D, or a bare -O taking the next argument).
+void replace_gcc_options(std::vector<const char *> &args);
 
 } // namespace term

@@ -48,6 +48,7 @@
 #include <vector>
 #include "core/integers.h"
 #include "core/langs/c/pp/conditionals.hpp"
+#include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
@@ -71,8 +72,8 @@ public:
   using Expander = std::function<std::vector<Token>(std::span<Token>, ExpansionMode)>;
   DirectiveProcessor(CompileContext &ctx, MacroTable &macros, SourceStack &sources, Expander expand);
 
-  // Clear conditional state on a successful open.
-  void reset();
+  // Clear conditional state and dependencies on a successful open.
+  void reset(support::SourceFileID main_file);
   // Report an unclosed conditional once at main-file EOF.
   void finish(support::SourceFileID main_file);
   // Read the file directive and skip inactive groups before returning.
@@ -86,6 +87,7 @@ public:
   // Returns the header name that starts the operands, or that starts their macro expansion, or nothing if neither does.
   // On success, moves the read position past the name, into the expansion when the name came from it.
   std::optional<HeaderName> read_header_operand(SpanCursor &cursor);
+  const DependencyCollector &dependencies() const noexcept { return _dependencies; }
 
 private:
   void run_define(SpanCursor &cursor);
@@ -110,12 +112,15 @@ private:
                                   const EmbedParameters &parameters);
   void enter_include(const Token &hash, const ResolvedHeader &header);
   std::optional<ResolvedHeader> resolve_directive_header(const Token &hash, const HeaderName &header, bool is_next);
+  // Adds the header found for a directive to the sources and dependencies, and returns its ID.
+  support::SourceFileID add_dependency(const Token &hash, const ResolvedHeader &header);
 
   CompileContext &_ctx;
   MacroTable &_macros;
   SourceStack &_sources;
   Expander _expand;
   Conditionals _conditionals;
+  DependencyCollector _dependencies;
   bool _reported_unterminated = false;
   // Normalized paths of files containing #pragma once.
   std::unordered_set<std::string> _pragma_once;

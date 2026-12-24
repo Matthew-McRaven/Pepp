@@ -24,6 +24,7 @@
 #include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/options.hpp"
+#include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/error.hpp"
 
 namespace CLI {
@@ -35,6 +36,27 @@ class Preprocessor;
 }
 
 namespace term {
+
+// GCC's -M options, which list the files read in a make rule.
+struct DependencyOptions {
+  // Set by -M, -MM, -MD and -MMD, in this order.
+  bool dependencies = false;
+  bool user_dependencies = false;
+  bool write_dependencies = false;
+  bool write_user_dependencies = false;
+  // The -MF file. If empty, use GCC's default name.
+  std::string file;
+  // Quoted for make by -MQ, but not by -MT. If empty, use GCC's default.
+  std::vector<std::string> targets;
+  bool use_phony_targets = false;
+
+  // If true, write the rule instead of preprocessed text.
+  bool replaces_output() const { return dependencies || user_dependencies; }
+  // If true, write the rule to a file named after the output.
+  bool writes_file() const { return write_dependencies || write_user_dependencies; }
+  // Like GCC, prefer -M and -MM to -MD and -MMD, then the option without system headers.
+  bool include_system_headers() const { return replaces_output() ? !user_dependencies : !write_user_dependencies; }
+};
 
 struct PreprocessorOptions {
   struct MacroOption {
@@ -49,20 +71,28 @@ struct PreprocessorOptions {
   std::vector<std::string> system_dirs;
   // The -D and -U options in command-line order.
   std::vector<MacroOption> macros;
+  // The -include files.
+  std::vector<std::string> includes;
+  DependencyOptions dependencies;
   bool suppress_line_markers = false;
   bool suppress_warnings = false;
   bool warnings_as_errors = false;
 
-  // Returns nullopt after printing an error if the -std value is unknown.
+  // Returns nullopt after printing an error if the -std value is unknown, or if -MF, -MT, -MQ or -MP has no effect.
   std::optional<pepp::tc::c::CompileOptions> compile_options() const;
 };
 
 void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options);
-// Applies the -D and -U options, then opens a C file, or stdin for '-'.
+// Applies the -D, -U and -include options, then opens a C file, or stdin for '-'.
 std::expected<void, pepp::tc::c::PPError> open_source(pepp::tc::c::CompileContext &ctx, pepp::tc::c::Preprocessor &pp,
                                                       const PreprocessorOptions &options,
                                                       const std::string &input_file);
-// Preprocesses a C file into the output file, or stdout for '-'. Returns false after printing an error.
+// Writes the make rule if requested, naming the file of -MD after the output. Returns false after printing an error.
+bool write_dependencies(const pepp::tc::c::CompileContext &ctx, const pepp::tc::c::Preprocessor &pp,
+                        const DependencyOptions &options, const std::string &default_target,
+                        const std::string &output_file);
+// Preprocesses a C file into the output file ('-' for stdout), or writes only the rule of -M there. Returns false after
+// printing an error.
 bool preprocess_file(const pepp::tc::DataLayout &layout, const pepp::tc::c::CompileOptions &compile_options,
                      const PreprocessorOptions &options, const std::string &input_file, const std::string &output_file);
 

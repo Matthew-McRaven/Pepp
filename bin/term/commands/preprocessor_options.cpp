@@ -16,10 +16,12 @@
  */
 #include "preprocessor_options.hpp"
 #include <CLI11.hpp>
+#include <filesystem>
 #include <iostream>
 #include <iterator>
 #include <string_view>
 #include <utility>
+#include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "frontend.hpp"
@@ -43,6 +45,32 @@ std::optional<CStd> parse_std(std::string_view name) {
   return std::nullopt;
 }
 
+void add_dependency_options(CLI::App &command, DependencyOptions &options) {
+  command.add_flag("--dependencies", options.dependencies,
+                   "Also spelled -M. Write a make rule listing the files read, but do not compile");
+  command.add_flag("-MM,--user-dependencies", options.user_dependencies, "Like -M, without system headers");
+  command.add_flag("-MD,--write-dependencies", options.write_dependencies, "Also write the rule of -M to a .d file");
+  command.add_flag("-MMD,--write-user-dependencies", options.write_user_dependencies,
+                   "Like -MD, without system headers");
+  command.add_option("-MF", options.file, "Write the rule to the file ('-' for stdout)")
+      ->option_text("<file>")
+      ->take_last();
+  command.add_flag("-MP", options.use_phony_targets, "Add an empty rule for each header");
+  // Must add -MT first. CLI11 runs callbacks in this order, and -MT replaces the list that -MQ appends to.
+  command.add_option("-MT", options.targets, "Set the target of the rule")
+      ->option_text("<target>")
+      ->allow_extra_args(false);
+  command
+      .add_option_function<std::vector<std::string>>(
+          "-MQ",
+          [&options](const std::vector<std::string> &targets) {
+            for (const auto &target : targets) options.targets.push_back(quote_make_name(target));
+          },
+          "Like -MT, but quote characters that are special to make")
+      ->option_text("<target>")
+      ->allow_extra_args(false);
+}
+
 } // namespace
 
 std::optional<CompileOptions> PreprocessorOptions::compile_options() const {
@@ -52,13 +80,20 @@ std::optional<CompileOptions> PreprocessorOptions::compile_options() const {
               << "' (expected c89, c99, c11, c17, c23, or a GNU name such as gnu23)\n";
     return std::nullopt;
   }
+  const bool changes_rule =
+      !dependencies.file.empty() || !dependencies.targets.empty() || dependencies.use_phony_targets;
+  if (changes_rule && !dependencies.replaces_output() && !dependencies.writes_file()) {
+    std::cerr << "error: '-MF', '-MT', '-MQ' and '-MP' require '-M', '-MM', '-MD' or '-MMD'\n";
+    return std::nullopt;
+  }
   CompileOptions ret{.std = *standard,
-                     .suppress_warnings = suppress_warnings,
+                     // In GCC, -M and -MM imply -w.
+                     .suppress_warnings = suppress_warnings || dependencies.replaces_output(),
                      .warnings_as_errors = warnings_as_errors,
                      .gnu_keywords = std_name.starts_with("gnu")};
-  for (const auto &dir : quote_dirs) ret.include_dirs.push_back({dir, true});
-  for (const auto &dir : include_dirs) ret.include_dirs.push_back({dir});
-  for (const auto &dir : system_dirs) ret.include_dirs.push_back({dir});
+  for (const auto &dir : quote_dirs) ret.include_dirs.push_back({.path = dir, .quote_only = true});
+  for (const auto &dir : include_dirs) ret.include_dirs.push_back({.path = dir});
+  for (const auto &dir : system_dirs) ret.include_dirs.push_back({.path = dir, .is_system = true});
   return ret;
 }
 
@@ -78,6 +113,10 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options) {
   command.add_option("-isystem", options.system_dirs, "Add directory to system include search path")
       ->option_text("<dir>")
       ->allow_extra_args(false);
+  command.add_option("-include", options.includes, "Include a file before each source file")
+      ->option_text("<file>")
+      ->allow_extra_args(false);
+  add_dependency_options(command, options.dependencies);
   // Trigger -D and -U during parsing to record their command-line order.
   const auto macro = [&options](bool undefines) {
     return [&options, undefines](const std::vector<std::string> &texts) {
@@ -115,10 +154,25 @@ std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, 
   for (const auto &macro : options.macros)
     if (macro.undefines) pp.undef(macro.text);
     else pp.define_cli(macro.text);
+  for (const auto &file : options.includes) pp.include_cli(file);
 
   if (input_file != "-") return pp.open_file(input_file);
   std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
   return pp.open_string(display_name(input_file), std::move(stdin_text));
+}
+
+bool write_dependencies(const CompileContext &ctx, const Preprocessor &pp, const DependencyOptions &options,
+                        const std::string &default_target, const std::string &output_file) {
+  if (!options.replaces_output() && !options.writes_file()) return true;
+  DependencyOutputOptions output_options{.targets = options.targets,
+                                         .include_system_headers = options.include_system_headers(),
+                                         .use_phony_targets = options.use_phony_targets};
+  if (output_options.targets.empty()) output_options.targets.push_back(quote_make_name(default_target));
+
+  std::string file = options.file;
+  if (file.empty())
+    file = options.writes_file() ? std::filesystem::path(output_file).replace_extension(".d").string() : output_file;
+  return write_output(file, to_make_rule(ctx.sources(), pp.dependencies(), output_options));
 }
 
 bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_options,
@@ -134,7 +188,14 @@ bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_opt
   }
 
   print_diagnostics(ctx.diagnostics(), ctx.sources());
-  return !ctx.has_errors() && write_output(output_file, writer.finish());
+  if (ctx.has_errors()) return false;
+  const std::string object_file = default_name(input_file, ".o");
+  const auto &dependencies = options.dependencies;
+  // If the output is stdout, name the .d file after the object.
+  const bool use_object_name = dependencies.writes_file() && output_file == "-";
+  if (!write_dependencies(ctx, pp, dependencies, object_file, use_object_name ? object_file : output_file))
+    return false;
+  return dependencies.replaces_output() || write_output(output_file, writer.finish());
 }
 
 } // namespace term
