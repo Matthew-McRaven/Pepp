@@ -8,11 +8,8 @@ pepp::bts::BufferChain::BufferChain(BufferManager *mgr) : _mgr(mgr) {}
 pepp::bts::BufferChain::~BufferChain() noexcept { clear(); }
 
 void pepp::bts::BufferChain::clear() noexcept {
-  _successor.clear();
-  _predecessor.clear();
   for (auto *buf : _bufs) _mgr->free_buffer(buf->id());
   _bufs.clear();
-  _buffer_count = 0;
 }
 
 pepp::bts::Buffer::Location pepp::bts::BufferChain::allocate_uninitialized(size_t size) { return reserve(size).loc; }
@@ -48,16 +45,19 @@ pepp::bts::Buffer::Location pepp::bts::BufferChain::append(bits::span<const u8> 
   return Buffer::Location{buf->id(), (u16)off};
 }
 
-u16 pepp::bts::BufferChain::buffer_count() const { return _buffer_count; }
+u16 pepp::bts::BufferChain::buffer_count() const { return static_cast<u16>(_bufs.size()); }
 
 pepp::bts::Buffer::ID pepp::bts::BufferChain::successor(Buffer::ID id) {
-  if (auto it = _successor.find(id); it == _successor.end()) return Buffer::ID{0};
-  else return it->second;
+  // The recorder asks about the newest buffers, so search from the end.
+  for (auto i = _bufs.size(); i > 1; --i)
+    if (_bufs[i - 2]->id() == id) return _bufs[i - 1]->id();
+  return Buffer::ID{0};
 }
 
 pepp::bts::Buffer::ID pepp::bts::BufferChain::predecessor(Buffer::ID id) {
-  if (auto it = _predecessor.find(id); it == _predecessor.end()) return Buffer::ID{0};
-  else return it->second;
+  for (auto i = _bufs.size(); i > 1; --i)
+    if (_bufs[i - 1]->id() == id) return _bufs[i - 2]->id();
+  return Buffer::ID{0};
 }
 
 void pepp::bts::BufferChain::ensure_capacity(size_t bytes) {
@@ -88,13 +88,7 @@ pepp::bts::Buffer *pepp::bts::BufferChain::tail() {
 }
 
 void pepp::bts::BufferChain::append_buffer() {
-  auto buf = _mgr->alloc_buffer();
-  _buffer_count++;
-  if (!_bufs.empty()) {
-    _successor[_bufs.back()->id()] = buf->id();
-    _predecessor[buf->id()] = _bufs.back()->id();
-  }
-  _bufs.push_back(buf);
+  _bufs.push_back(_mgr->alloc_buffer());
 }
 
 std::unique_ptr<pepp::bts::BufferChain> pepp::bts::BufferManager::alloc_chain() {

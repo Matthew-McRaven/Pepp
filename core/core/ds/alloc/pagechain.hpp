@@ -101,14 +101,10 @@ private:
   friend class BufferManager;
   BufferChain(BufferManager *mgr);
   Buffer *tail();
-  // Request a new buffer from the manager, updating tail and _buffer_count.
-  // If _head is empty, also update _head.
   void append_buffer();
-  u16 _buffer_count = 0;
   BufferManager *_mgr = nullptr;
+  // A reused chain grows the vector only past the capacity kept by clear().
   std::vector<Buffer *> _bufs;
-  std::unordered_map<Buffer::ID, Buffer::ID, pepp::handle_hash<Buffer::ID>> _successor;
-  std::unordered_map<Buffer::ID, Buffer::ID, pepp::handle_hash<Buffer::ID>> _predecessor;
 };
 
 // Class which manages the lifetimes of Buffers and provides ID<=>Buffer mapping.

@@ -26,6 +26,9 @@
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#ifdef PEPP_ASAN
+#include <sanitizer/allocator_interface.h>
+#endif
 
 // The ring is the part of this design that the other suites never actually drive. tvm_capacity covers the mechanics
 // in isolation but nothing there wraps the ring repeatedly while recording, and nothing reclaims a slot and then keeps
@@ -60,6 +63,12 @@ void drain_behind(tvm::TraceBuffer &tb) {
   const auto c = tb.cursor();
   if (c.slot > 0) tb.acknowledge({c.slot, 0});
 }
+
+#ifdef PEPP_ASAN
+thread_local std::size_t malloc_count = 0;
+void count_malloc(const volatile void *, std::size_t) { ++malloc_count; }
+void ignore_free(const volatile void *) {}
+#endif
 } // namespace
 
 TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
@@ -81,6 +90,25 @@ TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:cor
     CHECK(peak_allocated < 16);
     CHECK(mgr->free_buffers() + mgr->allocated_buffers() < 16);
   }
+
+#ifdef PEPP_ASAN
+  SECTION("Recording into a reused slot does not allocate from the heap") {
+    static const int hooks = __sanitizer_install_malloc_and_free_hooks(count_malloc, ignore_free);
+    REQUIRE(hooks > 0);
+    tvm::TraceBuffer tb(mgr, 2);
+    const auto record_until = [&](std::size_t slot) {
+      while (tb.cursor().slot < slot) record_one(tb, 1), drain_behind(tb);
+    };
+
+    record_until(2);
+    // The measurement must cover chains that grow past one buffer.
+    REQUIRE(tb.footprint().data > 2 * pepp::bts::Buffer::SIZE);
+    const auto before = malloc_count;
+    record_until(4);
+    const auto after = malloc_count;
+    CHECK(after == before);
+  }
+#endif
 
   SECTION("A location from a reclaimed slot stops resolving instead of reading a stranger's bytes") {
     // This is the property generation-tagged ids exist for. Before them a stale id resolved to whichever buffer had

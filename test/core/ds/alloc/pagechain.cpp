@@ -69,6 +69,9 @@ TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][t
     CHECK(chain->buffer_count() == 2);
     CHECK(chain->buffer(1)->id() != Buffer::ID{0});
     CHECK(chain->successor(chain->buffer(0)->id()) == chain->buffer(1)->id());
+    CHECK(chain->successor(chain->buffer(1)->id()) == Buffer::ID{0});
+    CHECK(chain->predecessor(chain->buffer(1)->id()) == chain->buffer(0)->id());
+    CHECK(chain->predecessor(chain->buffer(0)->id()) == Buffer::ID{0});
     chain->clear();
     CHECK(mgr->allocated_buffers() == 0);
     CHECK(mgr->free_buffers() == 2);

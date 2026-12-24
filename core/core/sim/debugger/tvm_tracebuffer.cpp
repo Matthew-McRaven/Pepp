@@ -328,7 +328,7 @@ std::size_t TraceBuffer::buffer_footprint() const {
 
 // Both of these scan every slot's chains because replay has no notion of an initiator -- the machine holds a DP, not
 // a Device::ID -- so there is nothing to narrow the search with. A buffer belongs to exactly one chain at a time, so
-// the first hit is the right answer; the scan is bounded by (ring slots x initiators that recorded), which is a
+// the first hit is the right answer; the scan is bounded by the buffers of all data chains, which are a
 // handful. Note this remains unscoped across slots, so a recycled Buffer::ID can still match a chain in a slot other
 // than the one being replayed.
 pepp::bts::Buffer::ID TraceBuffer::data_successor(pepp::bts::Buffer::ID id) const {
