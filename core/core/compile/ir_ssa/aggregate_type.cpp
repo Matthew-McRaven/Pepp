@@ -23,8 +23,7 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns the layout of a field's element. Lays out a data type as the narrowest C integer or floating type of at least
-// its width.
+// Lays out a data type as the narrowest C integer or floating type of at least its width.
 ObjectLayout element_layout(const std::variant<DataType, TypeID> &element, std::span<const AggregateType> types,
                             const DataLayout &layout) {
   if (const auto *id = std::get_if<TypeID>(&element)) {

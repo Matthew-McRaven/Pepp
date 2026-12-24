@@ -50,8 +50,8 @@ std::optional<SymbolAddress> symbol_and_offset(const Con &con) {
   return std::nullopt;
 }
 
-// Returns the result's symbol, missing for an integer result, or nullopt if the operation does not fold such operands.
-// An address folds only when adding or subtracting an integer, or subtracting an address of the same symbol.
+// Returns a null ID for an integer result, or nullopt if the operation does not fold such operands. An address folds
+// only when adding or subtracting an integer, or subtracting an address of the same symbol.
 std::optional<bts::StringID> result_symbol(Op op, bts::StringID lhs, bts::StringID rhs) {
   if (!lhs && !rhs) return bts::StringID{};
   else if (op == Op::Add && !(lhs && rhs)) return lhs ? lhs : rhs;
@@ -60,8 +60,7 @@ std::optional<bts::StringID> result_symbol(Op op, bts::StringID lhs, bts::String
   return std::nullopt;
 }
 
-// Returns true for a signed division or remainder of the class's minimum value by -1, which may trap at run time
-// although evaluate() wraps the result.
+// True for a signed division or remainder of the minimum value by -1, which may trap although evaluate() wraps it.
 bool divides_minimum_by_minus_one(Op op, ValueClass cls, u64 lhs, u64 rhs) {
   const u64 minimum = u64{1} << (width_of(cls) - 1);
   return (op == Op::Div || op == Op::Rem) && (lhs & mask_of(cls)) == minimum && sign_extend(rhs, cls) == -1;

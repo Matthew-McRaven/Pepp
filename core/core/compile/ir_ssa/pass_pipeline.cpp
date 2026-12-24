@@ -42,10 +42,9 @@ std::vector<Pass> codegen_prepare_passes(const DataLayout &target) {
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
   if (level == OptimizationLevel::O0) return {Pass::BuildSSA};
-  // inline runs first, so every later pass optimizes each inlined body along with its caller. sroa splits aggregates
-  // into slots for promote. The first gvn gives equal addresses one temporary, so loadopt matches more loads.
-  // tail_recursion_elimination needs the copies before a ret removed by the first gvn and gcm. loadopt needs the
-  // dominance repaired by gcm.
+  // inline runs first, so later passes optimize inlined bodies with their caller. sroa splits aggregates for promote.
+  // The first gvn gives equal addresses one temporary, so loadopt matches more loads. loadopt needs the dominance
+  // repaired by gcm. tail_recursion_elimination needs the first gvn and gcm to remove the copies before a ret.
   return {Pass::Inline,
           Pass::ScalarReplacementOfAggregates,
           Pass::Promote,

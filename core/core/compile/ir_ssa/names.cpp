@@ -22,9 +22,8 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns the name, or a numbered variant if another name already took it, and records the result as taken. Appends a
-// period and the first unused number to a repeated name. An empty name becomes the next unused number after the prefix
-// (e.g., bb0).
+// Records the result as taken. Adds a .N suffix to a repeated name, and replaces an empty name by the prefix and the
+// next unused number.
 std::string unique_name(std::string_view name, std::string_view prefix, u32 &next_number,
                         std::unordered_set<std::string> &taken) {
   std::string ret{name};

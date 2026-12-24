@@ -27,7 +27,6 @@
 
 namespace pepp::tc::ssa {
 
-// The unsigned integer as wide as a floating-point type.
 template <std::floating_point T> using FloatBits = std::conditional_t<sizeof(T) == sizeof(u32), u32, u64>;
 // The quiet bit of a NaN, which is the highest stored bit of the significand.
 template <std::floating_point T>
@@ -45,8 +44,7 @@ struct Undefined {
   bool operator==(const Undefined &) const = default;
 };
 
-// A constant of a function or data definition. An integer takes its width from the instruction's class or the item's
-// data type.
+// An integer takes its width from the instruction's class or the data item's data type.
 struct Con {
   std::variant<Undefined, i64, float, double, SymbolAddress> value;
 };

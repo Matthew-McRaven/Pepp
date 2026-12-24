@@ -42,8 +42,8 @@ struct LibcallOperation {
   Op op;
   ValueClass cls;
 };
-// Returns the operation replaced by calls to a compiler-rt function (e.g., mul in i16 for __mulhi3), or nullopt for any
-// other symbol.
+// Returns the operation replaced by a compiler-rt function (e.g., mul in i16 for __mulhi3), or nullopt for any other
+// symbol.
 std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol);
 
 } // namespace pepp::tc::ssa

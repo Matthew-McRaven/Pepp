@@ -56,8 +56,7 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns true for a constant, which takes the class of its use, or a temporary of that class. Returns false for the
-// null Ref, and for an i64 temporary used as i32.
+// A constant takes the class of its use. Rejects the null Ref and a temporary of another class, even i64 used as i32.
 bool accepts_use(const Function &fn, Ref ref, std::optional<ValueClass> cls) {
   return ref.kind != RefKind::Tmp || (ref && fn.tmps[ref.index].cls == cls);
 }
@@ -100,8 +99,7 @@ bool has_valid_refs(const Function &fn, const Jump &jump) {
          std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
 }
 
-// Returns true if every field unused by the jump's op is empty and the jump has one target per case value past its
-// op's target_count. Without a comparison, rhs is unused.
+// Rejects a non-empty field unused by the op, rhs without a comparison, and the wrong number of targets.
 bool has_only_used_fields(const Jump &jump) {
   const JumpInfo &info = jump_info(jump.op);
   const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif || info.has_cases;
@@ -124,8 +122,8 @@ bool has_repeated_case(const Jump &jump, ValueClass cls) {
                              [&](i64 value) { return !seen.insert(static_cast<u64>(value) & width).second; });
 }
 
-// Returns the error code for the first rule broken by the switched value or case values of a jump, or nullopt if the op
-// has no cases or none is broken. The jump must pass has_valid_refs() and has_only_used_fields().
+// Returns nullopt if the op has no cases or no rule is broken. The jump must pass has_valid_refs() and
+// has_only_used_fields().
 std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump) {
   if (!jump_info(jump.op).has_cases) return std::nullopt;
   const std::optional<ValueClass> cls =
@@ -143,9 +141,7 @@ VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
   else return block;
 }
 
-// Reports each broken rule of an instruction's data type, class and operands, with the name quoted in the error
-// message. A jump's comparison has no result, so verify_ins() checks results. The instruction must pass
-// has_valid_refs().
+// Skips the result, since a jump's comparison has none. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_operands(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
@@ -170,8 +166,7 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
   }
 }
 
-// Reports each broken rule of the result and operands, or only a wrong result count. The instruction must pass
-// has_valid_refs().
+// Stops at a wrong result count. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpInfo &info = op_info(ins.op.op);
@@ -184,8 +179,7 @@ void verify_ins(const Function &fn, const Module &module, NameState &names, cons
   verify_operands(fn, module, names, ins, report);
 }
 
-// Reports the first rule broken by the aggregate type of a parameter or result, adding the index or data type quoted by
-// the message.
+// Reports only the first rule broken by the aggregate type of a parameter or result.
 template <typename Report> void verify_aggregate(const AbiParam &param, const Module &module, Report &&report) {
   if (!param.aggregate && param.is_byval()) report(VerifierErrorCode::Aggregate_Expected, "");
   else if (!param.aggregate) return;
@@ -195,8 +189,7 @@ template <typename Report> void verify_aggregate(const AbiParam &param, const Mo
     report(VerifierErrorCode::Aggregate_Mismatch, to_string(param.type));
 }
 
-// Reports each parameter or result type of the signature that fails is_valid(), adding the type quoted by the message,
-// and the first rule broken by the aggregate type of each.
+// Reports every invalid data type, and the first broken aggregate rule of each parameter and result.
 template <typename Report> void verify_signature(const Signature &signature, const Module &module, Report &&report) {
   for (const AbiParam &param : signature.params) {
     if (!is_valid(param.type)) report(VerifierErrorCode::DataType_Invalid, to_string(param.type));
@@ -208,8 +201,7 @@ template <typename Report> void verify_signature(const Signature &signature, con
   verify_aggregate(signature.result, module, report);
 }
 
-// Reports each rule broken by a Call, adding the temporary's name for an argument of the wrong class. The
-// instruction must pass has_valid_refs().
+// The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_call(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const Ref target = ins.args[1];

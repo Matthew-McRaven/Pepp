@@ -21,16 +21,15 @@
 
 namespace pepp::tc::ssa {
 
-// The internal data of a Module, for comparing memory locations, after LLVM's GlobalsAA. Changing the data
-// definitions, or letting another address escape through a function, invalidates the analysis.
+// The internal data of a Module, for comparing memory locations, after LLVM's GlobalsAA. Changing the data definitions,
+// or letting another address escape through a function, invalidates the analysis.
 class GlobalAliasAnalysis {
 public:
   explicit GlobalAliasAnalysis(const Module &module);
 
   // Returns true if the Module defines the symbol as data with internal linkage.
   bool is_internal_data(bts::StringID symbol) const;
-  // Returns false if the symbol is internal data and no function or initializer lets its address escape. Otherwise
-  // returns true.
+  // Returns false only for internal data whose address never escapes through a function or initializer.
   bool address_escapes(bts::StringID symbol) const;
 
 private:

@@ -43,8 +43,7 @@ struct Use {
   bool operator==(const Use &) const = default;
 };
 
-// The definitions and uses of each temporary of a function. Each block defines its parameters at the head. Adding or
-// removing a block, or changing instructions, parameters or a jump, invalidates the lists.
+// Each block defines its parameters at the head. Any change to the function invalidates the lists.
 class UseDefLists {
 public:
   explicit UseDefLists(const Function &fn);
@@ -52,8 +51,7 @@ public:
   u32 def_count(TmpID tmp) const;
   // Returns the block of the last definition in layout order, or null if there is none.
   const Block *def_block(TmpID tmp) const;
-  // Returns the instruction that last defines the temporary, or null if the last definition is a block parameter or
-  // none exists.
+  // Returns the last definition, or null if it is a block parameter or none exists.
   const Ins *def_ins(TmpID tmp) const;
   // Returns one Use for each read, in layout order.
   std::span<const Use> uses(TmpID tmp) const;

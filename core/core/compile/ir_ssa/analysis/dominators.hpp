@@ -24,10 +24,9 @@
 
 namespace pepp::tc::ssa {
 
-// The dominator tree of a function's blocks. Adding or removing a block, or changing a jump, invalidates the tree.
+// A change to the blocks or jumps invalidates the tree.
 class DominatorTree {
 public:
-  // Callers must build the graph from the function's current state.
   DominatorTree(const Function &fn, const ControlFlowGraph &cfg);
 
   // Returns the immediate dominator, or null for an unreachable or start block.
@@ -36,13 +35,11 @@ public:
   std::span<Block *const> children(const Block *block) const;
   // Returns the depth in the tree, or zero for an unreachable or start block.
   u32 level(const Block *block) const;
-  // Returns true if every path from the start block to the second argument passes through the first.
   // An unreachable block dominates only itself and has no other dominator.
   bool dominates(const Block *a, const Block *b) const;
   // Returns true if the two blocks differ and the first dominates the second.
   bool properly_dominates(const Block *a, const Block *b) const;
-  // Returns the nearest common dominator of two blocks, or the non-null argument if one is null.
-  // Returns null if the blocks differ and either is unreachable.
+  // Returns the non-null block if one is null, and null if the blocks differ and either is unreachable.
   const Block *find_nearest_common_dominator(const Block *a, const Block *b) const;
 
 private:
@@ -52,8 +49,8 @@ private:
   };
 
   const DominatorTreeNode &node(const Block *block) const { return _nodes.at(block->id); }
-  // Returns the nearest common dominator of two blocks, or the second argument if the first is null.
-  // Both idom chains must reach the start block.
+  // Returns the nearest common dominator of two blocks, or the second block if the first is null. Both idom chains must
+  // reach the start block.
   Block *intersect(const ControlFlowGraph &cfg, Block *a, Block *b) const;
 
   // Indexed by Block::id.

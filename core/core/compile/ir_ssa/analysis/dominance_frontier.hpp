@@ -24,16 +24,13 @@
 
 namespace pepp::tc::ssa {
 
-// The dominance frontiers of a function's blocks. Adding or removing a block, or changing a jump, invalidates the
-// frontiers.
+// A change to the blocks or jumps invalidates the frontiers.
 class DominanceFrontier {
 public:
-  // Callers must build the graph and the tree from the function's current state.
   DominanceFrontier(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &tree);
 
-  // Returns in layout order the blocks with a predecessor dominated by the argument, excluding those properly dominated
-  // by it.
-  // An unreachable block has an empty frontier and lies in no other block's frontier.
+  // Returns in layout order the blocks with a predecessor dominated by the argument, excluding those the argument
+  // properly dominates. Empty for an unreachable block, which is also in no frontier.
   std::span<Block *const> find(const Block *block) const;
 
 private:

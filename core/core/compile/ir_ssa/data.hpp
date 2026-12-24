@@ -24,8 +24,7 @@
 
 namespace pepp::tc::ssa {
 
-// The storage duration of a defined object (C23 6.2.4p1). A data definition cannot give an object automatic or
-// allocated duration.
+// Storage duration (C23 6.2.4p1). A data definition cannot give an object automatic or allocated duration.
 enum class StorageDuration : u8 { Static, Thread };
 
 struct DataValue {

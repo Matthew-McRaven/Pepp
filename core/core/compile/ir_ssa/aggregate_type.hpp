@@ -50,9 +50,9 @@ struct AggregateType {
   ObjectLayout layout;
 };
 
-// Returns the layout of the type, or nullopt if its size does not fit in a u32. Places each field at the next multiple
-// of its alignment and pads the size to a multiple of the largest alignment, declared or of a field. Callers must pass
-// a table holding the type of every TypeID in a field.
+// Places each field at a multiple of its alignment, and pads the size to a multiple of the largest alignment, declared
+// or of a field. Returns nullopt if the size does not fit in a u32. The table must hold the type of every TypeID in a
+// field.
 std::optional<ObjectLayout> object_layout(const AggregateType &type, std::span<const AggregateType> types,
                                           const DataLayout &layout);
 

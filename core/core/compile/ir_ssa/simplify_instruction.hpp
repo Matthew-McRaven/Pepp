@@ -23,17 +23,16 @@
 
 namespace pepp::tc::ssa {
 
-// Returns the constant to which the instruction folds, or nullopt. Callers must try folding before testing is_pinned(),
-// which returns true for every division by -1, including one that cannot trap.
+// Callers must try folding before testing is_pinned(), which returns true for every division by -1, even one that
+// cannot trap.
 std::optional<Con> fold_instruction(const Function &fn, const Ins &ins);
 
-// Sign-extends the instruction's integer constants, then rewrites x - c as x + -c for an integer c. Callers must pass
-// an unpinned instruction, since sign extension would make an i16 alloc size of 32768 negative.
+// Sign-extends integer constants and rewrites x - c as x + -c. Callers must pass an unpinned instruction, since sign
+// extension would make an i16 alloc size of 32768 negative.
 void canonicalize_constants(Function &fn, Ins &ins, const DataLayout &layout);
 
-// Returns the first operand of an integer instruction if OpInfo::identity (e.g., x + 0), OpInfo::idempotent (e.g.,
-// x & x) or the known widths (e.g., ext.u8 of a load.u8) show that the result equals it. Otherwise returns null.
-// Callers must pass widths which hold for the function.
+// Returns the first operand of an integer instruction if an identity, idempotence or the widths show the result equals
+// it (e.g., x + 0), else null. Callers must pass widths which hold for the function.
 Ref simplify_instruction(const Function &fn, const Ins &ins, const KnownWidths &widths);
 
 } // namespace pepp::tc::ssa

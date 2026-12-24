@@ -68,8 +68,7 @@ void rewrite_sub_as_add(Function &fn, Ins &ins) {
   ins.args[1] = Builder(fn).get_con(*negation);
 }
 
-// Returns true if the widths show that an ext yields its operand. Rejects an operand of another class, which cannot
-// replace the result.
+// Returns false for an operand whose class differs from the result's, since it cannot replace the result.
 bool is_redundant_extension(const Function &fn, const Ins &ins, const KnownWidths &widths) {
   if (class_of(fn, ins.args[0]) != ins.cls) return false;
   const DataType type = ins.op.type();

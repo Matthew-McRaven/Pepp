@@ -46,8 +46,8 @@ namespace pepp::tc::ssa {
 // must keep such an instruction in its block and in order among pinned instructions.
 bool is_pinned(const Function &fn, const Ins &ins);
 
-// Returns true if a pass may delete the instruction when nothing reads its result. A volatile load, store, blit, call,
-// vaarg and vastart have side effects.
+// Returns true if a pass may delete the instruction when nothing reads its result. False for a store, blit, call,
+// vaarg, vastart and volatile load.
 bool is_removable(const Ins &ins);
 
 } // namespace pepp::tc::ssa

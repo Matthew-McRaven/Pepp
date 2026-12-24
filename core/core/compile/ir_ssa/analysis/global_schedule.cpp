@@ -157,8 +157,8 @@ struct LateScheduler {
     return false;
   }
 
-  // Returns the block of least loop weight on the dominator tree path from the uses' nearest common dominator up to the
-  // earliest block. A tie goes to the block nearer the uses.
+  // Returns the block of least loop weight on the dominator tree path from the uses up to the earliest block. A tie
+  // goes to the block nearer the uses.
   const Block *best_block(const Block *earliest, const Block *latest) const {
     if (!dominators.dominates(earliest, latest))
       throw std::logic_error("global_schedule: the operands of a definition do not dominate its uses");

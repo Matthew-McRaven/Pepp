@@ -23,8 +23,7 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Returns true if the constants match in type and value. Compares floats and doubles by their bits, so -0.0 differs
-// from 0.0.
+// Compares floats and doubles by their bits, so -0.0 differs from 0.0.
 bool same_con(const Con &lhs, const Con &rhs) {
   if (lhs.value.index() != rhs.value.index()) return false;
   else if (const auto bits = float_bits(lhs)) return bits == float_bits(rhs);

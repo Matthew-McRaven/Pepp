@@ -25,15 +25,13 @@
 
 namespace pepp::tc::ssa {
 
-// The loops of a function, one for each target of a back edge. The target of a back edge is at or before its source in
-// reverse postorder. Adding or removing a block, or changing a jump, invalidates the loops.
+// One loop for each target of a back edge, an edge to a block at or before its source in reverse postorder. A change to
+// the blocks or jumps invalidates the loops.
 class LoopInfo {
 public:
-  // Callers must build the graph from the function's current state.
   LoopInfo(const Function &fn, const ControlFlowGraph &cfg);
 
-  // Returns in layout order every block of the loop headed by the argument, itself included.
-  // Returns an empty span for a block that heads no loop.
+  // The loop's blocks in layout order, the header included. Empty for a block heading no loop.
   std::span<Block *const> blocks(const Block *header) const;
   // Returns 10 to the power of the number of loops containing the block, saturating on u64 overflow.
   u64 loop_weight(const Block *block) const;

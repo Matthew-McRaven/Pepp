@@ -26,7 +26,6 @@
 
 namespace pepp::tc::ssa {
 
-// A basic block of a function.
 struct Block {
   bts::StringID name;
   // Index in Function::blocks.

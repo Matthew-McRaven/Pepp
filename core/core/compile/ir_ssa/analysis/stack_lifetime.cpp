@@ -120,8 +120,7 @@ struct LifetimeWalk {
   std::vector<StackSlot> &slots;
   // Indexed by reverse postorder number.
   std::vector<pepp::core::Interval<u32>> positions;
-  // Indexed like slots. Bit i is set if a store or blit writes byte i of the slot. Reading any other byte gives an
-  // unspecified value, so read_bytes() never marks it live.
+  // Indexed like slots. Bit i marks byte i as written. Other bytes hold unspecified values, so they are never live.
   std::vector<u64> written;
   // Indexed like slots. Bit i is set if byte i is live at the walk's position.
   std::vector<u64> live;
@@ -161,8 +160,7 @@ struct LifetimeWalk {
 
   void read_live_out(const Block &block, std::size_t number) {
     std::ranges::fill(live, 0);
-    // Skip each back edge, to a successor at or before the block in reverse postorder. extend_live_in() covers it at
-    // the loop header.
+    // Skip back edges, since extend_live_in() covers them at the loop header.
     for (const BlockCall &target : block.jump.successors()) {
       const u32 successor = cfg.rpo_number(target.block).value();
       for (u32 slot = 0; slot < slots.size(); ++slot)

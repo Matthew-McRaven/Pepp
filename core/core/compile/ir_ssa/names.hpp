@@ -24,8 +24,7 @@
 
 namespace pepp::tc::ssa {
 
-// Returns a unique name for each temporary, indexed by TmpID. Numbers unnamed parameters and results in block order,
-// then temporaries without a definition.
+// Indexed by TmpID. The names are unique.
 std::vector<std::string> tmp_names(const Function &fn, const Module &module);
 // Returns a unique label for each block, indexed by Block::id. Gives an unnamed block bbN (e.g., bb0).
 std::vector<std::string> block_names(const Function &fn, const Module &module);

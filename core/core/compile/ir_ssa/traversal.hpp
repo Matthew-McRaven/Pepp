@@ -24,9 +24,9 @@
 
 namespace pepp::tc::ssa {
 
-// Call f on each of the instruction's operands, left to right, including null Refs. For a call site, calls f on each
-// argument instead of the site's Ref. Each Call Ref must be valid per Function::is_valid(). With a non-const
-// instruction, f may replace the operands, call arguments included.
+// Visits operands left to right, null Refs included, and a call site's arguments instead of its Ref. Each Call Ref must
+// pass Function::is_valid(). With a non-const instruction, the callback may replace the operands, call arguments
+// included.
 template <typename Instruction, typename F> void for_each_operand(const Function &fn, Instruction &ins, F &&f) {
   for (auto &arg : ins.args) {
     if (arg.kind == RefKind::Call)

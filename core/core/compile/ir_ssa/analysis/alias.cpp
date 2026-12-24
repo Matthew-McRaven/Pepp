@@ -46,8 +46,7 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Calls f on each operand escaping through the instruction. Callers must skip a non-call instruction whose result has a
-// known base.
+// Callers must skip a non-call instruction whose result has a known base.
 template <typename F> void for_each_escaping_operand(const Function &fn, const Ins &ins, F &&f) {
   switch (ins.op.op) {
   // A load or blit only reads or writes the memory at an address.
@@ -95,8 +94,8 @@ void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
   // BaseOffsets already resolved every temporary, so any block order works.
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins)
-      // Examine every call, since a call computes no base from its operands. Elsewhere, skip an instruction whose
-      // result has a known base, because the uses of that result decide what escapes.
+      // A call computes no base from its operands. Elsewhere, the uses of a result with a known base decide what
+      // escapes.
       if (ins.op.op == Op::Call || !ins.to || !offsets.find(ins.to.tmp_id()))
         for_each_escaping_operand(fn, ins, escape);
     for_each_escaping_operand(fn, block->jump, escape);

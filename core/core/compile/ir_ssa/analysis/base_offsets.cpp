@@ -30,8 +30,8 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
     : _fn(fn), _offsets(fn.tmps.size()), _offsets_from_unknown(fn.tmps.size()) {
   const auto known_operand = [&](Ref ref) { return ref.is_tmp() ? _offsets[ref.index] : resolve(ref); };
   const auto any_operand = [&](Ref ref) { return resolve(ref); };
-  // Returns the base and offset of an instruction's result, before truncation, or nullopt if the result is not a base
-  // plus an offset. Adds and subtracts offsets as u64, since signed overflow is undefined.
+  // Returns nullopt unless the result is a base plus offset. Offsets are untruncated u64 sums, since signed overflow is
+  // undefined.
   const auto evaluate = [&](const Ins &ins, const auto &operand) -> std::optional<BaseOffset> {
     switch (ins.op.op) {
     case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};

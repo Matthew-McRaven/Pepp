@@ -55,8 +55,7 @@ struct PassRunOptions {
   bool records_il = true;
 };
 
-// A pass accepts and returns the IL forms in its row of pass_manager.cpp, and verify() must accept its input and
-// output. A pass given a PassContext adds to its own counters.
+// pass_manager.cpp lists each pass's IL forms. verify() must accept each pass's input and output.
 
 // Returns the output form of each scheduled pass. Throws std::invalid_argument for an invalid sequence.
 std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form = IlForm::General);
@@ -64,9 +63,8 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm inp
 // Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
 std::string_view counter_name(Pass pass, u32 index) noexcept;
 
-// Validate the pipeline before running, then verify and record each pass. An empty log starts with the input snapshot.
-// Callers must supply valid IL. The last run of a populated log must describe the incoming module.
-// A failing pass may leave the module partly rewritten.
+// Rejects an invalid pipeline before running. An empty log starts with the input snapshot. Callers must pass valid IL,
+// and the last run of a populated log must describe the module. A failing pass may leave the module partly rewritten.
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options = {});
 

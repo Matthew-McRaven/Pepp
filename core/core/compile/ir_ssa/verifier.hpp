@@ -37,18 +37,18 @@ enum class VerifierErrorCode : u8 {
   Return_Mismatch,
   Block_Expected,
   Jump_Expected, // Argument is the block's name without its sigil.
-  // Only for the start block, which must match the signature's parameter count. Argument is the block's name without
+  // Only for the start block, whose parameter count must match the signature's. Argument is the block's name without
   // its sigil.
   Parameter_Count,
-  // A start block parameter's class differs from the promoted_class() of its signature type. Argument is the
-  // parameter's name without its sigil.
+  // A start block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's name
+  // without its sigil.
   Parameter_Mismatch,
   Parameter_Repeated, // Argument is the parameter's name without its sigil.
   // Only for a missing second operand, since any other invalid one is Value_Invalid.
   CallSite_Invalid,
   CallArgument_Count,
-  // A temporary passed to a Call differs in class from the promoted_class() of its parameter's type. Argument is the
-  // temporary's name without its sigil.
+  // A Call argument's class is not the promoted_class() of its parameter's type. Argument is the temporary's name
+  // without its sigil.
   CallArgument_Mismatch,
   // A Call's result class differs from the promoted_class() of its signature type.
   CallResult_Mismatch,
@@ -70,8 +70,8 @@ enum class VerifierErrorCode : u8 {
   // For the next two, the argument is the temporary's name without its sigil.
   Operand_Mismatch,
   Argument_Mismatch,
-  // A ret's temporary differs in class from the promoted_class() of the signature's result type. Argument is the
-  // temporary's name without its sigil.
+  // A ret temporary's class is not the result type's promoted_class(). Argument is the temporary's name without its
+  // sigil.
   ReturnValue_Mismatch,
   // verify() also reports this code for a brif without a condition.
   Condition_Mismatch,
@@ -121,8 +121,7 @@ struct VerifierError {
 // Returns the block of a Block or InsSite subject. Returns null for any other subject.
 const Block *block_of(const VerifierErrorSubject &subject);
 
-// Returns the function's errors in block order, after those of its signature. The Module must hold the function's
-// names.
+// The Module must hold the function's names. Errors come in block order, after the signature's.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
 // Returns the definition's errors in item order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);

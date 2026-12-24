@@ -48,8 +48,7 @@ bool passes_differently(const AbiParam &caller, const AbiParam &callee) noexcept
   return caller.purpose != callee.purpose || caller.aggregate != callee.aggregate;
 }
 
-// Returns true if extension from the data type leaves the bits of the value's class unchanged. Also returns true for a
-// type that is neither Signed nor Unsigned.
+// A type neither Signed nor Unsigned needs no extension, so it counts as extended.
 bool is_extended(DataType type, u64 value, const DataLayout &layout) noexcept {
   const auto extended = extended_value(type, value);
   return !extended || ((*extended ^ value) & mask_of(promoted_class(type, layout).value())) == 0;
@@ -111,8 +110,8 @@ private:
   // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
-  // Fails if the call site passes too few arguments, disagrees on a byval or aggregate type, takes a result the callee
-  // does not return, or does not extend an argument as the callee's parameter type requires.
+  // Fails on too few arguments, a byval or aggregate mismatch, an unextended argument, or a used result from a callee
+  // that returns none.
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                            std::span<const u64> args, const Callee &callee) const;
   // Returns the next block, or null after a ret.

@@ -49,8 +49,8 @@ namespace pepp::tc::ssa {
 
 class GlobalAliasAnalysis;
 
-// Calls f on the base and offset of each operand escaping the function, even an integer or an address with an unknown
-// base. Callers must pass offsets built from the function's current state.
+// Passes the base and offset of each operand escaping the function to the callback, even an integer or an address with
+// an unknown base.
 void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
                                const std::function<void(const BaseOffset &)> &f);
 
@@ -75,22 +75,21 @@ struct AliasResult {
   bool operator==(const AliasResult &) const = default;
 };
 
-// The escaped locals of a function, for comparing memory locations. A local is an Alloc result or a byval parameter.
-// Changing instructions, parameters or a jump, or adding or removing a block, invalidates the analysis.
+// The escaped locals of a function, for comparing memory locations. A local is an Alloc result, a byval parameter or an
+// aggregate call result. Any change to the function invalidates the analysis.
 class AliasAnalysis {
 public:
-  // Callers must pass offsets built from the function's current state. escapes() accepts general IL, but alias()
-  // requires SSA form. alias() tells apart internal data only if passed a GlobalAliasAnalysis, which must be built from
-  // the function's Module and outlive this analysis.
+  // escapes() accepts general IL, but alias() needs SSA form. alias() tells internal data apart only if passed a
+  // GlobalAliasAnalysis, built from the function's Module and outliving this analysis.
   AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const DataLayout &layout,
                 const GlobalAliasAnalysis *globals = nullptr);
 
-  // Returns false if the address is based on an unescaped local. No call can write such a local, and a call
-  // reads it only as a StructArgument. A Ret of an aggregate also reads it. Returns true for every symbol, even
-  // internal data whose address never escapes, since a call may write the data by name.
+  // Returns false only for an address based on an unescaped local. No call can write such a local, and a call reads it
+  // only as a StructArgument. A Ret of an aggregate also reads it. Returns true for every symbol, even unescaped
+  // internal data, since a call may write the data by name.
   bool escapes(const BaseOffset &address) const;
-  // Returns how the locations overlap. Offsets wrap at the pointer's width. Callers must compare them only where each
-  // base holds a single value (e.g., not across iterations of a loop that redefines a base).
+  // Offsets wrap at the pointer's width. Callers must compare only where each base holds one value (e.g., not across
+  // iterations of a loop redefining a base).
   AliasResult alias(const MemoryLocation &first, const MemoryLocation &second) const;
 
 private:
@@ -99,8 +98,7 @@ private:
   LocalState state_of(const BaseOffset &address) const;
   // Returns true for a temporary base other than a local.
   bool is_unknown(const BaseOffset &address) const;
-  // Returns true if the first base is internal data and the second cannot hold its address. Callers must pass two
-  // different bases.
+  // Returns true if the first base is internal data and the second cannot hold its address. The bases must differ.
   bool never_aliases(const BaseOffset &address, const BaseOffset &other) const;
 
   // Indexed by TmpID.

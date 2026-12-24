@@ -23,19 +23,18 @@
 
 namespace pepp::tc::ssa {
 
-// How a parameter receives its argument. StructArgument, written byval in the IL, passes an aggregate by value through
-// a pointer to it. The callee receives the address of its own copy.
+// StructArgument, written byval in the IL, passes an aggregate by value. The callee receives the address of its own
+// copy.
 enum class ArgumentPurpose : u8 { Normal, StructArgument };
 
 // The type of one parameter or result.
 struct AbiParam {
-  // A parameter's temporary has the class promoted_class(type). If a Signed or Unsigned type is narrower than the
-  // class, the caller must sign- or zero-extend an argument to the class, and the callee a result. If a Bits type is
-  // narrower, the bits above it are unspecified.
+  // A parameter's temporary has class promoted_class(type). If a Signed or Unsigned type is narrower than that class,
+  // the caller must extend each argument to the class, and the callee the result. Bits above a narrower Bits type are
+  // unspecified.
   DataType type;
   ArgumentPurpose purpose = ArgumentPurpose::Normal;
-  // The aggregate passed by a StructArgument or returned by a function, otherwise null. With an aggregate, the data
-  // type is the i type as wide as a pointer.
+  // Null for a non-aggregate. For an aggregate, the data type is the i type as wide as a pointer.
   TypeID aggregate;
 
   bool is_byval() const noexcept { return purpose == ArgumentPurpose::StructArgument; }
