@@ -20,200 +20,92 @@
 #include <string_view>
 #include "../run_pass.hpp"
 
-TEST_CASE("IL tail recursion elimination", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
+namespace {
+using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::TailRecursionElimination); };
-  const auto eliminated = [&](std::string_view text) {
-    return counter_value(rewrite(text), TailRecursionCounter::TailCallsEliminated);
+pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
+  return run_pass(text, pepp::tc::Pass::TailRecursionElimination);
+}
+
+// The count of eliminated tail calls expected from a module defining @f.
+struct Row {
+  std::string_view text;
+  u64 eliminated = 0;
+};
+} // namespace
+
+TEST_CASE("IL tail recursion elimination selects tail calls", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  const Row rows[] = {
+      {.text = "define @f(%n: i16) { ^start: %m = sub %n, 1 : (i16, i16) -> i16 call @f(%m) : (i16) -> () ret }",
+       .eliminated = 1},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 nop : () -> () ret %r }",
+       .eliminated = 1},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
+               "store %n, @g : (i16, i16) -> () ret %r }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 ret %n }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 brif %r, ^one, ^two "
+               "^one: ret 1 ^two: ret 2 }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (s16) -> i16 ret %r }"},
+      // returns_value() never ends on ^loop without its bound.
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 jump ^loop ^loop: jump ^loop }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 jump ^join(%n, %r) "
+               "^join(%x: i16, %y: i16): ret %x }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 jump ^done "
+               "^done: store %n, @g : (i16, i16) -> () ret %r }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @g(%n) : (i16) -> i16 ret %r }"},
+      // @g may keep the address of %s, so @f cannot reuse its frame.
+      {.text = "define @f(%n: i16) -> i16 { ^start: %s = alloc 2 {align = 2} : (i16) -> i16 "
+               "call @g(%s) : (i16) -> () %r = call @f(%n) : (i16) -> i16 ret %r }"},
+      {.text = "!pair = {i16, i16} define @f(%p: i16 {byval = !pair}) -> i16 { ^start: "
+               "%r = call @f(%p) : (i16 {byval = !pair}) -> i16 ret %r }"},
+      {.text = "!pair = {i16, i16} define @f(%n: i16) -> !pair { ^start: %r = call @f(%n) : (i16) -> !pair ret %r }"},
+      // The linker may pick another common definition of @f.
+      {.text = "define common @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 ret %r }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %s = alloc %n {align = 2} : (i16) -> i16 "
+               "%r = call @f(%n) : (i16) -> i16 ret %r }"},
   };
+  for (const auto &[text, eliminated] : rows) {
+    INFO(text);
+    CHECK(counter_value(rewrite(text), TailRecursionCounter::TailCallsEliminated) == eliminated);
+  }
+}
 
-  // %slot stays in the start block, since an alloc in the loop would no longer be static.
-  const auto sum = rewrite(R"(define @sum(%n: i16, %total: i16) -> i16 {
+TEST_CASE("IL tail recursion elimination adds a loop header", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // An alloc is static only in the start block, so %s stays there.
+  const auto record = rewrite(R"(define @f(%n: i16, %m: i16) -> i16 {
 ^start:
-  %slot = alloc 2 {align = 2} : (i16) -> i16
-  store %n, %slot : (i16, i16) -> ()
-  %done = cmp.eq %n, 0 : (i16, i16) -> i16
-  brif %done, ^base, ^step
-
-^base:
-  ret %total
-
-^step:
-  %v = load %slot : (i16) -> i16
-  %m = sub %n, 1 : (i16, i16) -> i16
-  %t = add %total, %v : (i16, i16) -> i16
-  %r = call @sum(%m, %t) : (i16, i16) -> i16
-  ret %r
+  %s = alloc 2 {align = 2} : (i16) -> i16  store %n, %s : (i16, i16) -> ()
+  switch %n, ^base, [1: ^one, 2: ^two]
+^base: jump ^join(7)
+^one: %r = call @f(%m, 1) : (i16, i16) -> i16  jump ^inner(%r)
+^two: %q = call @f(%m, %n) : (i16, i16) -> i16  ret %q
+^inner(%x: i16): jump ^join(%x)
+^join(%y: i16): ret %y
 }
 )");
-  CHECK(*sum.text == R"(define @sum(%n: i16, %total: i16) -> i16 {
-^start:
-  %slot = alloc 2 {align = 2} : (i16) -> i16
-  jump ^start.1(%n, %total)
-
-^start.1(%n.1: i16, %total.1: i16):
-  store %n.1, %slot : (i16, i16) -> ()
-  %done = cmp.eq %n.1, 0 : (i16, i16) -> i16
-  brif %done, ^base, ^step
-
-^base:
-  ret %total.1
-
-^step:
-  %v = load %slot : (i16) -> i16
-  %m = sub %n.1, 1 : (i16, i16) -> i16
-  %t = add %total.1, %v : (i16, i16) -> i16
-  nop : () -> ()
-  jump ^start.1(%m, %t)
-}
-)");
-  CHECK(counter_value(sum, TailRecursionCounter::TailCallsEliminated) == 1);
-
-  // ^one returns its call's result through ^inner and ^join. Jumping to the header instead leaves ^inner unreachable.
-  const auto walk = rewrite(R"(define @walk(%n: i16) -> i16 {
-^start:
-  %done = cmp.eq %n, 0 : (i16, i16) -> i16
-  brif %done, ^zero, ^step
-
-^zero:
-  jump ^join(7)
-
-^step:
-  %odd = and %n, 1 : (i16, i16) -> i16
-  brif %odd, ^one, ^two
-
-^one:
-  %a = sub %n, 1 : (i16, i16) -> i16
-  %r = call @walk(%a) : (i16) -> i16
-  jump ^inner(%r)
-
-^two:
-  %b = sub %n, 2 : (i16, i16) -> i16
-  %s = call @walk(%b) : (i16) -> i16
-  ret %s
-
-^inner(%x: i16):
-  jump ^join(%x)
-
-^join(%y: i16):
-  ret %y
-}
-)");
-  CHECK(*walk.text == R"(define @walk(%n: i16) -> i16 {
-^start:
-  jump ^start.1(%n)
-
-^start.1(%n.1: i16):
-  %done = cmp.eq %n.1, 0 : (i16, i16) -> i16
-  brif %done, ^zero, ^step
-
-^zero:
-  jump ^join(7)
-
-^step:
-  %odd = and %n.1, 1 : (i16, i16) -> i16
-  brif %odd, ^one, ^two
-
-^one:
-  %a = sub %n.1, 1 : (i16, i16) -> i16
-  nop : () -> ()
-  jump ^start.1(%a)
-
-^two:
-  %b = sub %n.1, 2 : (i16, i16) -> i16
-  nop : () -> ()
-  jump ^start.1(%b)
-
-^join(%y: i16):
-  ret %y
-}
-)");
-  CHECK(counter_value(walk, TailRecursionCounter::TailCallsEliminated) == 2);
-
-  // A tail call in the start block moves to the header, and the pass eliminates it there.
-  CHECK(eliminated(R"(define @spin(%n: i16) {
-^start:
-  %m = sub %n, 1 : (i16, i16) -> i16
-  call @spin(%m) : (i16) -> ()
-  ret
-}
-)") == 1);
-
-  // The pass keeps every call. ^work adds to the result, ^other returns %n instead, ^signature passes a signed
-  // argument, ^cycle never reaches a ret, and ^join returns %y while %x receives the result of the call in ^pair.
-  CHECK(eliminated(R"(define @keeps(%n: i16) -> i16 {
-^start:
-  switch %n, ^work, [1: ^other, 2: ^signature, 3: ^cycle, 4: ^pair]
-
-^work:
-  %a = call @keeps(%n) : (i16) -> i16
-  %a1 = add %a, 1 : (i16, i16) -> i16
-  ret %a1
-
-^other:
-  %b = call @keeps(%n) : (i16) -> i16
-  ret %n
-
-^signature:
-  %c = call @keeps(%n) : (s16) -> i16
-  ret %c
-
-^cycle:
-  %d = call @keeps(%n) : (i16) -> i16
-  jump ^empty
-
-^empty:
-  jump ^empty
-
-^pair:
-  %e = call @keeps(%n) : (i16) -> i16
-  jump ^join(%e, %n)
-
-^join(%x: i16, %y: i16):
-  ret %y
-}
-)") == 0);
-
-  // Every function here makes a tail call which cannot become a jump.
-  for (const std::string_view text : {
-           R"(declare @note(i16)
-define @escapes(%n: i16) -> i16 {
+  CHECK(*record.text == R"(define @f(%n: i16, %m: i16) -> i16 {
 ^start:
   %s = alloc 2 {align = 2} : (i16) -> i16
-  call @note(%s) : (i16) -> ()
-  %r = call @escapes(%n) : (i16) -> i16
-  ret %r
+  jump ^start.1(%n, %m)
+
+^start.1(%n.1: i16, %m.1: i16):
+  store %n.1, %s : (i16, i16) -> ()
+  switch %n.1, ^base, [1: ^one, 2: ^two]
+
+^base:
+  jump ^join(7)
+
+^one:
+  nop : () -> ()
+  jump ^start.1(%m.1, 1)
+
+^two:
+  nop : () -> ()
+  jump ^start.1(%m.1, %n.1)
+
+^join(%y: i16):
+  ret %y
 }
-)",
-           R"(!pair = {i16, i16}
-define @byval(%p: i16 {byval = !pair}) -> i16 {
-^start:
-  %r = call @byval(%p) : (i16 {byval = !pair}) -> i16
-  ret %r
-}
-)",
-           R"(!pair = {i16, i16}
-define @aggregate(%n: i16) -> !pair {
-^start:
-  %r = call @aggregate(%n) : (i16) -> !pair
-  ret %r
-}
-)",
-           R"(define common @common(%n: i16) -> i16 {
-^start:
-  %r = call @common(%n) : (i16) -> i16
-  ret %r
-}
-)",
-           R"(define @dynamic(%n: i16) -> i16 {
-^start:
-  %s = alloc %n {align = 2} : (i16) -> i16
-  %r = call @dynamic(%n) : (i16) -> i16
-  ret %r
-}
-)"}) {
-    CAPTURE(text);
-    CHECK(eliminated(text) == 0);
-  }
+)");
+  CHECK(counter_value(record, TailRecursionCounter::TailCallsEliminated) == 2);
 }
