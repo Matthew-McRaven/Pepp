@@ -18,6 +18,7 @@
 #include <bit>
 #include <optional>
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -42,15 +43,9 @@ bool rewrite(Ins &ins, Op op, Ref lhs, Ref rhs = {}) {
   return true;
 }
 
-// Returns false unless it rewrites a mul, udiv or urem by a power of two. Callers must pass an integer instruction.
-bool strength_reduce(Builder &builder, const Function &fn, Ins &ins) {
+// Returns false unless it rewrites a udiv or urem by a power of two. Callers must pass an integer instruction.
+bool strength_reduce_unsigned(Builder &builder, const Function &fn, Ins &ins) {
   const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
-  if (ins.op.op == Op::Mul) {
-    for (std::size_t i = 0; i < 2; ++i)
-      if (const auto exponent = power_of_two(fn, ins.args[i], ins.cls))
-        return rewrite(ins, Op::Shl, ins.args[1 - i], con(*exponent));
-    return false;
-  }
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
   if (!exponent) return false;
   if (ins.op.op == Op::Udiv) return rewrite(ins, Op::Shr, ins.args[0], con(*exponent));
@@ -86,13 +81,77 @@ bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
   return rewrite(ins, Op::Sub, dividend, place(Op::And, sum, con(~mask)));
 }
 
+// The nonzero digits of a number written with the digits 1, 0 and -1, each held as the bit at its index.
+struct SignedDigits {
+  u64 positive, negative;
+};
+
+// Returns the most add and sub instructions worth placing instead of a mul of the value class.
+int max_mul_adds(Architecture arch, ValueClass cls) {
+  switch (arch) {
+  case Architecture::PEP8: [[fallthrough]];
+  case Architecture::PEP9: [[fallthrough]];
+  case Architecture::PEP10: return cls == ValueClass::I16 ? 3 : cls == ValueClass::I32 ? 1 : 0;
+  default: return 0;
+  }
+}
+
+// Returns the non-adjacent form of a constant truncated to the class's width, but with a leading 1 0 -1 as the shorter
+// 1 1. Returns nullopt for any other value, if the highest digit is not 1, or if the adds and subs exceed the limit.
+std::optional<SignedDigits> multiplier_digits(const Function &fn, Ref ref, ValueClass cls, int max_adds) {
+  const auto value = integer_constant(fn, ref);
+  if (!value) return std::nullopt;
+  const u64 multiplier = static_cast<u64>(*value) & mask_of(cls), half = multiplier >> 1, sum = multiplier + half;
+  // Mask off a digit carried past the width.
+  const u64 nonzero = (half ^ sum) & mask_of(cls);
+  u64 positive = sum & nonzero, negative = half & nonzero;
+  // The masks share no bit, so the larger one holds the highest digit.
+  if (positive <= negative || std::popcount(nonzero) - 1 > max_adds) return std::nullopt;
+  const u64 top = std::bit_floor(positive);
+  if (negative & (top >> 2)) {
+    positive ^= top | (top >> 1) | (top >> 2);
+    negative ^= top >> 2;
+  }
+  return SignedDigits{positive, negative};
+}
+
+// Places the shifts, adds and subs computing the product, rewrites the mul as the last one, and returns true.
+bool rewrite_as_shifts(Builder &builder, Ins &ins, Ref x, SignedDigits digits) {
+  u64 rest = digits.positive | digits.negative;
+  // The index of the last digit applied to the product.
+  i64 index = std::bit_width(rest) - 1;
+  Ref product = x;
+  for (rest ^= u64{1} << index; rest != 0; rest ^= u64{1} << index) {
+    const i64 next = std::bit_width(rest) - 1;
+    const Ref shifted = builder.place(Operation{Op::Shl}, ins.cls, {product, builder.get_con(Con{index - next})});
+    index = next;
+    const Op op = (digits.negative >> index) & 1 ? Op::Sub : Op::Add;
+    // No shift follows the digit at index 0.
+    if (index == 0) return rewrite(ins, op, shifted, x);
+    product = builder.place(Operation{op}, ins.cls, {shifted, x});
+  }
+  return rewrite(ins, Op::Shl, product, builder.get_con(Con{index}));
+}
+
+// Returns false unless it rewrites a mul by a constant as shifts, adds and subs. Callers must pass an integer
+// instruction and place it after this call, which places its new operands.
+bool strength_reduce_mul(Builder &builder, const Function &fn, Ins &ins, Architecture arch) {
+  if (ins.op.op != Op::Mul) return false;
+  for (std::size_t i = 0; i < 2; ++i)
+    if (const auto digits = multiplier_digits(fn, ins.args[i], ins.cls, max_mul_adds(arch, ins.cls)))
+      return rewrite_as_shifts(builder, ins, ins.args[1 - i], *digits);
+  return false;
+}
+
 } // namespace
 
-void strength_reduction(Function &fn, const Module &, PassContext &context) {
+void strength_reduction(Function &fn, const Module &module, PassContext &context) {
   Builder builder(fn);
   u64 strength_reductions = 0;
   rewrite_instructions(fn, builder, [&](Ins &ins) {
-    if (is_integer(ins.cls) && (strength_reduce(builder, fn, ins) || strength_reduce_signed(builder, fn, ins)))
+    if (is_integer(ins.cls) &&
+        (strength_reduce_unsigned(builder, fn, ins) || strength_reduce_signed(builder, fn, ins) ||
+         strength_reduce_mul(builder, fn, ins, module.layout.arch)))
       ++strength_reductions;
     builder.place(ins);
   });

@@ -32,7 +32,9 @@ enum class StrengthReductionCounter : u32 {
 inline constexpr auto strength_reduction_counter_names =
     pass_counter_names<StrengthReductionCounter>("strength_reductions");
 
-// Rewrites integer mul, div and rem by powers of two as cheaper instructions, after LLVM's InstCombine and DAGCombiner.
+// Rewrites integer mul by a constant as shifts, adds and subs, after GCC's synth_mult, and div and rem by powers of two
+// as cheaper instructions, after LLVM's InstCombine and DAGCombiner. Keeps a mul which needs more adds and subs than
+// the target allows, or whose constant is negative and near zero (e.g., -3).
 void strength_reduction(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

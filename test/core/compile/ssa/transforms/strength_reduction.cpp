@@ -38,11 +38,15 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %rem1 = rem %a, 1 : (i16, i16) -> i16
   %divmin = div %a, -32768 : (i16, i16) -> i16
   %fmul = mul %f, 4 : (f32, f32) -> f32
+  %mul31 = mul %a, 31 : (i16, i16) -> i16
+  %mul100 = mul %a, 100 : (i16, i16) -> i16
+  %wide100 = mul %b, 100 : (i32, i32) -> i32
+  %neg = mul %a, -3 : (i16, i16) -> i16
   ret %mul4
 }
 )",
                                pepp::tc::Pass::StrengthReduction, {});
-  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 11);
+  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 14);
   CHECK(*record.text == R"(define @f(%a: i16, %b: i32, %f: f32) -> i16 {
 ^start:
   %mul4 = shl %a, 2 : (i16, i16) -> i16
@@ -51,23 +55,33 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %udiv8 = shr %a, 3 : (i16, i16) -> i16
   %urem8 = and %a, 7 : (i16, i16) -> i16
   %udivmin = shr %a, 15 : (i16, i16) -> i16
-  %mul3 = mul %a, 3 : (i16, i16) -> i16
-  %0 = sar %a, 15 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
-  %1 = and %0, 7 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
-  %2 = add %a, %1 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
-  %3 = and %2, -8 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
-  %rem8 = sub %a, %3 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
-  %4 = sar %a, 15 : (i16, i16) -> i16
-  %5 = and %4, 7 : (i16, i16) -> i16
-  %6 = add %a, %5 : (i16, i16) -> i16
-  %div8 = sar %6, 3 : (i16, i16) -> i16
-  %7 = shr %b, 31 : (i32, i16) -> i32
-  %8 = add %b, %7 : (i32, i32) -> i32
-  %b = sar %8, 1 : (i32, i16) -> i32
+  %0 = shl %a, 1 : (i16, i16) -> i16
+  %mul3 = add %0, %a : (i16, i16) -> i16
+  %1 = sar %a, 15 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %2 = and %1, 7 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %3 = add %a, %2 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %4 = and %3, -8 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %rem8 = sub %a, %4 {loc = ["f.c", 3, 5]} : (i16, i16) -> i16
+  %5 = sar %a, 15 : (i16, i16) -> i16
+  %6 = and %5, 7 : (i16, i16) -> i16
+  %7 = add %a, %6 : (i16, i16) -> i16
+  %div8 = sar %7, 3 : (i16, i16) -> i16
+  %8 = shr %b, 31 : (i32, i16) -> i32
+  %9 = add %b, %8 : (i32, i32) -> i32
+  %b = sar %9, 1 : (i32, i16) -> i32
   %div1 = copy %a : (i16) -> i16
   %rem1 = copy 0 : (i16) -> i16
   %divmin = div %a, -32768 : (i16, i16) -> i16
   %fmul = mul %f, 4 : (f32, f32) -> f32
+  %10 = shl %a, 5 : (i16, i16) -> i16
+  %mul31 = sub %10, %a : (i16, i16) -> i16
+  %11 = shl %a, 1 : (i16, i16) -> i16
+  %12 = add %11, %a : (i16, i16) -> i16
+  %13 = shl %12, 3 : (i16, i16) -> i16
+  %14 = add %13, %a : (i16, i16) -> i16
+  %mul100 = shl %14, 2 : (i16, i16) -> i16
+  %wide100 = mul %b, 100 : (i32, i32) -> i32
+  %neg = mul %a, -3 : (i16, i16) -> i16
   ret %mul4
 }
 )");
