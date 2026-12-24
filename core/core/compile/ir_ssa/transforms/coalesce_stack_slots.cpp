@@ -50,6 +50,7 @@
 #include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/stack_lifetime.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/math/geom/interval.hpp"
@@ -190,10 +191,10 @@ void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std
 
 } // namespace
 
-void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void coalesce_stack_slots(Function &fn, const Module &module, PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
-  const AliasAnalysis aliases(fn, offsets, layout);
+  const AliasAnalysis aliases(fn, offsets, module.layout);
   // StackLifetime needs loops built from the graph passed to it.
   const ControlFlowGraph lifetime_cfg = loop_weight_ordered_cfg(fn, LoopInfo(fn, cfg));
   const LoopInfo lifetime_loops(fn, lifetime_cfg);
@@ -208,12 +209,11 @@ void coalesce_stack_slots(Function &fn, const c::DataLayout &layout, PassContext
   fuse_allocs(fn, lifetime.slots(), groups);
   replace_addresses(fn, lifetime.slots(), leaders);
 
-  if (!context) return;
   u32 slots_fused = 0;
   for (u32 slot = 0; slot < leaders.size(); ++slot) slots_fused += leaders[slot] != slot;
-  context->count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
-  context->count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
-  context->count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
+  context.count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
+  context.count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
+  context.count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
 }
 
 } // namespace pepp::tc::ssa

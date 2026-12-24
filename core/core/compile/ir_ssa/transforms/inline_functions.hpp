@@ -35,6 +35,6 @@ inline constexpr auto inline_counter_names = pass_counter_names<InlineCounter>("
 // at any size, and other callees up to a cost threshold. Removes an internal function after replacing all its uses.
 // Keeps calls of recursive, variadic and common functions and of functions with a non-static alloc, and calls with a
 // mismatched signature or an aggregate too large for one blit.
-void inline_functions(Module &module, PassContext *context = nullptr);
+void inline_functions(Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

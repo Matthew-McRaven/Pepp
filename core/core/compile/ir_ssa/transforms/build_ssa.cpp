@@ -228,7 +228,7 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 }
 } // namespace
 
-std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext *context) {
+std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext &context) {
   remove_unreachable_blocks(fn);
   if (fn.blocks.empty()) return {};
   const ControlFlowGraph cfg(fn);
@@ -252,7 +252,7 @@ std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassCon
     const std::span<Block *const> children = tree.children(block);
     stack.insert(stack.end(), children.rbegin(), children.rend());
   }
-  if (context) context->count(fn, BuildSSACounter::BlockParamsInserted, renaming.params_inserted);
+  context.count(fn, BuildSSACounter::BlockParamsInserted, renaming.params_inserted);
   return {};
 }
 

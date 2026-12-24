@@ -120,7 +120,7 @@ u64 replace_jumps(Function &fn) {
 
 } // namespace
 
-void simplify_cfg(Function &fn, PassContext *context) {
+void simplify_cfg(Function &fn, const Module &, PassContext &context) {
   u64 merged = 0;
   u64 replaced = 0;
   do {
@@ -130,11 +130,9 @@ void simplify_cfg(Function &fn, PassContext *context) {
     const u64 params_removed = replace_params(fn, incoming);
     merged = merge_blocks(fn, incoming);
     replaced = replace_jumps(fn);
-    if (context) {
-      context->count(fn, SimplifyCFGCounter::BlockParamsRemoved, params_removed);
-      context->count(fn, SimplifyCFGCounter::BlocksMerged, merged);
-      context->count(fn, SimplifyCFGCounter::JumpsReplaced, replaced);
-    }
+    context.count(fn, SimplifyCFGCounter::BlockParamsRemoved, params_removed);
+    context.count(fn, SimplifyCFGCounter::BlocksMerged, merged);
+    context.count(fn, SimplifyCFGCounter::JumpsReplaced, replaced);
   } while (merged || replaced);
 }
 

@@ -146,17 +146,15 @@ void order_instructions(Function &fn) {
 
 } // namespace
 
-void global_code_motion(Function &fn, PassContext *context) {
+void global_code_motion(Function &fn, const Module &, PassContext &context) {
   remove_unreachable_blocks(fn);
   const GlobalSchedule schedule = schedule_function(fn);
   const u64 params_removed = remove_unused_params(fn, schedule);
   const MotionCounts motion = move_instructions(fn, schedule);
   order_instructions(fn);
-  if (context) {
-    context->count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
-    context->count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
-    context->count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
-  }
+  context.count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
+  context.count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
+  context.count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
 }
 
 } // namespace pepp::tc::ssa

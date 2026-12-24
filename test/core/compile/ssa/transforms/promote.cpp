@@ -88,7 +88,9 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   pepp::tc::support::SourceFileTable sources;
   Function &fn = parse_function(never_stored, module, sources);
   std::vector<std::string> messages;
-  for (const VerifierError &error : promote(fn, module)) messages.push_back(to_string(error.code, error.argument));
+  PassContext context(sources);
+  for (const VerifierError &error : promote(fn, module, context))
+    messages.push_back(to_string(error.code, error.argument));
   CHECK(messages == std::vector{to_string(VerifierErrorCode::Slot_NeverStored, "s")});
   CHECK(verify(fn, module).empty());
   CHECK(to_string(fn, module, sources) == never_stored);

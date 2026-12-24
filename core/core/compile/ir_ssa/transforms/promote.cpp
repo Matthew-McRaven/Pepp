@@ -116,7 +116,7 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 }
 } // namespace
 
-std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext *context) {
+std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context) {
   Block *start = fn.start();
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
@@ -127,7 +127,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
     const TmpID slot = ins.to.tmp_id();
     const auto info = analyze_slot(lists, module.layout, slot);
     if (!info) {
-      if (context && context->keeps_remarks()) remark_missed(*context, fn, ins, names.tmp(slot), info.error());
+      if (context.keeps_remarks()) remark_missed(context, fn, ins, names.tmp(slot), info.error());
     } else if (info->load && !info->cls)
       errors.push_back({.code = VerifierErrorCode::Slot_NeverStored,
                         .subject = *info->load,
@@ -163,7 +163,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
       alloc->cls = *info.cls;
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;
-  if (context) context->count(fn, PromoteCounter::SlotsPromoted, slots.size());
+  context.count(fn, PromoteCounter::SlotsPromoted, slots.size());
   return {};
 }
 

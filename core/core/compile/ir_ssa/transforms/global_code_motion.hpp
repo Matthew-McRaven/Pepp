@@ -44,6 +44,7 @@
 namespace pepp::tc::ssa {
 
 class PassContext;
+struct Module;
 
 enum class GlobalCodeMotionCounter : u32 {
   InstructionsMoved = first_pass_counter,
@@ -59,6 +60,6 @@ inline constexpr auto global_code_motion_counter_names =
 // precedes its uses. These moves include loop-invariant code motion (LICM), but pinned instructions (e.g., loads) keep
 // their block and relative order. Removes nops, unreachable blocks, and unused instructions and block parameters. The
 // input's definitions need not dominate their uses.
-void global_code_motion(Function &fn, PassContext *context = nullptr);
+void global_code_motion(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

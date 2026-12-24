@@ -94,7 +94,7 @@ bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
 
 } // namespace
 
-void strength_reduction(Function &fn, PassContext *context) {
+void strength_reduction(Function &fn, const Module &, PassContext &context) {
   Builder builder(fn);
   u64 strength_reductions = 0;
   for (Block *block : fn.blocks) {
@@ -109,7 +109,7 @@ void strength_reduction(Function &fn, PassContext *context) {
       builder.place(ins);
     }
   }
-  if (context) context->count(fn, StrengthReductionCounter::StrengthReductions, strength_reductions);
+  context.count(fn, StrengthReductionCounter::StrengthReductions, strength_reductions);
 }
 
 } // namespace pepp::tc::ssa

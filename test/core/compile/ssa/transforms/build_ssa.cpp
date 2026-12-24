@@ -141,7 +141,8 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
 )",
                                            module, sources);
   std::vector<std::string> messages;
-  for (const VerifierError &error : build_ssa(uninitialized, module))
+  PassContext context(sources);
+  for (const VerifierError &error : build_ssa(uninitialized, module, context))
     messages.push_back(to_string(error.code, error.argument));
   CHECK(messages == std::vector{to_string(VerifierErrorCode::Value_Uninitialized, "y"),
                                 to_string(VerifierErrorCode::Value_Uninitialized, "x")});

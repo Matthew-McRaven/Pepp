@@ -22,6 +22,7 @@
 namespace pepp::tc::ssa {
 
 class PassContext;
+struct Module;
 
 enum class SimplifyCFGCounter : u32 {
   BlockParamsRemoved = first_pass_counter,
@@ -37,6 +38,6 @@ inline constexpr auto simplify_cfg_counter_names =
 // to a predecessor ending in a `jump` to it. Replaces a `brif` or `switch` with one jump if its targets are one block
 // with equal arguments, or empty blocks sharing a `jump`, `ret` or `trap`. Removes unreachable blocks, and repeats
 // until no block merges and no jump changes.
-void simplify_cfg(Function &fn, PassContext *context = nullptr);
+void simplify_cfg(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

@@ -17,6 +17,7 @@
 
 #include <catch/catch.hpp>
 #include <string>
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
@@ -126,8 +127,9 @@ TEST_CASE("C lowering stores each object in a slot",
 
     // g stores undef to its slot, so promote has a store to rewrite as a copy.
     ssa::Function &g = *module.functions[1];
-    CHECK(ssa::promote(g, module).empty());
-    CHECK(ssa::build_ssa(g, module).empty());
+    ssa::PassContext context(ctx.sources());
+    CHECK(ssa::promote(g, module, context).empty());
+    CHECK(ssa::build_ssa(g, module, context).empty());
     CHECK(ssa::verify(g, module).empty());
     CHECK(ssa::verify_ssa(g, module).empty());
     CHECK(function_text(module, 1) == fmt::format(R"(define @g() -> {0} {{

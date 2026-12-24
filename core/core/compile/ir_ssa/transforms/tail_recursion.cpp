@@ -27,6 +27,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -124,8 +125,8 @@ void jump_to_header(const Function &fn, Block &block, Block *header) {
 
 } // namespace
 
-void eliminate_tail_recursion(Function &fn, const c::DataLayout &layout, PassContext *context) {
-  const std::vector<Block *> tail_call_blocks = find_tail_call_blocks(fn, layout);
+void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context) {
+  const std::vector<Block *> tail_call_blocks = find_tail_call_blocks(fn, module.layout);
   if (!tail_call_blocks.empty()) {
     const Block *start = fn.start();
     Block *header = insert_header(fn);
@@ -133,7 +134,7 @@ void eliminate_tail_recursion(Function &fn, const c::DataLayout &layout, PassCon
     for (Block *block : tail_call_blocks) jump_to_header(fn, block == start ? *header : *block, header);
     remove_unreachable_blocks(fn);
   }
-  if (context) context->count(fn, TailRecursionCounter::TailCallsEliminated, tail_call_blocks.size());
+  context.count(fn, TailRecursionCounter::TailCallsEliminated, tail_call_blocks.size());
 }
 
 } // namespace pepp::tc::ssa

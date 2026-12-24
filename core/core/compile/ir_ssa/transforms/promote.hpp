@@ -39,8 +39,8 @@ inline constexpr auto promote_counter_names = pass_counter_names<PromoteCounter>
 // every access has the same size, every stored value has the same class, and no load extends a stored float. If some
 // path loads a slot before storing to it, defines the temporary as undef in the start block. Returns an error for each
 // qualifying slot with a load and no store, and leaves the function unchanged. Callers must pass a function passing
-// verify(), with its names in the Module. If given a context, counts the promoted slots and, if it keeps remarks,
-// records a missed remark for each slot that does not qualify.
-std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext *context = nullptr);
+// verify(), with its names in the Module. Counts the promoted slots and, if the context keeps remarks, records a missed
+// remark for each slot that does not qualify.
+std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

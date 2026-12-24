@@ -16,6 +16,7 @@
  */
 
 #include <catch/catch.hpp>
+#include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
@@ -193,15 +194,16 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
   // x is live into the loop header from the entry and from the body, so the header gets one block parameter. y is never
   // loaded, so it adds none.
   ssa::Function &u = *module.functions[2];
-  CHECK(ssa::promote(u, module).empty());
-  CHECK(ssa::build_ssa(u, module).empty());
+  ssa::PassContext context(ctx.sources());
+  CHECK(ssa::promote(u, module, context).empty());
+  CHECK(ssa::build_ssa(u, module, context).empty());
   CHECK(ssa::verify_ssa(u, module).empty());
   CHECK(u.blocks[1]->params.size() == 1);
 
   // promote leaves x's alloc, store and loads, since every access is volatile. (void)x places the first load and
   // discards the value.
   ssa::Function &keep = *module.functions[7];
-  CHECK(ssa::promote(keep, module).empty());
+  CHECK(ssa::promote(keep, module, context).empty());
   CHECK(function_text(module, 7) == R"(define @keep() -> i16 {
 ^bb0:
   %x = alloc 2 {align = 2} : (i16) -> i16
@@ -327,7 +329,8 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
 
   // The switch jumps past the declaration of x, so the default case reads x before any store.
   ssa::Function &jumped = *module.functions[4];
-  CHECK(ssa::promote(jumped, module).empty());
-  CHECK(ssa::build_ssa(jumped, module).empty());
+  ssa::PassContext context(ctx.sources());
+  CHECK(ssa::promote(jumped, module, context).empty());
+  CHECK(ssa::build_ssa(jumped, module, context).empty());
   CHECK(ssa::verify_ssa(jumped, module).empty());
 }

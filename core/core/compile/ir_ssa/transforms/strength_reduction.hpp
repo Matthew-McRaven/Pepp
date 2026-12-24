@@ -22,6 +22,7 @@
 namespace pepp::tc::ssa {
 
 class PassContext;
+struct Module;
 
 enum class StrengthReductionCounter : u32 {
   StrengthReductions = first_pass_counter,
@@ -34,6 +35,6 @@ inline constexpr auto strength_reduction_counter_names =
 // Rewrites each integer multiplication, unsigned division and unsigned remainder by a power of two as a left shift,
 // right shift or mask, as LLVM's InstCombine does. Expands each signed division and remainder by a positive power of
 // two into at most five instructions, as LLVM's DAGCombiner does.
-void strength_reduction(Function &fn, PassContext *context = nullptr);
+void strength_reduction(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

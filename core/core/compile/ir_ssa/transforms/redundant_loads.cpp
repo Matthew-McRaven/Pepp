@@ -183,7 +183,7 @@ void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, c
 }
 
 void replace_function_loads(Function &fn, const c::DataLayout &layout, const GlobalAliasAnalysis &globals,
-                            PassContext *context) {
+                            PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
   const LoopInfo loops(fn, cfg);
@@ -199,16 +199,14 @@ void replace_function_loads(Function &fn, const c::DataLayout &layout, const Glo
       if (const auto location = location_of(state.search, *read_access(ins)))
         replace_load(fn, state, layout, {block, i, *location});
     }
-  if (context) {
-    context->count(fn, RedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
-    context->count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
-    context->count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
-  }
+  context.count(fn, RedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
+  context.count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
+  context.count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
 }
 
 } // namespace
 
-void eliminate_redundant_loads(Module &module, PassContext *context) {
+void eliminate_redundant_loads(Module &module, PassContext &context) {
   // Rewriting a function never invalidates the analysis. The pass adds no store and reuses only values already loaded
   // or stored, so no further address escapes.
   const GlobalAliasAnalysis globals(module);

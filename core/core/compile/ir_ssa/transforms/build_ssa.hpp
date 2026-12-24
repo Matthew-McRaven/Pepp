@@ -36,8 +36,8 @@ inline constexpr auto build_ssa_counter_names = pass_counter_names<BuildSSACount
 // Rewrites the function into SSA form, merging definitions with block parameters. Removes unreachable blocks first.
 // If some path reads a temporary before any definition, returns an error for each such temporary and only removes the
 // unreachable blocks. Callers must pass a function passing verify(), with its names in the Module. Throws
-// std::logic_error if the jump of a reachable block targets one outside the function. If given a context, counts the
-// block parameters inserted.
-std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext *context = nullptr);
+// std::logic_error if the jump of a reachable block targets one outside the function. Counts the block parameters
+// inserted.
+std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

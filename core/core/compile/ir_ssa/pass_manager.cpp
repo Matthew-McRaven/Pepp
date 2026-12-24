@@ -63,35 +63,35 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   switch (pass) {
   case Pass::BuildSSA:
     for (const auto &fn : module.functions)
-      require_no_errors(pass, module, *fn, build_ssa(*fn, module, &context));
+      require_no_errors<std::runtime_error>(pass, module, *fn, build_ssa(*fn, module, context));
     break;
   case Pass::BuildTAC:
     for (const auto &fn : module.functions) build_tac(*fn);
     break;
   case Pass::CoalesceStackSlots:
-    for (const auto &fn : module.functions) coalesce_stack_slots(*fn, module.layout, &context);
+    for (const auto &fn : module.functions) coalesce_stack_slots(*fn, module, context);
     break;
-  case Pass::EliminateRedundantLoads: eliminate_redundant_loads(module, &context); break;
+  case Pass::EliminateRedundantLoads: eliminate_redundant_loads(module, context); break;
   case Pass::ExpandLibcalls: expand_libcalls(module); break;
   case Pass::GlobalCodeMotion:
-    for (const auto &fn : module.functions) global_code_motion(*fn, &context);
+    for (const auto &fn : module.functions) global_code_motion(*fn, module, context);
     break;
   case Pass::GlobalValueNumbering:
-    for (const auto &fn : module.functions) global_value_numbering(*fn, module.layout, &context);
+    for (const auto &fn : module.functions) global_value_numbering(*fn, module, context);
     break;
-  case Pass::Inline: inline_functions(module, &context); break;
+  case Pass::Inline: inline_functions(module, context); break;
   case Pass::Promote:
     for (const auto &fn : module.functions)
-      require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, &context));
+      require_no_errors<std::runtime_error>(pass, module, *fn, promote(*fn, module, context));
     break;
   case Pass::RemoveUnreachableBlocks:
     for (const auto &fn : module.functions) remove_unreachable_blocks(*fn);
     break;
   case Pass::ScalarReplacementOfAggregates:
-    for (const auto &fn : module.functions) sroa(*fn, module.layout, &context);
+    for (const auto &fn : module.functions) sroa(*fn, module, context);
     break;
   case Pass::SimplifyCFG:
-    for (const auto &fn : module.functions) simplify_cfg(*fn, &context);
+    for (const auto &fn : module.functions) simplify_cfg(*fn, module, context);
     break;
   case Pass::SimplifyJumps:
     for (const auto &fn : module.functions) simplify_jumps(*fn);
@@ -100,10 +100,10 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
     for (const auto &fn : module.functions) lower_switches(*fn);
     break;
   case Pass::StrengthReduction:
-    for (const auto &fn : module.functions) strength_reduction(*fn, &context);
+    for (const auto &fn : module.functions) strength_reduction(*fn, module, context);
     break;
   case Pass::TailRecursionElimination:
-    for (const auto &fn : module.functions) eliminate_tail_recursion(*fn, module.layout, &context);
+    for (const auto &fn : module.functions) eliminate_tail_recursion(*fn, module, context);
     break;
   case Pass::PlaceBlocks:
     for (const auto &fn : module.functions) place_blocks(*fn);

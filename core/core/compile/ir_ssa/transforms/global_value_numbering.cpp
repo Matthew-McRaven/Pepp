@@ -53,6 +53,7 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -356,11 +357,11 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
 
 } // namespace
 
-void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void global_value_numbering(Function &fn, const Module &module, PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
   const KnownWidths widths(fn, cfg);
-  ValueNumbering numbering{fn, layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
+  ValueNumbering numbering{fn, module.layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
     if (block != fn.start()) replace_params(numbering, cfg, *block);
@@ -370,16 +371,14 @@ void global_value_numbering(Function &fn, const c::DataLayout &layout, PassConte
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
   if (numbering.jumps_folded > 0) hoist_needed_definitions(fn, cfg.rpo);
-  if (context) {
-    context->count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
-    context->count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
-    context->count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
-    context->count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
-    context->count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
-    context->count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
-    context->count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
-    context->count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
-  }
+  context.count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
+  context.count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
+  context.count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
+  context.count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
+  context.count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
+  context.count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
+  context.count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
+  context.count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
 }
 
 } // namespace pepp::tc::ssa

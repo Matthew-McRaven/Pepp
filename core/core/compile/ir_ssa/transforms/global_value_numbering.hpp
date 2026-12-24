@@ -40,11 +40,11 @@
 
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
 class PassContext;
+struct Module;
 
 enum class GlobalValueNumberingCounter : u32 {
   InstructionsMerged = first_pass_counter,
@@ -65,7 +65,7 @@ inline constexpr auto global_value_numbering_counter_names = pass_counter_names<
 // Redirects the uses of each copy, redundant block parameter, foldable instruction, and simplifiable or repeated
 // unpinned instruction to one equal value, after QBE's gvn. Propagates branch facts, rewrites a sub of an integer
 // constant as an add, reassociates constants, and folds brif and switch on known values, which may leave unreachable
-// blocks. Callers must pass the module's layout, then run global_code_motion() to restore dominance.
-void global_value_numbering(Function &fn, const c::DataLayout &layout, PassContext *context = nullptr);
+// blocks. Callers must run global_code_motion() afterwards to restore dominance.
+void global_value_numbering(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

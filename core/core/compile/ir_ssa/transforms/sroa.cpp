@@ -28,6 +28,7 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/math/geom/interval.hpp"
 
@@ -375,7 +376,8 @@ u32 rewrite(Builder &builder, Function &fn, const c::DataLayout &layout, Candida
 
 } // namespace
 
-void sroa(Function &fn, const c::DataLayout &layout, PassContext *context) {
+void sroa(Function &fn, const Module &module, PassContext &context) {
+  const auto &layout = module.layout;
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
@@ -394,9 +396,8 @@ void sroa(Function &fn, const c::DataLayout &layout, PassContext *context) {
     ++slots_split;
   }
   const u32 blits_split = rewrite(builder, fn, layout, candidates);
-  if (!context) return;
-  context->count(fn, SroaCounter::SlotsSplit, slots_split);
-  context->count(fn, SroaCounter::BlitsSplit, blits_split);
+  context.count(fn, SroaCounter::SlotsSplit, slots_split);
+  context.count(fn, SroaCounter::BlitsSplit, blits_split);
 }
 
 } // namespace pepp::tc::ssa
