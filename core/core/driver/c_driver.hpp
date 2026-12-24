@@ -16,11 +16,10 @@
  */
 
 #pragma once
-#include <cstddef>
 #include <expected>
+#include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
@@ -34,8 +33,9 @@ void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<v
                     ssa::Module &module);
 
 // Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of lower_module() if they have errors.
-std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingConfig &,
-                std::size_t max_assignments = ralloc::default_max_assignments);
+std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
+                                                             const DebugLineFiles &debug_files,
+                                                             const FormattingConfig &,
+                                                             const backend::pep10::CodeGenOptions &options = {});
 
 } // namespace pepp::tc::c

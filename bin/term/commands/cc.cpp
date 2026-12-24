@@ -157,7 +157,7 @@ struct CompileSettings {
   DataLayout layout;
   CompileOptions options;
   std::vector<Pass> passes;
-  std::size_t max_assignments = ralloc::default_max_assignments;
+  backend::pep10::CodeGenOptions codegen_options;
   bool needs_object = false;
 };
 
@@ -195,9 +195,9 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
     term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
     if (settings.needs_object) {
-      auto object = lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
-                                    {.source = opts.stop_after_compiling || !opts.asm_file.empty()},
-                                    settings.max_assignments);
+      auto object =
+          lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
+                          {.source = opts.stop_after_compiling || !opts.asm_file.empty()}, settings.codegen_options);
       if (!object) {
         term::print_diagnostics(object.error(), ctx.sources(), source_name, least_severity(settings.options));
         return std::nullopt;
@@ -302,7 +302,8 @@ int CcTask::run() {
 
   const auto &pass_options = _opts.pass_options;
   const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
-  settings.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level));
+  settings.codegen_options = {.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level)),
+                              .peephole = level >= ssa::OptimizationLevel::O1};
   // --pass-limit must not skip the passes that give the backend legal IL in TAC form.
   std::vector<Pass> optional_passes = pass_options.passes;
   std::vector<Pass> required_passes;
