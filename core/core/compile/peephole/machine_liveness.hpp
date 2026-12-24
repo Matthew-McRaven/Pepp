@@ -43,7 +43,8 @@ concept LivenessTarget = ControlFlowTarget<Target> && requires(const typename Ta
 template <LivenessTarget Target> class MachineLiveness {
 public:
   using RegisterMask = typename Target::RegisterMask;
-  // The lines must be flattened and include every line that mentions a label declared in them.
+  static constexpr RegisterMask all_registers = std::numeric_limits<RegisterMask>::max();
+  // The lines must be flattened.
   explicit MachineLiveness(std::span<MachineIR *const> lines);
   RegisterMask live_after(std::size_t index) const;
   // Takes the registers live before the next line. Unlike live_after(index), lets a jump table branch go anywhere.
@@ -51,7 +52,6 @@ public:
   static RegisterMask live_before(const MachineIR &line, RegisterMask after);
 
 private:
-  static constexpr RegisterMask all_registers = std::numeric_limits<RegisterMask>::max();
   RegisterMask live_out(u32 block) const;
 
   MachineCFG _graph;

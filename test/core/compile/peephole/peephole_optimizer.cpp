@@ -19,8 +19,10 @@
 #include <array>
 #include <catch/catch.hpp>
 #include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 
 using namespace pepp::tc;
+using pepp::core::symbol::Entry;
 
 namespace {
 enum : u8 { A = 1, B, C, D, E };
@@ -29,20 +31,38 @@ struct TestLine : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::FirstUser);
   explicit TestLine(u8 opcode, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0) : opcode(opcode), rd(rd), rs1(rs1), rs2(rs2) {}
   int type() const override { return TYPE; }
+  std::optional<u64> object_size(u64) const override { return size; }
   u8 opcode, rd, rs1, rs2;
+  // Register masks, then a size in bytes.
+  u8 read = 0, written = 0, size = 0;
+  LineControlFlow control;
 };
 
 struct TestTarget {
   using Line = TestLine;
+  using RegisterMask = u8;
   static u8 opcode(const MachineIR &line) {
     return line.type() == TestLine::TYPE ? static_cast<const TestLine &>(line).opcode : 0;
   }
+  static u8 registers_read(const TestLine &line) { return line.read; }
+  static u8 registers_written(const TestLine &line) { return line.written; }
+  static LineControlFlow control_flow(const TestLine &line) { return line.control; }
 };
 
 // Counts the rewrites in rd.
 template <u8 Opcode>
 std::vector<PeepholeEdit<TestTarget>> replace_with(const PeepholeMatch<TestTarget> &match, AsmbContext &ctx) {
   return {{.index = 0, .replacement = ctx.make_line<TestLine>(Opcode, static_cast<u8>(match.lines[0]->rd + 1))}};
+}
+
+// Keeps the line's opcode and control flow, so that the copy of a return still returns.
+template <u8 Read, u8 Size>
+std::vector<PeepholeEdit<TestTarget>> replace_with_copy(const PeepholeMatch<TestTarget> &match, AsmbContext &ctx) {
+  TestLine *line = ctx.make_line<TestLine>(match.lines[0]->opcode);
+  line->control = match.lines[0]->control;
+  line->read = Read;
+  line->size = Size;
+  return {{.index = 0, .replacement = line}};
 }
 } // namespace
 
@@ -107,4 +127,47 @@ TEST_CASE("PeepholeOptimizer stops rules that undo each other", "[scope:core][sc
   const auto *second = static_cast<const TestLine *>(function->lines[1]);
   CHECK(first->rd > 0);
   CHECK(second->rd == first->rd);
+}
+
+TEST_CASE("PeepholeOptimizer tells rules which registers are dead, and rejects unsafe rewrites",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using enum ControlFlow;
+  AsmbContext ctx;
+  Entry *target = ctx.local_symbol();
+  const auto append = [&](u8 opcode, u8 read, u8 written, ControlFlow flow = FallThrough,
+                          const Entry *branch_target = nullptr) {
+    TestLine *line = ctx.make_line<TestLine>(opcode);
+    line->read = read;
+    line->written = written;
+    line->control.flow = flow;
+    line->control.branch_target = branch_target;
+    ctx.append_line(line);
+    return line;
+  };
+  // Register 1 is live at the branch's target, so the rule drops only the second A.
+  MachineIR *first_a = append(A, 0, 1);
+  append(B, 0, 0, ConditionalBranch, target);
+  append(C, 0, 0);
+  append(A, 0, 1);
+  append(B, 0, 0);
+  append(C, 0, 0, Return);
+  ctx.append_line(ctx.make_line<SymbolLine>(SymbolDeclaration(target)));
+  append(0, 1, 0, Return);
+  MachineFunction *function = ctx.make_function(0);
+
+  const PeepholeOptimizer<TestTarget> drop_dead(
+      {{"drop a dead A",
+        {{A, B, C}},
+        [](const PeepholeMatch<TestTarget> &match, AsmbContext &) -> std::vector<PeepholeEdit<TestTarget>> {
+          if (!match.is_dead(1)) return {};
+          else return {{.index = 0}};
+        }}});
+  drop_dead.run(*function, ctx);
+  CHECK(function->lines.size() == 7);
+  CHECK(function->lines[0] == first_a);
+
+  const PeepholeOptimizer<TestTarget> adds_read({{"adds a read", {{C}}, replace_with_copy<1, 0>}});
+  CHECK_THROWS_AS(adds_read.run(*function, ctx), std::logic_error);
+  const PeepholeOptimizer<TestTarget> adds_byte({{"adds a byte", {{C}}, replace_with_copy<0, 1>}});
+  CHECK_THROWS_AS(adds_byte.run(*function, ctx), std::logic_error);
 }
