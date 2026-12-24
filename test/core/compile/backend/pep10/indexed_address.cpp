@@ -41,6 +41,8 @@ TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:uni
   store %x, %constant : (i16, i16) -> ()
   %global = add @g, %i : (i16, i16) -> i16
   store %x, %global : (i16, i16) -> ()
+  %member = add %i, 4 : (i16, i16) -> i16
+  store %x, %member : (i16, i16) -> ()
   %escaped = add %array, %i : (i16, i16) -> i16
   store %escaped, @g : (i16, i16) -> ()
   %reused = add %array, %i : (i16, i16) -> i16
@@ -50,6 +52,7 @@ TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:uni
   jump ^later
 ^later:
   %y = load %far : (i16) -> i16
+  store %y, %member : (i16, i16) -> ()
   ret %y
 }
 )",
@@ -59,6 +62,8 @@ TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:uni
   std::vector<std::optional<IndexedAddress>> expected(fn.tmps.size());
   expected[find_tmp(fn, module, "loaded").value] = IndexedAddress{{array, 2}, i};
   expected[find_tmp(fn, module, "stored").value] = IndexedAddress{{array, 0}, i};
-  // Each other pointer has a constant offset, a global base, a stored value, two uses or a use in another block.
+  expected[find_tmp(fn, module, "global").value] = IndexedAddress{{module.names.find("g"), 0}, i};
+  expected[find_tmp(fn, module, "member").value] = IndexedAddress{{{}, 4}, i};
+  // Each other pointer has a constant offset, is stored, or points into %array with two uses or a use in another block.
   CHECK(backend::pep10::find_indexed_addresses(fn, info.base_offsets, info.use_defs) == expected);
 }

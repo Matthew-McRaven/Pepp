@@ -178,8 +178,9 @@ void InstructionSelector::select(ssa::ProgramPoint point) {
   else if (ins.op.op == ssa::Op::Trunc) select_wide_copy(ins, point);
   else if (is_shift) select_shift(ins, point);
   else if (!is_move && wider_than_word) select_wide_arithmetic(ins, point);
-  // Copy only the index, since the pointer's load or store adds the object's address.
-  else if (const auto &indexed = _info.indexed_addresses[to.value]) copy(ssa::Ref::tmp(indexed->index), to, point);
+  // Copy only the index, since each load or store through the pointer adds the rest.
+  else if (const ssa::IndexedAddress *indexed = find_indexed_address(to))
+    copy(ssa::Ref::tmp(indexed->index), to, point);
   else if (!is_move) select_arithmetic(ins, point);
   // Place nothing for a copy within one slot, or for a copy of undef, since any value will do.
   else if (ins.args[0] == ssa::undef || shares_slot(ins.args[0], to)) return;
@@ -233,7 +234,7 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::ProgramPoint poi
   const u8 bytes = access_bytes(ins);
   const ScratchRegister work = work_register(ins, point);
   const ValueLocation address = location_of(ins.args[0]);
-  const std::optional<ValueLocation> indexed = sx_location(ins.args[0]);
+  const std::optional<ValueLocation> indexed = indexed_location(ins.args[0]);
   const bool pointer_pushed = !indexed && address.reg == register_a;
   const bool x_pushed = indexed && address.reg != register_x && is_register_used(register_x, point);
   if (pointer_pushed) push(register_a);
@@ -256,7 +257,7 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::ProgramPoint po
   // Place nothing to store undef, since any value will do. If volatile, the store must still access memory.
   if (value == ssa::undef && !_is_volatile) return;
   else if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(ins, point);
-  else if (const auto indexed = sx_location(ins.args[1])) return select_indexed_store(ins, point, *indexed);
+  else if (const auto indexed = indexed_location(ins.args[1])) return select_indexed_store(ins, point, *indexed);
   const u8 bytes = access_bytes(ins);
 
   const ScratchRegister work = register_for_value(value, point);
@@ -401,11 +402,19 @@ ValueLocation InstructionSelector::location_of(const ssa::BaseOffset &value) con
   } else return immediate_location(value.offset);
 }
 
-std::optional<ValueLocation> InstructionSelector::sx_location(ssa::Ref pointer) const {
+const ssa::IndexedAddress *InstructionSelector::find_indexed_address(ssa::TmpID pointer) const {
+  const auto &indexed = _info.indexed_addresses[pointer.value];
+  if (!indexed) return nullptr;
+  // For a symbol or integer, indexing saves an instruction only if X holds the pointer.
+  else if (!ssa::base_tmp(indexed->known_address) && _registers[pointer.value] != register_x) return nullptr;
+  return &*indexed;
+}
+
+std::optional<ValueLocation> InstructionSelector::indexed_location(ssa::Ref pointer) const {
   if (!pointer.is_tmp()) return std::nullopt;
-  const auto &indexed = _info.indexed_addresses[pointer.index];
+  const ssa::IndexedAddress *indexed = find_indexed_address(pointer.tmp_id());
   if (!indexed) return std::nullopt;
-  return indexed_memory_location(location_of(indexed->object));
+  return indexed_memory_location(location_of(indexed->known_address));
 }
 
 ValueLocation InstructionSelector::word_location(ssa::Ref ref, u32 word) const {

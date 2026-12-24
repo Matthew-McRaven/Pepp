@@ -16,6 +16,8 @@
  */
 
 #include "core/compile/backend/pep10/indexed_address.hpp"
+#include <algorithm>
+#include <span>
 #include "core/compile/ir_ssa/memory_access.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -26,14 +28,18 @@ std::vector<std::optional<ssa::IndexedAddress>> find_indexed_addresses(const ssa
   std::vector<std::optional<ssa::IndexedAddress>> ret(fn.tmps.size());
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins) {
-      if (ins.op.op != ssa::Op::Load && ins.op.op != ssa::Op::Store) continue;
-      const ssa::Ref address = ins.args[ssa::address_operand(ins.op.op)];
-      if (!address.is_tmp()) continue;
-      const ssa::TmpID tmp = address.tmp_id();
-      // A stored pointer may cost less than its index for several uses, or for a use in a block that runs more often.
-      if (use_defs.def_count(tmp) != 1 || use_defs.def_block(tmp) != block || use_defs.uses(tmp).size() != 1) continue;
-      else if (const ssa::Ins *definition = use_defs.def_ins(tmp))
-        ret[tmp.value] = ssa::indexed_address(*definition, base_offsets);
+      const std::optional<ssa::IndexedAddress> indexed = ssa::indexed_address(ins, base_offsets);
+      if (!indexed || use_defs.def_count(ins.to.tmp_id()) != 1) continue;
+      const std::span<const ssa::Use> uses = use_defs.uses(ins.to.tmp_id());
+      const auto is_access = [&](const ssa::Use &use) {
+        const ssa::Ins *user = use.point.ins();
+        return user && ssa::is_load_or_store_at(*user, ins.to.tmp_id());
+      };
+      if (!std::ranges::all_of(uses, is_access)) continue;
+      // A stored stack address may cost less than its index for several uses, or a use in a block that runs more often.
+      else if (ssa::base_tmp(indexed->known_address) && (uses.size() != 1 || uses.front().point.block != block))
+        continue;
+      ret[ins.to.index] = indexed;
     }
   return ret;
 }

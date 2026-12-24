@@ -76,15 +76,15 @@ private:
   std::vector<std::optional<BaseOffset>> _offsets_from_unknown;
 };
 
-// The address of a stack object plus a constant and a variable offset.
+// The sum of a known address or integer and a variable offset.
 struct IndexedAddress {
-  BaseOffset object;
+  BaseOffset known_address;
   // In bytes.
   TmpID index;
   bool operator==(const IndexedAddress &) const = default;
 };
 
-// Returns the result of an instruction adding a variable to the address of a stack object, or nullopt for any other.
+// Splits the result of adding a variable to a known address or integer. Returns nullopt for any other instruction.
 std::optional<IndexedAddress> indexed_address(const Ins &ins, const BaseOffsets &base_offsets);
 
 } // namespace pepp::tc::ssa

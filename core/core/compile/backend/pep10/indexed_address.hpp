@@ -24,8 +24,7 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Indexed by TmpID. Set for a pointer with one definition, used only once, as the address of a Load or Store in its
-// block. That access can add the index in sx mode instead.
+// Indexed by TmpID. Set for a pointer that may hold only its index, since loads and stores can add the rest.
 std::vector<std::optional<ssa::IndexedAddress>>
 find_indexed_addresses(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets, const ssa::UseDefLists &use_defs);
 

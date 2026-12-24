@@ -155,9 +155,10 @@ private:
   // Returns an immediate 0 for undef.
   ValueLocation location_of(ssa::Ref ref) const;
   ValueLocation location_of(const ssa::BaseOffset &value) const;
-  // Returns the memory addressed by a pointer that holds only an index, or nullopt for any other pointer. Callers must
-  // load the pointer into X.
-  std::optional<ValueLocation> sx_location(ssa::Ref pointer) const;
+  // Returns null unless the pointer holds only its index.
+  const ssa::IndexedAddress *find_indexed_address(ssa::TmpID pointer) const;
+  // Returns nullopt unless the pointer holds only its index. Callers must load the pointer into X before the access.
+  std::optional<ValueLocation> indexed_location(ssa::Ref pointer) const;
   // Word 0 is the least significant. Throws std::logic_error for a temporary with a register.
   ValueLocation word_location(ssa::Ref ref, u32 word) const;
   void place_word(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, ssa::Ref ref, u32 word);

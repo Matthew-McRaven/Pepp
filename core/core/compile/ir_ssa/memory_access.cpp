@@ -31,6 +31,12 @@ std::optional<MemoryAccess> write_access(const Ins &ins) {
   return std::nullopt;
 }
 
+bool is_load_or_store_at(const Ins &ins, TmpID address) {
+  if (ins.op.op != Op::Load && ins.op.op != Op::Store) return false;
+  const std::size_t operand = address_operand(ins.op.op);
+  return ins.args[operand] == Ref::tmp(address) && ins.args[1 - operand] != Ref::tmp(address);
+}
+
 bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
 Operation load_replacement(const Ins &load, ValueClass cls) {

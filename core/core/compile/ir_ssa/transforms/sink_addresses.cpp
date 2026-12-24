@@ -31,13 +31,6 @@ namespace {
 // Costs, counted in Pep/10 instructions.
 constexpr float element_address_cost = 4, constant_offset_cost = 3, index_load_cost = 1;
 
-// Returns true for a load or store through the address, unless a store also writes the address to memory.
-bool is_load_or_store_at(const Ins &ins, TmpID address) {
-  if (ins.op.op != Op::Load && ins.op.op != Op::Store) return false;
-  const std::size_t operand = address_operand(ins.op.op);
-  return ins.args[operand] == Ref::tmp(address) && ins.args[1 - operand] != Ref::tmp(address);
-}
-
 struct Analyses {
   explicit Analyses(const Function &fn) : cfg(fn), use_defs(fn), base_offsets(fn, cfg, use_defs), loops(fn, cfg) {}
   ControlFlowGraph cfg;
@@ -76,10 +69,10 @@ std::vector<std::optional<IndexedAddress>> find_sunk_addresses(const Function &f
   std::vector<std::optional<IndexedAddress>> ret(fn.tmps.size());
   for (const Block *block : fn.blocks)
     for (const Ins &ins : block->ins)
-      if (const auto indexed = indexed_address(ins, analyses.base_offsets))
+      if (const auto indexed = indexed_address(ins, analyses.base_offsets); indexed && base_tmp(indexed->known_address))
         for (const TmpID address : find_sinkable_addresses(analyses, ins.to.tmp_id())) {
           ret[address.value] = indexed;
-          ret[address.value]->object.offset += analyses.base_offsets.resolve(Ref::tmp(address))->offset;
+          ret[address.value]->known_address.offset += analyses.base_offsets.resolve(Ref::tmp(address))->offset;
         }
   return ret;
 }

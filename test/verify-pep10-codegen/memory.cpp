@@ -158,8 +158,8 @@ define @main() -> i16 {
 }
 
 TEST_CASE("Pep/10 indexed address selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // %p1 to %p8 each have one use, so their accesses use sx mode. %i, %b and %old live throughout, so some accesses find
-  // A and X in use.
+  // %p1 to %p8 each have one use, so their accesses use sx mode. The access through %p9 uses x mode if X holds
+  // %p9. %i, %b and %old live throughout, so some accesses find A and X in use.
   constexpr std::string_view il = R"(define @f(%i: i16, %b: i16) -> i16 {
 ^start:
   %arr = alloc 14 {align = 2} : (i16) -> i16
@@ -184,7 +184,9 @@ TEST_CASE("Pep/10 indexed address selection", "[scope:core][scope:core.compile][
   %p8 = add %ten, %i : (i16, i16) -> i16
   %a = load %p8 : (i16) -> i16
   %zero = sub %a, %arr : (i16, i16) -> i16
-  %low = trunc %w : (i32) -> i16
+  %p9 = add %a, 6 : (i16, i16) -> i16
+  %v = load %p9 : (i16) -> i32
+  %low = trunc %v : (i32) -> i16
   %s = shr %w, 16 : (i32, i16) -> i32
   %high = trunc %s : (i32) -> i16
   %t1 = add %x, %x : (i16, i16) -> i16
@@ -220,5 +222,8 @@ define @main() -> i16 {
   support::SourceFileTable sources;
   parse_module("form tac\n" + std::string(il), module, sources);
   const ssa::Function &fn = *module.functions[0];
-  CHECK(select_source(fn, module, in_memory(fn)).contains(",sx"));
+  ralloc::RegisterAssignment assignment = in_memory(fn);
+  CHECK(select_source(fn, module, assignment).contains(",sx"));
+  assignment.registers[find_tmp(fn, module, "p9").value] = backend::pep10::register_x;
+  CHECK(select_source(fn, module, assignment).contains("8,x"));
 }

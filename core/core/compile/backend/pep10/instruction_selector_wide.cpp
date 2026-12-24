@@ -113,7 +113,7 @@ void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::ProgramPo
     if (a_pushed) push(register_a);
     if (x_pushed) push(register_x);
     if (address.reg != register_x) place(LDW, register_x, saved_location(address, x_pushed));
-    place_word_moves(ins, register_a, sx_location(pointer).value_or(memory_location({register_x})));
+    place_word_moves(ins, register_a, indexed_location(pointer).value_or(memory_location({register_x})));
     if (x_pushed) restore(register_x, point);
     if (a_pushed) restore(register_a, point);
   }
