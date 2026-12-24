@@ -154,13 +154,17 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span
       work_queue.insert(work_queue.begin(), expansion.begin(), expansion.end());
       continue;
     }
-    case MachineFunction::TYPE: {
-      const auto body = line->children();
-      work_queue.insert(work_queue.begin(), body.begin(), body.end());
-      continue;
-    }
     default: ret.emplace_back(line);
     }
+  }
+  return ret;
+}
+
+pepp::tc::IRProgram pepp::tc::parser::flatten_functions(std::span<MachineIR *const> program) {
+  IRProgram ret;
+  for (auto *line : program) {
+    if (line->type() != MachineFunction::TYPE) ret.emplace_back(line);
+    else ret.insert(ret.end(), line->children().begin(), line->children().end());
   }
   return ret;
 }

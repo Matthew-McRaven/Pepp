@@ -49,8 +49,9 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   const auto program = ctx.lines();
   if (fmtcfg.source) result.formatted_source = format_source(dialect, program);
 
-  auto flattened =
+  const auto expanded =
       parser::flatten_macros(ctx, program, !fmtcfg.listings.empty(), fmtcfg.listing_config.list_macro_definitions);
+  auto flattened = parser::flatten_functions(expanded);
   auto split = pepp_split_to_sections(result.diagnostics, flattened, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
