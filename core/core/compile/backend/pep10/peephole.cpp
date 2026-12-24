@@ -62,7 +62,7 @@ static_assert(PeepholeTarget<Pep10Target>);
 consteval u8 immediate_opcode(std::string_view mnemonic) {
   return pep::encode(*pep::row_of(pep::pep10::instructions, mnemonic), pep::AddrMode::I);
 }
-constexpr u8 add_sp = immediate_opcode("ADDSP"), sub_sp = immediate_opcode("SUBSP");
+constexpr u8 add_sp = immediate_opcode("ADDSP"), sub_sp = immediate_opcode("SUBSP"), br = immediate_opcode("BR");
 
 // Combines two stack adjustments into one, or deletes both if they cancel.
 std::vector<PeepholeEdit<Pep10Target>> combine_stack_adjustments(const PeepholeMatch<Pep10Target> &match,
@@ -97,6 +97,31 @@ std::vector<PeepholeEdit<Pep10Target>> remove_redundant_load(const PeepholeMatch
   if (match.lines[0]->instruction.operand != match.lines[2]->instruction.operand) return {};
   else return {{.index = 2}};
 }
+
+// Returns a one-opcode sequence for each branch in immediate mode.
+std::vector<std::vector<u8>> branch_sequences() {
+  std::vector<std::vector<u8>> ret;
+  for (std::size_t opcode = 0; opcode < pep::pep10::opcode_plane.size(); ++opcode) {
+    const pep::Operation operation = pep::pep10::opcode_plane[opcode];
+    if (operation.addr_mode == pep::AddrMode::I && is_branch(control_flow_of(operation.opcode)))
+      ret.push_back({static_cast<u8>(opcode)});
+  }
+  return ret;
+}
+
+// Deletes a branch to the next instruction.
+std::vector<PeepholeEdit<Pep10Target>> remove_redundant_jump(const PeepholeMatch<Pep10Target> &match, AsmbContext &) {
+  if (!match.target_instruction || match.target_instruction != match.next_instruction) return {};
+  else return {{.index = 0}};
+}
+
+// Matches only BR, since Pep/10 has no conditional RET.
+std::vector<PeepholeEdit<Pep10Target>> replace_jump_to_return(const PeepholeMatch<Pep10Target> &match,
+                                                              AsmbContext &ctx) {
+  const PepInstructionLine *target = match.target_instruction;
+  if (!target || target->instruction.row->behavior != pep::SharedOpBehavior::RET) return {};
+  else return {{.index = 0, .replacement = ctx.make_line<PepInstructionLine>(target->instruction)}};
+}
 } // namespace
 
 void run_peephole(MachineFunction &function, AsmbContext &ctx) {
@@ -105,6 +130,8 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
        {{add_sp, add_sp}, {add_sp, sub_sp}, {sub_sp, add_sp}, {sub_sp, sub_sp}},
        combine_stack_adjustments},
       {"remove-redundant-load", redundant_load_sequences(), remove_redundant_load},
+      {"remove-redundant-jump", branch_sequences(), remove_redundant_jump},
+      {"replace-jump-to-return", {{br}}, replace_jump_to_return},
   });
   optimizer.run(function, ctx);
 }

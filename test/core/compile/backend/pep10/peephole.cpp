@@ -107,3 +107,34 @@ TEST_CASE("Pep/10 peephole removes a redundant load of a constant",
          LDWA    1,i)";
   CHECK(optimize(source, 1) == source);
 }
+
+TEST_CASE("Pep/10 peephole removes a branch to the next instruction and replaces a BR to a RET",
+          "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+  // Data separates BR c from its target, no RET is conditional, and no line declares far.
+  CHECK(optimize(R"(         BREQ    a,i
+a:
+b:
+         NOTA
+         BR      c,i
+         .WORD   5
+c:
+         NOTA
+         BRNE    done,i
+         BR      done,i
+         NOTA
+done:
+         RET
+         BR      far,i)") == R"(a:
+b:
+         NOTA
+         BR      c
+         .WORD   5
+c:
+         NOTA
+         BRNE    done
+         RET
+         NOTA
+done:
+         RET
+         BR      far)");
+}

@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <concepts>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string_view>
@@ -47,6 +48,11 @@ template <PeepholeTarget Target> struct PeepholeMatch {
   std::span<const typename Target::Line *const> lines;
   // The registers live after the last line or at the target of any branch in the match.
   typename Target::RegisterMask live_after;
+  // The first instruction after the last line. Null if a line that takes space comes first or none follows.
+  const typename Target::Line *next_instruction;
+  // The first instruction at the last line's branch target, or null. Points to the original line, so a rule may rely
+  // only on an instruction that no rule matches.
+  const typename Target::Line *target_instruction;
   bool is_dead(typename Target::RegisterMask registers) const { return (live_after & registers) == 0; }
 };
 
@@ -93,9 +99,11 @@ private:
     RegisterMask live_before() const { return MachineLiveness<Target>::live_before(*line, live_after); }
   };
 
+  // Returns PeepholeMatch::next_instruction. The lines must be in reverse order.
+  static const typename Target::Line *first_unread_instruction(std::span<const LiveLine> unread);
   // Returns the first rewrite offered by a rule matching the last lines of the output, or nullopt if there is none.
   std::optional<Rewrite> find_rewrite(const MachineLiveness<Target> &liveness, std::span<const LiveLine> output,
-                                      i32 state, AsmbContext &ctx) const;
+                                      std::span<const LiveLine> unread, i32 state, AsmbContext &ctx) const;
   // Returns the edited lines with their live sets. Throws std::logic_error if they make a register live or add bytes.
   std::vector<LiveLine> recompute_liveness(const MachineLiveness<Target> &liveness, std::span<const LiveLine> matched,
                                            const Rewrite &rewrite, RegisterMask next) const;
@@ -120,9 +128,17 @@ PeepholeOptimizer<Target>::PeepholeOptimizer(std::vector<PeepholeRule<Target>> r
 }
 
 template <PeepholeTarget Target>
+const typename Target::Line *PeepholeOptimizer<Target>::first_unread_instruction(std::span<const LiveLine> unread) {
+  for (const LiveLine &live : std::views::reverse(unread))
+    if (const auto *instruction = as_instruction<Target>(*live.line)) return instruction;
+    else if (takes_space(*live.line)) break;
+  return nullptr;
+}
+
+template <PeepholeTarget Target>
 std::optional<typename PeepholeOptimizer<Target>::Rewrite>
 PeepholeOptimizer<Target>::find_rewrite(const MachineLiveness<Target> &liveness, std::span<const LiveLine> output,
-                                        i32 state, AsmbContext &ctx) const {
+                                        std::span<const LiveLine> unread, i32 state, AsmbContext &ctx) const {
   using Line = typename Target::Line;
   for (const i64 sequence_index : _matcher.values(state)) {
     const RuleSequence &sequence = _sequences[sequence_index];
@@ -133,7 +149,11 @@ PeepholeOptimizer<Target>::find_rewrite(const MachineLiveness<Target> &liveness,
       // Passing 0 for the next line leaves only the registers live at a branch target.
       live_after |= liveness.live_after(*live.line, 0);
     }
-    const PeepholeMatch<Target> match{.lines = matched, .live_after = live_after};
+    const PeepholeMatch<Target> match{
+        .lines = matched,
+        .live_after = live_after,
+        .next_instruction = first_unread_instruction(unread),
+        .target_instruction = liveness.find_first_instruction(Target::control_flow(*matched.back()).branch_target)};
     if (const auto edits = _rules[sequence.rule_index].rewrite(match, ctx); !edits.empty()) {
       std::vector<Line *> edited_lines = matched;
       for (const auto &[index, replacement] : edits) {
@@ -193,7 +213,8 @@ void PeepholeOptimizer<Target>::run(MachineFunction &function, AsmbContext &ctx)
     states.push_back(_matcher.next_state(previous, Target::opcode(*current.line)));
     output.push_back(current);
 
-    const auto rewrite = depth < max_rewrite_depth ? find_rewrite(liveness, output, states.back(), ctx) : std::nullopt;
+    const auto rewrite =
+        depth < max_rewrite_depth ? find_rewrite(liveness, output, unread, states.back(), ctx) : std::nullopt;
     if (rewrite) {
       const RegisterMask next = unread.empty() ? MachineLiveness<Target>::all_registers : unread.back().live_before();
       const auto matched = std::span<const LiveLine>(output).last(rewrite->sequence.length);

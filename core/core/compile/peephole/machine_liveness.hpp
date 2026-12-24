@@ -19,6 +19,7 @@
 #include <concepts>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <vector>
 #include "core/compile/ir_machine/machine_cfg.hpp"
 #include "core/integers.h"
@@ -44,16 +45,19 @@ template <LivenessTarget Target> class MachineLiveness {
 public:
   using RegisterMask = typename Target::RegisterMask;
   static constexpr RegisterMask all_registers = std::numeric_limits<RegisterMask>::max();
-  // The lines must be flattened.
+  // The lines must be flattened and outlive the analysis.
   explicit MachineLiveness(std::span<MachineIR *const> lines);
   RegisterMask live_after(std::size_t index) const;
   // Takes the registers live before the next line. Unlike live_after(index), lets a jump table branch go anywhere.
   RegisterMask live_after(const MachineIR &line, RegisterMask next) const;
   static RegisterMask live_before(const MachineIR &line, RegisterMask after);
+  // Returns the first instruction at the label, or null if no block starts there.
+  const typename Target::Line *find_first_instruction(const core::symbol::Entry *label) const;
 
 private:
   RegisterMask live_out(u32 block) const;
 
+  std::span<MachineIR *const> _lines;
   MachineCFG _graph;
   // Indexed by block.
   std::vector<RegisterMask> _live_in;
@@ -63,7 +67,8 @@ private:
 
 template <LivenessTarget Target>
 MachineLiveness<Target>::MachineLiveness(std::span<MachineIR *const> lines)
-    : _graph(MachineCFG::from_lines<Target>(lines)), _live_in(_graph.blocks().size()), _live_after(lines.size()) {
+    : _lines(lines), _graph(MachineCFG::from_lines<Target>(lines)), _live_in(_graph.blocks().size()),
+      _live_after(lines.size()) {
   const auto blocks = _graph.blocks();
   bool changed;
   do {
@@ -112,6 +117,16 @@ typename Target::RegisterMask MachineLiveness<Target>::live_before(const Machine
   if (!instruction) return takes_space(line) ? all_registers : after;
   return static_cast<RegisterMask>((after & ~Target::registers_written(*instruction)) |
                                    Target::registers_read(*instruction));
+}
+
+template <LivenessTarget Target>
+const typename Target::Line *MachineLiveness<Target>::find_first_instruction(const core::symbol::Entry *label) const {
+  const auto block = _graph.find_block(label);
+  if (!block) return nullptr;
+  const auto lines = _graph.blocks()[*block].lines;
+  for (u32 i = lines.lower(); i <= lines.upper(); ++i)
+    if (const auto *instruction = as_instruction<Target>(*_lines[i])) return instruction;
+  throw std::logic_error("MachineLiveness: block has no instruction");
 }
 
 } // namespace pepp::tc
