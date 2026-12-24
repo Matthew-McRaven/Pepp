@@ -44,7 +44,6 @@
 #include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/alias.hpp"
-#include "core/compile/ir_ssa/analysis/available_loads.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
@@ -54,6 +53,7 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/transforms/available_loads.hpp"
 
 namespace pepp::tc::ssa {
 namespace {

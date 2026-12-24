@@ -37,7 +37,7 @@
  * SOFTWARE.
  */
 
-#include "core/compile/ir_ssa/analysis/available_loads.hpp"
+#include "core/compile/ir_ssa/transforms/available_loads.hpp"
 #include <algorithm>
 #include <expected>
 #include <ranges>
