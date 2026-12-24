@@ -50,10 +50,25 @@ struct Printer {
   std::vector<std::string> block_names;
 };
 
+// Returns the bytes as a string-literal. Formats one byte at a time, since fmt's {:?} writes some multibyte code
+// points (e.g., U+00A0) as one \x escape, and the lexer decodes a \x escape as one byte.
+std::string string_literal(std::string_view bytes) {
+  std::string ret = "\"";
+  for (const char c : bytes) {
+    const auto byte = static_cast<u8>(c);
+    if (byte >= 0x80) ret += fmt::format("\\x{:02x}", byte);
+    else {
+      const auto quoted = fmt::format("{:?}", std::string_view(&c, 1));
+      ret.append(quoted, 1, quoted.size() - 2);
+    }
+  }
+  return ret + '"';
+}
+
 // Returns the symbol after an '@'. Quotes and escapes a symbol holding any character other than an ASCII letter,
 // digit, '_', '.' or '$'.
 std::string global_name(std::string_view name) {
-  return std::ranges::all_of(name, is_ident_char) ? fmt::format("@{}", name) : fmt::format("@{:?}", name);
+  return std::ranges::all_of(name, is_ident_char) ? fmt::format("@{}", name) : "@" + string_literal(name);
 }
 
 // Returns the shortest decimal that reads back as the value. For infinities and NaNs, returns Cranelift's form without
@@ -126,7 +141,7 @@ std::string attributes(const Printer &printer, const Ins &ins) {
     const auto &at = printer.fn.locations[id.value];
     const auto file = printer.sources.name(at.file);
     const auto column = at.span.lower().column + 1;
-    entries.push_back(fmt::format("loc = [{:?}, {}, {}]", file, at.physical_line(), column));
+    entries.push_back(fmt::format("loc = [{}, {}, {}]", string_literal(file), at.physical_line(), column));
   }
   return entries.empty() ? "" : " " + dictionary(entries);
 }
@@ -306,24 +321,9 @@ std::string declare_line(const Declaration &declaration, const Module &module) {
 // Appends the section's attributes to a dictionary's entries.
 void section_entries(std::vector<std::string> &entries, const Section &section, const Module &module) {
   if (const auto name = module.names.text(section.name); !name.empty())
-    entries.push_back(fmt::format("section = {:?}", name));
+    entries.push_back(fmt::format("section = {}", string_literal(name)));
   if (const auto flags = module.names.text(section.flags); !flags.empty())
-    entries.push_back(fmt::format("section_flags = {:?}", flags));
-}
-
-// Returns the bytes as a string-literal with each byte above 0x7f written as \x. Formats one byte at a time, since
-// fmt's {:?} writes some multibyte code points as one \x, which reads back as one byte.
-std::string string_literal(std::string_view bytes) {
-  std::string ret = "\"";
-  for (const char c : bytes) {
-    const auto byte = static_cast<u8>(c);
-    if (byte >= 0x80) ret += fmt::format("\\x{:02x}", byte);
-    else {
-      const auto quoted = fmt::format("{:?}", std::string_view(&c, 1));
-      ret.append(quoted, 1, quoted.size() - 2);
-    }
-  }
-  return ret + '"';
+    entries.push_back(fmt::format("section_flags = {}", string_literal(flags)));
 }
 
 std::string to_string(const DataItem &item, const Module &module) {
