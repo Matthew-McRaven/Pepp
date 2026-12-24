@@ -24,6 +24,7 @@
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
@@ -100,6 +101,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
     }
     // A .ORG's padding is never listed.
     case DotOrg::TYPE: suppress_object_code(*line); break;
+    case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
     default: break;
     }
 

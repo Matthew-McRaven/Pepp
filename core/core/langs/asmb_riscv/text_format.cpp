@@ -28,6 +28,7 @@
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
@@ -205,7 +206,14 @@ std::string pepp::tc::riscv_format_source(const MachineIR *line) {
 std::vector<std::string> pepp::tc::riscv_format_source(std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   using namespace bits;
-  for (const auto &line : program)
-    if (!any(line->line_flags & MachineIR::Flags::HiddenFromSource)) ret.emplace_back(riscv_format_source(&*line));
+  for (const auto &line : program) {
+    if (any(line->line_flags & MachineIR::Flags::HiddenFromSource)) continue;
+    else if (line->type() == MachineFunction::TYPE) {
+      const auto body = riscv_format_source(line->children());
+      ret.insert(ret.end(), body.begin(), body.end());
+    } else {
+      ret.emplace_back(riscv_format_source(line));
+    }
+  }
   return ret;
 }

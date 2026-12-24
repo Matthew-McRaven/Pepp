@@ -163,6 +163,10 @@ constexpr u8 operand_width(Operation op) {
   default: return 2;
   }
 }
+// Returns the mask_of bits of the registers and flags read by the instruction.
+u8 registers_read(Operation op);
+// Returns the mask_of bits of the registers and flags written by the instruction. Traps return none.
+u8 registers_written(Operation op);
 constexpr bool operand_is_signed(Operation op) {
   using enum AddrMode;
   switch (op.addr_mode) {

@@ -519,6 +519,36 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   CHECK(text_bytes(assemble(text.c_str())) == expected);
 }
 
+TEST_CASE("Grouping lines into a function", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+  using namespace pepp::tc;
+  AsmbContext ctx;
+  Streamer<PepInstruction> writer(ctx);
+  const auto source = ctx.sources().find_or_add("group.c");
+  const auto location_of = [source](u32 line) {
+    return support::SourceLocation{source, {support::Location{line, 0}, support::Location{line, 4}}};
+  };
+  const PepInstruction ret{.row = pep::row_of(pep::pep10::instructions, "RET"), .mode = pep::AddrMode::Unary};
+  writer.set_current_location(location_of(0));
+  writer.append_comment("outside");
+  writer.set_current_location(location_of(1));
+  writer.append_label(ctx.local_symbol());
+  writer.set_current_location(location_of(2));
+  writer.append_instruction(ret);
+  writer.set_current_location(location_of(3));
+  writer.append_instruction(ret);
+  const IRProgram ungrouped(ctx.lines().begin(), ctx.lines().end());
+  const auto text = format_source(pep::pep10::dialect(), ctx.lines());
+
+  ctx.make_function(1);
+  REQUIRE(ctx.lines().size() == 2);
+  CHECK(format_source(pep::pep10::dialect(), ctx.lines()) == text);
+  const auto expanded = parser::flatten_macros(ctx, ctx.lines());
+  CHECK(std::ranges::equal(expanded, ctx.lines()));
+  const auto flat = parser::flatten_functions(expanded);
+  REQUIRE(flat == ungrouped);
+  for (u32 i = 0; i < flat.size(); ++i) CHECK(flat[i]->location == location_of(i));
+}
+
 TEST_CASE("Listings work as expected when re-opening sections",
           "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   const auto source = R"(         .SECTION "text", "rx"

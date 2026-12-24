@@ -23,6 +23,7 @@
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -195,6 +196,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     case DotLiteral::TYPE: check_operand(*line, static_cast<DotLiteral *>(line)->argument.operand); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
+    case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
 
     default: break;
     }

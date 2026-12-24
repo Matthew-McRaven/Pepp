@@ -35,6 +35,7 @@ struct MachineIR {
     DotConditional,
     MacroInstantiation,
     MacroDefinition,
+    MachineFunction,
     FirstUser,
   };
   MachineIR() = default;

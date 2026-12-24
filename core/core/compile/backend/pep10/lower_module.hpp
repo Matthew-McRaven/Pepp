@@ -25,8 +25,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Places each function's code, then the data definitions. Callers must pass functions in TAC form and a streamer on a
-// new context. If the table then has errors, do not use the lines.
+// Places each function's code in a MachineFunction, then the data definitions. Callers must pass functions in TAC form
+// and a streamer on a new context. If the table then has errors, do not use the lines.
 void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
                   std::size_t max_assignments = ralloc::default_max_assignments);
 

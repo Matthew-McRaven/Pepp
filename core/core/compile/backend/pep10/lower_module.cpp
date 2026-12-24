@@ -30,7 +30,9 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
   // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
   for (const auto &fn : module.functions) {
     try {
+      const auto first = streamer.context().lines().size();
       lower_function(*fn, module, streamer, max_assignments);
+      streamer.context().make_function(first);
     } catch (const std::runtime_error &error) {
       diagnostics.add_message(support::SourceLocation{},
                               fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
