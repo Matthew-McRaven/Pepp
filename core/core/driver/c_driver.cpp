@@ -32,11 +32,15 @@ void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<v
   if (!ctx.has_errors()) lower_to_ssa(ctx, unit, module);
 }
 
-DriverResult lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files,
-                             const FormattingConfig &fmtcfg, std::size_t max_assignments) {
+std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
+                                                             const DebugLineFiles &debug_files,
+                                                             const FormattingConfig &fmtcfg,
+                                                             std::size_t max_assignments) {
   auto context = std::make_unique<AsmbContext>();
   Streamer<PepInstruction> streamer{*context};
-  backend::pep10::lower_module(module, streamer, max_assignments);
+  DiagnosticTable diagnostics;
+  backend::pep10::lower_module(diagnostics, module, streamer, max_assignments);
+  if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
   return assemble_pep10(debug_files, fmtcfg, std::move(context));
 }
 

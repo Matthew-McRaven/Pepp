@@ -33,7 +33,7 @@ using enum pep::SharedOpBehavior;
 inline constexpr u32 word_bits = 8 * word_bytes;
 
 [[noreturn]] inline void unsupported(std::string_view what) {
-  throw std::runtime_error(fmt::format("InstructionSelector: {} is not supported", what));
+  throw std::runtime_error(fmt::format("{} is not supported", what));
 }
 
 inline pep::SharedOpBehavior load_behavior(u8 bytes) { return bytes == 1 ? LDB : LDW; }

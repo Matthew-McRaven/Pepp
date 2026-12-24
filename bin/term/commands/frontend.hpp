@@ -38,8 +38,9 @@ bool parse_il(pepp::tc::ssa::Module &module, pepp::tc::support::SourceFileTable 
 std::optional<std::string> read_text(std::string_view path);
 // Returns the working directory for debug information, or nullopt if it cannot be read.
 std::optional<std::string> current_directory();
-// Prints each diagnostic and its notes to stderr as file:line:column: severity: message.
-void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp::tc::support::SourceFileTable &sources);
+// Prints each diagnostic and its notes to stderr. For one without a file, prints the default file and no position.
+void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp::tc::support::SourceFileTable &sources,
+                       std::string_view default_file = {});
 // Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
 bool write_output(const std::string &path, std::string_view text);
 

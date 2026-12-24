@@ -35,9 +35,7 @@ namespace {
 void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame) {
   const u32 size = frame.size + return_address_bytes + locate_arguments(fn.signature, module).stack_bytes;
   constexpr auto limit = bits::mask(word_bytes);
-  if (size > limit)
-    throw std::runtime_error(fmt::format("@{}: stack frame size ({}) exceeds limit ({})", module.names.text(fn.name),
-                                         size, limit));
+  if (size > limit) throw std::runtime_error(fmt::format("stack frame size ({}) exceeds limit ({})", size, limit));
 }
 } // namespace
 

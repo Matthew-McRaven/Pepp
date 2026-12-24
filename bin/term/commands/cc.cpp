@@ -94,6 +94,9 @@ LastStep last_step(const CcTask::Options &opts) {
   return LastStep::Link;
 }
 
+// Returns the name of an input file for diagnostics and debug information.
+std::string display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }
+
 // Returns the input's file name with a new extension. Drops the directory, since GCC writes default outputs to the
 // current one.
 std::string default_name(const std::string &input_file, const char *extension) {
@@ -164,7 +167,7 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
   Preprocessor pp(ctx);
   for (const auto &def : opts.defines) pp.define_cli(def);
 
-  const std::string source_name = input_file == "-" ? "<stdin>" : input_file;
+  const std::string source_name = display_name(input_file);
   std::expected<void, PPError> opened;
   if (input_file == "-") {
     std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
@@ -185,10 +188,16 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
     if (ctx.has_errors()) return std::nullopt;
     term::run_pass_pipeline(module, settings.passes, log, context, pass_options, snapshots);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (settings.needs_object)
-      result = lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
-                               {.source = opts.stop_after_compiling || !opts.asm_file.empty()},
-                               settings.max_assignments);
+    if (settings.needs_object) {
+      auto object = lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
+                                    {.source = opts.stop_after_compiling || !opts.asm_file.empty()},
+                                    settings.max_assignments);
+      if (!object) {
+        term::print_diagnostics(object.error(), ctx.sources(), source_name);
+        return std::nullopt;
+      }
+      result = std::move(*object);
+    }
   } catch (const std::exception &error) {
     std::cerr << "error: " << error.what() << '\n';
     return std::nullopt;
@@ -345,7 +354,7 @@ int CcTask::run() {
       continue;
     } else if (step == LastStep::Compile) continue;
 
-    term::print_diagnostics(result->diagnostics, result->context->sources());
+    term::print_diagnostics(result->diagnostics, result->context->sources(), display_name(file));
     auto *elf = result->elf();
     if (!elf) ok = false;
     else if (step == LastStep::Assemble)

@@ -16,16 +16,32 @@
  */
 
 #include "core/compile/backend/pep10/lower_module.hpp"
+#include <fmt/format.h>
+#include <stdexcept>
 #include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
-void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
+void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+                  std::size_t max_assignments) {
   define_symbols(streamer.context(), module);
-  for (const auto &fn : module.functions) lower_function(*fn, module, streamer, max_assignments);
-  place_data(module, streamer);
+  // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
+  for (const auto &fn : module.functions) {
+    try {
+      lower_function(*fn, module, streamer, max_assignments);
+    } catch (const std::runtime_error &error) {
+      diagnostics.add_message(support::SourceLocation{},
+                              fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
+                              Severity::Error);
+    }
+  }
+  try {
+    place_data(module, streamer);
+  } catch (const std::runtime_error &error) {
+    diagnostics.add_message(support::SourceLocation{}, error.what(), Severity::Error);
+  }
 }
 
 } // namespace pepp::tc::backend::pep10

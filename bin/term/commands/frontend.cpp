@@ -38,10 +38,12 @@ std::string_view severity_label(Severity sev) noexcept {
 }
 
 void print_message(const support::SourceFileTable &sources, const support::SourceLocation &where,
-                   std::string_view label, std::string_view message) {
-  if (where.file) {
-    std::cerr << sources.name(where.file);
-    if (where.span.valid()) {
+                   std::string_view label, std::string_view message, std::string_view default_file) {
+  const std::string_view file = where.file ? sources.name(where.file) : default_file;
+  if (!file.empty()) {
+    std::cerr << file;
+    // A span without a file is not a position in the default file.
+    if (where.file && where.span.valid()) {
       const auto pos = where.span.lower();
       std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
     }
@@ -98,11 +100,12 @@ std::optional<std::string> term::current_directory() {
   return directory.string();
 }
 
-void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources) {
+void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
+                             std::string_view default_file) {
   for (const auto &[where, diag] : diagnostics) {
-    print_message(sources, where, severity_label(diag.severity), diag.message);
+    print_message(sources, where, severity_label(diag.severity), diag.message, default_file);
     for (const auto &note : diag.notes)
-      print_message(sources, note.where, severity_label(Severity::Note), note.message);
+      print_message(sources, note.where, severity_label(Severity::Note), note.message, default_file);
   }
 }
 
