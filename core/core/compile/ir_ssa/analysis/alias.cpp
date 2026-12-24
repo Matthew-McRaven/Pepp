@@ -56,7 +56,7 @@ template <typename F> void for_each_escaping_operand(const Function &fn, const I
   // A store writes its first operand to memory, so only that operand escapes.
   case Op::Store: f(ins.args[0]); break;
   case Op::Call: {
-    const CallSite &site = fn.calls[ins.args[1].index];
+    const CallSite &site = call_site(fn, ins);
     f(ins.args[0]);
     // A StructArgument passes the callee a copy, so the operand does not escape.
     for (std::size_t i = 0; i < site.args.size(); ++i)

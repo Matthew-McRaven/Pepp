@@ -113,7 +113,7 @@ bool is_sole_call_to_internal(const CallGraph &graph, const Function &callee) {
 
 // Returns why the pass keeps a direct call, or nullopt if a copy of the callee's body can replace it.
 std::optional<MissedReason> missed_reason(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
-  const Signature &call_signature = info.caller.calls[call.args[1].index].signature;
+  const Signature &call_signature = call_site(info.caller, call).signature;
   if (info.graph.is_recursive(callee)) return MissedReason::Recursive;
   else if (callee.linkage == Linkage::Common) return MissedReason::CommonLinkage;
   else if (callee.signature.variadic) return MissedReason::Variadic;
@@ -267,7 +267,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   Block &block = *caller.blocks[block_index];
   const Ins call = block.ins[ins_index];
   // New call sites may move Function::calls, but the span points into the arena.
-  const std::span<const Ref> args = caller.calls[call.args[1].index].args;
+  const std::span<const Ref> args = call_site(caller, call).args;
   Block *rest = split_after_call(builder, block, ins_index);
   const TypeID result_aggregate = callee.signature.result.aggregate;
   const Ref result_slot = define_result(info, builder, call, result_aggregate, *rest);

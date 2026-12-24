@@ -76,8 +76,8 @@ bool returns_value(const Function &fn, const Block &block, Ref value) {
 // Returns true if the block ends by calling the function itself and returning the result unchanged.
 bool has_tail_call(const Function &fn, const Block &block) {
   const Ins *call = last_instruction(std::span{block.ins});
-  return call && callee_symbol(fn, *call) == fn.name &&
-         same_signature(fn.calls[call->args[1].index].signature, fn.signature) && returns_value(fn, block, call->to);
+  return call && callee_symbol(fn, *call) == fn.name && same_signature(call_site(fn, *call).signature, fn.signature) &&
+         returns_value(fn, block, call->to);
 }
 
 // Returns the blocks whose tail calls can become jumps.
@@ -118,7 +118,7 @@ Block *insert_header(Function &fn) {
 // pass a block with a tail call.
 void jump_to_header(const Function &fn, Block &block, Block *header) {
   Ins &call = *last_instruction(std::span{block.ins});
-  const std::span<const Ref> args = fn.calls[call.args[1].index].args;
+  const std::span<const Ref> args = call_site(fn, call).args;
   block.jump = {.op = JumpOp::Jump, .targets = {{.block = header, .args = {args.begin(), args.end()}}}};
   call = nop;
 }

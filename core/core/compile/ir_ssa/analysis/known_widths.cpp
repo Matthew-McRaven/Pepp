@@ -110,7 +110,7 @@ Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &in
   case Op::Copy: [[fallthrough]];
   case Op::Trunc: return clamp_widths(operand(0).active_bits, operand(0).significant_bits, cls);
   case Op::Load: return extended_widths(ins.op.type(), cls);
-  case Op::Call: return extended_widths(fn.calls[ins.args[1].index].signature.result.type, cls);
+  case Op::Call: return extended_widths(call_site(fn, ins).signature.result.type, cls);
   case Op::Ext: return extended_widths(ins.op.type(), operand(0), cls);
   case Op::Cmp: return constant_widths(1, cls);
   case Op::And: [[fallthrough]];

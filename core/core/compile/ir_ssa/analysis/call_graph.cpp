@@ -41,7 +41,7 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
     for (const Ins &ins : block->ins) {
       if (const bts::StringID callee = callee_symbol(fn, ins)) {
         on_call(callee);
-        for (const Ref arg : fn.calls[ins.args[1].index].args) visit(arg);
+        for (const Ref arg : call_site(fn, ins).args) visit(arg);
       } else for_each_operand(fn, ins, visit);
     }
     for_each_use(block->jump, visit);

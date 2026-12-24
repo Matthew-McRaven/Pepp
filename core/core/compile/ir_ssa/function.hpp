@@ -91,4 +91,7 @@ inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
   return ref.kind == RefKind::Con ? std::get_if<SymbolAddress>(&fn.cons[ref.index].value) : nullptr;
 }
 
+// Returns the call site. Callers must pass a call. Changing Function::calls invalidates the reference.
+inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }
+
 } // namespace pepp::tc::ssa

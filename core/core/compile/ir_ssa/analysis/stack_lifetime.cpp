@@ -177,7 +177,7 @@ struct LifetimeWalk {
         write(destination->address, destination->size, position + 1, site);
       if (const auto source = read_access(ins)) read(source->address, source->size, position);
       else if (ins.op.op == Op::Call) {
-        const CallSite &call = fn.calls[ins.args[1].index];
+        const CallSite &call = call_site(fn, ins);
         for (std::size_t arg = 0; arg < call.args.size(); ++arg)
           if (call.signature.params[arg].purpose == ArgumentPurpose::StructArgument)
             read_slot(call.args[arg], position);

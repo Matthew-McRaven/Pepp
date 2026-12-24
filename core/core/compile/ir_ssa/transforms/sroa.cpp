@@ -176,7 +176,7 @@ std::vector<Blit> collect_fields(const Function &fn, Candidates &candidates) {
           if (operand.candidate) operand.candidate->needs_rewrite = true;
         ret.push_back(blit);
       } else if (ins.op.op == Op::Call) {
-        const CallSite &call = fn.calls[ins.args[1].index];
+        const CallSite &call = call_site(fn, ins);
         for (std::size_t i = 0; i < call.args.size(); ++i)
           if (call.signature.params[i].purpose == ArgumentPurpose::StructArgument) keep_whole(call.args[i]);
       }

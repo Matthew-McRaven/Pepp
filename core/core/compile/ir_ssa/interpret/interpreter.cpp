@@ -308,7 +308,7 @@ std::expected<void, RunError> Interpreter::load(Frame &frame, const Ins &ins) {
 }
 
 std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins &ins) {
-  const CallSite &site = frame.fn.calls[ins.args[1].index];
+  const CallSite &site = call_site(frame.fn, ins);
   const auto target = value(frame, ins.args[0]);
   if (!target) return std::unexpected(target.error());
   const auto callee = _functions.find(*target);
