@@ -6,3 +6,5 @@
 #run: ilemu tail_recursion.opt.ssa
 
 0
+0
+0

@@ -7,4 +7,5 @@
 #run: ilemu --print-steps collatz.legal.ssa
 
 178
+178
 steps: [0-9]+

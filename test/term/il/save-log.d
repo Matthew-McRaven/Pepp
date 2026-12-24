@@ -3,6 +3,10 @@
 #run: pass-diff pass.json --from=0 --to=1 --function=main
 #run: il --passes=remove_unreachable_blocks --print-changed --filter-functions=main --time-passes --save-log=- observability.ssa
 
+#...
+--- run 0 \(input\) @main
+\+\+\+ run 1 \(remove_unreachable_blocks\) @main
+#...
 \{
   "runs": \[
 #...
