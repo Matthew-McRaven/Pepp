@@ -17,6 +17,7 @@
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include <catch/catch.hpp>
 #include "../parse_function.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL counters", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
@@ -44,6 +45,9 @@ define @g(%a: i16) -> i16 {
 }
 )",
                module, sources);
+
+  // Tmps excludes a temporary without a definition.
+  Builder(*module.functions[0]).new_tmp(ValueClass::I16);
 
   pepp::tc::observe::PassLog log;
   record_run(log, Pass::Input, module);

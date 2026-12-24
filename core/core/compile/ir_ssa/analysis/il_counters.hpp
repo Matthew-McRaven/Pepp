@@ -36,7 +36,7 @@ enum class IlCounter : u32 {
   Blocks,
   // Includes the start block's parameters, which are the function's.
   BlockParams,
-  // Entries in the temporary table, excluding the unused entry 0.
+  // Temporaries with at least one definition.
   Tmps,
   // Bytes reserved by allocs with a positive constant size.
   SlotBytes,

@@ -52,10 +52,12 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
   std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
   const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };
   counter(IlCounter::Blocks) = fn.blocks.size();
-  counter(IlCounter::Tmps) = fn.tmps.size() - 1;
+  std::vector<bool> defined(fn.tmps.size());
   for (const Block *block : fn.blocks) {
     counter(IlCounter::BlockParams) += block->params.size();
+    for (const TmpID param : block->params) defined[param.value] = true;
     for (const Ins &ins : block->ins) {
+      if (ins.to) defined[ins.to.index] = true;
       ++counters[op_counter(ins.op.op)];
       if (ins.op.op == Op::Nop) continue;
       ++counter(IlCounter::Instructions);
@@ -68,6 +70,7 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
       }
     }
   }
+  counter(IlCounter::Tmps) = std::ranges::count(defined, true);
   return counters;
 }
 
