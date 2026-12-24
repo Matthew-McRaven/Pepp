@@ -136,9 +136,9 @@ TEST_CASE("Pep/10 wide arithmetic selection", "[scope:core][scope:core.compile][
   //   3     in          none        in, out     in
   // "in" is a carry or borrow from the word below, and "out" is a carry or borrow to the word above. "0xFFFF" is a
   // carry into a left word of 0xFFFF, and "0" is a borrow into a left word of 0. A carry and a borrow also reach word 3
-  // in pairs 0 and 2.
+  // in pairs 0 and 2. Words 1 and 2 of %addz8's constant are 0, so pair 1 carries past word 1 and pair 0 doesn't.
   // @f runs add, sub, neg, and, or and xor on each pair as i64 and on its low halves as i32, so that word 1 of an i32
-  // sub runs with and without a borrow. Each of the 48 words at @res has a different weight in %s. The final
+  // sub runs with and without a borrow. Each of the 58 words at @res has a different weight in %s. The final
   // assignments to %a and %b write each result into an operand's slot. %i and %s are live across the operations, so
   // that some seeds must push a register.
   constexpr std::string_view il = R"(@pairs = global <{
@@ -147,7 +147,7 @@ TEST_CASE("Pep/10 wide arithmetic selection", "[scope:core][scope:core.compile][
   i64 7624312695364094929, i64 281474976667838,
   i64 -3520126062732988941, i64 -7296957295941582849
 }>
-@res = global <{ [96 x i8] zeroinitializer }>
+@res = global <{ [116 x i8] zeroinitializer }>
 define @f() -> i16 {
 ^start:
   %i = copy 0 : (i16) -> i16
@@ -175,6 +175,9 @@ define @f() -> i16 {
   %and8 = and %a, %b : (i64, i64) -> i64
   %or8 = or %a, %b : (i64, i64) -> i64
   %xor8 = xor %a, %b : (i64, i64) -> i64
+  %addz8 = add %a, 281474976776191 : (i64, i64) -> i64
+  %addz4 = add %c, 65535 : (i32, i32) -> i32
+  %andz8 = and %a, 65535 : (i64, i64) -> i64
   %k = sub 1085102592571150095, %a : (i64, i64) -> i64
   %b = sub %a, %b : (i64, i64) -> i64
   %a = add %a, 81985529216486895 : (i64, i64) -> i64
@@ -193,6 +196,9 @@ define @f() -> i16 {
   store.i64 %k, @res+72 : (i64, i16) -> ()
   store.i64 %b, @res+80 : (i64, i16) -> ()
   store.i64 %a, @res+88 : (i64, i16) -> ()
+  store.i64 %addz8, @res+96 : (i64, i16) -> ()
+  store.i32 %addz4, @res+104 : (i32, i16) -> ()
+  store.i64 %andz8, @res+108 : (i64, i16) -> ()
   %n = copy 0 : (i16) -> i16
   jump ^sum
 
@@ -203,7 +209,7 @@ define @f() -> i16 {
   %s = add %g, %s : (i16, i16) -> i16
   %s = add %s, %v : (i16, i16) -> i16
   %n = add %n, 2 : (i16, i16) -> i16
-  brif cmp.ne %n, 96 : (i16, i16), ^sum, ^next
+  brif cmp.ne %n, 116 : (i16, i16), ^sum, ^next
 
 ^next:
   %i = add %i, 16 : (i16, i16) -> i16

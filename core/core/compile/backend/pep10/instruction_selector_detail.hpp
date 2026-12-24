@@ -79,6 +79,12 @@ inline ValueLocation immediate_location(i64 integer) {
   return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
 }
 
+// Returns true if the location is an immediate 0.
+inline bool is_zero(const ValueLocation &location) {
+  const auto *immediate = std::get_if<Immediate>(&location.operand);
+  return location.mode == pep::AddrMode::I && immediate && immediate->value == 0;
+}
+
 // Returns the location of the memory at an address. No mode addresses memory through A, so callers must first push an
 // address held there.
 inline ValueLocation memory_location(const ValueLocation &address) {

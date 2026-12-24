@@ -39,13 +39,14 @@ void InstructionSelector::select_wide_arithmetic(const ssa::Ins &ins, ssa::InsSi
   // Every operand is in a slot or is an immediate, so one register is enough.
   const ScratchRegister work = scavenge_register(site);
   const u32 words = ssa::size_of(ins.cls) / word_bytes;
-  // The result may share a slot with an operand, so store a word only after reading that word of both operands. Add and
-  // sub pass C to the next word, so code placed between words must keep C.
+  // The result may share a slot with an operand, so store a word only after the last read of that word. Add and sub
+  // pass C to the next word, so code placed between words must keep C.
   for (u32 word = 0; word < words; ++word) {
     const ValueLocation from_left = word_location(left, word), from_right = word_location(right, word);
     const bool is_last = word + 1 == words;
     if (word != 0 && op == ssa::Op::Add) place_add_with_carry(work.reg, from_left, from_right, is_last);
     else if (word != 0 && op == ssa::Op::Sub) place_sub_with_borrow(work.reg, from_left, from_right, is_last);
+    else if (op == ssa::Op::And && is_zero(from_right)) place(LDW, work.reg, from_right);
     else {
       place(LDW, work.reg, from_left);
       place(arithmetic_behavior(op), work.reg, from_right);
@@ -61,7 +62,9 @@ void InstructionSelector::place_add_with_carry(ralloc::RegisterID work, const Va
   place(LDW, work, pep::AddrMode::I, word_immediate(0));
   place(ROL, work);
   place(ADD, work, left);
-  if (is_last) place(ADD, work, right);
+  // If the right word is 0, the register already holds the sum, and C the carry out.
+  if (is_zero(right)) return;
+  else if (is_last) place(ADD, work, right);
   else {
     // A carry in wraps only a left word of 0xFFFF. The sum then equals the right word, and C is already set.
     core::symbol::Entry *carried = next_local_label(), *done = next_local_label();

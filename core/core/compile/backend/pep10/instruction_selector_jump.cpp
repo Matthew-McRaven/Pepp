@@ -96,12 +96,6 @@ ssa::ValueClass compared_class(const ssa::Operation &comparison) {
   return *cls;
 }
 
-// Returns true if the location is an immediate 0.
-bool is_zero(const ValueLocation &location) {
-  const auto *immediate = std::get_if<Immediate>(&location.operand);
-  return location.mode == pep::AddrMode::I && immediate && immediate->value == 0;
-}
-
 // Returns an immediate location for the label's address.
 ValueLocation label_location(core::symbol::Entry *label) {
   return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
