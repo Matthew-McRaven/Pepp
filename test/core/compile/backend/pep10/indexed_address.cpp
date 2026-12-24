@@ -24,7 +24,7 @@
 
 TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
-  using backend::pep10::IndexedAddress;
+  using ssa::IndexedAddress;
 
   ssa::Module module;
   support::SourceFileTable sources;

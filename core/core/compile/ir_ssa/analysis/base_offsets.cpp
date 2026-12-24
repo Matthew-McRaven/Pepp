@@ -91,4 +91,13 @@ std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
   else return constant_base_offset(_fn, ref);
 }
 
+std::optional<IndexedAddress> indexed_address(const Ins &ins, const BaseOffsets &base_offsets) {
+  if (ins.op.op != Op::Add || !ins.args[0].is_tmp() || !ins.args[1].is_tmp()) return std::nullopt;
+  const TmpID left = ins.args[0].tmp_id(), right = ins.args[1].tmp_id();
+  const BaseOffset *left_known = base_offsets.find(left), *right_known = base_offsets.find(right);
+  if (left_known && !right_known && base_tmp(*left_known)) return IndexedAddress{*left_known, right};
+  else if (right_known && !left_known && base_tmp(*right_known)) return IndexedAddress{*right_known, left};
+  return std::nullopt;
+}
+
 } // namespace pepp::tc::ssa

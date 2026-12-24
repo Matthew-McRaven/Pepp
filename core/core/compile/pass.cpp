@@ -45,6 +45,7 @@ constexpr std::array pass_names{
     PassName{Pass::ScalarReplacementOfAggregates, "sroa"},
     PassName{Pass::SimplifyCFG, "simplcfg"},
     PassName{Pass::SimplifyJumps, "simpljmp"},
+    PassName{Pass::SinkAddresses, "sink_addresses"},
     PassName{Pass::StrengthReduction, "strength_reduction"},
     PassName{Pass::TailRecursionElimination, "tail_recursion_elimination"},
 };

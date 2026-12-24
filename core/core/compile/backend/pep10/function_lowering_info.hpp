@@ -40,7 +40,7 @@ struct FunctionLoweringInfo {
   const ssa::UseDefLists use_defs{fn};
   const ssa::BaseOffsets base_offsets{fn, cfg, use_defs};
   // Indexed by TmpID.
-  const std::vector<std::optional<IndexedAddress>> indexed_addresses =
+  const std::vector<std::optional<ssa::IndexedAddress>> indexed_addresses =
       find_indexed_addresses(fn, base_offsets, use_defs);
   const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
   const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);

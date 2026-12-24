@@ -39,6 +39,7 @@ enum class Pass {
   ScalarReplacementOfAggregates,
   SimplifyCFG,
   SimplifyJumps,
+  SinkAddresses,
   StrengthReduction,
   TailRecursionElimination,
   Count,

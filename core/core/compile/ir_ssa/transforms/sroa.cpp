@@ -315,7 +315,7 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
 // each computation of a split candidate's address, and the candidate's alloc after placing the new allocs.
 void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
   if (ins.op.op == Op::Load || ins.op.op == Op::Store) {
-    const std::size_t operand = ins.op.op == Op::Store ? 1 : 0;
+    const std::size_t operand = address_operand(ins.op.op);
     const AddressOperand at = candidates.find_split(ins.args[operand]);
     if (!at.candidate) return;
     const Partition &field = partition_at(*at.candidate, at.offset);

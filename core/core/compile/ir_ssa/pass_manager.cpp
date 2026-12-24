@@ -41,6 +41,7 @@
 #include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
+#include "core/compile/ir_ssa/transforms/sink_addresses.hpp"
 #include "core/compile/ir_ssa/transforms/sroa.hpp"
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
@@ -168,6 +169,7 @@ constexpr std::array pass_infos{
              .run = run_on_functions<simplify_cfg>,
              .counter_names = simplify_cfg_counter_names},
     PassInfo{.pass = Pass::SimplifyJumps, .forms = requires_tac, .run = run_on_functions<simplify_jumps>},
+    PassInfo{.pass = Pass::SinkAddresses, .forms = requires_ssa, .run = run_on_functions<sink_addresses>},
     PassInfo{.pass = Pass::StrengthReduction,
              .forms = preserving,
              .run = run_on_functions<strength_reduction>,

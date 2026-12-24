@@ -19,6 +19,7 @@
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/instruction_selector_detail.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -99,8 +100,7 @@ void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const V
 }
 
 void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const bool is_load = ins.op.op == ssa::Op::Load;
-  const ssa::Ref pointer = ins.args[is_load ? 0 : 1];
+  const ssa::Ref pointer = ins.args[ssa::address_operand(ins.op.op)];
   const ValueLocation address = location_of(pointer);
   if (is_known_address(address)) {
     const ScratchRegister work = scavenge_register(point);

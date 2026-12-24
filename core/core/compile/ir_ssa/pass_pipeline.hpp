@@ -36,7 +36,7 @@ std::vector<Pass> legalization_passes(const DataLayout &target);
 // Returns the passes which restore SSA form. Returns none for IL already in SSA form or in TAC.
 std::vector<Pass> ssa_repair_passes(IlForm form);
 // Returns the passes preparing legalized IL for the target's instruction selector, after LLVM's CodeGenPrepare.
-std::vector<Pass> codegen_prepare_passes(const DataLayout &target);
+std::vector<Pass> codegen_prepare_passes(OptimizationLevel level, const DataLayout &target);
 // Returns the optimization, legalization and codegen preparation passes, in that order.
 std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target);
 

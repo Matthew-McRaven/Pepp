@@ -24,17 +24,9 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// The address of a stack object plus a constant and a variable offset.
-struct IndexedAddress {
-  ssa::BaseOffset object;
-  // In bytes.
-  ssa::TmpID index;
-  bool operator==(const IndexedAddress &) const = default;
-};
-
 // Indexed by TmpID. Set for a pointer with one definition, used only once, as the address of a Load or Store in its
 // block. That access can add the index in sx mode instead.
-std::vector<std::optional<IndexedAddress>>
+std::vector<std::optional<ssa::IndexedAddress>>
 find_indexed_addresses(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets, const ssa::UseDefLists &use_defs);
 
 } // namespace pepp::tc::backend::pep10

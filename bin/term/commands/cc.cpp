@@ -309,7 +309,7 @@ int CcTask::run() {
     required_passes = ssa::legalization_passes(*layout);
   }
   if (settings.needs_object) {
-    const std::vector<Pass> prepare = ssa::codegen_prepare_passes(*layout);
+    const std::vector<Pass> prepare = ssa::codegen_prepare_passes(level, *layout);
     required_passes.insert(required_passes.end(), prepare.begin(), prepare.end());
   }
   settings.passes = term::limit_passes(optional_passes, pass_options);

@@ -35,9 +35,12 @@ std::vector<Pass> ssa_repair_passes(IlForm form) {
   return {};
 }
 
-std::vector<Pass> codegen_prepare_passes(const DataLayout &target) {
+std::vector<Pass> codegen_prepare_passes(OptimizationLevel level, const DataLayout &target) {
   if (target.arch != Architecture::PEP10) return {};
-  return {Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};
+  std::vector<Pass> ret{Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};
+  // Sink addresses after the last gvn, since gvn merges equal addresses.
+  if (level != OptimizationLevel::O0) ret.insert(ret.begin(), Pass::SinkAddresses);
+  return ret;
 }
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
@@ -61,7 +64,7 @@ std::vector<Pass> optimization_passes(OptimizationLevel level) {
 
 std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target) {
   std::vector<Pass> ret = optimization_passes(level);
-  for (const auto &required : {legalization_passes(target), codegen_prepare_passes(target)})
+  for (const auto &required : {legalization_passes(target), codegen_prepare_passes(level, target)})
     ret.insert(ret.end(), required.begin(), required.end());
   return ret;
 }
