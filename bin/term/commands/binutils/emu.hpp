@@ -48,6 +48,8 @@ public:
     bool print_steps = false;
     // Record the run into a trace buffer and report its footprint afterwards.
     bool trace_stats = false;
+    // The length of the longest opcode sequence to count. 0 means no histogram.
+    u32 histogram_max_length = 0;
     // Fail after this many system ticks. 0 means no limit.
     u64 max_steps = 0;
     // Input object code files and the device into which they should be loaded.
@@ -119,9 +121,16 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   pemu->add_flag("--echo-instructions", opts.echo_instructions,
                  "Print each instruction to stdout as a listing line before it executes.");
   pemu->add_flag("--print-steps", opts.print_steps, "Print the number of executed instructions to stderr.");
-  pemu->add_flag("--trace-stats", opts.trace_stats,
-                 "Record the program into a trace buffer while it runs, then report the trace's size per "
-                 "instruction to stderr. Tracing slows the simulation so it is off by default.");
+  auto *trace_stats =
+      pemu->add_flag("--trace-stats", opts.trace_stats,
+                     "Record the program into a trace buffer while it runs, then report the trace's size per "
+                     "instruction to stderr. Tracing slows the simulation so it is off by default.");
+  pemu->add_option("--histogram", opts.histogram_max_length,
+                   "Print the most frequent opcode sequences of each length to stderr. <count> is the length of the "
+                   "longest sequence.")
+      ->option_text("<count>")
+      ->check(CLI::PositiveNumber)
+      ->needs(trace_stats);
   pemu->add_option(
           "--max-steps", opts.max_steps,
           "Stop with an error if the program has not halted after this many instructions. Use 0 to run forever it.")

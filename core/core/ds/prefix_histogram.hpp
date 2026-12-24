@@ -94,6 +94,12 @@ public:
     return _nodes | std::views::drop(1) | std::views::filter(has_length) | std::views::transform(to_sequence);
   }
 
+  u64 total_count(u32 length) const {
+    u64 total = 0;
+    for (const auto &sequence : sequences(length)) total += sequence.count();
+    return total;
+  }
+
 private:
   struct Edge {
     u32 parent;

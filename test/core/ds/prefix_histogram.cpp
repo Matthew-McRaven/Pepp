@@ -55,6 +55,8 @@ TEST_CASE("PrefixHistogram", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
         std::vector<SequenceCount>{{{0x400, 0x100}, 2}, {{0x300, 0x100}, 1}, {{0x200, 0x100}, 1}});
   CHECK(histogram.sequences(0).empty());
   CHECK(histogram.sequences(3).empty());
+  CHECK(histogram.total_count(2) == 4);
+  CHECK(histogram.total_count(3) == 0);
 }
 
 TEST_CASE("PrefixHistogram counts the prefixes of a SlidingWindow", "[scope:core][scope:core.ds][kind:unit][arch:*]") {

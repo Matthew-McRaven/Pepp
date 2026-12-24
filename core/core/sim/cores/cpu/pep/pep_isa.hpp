@@ -97,6 +97,8 @@ public:
 
   PepRegisterBank *registers() const { return _regbank; }
   PepCSRBank *csrs() const { return _csrs; }
+  // Returns the ISA tables, or nullptr before initialize().
+  const pep::ISADescription *isa_description() const { return _isa; }
   // Processors with a STOP instruction write to this output device, while Pep/10 would use MMIO.
   Target *pwroff() const { return _pwroff; }
 

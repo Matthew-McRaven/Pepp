@@ -1,16 +1,25 @@
 #include "emu.hpp"
 #include <algorithm>
-#include <fmt/format.h>
 #include <filesystem>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <optional>
+#include <ranges>
 #include <sstream>
+#include <vector>
 #include "../link_os.hpp"
+#include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/math/geom/interval.hpp"
 #include "core/sim/api/loadable.hpp"
+#include "core/sim/cores/cpu/pep/pep_instruction_histogram.hpp"
+#include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
@@ -63,6 +72,38 @@ std::optional<RegisterScan::RegisterRef> lookup(RegisterScan &scan, const std::s
   const auto ref = scan.find(name);
   if (!ref) std::cerr << "Error: No unique register or field named " << name << "\n";
   return ref;
+}
+
+// The most sequences printed by --histogram for each length.
+constexpr int max_printed_sequences = 10;
+
+// Returns the mnemonic and any addressing mode of an opcode (e.g., `ASLA` or `LDWA,s`), or `<illegal>`.
+std::string stringize_opcode(const pep::ISADescription &isa, u8 opcode) {
+  const auto *row = pep::row_of(isa.instructions, opcode);
+  if (row == nullptr) return "<illegal>";
+  const auto mode = pep::low_bit_mode(row->low_bits, static_cast<u8>(opcode - row->base));
+  if (mode == pep::AddrMode::Unary) return std::string(row->mnemonic);
+  return fmt::format("{},{}", row->mnemonic, pep::pep10::dialect().name(mode));
+}
+
+// Prints the most frequent opcode sequences of each length to stderr.
+void print_histogram(const PepInstructionHistogram &histogram, const pep::ISADescription &isa, u32 max_length) {
+  using Sequence = pepp::PrefixHistogram<u32>::Sequence;
+  const auto &prefixes = histogram.histogram();
+  const auto to_name = [&isa](u32 opcode) { return stringize_opcode(isa, static_cast<u8>(opcode)); };
+  for (u32 length = 1; length <= max_length; ++length) {
+    const auto total = prefixes.total_count(length);
+    if (total == 0) continue;
+    std::vector<Sequence> sorted;
+    std::ranges::copy(prefixes.sequences(length), std::back_inserter(sorted));
+    std::ranges::stable_sort(sorted, std::ranges::greater{}, &Sequence::count);
+    std::cerr << "length " << length << ":\n";
+    for (const auto &sequence : sorted | std::views::take(max_printed_sequences)) {
+      auto names = sequence.elements() | std::views::transform(to_name);
+      std::cerr << fmt::format("{:8.2f}%{:>11}  {}\n", 100.0 * sequence.count() / total, sequence.count(),
+                               fmt::join(names, " ; "));
+    }
+  }
 }
 } // namespace
 
@@ -261,23 +302,54 @@ int PeppEmulator::run() {
     trace_buffer = system->make_device<trace::BufferDevice>(cfg);
   }
   system->initialize();
+  const PepISA3CPU *cpu = nullptr;
+  std::optional<PepInstructionHistogram> histogram;
+  // The next record to add to the histogram.
+  tvm::Cursor unread;
   if (trace_buffer != nullptr) {
     auto &tb = trace_buffer->buffer();
-    tb.on_watermark(1.0f / tb.ring_size(), [&tb] { tb.acknowledge(tb.cursor()); });
+    tb.on_watermark(1.0f / tb.ring_size(), [&tb, &histogram, &unread] {
+      const auto end = tb.cursor();
+      if (histogram) histogram->add(tb.range(unread, end));
+      tb.acknowledge(end);
+      unread = end;
+    });
   }
 
   if (const auto code = do_load(*system); code != 0) return code;
 
   // If tracing is enabled, wait to enable tracing until after initialization + loading.
-  if (trace_buffer != nullptr)
+  if (trace_buffer != nullptr) {
+    if (_opts.histogram_max_length != 0) {
+      for (auto *dev : *system->root())
+        if (const auto *found = dynamic_cast<const PepISA3CPU *>(dev); found != nullptr) cpu = found;
+      if (cpu == nullptr) {
+        std::cerr << "Error: --histogram needs a system with a Pep CPU\n";
+        return 1;
+      }
+      histogram.emplace(*cpu, trace_buffer->buffer(), system->buffer_manager(), _opts.histogram_max_length);
+    }
+    unread = trace_buffer->buffer().cursor();
     for (auto *dev : *system->root()) trace_buffer->trace(dev->id(), true);
+  }
 
   if (const auto code = do_input(*system); code != 0) return code;
   else if (const auto code = do_run(*system); code != 0) return code;
   else if (const auto code = do_output(*system); code != 0) return code;
   else if (const auto code = do_print(*system); code != 0) return code;
 
-  if (trace_buffer != nullptr) std::cerr << trace_buffer->buffer().describe("pemu") << '\n';
+  if (trace_buffer != nullptr) {
+    auto &tb = trace_buffer->buffer();
+    try {
+      // Add the records written after the last watermark.
+      if (histogram) histogram->add(tb.range(unread, tb.cursor()));
+    } catch (const std::exception &e) {
+      std::cerr << "Error: Simulation stopped: " << e.what() << "\n";
+      return 1;
+    }
+    std::cerr << tb.describe("pemu") << '\n';
+    if (histogram) print_histogram(*histogram, *cpu->isa_description(), _opts.histogram_max_length);
+  }
 
   return 0;
 }
