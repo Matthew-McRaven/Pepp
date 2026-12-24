@@ -1,0 +1,74 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/compile/peephole/machine_liveness.hpp"
+#include <catch/catch.hpp>
+#include "core/langs/asmb/context.hpp"
+
+using namespace pepp::tc;
+using pepp::core::symbol::Entry;
+
+namespace {
+struct TestLine : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::FirstUser);
+  TestLine(u8 read, u8 written, ControlFlow flow, const Entry *target)
+      : read(read), written(written), flow(flow), target(target) {}
+  int type() const override { return TYPE; }
+  u8 read, written;
+  ControlFlow flow;
+  const Entry *target;
+};
+
+struct TestTarget {
+  using Line = TestLine;
+  using RegisterMask = u8;
+  static u8 registers_read(const TestLine &line) { return line.read; }
+  static u8 registers_written(const TestLine &line) { return line.written; }
+  static ControlFlow control_flow(const TestLine &line) { return line.flow; }
+  static const Entry *branch_target(const TestLine &line) { return line.target; }
+};
+} // namespace
+
+TEST_CASE("MachineLiveness propagates live registers across branches to a fixed point",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using enum ControlFlow;
+  AsmbContext ctx;
+  Entry *loop = ctx.local_symbol(), *done = ctx.local_symbol();
+  const auto label = [&](Entry *entry) { ctx.append_line(ctx.make_line<SymbolLine>(SymbolDeclaration(entry))); };
+  const auto append = [&](u8 read, u8 written, ControlFlow flow = FallThrough, const Entry *target = nullptr) {
+    ctx.append_line(ctx.make_line<TestLine>(read, written, flow, target));
+  };
+  append(0, 0);
+  label(loop);
+  append(1, 1);
+  append(0, 2 | 4);
+  append(2, 0, ConditionalBranch, loop);
+  append(0, 0, UnconditionalBranch, done);
+  append(0, 0, UnconditionalBranch);
+  label(done);
+  append(4, 0, Return);
+  append(0, 0);
+
+  const MachineLiveness<TestTarget> liveness(ctx.lines());
+  CHECK(liveness.live_after(0) == 1);    // Passes through the label, from a line that reads and writes register 1.
+  CHECK(liveness.live_after(2) == 1);    // The next line overwrites registers 2 and 4.
+  CHECK(liveness.live_after(3) == 7);    // Register 1 is live here only through the back edge.
+  CHECK(liveness.live_after(4) == 5);    // Joins the sets at the branch target and the next line.
+  CHECK(liveness.live_after(5) == 4);    // An unconditional branch keeps only its target's set.
+  CHECK(liveness.live_after(6) == 0xFF); // Unknown target.
+  CHECK(liveness.live_after(8) == 0);    // Return.
+  CHECK(liveness.live_after(9) == 0xFF); // Control runs past the last line.
+}
