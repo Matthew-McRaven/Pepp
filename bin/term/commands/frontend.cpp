@@ -52,15 +52,15 @@ void print_message(const support::SourceFileTable &sources, const support::Sourc
 
 } // namespace
 
-std::optional<pepp::tc::c::DataLayout> term::parse_march(std::string_view march) {
-  auto ret = pepp::tc::c::find_data_layout(march);
+std::optional<pepp::tc::DataLayout> term::parse_march(std::string_view march) {
+  auto ret = pepp::tc::find_data_layout(march);
   if (!ret) std::cerr << "error: unsupported target architecture '" << march << "' (expected rv32 or pep10)\n";
   return ret;
 }
 
 bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std::string_view text,
                     std::string_view input_file, std::string_view march) {
-  std::optional<c::DataLayout> march_layout;
+  std::optional<DataLayout> march_layout;
   if (!march.empty()) {
     march_layout = parse_march(march);
     if (!march_layout) return false;
@@ -73,8 +73,8 @@ bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std:
   print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return false;
   // parse() overwrites the -march layout with the file's target, so a different layout name means the two disagree.
-  if (march_layout && c::data_layout_name(module.layout) != c::data_layout_name(*march_layout)) {
-    std::cerr << "error: -march " << march << " disagrees with the file's target " << c::data_layout_name(module.layout)
+  if (march_layout && data_layout_name(module.layout) != data_layout_name(*march_layout)) {
+    std::cerr << "error: -march " << march << " disagrees with the file's target " << data_layout_name(module.layout)
               << '\n';
     return false;
   }

@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include <algorithm>
 #include <array>
 
-namespace pepp::tc::c {
+namespace pepp::tc {
 
 TypeSpec DataLayout::int_spec(IntKind kind) const noexcept {
   switch (kind) {
@@ -133,4 +133,4 @@ std::string_view data_layout_name(const DataLayout &layout) noexcept {
   return it->name;
 }
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc

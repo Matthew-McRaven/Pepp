@@ -46,7 +46,7 @@ DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept {
   return data_type_of(first_operand_class);
 }
 
-bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept {
+bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept {
   const auto &info = op_info(operation.op);
   const auto type = has_type(info.format) ? operation.type() : DataType{};
   const auto class_bits = 8 * size_of(cls);

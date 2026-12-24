@@ -81,7 +81,7 @@ struct SlotInfo {
 };
 
 // Returns the stored class and first load of a slot, or the reason it must stay in memory.
-std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, const c::DataLayout &layout, TmpID slot) {
+std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, const DataLayout &layout, TmpID slot) {
   if (lists.def_count(slot) != 1) return std::unexpected(MissedReason::Redefined);
   const Ref address = Ref::tmp(slot);
   SlotInfo ret{.address = address};

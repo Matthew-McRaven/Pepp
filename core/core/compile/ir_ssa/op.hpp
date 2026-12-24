@@ -43,8 +43,8 @@
 #include <string_view>
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -207,7 +207,7 @@ std::optional<Op> find_op(std::string_view name) noexcept;
 // Returns the operand class required by the constraint in an instruction of the given class. Returns nullopt for None
 // and CallSite, or if the layout, data type or instruction class yields no operand class (e.g., SameSizeAsResult in
 // I16). Call accepts_class() to check the instruction class.
-std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
+std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const DataLayout &layout,
                                         DataType type) noexcept;
 
 } // namespace pepp::tc::ssa

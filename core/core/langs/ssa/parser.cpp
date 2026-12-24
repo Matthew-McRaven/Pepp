@@ -25,7 +25,7 @@
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -90,7 +90,7 @@ void Parser::read_module() {
 
 void Parser::target() {
   const Token name = expect_bare_id();
-  const auto layout = c::find_data_layout(name.text);
+  const auto layout = find_data_layout(name.text);
   if (!layout) throw ParserError(UnaryError::Target_Unknown, name.text, name.location);
   _module.layout = *layout;
 }

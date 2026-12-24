@@ -17,9 +17,9 @@
 #pragma once
 #include <expected>
 #include <variant>
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/expression.hpp"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::c {
 

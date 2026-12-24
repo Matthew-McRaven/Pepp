@@ -42,8 +42,8 @@
 #include <vector>
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -82,7 +82,7 @@ public:
   // Callers must pass offsets built from the function's current state. escapes() accepts general IL, but alias()
   // requires SSA form. alias() tells apart internal data only if passed a GlobalAliasAnalysis, which must be built from
   // the function's Module and outlive this analysis.
-  AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout,
+  AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const DataLayout &layout,
                 const GlobalAliasAnalysis *globals = nullptr);
 
   // Returns false if the address is based on an unescaped local. No call can write such a local, and a call

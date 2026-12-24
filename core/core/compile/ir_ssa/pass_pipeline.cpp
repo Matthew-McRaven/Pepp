@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
-std::vector<Pass> legalization_passes(const c::DataLayout &target) {
+std::vector<Pass> legalization_passes(const DataLayout &target) {
   switch (target.arch) {
   // Reduce strength first, since a shift or mask needs no call to compiler-rt.
   case Architecture::PEP8: [[fallthrough]];
@@ -35,7 +35,7 @@ std::vector<Pass> ssa_repair_passes(IlForm form) {
   return {};
 }
 
-std::vector<Pass> codegen_prepare_passes(const c::DataLayout &target) {
+std::vector<Pass> codegen_prepare_passes(const DataLayout &target) {
   if (target.arch != Architecture::PEP10) return {};
   return {Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};
 }

@@ -21,7 +21,7 @@
 
 namespace pepp::tc::backend::pep10 {
 
-bool returns_in_memory(const ssa::Signature &signature, const c::DataLayout &layout) {
+bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout) {
   // A function with no result has no class.
   const auto cls = ssa::promoted_class(signature.result.type, layout);
   // A and X together hold 4 bytes, so a larger result returns in memory.
@@ -29,7 +29,7 @@ bool returns_in_memory(const ssa::Signature &signature, const c::DataLayout &lay
 }
 
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module) {
-  const c::DataLayout &layout = module.layout;
+  const DataLayout &layout = module.layout;
   ArgumentLocations ret;
   // Reserve stack offset 0 for the hidden result pointer.
   if (returns_in_memory(signature, layout)) ret.stack_bytes = layout.ptr_t.size;

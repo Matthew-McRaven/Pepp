@@ -20,16 +20,15 @@
 #include <vector>
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 
 TEST_CASE("SSA optimization, legalization and codegen preparation passes",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using pepp::tc::Pass;
+  using namespace pepp::tc;
   using namespace pepp::tc::ssa;
-  namespace c = pepp::tc::c;
 
   // Mirrors how cc builds its pass list under --pass-limit.
-  for (const auto &target : {c::pep10(), c::rv32()}) {
+  for (const auto &target : {pep10(), rv32()}) {
     auto required = legalization_passes(target);
     const auto prepare = codegen_prepare_passes(target);
     required.insert(required.end(), prepare.begin(), prepare.end());
@@ -47,7 +46,7 @@ TEST_CASE("SSA optimization, legalization and codegen preparation passes",
     }
   }
   CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});
-  CHECK(legalization_passes(c::pep10()) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
-  CHECK(codegen_prepare_passes(c::pep10()) ==
+  CHECK(legalization_passes(pep10()) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
+  CHECK(codegen_prepare_passes(pep10()) ==
         std::vector{Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks});
 }

@@ -19,8 +19,8 @@
 #include <expected>
 #include <span>
 #include <variant>
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/ast/expression.hpp"
-#include "core/langs/c/data_layout.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"

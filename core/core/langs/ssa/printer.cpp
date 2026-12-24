@@ -402,8 +402,7 @@ std::string to_string(const Function &fn, const Module &module, const support::S
 std::string module_preamble(const Module &module) {
   std::vector<std::string> items;
   std::string header;
-  if (const auto target = c::data_layout_name(module.layout); !target.empty())
-    header = fmt::format("target {}\n", target);
+  if (const auto target = data_layout_name(module.layout); !target.empty()) header = fmt::format("target {}\n", target);
   if (module.form != IlForm::General) header += fmt::format("form {}\n", il_form_name(module.form));
   if (!header.empty()) items.push_back(std::move(header));
   std::string types;

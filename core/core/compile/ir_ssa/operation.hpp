@@ -123,7 +123,7 @@ bool has_type_suffix(const Operation &operation) noexcept;
 DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept;
 
 // Returns true if an instruction of the operation may have the class. None passes unless OpInfo requires a result.
-bool accepts_class(const Operation &operation, ValueClass cls, const c::DataLayout &layout) noexcept;
+bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept;
 
 // Returns true if the data type passes is_valid() and has an encoding accepted by the operation. If the type is
 // missing, returns true only if the operation takes no type or may omit it.

@@ -85,7 +85,7 @@ struct Replacement {
 };
 
 // Returns nullopt if no single operation converts every value to the load's result.
-std::optional<Replacement> choose_replacement(const Function &fn, const c::DataLayout &layout, const Ins &load,
+std::optional<Replacement> choose_replacement(const Function &fn, const DataLayout &layout, const Ins &load,
                                               std::span<const AvailableValue> values) {
   if (values.empty()) return Replacement{Op::Copy, load.cls, load.op};
   const auto integer_operand_class =
@@ -142,7 +142,7 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
 // Returns an operand holding a load's address for use in the builder's block. A temporary base must dominate that
 // block.
 Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
-                  const c::DataLayout &layout) {
+                  const DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
   else if (const bts::StringID symbol = base_symbol(resolved))
     return builder.get_con(Con{SymbolAddress{symbol, resolved.offset}});
@@ -156,7 +156,7 @@ Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOff
 
 // Replaces a load if every path yields a value and one operation converts them all. Then tries each inserted load,
 // which may reuse an earlier value or need another load outside the next loop.
-void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, const SearchPoint &point) {
+void replace_load(Function &fn, PassState &state, const DataLayout &layout, const SearchPoint &point) {
   const auto &[block, index, location] = point;
   std::optional<SearchResult> result = search_for_value(state.search, point);
   if (!result) return;
@@ -181,7 +181,7 @@ void replace_load(Function &fn, PassState &state, const c::DataLayout &layout, c
   for (const SearchPoint &added : inserted) replace_load(fn, state, layout, added);
 }
 
-void replace_function_loads(Function &fn, const c::DataLayout &layout, const GlobalAliasAnalysis &globals,
+void replace_function_loads(Function &fn, const DataLayout &layout, const GlobalAliasAnalysis &globals,
                             PassContext &context) {
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);

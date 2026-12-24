@@ -29,7 +29,7 @@
 #include "core/compile/ir_ssa/interpret/memory.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -50,7 +50,7 @@ bool passes_differently(const AbiParam &caller, const AbiParam &callee) noexcept
 
 // Returns true if extension from the data type leaves the bits of the value's class unchanged. Also returns true for a
 // type that is neither Signed nor Unsigned.
-bool is_extended(DataType type, u64 value, const c::DataLayout &layout) noexcept {
+bool is_extended(DataType type, u64 value, const DataLayout &layout) noexcept {
   const auto extended = extended_value(type, value);
   return !extended || ((*extended ^ value) & mask_of(promoted_class(type, layout).value())) == 0;
 }
@@ -75,7 +75,7 @@ struct Callee {
 class Interpreter {
 public:
   Interpreter(const Module &module, const RunLimits &limits)
-      : _module(module), _limits(limits), _memory(c::byte_order_of(module.layout), module.layout.ptr_t.size),
+      : _module(module), _limits(limits), _memory(byte_order_of(module.layout), module.layout.ptr_t.size),
         _pointer_mask(bits::mask(module.layout.ptr_t.size)) {}
 
   // Allocate the globals and one address per function, then write the data items.
@@ -167,7 +167,7 @@ std::expected<void, RunError> Interpreter::write_data(const DataDefinition &data
     if (const auto *value = std::get_if<DataValue>(&item)) {
       const auto raw = constant(value->value);
       if (!raw) return std::unexpected(raw.error());
-      bits::memcpy_endian(*bytes, c::byte_order_of(_module.layout), *raw);
+      bits::memcpy_endian(*bytes, byte_order_of(_module.layout), *raw);
     } else if (const auto *string = std::get_if<DataString>(&item)) {
       std::ranges::copy(_module.names.text(string->bytes), bytes->begin());
     }

@@ -23,7 +23,7 @@
 #include "core/integers.h"
 #include "core/math/bitmanip/order.hpp"
 
-namespace pepp::tc::c {
+namespace pepp::tc {
 
 enum class IntKind : u8 {
   SChar,
@@ -88,4 +88,4 @@ std::optional<DataLayout> find_data_layout(std::string_view name) noexcept;
 // empty string.
 std::string_view data_layout_name(const DataLayout &layout) noexcept;
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc

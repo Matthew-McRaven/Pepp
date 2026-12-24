@@ -281,8 +281,7 @@ Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &opera
 }
 
 // Returns the value of a field of the source: undef if nothing writes the field, otherwise a load of the type.
-Ref load_field(Builder &builder, const c::DataLayout &layout, const AddressOperand &source, i64 distance,
-               DataType type) {
+Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand &source, i64 distance, DataType type) {
   const ValueClass cls = promoted_class(type, layout).value();
   if (source.candidate && !partition_at(*source.candidate, source.offset + distance).stored)
     return builder.place(Operation{Op::Copy}, cls, {undef});
@@ -294,7 +293,7 @@ Ref load_field(Builder &builder, const c::DataLayout &layout, const AddressOpera
 
 // Replaces a blit by a load and a store for each field inside it, and a smaller blit for each gap. Callers must pass at
 // least one split operand.
-void split_blit(Builder &builder, const c::DataLayout &layout, const AddressOperand &source,
+void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand &source,
                 const AddressOperand &destination, i64 size) {
   const ValueClass pointer = pointer_class(layout).value();
   // Two split candidates have the same fields inside the blit, so divide the blit by either one's.
@@ -342,7 +341,7 @@ void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
 }
 
 // Rewrites the instructions using split candidates, and returns the number of blits replaced.
-u32 rewrite(Builder &builder, Function &fn, const c::DataLayout &layout, Candidates &candidates) {
+u32 rewrite(Builder &builder, Function &fn, const DataLayout &layout, Candidates &candidates) {
   u32 ret = 0;
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     AddressOperand source, destination;

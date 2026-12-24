@@ -103,7 +103,7 @@ void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
   }
 }
 
-AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const c::DataLayout &layout,
+AliasAnalysis::AliasAnalysis(const Function &fn, const BaseOffsets &offsets, const DataLayout &layout,
                              const GlobalAliasAnalysis *globals)
     : _locals(fn.tmps.size(), LocalState::NotLocal), _globals(globals),
       _pointer_bytes(size_of(pointer_class(layout).value())) {

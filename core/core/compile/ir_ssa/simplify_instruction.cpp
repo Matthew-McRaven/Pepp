@@ -48,7 +48,7 @@ namespace pepp::tc::ssa {
 namespace {
 
 // Sign-extends each integer constant, since gvn compares constants by index, and -1 and 65535 are one i16 value.
-void sign_extend_constants(Function &fn, Ins &ins, const c::DataLayout &layout) {
+void sign_extend_constants(Function &fn, Ins &ins, const DataLayout &layout) {
   const auto constraints = op_info(ins.op.op).operand_constraints();
   for (std::size_t i = 0; i < constraints.size(); ++i) {
     const std::optional<i64> value = integer_constant(fn, ins.args[i]);
@@ -95,7 +95,7 @@ std::optional<Con> fold_instruction(const Function &fn, const Ins &ins) {
   return fold_constants(ins.op, ins.cls, fn.cons[lhs.index], fn.cons[rhs.index]);
 }
 
-void canonicalize_constants(Function &fn, Ins &ins, const c::DataLayout &layout) {
+void canonicalize_constants(Function &fn, Ins &ins, const DataLayout &layout) {
   sign_extend_constants(fn, ins, layout);
   rewrite_sub_as_add(fn, ins);
 }

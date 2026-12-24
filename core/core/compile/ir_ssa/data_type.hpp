@@ -51,11 +51,11 @@ std::optional<ValueClass> value_class(DataType type) noexcept;
 // Returns the Bits or Float type as wide as the class, the inverse of value_class().
 DataType data_type_of(ValueClass cls) noexcept;
 // Returns the i data type as wide as a pointer.
-DataType pointer_type(const c::DataLayout &layout);
+DataType pointer_type(const DataLayout &layout);
 
 // Returns the class of a temporary that holds a value of the type, or nullopt if there is none. An integer narrower
 // than int takes the class of int under the layout. Any other type must have the width of a class. A type with 0 bits
 // is no type and has no class.
-std::optional<ValueClass> promoted_class(DataType type, const c::DataLayout &layout) noexcept;
+std::optional<ValueClass> promoted_class(DataType type, const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::ssa

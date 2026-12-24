@@ -23,9 +23,9 @@
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/signature.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -41,7 +41,7 @@ struct Module {
   bts::ObjectArena arena;
   bts::HashedStringPool names{arena};
   // Sets the class of a pointer.
-  c::DataLayout layout = c::pep10();
+  DataLayout layout = pep10();
   // The reader and run_passes() set this form.
   IlForm form = IlForm::General;
   // Indexed by TypeID. Index 0 is unused. Each entry follows the types used by its fields.

@@ -42,7 +42,7 @@
 
 #include <expected>
 #include <string_view>
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 

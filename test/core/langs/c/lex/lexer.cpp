@@ -40,6 +40,7 @@ std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view 
 TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
   using pepp::tc::support::Location;
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   SECTION("empty input produces EOF") {
@@ -266,6 +267,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
 // Each check asserts slimcc's result, or the C23 result where slimcc and the standard disagree.
 TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   SECTION("absorbs a disallowed code point into one invalid identifier") {
@@ -389,6 +391,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 }
 
 TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
   CompileContext ctx(rv32());
   Lexer lexer(ctx);
@@ -400,6 +403,7 @@ TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.lan
 }
 
 TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
   CompileContext ctx(rv32());
   Lexer lexer(ctx);

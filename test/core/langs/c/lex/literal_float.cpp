@@ -23,6 +23,7 @@
 
 TEST_CASE("C floating literals take their type and rounding from the suffix and target",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
   using enum FloatLiteralErrorKind;
   const CompileOptions c23;

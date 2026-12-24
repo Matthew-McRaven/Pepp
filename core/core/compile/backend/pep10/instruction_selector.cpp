@@ -189,13 +189,13 @@ ssa::ValueClass compared_class(const ssa::Operation &comparison) {
 }
 
 // Returns the size of the class that a value of the type has in a temporary. Callers must not pass void.
-u32 promoted_size(ssa::DataType type, const c::DataLayout &layout) {
+u32 promoted_size(ssa::DataType type, const DataLayout &layout) {
   return ssa::size_of(ssa::promoted_class(type, layout).value());
 }
 
 // Returns true for a signed or unsigned type narrower than its promoted class. A caller extends an argument of such a
 // type, and a callee extends such a result, so the receiver may read every bit of the class.
-bool needs_extension(ssa::DataType type, const c::DataLayout &layout) {
+bool needs_extension(ssa::DataType type, const DataLayout &layout) {
   using namespace bits;
   const bool has_signedness = any(type.encoding & (ssa::Encoding::Signed | ssa::Encoding::Unsigned));
   return has_signedness && type.bits < 8 * promoted_size(type, layout);
@@ -871,7 +871,7 @@ void InstructionSelector::place_move(ralloc::RegisterID reg, const ValueLocation
 void InstructionSelector::select_call(const ssa::Ins &ins, ssa::InsSite site) {
   const ssa::CallSite &call = _info.fn.calls[ins.args[1].index];
   const std::span<const ssa::AbiParam> params = call.signature.params;
-  const c::DataLayout &layout = _info.module.layout;
+  const DataLayout &layout = _info.module.layout;
   const ValueLocation callee = location_of(ins.args[0]);
   if (callee.is_slot_address) unsupported("a call to a stack address");
   const bool is_indirect = callee.mode != pep::AddrMode::I;

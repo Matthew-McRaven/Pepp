@@ -42,7 +42,7 @@ bool allows_frame_reuse(const Function &fn) {
 }
 
 // Returns true if the address of any local escapes. Callers must pass a function with only static allocs.
-bool has_escaping_local(const Function &fn, const c::DataLayout &layout) {
+bool has_escaping_local(const Function &fn, const DataLayout &layout) {
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
@@ -80,7 +80,7 @@ bool has_tail_call(const Function &fn, const Block &block) {
 }
 
 // Returns the blocks whose tail calls can become jumps.
-std::vector<Block *> find_tail_call_blocks(const Function &fn, const c::DataLayout &layout) {
+std::vector<Block *> find_tail_call_blocks(const Function &fn, const DataLayout &layout) {
   std::vector<Block *> ret;
   if (!allows_frame_reuse(fn)) return ret;
   std::ranges::copy_if(fn.blocks, std::back_inserter(ret),

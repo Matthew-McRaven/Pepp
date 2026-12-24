@@ -65,6 +65,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
 }
 
 TEST_CASE("C context pre-interns preprocessor names and keywords", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
   CompileContext ctx(rv32());
   const CompileOptions options;

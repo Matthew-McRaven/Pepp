@@ -26,6 +26,7 @@
 #include "fuzz-asm.hpp"
 
 namespace {
+using namespace pepp::tc;
 using namespace pepp::tc::c;
 
 std::atomic<std::size_t> inputs_run = 0;

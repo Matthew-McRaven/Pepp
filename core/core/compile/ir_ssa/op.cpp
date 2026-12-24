@@ -149,7 +149,7 @@ std::optional<Op> find_op(std::string_view name) noexcept {
   return it->op;
 }
 
-std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const c::DataLayout &layout,
+std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass cls, const DataLayout &layout,
                                         DataType type) noexcept {
   switch (constraint) {
   case OperandConstraint::None: [[fallthrough]];
@@ -160,7 +160,7 @@ std::optional<ValueClass> operand_class(OperandConstraint constraint, ValueClass
   case OperandConstraint::SameAsResult: return cls;
   case OperandConstraint::SameSizeAsResult:
     return value_class({is_integer(cls) ? Encoding::Float : Encoding::Bits, static_cast<u8>(8 * size_of(cls))});
-  case OperandConstraint::Int: return integer_class(layout, c::IntKind::Int);
+  case OperandConstraint::Int: return integer_class(layout, IntKind::Int);
   }
   PEPP_UNREACHABLE();
 }

@@ -22,7 +22,7 @@
 #include <span>
 #include <unordered_map>
 #include <variant>
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/pp_ident.hpp"
 

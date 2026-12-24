@@ -70,7 +70,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 }
 
 std::expected<std::string, std::string> compile_to_assembly(const Files &files, const std::string &path) {
-  const auto layout = c::pep10();
+  const auto layout = pep10();
   c::CompileContext ctx(layout);
   ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
     auto text = files.read_file(std::string(file));

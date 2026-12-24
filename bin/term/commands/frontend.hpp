@@ -21,7 +21,7 @@
 #include <string_view>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/source/source_table.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 
 namespace pepp::tc::ssa {
 struct Module;
@@ -30,7 +30,7 @@ struct Module;
 namespace term {
 
 // Returns the layout for a -march value. If there is none, prints an error and returns nullopt.
-std::optional<pepp::tc::c::DataLayout> parse_march(std::string_view march);
+std::optional<pepp::tc::DataLayout> parse_march(std::string_view march);
 // Parses IL text into the module. A file without a target takes the -march layout, and one with a target must match it.
 bool parse_il(pepp::tc::ssa::Module &module, pepp::tc::support::SourceFileTable &sources, std::string_view text,
               std::string_view input_file, std::string_view march);

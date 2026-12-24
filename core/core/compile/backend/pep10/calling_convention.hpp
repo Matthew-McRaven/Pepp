@@ -20,8 +20,8 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/signature.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -53,7 +53,7 @@ struct ArgumentLocations {
 // Returns true if the caller passes a hidden pointer to memory for the result, instead of reading the result from
 // registers. Otherwise a result of 1 or 2 bytes returns in A. A result of 4 bytes returns its low word in A and its
 // high word in X, which lets truncation to int read A alone.
-bool returns_in_memory(const ssa::Signature &signature, const c::DataLayout &layout);
+bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout);
 
 // Returns the argument locations of a call, shared by the caller and the callee. If returns_in_memory(), the hidden
 // pointer takes stack offset 0, below the arguments. A wide argument keeps its memory order on the stack, with the most

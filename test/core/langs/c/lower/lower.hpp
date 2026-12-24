@@ -21,7 +21,7 @@
 #include <string_view>
 #include "../parse/parser.hpp"
 #include "core/compile/ir_ssa/module.hpp"
-#include "core/langs/c/data_layout.hpp"
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/ssa/printer.hpp"
 

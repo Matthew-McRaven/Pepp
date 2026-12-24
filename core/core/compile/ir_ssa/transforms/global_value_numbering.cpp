@@ -98,7 +98,7 @@ struct BranchFact {
 
 struct ValueNumbering {
   Function &fn;
-  const c::DataLayout &layout;
+  const DataLayout &layout;
   const DominatorTree &dominators;
   // The walk keeps the value of every temporary, so bounds computed before it hold throughout.
   const KnownWidths &widths;

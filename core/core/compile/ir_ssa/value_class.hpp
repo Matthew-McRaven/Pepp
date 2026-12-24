@@ -19,8 +19,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/data_layout.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -95,8 +95,8 @@ std::optional<ValueClass> find_value_class(std::string_view name) noexcept;
 // Returns the integer class occupying the given number of bytes, or nullopt if no class has that size.
 std::optional<ValueClass> integer_class(u8 bytes) noexcept;
 // Returns the integer class for a C integer type under the layout.
-std::optional<ValueClass> integer_class(const c::DataLayout &layout, c::IntKind kind) noexcept;
+std::optional<ValueClass> integer_class(const DataLayout &layout, IntKind kind) noexcept;
 // Returns the integer class for a pointer under the layout.
-std::optional<ValueClass> pointer_class(const c::DataLayout &layout) noexcept;
+std::optional<ValueClass> pointer_class(const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc::ssa

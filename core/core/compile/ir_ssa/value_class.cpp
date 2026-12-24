@@ -47,12 +47,10 @@ std::optional<ValueClass> integer_class(u8 bytes) noexcept {
   }
 }
 
-std::optional<ValueClass> integer_class(const c::DataLayout &layout, c::IntKind kind) noexcept {
+std::optional<ValueClass> integer_class(const DataLayout &layout, IntKind kind) noexcept {
   return integer_class(layout.int_spec(kind).size);
 }
 
-std::optional<ValueClass> pointer_class(const c::DataLayout &layout) noexcept {
-  return integer_class(layout.ptr_t.size);
-}
+std::optional<ValueClass> pointer_class(const DataLayout &layout) noexcept { return integer_class(layout.ptr_t.size); }
 
 } // namespace pepp::tc::ssa

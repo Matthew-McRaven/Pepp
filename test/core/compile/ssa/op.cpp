@@ -24,8 +24,8 @@
 TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
   using namespace pepp::tc::ssa;
-  const auto pep = c::pep10();
-  const auto rv = c::rv32();
+  const auto pep = pep10();
+  const auto rv = rv32();
   const auto i32 = DataType{Encoding::Bits, 32};
 
   // The reader and verifier tests reach the remaining rejections.

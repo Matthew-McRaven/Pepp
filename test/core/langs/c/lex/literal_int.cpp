@@ -24,6 +24,7 @@
 #include "core/langs/c/lex/literal_int.hpp"
 
 TEST_CASE("C integer literal typing across IP16L32 and ILP32", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
   const auto pep = pep10();
   const auto rv = rv32();
@@ -97,6 +98,7 @@ TEST_CASE("C integer literal typing across IP16L32 and ILP32", "[scope:core][sco
 }
 
 TEST_CASE("C integer literal separators, suffixes, and decimal fallback", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   const auto rv = rv32();
