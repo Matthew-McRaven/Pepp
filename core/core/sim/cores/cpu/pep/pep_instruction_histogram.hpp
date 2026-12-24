@@ -22,8 +22,11 @@
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 
 class PepISA3CPU;
+namespace pep {
+struct ISADescription;
+}
 
-// The count of each opcode sequence executed by a CPU.
+// The count of each opcode sequence executed by a CPU, overlaps included. A control transfer ends a sequence.
 class PepInstructionHistogram {
 public:
   // Construct before the CPU records the first instruction you add, since the trace holds only XOR deltas of IS.
@@ -36,6 +39,7 @@ public:
   const pepp::PrefixHistogram<u32> &histogram() const { return _histogram; }
 
 private:
+  const pep::ISADescription &_isa;
   tvm::Interpreter _interpreter;
   pepp::SlidingWindow<u32> _window;
   pepp::PrefixHistogram<u32> _histogram;

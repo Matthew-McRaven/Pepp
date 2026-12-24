@@ -36,5 +36,9 @@ TEST_CASE("SlidingWindow", "[scope:core][scope:core.ds][kind:unit][arch:*][!thro
   CHECK(window.size() == 3);
   CHECK(std::ranges::equal(window.newest_first(), std::vector<u32>{0x400, 0x300, 0x200}));
 
+  window.clear();
+  window.push(0x500);
+  CHECK(std::ranges::equal(window.newest_first(), std::vector<u32>{0x500}));
+
   CHECK_THROWS_AS(pepp::SlidingWindow<u32>(0), std::invalid_argument);
 }

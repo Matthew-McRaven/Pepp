@@ -312,7 +312,7 @@ TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
 
   // The CPU executed LDWA, then ADDA ADDA STWA BR twice.
   CHECK(counts(histogram, 1) == std::map<std::vector<u32>, u64>{{{LDWA}, 1}, {{ADDA}, 4}, {{STWA}, 2}, {{BR}, 2}});
-  CHECK(counts(histogram, 2) ==
-        std::map<std::vector<u32>, u64>{
-            {{LDWA, ADDA}, 1}, {{ADDA, ADDA}, 2}, {{ADDA, STWA}, 2}, {{STWA, BR}, 2}, {{BR, ADDA}, 1}});
+  // BR ends a sequence, so no longer sequence starts with BR.
+  CHECK(counts(histogram, 2) == std::map<std::vector<u32>, u64>{
+                                    {{LDWA, ADDA}, 1}, {{ADDA, ADDA}, 2}, {{ADDA, STWA}, 2}, {{STWA, BR}, 2}});
 }

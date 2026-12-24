@@ -39,7 +39,9 @@ public:
     _size = std::min(_size + 1, _ring.size());
   }
 
-  // Returns a view, invalidated by the next push().
+  void clear() noexcept { _size = 0; }
+
+  // Returns a view, invalidated by the next push() or clear().
   auto newest_first() const {
     return std::views::iota(std::size_t{0}, _size) | std::views::transform([this](std::size_t age) -> decltype(auto) {
              return _ring[(_next + _ring.size() - 1 - age) % _ring.size()];
