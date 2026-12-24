@@ -68,6 +68,9 @@ foreach(_index RANGE ${_last})
                                    "PEPP_TERM=$<TARGET_FILE:pepp-term>")
   endif()
 endforeach()
+# Compares compiler-rt's Pep/10 assembly with its C versions.
+add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/mutate.py")
+set_tests_properties(corpus/compiler_rt PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 # count exits with 0 even if a command fails, so require cc's instructions row, ilemu's steps row and the rows of --emu.
 add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" count -O 1
                                     collatz --emu)

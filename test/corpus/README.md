@@ -23,3 +23,11 @@ header and then a notice come before that comment. The notice gives the source c
 later edit of such a file must update the list and the date. When you add a program, keep every `int` within 16 bits and
 every `long` within 32, then copy its result from `make results` into `manifest.json`. The manifest points at the book
 figures in `data/books/cs5e` instead of copying them.
+
+`compiler_rt.c` compares each Pep/10 assembly routine in `core/crt/compiler-rt/pep10/` with its C version. `mutate.py`
+runs it, and CTest does so as `corpus/compiler_rt`. `mutate.py ROUTINE` also replaces each instruction of the routine by
+`NOP` in turn, and lists the surviving mutants, i.e., the replacements with which every result still matches. Run it
+after changing a routine or the values that test it. `mutate.py --help` explains the output. For a new routine, add to
+`compiler_rt.c` the `#define` and `#undef` that rename its C version, an include of the C file, and the values and
+comparison that test it. Add a new check function to the `checks` array in `main`. `compiler_rt.c` is not in
+`manifest.json`, since `corpus.py count` would add its counters to the means.
