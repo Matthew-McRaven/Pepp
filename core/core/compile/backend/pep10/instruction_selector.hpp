@@ -204,7 +204,7 @@ private:
   // for an address or a float constant, and std::logic_error for a temporary with a register.
   ValueLocation word_location(ssa::Ref ref, u32 word) const;
   // Places an instruction whose operand is one word of a value. Throws as word_location() does.
-  void place_word(const pep::InstructionDefinition &row, ssa::Ref ref, u32 word);
+  void place_word(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, ssa::Ref ref, u32 word);
   // Returns the stack location a number of bytes into the temporary's slot.
   ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
   // Returns the stack location a number of bytes above the current SP.
@@ -249,14 +249,17 @@ private:
                       const ssa::Block *next);
   // Places a BR to the target unless it is the next block.
   void place_jump(const ssa::Block &target, const ssa::Block *next);
-  void place_branch(const pep::InstructionDefinition &row, const ssa::Block &target);
-  void place_branch(const pep::InstructionDefinition &row, core::symbol::Entry *label);
+  void place_branch(pep::SharedOpBehavior behavior, const ssa::Block &target);
+  void place_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label);
   // Returns the next unused label for a branch inside the code of one IL instruction.
   core::symbol::Entry *next_local_label();
   // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
-  void place(const pep::InstructionDefinition &row, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
+  void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode = pep::AddrMode::Unary,
+             Operand operand = {});
+  void place(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
   // Places an instruction whose operand is an immediate or in memory. Callers must not pass a slot address.
-  void place(const pep::InstructionDefinition &row, const ValueLocation &location);
+  void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
+  void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
 
   FunctionLoweringInfo _info;
   Streamer<PepInstruction> &_streamer;
