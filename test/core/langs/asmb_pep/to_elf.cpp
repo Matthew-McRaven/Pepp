@@ -384,7 +384,9 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
                             {9, ".data", bits::to_underlying(R_PEP10_ABS16), 2}});
   }
   SECTION("relocations with symbol + constant") {
-    auto a = assemble(R"(
+    DiagnosticTable diag;
+    AsmbContext ctx;
+    auto p = Parser(ctx, data(R"(
 			c:.EQUATE 5
 			.BLOCK 1
 			l:.WORD 0
@@ -395,7 +397,14 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
 			LDWA l - 1,d
 			LDWA u - 2,d
 			LDWA 1 + l - 4,d
-)");
+			.WORD l + 2
+)"));
+    auto code = pepp::tc::parser::flatten_macros(ctx, p.parse(diag));
+    // A compiler builds a reference with an addend without parsing one.
+    const SymbolReference reference{.target = {.symbol = ctx.symbol_table()->reference("u").get(), .addend = 6},
+                                    .size = 2};
+    code.push_back(ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{reference}));
+    auto a = assemble_lines(ctx, diag, std::move(code), {});
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
 
@@ -408,7 +417,9 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
                             {13, "u", bits::to_underlying(R_PEP10_ABS16), -2},
                             {16, ".text", bits::to_underlying(R_PEP10_ABS16), 1 - 1},
                             {19, "u", bits::to_underlying(R_PEP10_ABS16), -2},
-                            {22, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 1 - 4}});
+                            {22, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 1 - 4},
+                            {24, ".text", bits::to_underlying(R_PEP10_ABS16), 1 + 2},
+                            {26, "u", bits::to_underlying(R_PEP10_ABS16), 6}});
     const auto *text = elf.sections[".text"]->get_data();
     CHECK(static_cast<u8>(text[9]) == 0xC0); // LDWA c+1,i
     CHECK(static_cast<u8>(text[10]) == 0x00);

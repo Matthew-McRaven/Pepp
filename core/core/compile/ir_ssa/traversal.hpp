@@ -36,6 +36,13 @@ template <typename Instruction, typename F> void for_each_operand(const Function
   }
 }
 
+// Call f on each non-null operand of the jump, left to right. Callers must visit the arguments of the targets
+// themselves.
+template <typename F> void for_each_operand(const Jump &jump, F &&f) {
+  for (const Ref operand : {jump.arg, jump.rhs})
+    if (operand) f(operand);
+}
+
 // Calls f on the symbol of each address in the data definitions.
 template <typename F> void for_each_address_use(std::span<const DataDefinition> data, F &&f) {
   for (const DataDefinition &definition : data)

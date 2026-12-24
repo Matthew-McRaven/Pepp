@@ -35,7 +35,9 @@ InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liv
     };
 
     record(jump_index);
-    if (block->jump.arg.is_tmp()) live.set(block->jump.arg.index);
+    for_each_operand(block->jump, [&](Ref arg) {
+      if (arg.is_tmp()) live.set(arg.index);
+    });
     for (u32 index = jump_index; index-- > 0;) {
       const Ins &ins = block->ins[index];
       record(index);

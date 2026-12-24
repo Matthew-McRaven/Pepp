@@ -73,7 +73,7 @@ std::optional<DecodedCodePoint> decode_utf8(std::string_view input) noexcept {
   if (input.size() < len) return std::nullopt;
   for (std::size_t i = 1; i < len; ++i) {
     const auto bi = static_cast<u8>(input[i]);
-    if ((bi & 0xC0) != 0x80) return std::nullopt;
+    if (!is_continuation_byte(input[i])) return std::nullopt;
     c = (c << 6) | (bi & 0x3F);
   }
   if (c < min_cp || !is_valid_scalar(c)) return std::nullopt;

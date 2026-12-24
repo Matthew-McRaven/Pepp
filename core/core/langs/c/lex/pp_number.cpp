@@ -39,6 +39,7 @@
  */
 
 #include "core/langs/c/lex/pp_number.hpp"
+#include "core/ds/unicode/identifier.hpp"
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/options.hpp"
@@ -65,7 +66,7 @@ std::size_t pp_number_step(std::string_view text, CStd standard) noexcept {
   else if (const char c = text.front(); text.size() > 1 && is_exponent_sign(text[1], c)) return 2;
   else if (is_ident_char(c) || c == '.') return 1;
   else if (const auto ext = read_extended_char(text);
-           ext && ext->code_point && is_extended_ident_continue(*ext->code_point))
+           ext && ext->code_point && bts::is_extended_ident_continue(*ext->code_point))
     return ext->length;
   else return at_digit_separator(text, standard) ? 2 : 0;
 }

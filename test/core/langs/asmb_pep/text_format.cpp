@@ -66,6 +66,9 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
         std::make_tuple("execErr:   .ALIGN     8  ", "execErr: .ALIGN  8"),
         std::make_tuple(R"(execErr:   .ascii "Main failed with return value \0"  )",
                         R"(execErr: .ASCII  "Main failed with return value \0")"),
+        // Escape the delimiting quote and leave the other quote raw.
+        std::make_tuple(R"(.ascii "say \"hi\" it's \\")", R"(         .ASCII  "say \"hi\" it's \\")"),
+        std::make_tuple(R"(LDBA '\'',i)", R"(         LDBA    '\'',i)"),
         std::make_tuple("execErr:   .BLOCK     8  ", "execErr: .BLOCK  8"),
         std::make_tuple("execErr:   .EQUATE     8  ", "execErr: .EQUATE 8"),
         std::make_tuple(R"(.SECTION "text",    "rx")", R"(         .SECTION "text", "rx")"),

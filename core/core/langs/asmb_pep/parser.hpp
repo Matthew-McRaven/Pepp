@@ -78,7 +78,7 @@ private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   Operand argument();
   Operand numeric_argument();
-  // A number, symbol, or character, as .BYTE and .WORD accept.
+  // A number, symbol, character or expression, as .BYTE and .WORD accept.
   Operand literal_argument();
   Operand hex_argument();
   Operand identifier_argument();

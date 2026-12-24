@@ -44,7 +44,7 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
         for (const Ref arg : fn.calls[ins.args[1].index].args) visit(arg);
       } else for_each_operand(fn, ins, visit);
     }
-    visit(block->jump.arg);
+    for_each_operand(block->jump, visit);
     for (const BlockCall &target : block->jump.successors())
       for (const Ref arg : target.args) visit(arg);
   }

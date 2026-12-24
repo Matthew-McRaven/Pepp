@@ -16,6 +16,8 @@
  */
 
 #include "core/langs/asmb_pep/parser.hpp"
+#include <algorithm>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -31,6 +33,7 @@
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/types.hpp"
 #include "core/compile/symbol/value.hpp"
+#include "core/ds/unicode/utf8.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/parser_error.hpp"
@@ -92,7 +95,9 @@ pepp::tc::Operand pepp::tc::parser::PepParser::numeric_argument() {
 
 pepp::tc::Operand pepp::tc::parser::PepParser::literal_argument() {
   auto arg = argument();
-  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) ? arg : Operand{};
+  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg)
+             ? arg
+             : Operand{};
 }
 
 pepp::tc::Operand pepp::tc::parser::PepParser::hex_argument() {
@@ -594,7 +599,8 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
     // Avoid line() if no input remains (e.g., due to unterminated macro or conditional).
     else if (input_remains(cursor, lexer)) {
       auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
-      if (symbol && symbol->text.size() > 8)
+      // The limit counts characters, so skip the continuation bytes of UTF-8.
+      if (symbol && std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)) > 8)
         diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
                          PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong),
                          Severity::Warning);

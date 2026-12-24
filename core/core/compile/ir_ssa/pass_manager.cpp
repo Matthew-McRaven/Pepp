@@ -34,6 +34,7 @@
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include "core/compile/ir_ssa/transforms/inline_functions.hpp"
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/transforms/lower_switches.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
 #include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
@@ -99,6 +100,9 @@ void run_pass(Module &module, Pass pass, PassContext &context) {
   case Pass::SimplifyJumps:
     for (const auto &fn : module.functions) simplify_jumps(*fn);
     break;
+  case Pass::LowerSwitches:
+    for (const auto &fn : module.functions) lower_switches(*fn);
+    break;
   case Pass::StrengthReduction:
     for (const auto &fn : module.functions) strength_reduction(*fn, &context);
     break;
@@ -148,7 +152,7 @@ bool reads_undef(const Function &fn) {
   bool ret = false;
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins) for_each_operand(fn, ins, [&](Ref arg) { ret |= arg == undef; });
-    ret |= block->jump.arg == undef;
+    for_each_operand(block->jump, [&](Ref arg) { ret |= arg == undef; });
     for (const BlockCall &target : block->jump.successors()) ret |= std::ranges::contains(target.args, undef);
   }
   return ret;

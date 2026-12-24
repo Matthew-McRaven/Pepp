@@ -187,6 +187,19 @@ private:
   void call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
   // The rest of the other form, after the operation.
   void operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
+  // Reads <operation> <operand-list> : '(' <value-class> (, <value-class>)* ')' after brif into the jump's comparison.
+  void comparison(Body &body, Jump &jump, Op op);
+  // Reads <operand-list>, or nothing for an operation without operands.
+  std::vector<Operand> operand_list(Op op);
+  // : '(' (<value-class> (, <value-class>)*)? ')'
+  std::vector<ValueClass> operand_classes();
+  // Returns the Operation named by the token and a Ref per operand, with each constant converted in its operand's
+  // class. Rejects a wrong number of operands or classes, a constant of the wrong class, a missing attribute and a
+  // wrong suffix. Callers must pass the class of the result.
+  std::pair<Operation, std::array<Ref, 2>> bind_operands(Body &body, const Token &name, Op op,
+                                                         std::span<const Operand> operands,
+                                                         std::span<const ValueClass> classes, ValueClass cls,
+                                                         const Attributes &attributes);
   // Defines the result, if there is one, then places the instruction with the source location.
   void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
              std::array<Ref, 2> args, const support::SourceLocation &location);

@@ -27,7 +27,13 @@ pepp::tc::ldscript::Script pepp::link::default_pep_script() { return {}; }
 
 pepp::tc::ldscript::Script pepp::link::pep_user_script() {
   tc::DiagnosticTable diag;
-  auto ret = tc::ldscript::parse(diag, "SECTIONS { . = 0; }");
+  auto ret = tc::ldscript::parse(diag, R"(SECTIONS {
+    . = 0;
+    .text : { *(.text) }
+    .rodata : { *(.rodata) }
+    .data : { *(.data) }
+    .bss : { *(.bss) }
+  })");
   if (diag.count() != 0) throw std::logic_error("pep_user_script: malformed script");
   return ret;
 }

@@ -22,18 +22,11 @@
 #include <vector>
 #include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "frame_of.hpp"
 
 TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10][!throws]") {
   using namespace pepp::tc;
   using ralloc::RegisterID;
-
-  const auto frame_of = [](const ssa::Function &fn, const ssa::Module &module,
-                           const ralloc::RegisterAssignment &assignment) {
-    const ssa::UseDefLists use_defs(fn);
-    const ssa::BaseOffsets base_offsets(fn, ssa::ControlFlowGraph(fn), use_defs);
-    return backend::pep10::compute_frame_layout(fn, module, use_defs, base_offsets, assignment);
-  };
 
   ssa::Module module;
   support::SourceFileTable sources;
@@ -47,21 +40,30 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
   %reg = add %a, %b : (i16, i16) -> i16
   %unread = copy %wide : (i32) -> i32
   store %p, %byte : (i16, i16) -> ()
-  ret %reg
+  jump ^later
+
+^later:
+  %rec = call @g() : () -> !trio
+  %big = load @g : (i16) -> i32
+  %unread = copy %big : (i32) -> i32
+  %late = add %reg, 1 : (i16, i16) -> i16
+  ret %late
 }
 )",
                                            module, sources);
   // The parser numbers temporaries from 1 as they first appear. The order here is %a, %b, %s, %byte, %word, %p, %wide,
-  // %reg and %unread.
+  // %reg, %unread, %rec, %big and %late.
   ralloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
   assignment.registers[2] = backend::pep10::register_x;
   assignment.registers[8] = backend::pep10::register_a;
   const backend::pep10::FrameLayout frame = frame_of(fn, module, assignment);
-  // The stack arguments %b and %s lie above the frame and the return address.
-  const std::vector<std::optional<u32>> expected{std::nullopt, 4, 12,           14,          0, 2,
-                                                 std::nullopt, 6, std::nullopt, std::nullopt};
+  // The stack arguments %b and %s lie above the frame and the return address. The call result %rec has memory after the
+  // allocs, although nothing reads it. %late shares %a's slot. %big is an i32, so it shares %wide's slot rather than
+  // %a's.
+  const std::vector<std::optional<u32>> expected{std::nullopt, 8, 16, 18, 0, 2, std::nullopt, 10, std::nullopt,
+                                                 std::nullopt, 4, 10, 8};
   CHECK(frame.offsets == expected);
-  CHECK(frame.size == 10);
+  CHECK(frame.size == 14);
 
   ssa::Module late_module;
   const ssa::Function &late_alloc = parse_function(R"(define @g() {

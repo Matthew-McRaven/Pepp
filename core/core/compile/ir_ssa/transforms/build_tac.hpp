@@ -30,6 +30,10 @@ namespace pepp::tc::ssa {
 // copies of the edge at the end of that block. Otherwise, if no other edge enters the target, puts them at the top of
 // the target. Otherwise puts them in a new block on the edge (e.g., for a `brif` back to the top of a loop). Removes
 // unreachable blocks first. The function must pass verify().
+//
+// Last, moves an integer `cmp` into the `brif` of its block if the `brif` reads the result. Leaves the `cmp` in place
+// if the result has another reader or writer, or a later instruction writes an operand. A backend compares where it
+// branches, so a `brif` with a comparison keeps both operands live up to the jump.
 void build_tac(Function &fn);
 
 } // namespace pepp::tc::ssa

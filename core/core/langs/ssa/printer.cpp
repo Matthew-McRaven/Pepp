@@ -168,6 +168,14 @@ std::vector<std::string> param_types(const Signature &signature, const Module &m
   return ret;
 }
 
+std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
+  const auto constraints = op_info(ins.op.op).operand_constraints();
+  std::vector<std::string> ret;
+  for (std::size_t i = 0; i < ins.args.size(); ++i)
+    if (ins.args[i]) ret.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));
+  return ret;
+}
+
 // Returns " : (operand types) -> result type". For a call, uses the callee's signature, which keeps the data types
 // (e.g., s8) lost in value classes. If the second operand is not a call site of the function, returns a marker as the
 // operand types.
@@ -183,11 +191,7 @@ std::string trailing_type(const Printer &printer, const Ins &ins) {
       operands = param_types(signature, printer.module);
       result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
     }
-  } else {
-    const auto constraints = info.operand_constraints();
-    for (std::size_t i = 0; i < ins.args.size(); ++i)
-      if (ins.args[i]) operands.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));
-  }
+  } else operands = operand_types(printer, ins);
   return fmt::format(" : ({}) -> {}", fmt::join(operands, ", "), result);
 }
 
@@ -195,14 +199,19 @@ std::string operand_list(std::span<const std::string> operands) {
   return operands.empty() ? "" : fmt::format(" {}", fmt::join(operands, ", "));
 }
 
-std::string to_string(const Printer &printer, const Ins &ins) {
-  const auto result = ins.to ? to_string(printer, ins.to) + " = " : "";
-  std::vector<std::string> operands;
+std::vector<std::string> operand_texts(const Printer &printer, const Ins &ins) {
+  std::vector<std::string> ret;
   for (const Ref arg : ins.args) {
     // Append the argument list to the callee, as in @f(%x).
-    if (arg.kind == RefKind::Call && !operands.empty()) operands.back() += to_string(printer, arg);
-    else if (arg) operands.push_back(to_string(printer, arg));
+    if (arg.kind == RefKind::Call && !ret.empty()) ret.back() += to_string(printer, arg);
+    else if (arg) ret.push_back(to_string(printer, arg));
   }
+  return ret;
+}
+
+std::string to_string(const Printer &printer, const Ins &ins) {
+  const auto result = ins.to ? to_string(printer, ins.to) + " = " : "";
+  const std::vector<std::string> operands = operand_texts(printer, ins);
   return fmt::format("  {}{}{}{}{}\n", result, to_string(ins.op), operand_list(operands), attributes(printer, ins),
                      trailing_type(printer, ins));
 }
@@ -230,10 +239,18 @@ std::string case_list(const Printer &printer, const Jump &jump) {
   return fmt::format("[{}]", fmt::join(items, ", "));
 }
 
+// Returns a brif's comparison in text form (e.g., cmp.slt %a, %b : (i16, i16)).
+std::string comparison_text(const Printer &printer, const Jump &jump) {
+  const Ins compare = jump.comparison_ins();
+  return fmt::format("{}{} : ({})", to_string(compare.op), operand_list(operand_texts(printer, compare)),
+                     fmt::join(operand_types(printer, compare), ", "));
+}
+
 std::string to_string(const Printer &printer, const Jump &jump) {
   const JumpInfo &info = jump_info(jump.op);
   std::vector<std::string> operands;
-  if (jump.arg) operands.push_back(to_string(printer, jump.arg));
+  if (jump.has_comparison()) operands.push_back(comparison_text(printer, jump));
+  else if (jump.arg) operands.push_back(to_string(printer, jump.arg));
   for (const BlockCall &target : jump.successors().first(std::min<std::size_t>(info.target_count, jump.targets.size())))
     operands.push_back(to_string(printer, target));
   if (info.has_cases) operands.push_back(case_list(printer, jump));

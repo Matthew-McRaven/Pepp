@@ -1,0 +1,33 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/langs/asmb/streamer.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
+
+namespace pepp::tc::backend::pep10 {
+
+// Allocates registers for the fewest bytes of code, then places the function's label, code and slot equates. Returns
+// the assignment. Callers must pass a function in TAC form and a streamer on a context given to define_symbols().
+// Throws as InstructionSelector, compute_frame_layout() and build_conflict_graph() do.
+ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
+                                          Streamer<PepInstruction> &streamer);
+
+} // namespace pepp::tc::backend::pep10

@@ -47,6 +47,7 @@ enum class Pass {
   LoopMemoryPromotion,
   LoopRotation,
   LoopStrengthReduction,
+  LowerSwitches,
   MarkColdBlocks,
   NamedReturnValueOptimization,
   NarrowWidthPropagation,

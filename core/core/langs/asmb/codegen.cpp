@@ -106,7 +106,7 @@ std::optional<pepp::tc::SimplifiedOperand> pepp::tc::simplify_operand(const Oper
                                                                       const core::symbol::LeafTable &symtab) {
   using namespace bits;
   if (const auto *reference = std::get_if<SymbolReference>(&operand))
-    return SimplifiedOperand{.symbols = {reference->target.symbol}};
+    return SimplifiedOperand{.symbols = {reference->target.symbol}, .addend = reference->target.addend};
   const auto *expression = std::get_if<Expression>(&operand);
   if (!expression) return std::nullopt;
 

@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <vector>
 #include "../ssa/parse_function.hpp"
+#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 
@@ -32,7 +33,8 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
 
   ssa::Module module;
   support::SourceFileTable sources;
-  // The loop and the if-else give the tree join nodes.
+  // The loop and the if-else give the tree join nodes. Placing ^next before ^then makes a later leaf reuse a list
+  // consumed by a join.
   const ssa::Function &fn = parse_function(R"(define @f(%n: i16, %k: i16) -> i16 {
 ^start:
   %sum = copy 0 : (i16) -> i16
@@ -47,6 +49,10 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   %odd = and %i, 1 : (i16, i16) -> i16
   brif %odd, ^then, ^else
 
+^next:
+  %i = add %i, 1 : (i16, i16) -> i16
+  jump ^loop
+
 ^then:
   %sum = add %sum, %k : (i16, i16) -> i16
   jump ^next
@@ -55,18 +61,16 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   %sum = sub %sum, %i : (i16, i16) -> i16
   jump ^next
 
-^next:
-  %i = add %i, 1 : (i16, i16) -> i16
-  jump ^loop
-
 ^done:
   ret %sum
 }
 )",
                                            module, sources);
   const ralloc::InstructionCFG cfg = ralloc::build_instruction_cfg(fn);
-  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness);
+  const ssa::ControlFlowGraph flow(fn);
+  const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, flow));
+  const ssa::BaseOffsets base_offsets(fn, flow, ssa::UseDefLists(fn));
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness, base_offsets);
   REQUIRE(conflicts.tmps.size() == 6);
 
   // Costs 1 for each operand or result in memory. Rejects a second operand in register 2, to imitate operand rules like

@@ -52,6 +52,10 @@ struct PredicateInfo {
   std::string_view name;
   // Encodings the predicate compares.
   Encoding encodings;
+  // The equivalent predicate for swapped operands.
+  Predicate swapped;
+  // The negated predicate, or None if the enum has none.
+  Predicate inverse;
 };
 
 constexpr Encoding integers = Encoding::Bits;
@@ -59,23 +63,23 @@ constexpr Encoding floats = Encoding::Float;
 
 // Indexed by Predicate.
 constexpr std::array table{
-    PredicateInfo{Predicate::None, "", Encoding{}},
-    PredicateInfo{Predicate::Eq, "eq", integers | floats},
-    PredicateInfo{Predicate::Ne, "ne", integers | floats},
-    PredicateInfo{Predicate::Sge, "sge", integers},
-    PredicateInfo{Predicate::Sgt, "sgt", integers},
-    PredicateInfo{Predicate::Sle, "sle", integers},
-    PredicateInfo{Predicate::Slt, "slt", integers},
-    PredicateInfo{Predicate::Uge, "uge", integers},
-    PredicateInfo{Predicate::Ugt, "ugt", integers},
-    PredicateInfo{Predicate::Ule, "ule", integers},
-    PredicateInfo{Predicate::Ult, "ult", integers},
-    PredicateInfo{Predicate::Ge, "ge", floats},
-    PredicateInfo{Predicate::Gt, "gt", floats},
-    PredicateInfo{Predicate::Le, "le", floats},
-    PredicateInfo{Predicate::Lt, "lt", floats},
-    PredicateInfo{Predicate::O, "o", floats},
-    PredicateInfo{Predicate::Uo, "uo", floats},
+    PredicateInfo{Predicate::None, "", Encoding{}, Predicate::None, Predicate::None},
+    PredicateInfo{Predicate::Eq, "eq", integers | floats, Predicate::Eq, Predicate::Ne},
+    PredicateInfo{Predicate::Ne, "ne", integers | floats, Predicate::Ne, Predicate::Eq},
+    PredicateInfo{Predicate::Sge, "sge", integers, Predicate::Sle, Predicate::Slt},
+    PredicateInfo{Predicate::Sgt, "sgt", integers, Predicate::Slt, Predicate::Sle},
+    PredicateInfo{Predicate::Sle, "sle", integers, Predicate::Sge, Predicate::Sgt},
+    PredicateInfo{Predicate::Slt, "slt", integers, Predicate::Sgt, Predicate::Sge},
+    PredicateInfo{Predicate::Uge, "uge", integers, Predicate::Ule, Predicate::Ult},
+    PredicateInfo{Predicate::Ugt, "ugt", integers, Predicate::Ult, Predicate::Ule},
+    PredicateInfo{Predicate::Ule, "ule", integers, Predicate::Uge, Predicate::Ugt},
+    PredicateInfo{Predicate::Ult, "ult", integers, Predicate::Ugt, Predicate::Uge},
+    PredicateInfo{Predicate::Ge, "ge", floats, Predicate::Le, Predicate::None},
+    PredicateInfo{Predicate::Gt, "gt", floats, Predicate::Lt, Predicate::None},
+    PredicateInfo{Predicate::Le, "le", floats, Predicate::Ge, Predicate::None},
+    PredicateInfo{Predicate::Lt, "lt", floats, Predicate::Gt, Predicate::None},
+    PredicateInfo{Predicate::O, "o", floats, Predicate::O, Predicate::Uo},
+    PredicateInfo{Predicate::Uo, "uo", floats, Predicate::Uo, Predicate::O},
 };
 
 static_assert(bits::in_enum_order(table, &PredicateInfo::predicate));
@@ -89,6 +93,14 @@ std::optional<Predicate> find_predicate(std::string_view name) noexcept {
   // The entry for None has an empty name.
   if (it == table.end() || it->predicate == Predicate::None) return std::nullopt;
   return it->predicate;
+}
+
+Predicate swapped_predicate(Predicate predicate) noexcept { return table[std::to_underlying(predicate)].swapped; }
+
+std::optional<Predicate> inverse_predicate(Predicate predicate) noexcept {
+  const Predicate ret = table[std::to_underlying(predicate)].inverse;
+  if (ret == Predicate::None) return std::nullopt;
+  return ret;
 }
 
 bool applies_to(Predicate predicate, DataType type) noexcept {

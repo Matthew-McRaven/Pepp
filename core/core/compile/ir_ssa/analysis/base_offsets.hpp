@@ -29,13 +29,18 @@ namespace pepp::tc::ssa {
 
 // An integer, or an address as a base plus a byte offset.
 struct BaseOffset {
-  // A byval parameter, the result of an Alloc, a symbol, or neither for an integer. resolve() may also return any other
-  // temporary as an unknown base (e.g., a loaded pointer).
+  // A byval parameter, the result of an Alloc or of a call returning an aggregate, a symbol, or nothing for an integer.
+  // resolve() may also return any other temporary as an unknown base (e.g., a loaded pointer).
   std::variant<std::monostate, TmpID, bts::StringID> base;
   // The integer itself if there is no base. Sign-extended from the temporary's class.
   i64 offset = 0;
+  // Returns true for an address, and false for an integer.
+  bool has_base() const noexcept { return !std::holds_alternative<std::monostate>(base); }
   bool operator==(const BaseOffset &) const = default;
 };
+
+// Returns the base and offset of a constant, or nullopt if it is neither an integer nor a symbol's address.
+std::optional<BaseOffset> constant_base_offset(const Function &fn, Ref ref);
 
 // Returns the base of an address if it is a temporary, or the null TmpID otherwise.
 inline TmpID base_tmp(const BaseOffset &address) {
@@ -50,11 +55,11 @@ inline bts::StringID base_symbol(const BaseOffset &address) {
 }
 
 // The bases and offsets of a function's operands. A temporary with a known base and offset is an integer, or the
-// address of an Alloc, a byval argument or a symbol plus an offset. It needs neither a register nor a stack slot, since
-// code can compute it again at each use. A byval argument must be on the stack. Any other temporary is an offset from
-// an unknown base. The base may be the temporary (e.g., a load's result). A temporary without an integer class, or with
-// several definitions, is its own base at offset 0. Adding or removing a block, or changing instructions, parameters or
-// a jump, invalidates the offsets.
+// address of an Alloc, an aggregate call result, a byval argument or a symbol plus an offset. It needs neither a
+// register nor a stack slot, since code can compute it again at each use. A byval argument must be on the stack. Any
+// other temporary is an offset from an unknown base. The base may be the temporary (e.g., a load's result). A temporary
+// without an integer class, or with several definitions, is its own base at offset 0. Adding or removing a block, or
+// changing instructions, parameters or a jump, invalidates the offsets.
 class BaseOffsets {
 public:
   // Callers must build both analyses from the function's current state. The function must outlive the offsets.

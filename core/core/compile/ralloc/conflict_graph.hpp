@@ -16,7 +16,9 @@
  */
 #pragma once
 
+#include <span>
 #include <vector>
+#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ralloc/instruction_cfg.hpp"
@@ -26,8 +28,9 @@
 
 namespace pepp::tc::ralloc {
 
-// The values of a function as register allocation sees them. A variable is a temporary of at most 2 bytes that some
-// instruction or jump reads, which the allocator may keep in a register. Numbers variables from zero.
+// The values of a function as register allocation sees them. A variable is a temporary that the allocator may keep in a
+// register. It holds at most 2 bytes, some instruction or jump reads it, and it has no BaseOffsets entry. Selection
+// recomputes a temporary with an entry at each use, so it needs no register. Numbers variables from zero.
 struct ConflictGraph {
   // Indexed by variable, in increasing order.
   std::vector<ssa::TmpID> tmps;
@@ -38,10 +41,17 @@ struct ConflictGraph {
   UndirectedGraph graph;
 };
 
-// Finds the variables and their conflicts. Callers must pass a function in TAC form, with an InstructionCFG and
-// liveness built from its current state. Throws std::logic_error if the vertices where any one variable is alive are
-// not connected.
+// Returns the conflicts between the temporaries, indexed by their position in the list. An edge joins two temporaries
+// that cannot share storage. An operand that dies at its instruction does not conflict with that instruction's result.
+// Callers must pass each temporary once, and a function in TAC form with an InstructionCFG and liveness built from its
+// current state.
+UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
+                                         const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps);
+
+// Finds the variables and their conflicts. Callers must pass a function in TAC form, with an InstructionCFG, liveness
+// and BaseOffsets built from its current state. Throws std::logic_error if the vertices where any one variable is alive
+// are not connected.
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                   const ssa::InstructionLiveness &liveness);
+                                   const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets);
 
 } // namespace pepp::tc::ralloc

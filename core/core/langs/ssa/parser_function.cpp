@@ -54,6 +54,8 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
   else if (info.format == OperationFormat::Memory) return Operation::memory(op, *type, attributes.memory_flags);
   return Operation{op, *type};
 }
+// Returns the Op of a bare-id, ignoring its suffix (e.g., cmp for cmp.slt), or nullopt for an unknown word.
+std::optional<Op> find_op_name(std::string_view text) { return find_op(text.substr(0, text.find('.'))); }
 } // namespace
 
 std::unique_ptr<Function> Parser::function() {
@@ -147,7 +149,7 @@ void Parser::instruction(Body &body) {
   // Leave a bad token unread, so that synchronize() can stop at it if it is define or declare.
   const Token &next = _cursor.peek();
   if (!is_bare_id(next)) throw missing(NullaryError::Operation_Expected);
-  const auto op = find_op(next.text.substr(0, next.text.find('.')));
+  const auto op = find_op_name(next.text);
   if (!op) throw ParserError(UnaryError::Operation_Unknown, next.text, next.location);
   const Token name = _cursor.advance();
   if (*op != Op::Call) operation_instruction(body, result, name, *op);
@@ -176,21 +178,48 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
 }
 
 void Parser::operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op) {
-  const OpInfo &info = op_info(op);
-  const std::size_t arity =
-      (info.first_operand != OperandConstraint::None) + (info.second_operand != OperandConstraint::None);
-  std::vector<Operand> operands;
-  if (arity > 0) comma_list([&] { operands.push_back(read_operand()); });
+  const std::vector<Operand> operands = operand_list(op);
   const Attributes attributes = instruction_attributes(op);
-  expect_punct(Punct::Colon);
-  std::vector<ValueClass> classes;
-  parenthesized_or_empty([&] { classes.push_back(value_class_name()); });
+  const std::vector<ValueClass> classes = operand_classes();
   expect_punct(Punct::Arrow);
   const auto where = _cursor.peek().location;
   const auto returned = result_class();
   if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::I16);
+  const auto [operation, args] = bind_operands(body, name, op, operands, classes, cls, attributes);
+  place(body, result, operation, cls, args, attributes.location);
+}
 
+void Parser::comparison(Body &body, Jump &jump, Op op) {
+  const Token name = _cursor.advance();
+  const std::vector<Operand> operands = operand_list(op);
+  const std::vector<ValueClass> classes = operand_classes();
+  const auto [operation, args] = bind_operands(body, name, op, operands, classes, ValueClass::I16, {});
+  jump.comparison = operation;
+  jump.arg = args[0];
+  jump.rhs = args[1];
+}
+
+std::vector<Operand> Parser::operand_list(Op op) {
+  std::vector<Operand> ret;
+  if (op_info(op).first_operand != OperandConstraint::None) comma_list([&] { ret.push_back(read_operand()); });
+  return ret;
+}
+
+std::vector<ValueClass> Parser::operand_classes() {
+  expect_punct(Punct::Colon);
+  std::vector<ValueClass> ret;
+  parenthesized_or_empty([&] { ret.push_back(value_class_name()); });
+  return ret;
+}
+
+std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const Token &name, Op op,
+                                                               std::span<const Operand> operands,
+                                                               std::span<const ValueClass> classes, ValueClass cls,
+                                                               const Attributes &attributes) {
+  const OpInfo &info = op_info(op);
+  const std::size_t arity =
+      (info.first_operand != OperandConstraint::None) + (info.second_operand != OperandConstraint::None);
   const auto constraints = info.operand_constraints();
   if (operands.size() != arity) throw ParserError(UnaryError::Operand_Count, name.text, name.location);
   else if (classes.size() != arity) throw ParserError(NullaryError::Type_Count, name.location);
@@ -212,7 +241,7 @@ void Parser::operation_instruction(Body &body, const std::optional<Token> &resul
       throw ParserError(UnaryError::Constant_Class, tok.text, tok.location);
     else args[i] = operand_ref(body, operands[i], classes[i]);
   }
-  place(body, result, *operation, cls, args, attributes.location);
+  return {*operation, args};
 }
 
 void Parser::place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
@@ -297,7 +326,10 @@ void Parser::terminator(Body &body, Block *block) {
   Jump jump{*op};
   const JumpInfo &info = jump_info(*op);
   if (*op == JumpOp::Brif || info.has_cases) {
-    jump.arg = operand_ref(body, read_operand(), std::nullopt);
+    const Token &condition = _cursor.peek();
+    const auto compare = *op == JumpOp::Brif && is_bare_id(condition) ? find_op_name(condition.text) : std::nullopt;
+    if (compare) comparison(body, jump, *compare);
+    else jump.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);
   } else if (*op == JumpOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
              !_cursor.peek().is_category(Category::CaretId)) {

@@ -19,9 +19,12 @@
 
 namespace pepp::tc::ssa {
 
-namespace {
-bool has_base(const BaseOffset &value) { return !std::holds_alternative<std::monostate>(value.base); }
-} // namespace
+std::optional<BaseOffset> constant_base_offset(const Function &fn, Ref ref) {
+  if (const auto integer = integer_constant(fn, ref)) return BaseOffset{{}, *integer};
+  else if (const auto *address = std::get_if<SymbolAddress>(&fn.cons[ref.index].value))
+    return BaseOffset{address->symbol, address->offset};
+  return std::nullopt;
+}
 
 BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists)
     : _fn(fn), _offsets(fn.tmps.size()), _offsets_from_unknown(fn.tmps.size()) {
@@ -32,16 +35,20 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
   const auto evaluate = [&](const Ins &ins, const auto &operand) -> std::optional<BaseOffset> {
     switch (ins.op.op) {
     case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
+    // The result of a call returning an aggregate is an address in the caller's frame, like an Alloc's.
+    case Op::Call:
+      if (fn.calls[ins.args[1].index].signature.result.aggregate) return BaseOffset{ins.to.tmp_id(), 0};
+      else return std::nullopt;
     case Op::Copy: return operand(ins.args[0]);
     case Op::Add: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
-      if (!left || !right || (has_base(*left) && has_base(*right))) return std::nullopt;
+      if (!left || !right || (left->has_base() && right->has_base())) return std::nullopt;
       const u64 sum = static_cast<u64>(left->offset) + static_cast<u64>(right->offset);
-      return BaseOffset{has_base(*left) ? left->base : right->base, static_cast<i64>(sum)};
+      return BaseOffset{left->has_base() ? left->base : right->base, static_cast<i64>(sum)};
     }
     case Op::Sub: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
-      if (!left || !right || has_base(*right)) return std::nullopt;
+      if (!left || !right || right->has_base()) return std::nullopt;
       const u64 difference = static_cast<u64>(left->offset) - static_cast<u64>(right->offset);
       return BaseOffset{left->base, static_cast<i64>(difference)};
     }
@@ -80,9 +87,8 @@ std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
   if (ref.is_tmp()) {
     if (const BaseOffset *known = find(ref.tmp_id())) return *known;
     return _offsets_from_unknown[ref.index].value_or(BaseOffset{ref.tmp_id(), 0});
-  } else if (const auto integer = integer_constant(_fn, ref)) return BaseOffset{{}, *integer};
-  else if (const SymbolAddress *address = symbol_address(_fn, ref)) return BaseOffset{address->symbol, address->offset};
-  return std::nullopt;
+  } else if (ref.kind != RefKind::Con) return std::nullopt;
+  else return constant_base_offset(_fn, ref);
 }
 
 } // namespace pepp::tc::ssa

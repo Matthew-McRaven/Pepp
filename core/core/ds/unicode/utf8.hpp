@@ -29,6 +29,9 @@ struct DecodedCodePoint {
   std::size_t length;
 };
 
+// Returns true for the second and later bytes of a UTF-8 sequence.
+constexpr bool is_continuation_byte(char byte) noexcept { return (byte & 0xC0) == 0x80; }
+
 // Returns the leading UTF-8 code point, or nullopt if input is truncated, overlong, or a surrogate.
 std::optional<DecodedCodePoint> decode_utf8(std::string_view input) noexcept;
 

@@ -85,6 +85,8 @@ enum class VerifierErrorCode : u8 {
   Definition_Repeated,
   Value_Undefined,
   Use_NotDominated,
+  // Only verify_ssa() reports this code, for a brif with a comparison.
+  Comparison_Unexpected,
   // Only verify_tac() reports this code. The argument is the parameter's name without its sigil.
   Parameter_Unexpected,
   // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
@@ -124,9 +126,9 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module);
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
 // Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
 std::vector<VerifierError> verify(TypeID type, const Module &module);
-// Returns the SSA errors in TmpID order. Reports a temporary defined more than once at its last definition, and each
-// use error at the use. Reports no dominance error for a use in an unreachable block. The function must pass verify(),
-// and the Module must hold its names.
+// Returns one error per brif with a comparison, followed by the SSA errors of the temporaries in TmpID order. Reports a
+// temporary defined more than once at its last definition, and each use error at the use. Reports no dominance error
+// for a use in an unreachable block. The function must pass verify(), and the Module must hold its names.
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
 // Returns the errors in block order, one for each parameter outside the start block. The function must pass verify(),
 // and the Module must hold its names.

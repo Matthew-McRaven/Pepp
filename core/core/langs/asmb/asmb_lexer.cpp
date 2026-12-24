@@ -16,10 +16,21 @@
  */
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
+#include "core/langs/expr/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::lex {
 namespace {
+// Symbols use the same identifier set as expression operands.
+constexpr auto symbols = expr::Options::Identifiers::Gas;
+
+// Returns the length of the name at the start of the text, given the length of its prefix, or 0 for an empty prefix.
+std::size_t name_length(std::string_view text, std::size_t head) noexcept {
+  if (head == 0) return 0;
+  while (const std::size_t part = expr::name_part_length(text.substr(head), symbols)) head += part;
+  return head;
+}
+
 // Returns the length of the directive starting the text, or 0 if there is none.
 std::size_t directive_length(std::string_view rest) noexcept {
   if (rest.size() < 2 || rest[0] != '.' || !bits::is_ascii_alpha(rest[1])) return 0;
@@ -30,14 +41,9 @@ std::size_t directive_length(std::string_view rest) noexcept {
 
 // Returns the length of the symbol declaration starting the text, including its trailing :, or 0 if there is none.
 std::size_t symbol_length(std::string_view text, bool local) noexcept {
-  // A symbol may not start with a digit, so its first characters follow a stricter rule than the rest.
-  std::size_t head = 0;
-  if (local && text.starts_with(".L")) head = 2;
-  else if (!text.empty() && (bits::is_ascii_alpha(text[0]) || text[0] == '_')) head = 1;
-  if (head == 0) return 0;
-  std::size_t end = head;
-  while (end < text.size() && (bits::is_ascii_ident(text[end]) || text[end] == '.')) ++end;
-  return end < text.size() && text[end] == ':' ? end + 1 : 0;
+  const std::size_t head = local && text.starts_with(".L") ? 2 : expr::name_start_length(text, symbols);
+  const std::size_t end = name_length(text, head);
+  return end > 0 && end < text.size() && text[end] == ':' ? end + 1 : 0;
 }
 
 // Returns the length of the macro argument starting the text, including its leading \, or 0 if there is none.
@@ -80,13 +86,8 @@ AsmbToken *AsmbLexer::resume_after(support::SeekableData after, support::Locatio
 AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(read_token()); }
 
 std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
-  const auto head = [&](char c) {
-    return bits::is_ascii_alpha(c) || c == '_' || (_opts.allow_at_in_ident && c == '@');
-  };
-  if (rest.empty() || !head(rest[0])) return 0;
-  std::size_t len = 1;
-  while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.')) ++len;
-  return len;
+  const bool at = _opts.allow_at_in_ident && rest.starts_with('@');
+  return name_length(rest, at ? 1 : expr::name_start_length(rest, symbols));
 }
 
 AsmbToken AsmbLexer::read_token() {

@@ -54,9 +54,9 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
           V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
     // main.0 is a static local in GCC's output.
-    CHECK(reprs("main.0 .L1 . a.b+1 x$", {.identifiers = Identifiers::Gas}) ==
+    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2 x²", {.identifiers = Identifiers::Gas}) ==
           V{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)", "Literal(+)", "Integer(1)",
-            "Identifier(x$)", "EoF()"});
+            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "Identifier(x²)", "EoF()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
@@ -93,6 +93,10 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs("0x") == V{"Invalid(0x)", "EoF()"});
     CHECK(reprs("18446744073709551616") == V{"Invalid(18446744073709551616)", "EoF()"}); // Exceeds 64 bits.
     CHECK(reprs("'ab'") == V{"Invalid(')", "Identifier(ab)", "Invalid(')", "EoF()"});
+    // No name may contain a no-break space, a curly quote, or a truncated UTF-8 sequence, so each byte becomes Invalid.
+    CHECK(reprs("\xC2\xA0 \xE2\x80\x99 \xC3", {.identifiers = pepp::tc::expr::Options::Identifiers::Gas}) ==
+          V{"Invalid(\xC2)", "Invalid(\xA0)", "Invalid(\xE2)", "Invalid(\x80)", "Invalid(\x99)", "Invalid(\xC3)",
+            "EoF()"});
   }
   SECTION("Whitespace and newlines") {
     CHECK(reprs("") == V{"EoF()"});

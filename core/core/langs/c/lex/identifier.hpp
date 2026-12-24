@@ -49,10 +49,6 @@ namespace pepp::tc::c {
 
 // Returns true for ASCII identifier characters, including the GNU $ extension.
 constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) || c == '$'; }
-// Classify decoded UTF-8 and UCN characters at the start of an identifier.
-bool is_extended_ident_start(char32_t code_point) noexcept;
-// Classify decoded UTF-8 and UCN characters after the start of an identifier.
-bool is_extended_ident_continue(char32_t code_point) noexcept;
 
 struct ScannedIdentifier {
   std::size_t length;
