@@ -27,6 +27,7 @@ namespace pepp::tc::backend::pep10 {
 
 struct CodeGenOptions {
   std::size_t max_assignments = ralloc::default_max_assignments;
+  bool remove_redundant_loads = false;
   bool peephole = false;
 };
 

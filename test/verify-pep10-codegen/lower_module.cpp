@@ -101,7 +101,7 @@ define @twice(%x: i32) -> i32 {
     CHECK(run_main(text).a == static_cast<u16>(expected));
     return text;
   };
-  CHECK(lower({.peephole = true}).size() < lower({}).size());
+  CHECK(lower({.remove_redundant_loads = true, .peephole = true}).size() < lower({}).size());
 }
 
 TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

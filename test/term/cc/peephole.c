@@ -19,3 +19,6 @@ void clear(void) {
   first = 0;
   second = 0;
 }
+int next_is_zero(int value) {
+  return value + 1 ? 2 : 3;
+}

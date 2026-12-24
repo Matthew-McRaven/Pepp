@@ -133,18 +133,31 @@ constexpr std::string_view ignored_f_options[] = {
     "no-builtin", "no-common", "no-diagnostics-color", "no-exceptions", "no-pic", "no-pie", "no-stack-protector",
     "no-strict-aliasing", "no-strict-overflow", "no-unwind-tables", "omit-frame-pointer", "wrapv"};
 
+// A GCC -f option turning a pass on. Its "no-" form turns the pass off.
+struct PassFOption {
+  std::string_view name;
+  std::optional<bool> CcTask::Options::*member;
+};
+constexpr PassFOption pass_f_options[] = {{"gcse-after-reload", &CcTask::Options::remove_redundant_loads},
+                                          {"peephole2", &CcTask::Options::peephole}};
+
 void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
       .add_option_function<std::vector<std::string>>(
           "-f",
           [&opts](const std::vector<std::string> &names) {
-            for (const auto &name : names)
-              if (name == "peephole2" || name == "no-peephole2") opts.peephole = name == "peephole2";
+            for (const auto &name : names) {
+              std::string_view positive_name = name;
+              const bool enable = !positive_name.starts_with("no-");
+              if (!enable) positive_name.remove_prefix(3);
+              const auto option = std::ranges::find(pass_f_options, positive_name, &PassFOption::name);
+              if (option != std::end(pass_f_options)) opts.*(option->member) = enable;
               else if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
                 throw CLI::ValidationError("-f" + name, "not supported");
+            }
           },
-          "'peephole2' turns the peephole pass on, and 'no-peephole2' turns it off. Ignore other options that leave "
-          "programs unchanged, and reject the rest")
+          "'gcse-after-reload' enables redundant load removal, and 'peephole2' enables the peephole pass. Add 'no-' "
+          "to disable a pass. Ignore other options that leave programs unchanged, and reject the rest")
       ->option_text("<name>")
       ->allow_extra_args(false);
   command.add_option_function<std::vector<std::string>>(
@@ -305,6 +318,8 @@ int CcTask::run() {
   const auto &pass_options = _opts.pass_options;
   const ssa::OptimizationLevel level = pass_options.level.value_or(ssa::OptimizationLevel::O0);
   settings.codegen_options = {.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level)),
+                              .remove_redundant_loads =
+                                  _opts.remove_redundant_loads.value_or(level >= ssa::OptimizationLevel::O1),
                               .peephole = _opts.peephole.value_or(level >= ssa::OptimizationLevel::O1)};
   // --pass-limit must not skip the passes that give the backend legal IL in TAC form.
   std::vector<Pass> optional_passes = pass_options.passes;

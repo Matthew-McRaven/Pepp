@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/peephole.hpp"
+#include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
 
@@ -34,6 +35,7 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
       const auto first = streamer.context().lines().size();
       lower_function(*fn, module, streamer, options.max_assignments);
       auto *function = streamer.context().make_function(first);
+      if (options.remove_redundant_loads) remove_redundant_loads(*function, streamer.context());
       if (options.peephole) run_peephole(*function, streamer.context());
     } catch (const std::runtime_error &error) {
       diagnostics.add_message(support::SourceLocation{},
