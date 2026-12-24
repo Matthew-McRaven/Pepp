@@ -63,6 +63,8 @@ import tempfile
 MANIFEST = pathlib.Path(__file__).resolve().parent / "manifest.json"
 KEEP = pathlib.Path("corpus")
 LEVELS = [0, 1, 2]
+# The levels check runs by default. -O2 currently runs the same passes as -O1.
+CHECKED_LEVELS = [0, 1]
 
 
 @dataclasses.dataclass
@@ -179,7 +181,7 @@ def check_programs(programs, arguments):
             if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
             elif program.result is None: print(f"SKIP: {program.name}: check cannot run io fixtures yet")
             else:
-                for level in arguments.levels or LEVELS:
+                for level in arguments.levels or CHECKED_LEVELS:
                     failure = check(program, level, out, arguments)
                     if failure and not arguments.each_pass:
                         failure += f"\nTo find the pass, run: corpus.py check {program.name} -O {level} --each-pass"
@@ -270,7 +272,7 @@ def parse_arguments(argv):
     check = commands.add_parser("check", parents=[common], help="compile and run programs, and compare each result",
                                 epilog="Arguments after -- go to cc.")
     check.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
-                       help="repeatable optimization level (default: 0, 1 and 2)")
+                       help="repeatable optimization level (default: 0 and 1)")
     check.add_argument("--keep", action="store_true", help="write the IL and assembly to ./corpus/")
     check.add_argument("--each-pass", action="store_true",
                        help="report the first optional pass that makes a program fail")
