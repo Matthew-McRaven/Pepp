@@ -1,11 +1,6 @@
-#name: cc links a program with compiler-rt and the symbols of the OS
+#name: cc links a program that runs under the standard OS
+# The program divides with compiler-rt and prints through the OS's charOut.
 #run: cc -O1 divide.c
-#run: readelf -h -s a.out
+#run: emu --system pep10 --max-steps 10000 a.out --mmo charOut=-
 
-#...
-  Type:\s+EXEC.*
-#...
- +\d+: [0-9a-f]{8} +\d+ FUNC +GLOBAL DEFAULT +\d+ __divhi3
-#...
- +\d+: 0000fffe +\d+ OBJECT +GLOBAL DEFAULT +ABS charOut
-#...
+7

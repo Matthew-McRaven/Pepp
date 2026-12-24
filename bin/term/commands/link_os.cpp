@@ -17,6 +17,7 @@
 
 #include "link_os.hpp"
 #include <fmt/format.h>
+#include <memory>
 #include <stdexcept>
 #include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
@@ -24,6 +25,7 @@
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
+#include "spdlog/sinks/stdout_sinks.h"
 
 namespace {
 void log_at(spdlog::logger &log, pepp::tc::Severity severity, const std::string &message) {
@@ -37,6 +39,12 @@ const pepp::Book &term::pep10_book() {
   static const auto book = books.find_book(pepp::edition_name(6));
   if (!book) throw std::logic_error("pep10_book: the book is not embedded");
   return *book;
+}
+
+spdlog::logger term::stderr_logger(const std::string &name) {
+  spdlog::logger ret(name, std::make_shared<spdlog::sinks::stderr_sink_mt>());
+  ret.set_pattern("%l: %v");
+  return ret;
 }
 
 void term::log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result) {

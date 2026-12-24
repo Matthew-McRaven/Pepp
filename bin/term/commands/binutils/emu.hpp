@@ -60,8 +60,8 @@ public:
   int run() override;
 
 private:
-  // Create the loader's trace program as a combination of the input object code, each core's reset program, and
-  // --set-regs. Non-0 return should terminate this process.
+  // Create the loader's trace program from the input object code, the standard OS if no input replaces it, each core's
+  // reset program, and --set-reg. Non-0 return should terminate this process.
   int do_load(System &system);
   int do_input(System &system);
   int do_output(System &system);
@@ -129,7 +129,8 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static std::vector<std::string> file_text;
   pemu->add_option("objects", file_text,
                    "Object file(s) to load into the simulation. Prefix a file with <device>= to choose the device it "
-                   "loads into; otherwise it loads into the system's only loadable device.")
+                   "loads into; otherwise it loads into the system's only loadable device. On Pep/10, the standard OS "
+                   "is also loaded unless a file loads the dispatcher vector at 0xFFF9.")
       ->option_text("[<device>=]<file>")
       ->required()
       ->check(CLI::Validator(

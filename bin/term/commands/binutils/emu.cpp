@@ -1,11 +1,15 @@
 #include "emu.hpp"
+#include <algorithm>
 #include <fmt/format.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include "../link_os.hpp"
+#include "core/arch/pepx/isa/pep10.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/formats/elf/packed_io.hpp"
+#include "core/math/geom/interval.hpp"
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/debugger/trace_device.hpp"
@@ -23,6 +27,14 @@ bool fits(u64 value, u8 width) {
   else if (width >= 64 || value >> width == 0) return true;
   const auto as_signed = static_cast<i64>(value);
   return as_signed < 0 && as_signed >= -(i64(1) << (width - 1));
+}
+
+// Returns true if a loadable segment of the group contains the address.
+bool loads_address(const pepp::bts::AnyElfGroup &group, u16 address) {
+  const auto holds = [address](const auto &segment) {
+    return pepp::core::contains(segment.second, static_cast<decltype(segment.second.lower())>(address));
+  };
+  return std::visit([&](const auto &files) { return std::ranges::any_of(loadable_segments(*files), holds); }, group);
 }
 
 // Resolve a potentially ambiguous device name, returning nullptr if there is not exactly 1 match.
@@ -63,6 +75,10 @@ int PeppEmulator::do_load(System &system) {
     if (dev->capability<Loadable>() != nullptr) loadables.push_back(dev);
 
   Loader loader(&system);
+  // The CPU starts at the address in the dispatcher vector, so a file that loads the vector replaces the standard OS.
+  const auto dispatcher = static_cast<u16>(pep::pep10::MemoryVectors::Dispatcher);
+  const auto *builtin = std::get_if<SystemEnu>(&_opts.system);
+  bool needs_os = builtin && *builtin == SystemEnu::Pep10;
   for (const auto &[device, file] : _opts.elf_files) {
     Device *dest = nullptr;
     if (!device.empty()) {
@@ -84,11 +100,20 @@ int PeppEmulator::do_load(System &system) {
     }
 
     try {
-      loader.add_group(pepp::bts::to_input_group(pepp::bts::open_input_elf(file)), dest->id());
+      auto group = pepp::bts::to_input_group(pepp::bts::open_input_elf(file));
+      if (loads_address(group, dispatcher)) needs_os = false;
+      loader.add_group(std::move(group), dest->id());
     } catch (const std::exception &e) {
       std::cerr << "Error: Could not load " << file << ": " << e.what() << "\n";
       return 1;
     }
+  }
+
+  if (needs_os) {
+    auto logger = term::stderr_logger("emu");
+    const auto os = term::link_os(logger, term::pep10_book(), pepp::tc::OSKind::Full, std::nullopt);
+    if (!os.executable) return 1;
+    loader.add_group(pepp::bts::to_input_group(os.executable->open()), loadables.front()->id());
   }
 
   // Cores may depend on memory being initialized (e.g., Pep/10s memory vectors), so perform per-core init after program

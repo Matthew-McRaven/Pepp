@@ -47,8 +47,6 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
-#include "spdlog/logger.h"
-#include "spdlog/sinks/stdout_sinks.h"
 
 namespace {
 
@@ -301,8 +299,7 @@ int CcTask::run() {
   if (!ok) return 1;
   else if (step != LastStep::Link) return 0;
 
-  spdlog::logger logger("cc", std::make_shared<spdlog::sinks::stderr_sink_mt>());
-  logger.set_pattern("%l: %v");
+  auto logger = term::stderr_logger("cc");
   if (!_opts.no_standard_libraries && !add_standard_libraries(logger, inputs)) return 1;
   return link_program(logger, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
 }
