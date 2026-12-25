@@ -25,8 +25,8 @@ public:
   struct Options {
     std::string arfile;
   };
-  ArDumpTask(Options &opts, QObject *parent = nullptr);
-  void run() override;
+  ArDumpTask(Options &opts);
+  int run() override;
 
 private:
   Options &_opts;
@@ -38,6 +38,6 @@ void registerArDump(auto &app, task_factory_t &task, detail::SharedFlags &flags)
   ardump->add_option("arfile", opts.arfile, "The archive to be examined.")->expected(1)->required(true);
   ardump->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new ArDumpTask(opts, parent); };
+    task = [&]() { return std::make_unique<ArDumpTask>(opts); };
   });
 }

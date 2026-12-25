@@ -42,14 +42,14 @@ void registerGet(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   get->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
     if (chOpt->count() > 0)
-      task = [&](QObject *parent) {
-        Task *ret = nullptr;
-        if (*inputOpt) ret = new GetIOTask(flags.edValue, ch, fig, true, inputValue, parent);
-        else if (*figOpt) ret = new GetFigTask(flags.edValue, ch, fig, type, true, parent);
-        else if (*probOpt) ret = new GetFigTask(flags.edValue, ch, prob, type, false, parent);
+      task = [&]() {
+        std::unique_ptr<Task> ret;
+        if (*inputOpt) ret = std::make_unique<GetIOTask>(flags.edValue, ch, fig, true, inputValue);
+        else if (*figOpt) ret = std::make_unique<GetFigTask>(flags.edValue, ch, fig, type, true);
+        else if (*probOpt) ret = std::make_unique<GetFigTask>(flags.edValue, ch, prob, type, false);
         return ret;
       };
     else if (macroOpt->count() > 0)
-      task = [&](QObject *parent) { return new GetMacroTask(flags.edValue, macro, parent); };
+      task = [&]() { return std::make_unique<GetMacroTask>(flags.edValue, macro); };
   });
 }

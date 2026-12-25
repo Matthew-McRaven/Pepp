@@ -1,17 +1,15 @@
 #include "pagechain.hpp"
 #include <stdexcept>
 #include <utility>
+#include "core/ds/alloc/asan.hpp"
 
 pepp::bts::BufferChain::BufferChain(BufferManager *mgr) : _mgr(mgr) {}
 
 pepp::bts::BufferChain::~BufferChain() noexcept { clear(); }
 
 void pepp::bts::BufferChain::clear() noexcept {
-  _successor.clear();
-  _predecessor.clear();
   for (auto *buf : _bufs) _mgr->free_buffer(buf->id());
   _bufs.clear();
-  _buffer_count = 0;
 }
 
 pepp::bts::Buffer::Location pepp::bts::BufferChain::allocate_uninitialized(size_t size) { return reserve(size).loc; }
@@ -47,22 +45,30 @@ pepp::bts::Buffer::Location pepp::bts::BufferChain::append(bits::span<const u8> 
   return Buffer::Location{buf->id(), (u16)off};
 }
 
-u16 pepp::bts::BufferChain::buffer_count() const { return _buffer_count; }
+u16 pepp::bts::BufferChain::buffer_count() const { return static_cast<u16>(_bufs.size()); }
 
 pepp::bts::Buffer::ID pepp::bts::BufferChain::successor(Buffer::ID id) {
-  if (auto it = _successor.find(id); it == _successor.end()) return Buffer::ID{0};
-  else return it->second;
+  // The recorder asks about the newest buffers, so search from the end.
+  for (auto i = _bufs.size(); i > 1; --i)
+    if (_bufs[i - 2]->id() == id) return _bufs[i - 1]->id();
+  return Buffer::ID{0};
 }
 
 pepp::bts::Buffer::ID pepp::bts::BufferChain::predecessor(Buffer::ID id) {
-  if (auto it = _predecessor.find(id); it == _predecessor.end()) return Buffer::ID{0};
-  else return it->second;
+  for (auto i = _bufs.size(); i > 1; --i)
+    if (_bufs[i - 1]->id() == id) return _bufs[i - 2]->id();
+  return Buffer::ID{0};
 }
 
 void pepp::bts::BufferChain::ensure_capacity(size_t bytes) {
   auto buf = tail();
   if (!buf->can_fit(bytes)) append_buffer();
 }
+
+// An empty chain allocates through _mgr. Poison only it, since LeakSanitizer ignores pointers in poisoned memory.
+void pepp::bts::BufferChain::poison() noexcept { PEPP_ASAN_POISON(&_mgr, sizeof(_mgr)); }
+
+void pepp::bts::BufferChain::unpoison() noexcept { PEPP_ASAN_UNPOISON(&_mgr, sizeof(_mgr)); }
 
 pepp::bts::Buffer *pepp::bts::BufferChain::buffer(size_t index) {
   if (index >= _bufs.size()) return nullptr;
@@ -82,13 +88,7 @@ pepp::bts::Buffer *pepp::bts::BufferChain::tail() {
 }
 
 void pepp::bts::BufferChain::append_buffer() {
-  auto buf = _mgr->alloc_buffer();
-  _buffer_count++;
-  if (!_bufs.empty()) {
-    _successor[_bufs.back()->id()] = buf->id();
-    _predecessor[buf->id()] = _bufs.back()->id();
-  }
-  _bufs.push_back(buf);
+  _bufs.push_back(_mgr->alloc_buffer());
 }
 
 std::unique_ptr<pepp::bts::BufferChain> pepp::bts::BufferManager::alloc_chain() {
@@ -105,6 +105,7 @@ pepp::bts::Buffer *pepp::bts::BufferManager::alloc_buffer() {
     _free_head = std::exchange(slot.next_free, NO_INDEX);
     if (_free_head == NO_INDEX) _free_tail = NO_INDEX;
     slot.live = true;
+    PEPP_ASAN_UNPOISON(slot.storage->data(), Buffer::SIZE);
     slot.storage->_id = Buffer::make_id(index, slot.generation);
     --_free_count, ++_live_count;
     return slot.storage.get();
@@ -146,6 +147,8 @@ void pepp::bts::BufferManager::free_buffer(Buffer::ID id) {
   // Reset the allocation cursor so a recycled buffer is as empty as a fresh one. Without this a buffer carries its
   // old used_capacity() back out of the pool. This only resets the capacity counter, it does not 0-out bytes.
   slot.storage->clear();
+  // Leave the Buffer itself readable, since LeakSanitizer ignores pointers in poisoned memory.
+  PEPP_ASAN_POISON(slot.storage->data(), Buffer::SIZE);
   slot.live = false;
   // Increment the generation modulo the max number of generations. Since it's a power of 2, we can use bitops rather
   // than idiv.

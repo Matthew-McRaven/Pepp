@@ -111,8 +111,9 @@ int int_at(const nlohmann::json &lines, std::size_t i, int fallback) {
   return (i < lines.size() && lines[i].is_number_integer()) ? lines[i].get<int>() : fallback;
 };
 
-pepp::Test *load_test(const std::string &test_dir, const pepp::BuiltinRegistry::FilesystemProvider *fs) {
-  auto test = new pepp::Test();
+std::unique_ptr<pepp::Test> load_test(const std::string &test_dir,
+                                      const pepp::BuiltinRegistry::FilesystemProvider *fs) {
+  auto test = std::make_unique<pepp::Test>();
   // Explore the figure's subdirs, looking for inputs/outputs
   std::deque<std::string> to_visit;
   // Any time we visit a directory, scan that directory's children for more directories and manifest files.
@@ -134,8 +135,10 @@ pepp::Test *load_test(const std::string &test_dir, const pepp::BuiltinRegistry::
   return test;
 }
 
-pepp::Fragment *load_fragment(const nlohmann::json &item, const std::string &manifest_dir, pepp::Figure *parent,
-                              const pepp::BuiltinRegistry::FilesystemProvider *fs, pepp::BuiltinRegistry *registry) {
+std::unique_ptr<pepp::Fragment> load_fragment(const nlohmann::json &item, const std::string &manifest_dir,
+                                              pepp::Figure *parent,
+                                              const pepp::BuiltinRegistry::FilesystemProvider *fs,
+                                              pepp::BuiltinRegistry *registry) {
   // Use smart pointer to avoid cleanup on error paths.
   auto fragment = std::make_unique<pepp::Fragment>();
   fragment->name = str_of(item, "name");
@@ -198,7 +201,7 @@ pepp::Fragment *load_fragment(const nlohmann::json &item, const std::string &man
     }
   }
 
-  return fragment.release();
+  return fragment;
 }
 
 std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &manifest, const std::string &path,
@@ -243,7 +246,7 @@ std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &
         SPDLOG_WARN("Failed to load test from directory {}", abs_dir);
         return std::monostate();
       }
-      figure->add_test(io);
+      figure->add_test(std::move(io));
     }
   }
 
@@ -264,8 +267,9 @@ std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &
       continue;
     }
     item->figure = figure;
-    figure->add_fragment(item);
-    if (item->is_default && !_default.has_value()) _default = item->name;
+    const bool is_default = item->is_default;
+    const std::string name = item->name;
+    if (figure->add_fragment(std::move(item)) && is_default && !_default.has_value()) _default = name;
   }
   figure->set_default_fragment_name(_default.value_or("pepo"));
 

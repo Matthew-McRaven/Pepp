@@ -1,0 +1,35 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <string_view>
+#include "core/compile/ir_ssa/linkage.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/langs/asmb/streamer.hpp"
+
+namespace pepp::tc::backend::pep10 {
+
+// Returns a word-sized reference, plus a byte offset, to the symbol for a name in the module.
+SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 offset);
+
+// Call before instruction selection and data placement, since a body or initializer may use a later definition.
+void define_symbols(AsmbContext &ctx, const ssa::Module &module);
+
+// Also exports the symbol unless the linkage is internal. Callers must pass a name defined by define_symbols().
+void place_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage);
+
+} // namespace pepp::tc::backend::pep10

@@ -155,8 +155,8 @@ pepp::link::combine(tc::expr::BinaryOp op, ScriptValue lhs, ScriptValue rhs, con
     return result->bits;
   };
   // Comparisons and logical operators produce numbers.
-  const bool number_result = op == expr::BinaryOp::LogicalAnd || op == expr::BinaryOp::LogicalOr ||
-                             (op >= expr::BinaryOp::Less && op <= expr::BinaryOp::NotEqual);
+  const bool number_result =
+      op == expr::BinaryOp::LogicalAnd || op == expr::BinaryOp::LogicalOr || expr::is_comparison_op(op);
   // Operations on offsets within a section, or on an offset and a number, remain offsets.
   if (lhs.kind == Relative && (rhs.kind == Number || (rhs.kind == Relative && rhs.section == lhs.section))) {
     if (const auto value = apply(lhs.value, rhs.value); !value) return std::unexpected(value.error());

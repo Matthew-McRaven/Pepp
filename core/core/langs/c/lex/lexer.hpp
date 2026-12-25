@@ -1,0 +1,109 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from slimcc under the MIT License.
+ *
+ * Copyright (c) 2019 Rui Ueyama
+ * Copyright (c) 2023-2026 Hsiang-Ying Fu
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <string_view>
+#include <vector>
+#include "core/compile/lex/lexer_base.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/spliced_source.hpp"
+#include "core/langs/c/lex/token.hpp"
+
+namespace pepp::tc::c {
+
+// The C89-C23 phase 1-3 tokenizer. Pull tokens with next_token().
+class Lexer : public lex::LexerBase {
+public:
+  explicit Lexer(CompileContext &ctx);
+
+  // Start lexing a file. Replaces any text being lexed.
+  void open(support::SourceFileID file);
+  // Open a source string with an invalid SourceFileID. The supplied arena owns the spliced text and decoded strings
+  // referenced by returned tokens.
+  void open(std::string_view text, bts::ObjectArena &text_arena);
+  // Returns the next token of the open text in the short arena, or an Eof token once the text ends.
+  // Token locations use physical source coordinates. Token::text comes from the prepared source.
+  Token *next_token();
+
+private:
+  friend std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+  friend std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+
+  // The whitespace state before the next token.
+  struct Leading {
+    bool at_bol;
+    bool has_space;
+  };
+
+  void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
+  Leading skip_trivia();
+  void skip_line_comment();
+  void skip_block_comment();
+  Token read_token();
+  // Reads the next token by value. next_token() moves it into the short arena.
+  Token read_next();
+  Token make_token(lex::TokenCategory category);
+  Token make_invalid(LexError error);
+  Token make_punct(Punct punct);
+  Token make_string(LiteralEncoding enc, std::string_view decoded);
+  Token make_char(LiteralEncoding enc, u64 val);
+  // Returns the string or character literal starting at the cursor, if any.
+  std::optional<Token> read_literal();
+  // Returns the identifier starting at the cursor, if any.
+  std::optional<Token> read_ident();
+  // Returns the punctuator starting at the cursor, if any.
+  std::optional<Token> read_punct();
+  Token read_string(std::size_t prefix_size, LiteralEncoding enc);
+  Token read_char(std::size_t prefix_size, LiteralEncoding enc);
+
+  CompileContext &_ctx;
+  // Holds the spliced text and decoded strings that tokens point into.
+  bts::ObjectArena *_text_arena;
+  SplicedSource _source;
+};
+
+// Lex a text into tokens, omitting Eof. The arena holds the spliced text and the decoded strings.
+std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+// Returns the only token of a text, or nullopt if the text lexes to none or to several. The token may be invalid.
+std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena);
+
+} // namespace pepp::tc::c

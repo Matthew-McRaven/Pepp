@@ -92,7 +92,7 @@ struct ExecutableResult {
 template <typename Visitor> void ExecutableResult::for_each_diagnostic(Visitor &&visit) {
   for (std::size_t index = 0; index < assemblies.size(); ++index)
     for (const auto &[location, diagnostic] : assemblies[index].diagnostics) {
-      const auto lower = location.lower();
+      const auto lower = location.span.lower();
       visit(SourceDiagnostic{index, lower.valid() ? lower.row + 1u : 0u, diagnostic.severity, diagnostic.message});
     }
   if (!link) return;

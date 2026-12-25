@@ -1,0 +1,127 @@
+; Portions of this file are derived from QBE under the MIT License.
+;
+; (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+;
+; Permission is hereby granted, free of charge, to any person obtaining a copy
+; of this software and associated documentation files (the "Software"), to deal
+; in the Software without restriction, including without limitation the rights
+; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+; copies of the Software, and to permit persons to whom the Software is
+; furnished to do so, subject to the following conditions:
+;
+; The above copyright notice and this permission notice shall be included in all
+; copies or substantial portions of the Software.
+;
+; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+; SOFTWARE.
+
+; The functions of QBE's test/mem1.ssa, mem2.ssa and mem3.ssa. @mem1 is QBE's $blit, and @mem2 and @mem3 are the $func
+; of mem2.ssa and mem3.ssa. @main replaces QBE's C driver and $main functions, and traps on a wrong result.
+
+!i3 = { [3 x i32] }
+!t = { [2 x i32] }
+!type3 = { i64, i64 }
+; QBE pads :type.1 before :tags.2. Pep/10 adds no padding there, so the second i32 fills the gap.
+!type1 = { i32, i32, !type3 }
+
+; The blit copies from %l0 to one byte past %l1, so fusing the two would make its regions overlap.
+define @mem1() -> !i3 {
+^start:
+  %l0 = alloc 12 {align = 4} : (i16) -> i16
+  %l1 = alloc 12 {align = 4} : (i16) -> i16
+  store 287454020, %l0 : (i32, i16) -> ()
+  %l04 = add %l0, 4 : (i16, i16) -> i16
+  store 1432778632, %l04 : (i32, i16) -> ()
+  %l08 = add %l0, 8 : (i16, i16) -> i16
+  store 2578103244, %l08 : (i32, i16) -> ()
+  %l11 = add %l1, 1 : (i16, i16) -> i16
+  blit %l0, %l11 {size = 11} : (i16, i16) -> ()
+  store.i8 221, %l1 : (i16, i16) -> ()
+  ret %l1
+}
+
+define @mem2() -> !t {
+^start:
+  %temp = alloc 4 {align = 4} : (i16) -> i16
+  %ret = alloc 8 {align = 4} : (i16) -> i16
+  store 1, %temp : (i32, i16) -> ()
+  %field = add %ret, 4 : (i16, i16) -> i16
+  store 2, %ret : (i32, i16) -> ()
+  blit %temp, %field {size = 4} : (i16, i16) -> ()
+  store 2, %ret : (i32, i16) -> ()
+  ret %ret
+}
+
+define @mem3() -> !type1 {
+^start:
+  %object5 = alloc 24 {align = 8} : (i16) -> i16
+  %object7 = alloc 8 {align = 4} : (i16) -> i16
+  %binding21 = alloc 16 {align = 8} : (i16) -> i16
+  %object23 = alloc 24 {align = 8} : (i16) -> i16
+  %unused = add %object7, 4 : (i16, i16) -> i16
+  brif 1, ^matches, ^next
+
+^matches:
+  store 1, %binding21 : (i64, i16) -> ()
+  %value = add %binding21, 8 : (i16, i16) -> i16
+  store 2, %value : (i64, i16) -> ()
+  %tags = add %object23, 8 : (i16, i16) -> i16
+  blit %binding21, %tags {size = 16} : (i16, i16) -> ()
+  ret %object23
+
+^next:
+  store 2543892678, %object5 : (i32, i16) -> ()
+  ret %object5
+}
+
+define @main() -> i16 {
+^start:
+  jump ^mem1
+
+^mem1:
+  ; Pep/10 is big-endian, so the stores and the blit leave different bytes than on QBE's little-endian targets, and
+  ; QBE's 0x223344dd, 0x66778811 and 0xaabbcc55 become 0xdd112233, 0x44556677 and 0x8899aabb.
+  %copied = call @mem1() : () -> !i3
+  %a = load %copied : (i16) -> i32
+  %at4 = add %copied, 4 : (i16, i16) -> i16
+  %b = load %at4 : (i16) -> i32
+  %at8 = add %copied, 8 : (i16, i16) -> i16
+  %c = load %at8 : (i16) -> i32
+  %bad_a = cmp.ne %a, -586079693 : (i32, i32) -> i32
+  %bad_b = cmp.ne %b, 1146447479 : (i32, i32) -> i32
+  %bad_c = cmp.ne %c, -2003195205 : (i32, i32) -> i32
+  %bad_ab = or %bad_a, %bad_b : (i32, i32) -> i32
+  %bad1 = or %bad_ab, %bad_c : (i32, i32) -> i32
+  brif %bad1, ^mem1_wrong, ^mem2
+
+^mem1_wrong:
+  trap
+
+^mem2:
+  %returned = call @mem2() : () -> !t
+  %field = add %returned, 4 : (i16, i16) -> i16
+  %x = load %field : (i16) -> i32
+  %bad2 = cmp.ne %x, 1 : (i32, i32) -> i32
+  brif %bad2, ^mem2_wrong, ^mem3
+
+^mem2_wrong:
+  trap
+
+^mem3:
+  %tagged = call @mem3() : () -> !type1
+  %second = add %tagged, 16 : (i16, i16) -> i16
+  %y = load %second : (i16) -> i64
+  %bad3 = cmp.ne %y, 2 : (i64, i64) -> i32
+  brif %bad3, ^mem3_wrong, ^done
+
+^mem3_wrong:
+  trap
+
+^done:
+  ret 0
+}

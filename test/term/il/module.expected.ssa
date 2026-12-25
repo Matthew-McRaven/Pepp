@@ -1,0 +1,13 @@
+target rv32
+
+!pair = { i8, i32 }
+
+declare @take(i32 {byval = !pair}) -> !pair
+
+@zero = global <{ [8 x i8] zeroinitializer }>
+
+define @give(%q: i32 {byval = !pair}) -> !pair {
+^start:
+  %r = call @take(%q) : (i32 {byval = !pair}) -> !pair
+  ret %r
+}

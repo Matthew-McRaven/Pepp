@@ -15,7 +15,8 @@
  */
 
 #pragma once
-#include <memory>
+#include <concepts>
+#include <type_traits>
 #include <regex>
 #include <string>
 #include <string_view>
@@ -23,11 +24,15 @@
 
 namespace pepp::tc::support {
 // A structure to support sequential reading of a 1d string and provide a row/column abstraction on top of it. The text
-// is immutable and shared, so copying a SeekableData is cheap and provides independent cursors for nested parsers.
+// is immutable and viewed, not owned, so copies are cheap. This allows for independent cursors with nesting parsers.
 struct SeekableData {
   SeekableData();
-  explicit SeekableData(std::string&& d, support::Location loc = {0, 0});
-  explicit SeekableData(std::shared_ptr<const std::string> d, support::Location loc = {0, 0});
+  // The text must outlive this cursor and every copy of it.
+  explicit SeekableData(std::string_view d, support::Location loc = {0, 0});
+  // Rejects a std::string rvalue, which would dangle. Does not catch a temporary converted to std::string_view first.
+  template <class S>
+    requires std::same_as<std::remove_cvref_t<S>, std::string> && (!std::is_lvalue_reference_v<S>)
+  SeekableData(S &&, support::Location = {0, 0}) = delete;
   // View the next character without adjusting counters.
   char peek();
   // Get the text between _start and _end, inclusive;
@@ -52,12 +57,17 @@ struct SeekableData {
   size_t start() const;
   size_t end() const;
   std::string_view view_between(size_t start, size_t end) const;
+  // Returns the text between two locations, or an empty view if either lies outside _data.
+  std::string_view view(support::LocationInterval interval) const;
 
 private:
-  std::string_view text() const { return *_data; }
-  std::shared_ptr<const std::string> _data;
+  std::string_view text() const { return _data; }
+  std::string_view _data;
   // Offsets into data
   size_t _start = 0, _end = 0;
-  support::Location _loc;
+  // The location of _data[0].
+  support::Location _origin;
+  // The location of _data[_end].
+  support::Location _end_loc;
 };
 } // namespace pepp::tc::support

@@ -1,0 +1,353 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/ssa/parser.hpp"
+#include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "core/compile/diagnostic/severity.hpp"
+#include "core/compile/ir_ssa/il_form.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
+#include "core/compile/target/data_layout.hpp"
+#include "core/langs/ssa/parser_detail.hpp"
+#include "core/math/bitmanip/mask.hpp"
+
+namespace pepp::tc::ssa {
+
+namespace detail {
+
+namespace {
+constexpr AttributeInfo attributes[] = {
+    {"align", AttributeKey::Align},
+    {"byval", AttributeKey::Byval},
+    {"loc", AttributeKey::Loc},
+    {"section", AttributeKey::Section},
+    {"section_flags", AttributeKey::SectionFlags},
+    {"size", AttributeKey::Size},
+    {.name = "thread_local", .key = AttributeKey::ThreadLocal, .takes_value = false},
+    {.name = "volatile", .key = AttributeKey::Volatile, .takes_value = false},
+};
+} // namespace
+
+std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept {
+  for (const AttributeInfo &attribute : attributes)
+    if (attribute.name == name) return attribute;
+  return std::nullopt;
+}
+
+Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
+               support::SourceFileID file)
+    : _diag(diag), _module(module), _sources(sources), _lexer(support::SeekableData(text), file), _cursor(_lexer) {
+  for (const Declaration &declaration : module.declarations) _symbols.insert(declaration.name);
+  for (const auto &fn : module.functions) _symbols.insert(fn->name);
+  for (const DataDefinition &data : module.data) _symbols.insert(data.name);
+}
+
+void Parser::read_module() {
+  for (bool first = true, form_may_follow = true; !_cursor.peek().is_eof(); first = false) {
+    try {
+      const bool form_allowed = std::exchange(form_may_follow, false);
+      if (match_keyword(Keyword::Define)) {
+        if (auto fn = function()) {
+          _symbols.insert(fn->name);
+          _module.functions.push_back(std::move(fn));
+        }
+      } else if (match_keyword(Keyword::Declare)) declare();
+      else if (_cursor.peek().is_category(Category::SymbolRefId)) data_definition();
+      else if (_cursor.peek().is_category(Category::TypeAlias)) type_definition();
+      else if (const auto keyword = match_keyword(Keyword::Target)) {
+        if (!first) throw ParserError(NullaryError::Target_Misplaced, keyword->location);
+        form_may_follow = true;
+        target();
+      } else if (const auto form_keyword = match_keyword(Keyword::Form)) {
+        if (!form_allowed) throw ParserError(NullaryError::Form_Misplaced, form_keyword->location);
+        form();
+      } else throw ParserError(UnaryError::Token_Invalid, token_repr(_cursor.peek()), _cursor.peek().location);
+    } catch (const ParserError &e) {
+      _diag.add_message(e.loc, e.what(), Severity::Error);
+      synchronize();
+    }
+    _cursor.release();
+  }
+}
+
+void Parser::target() {
+  const Token name = expect_bare_id();
+  const auto layout = find_data_layout(name.text);
+  if (!layout) throw ParserError(UnaryError::Target_Unknown, name.text, name.location);
+  _module.layout = *layout;
+}
+
+void Parser::form() {
+  const Token name = expect_bare_id();
+  const auto il_form = find_il_form(name.text);
+  // Only an omitted form line selects general IL.
+  if (!il_form || *il_form == IlForm::General) throw ParserError(UnaryError::Form_Unknown, name.text, name.location);
+  _module.form = *il_form;
+}
+
+void Parser::declare() {
+  const bts::StringID name = new_symbol();
+  std::vector<AbiParam> params;
+  const bool variadic = param_list([&] { params.push_back(abi_param()); });
+  const AbiParam result = signature_result();
+  _module.declarations.push_back({name, {_module.arena.copy_array<AbiParam>(params), result, variadic}});
+  _symbols.insert(name);
+}
+
+void Parser::type_definition() {
+  const Token name = _cursor.advance();
+  AggregateType type;
+  type.name = _module.names.intern(name.text);
+  if (find_type(type.name)) throw ParserError(UnaryError::Type_Redefined, name.text, name.location);
+  expect_punct(Punct::Eq);
+  std::vector<Field> fields;
+  expect_punct(Punct::LBrace);
+  comma_list([&] { fields.push_back(field()); });
+  expect_punct(Punct::RBrace);
+  if (_cursor.peek().is_punct(Punct::LBrace)) {
+    dictionary([&](AttributeKey key) {
+      if (key != AttributeKey::Align) return false;
+      type.declared_alignment = alignment();
+      return true;
+    });
+  }
+  type.fields = _module.arena.copy_array<Field>(fields);
+  const auto layout = object_layout(type, _module.types, _module.layout);
+  if (!layout) throw ParserError(NullaryError::Type_TooLarge, name.location);
+  type.layout = *layout;
+  _module.types.push_back(type);
+}
+
+Field Parser::field() {
+  if (!match_punct(Punct::LBrack)) return {element_type()};
+  const Token length = array_length();
+  if (length.value > std::numeric_limits<u32>::max())
+    throw ParserError(UnaryError::Literal_OutOfRange, length.text, length.location);
+  const Field ret{element_type(), static_cast<u32>(length.value)};
+  expect_punct(Punct::RBrack);
+  return ret;
+}
+
+std::variant<DataType, TypeID> Parser::element_type() {
+  if (_cursor.peek().is_category(Category::TypeAlias)) return type_alias();
+  const auto location = _cursor.peek().location;
+  const DataType ret = data_type().first;
+  // A sign does not affect a layout.
+  if (ret.encoding != Encoding::Bits && ret.encoding != Encoding::Float)
+    throw ParserError(NullaryError::Field_Type_Expected, location);
+  return ret;
+}
+
+TypeID Parser::type_alias() {
+  const Token name = expect(Category::TypeAlias, NullaryError::Aggregate_Expected);
+  const TypeID ret = find_type(_module.names.find(name.text));
+  if (!ret) throw ParserError(UnaryError::Type_Unknown, name.text, name.location);
+  return ret;
+}
+
+Token Parser::array_length() {
+  const Token &next = _cursor.peek();
+  if (next.category != TokenCategory::Int || next.text.starts_with('-')) throw missing(NullaryError::Length_Expected);
+  const Token ret = _cursor.advance();
+  expect_keyword(Keyword::X);
+  return ret;
+}
+
+TypeID Parser::find_type(bts::StringID name) const {
+  for (u32 i = 1; i < _module.types.size(); ++i)
+    if (_module.types[i].name == name) return TypeID{i};
+  return TypeID{};
+}
+
+void Parser::data_definition() {
+  DataDefinition data;
+  data.name = new_symbol();
+  expect_punct(Punct::Eq);
+  data.linkage = linkage();
+  data.constant = match_keyword(Keyword::Constant).has_value();
+  if (!data.constant && !match_keyword(Keyword::Global)) throw missing(NullaryError::Global_Expected);
+  std::vector<DataItem> items;
+  std::vector<support::SourceLocation> locations;
+  expect_punct(Punct::LAngleBrace);
+  comma_list([&] {
+    locations.push_back(_cursor.peek().location);
+    items.push_back(data_item());
+  });
+  expect_punct(Punct::RAngleBrace);
+  if (_cursor.peek().is_punct(Punct::LBrace)) {
+    dictionary([&](AttributeKey key) {
+      if (key == AttributeKey::Align) data.alignment = alignment();
+      else if (key == AttributeKey::ThreadLocal) data.duration = StorageDuration::Thread;
+      else return section_attribute(key, data.section);
+      return true;
+    });
+  }
+  data.items = _module.arena.copy_array<DataItem>(items);
+  const auto errors = verify(data, _module);
+  for (const VerifierError &error : errors)
+    _diag.add_message(locations[std::get<DataItemSite>(error.subject).index], to_string(error.code, error.argument),
+                      Severity::Error);
+  if (!errors.empty()) return;
+  _module.data.push_back(data);
+  _symbols.insert(data.name);
+}
+
+DataItem Parser::data_item() {
+  if (!match_punct(Punct::LBrack)) {
+    const auto [type, cls] = data_type();
+    return DataValue{type, data_value(type, cls)};
+  }
+  const Token length = array_length();
+  // i8 is a data type, not a keyword.
+  const Token &element = _cursor.peek();
+  if (element.category != TokenCategory::Ident || element.text != "i8")
+    throw ParserError(UnaryError::Token_Expected, "i8", element.location);
+  _cursor.advance();
+  expect_punct(Punct::RBrack);
+  if (match_keyword(Keyword::Zeroinitializer)) return DataZeros{length.value};
+  expect_keyword(Keyword::C);
+  const std::string bytes = expect(TokenCategory::String, NullaryError::String_Expected).string_value();
+  if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.text, length.location);
+  return DataString{_module.names.intern(bytes)};
+}
+
+Con Parser::data_value(DataType type, ValueClass cls) {
+  if (!at_operand() || _cursor.peek().is_category(Category::ValueId)) throw missing(NullaryError::Constant_Expected);
+  const Operand operand = read_operand();
+  const Token &tok = operand.token;
+  if (tok.category == TokenCategory::Int && is_integer(cls) &&
+      !bits::fits_signed_or_unsigned(tok.value, tok.text.starts_with('-'), type.bits))
+    throw ParserError(UnaryError::Literal_OutOfRange, tok.text, tok.location);
+  return operand_con(operand, cls);
+}
+
+bool Parser::section_attribute(AttributeKey key, Section &section) {
+  if (key != AttributeKey::Section && key != AttributeKey::SectionFlags) return false;
+  const Token value = expect(TokenCategory::String, NullaryError::String_Expected);
+  auto &field = key == AttributeKey::Section ? section.name : section.flags;
+  field = _module.names.intern(value.string_value());
+  return true;
+}
+
+bts::StringID Parser::new_symbol() {
+  const Token token = expect(Category::SymbolRefId, NullaryError::Symbol_Expected);
+  const std::string symbol = token.string_value();
+  const bts::StringID ret = _module.names.intern(symbol);
+  if (_symbols.contains(ret)) throw ParserError(UnaryError::Symbol_Redefined, symbol, token.location);
+  return ret;
+}
+
+AbiParam Parser::signature_result() {
+  AbiParam ret;
+  if (match_punct(Punct::Arrow)) ret = result_type();
+  return ret;
+}
+
+AbiParam Parser::abi_param() {
+  const auto location = _cursor.peek().location;
+  AbiParam ret{data_type().first};
+  if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
+  dictionary([&](AttributeKey key) {
+    if (key != AttributeKey::Byval) return false;
+    ret.purpose = ArgumentPurpose::StructArgument;
+    ret.aggregate = type_alias();
+    return true;
+  });
+  const DataType pointer = pointer_type(_module.layout);
+  if (ret.type != pointer) throw ParserError(UnaryError::Byval_Type, to_string(pointer), location);
+  return ret;
+}
+
+AbiParam Parser::result_type() {
+  if (!_cursor.peek().is_category(Category::TypeAlias)) return {data_type().first};
+  const TypeID aggregate = type_alias();
+  return {pointer_type(_module.layout), ArgumentPurpose::Normal, aggregate};
+}
+
+std::pair<DataType, ValueClass> Parser::data_type() {
+  const Token &next = _cursor.peek();
+  const auto type = parse_data_type(next.text);
+  if (next.category != TokenCategory::Ident || !type) throw missing(NullaryError::Type_Expected);
+  _cursor.advance();
+  return {*type, promoted_class(*type, _module.layout).value()};
+}
+
+ValueClass Parser::value_class_name() {
+  const Token &next = _cursor.peek();
+  const auto cls = find_value_class(next.text);
+  if (next.category != TokenCategory::Ident || !cls) throw missing(NullaryError::Class_Expected);
+  _cursor.advance();
+  return *cls;
+}
+
+std::optional<Token> Parser::match_punct(Punct p) {
+  if (_cursor.peek().is_punct(p)) return _cursor.advance();
+  return std::nullopt;
+}
+
+std::optional<Token> Parser::match_keyword(Keyword keyword) {
+  if (_cursor.peek().is_keyword(keyword)) return _cursor.advance();
+  return std::nullopt;
+}
+
+void Parser::expect_punct(Punct p) {
+  if (!match_punct(p)) throw ParserError(UnaryError::Token_Expected, to_string(p), _cursor.peek().location);
+}
+
+Token Parser::expect(TokenCategory category, NullaryError error) {
+  if (_cursor.peek().category != category) throw missing(error);
+  return _cursor.advance();
+}
+
+void Parser::expect_keyword(Keyword keyword) {
+  if (!match_keyword(keyword))
+    throw ParserError(UnaryError::Token_Expected, to_string(keyword), _cursor.peek().location);
+}
+
+Token Parser::expect_bare_id() {
+  if (!is_bare_id(_cursor.peek())) throw missing(NullaryError::Name_Expected);
+  return _cursor.advance();
+}
+
+ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }
+
+void Parser::synchronize() {
+  while (!_cursor.peek().is_eof() && !starts_function(_cursor.peek()) && !at_definition()) _cursor.advance();
+}
+
+bool Parser::at_definition() {
+  const Token &next = _cursor.peek();
+  if (!next.is_category(Category::SymbolRefId) && !next.is_category(Category::TypeAlias)) return false;
+  Cursor::Checkpoint checkpoint(_cursor);
+  _cursor.advance();
+  const bool ret = _cursor.peek().is_punct(Punct::Eq);
+  checkpoint.rollback();
+  return ret;
+}
+
+} // namespace detail
+
+void parse(DiagnosticTable &diag, Module &module, support::SourceFileTable &sources, std::string_view text,
+           support::SourceFileID file) {
+  detail::Parser(diag, module, sources, text, file).read_module();
+}
+
+} // namespace pepp::tc::ssa

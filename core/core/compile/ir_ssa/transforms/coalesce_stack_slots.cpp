@@ -1,0 +1,209 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Portions of this file are derived from QBE under the MIT License.
+ *
+ * (c) 2015-2026 Quentin Carbonneaux <quentin@c9x.me>
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
+#include <algorithm>
+#include <numeric>
+#include <optional>
+#include <span>
+#include <tuple>
+#include <vector>
+#include "core/compile/ir_ssa/analysis/alias.hpp"
+#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/loops.hpp"
+#include "core/compile/ir_ssa/analysis/stack_lifetime.hpp"
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
+#include "core/math/geom/interval.hpp"
+
+namespace pepp::tc::ssa {
+namespace {
+
+struct SlotBlit {
+  ProgramPoint point;
+  SlotOffset source;
+  SlotOffset destination;
+  // In bytes.
+  u32 size;
+};
+
+// Orders a loop's body before its exit, so that a live range spanning the body stops before the exit.
+ControlFlowGraph loop_weight_ordered_cfg(const Function &fn, const LoopInfo &loops) {
+  return ControlFlowGraph(fn, [&](const Block &block) {
+    std::vector<Block *> ret = successor_blocks(fn, block.jump);
+    loops.sort_by_weight(ret);
+    return ret;
+  });
+}
+
+std::vector<SlotBlit> find_slot_blits(const Function &fn, const StackLifetime &lifetime) {
+  std::vector<SlotBlit> ret;
+  for (const Block *block : fn.blocks)
+    for (u32 i = 0; i < block->ins.size(); ++i) {
+      const Ins &ins = block->ins[i];
+      if (ins.op.op != Op::Blit) continue;
+      const auto source = lifetime.find_slot(ins.args[0]);
+      const auto destination = lifetime.find_slot(ins.args[1]);
+      const ProgramPoint point{block, i};
+      if (source && destination && !std::ranges::contains(lifetime.dead_stores(), point))
+        ret.push_back({point, *source, *destination, ins.op.size()});
+    }
+  return ret;
+}
+
+// A blit's regions must be disjoint or equal, and fusing its two slots could make them overlap partly.
+bool blit_forbids_fusing(const std::vector<SlotBlit> &blits, u32 first, u32 second) {
+  return std::ranges::any_of(blits, [&](const SlotBlit &blit) {
+    const u32 from = blit.source.slot, to = blit.destination.slot;
+    if (!(from == first && to == second) && !(from == second && to == first)) return false;
+    // Subtract as u64, since the difference of two i64 may overflow.
+    const auto [low, high] = std::minmax(blit.source.offset, blit.destination.offset);
+    const u64 distance = static_cast<u64>(high) - static_cast<u64>(low);
+    return distance != 0 && distance < blit.size;
+  });
+}
+
+// Returns groups of slots that can each share one alloc. Omits slots with empty live ranges.
+std::vector<std::vector<u32>> group_slots(std::span<const StackSlot> slots, const std::vector<SlotBlit> &blits) {
+  std::vector<u32> order;
+  for (u32 slot = 0; slot < slots.size(); ++slot)
+    if (slots[slot].live_range.valid()) order.push_back(slot);
+  // Sort largest first, so a group's first slot is large enough for every member.
+  std::ranges::sort(order, {}, [&](u32 slot) {
+    return std::tuple(-static_cast<i64>(slots[slot].size), slots[slot].live_range.lower(), slots[slot].alloc.value);
+  });
+
+  std::vector<std::vector<u32>> ret;
+  for (const u32 slot : order) {
+    const auto accepts = [&](const std::vector<u32> &group) {
+      return std::ranges::none_of(group, [&](u32 member) {
+        return pepp::core::intersects(slots[slot].live_range, slots[member].live_range) ||
+               blit_forbids_fusing(blits, slot, member);
+      });
+    };
+    if (const auto group = std::ranges::find_if(ret, accepts); group != ret.end()) group->push_back(slot);
+    else ret.push_back({slot});
+  }
+  return ret;
+}
+
+// Returns each slot's leader, the first slot of its group. An ungrouped slot leads itself.
+std::vector<u32> find_leaders(std::size_t slot_count, const std::vector<std::vector<u32>> &groups) {
+  std::vector<u32> ret(slot_count);
+  std::iota(ret.begin(), ret.end(), u32{0});
+  for (const auto &group : groups)
+    for (const u32 slot : group) ret[slot] = group.front();
+  return ret;
+}
+
+// Overwrites with a nop each blit that is an identity copy after fusing, and returns the count.
+u32 remove_identity_blits(Function &fn, const std::vector<SlotBlit> &blits, const std::vector<u32> &leaders) {
+  u32 ret = 0;
+  for (const SlotBlit &blit : blits)
+    if (leaders[blit.source.slot] == leaders[blit.destination.slot] && blit.source.offset == blit.destination.offset) {
+      ins_at(fn, blit.point) = nop;
+      ++ret;
+    }
+  return ret;
+}
+
+// Places each fused alloc at its group's earliest alloc, so that it precedes every use. Gives it the group's largest
+// alignment.
+void fuse_allocs(Function &fn, std::span<const StackSlot> slots, const std::vector<std::vector<u32>> &groups) {
+  std::vector<Ins> &ins = fn.start()->ins;
+  for (const auto &group : groups) {
+    const auto in_group = [&](const Ins &candidate) {
+      return candidate.op.op == Op::Alloc &&
+             std::ranges::any_of(group, [&](u32 slot) { return slots[slot].alloc == candidate.to.tmp_id(); });
+    };
+    const auto earliest = std::ranges::find_if(ins, in_group);
+    Ins fused = *std::ranges::find(ins, Ref::tmp(slots[group.front()].alloc), &Ins::to);
+    u32 alignment = 1;
+    for (auto it = earliest; it != ins.end(); ++it) {
+      if (!in_group(*it)) continue;
+      alignment = std::max(alignment, it->op.alignment());
+      *it = nop;
+    }
+    fused.op = Operation::alloc(alignment);
+    *earliest = fused;
+  }
+}
+
+void replace_addresses(Function &fn, std::span<const StackSlot> slots, const std::vector<u32> &leaders) {
+  // Indexed by TmpID. Null for a temporary without a replacement.
+  std::vector<Ref> replacements(fn.tmps.size());
+  for (u32 slot = 0; slot < slots.size(); ++slot)
+    if (leaders[slot] != slot) replacements[slots[slot].alloc.value] = Ref::tmp(slots[leaders[slot]].alloc);
+  const auto replace = [&](Ref &arg) {
+    if (arg.is_tmp() && replacements[arg.index]) arg = replacements[arg.index];
+  };
+  for (Block *block : fn.blocks) for_each_use(fn, *block, replace);
+}
+
+} // namespace
+
+void coalesce_stack_slots(Function &fn, const Module &module, PassContext &context) {
+  const ControlFlowGraph cfg(fn);
+  const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
+  const AliasAnalysis aliases(fn, offsets, module.layout);
+  // StackLifetime needs loops built from the graph passed to it.
+  const ControlFlowGraph lifetime_cfg = loop_weight_ordered_cfg(fn, LoopInfo(fn, cfg));
+  const LoopInfo lifetime_loops(fn, lifetime_cfg);
+  const StackLifetime lifetime(fn, lifetime_cfg, lifetime_loops, offsets, aliases);
+  const std::vector<SlotBlit> blits = find_slot_blits(fn, lifetime);
+  const std::vector<std::vector<u32>> groups = group_slots(lifetime.slots(), blits);
+  const std::vector<u32> leaders = find_leaders(lifetime.slots().size(), groups);
+
+  // Compute every analysis before the edits below, which invalidate them.
+  for (const ProgramPoint &point : lifetime.dead_stores()) ins_at(fn, point) = nop;
+  const u32 blits_removed = remove_identity_blits(fn, blits, leaders);
+  fuse_allocs(fn, lifetime.slots(), groups);
+  replace_addresses(fn, lifetime.slots(), leaders);
+
+  u32 slots_fused = 0;
+  for (u32 slot = 0; slot < leaders.size(); ++slot) slots_fused += leaders[slot] != slot;
+  context.count(fn, CoalesceStackSlotsCounter::StoresRemoved, lifetime.dead_stores().size());
+  context.count(fn, CoalesceStackSlotsCounter::SlotsFused, slots_fused);
+  context.count(fn, CoalesceStackSlotsCounter::BlitsRemoved, blits_removed);
+}
+
+} // namespace pepp::tc::ssa

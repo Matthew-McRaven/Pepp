@@ -18,9 +18,10 @@
 #pragma once
 #include <core/compile/symbol/entry.hpp>
 #include <map>
+#include <span>
 #include <zpp_bits.h>
-#include "core/compile/ir_linear/attr_section.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
+#include "core/compile/ir_machine/attr_section.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
@@ -37,8 +38,6 @@ namespace pepp::tc {
 
 class DiagnosticTable;
 
-static const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
-
 struct RISCVSectionAnalysisResults {
   std::vector<std::pair<SectionDescriptor, IRProgram>> grouped_ir;
 };
@@ -48,24 +47,26 @@ struct RISCVSectionAnalysisResults {
 //
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
-RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                                     SectionDescriptor initial_section = default_descriptor);
 
 // Lay out sections using assign_addresses.
 IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
-                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                                          const pepp::core::symbol::LeafTable &symtab);
 
 // The constraint for a line's argument.
-std::optional<ArgumentConstraint> riscv_argument_constraint(const LinearIR &line);
+std::optional<ArgumentConstraint> riscv_argument_constraint(const MachineIR &line);
 
 ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &,
-                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                             const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
 ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
                        const IRMemoryAddressTable<RISCVAddress> &addrs, const ProgramObjectCodeResult &object_code,
                        const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files = {},
-                       const std::vector<std::shared_ptr<const InlineMacroDefinition>> &macros = {},
+                       const std::vector<const InlineMacroDefinition *> &macros = {},
                        bits::span<const Listing> listings = {});
 
 } // namespace pepp::tc

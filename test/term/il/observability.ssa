@@ -1,0 +1,14 @@
+target pep10
+
+define @main() -> i16 {
+^start:
+  ret 0
+
+^dead:
+  ret 1
+}
+
+define @helper() -> i16 {
+^start:
+  ret 2
+}

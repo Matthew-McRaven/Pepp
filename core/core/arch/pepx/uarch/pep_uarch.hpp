@@ -24,6 +24,7 @@
 #include <utility>
 #include "core/arch/pepx/pep_arch.hpp"
 #include "core/integers.h"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pep::uarch {
 // All data-path control signals, sorted in printing order.
@@ -160,11 +161,8 @@ inline constexpr auto signal_definitions = std::to_array<SignalDefinition>({
 });
 
 // Ensure signal_definitions remains in-order compared to Signal.
-static_assert([] {
-  for (std::size_t index = 0; index < signal_definitions.size(); index++)
-    if (std::to_underlying(signal_definitions[index].signal) != index) return false;
-  return signal_definitions.size() == signal_count;
-}());
+static_assert(bits::in_enum_order(signal_definitions, &SignalDefinition::signal));
+static_assert(signal_definitions.size() == signal_count);
 
 // Create the valid set of signals for a given microarchitecture.
 template <std::size_t N> constexpr std::array<SignalDefinition, N> select_signals(std::array<Signal, N> selected) {

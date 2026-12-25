@@ -19,12 +19,13 @@
 #include <algorithm>
 #include <expected>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"
@@ -62,24 +63,27 @@ struct Listing {
 };
 
 // Formats one line's source column.
-using ListingFormatter = std::function<std::string(const LinearIR &)>;
+using ListingFormatter = std::function<std::string(const MachineIR &)>;
 
 // Lay out a listing of source_order
 template <typename Address>
-Listing layout_listing(ListingKind kind, ListingStyle style, std::string file, const IRProgram &source_order,
-                       const IRMemoryAddressTable<Address> &addresses, const ListingFormatter &format) {
+Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
+                       std::span<MachineIR *const> source_order, const IRMemoryAddressTable<Address> &addresses,
+                       const ListingFormatter &format) {
   const bool source = kind == ListingKind::Assembler;
   Listing ret{.kind = kind, .style = style, .file = std::move(file), .text = {}, .rows = {}};
   u32 row = 1; // 0 is invalid, so start at 1.
+  using namespace bits;
   for (const auto &line : source_order) {
-    if (hidden_from_listing(*line)) continue;
+    if (any(line->line_flags & MachineIR::Flags::HiddenFromListing)) continue;
     if (!source && line->type() == CommentLine::TYPE) continue;
     const auto *comment = line->template typed_attribute<Comment>();
-    ret.text.emplace_back(source ? format(*line) : comment ? comment->value : std::string());
-    const auto it = addresses.find(line.get());
-    const u64 size = it == addresses.cend() || object_code_suppressed(*line) ? 0 : it->second.size;
+    ret.text.emplace_back(source ? format(*line) : comment ? std::string(comment->value) : std::string());
+    const auto it = addresses.find(line);
+    const u64 size =
+        it == addresses.cend() || any(line->line_flags & MachineIR::Flags::ObjectCodeSuppressed) ? 0 : it->second.size;
     // A symbol-only line lists the symbol's value as its address.
-    const auto *symbol = dynamic_cast<const SymbolLine *>(line.get());
+    const auto *symbol = dynamic_cast<const SymbolLine *>(line);
     if (it != addresses.cend()) {
       const u64 start = symbol && symbol->symbol.entry->value ? symbol->symbol.entry->value->value().bitPattern
                                                                : it->second.address;

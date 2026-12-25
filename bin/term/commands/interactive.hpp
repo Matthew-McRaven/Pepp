@@ -14,22 +14,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <QtCore>
 #include "../shared.hpp"
 #include "../task.hpp"
 
 class InteractiveTask : public Task {
-  Q_OBJECT
 public:
-  InteractiveTask(QObject *parent = nullptr);
+  InteractiveTask();
   ~InteractiveTask() = default;
-  void run();
+  int run() override;
 };
 
 void registerInteractive(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static auto sc = app.add_subcommand("cfg", "Create a device configuration interactively.");
   sc->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new InteractiveTask(parent); };
+    task = [&]() { return std::make_unique<InteractiveTask>(); };
   });
 }

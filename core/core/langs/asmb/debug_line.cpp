@@ -17,7 +17,7 @@
 
 #include "core/langs/asmb/debug_line.hpp"
 #include <filesystem>
-#include "core/compile/ir_linear/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
 
 pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size, std::string_view directory,
                                                                   std::string_view file) {
@@ -41,7 +41,6 @@ pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size
 std::string pepp::tc::listing_file(const DebugLineFiles &files, ListingKind kind, std::string_view extension) {
   const bool has_listing = files.listing && !files.listing->empty();
   if (has_listing && kind == ListingKind::Assembler) return *files.listing;
-  const bool has_source = files.source && !files.source->empty();
-  std::filesystem::path ret(has_listing ? *files.listing : has_source ? *files.source : debugLineSourceFile);
+  std::filesystem::path ret(has_listing ? std::string_view(*files.listing) : source_unit_name(files));
   return ret.replace_extension(extension).string();
 }

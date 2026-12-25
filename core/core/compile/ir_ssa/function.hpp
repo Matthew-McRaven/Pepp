@@ -1,0 +1,97 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <optional>
+#include <variant>
+#include <vector>
+#include "core/compile/source/source_table.hpp"
+#include "core/compile/ir_ssa/block.hpp"
+#include "core/compile/ir_ssa/call_site.hpp"
+#include "core/compile/ir_ssa/constant.hpp"
+#include "core/compile/ir_ssa/linkage.hpp"
+#include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/ir_ssa/signature.hpp"
+#include "core/compile/ir_ssa/tmp.hpp"
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
+
+namespace pepp::tc::ssa {
+
+// Allocate from the arena each Block and the arrays spanned by signatures and call sites. Intern strings in the Module.
+struct Function {
+  bts::ObjectArena arena;
+  bts::StringID name;
+  Linkage linkage = Linkage::External;
+  Section section;
+  // The start block's parameters (in the same order) and each Ret's value have these types.
+  Signature signature;
+  // In layout order, the start block first.
+  std::vector<Block *> blocks;
+  // Indexed by TmpID. Index 0 is unused.
+  std::vector<Tmp> tmps{Tmp{}};
+  // Indexed by ConID. Entries 0 and 1 are undef and zero_con.
+  std::vector<Con> cons{Con{}, Con{i64{0}}};
+  // Indexed by CallID. Index 0 is unused.
+  std::vector<CallSite> calls{CallSite{}};
+  // Indexed by SourceLocationID. Entry 0 means no location.
+  std::vector<support::SourceLocation> locations{support::SourceLocation{}};
+
+  Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
+  // Returns true if the Ref indexes an entry of the table for its kind, excluding the unused entry 0 of tmps and calls.
+  bool is_valid(Ref ref) const noexcept {
+    switch (ref.kind) {
+    case RefKind::Tmp: return ref.index != 0 && ref.index < tmps.size();
+    case RefKind::Con: return ref.index < cons.size();
+    case RefKind::Call: return ref.index != 0 && ref.index < calls.size();
+    }
+    return false;
+  }
+  // Returns true for a Block placed in this function, and false for null.
+  bool is_valid(const Block *block) const noexcept {
+    return block && block->id < blocks.size() && blocks[block->id] == block;
+  }
+};
+
+inline void renumber_blocks(Function &fn) {
+  for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
+}
+
+// Returns the class of a temporary, or I64 for a constant, which has no class and keeps all 64 bits.
+inline ValueClass class_of(const Function &fn, Ref ref) {
+  return ref.is_tmp() ? fn.tmps[ref.index].cls : ValueClass::I64;
+}
+
+// Returns the value of an integer constant, or nullopt for any other operand.
+inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
+  if (ref.kind != RefKind::Con) return std::nullopt;
+  const auto *value = std::get_if<i64>(&fn.cons[ref.index].value);
+  return value ? std::optional{*value} : std::nullopt;
+}
+
+// Returns null unless the operand is a symbol address. Changing Function::cons invalidates the pointer.
+inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
+  return ref.kind == RefKind::Con ? std::get_if<SymbolAddress>(&fn.cons[ref.index].value) : nullptr;
+}
+
+// Callers must pass a call. Changing Function::calls invalidates the reference.
+inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }
+
+// Callers must not pass the point of a jump. Adding or erasing an instruction in the block invalidates the reference.
+inline Ins &ins_at(Function &fn, const ProgramPoint &point) { return fn.blocks[point.block->id]->ins[point.index]; }
+
+} // namespace pepp::tc::ssa

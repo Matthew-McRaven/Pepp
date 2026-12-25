@@ -15,16 +15,17 @@
  */
 
 #include "ls-qrc.hpp"
+#include <QtCore>
 #include <iostream>
 
-ListQRCTask::ListQRCTask(QString path, QObject *parent) : Task(parent), _path(path) {}
+ListQRCTask::ListQRCTask(QString path) : _path(path) {}
 
-void ListQRCTask::run() {
+int ListQRCTask::run() {
   QDirIterator i(":/" + _path, QDirIterator::Subdirectories);
   while (i.hasNext()) {
     auto f = QFileInfo(i.next());
     if (f.isDir()) continue;
     std::cout << f.filePath().toStdString() << std::endl;
   }
-  return emit finished(0);
+  return 0;
 }

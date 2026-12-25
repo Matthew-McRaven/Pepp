@@ -15,24 +15,29 @@
  */
 
 #include "./license.hpp"
-#include <iostream>
 #include <catch.hpp>
-#include "help/about/dependencies.hpp"
+#include <iostream>
+#include "core/resources/about/about.hpp"
 
-LicenseTask::LicenseTask(QObject *parent) : Task(parent) {}
+LicenseTask::LicenseTask() {}
 
-void LicenseTask::run() {
-  for (const auto &dependency : about::dependencies()) {
-    std::cout << dependency.name.toStdString() << "\n";
-    std::cout << "    URL: " << dependency.url.toStdString() << "\n";
-    std::cout << "    License: " << dependency.licenseName.toStdString() << "\n";
+int LicenseTask::run() {
+  for (const auto &dependency : pepp::about::dependencies()) {
+    std::cout << dependency.name << "\n";
+    std::cout << "    URL: " << dependency.url << "\n";
+    std::cout << "    License: " << dependency.license_name << "\n";
     std::cout << "    License Text:\n";
-    auto lines = Catch::TextFlow::Column(dependency.licenseText.toStdString());
-    // License-injected newlines break formatting, so must manually substitute
-    // in-place.
-    for (const auto &line : lines)
-      std::cout << "        " << QString::fromStdString(line).replace("\n", "\n        ").toStdString() << "\n";
+    auto lines = Catch::TextFlow::Column(dependency.license_text);
+    // License-injected newlines break formatting, so re-indent after each embedded newline.
+    for (const auto &line : lines) {
+      std::cout << "        ";
+      for (char ch : line) {
+        std::cout << ch;
+        if (ch == '\n') std::cout << "        ";
+      }
+      std::cout << "\n";
+    }
     std::cout << "\n\n";
   }
-  return emit finished(0);
+  return 0;
 }

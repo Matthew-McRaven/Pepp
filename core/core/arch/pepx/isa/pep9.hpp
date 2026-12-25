@@ -21,7 +21,7 @@
 #include "core/arch/pepx/isa/pep_registers.hpp"
 
 namespace pep::pep9 {
-constexpr auto instructions = [] {
+inline constexpr auto instructions = [] {
   using B = SharedOpBehavior;
   using L = LowBitSpecifiers;
   using R = Register;

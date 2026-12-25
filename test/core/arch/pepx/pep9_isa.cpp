@@ -78,4 +78,7 @@ TEST_CASE("New Pep/9 architecture definition matches old definitions",
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);
     }
   }
+  SECTION("Instruction specifiers") {
+    CHECK(pep::encode(*pep::row_of(pep::pep9::instructions, "ASLA"), pep::AddrMode::Unary) == 0x0A);
+  }
 }

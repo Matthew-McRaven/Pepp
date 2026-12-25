@@ -15,14 +15,12 @@
  */
 
 #pragma once
-#include <QtCore>
-class Task : public QObject {
-  Q_OBJECT
+#include <functional>
+#include <memory>
+
+class Task {
 public:
-  Task(QObject *parent = nullptr);
   virtual ~Task() = default;
-  virtual void run() = 0;
-signals:
-  void finished(int ret);
+  virtual int run() = 0;
 };
-using task_factory_t = std::function<Task *(QObject *)>;
+using task_factory_t = std::function<std::unique_ptr<Task>()>;

@@ -16,24 +16,24 @@
  */
 
 #pragma once
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
 #include <stack>
 #include <string>
-#include <unordered_set>
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
-#include "core/compile/lex/buffer.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
-#include "core/langs/asmb/conditionals.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
-#include "core/langs/asmb/macros.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/langs/asmb/conditionals.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/streamer.hpp"
 
 /*
  * N= { <argument>, <expr_arg>, <expression>, <instruction>, <line>, <pseudo>, <statement> }
@@ -62,47 +62,53 @@ class PepLexer;
 class DiagnosticTable;
 namespace parser {
 struct PepParser {
-  PepParser(support::SeekableData &&data, std::shared_ptr<pepp::tc::MacroRegistry> reg,
-            const pep::Dialect &dialect = pep::pep10::dialect());
+  PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
+            support::SourceFileID file = {});
 
-  IRProgram parse(DiagnosticTable &);
-  std::shared_ptr<pepp::core::symbol::LeafTable> symbol_table() const;
-
-  void debug_print_tokens(bool debug);
+  // Returns the lines this call appends to the context. A later append invalidates the view.
+  std::span<MachineIR *const> parse(DiagnosticTable &);
 
 private:
+  // One macro instantiation being parsed.
+  struct Expansion {
+    // Where errors in the expansion are reported.
+    support::SourceLocation root;
+    IRProgram lines;
+  };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  std::shared_ptr<pepp::ast::IRValue> argument();
-  std::shared_ptr<pepp::ast::IRValue> numeric_argument();
-  // A number, symbol, or character, as .BYTE and .WORD accept.
-  std::shared_ptr<pepp::ast::IRValue> literal_argument();
-  std::shared_ptr<pepp::ast::IRValue> hex_argument();
-  std::shared_ptr<pepp::ast::Symbolic> identifier_argument();
+  Operand argument();
+  Operand numeric_argument();
+  // A number, symbol, character or expression, as .BYTE and .WORD accept.
+  Operand literal_argument();
+  Operand hex_argument();
+  Operand identifier_argument();
   std::vector<ExpressionResult> mnemonic_operands();
-  std::shared_ptr<LinearIR> match_alternative(const pep::MnemonicMap::value_type &entry,
-                                              std::span<const ExpressionResult> ops);
+  MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
   // An instruction or a macro instantiation. Names containing @ are always treated as macros.
-  std::shared_ptr<LinearIR> mnemonic(DiagnosticTable &);
+  MachineIR *mnemonic(DiagnosticTable &);
   // The name of this line's location counter, created on first use.
   std::string location_counter();
-  std::shared_ptr<LinearIR> expand(DiagnosticTable &, std::shared_ptr<const MacroDefinition> definition,
-                                   std::vector<std::string> args);
-  std::shared_ptr<LinearIR> pseudo(OptionalSymbol symbol);
-  std::shared_ptr<LinearIR> line(DiagnosticTable &, OptionalSymbol symbol);
-  std::shared_ptr<LinearIR> statement(DiagnosticTable &);
-  // Body which actually does the parsing until the top lexer in _lexer_stack is exhausted.
-  // If root_loc is nullopt, the location from the PepParserError and underlying IR will be left untouched.
-  // Otherwise, all "source" locations will be updated to point to root_loc.
-  IRProgram do_parse(DiagnosticTable &diag, std::optional<support::LocationInterval> root_loc);
+  MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  MachineIR *pseudo(OptionalSymbol symbol);
+  MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
+  // Reports warnings at the root location if one is given, otherwise at the symbol.
+  MachineIR *statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
+  // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
+  // errors at its instantiation. Otherwise, append the lines to the streamer.
+  void do_parse(DiagnosticTable &diag, Expansion *expansion);
 
   void synchronize();
 
-  std::shared_ptr<std::unordered_set<std::string>> _pool;
-  lex::Buffer *active_buffer() { return _lexer_stack.top().second.get(); }
-  lex::PepLexer *active_lexer() { return _lexer_stack.top().first.get(); }
-  std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::Buffer>>> _lexer_stack;
-  std::shared_ptr<lex::PepLexer> _root_lexer;
+  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
+  lex::PepLexer &active_lexer() { return *_lexer_stack.top().first; }
+  std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
+  // The expressions read by the statements being parsed, one scope per nested statement.
+  ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
+  AsmbContext &_ctx;
+  StreamerBase _streamer;
   std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
 
@@ -116,7 +122,8 @@ private:
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.
-IRProgram flatten_macros(IRProgram const &program, bool macro_comments, bool definitions = false);
+IRProgram flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program, bool macro_comments,
+                         bool definitions = false);
 } // namespace parser
 } // namespace tc
 } // namespace pepp

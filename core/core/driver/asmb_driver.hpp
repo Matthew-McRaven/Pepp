@@ -24,8 +24,9 @@
 #include <variant>
 #include <vector>
 #include "core/architectures.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/listing.hpp"
 
@@ -40,7 +41,7 @@ struct ListingConfig {
 // The produce outputs besides the ELF.
 struct FormattingConfig {
   ListingConfig listing_config;
-  // Format the IR as source code, if assembly succeeds.
+  // Format the IR as source code, unless parsing fails fatally.
   bool source = false;
   // Listings to produce, if assembly succeeds.
   std::set<ListingKind> listings;
@@ -68,6 +69,8 @@ using DriverConfig = std::variant<RISCVDriverConfig, Pep10DriverConfig, Pep9Driv
 class DriverResult {
 public:
   DiagnosticTable diagnostics;
+  // The symbols and file names of the assembly. Held by pointer because a context cannot move.
+  std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
   bool ok() const { return diagnostics.count(Severity::Error) == 0; }
   // An ELF file suitable for linking+loading that is null unless ok().
   ElfResult *elf() { return ok() ? unchecked_elf() : nullptr; }
@@ -93,6 +96,9 @@ DriverResult assemble(const DriverConfig &config, const FormattingConfig &, std:
 // Per-architecture entry points, for callers that already know the target.
 DriverResult assemble_riscv(const RISCVDriverConfig &config, const FormattingConfig &, std::string source);
 DriverResult assemble_pep10(const Pep10DriverConfig &config, const FormattingConfig &, std::string source);
+// Assembles the lines held by the context. The result takes ownership of it.
+DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingConfig &,
+                            std::unique_ptr<AsmbContext> context);
 DriverResult assemble_pep9(const Pep9DriverConfig &config, const FormattingConfig &, std::string source);
 
 // A helper to copy command-line / external symbol definitions into a symtab as weak constants.

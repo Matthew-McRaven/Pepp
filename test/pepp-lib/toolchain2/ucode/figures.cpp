@@ -14,6 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QtCore>
 #include <catch.hpp>
 #include <optional>
 #include <ranges>
@@ -23,12 +24,14 @@
 #include "core/langs/ucode/pep_str.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "core/sim/cores/cpu/pep/pep_uarch.hpp"
 #include "core/sim/cores/cpu/pep/pep_unit_tests.hpp"
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
 #include "fmt/ranges.h"
-#include "help/builtins/figure_wrappers.hpp"
 
 namespace {
 const auto lf = QRegularExpression("\r");
@@ -86,7 +89,7 @@ void execute(pep::ISA isa, u8 data_bus_bytes, const std::string &name, const pep
 
 TEST_CASE("Pep/9 Microcode Assembly & Simulation", "[scope:mc2][kind:e2e][arch:pep10][arch:pep9][tc2]") {
   using namespace Qt::StringLiterals;
-  auto fs = builtins::QtFilesystemProvider::create();
+  auto fs = pepp::TarFilesystemProvider::embedded();
   auto bookReg = pepp::BuiltinRegistry(std::move(fs));
   auto book5 = bookReg.find_book(pepp::edition_name(5));
   auto book6 = bookReg.find_book(pepp::edition_name(6));

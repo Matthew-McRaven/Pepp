@@ -15,45 +15,53 @@
  */
 
 #include "dumpbooks.hpp"
-#include <QDir>
+#include <deque>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
-#include "../shared.hpp"
-#include "help/builtins/figure_wrappers.hpp"
+#include <system_error>
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 
-DumpBooksTask::DumpBooksTask(QString dir, QObject *parent) : Task(parent), _dir(dir) {}
+DumpBooksTask::DumpBooksTask(std::string dir) : _dir(std::move(dir)) {}
 
-void DumpBooksTask::run() {
-  using namespace Qt::StringLiterals;
-  auto base_output_path = QDir(_dir);
-  if (!base_output_path.exists() && !QDir().mkpath(base_output_path.path())) {
-    qWarning() << "Failed to create output directory: " << base_output_path.path();
-    return emit finished(1);
+int DumpBooksTask::run() {
+  const std::filesystem::path base_output(_dir);
+  std::error_code ec;
+  if (!std::filesystem::exists(base_output, ec) && !std::filesystem::create_directories(base_output, ec)) {
+    std::cerr << "Failed to create output directory: " << base_output.string() << "\n";
+    return 1;
   }
-  auto base_input_path = QDir(builtins::default_book_path);
-  QDirIterator i(base_input_path, QDirIterator::Subdirectories);
-  while (i.hasNext()) {
-    auto f = QFileInfo(i.next());
-    auto relative_input = base_input_path.relativeFilePath(f.absoluteFilePath());
-    auto file_input = QFile(f.absoluteFilePath());
-    auto absolute_output = base_output_path.absoluteFilePath(relative_input);
-    auto output_info = QFileInfo(absolute_output);
-    if (f.isDir() && output_info.exists() && !output_info.isDir()) {
-      if (!QFile::remove(output_info.absoluteFilePath())) {
-        qWarning() << "Failed to remove conflicting output file: " << absolute_output;
-        return emit finished(1);
+
+  const auto fs = pepp::TarFilesystemProvider::embedded();
+  std::deque<std::string> pending;
+  for (auto &child : fs->enumerate_files("")) pending.push_back(std::move(child));
+
+  while (!pending.empty()) {
+    const std::string rel = std::move(pending.front());
+    pending.pop_front();
+    const auto dest = base_output / rel;
+
+    if (auto children = fs->enumerate_files(rel); !children.empty()) {
+      if (std::filesystem::exists(dest, ec) && !std::filesystem::is_directory(dest, ec)) {
+        if (!std::filesystem::remove(dest, ec)) {
+          std::cerr << "Failed to remove conflicting output file: " << dest.string() << "\n";
+          return 1;
+        }
       }
-    }
-    if (f.isDir()) {
-      if (!QDir().mkdir(absolute_output)) {
-        qWarning() << "Failed to create output directory: " << absolute_output;
-        return emit finished(1);
+      std::filesystem::create_directories(dest, ec);
+      if (ec) {
+        std::cerr << "Failed to create output directory: " << dest.string() << "\n";
+        return 1;
       }
+      for (auto &child : children) pending.push_back(std::move(child));
     } else {
-      QFile::remove(absolute_output);
-      qDebug() << f.absoluteFilePath() << absolute_output;
-      if (!file_input.copy(absolute_output)) qWarning() << "Failed to create output file: " << absolute_output;
+      std::filesystem::create_directories(dest.parent_path(), ec);
+      std::ofstream out(dest, std::ios::binary | std::ios::trunc);
+      const auto data = fs->read_file(rel);
+      out.write(data.data(), static_cast<std::streamsize>(data.size()));
+      if (!out.flush()) std::cerr << "Failed to create output file: " << dest.string() << "\n";
     }
   }
 
-  return emit finished(0);
+  return 0;
 }

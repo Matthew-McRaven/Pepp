@@ -1,0 +1,45 @@
+; Both ^start and ^loop assign %x and %s, so ^loop takes each as a parameter.
+define @f() -> i32 {
+^start:
+  %x = copy 100 : (i32) -> i32
+  %s = copy 0 : (i32) -> i32
+  jump ^loop
+
+^loop:
+  %s = add %s, %x : (i32, i32) -> i32
+  %x = sub %x, 1 : (i32, i32) -> i32
+  brif %x, ^loop, ^end
+
+^end:
+  ret %s
+}
+
+; Both definitions of %t are dead at the end of ^start, and ^join merges the two definitions of %z.
+define @g() -> i32 {
+^start:
+  %z = copy undef : (i32) -> i32
+  %t = copy 1 : (i32) -> i32
+  %t = add %t, %t : (i32, i32) -> i32
+  call @k(%t) : (i32) -> ()
+  brif %t, ^then, ^join
+
+^then:
+  %z = copy 2 : (i32) -> i32
+  brif %z, ^join, ^join
+
+^join:
+  ret %z
+}
+
+; %i enters ^loop as a parameter and is assigned again there, so ^loop is in its own dominance frontier.
+define @h() -> i32 {
+^start:
+  jump ^loop(0)
+
+^loop(%i: i32):
+  %i = add %i, 1 : (i32, i32) -> i32
+  brif %i, ^loop(%i), ^done
+
+^done:
+  ret %i
+}

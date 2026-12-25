@@ -226,13 +226,13 @@ void pepp::settings::GeneralCategory::setExternalFigureDirectory(const QString &
 
 QString pepp::settings::GeneralCategory::figureDirectory() const {
 #if defined(Q_OS_WASM)
-  return builtins::default_book_path;
+  return {};
 #else
   if (showDebugComponents() && allowExternalFigures()) {
     auto path = externalFigureDirectory();
     if (!path.isEmpty()) return path;
   }
-  return builtins::default_book_path;
+  return {};
 #endif
 }
 

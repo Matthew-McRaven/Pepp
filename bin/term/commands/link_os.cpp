@@ -17,32 +17,50 @@
 
 #include "link_os.hpp"
 #include <fmt/format.h>
-#include <fstream>
-#include <iterator>
+#include <memory>
+#include <stdexcept>
 #include "core/link/diagnostics_describe.hpp"
 #include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "frontend.hpp"
+#include "spdlog/sinks/stdout_sinks.h"
 
-std::optional<std::string> term::read_text(const std::string &path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+namespace {
+void log_at(spdlog::logger &log, pepp::tc::Severity severity, const std::string &message) {
+  if (severity == pepp::tc::Severity::Warning) log.warn("{}", message);
+  else log.error("{}", message);
+}
+} // namespace
+
+const pepp::Book &term::pep10_book() {
+  static const pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
+  static const auto book = books.find_book(pepp::edition_name(6));
+  if (!book) throw std::logic_error("pep10_book: the book is not embedded");
+  return *book;
+}
+
+spdlog::logger term::stderr_logger(const std::string &name) {
+  spdlog::logger ret(name, std::make_shared<spdlog::sinks::stderr_sink_mt>());
+  ret.set_pattern("%l: %v");
+  return ret;
 }
 
 void term::log_diagnostics(spdlog::logger &log, const std::string &name, const pepp::tc::ExecutableResult &result) {
-  using pepp::tc::Severity;
-  const auto log_at = [&](Severity severity, const std::string &message) {
-    if (severity == Severity::Warning) log.warn("{}", message);
-    else log.error("{}", message);
-  };
   for (const auto &assembly : result.assemblies)
     for (const auto &[where, diagnostic] : assembly.diagnostics) {
-      const auto line = where.lower().valid() ? fmt::format(":{}", where.lower().row + 1) : "";
-      log_at(diagnostic.severity, fmt::format("{}{}: {}", name, line, diagnostic.message));
+      const auto line = where.span.lower().valid() ? fmt::format(":{}", where.span.lower().row + 1) : "";
+      log_at(log, diagnostic.severity, fmt::format("{}{}: {}", name, line, diagnostic.message));
+      for (const auto &note : diagnostic.notes)
+        log_at(log, diagnostic.severity, fmt::format("{}: note: {}", name, note.message));
     }
-  if (result.link)
-    for (const auto &diagnostic : result.link->diagnostics)
-      log_at(diagnostic.severity, pepp::link::describe(*result.link, diagnostic));
+  if (result.link) log_link_diagnostics(log, *result.link);
+}
+
+void term::log_link_diagnostics(spdlog::logger &log, const pepp::link::LinkContext &context) {
+  for (const auto &diagnostic : context.diagnostics)
+    log_at(log, diagnostic.severity, pepp::link::describe(context, diagnostic));
 }
 
 pepp::tc::LinkedOS term::link_os(spdlog::logger &log, const pepp::Book &book, pepp::tc::OSKind kind,

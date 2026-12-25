@@ -53,14 +53,6 @@ std::string_view pepp::tc::expr::to_string(UnaryOp op) {
   return "?";
 }
 
-std::optional<pepp::tc::expr::UnaryOp> pepp::tc::expr::unary_op(std::string_view text) {
-  if (text == "+") return UnaryOp::Plus;
-  else if (text == "-") return UnaryOp::Minus;
-  else if (text == "~") return UnaryOp::BitNot;
-  else if (text == "!") return UnaryOp::LogicalNot;
-  return std::nullopt;
-}
-
 std::string_view pepp::tc::expr::to_string(BinaryOp op) {
   switch (op) {
   case BinaryOp::Multiply: return "*";
@@ -107,6 +99,15 @@ std::optional<pepp::tc::expr::BinaryOp> pepp::tc::expr::binary_op(std::string_vi
   return std::nullopt;
 }
 
+std::optional<pepp::tc::expr::UnaryOp> pepp::tc::expr::unary_op(std::string_view text) {
+  using enum UnaryOp;
+  if (text == "+") return Plus;
+  else if (text == "-") return Minus;
+  else if (text == "~") return BitNot;
+  else if (text == "!") return LogicalNot;
+  return std::nullopt;
+}
+
 int pepp::tc::expr::precedence(BinaryOp op) {
   switch (op) {
   case BinaryOp::LogicalOr: return 1;
@@ -131,6 +132,21 @@ int pepp::tc::expr::precedence(BinaryOp op) {
   return 0;
 }
 
+bool pepp::tc::expr::is_equality_op(BinaryOp op) noexcept { return op == BinaryOp::Equal || op == BinaryOp::NotEqual; }
+
+bool pepp::tc::expr::is_comparison_op(BinaryOp op) noexcept {
+  using enum BinaryOp;
+  return op == Less || op == LessEqual || op == Greater || op == GreaterEqual || is_equality_op(op);
+}
+
+bool pepp::tc::expr::is_logical_op(BinaryOp op) noexcept {
+  return op == BinaryOp::LogicalAnd || op == BinaryOp::LogicalOr;
+}
+
+bool pepp::tc::expr::short_circuits(BinaryOp op, bool lhs_is_nonzero) noexcept {
+  return (op == BinaryOp::LogicalAnd && !lhs_is_nonzero) || (op == BinaryOp::LogicalOr && lhs_is_nonzero);
+}
+
 pepp::tc::expr::Kind pepp::tc::expr::kind(const Node &node) {
   auto f = [](const auto &n) -> Kind {
     using T = std::decay_t<decltype(n)>;
@@ -148,7 +164,7 @@ using pepp::tc::expr::Integer;
 using pepp::tc::expr::LocationCounter;
 
 void append(std::string &out, const Integer &n) {
-  if (n.format == Integer::Format::Hexadecimal) fmt::format_to(std::back_inserter(out), "0x{:X}", n.value);
+  if (n.radix == bits::Radix::Hexadecimal) fmt::format_to(std::back_inserter(out), "0x{:X}", n.value);
   else fmt::format_to(std::back_inserter(out), "{}", n.value);
 }
 void append(std::string &out, const Character &n) { fmt::format_to(std::back_inserter(out), "'{}'", n.text); }

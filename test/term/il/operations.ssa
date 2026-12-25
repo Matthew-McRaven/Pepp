@@ -1,0 +1,481 @@
+; Checks the interpreter's integer and memory operations. @main traps in a ^*_wrong block on a wrong result, and
+; otherwise returns 0.
+@words = constant <{ i16 4660, i16 -2, i16 14649 }>
+@cell = global <{ i32 0 }>
+
+define @sub32(%a: i32, %b: i32) -> i32 {
+^start:
+  %r = sub %a, %b : (i32, i32) -> i32
+  ret %r
+}
+
+define @set_cell(%v: i32) {
+^start:
+  store %v, @cell : (i32, i16) -> ()
+  ret
+}
+
+define @main() -> i16 {
+^start:
+  jump ^arithmetic
+
+; Integer results wrap at the width of the class, and signed division truncates toward zero.
+^arithmetic:
+  %add1 = add 30000, 5000 : (i16, i16) -> i16
+  %bad2 = cmp.ne %add1, -30536 : (i16, i16) -> i16
+  %sub3 = sub -32768, 1 : (i16, i16) -> i16
+  %bad4 = cmp.ne %sub3, 32767 : (i16, i16) -> i16
+  %neg5 = neg -32768 : (i16) -> i16
+  %bad6 = cmp.ne %neg5, -32768 : (i16, i16) -> i16
+  %mul7 = mul 300, -300 : (i16, i16) -> i16
+  %bad8 = cmp.ne %mul7, -24464 : (i16, i16) -> i16
+  %div9 = div -7, 2 : (i16, i16) -> i16
+  %bad10 = cmp.ne %div9, -3 : (i16, i16) -> i16
+  %rem11 = rem -7, 2 : (i16, i16) -> i16
+  %bad12 = cmp.ne %rem11, -1 : (i16, i16) -> i16
+  %udiv13 = udiv -2, 3 : (i16, i16) -> i16
+  %bad14 = cmp.ne %udiv13, 21844 : (i16, i16) -> i16
+  %urem15 = urem -2, 3 : (i16, i16) -> i16
+  %bad16 = cmp.ne %urem15, 2 : (i16, i16) -> i16
+  %div17 = div -32768, -1 : (i16, i16) -> i16
+  %bad18 = cmp.ne %div17, -32768 : (i16, i16) -> i16
+  %rem19 = rem -32768, -1 : (i16, i16) -> i16
+  %bad20 = cmp.ne %rem19, 0 : (i16, i16) -> i16
+  %div334 = div 13, 4 : (i16, i16) -> i16
+  %bad335 = cmp.ne %div334, 3 : (i16, i16) -> i16
+  %rem336 = rem 13, 4 : (i16, i16) -> i16
+  %bad337 = cmp.ne %rem336, 1 : (i16, i16) -> i16
+  %div338 = div -13, 4 : (i16, i16) -> i16
+  %bad339 = cmp.ne %div338, -3 : (i16, i16) -> i16
+  %rem340 = rem -13, 4 : (i16, i16) -> i16
+  %bad341 = cmp.ne %rem340, -1 : (i16, i16) -> i16
+  %div342 = div -32768, 16384 : (i16, i16) -> i16
+  %bad343 = cmp.ne %div342, -2 : (i16, i16) -> i16
+  %rem344 = rem -32768, 16384 : (i16, i16) -> i16
+  %bad345 = cmp.ne %rem344, 0 : (i16, i16) -> i16
+  %any21 = or %bad2, %bad4 : (i16, i16) -> i16
+  %any22 = or %any21, %bad6 : (i16, i16) -> i16
+  %any23 = or %any22, %bad8 : (i16, i16) -> i16
+  %any24 = or %any23, %bad10 : (i16, i16) -> i16
+  %any25 = or %any24, %bad12 : (i16, i16) -> i16
+  %any26 = or %any25, %bad14 : (i16, i16) -> i16
+  %any27 = or %any26, %bad16 : (i16, i16) -> i16
+  %any28 = or %any27, %bad18 : (i16, i16) -> i16
+  %any29 = or %any28, %bad20 : (i16, i16) -> i16
+  %any346 = or %any29, %bad335 : (i16, i16) -> i16
+  %any347 = or %any346, %bad337 : (i16, i16) -> i16
+  %any348 = or %any347, %bad339 : (i16, i16) -> i16
+  %any349 = or %any348, %bad341 : (i16, i16) -> i16
+  %any350 = or %any349, %bad343 : (i16, i16) -> i16
+  %any351 = or %any350, %bad345 : (i16, i16) -> i16
+  brif %any351, ^arithmetic_wrong, ^bitwise
+
+^arithmetic_wrong:
+  trap
+
+^bitwise:
+  %and30 = and -256, 4660 : (i16, i16) -> i16
+  %bad31 = cmp.ne %and30, 4608 : (i16, i16) -> i16
+  %or32 = or -256, 4660 : (i16, i16) -> i16
+  %bad33 = cmp.ne %or32, -204 : (i16, i16) -> i16
+  %xor34 = xor -256, 4660 : (i16, i16) -> i16
+  %bad35 = cmp.ne %xor34, -4812 : (i16, i16) -> i16
+  %any36 = or %bad31, %bad33 : (i16, i16) -> i16
+  %any37 = or %any36, %bad35 : (i16, i16) -> i16
+  brif %any37, ^bitwise_wrong, ^shifts
+
+^bitwise_wrong:
+  trap
+
+; The copy makes a shift count variable, so legalization calls compiler-rt instead of expanding the shift inline.
+^shifts:
+  %copy38 = copy 3 : (i16) -> i16
+  %shl39 = shl -4661, 3 : (i16, i16) -> i16
+  %bad40 = cmp.ne %shl39, 28248 : (i16, i16) -> i16
+  %shr41 = shr -4661, 3 : (i16, i16) -> i16
+  %bad42 = cmp.ne %shr41, 7609 : (i16, i16) -> i16
+  %sar43 = sar -4661, 3 : (i16, i16) -> i16
+  %bad44 = cmp.ne %sar43, -583 : (i16, i16) -> i16
+  %shl45 = shl -4661, %copy38 : (i16, i16) -> i16
+  %bad46 = cmp.ne %shl45, 28248 : (i16, i16) -> i16
+  %shr47 = shr -4661, %copy38 : (i16, i16) -> i16
+  %bad48 = cmp.ne %shr47, 7609 : (i16, i16) -> i16
+  %sar49 = sar -4661, %copy38 : (i16, i16) -> i16
+  %bad50 = cmp.ne %sar49, -583 : (i16, i16) -> i16
+  %shr51 = shr -1, 15 : (i16, i16) -> i16
+  %bad52 = cmp.ne %shr51, 1 : (i16, i16) -> i16
+  %any53 = or %bad40, %bad42 : (i16, i16) -> i16
+  %any54 = or %any53, %bad44 : (i16, i16) -> i16
+  %any55 = or %any54, %bad46 : (i16, i16) -> i16
+  %any56 = or %any55, %bad48 : (i16, i16) -> i16
+  %any57 = or %any56, %bad50 : (i16, i16) -> i16
+  %any58 = or %any57, %bad52 : (i16, i16) -> i16
+  brif %any58, ^shifts_wrong, ^comparisons
+
+^shifts_wrong:
+  trap
+
+; The predicate selects a signed or unsigned comparison at the width of the operand class.
+^comparisons:
+  %cmp59 = cmp.eq 5, 5 : (i16, i16) -> i16
+  %bad60 = cmp.ne %cmp59, 1 : (i16, i16) -> i16
+  %cmp61 = cmp.ne 5, 5 : (i16, i16) -> i16
+  %bad62 = cmp.ne %cmp61, 0 : (i16, i16) -> i16
+  %cmp63 = cmp.slt -1, 1 : (i16, i16) -> i16
+  %bad64 = cmp.ne %cmp63, 1 : (i16, i16) -> i16
+  %cmp65 = cmp.ult -1, 1 : (i16, i16) -> i16
+  %bad66 = cmp.ne %cmp65, 0 : (i16, i16) -> i16
+  %cmp67 = cmp.sle 1, 1 : (i16, i16) -> i16
+  %bad68 = cmp.ne %cmp67, 1 : (i16, i16) -> i16
+  %cmp69 = cmp.sgt 1, -1 : (i16, i16) -> i16
+  %bad70 = cmp.ne %cmp69, 1 : (i16, i16) -> i16
+  %cmp71 = cmp.ugt 1, -1 : (i16, i16) -> i16
+  %bad72 = cmp.ne %cmp71, 0 : (i16, i16) -> i16
+  %cmp73 = cmp.sge -32768, 32767 : (i16, i16) -> i16
+  %bad74 = cmp.ne %cmp73, 0 : (i16, i16) -> i16
+  %cmp75 = cmp.uge -32768, 32767 : (i16, i16) -> i16
+  %bad76 = cmp.ne %cmp75, 1 : (i16, i16) -> i16
+  %cmp77 = cmp.ule 0, 0 : (i16, i16) -> i16
+  %bad78 = cmp.ne %cmp77, 1 : (i16, i16) -> i16
+  %cmp79 = cmp.slt -65536, 65535 : (i32, i32) -> i16
+  %bad80 = cmp.ne %cmp79, 1 : (i16, i16) -> i16
+  %cmp81 = cmp.ult -65536, 65535 : (i32, i32) -> i16
+  %bad82 = cmp.ne %cmp81, 0 : (i16, i16) -> i16
+  %cmp83 = cmp.eq 65536, 0 : (i32, i32) -> i16
+  %bad84 = cmp.ne %cmp83, 0 : (i16, i16) -> i16
+  %cmp85 = cmp.ne 65536, 0 : (i32, i32) -> i16
+  %bad86 = cmp.ne %cmp85, 1 : (i16, i16) -> i16
+  %cmp87 = cmp.ult 65536, 65537 : (i32, i32) -> i16
+  %bad88 = cmp.ne %cmp87, 1 : (i16, i16) -> i16
+  %cmp89 = cmp.slt 65537, 65536 : (i32, i32) -> i16
+  %bad90 = cmp.ne %cmp89, 0 : (i16, i16) -> i16
+  %cmp91 = cmp.sgt -65536, -65537 : (i32, i32) -> i16
+  %bad92 = cmp.ne %cmp91, 1 : (i16, i16) -> i16
+  %cmp93 = cmp.ugt -1, 65535 : (i32, i32) -> i16
+  %bad94 = cmp.ne %cmp93, 1 : (i16, i16) -> i16
+  %cmp95 = cmp.sle -1, -1 : (i32, i32) -> i16
+  %bad96 = cmp.ne %cmp95, 1 : (i16, i16) -> i16
+  %cmp97 = cmp.ule 65537, 65536 : (i32, i32) -> i16
+  %bad98 = cmp.ne %cmp97, 0 : (i16, i16) -> i16
+  %cmp99 = cmp.sge -65537, -65536 : (i32, i32) -> i16
+  %bad100 = cmp.ne %cmp99, 0 : (i16, i16) -> i16
+  %cmp101 = cmp.uge -65536, 65536 : (i32, i32) -> i16
+  %bad102 = cmp.ne %cmp101, 1 : (i16, i16) -> i16
+  %cmp103 = cmp.slt -4294967296, 4294967296 : (i64, i64) -> i16
+  %bad104 = cmp.ne %cmp103, 1 : (i16, i16) -> i16
+  %cmp105 = cmp.ult 4294967296, 4294967297 : (i64, i64) -> i16
+  %bad106 = cmp.ne %cmp105, 1 : (i16, i16) -> i16
+  %cmp107 = cmp.sgt -4294967296, -4294967295 : (i64, i64) -> i16
+  %bad108 = cmp.ne %cmp107, 0 : (i16, i16) -> i16
+  %any109 = or %bad60, %bad62 : (i16, i16) -> i16
+  %any110 = or %any109, %bad64 : (i16, i16) -> i16
+  %any111 = or %any110, %bad66 : (i16, i16) -> i16
+  %any112 = or %any111, %bad68 : (i16, i16) -> i16
+  %any113 = or %any112, %bad70 : (i16, i16) -> i16
+  %any114 = or %any113, %bad72 : (i16, i16) -> i16
+  %any115 = or %any114, %bad74 : (i16, i16) -> i16
+  %any116 = or %any115, %bad76 : (i16, i16) -> i16
+  %any117 = or %any116, %bad78 : (i16, i16) -> i16
+  %any118 = or %any117, %bad80 : (i16, i16) -> i16
+  %any119 = or %any118, %bad82 : (i16, i16) -> i16
+  %any120 = or %any119, %bad84 : (i16, i16) -> i16
+  %any121 = or %any120, %bad86 : (i16, i16) -> i16
+  %any122 = or %any121, %bad88 : (i16, i16) -> i16
+  %any123 = or %any122, %bad90 : (i16, i16) -> i16
+  %any124 = or %any123, %bad92 : (i16, i16) -> i16
+  %any125 = or %any124, %bad94 : (i16, i16) -> i16
+  %any126 = or %any125, %bad96 : (i16, i16) -> i16
+  %any127 = or %any126, %bad98 : (i16, i16) -> i16
+  %any128 = or %any127, %bad100 : (i16, i16) -> i16
+  %any129 = or %any128, %bad102 : (i16, i16) -> i16
+  %any130 = or %any129, %bad104 : (i16, i16) -> i16
+  %any131 = or %any130, %bad106 : (i16, i16) -> i16
+  %any132 = or %any131, %bad108 : (i16, i16) -> i16
+  brif %any132, ^comparisons_wrong, ^conversions
+
+^comparisons_wrong:
+  trap
+
+; ext widens as many low bits as its data type has, and trunc keeps as many as its result class has.
+^conversions:
+  %copy133 = copy -4523 : (i16) -> i16
+  %ext134 = ext.s8 %copy133 : (i16) -> i16
+  %bad135 = cmp.ne %ext134, 85 : (i16, i16) -> i16
+  %copy136 = copy -200 : (i16) -> i16
+  %ext137 = ext.s8 %copy136 : (i16) -> i16
+  %bad138 = cmp.ne %ext137, 56 : (i16, i16) -> i16
+  %copy139 = copy 200 : (i16) -> i16
+  %ext140 = ext.s8 %copy139 : (i16) -> i16
+  %bad141 = cmp.ne %ext140, -56 : (i16, i16) -> i16
+  %ext142 = ext.u8 %copy139 : (i16) -> i16
+  %bad143 = cmp.ne %ext142, 200 : (i16, i16) -> i16
+  %ext144 = ext.s16 %copy133 : (i16) -> i32
+  %bad145 = cmp.ne %ext144, -4523 : (i32, i32) -> i16
+  %ext146 = ext.u16 %copy133 : (i16) -> i32
+  %bad147 = cmp.ne %ext146, 61013 : (i32, i32) -> i16
+  %copy148 = copy 74565 : (i32) -> i32
+  %trunc149 = trunc %copy148 : (i32) -> i16
+  %bad150 = cmp.ne %trunc149, 9029 : (i16, i16) -> i16
+  %ext151 = ext.s8 %copy139 : (i16) -> i32
+  %bad152 = cmp.ne %ext151, -56 : (i32, i32) -> i16
+  %ext153 = ext.u8 %copy139 : (i16) -> i32
+  %bad154 = cmp.ne %ext153, 200 : (i32, i32) -> i16
+  %copy155 = copy -74565 : (i32) -> i32
+  %ext156 = ext.s32 %copy155 : (i32) -> i64
+  %bad157 = cmp.ne %ext156, -74565 : (i64, i64) -> i16
+  %ext158 = ext.u32 %copy155 : (i32) -> i64
+  %bad159 = cmp.ne %ext158, 4294892731 : (i64, i64) -> i16
+  %copy160 = copy 4886718345 : (i64) -> i64
+  %trunc161 = trunc %copy160 : (i64) -> i32
+  %bad162 = cmp.ne %trunc161, 591751049 : (i32, i32) -> i16
+  %trunc163 = trunc %copy160 : (i64) -> i16
+  %bad164 = cmp.ne %trunc163, 26505 : (i16, i16) -> i16
+  %any165 = or %bad135, %bad138 : (i16, i16) -> i16
+  %any166 = or %any165, %bad141 : (i16, i16) -> i16
+  %any167 = or %any166, %bad143 : (i16, i16) -> i16
+  %any168 = or %any167, %bad145 : (i16, i16) -> i16
+  %any169 = or %any168, %bad147 : (i16, i16) -> i16
+  %any170 = or %any169, %bad150 : (i16, i16) -> i16
+  %any171 = or %any170, %bad152 : (i16, i16) -> i16
+  %any172 = or %any171, %bad154 : (i16, i16) -> i16
+  %any173 = or %any172, %bad157 : (i16, i16) -> i16
+  %any174 = or %any173, %bad159 : (i16, i16) -> i16
+  %any175 = or %any174, %bad162 : (i16, i16) -> i16
+  %any176 = or %any175, %bad164 : (i16, i16) -> i16
+  brif %any176, ^conversions_wrong, ^memory
+
+^conversions_wrong:
+  trap
+
+; Memory is big-endian. A load extends by the signedness of its data type, and a symbol's offset counts bytes.
+^memory:
+  %alloc177 = alloc 8 {align = 4} : (i16) -> i16
+  store 74565, %alloc177 : (i32, i16) -> ()
+  %load178 = load %alloc177 : (i16) -> i32
+  %bad179 = cmp.ne %load178, 74565 : (i32, i32) -> i16
+  %load180 = load %alloc177 : (i16) -> i16
+  %bad181 = cmp.ne %load180, 1 : (i16, i16) -> i16
+  %add182 = add %alloc177, 2 : (i16, i16) -> i16
+  %load183 = load.u8 %add182 : (i16) -> i16
+  %bad184 = cmp.ne %load183, 35 : (i16, i16) -> i16
+  %load185 = load.s8 %add182 : (i16) -> i32
+  %bad186 = cmp.ne %load185, 35 : (i32, i32) -> i16
+  store.i8 -56, %add182 : (i16, i16) -> ()
+  %load187 = load.s8 %add182 : (i16) -> i16
+  %bad188 = cmp.ne %load187, -56 : (i16, i16) -> i16
+  %load189 = load.u8 %add182 : (i16) -> i32
+  %bad190 = cmp.ne %load189, 200 : (i32, i32) -> i16
+  %load191 = load.s16 %add182 : (i16) -> i32
+  %bad192 = cmp.ne %load191, -14267 : (i32, i32) -> i16
+  %add193 = add %alloc177, 4 : (i16, i16) -> i16
+  blit %alloc177, %add193 {size = 4} : (i16, i16) -> ()
+  %load194 = load %add193 : (i16) -> i32
+  %bad195 = cmp.ne %load194, 116805 : (i32, i32) -> i16
+  %load196 = load @words+2 : (i16) -> i16
+  %bad197 = cmp.ne %load196, -2 : (i16, i16) -> i16
+  %load198 = load.u8 @words+1 : (i16) -> i16
+  %bad199 = cmp.ne %load198, 52 : (i16, i16) -> i16
+  %load200 = load @words : (i16) -> i32
+  %bad201 = cmp.ne %load200, 305463294 : (i32, i32) -> i16
+  %load202 = load @words+2 : (i16) -> i32
+  %bad203 = cmp.ne %load202, -116423 : (i32, i32) -> i16
+  store -74565, @cell : (i32, i16) -> ()
+  %load204 = load @cell : (i16) -> i32
+  %bad205 = cmp.ne %load204, -74565 : (i32, i32) -> i16
+  %alloc206 = alloc 8 {align = 4} : (i16) -> i16
+  store 81985529216486895, %alloc206 : (i64, i16) -> ()
+  %load207 = load %alloc206 : (i16) -> i64
+  %bad208 = cmp.ne %load207, 81985529216486895 : (i64, i64) -> i16
+  %add209 = add %alloc206, 6 : (i16, i16) -> i16
+  %load210 = load %add209 : (i16) -> i16
+  %bad211 = cmp.ne %load210, -12817 : (i16, i16) -> i16
+  %any212 = or %bad179, %bad181 : (i16, i16) -> i16
+  %any213 = or %any212, %bad184 : (i16, i16) -> i16
+  %any214 = or %any213, %bad186 : (i16, i16) -> i16
+  %any215 = or %any214, %bad188 : (i16, i16) -> i16
+  %any216 = or %any215, %bad190 : (i16, i16) -> i16
+  %any217 = or %any216, %bad192 : (i16, i16) -> i16
+  %any218 = or %any217, %bad195 : (i16, i16) -> i16
+  %any219 = or %any218, %bad197 : (i16, i16) -> i16
+  %any220 = or %any219, %bad199 : (i16, i16) -> i16
+  %any221 = or %any220, %bad201 : (i16, i16) -> i16
+  %any222 = or %any221, %bad203 : (i16, i16) -> i16
+  %any223 = or %any222, %bad205 : (i16, i16) -> i16
+  %any224 = or %any223, %bad208 : (i16, i16) -> i16
+  %any225 = or %any224, %bad211 : (i16, i16) -> i16
+  brif %any225, ^memory_wrong, ^calls
+
+^memory_wrong:
+  trap
+
+; Calls pass i32 arguments, which legalization splits into words, and may go through a temporary.
+^calls:
+  %call226 = call @sub32(-70000, 5) : (i32, i32) -> i32
+  %bad227 = cmp.ne %call226, -70005 : (i32, i32) -> i16
+  call @set_cell(65537) : (i32) -> ()
+  %load228 = load @cell : (i16) -> i32
+  %bad229 = cmp.ne %load228, 65537 : (i32, i32) -> i16
+  %copy230 = copy @sub32 : (i16) -> i16
+  %call231 = call %copy230(10, 3) : (i32, i32) -> i32
+  %bad232 = cmp.ne %call231, 7 : (i32, i32) -> i16
+  %any233 = or %bad227, %bad229 : (i16, i16) -> i16
+  %any234 = or %any233, %bad232 : (i16, i16) -> i16
+  brif %any234, ^calls_wrong, ^i32
+
+^calls_wrong:
+  trap
+
+; Legalization replaces mul, div, rem and variable shifts with compiler-rt calls or cheaper operations, and splits i32
+; values into words.
+^i32:
+  %copy235 = copy 9 : (i16) -> i16
+  %add236 = add 65535, 1 : (i32, i32) -> i32
+  %bad237 = cmp.ne %add236, 65536 : (i32, i32) -> i16
+  %sub238 = sub 65536, 1 : (i32, i32) -> i32
+  %bad239 = cmp.ne %sub238, 65535 : (i32, i32) -> i16
+  %mul240 = mul 1000, -1000 : (i32, i32) -> i32
+  %bad241 = cmp.ne %mul240, -1000000 : (i32, i32) -> i16
+  %mul242 = mul 3, 8 : (i32, i32) -> i32
+  %bad243 = cmp.ne %mul242, 24 : (i32, i32) -> i16
+  %div244 = div -1000000, 7 : (i32, i32) -> i32
+  %bad245 = cmp.ne %div244, -142857 : (i32, i32) -> i16
+  %rem246 = rem -1000000, 7 : (i32, i32) -> i32
+  %bad247 = cmp.ne %rem246, -1 : (i32, i32) -> i16
+  %div352 = div -1000001, 65536 : (i32, i32) -> i32
+  %bad353 = cmp.ne %div352, -15 : (i32, i32) -> i16
+  %rem354 = rem -1000001, 65536 : (i32, i32) -> i32
+  %bad355 = cmp.ne %rem354, -16961 : (i32, i32) -> i16
+  %udiv248 = udiv -1, 65537 : (i32, i32) -> i32
+  %bad249 = cmp.ne %udiv248, 65535 : (i32, i32) -> i16
+  %urem250 = urem -1, 65539 : (i32, i32) -> i32
+  %bad251 = cmp.ne %urem250, 8 : (i32, i32) -> i16
+  %urem252 = urem -1, 65536 : (i32, i32) -> i32
+  %bad253 = cmp.ne %urem252, 65535 : (i32, i32) -> i16
+  %and254 = and 305419896, -65536 : (i32, i32) -> i32
+  %bad255 = cmp.ne %and254, 305397760 : (i32, i32) -> i16
+  %or256 = or 305397760, 22136 : (i32, i32) -> i32
+  %bad257 = cmp.ne %or256, 305419896 : (i32, i32) -> i16
+  %xor258 = xor -1, 305419896 : (i32, i32) -> i32
+  %bad259 = cmp.ne %xor258, -305419897 : (i32, i32) -> i16
+  %neg260 = neg 65536 : (i32) -> i32
+  %bad261 = cmp.ne %neg260, -65536 : (i32, i32) -> i16
+  %shl262 = shl 74565, 20 : (i32, i16) -> i32
+  %bad263 = cmp.ne %shl262, 877658112 : (i32, i32) -> i16
+  %shr264 = shr -74565, 20 : (i32, i16) -> i32
+  %bad265 = cmp.ne %shr264, 4095 : (i32, i32) -> i16
+  %sar266 = sar -74565, 20 : (i32, i16) -> i32
+  %bad267 = cmp.ne %sar266, -1 : (i32, i32) -> i16
+  %shl268 = shl 74565, %copy235 : (i32, i16) -> i32
+  %bad269 = cmp.ne %shl268, 38177280 : (i32, i32) -> i16
+  %shr270 = shr -74565, %copy235 : (i32, i16) -> i32
+  %bad271 = cmp.ne %shr270, 8388462 : (i32, i32) -> i16
+  %sar272 = sar -74565, %copy235 : (i32, i16) -> i32
+  %bad273 = cmp.ne %sar272, -146 : (i32, i32) -> i16
+  %any274 = or %bad237, %bad239 : (i16, i16) -> i16
+  %any275 = or %any274, %bad241 : (i16, i16) -> i16
+  %any276 = or %any275, %bad243 : (i16, i16) -> i16
+  %any277 = or %any276, %bad245 : (i16, i16) -> i16
+  %any278 = or %any277, %bad247 : (i16, i16) -> i16
+  %any279 = or %any278, %bad249 : (i16, i16) -> i16
+  %any280 = or %any279, %bad251 : (i16, i16) -> i16
+  %any281 = or %any280, %bad253 : (i16, i16) -> i16
+  %any282 = or %any281, %bad255 : (i16, i16) -> i16
+  %any283 = or %any282, %bad257 : (i16, i16) -> i16
+  %any284 = or %any283, %bad259 : (i16, i16) -> i16
+  %any285 = or %any284, %bad261 : (i16, i16) -> i16
+  %any286 = or %any285, %bad263 : (i16, i16) -> i16
+  %any287 = or %any286, %bad265 : (i16, i16) -> i16
+  %any288 = or %any287, %bad267 : (i16, i16) -> i16
+  %any289 = or %any288, %bad269 : (i16, i16) -> i16
+  %any290 = or %any289, %bad271 : (i16, i16) -> i16
+  %any291 = or %any290, %bad273 : (i16, i16) -> i16
+  %any356 = or %any291, %bad353 : (i16, i16) -> i16
+  %any357 = or %any356, %bad355 : (i16, i16) -> i16
+  brif %any357, ^i32_wrong, ^i64
+
+^i32_wrong:
+  trap
+
+; Legalization splits each i64 value into four words.
+^i64:
+  %copy292 = copy 40 : (i16) -> i16
+  %add293 = add 4294967295, 1 : (i64, i64) -> i64
+  %bad294 = cmp.ne %add293, 4294967296 : (i64, i64) -> i16
+  %sub295 = sub 4294967296, 1 : (i64, i64) -> i64
+  %bad296 = cmp.ne %sub295, 4294967295 : (i64, i64) -> i16
+  %mul297 = mul 4294967297, -3 : (i64, i64) -> i64
+  %bad298 = cmp.ne %mul297, -12884901891 : (i64, i64) -> i16
+  %div299 = div -1000000000000, 7 : (i64, i64) -> i64
+  %bad300 = cmp.ne %div299, -142857142857 : (i64, i64) -> i16
+  %rem301 = rem -1000000000000, 7 : (i64, i64) -> i64
+  %bad302 = cmp.ne %rem301, -1 : (i64, i64) -> i16
+  %div358 = div -1000000000001, 8589934592 : (i64, i64) -> i64
+  %bad359 = cmp.ne %div358, -116 : (i64, i64) -> i16
+  %rem360 = rem -1000000000001, 8589934592 : (i64, i64) -> i64
+  %bad361 = cmp.ne %rem360, -3567587329 : (i64, i64) -> i16
+  %udiv303 = udiv -1, 4294967297 : (i64, i64) -> i64
+  %bad304 = cmp.ne %udiv303, 4294967295 : (i64, i64) -> i16
+  %urem305 = urem -1, 4294967299 : (i64, i64) -> i64
+  %bad306 = cmp.ne %urem305, 8 : (i64, i64) -> i16
+  %and307 = and -1, 4886718345 : (i64, i64) -> i64
+  %bad308 = cmp.ne %and307, 4886718345 : (i64, i64) -> i16
+  %or309 = or 4294967296, 1 : (i64, i64) -> i64
+  %bad310 = cmp.ne %or309, 4294967297 : (i64, i64) -> i16
+  %xor311 = xor -1, 4886718345 : (i64, i64) -> i64
+  %bad312 = cmp.ne %xor311, -4886718346 : (i64, i64) -> i16
+  %neg313 = neg 4294967296 : (i64) -> i64
+  %bad314 = cmp.ne %neg313, -4294967296 : (i64, i64) -> i16
+  %shl315 = shl 4886718345, 24 : (i64, i16) -> i64
+  %bad316 = cmp.ne %shl315, 81985529205227520 : (i64, i64) -> i16
+  %shr317 = shr -1, %copy292 : (i64, i16) -> i64
+  %bad318 = cmp.ne %shr317, 16777215 : (i64, i64) -> i16
+  %sar319 = sar -4886718345, %copy292 : (i64, i16) -> i64
+  %bad320 = cmp.ne %sar319, -1 : (i64, i64) -> i16
+  %any321 = or %bad294, %bad296 : (i16, i16) -> i16
+  %any322 = or %any321, %bad298 : (i16, i16) -> i16
+  %any323 = or %any322, %bad300 : (i16, i16) -> i16
+  %any324 = or %any323, %bad302 : (i16, i16) -> i16
+  %any325 = or %any324, %bad304 : (i16, i16) -> i16
+  %any326 = or %any325, %bad306 : (i16, i16) -> i16
+  %any327 = or %any326, %bad308 : (i16, i16) -> i16
+  %any328 = or %any327, %bad310 : (i16, i16) -> i16
+  %any329 = or %any328, %bad312 : (i16, i16) -> i16
+  %any330 = or %any329, %bad314 : (i16, i16) -> i16
+  %any331 = or %any330, %bad316 : (i16, i16) -> i16
+  %any332 = or %any331, %bad318 : (i16, i16) -> i16
+  %any333 = or %any332, %bad320 : (i16, i16) -> i16
+  %any362 = or %any333, %bad359 : (i16, i16) -> i16
+  %any363 = or %any362, %bad361 : (i16, i16) -> i16
+  brif %any363, ^i64_wrong, ^control
+
+^i64_wrong:
+  trap
+
+; Each branch and switch reaches ^pass only by taking the edge its condition selects.
+^control:
+  %ne = cmp.ne 5, 6 : (i16, i16) -> i16
+  brif %ne, ^wide_condition, ^control_wrong
+
+^wide_condition:
+  %low_zero = copy 65536 : (i32) -> i32
+  brif %low_zero, ^arguments(-74565, 4294967296), ^control_wrong
+
+^arguments(%narrow: i32, %long: i64):
+  %narrow_bad = cmp.ne %narrow, -74565 : (i32, i32) -> i16
+  %long_bad = cmp.ne %long, 4294967296 : (i64, i64) -> i16
+  %arguments_bad = or %narrow_bad, %long_bad : (i16, i16) -> i16
+  brif %arguments_bad, ^control_wrong, ^matched
+
+^matched:
+  %key = copy 2 : (i16) -> i16
+  switch %key, ^control_wrong, [1: ^control_wrong, 2: ^unmatched]
+
+^unmatched:
+  switch %key, ^pass, [1: ^control_wrong, 3: ^control_wrong]
+
+^control_wrong:
+  trap
+
+^pass:
+  ret 0
+}

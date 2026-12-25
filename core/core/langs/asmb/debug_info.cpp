@@ -22,10 +22,11 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_linear/attr_symbol.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
+#include "core/langs/asmb/context.hpp"
 
 namespace {
 // The source compile unit's attributes, from Section 3.1.1. The order matches that of GNU as, with the addition of
@@ -94,9 +95,8 @@ pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor,
       if (!declaration || !declaration->entry || !declaration->entry->value) continue;
       const auto &entry = *declaration->entry;
       const auto type = entry.value->type();
-      const bool local_label = entry.binding == Binding::Local && entry.name.starts_with(".L");
-      if (entry.is_undefined() || local_label || type == Type::Deleted || type == Type::Empty) continue;
-      declared.emplace_back(&entry, source_line(*line));
+      if (entry.is_undefined() || is_local_label(entry) || type == Type::Deleted || type == Type::Empty) continue;
+      declared.emplace_back(&entry, line->location.physical_line());
     }
   }
   std::ranges::stable_sort(declared, {}, &std::pair<const pepp::core::symbol::Entry *, u32>::second);

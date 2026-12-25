@@ -15,14 +15,14 @@
  */
 
 #include <catch.hpp>
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "toolchain/link/mmio.hpp"
 
 namespace {
-static auto data = [](auto str) { return pepp::tc::support::SeekableData{str}; };
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"
@@ -43,19 +43,19 @@ TEST_CASE("Pepp ASM object code output",
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
-  using MR = pepp::tc::MacroRegistry;
+  pepp::tc::AsmbContext ctx;
 
   pepp::tc::DiagnosticTable diag;
-  auto p = Parser(data(ex1), std::make_shared<MR>());
+  auto p = Parser(ctx, data(ex1));
   auto full_ir = p.parse(diag);
   CHECK(diag.count() == 0);
-  auto code = pepp::tc::parser::flatten_macros(full_ir);
-  auto sectioned_ir = pepp::tc::pepp_split_to_sections(diag, code);
+  auto code = pepp::tc::parser::flatten_macros(ctx, full_ir);
+  auto sectioned_ir = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = sectioned_ir.grouped_ir;
   CHECK(sections.size() == 3);
   auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
-  auto object_code = pepp_to_object_code(diag, addresses, sections);
+  auto object_code = pepp_to_object_code(diag, addresses, sections, *ctx.symbol_table());
   CHECK(object_code.section_slices.size() == 3);
   const auto bytes_of = [&](size_t it) {
     const auto &slice = object_code.section_slices.at(it);
@@ -65,8 +65,8 @@ TEST_CASE("Pepp ASM object code output",
   CHECK(s0.size() == 6);
   CHECK(std::vector<u8>(s0.begin(), s0.end()) ==
         std::vector<u8>{0xC1, 0x00, 0x0A, 0x24, 0x00, 0x00});
-  auto s02 = sections[0].second[2].get();
-  auto s03 = sections[0].second[3].get();
+  auto s02 = sections[0].second[2];
+  auto s03 = sections[0].second[3];
   CHECK(object_code.ir_to_object_code.find(s02) != object_code.ir_to_object_code.end());
   CHECK(object_code.ir_to_object_code.find(s03) != object_code.ir_to_object_code.end());
   CHECK(object_code.ir_to_object_code.at(s02).size() == 3);
@@ -74,7 +74,7 @@ TEST_CASE("Pepp ASM object code output",
   auto s1 = bytes_of(1);
   CHECK(s1.size() == 30);
   CHECK(s1[0] == 0);
-  CHECK(object_code.ir_to_object_code.at(sections[1].second[1].get()).size() == 30);
+  CHECK(object_code.ir_to_object_code.at(sections[1].second[1]).size() == 30);
   CHECK(std::equal(s1.begin() + 1, s1.end(), s1.begin()));
   auto s2 = bytes_of(2);
   CHECK(s2.size() == 4);

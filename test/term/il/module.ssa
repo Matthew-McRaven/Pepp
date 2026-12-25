@@ -1,0 +1,10 @@
+; Needs -march rv32, which makes a pointer an i32.
+!pair = { i8, i32 }
+@zero = global <{ [8 x i8] zeroinitializer }>
+declare @take(i32 {byval = !pair}) -> !pair
+
+define @give(%q: i32 {byval = !pair}) -> !pair {
+^start:
+  %r = call @take(%q) : (i32 {byval = !pair}) -> !pair
+  ret %r
+}

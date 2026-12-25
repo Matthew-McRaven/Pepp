@@ -1,12 +1,25 @@
 #include "emu.hpp"
-#include <fmt/format.h>
+#include <algorithm>
 #include <filesystem>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <optional>
+#include <ranges>
 #include <sstream>
+#include <vector>
+#include "../link_os.hpp"
+#include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/arch/pepx/isa/pep10.hpp"
+#include "core/arch/pepx/isa/pep_description.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/formats/elf/packed_io.hpp"
+#include "core/math/geom/interval.hpp"
 #include "core/sim/api/loadable.hpp"
+#include "core/sim/cores/cpu/pep/pep_instruction_histogram.hpp"
+#include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
@@ -23,6 +36,14 @@ bool fits(u64 value, u8 width) {
   else if (width >= 64 || value >> width == 0) return true;
   const auto as_signed = static_cast<i64>(value);
   return as_signed < 0 && as_signed >= -(i64(1) << (width - 1));
+}
+
+// Returns true if a loadable segment of the group contains the address.
+bool loads_address(const pepp::bts::AnyElfGroup &group, u16 address) {
+  const auto holds = [address](const auto &segment) {
+    return pepp::core::contains(segment.second, static_cast<decltype(segment.second.lower())>(address));
+  };
+  return std::visit([&](const auto &files) { return std::ranges::any_of(loadable_segments(*files), holds); }, group);
 }
 
 // Resolve a potentially ambiguous device name, returning nullptr if there is not exactly 1 match.
@@ -52,9 +73,41 @@ std::optional<RegisterScan::RegisterRef> lookup(RegisterScan &scan, const std::s
   if (!ref) std::cerr << "Error: No unique register or field named " << name << "\n";
   return ref;
 }
+
+// The most sequences printed by --histogram for each length.
+constexpr int max_printed_sequences = 10;
+
+// Returns the mnemonic and any addressing mode of an opcode (e.g., `ASLA` or `LDWA,s`), or `<illegal>`.
+std::string stringize_opcode(const pep::ISADescription &isa, u8 opcode) {
+  const auto *row = pep::row_of(isa.instructions, opcode);
+  if (row == nullptr) return "<illegal>";
+  const auto mode = pep::low_bit_mode(row->low_bits, static_cast<u8>(opcode - row->base));
+  if (mode == pep::AddrMode::Unary) return std::string(row->mnemonic);
+  return fmt::format("{},{}", row->mnemonic, pep::pep10::dialect().name(mode));
+}
+
+// Prints the most frequent opcode sequences of each length to stderr.
+void print_histogram(const PepInstructionHistogram &histogram, const pep::ISADescription &isa, u32 max_length) {
+  using Sequence = pepp::PrefixHistogram<u32>::Sequence;
+  const auto &prefixes = histogram.histogram();
+  const auto to_name = [&isa](u32 opcode) { return stringize_opcode(isa, static_cast<u8>(opcode)); };
+  for (u32 length = 1; length <= max_length; ++length) {
+    const auto total = prefixes.total_count(length);
+    if (total == 0) continue;
+    std::vector<Sequence> sorted;
+    std::ranges::copy(prefixes.sequences(length), std::back_inserter(sorted));
+    std::ranges::stable_sort(sorted, std::ranges::greater{}, &Sequence::count);
+    std::cerr << "length " << length << ":\n";
+    for (const auto &sequence : sorted | std::views::take(max_printed_sequences)) {
+      auto names = sequence.elements() | std::views::transform(to_name);
+      std::cerr << fmt::format("{:8.2f}%{:>11}  {}\n", 100.0 * sequence.count() / total, sequence.count(),
+                               fmt::join(names, " ; "));
+    }
+  }
+}
 } // namespace
 
-PeppEmulator::PeppEmulator(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
+PeppEmulator::PeppEmulator(Options &opts) : _opts(opts) {}
 
 int PeppEmulator::do_load(System &system) {
   // Which device an unnamed file loads into, and what to suggest when there is more than one candidate.
@@ -63,6 +116,10 @@ int PeppEmulator::do_load(System &system) {
     if (dev->capability<Loadable>() != nullptr) loadables.push_back(dev);
 
   Loader loader(&system);
+  // The CPU starts at the address in the dispatcher vector, so a file that loads the vector replaces the standard OS.
+  const auto dispatcher = static_cast<u16>(pep::pep10::MemoryVectors::Dispatcher);
+  const auto *builtin = std::get_if<SystemEnu>(&_opts.system);
+  bool needs_os = builtin && *builtin == SystemEnu::Pep10;
   for (const auto &[device, file] : _opts.elf_files) {
     Device *dest = nullptr;
     if (!device.empty()) {
@@ -84,11 +141,20 @@ int PeppEmulator::do_load(System &system) {
     }
 
     try {
-      loader.add_group(pepp::bts::to_input_group(pepp::bts::open_input_elf(file)), dest->id());
+      auto group = pepp::bts::to_input_group(pepp::bts::open_input_elf(file));
+      if (loads_address(group, dispatcher)) needs_os = false;
+      loader.add_group(std::move(group), dest->id());
     } catch (const std::exception &e) {
       std::cerr << "Error: Could not load " << file << ": " << e.what() << "\n";
       return 1;
     }
+  }
+
+  if (needs_os) {
+    auto logger = term::stderr_logger("emu");
+    const auto os = term::link_os(logger, term::pep10_book(), pepp::tc::OSKind::Full, std::nullopt);
+    if (!os.executable) return 1;
+    loader.add_group(pepp::bts::to_input_group(os.executable->open()), loadables.front()->id());
   }
 
   // Cores may depend on memory being initialized (e.g., Pep/10s memory vectors), so perform per-core init after program
@@ -178,12 +244,21 @@ int PeppEmulator::do_run(System &system) {
   try {
     // Runs until every clock is disabled, e.g., by writing pwrOff. Each listing line is captured before its tick so
     // that nothing is printed for an instruction which never runs.
-    for (;;) {
+    u64 steps = 0;
+    bool running = true;
+    while (running) {
+      if (_opts.max_steps != 0 && steps == _opts.max_steps) {
+        std::cerr << "Error: Simulation stopped: the program did not halt within " << _opts.max_steps << " ticks\n";
+        return 1;
+      }
       const auto line = echo_from != nullptr ? echo_from->stringize_next_instruction() : std::string{};
-      if (std::get<0>(system.tick()) == Device::ID{}) break;
+      running = std::get<0>(system.tick()) != Device::ID{};
+      // The last tick finds every clock disabled, and executes nothing.
+      if (running) ++steps;
       // TODO: should output stringized content from the core that just steppd, not out "loadable"
-      if (echo_from != nullptr) std::cout << line << '\n';
+      if (running && echo_from != nullptr) std::cout << line << '\n';
     }
+    if (_opts.print_steps) std::cerr << "steps: " << steps << '\n';
   } catch (const std::exception &e) {
     std::cerr << "Error: Simulation stopped: " << e.what() << "\n";
     return 1;
@@ -207,7 +282,7 @@ int PeppEmulator::do_print(System &system) {
   return 0;
 }
 
-void PeppEmulator::run() {
+int PeppEmulator::run() {
   std::unique_ptr<System> system;
   if (std::holds_alternative<std::string>(_opts.system))
     throw std::runtime_error("Custom system JSON not yet supported");
@@ -222,25 +297,59 @@ void PeppEmulator::run() {
   // Only create (and enable) trace buffer if requested,
   trace::BufferDevice *trace_buffer = nullptr;
   if (_opts.trace_stats) {
-    // Each slot holds up to 16k instructions, so 64-slots should cover ~1m instructions without overflow
-    // TODO: size with the number of max steps.
-    trace::BufferDevice::Configuration cfg{Device::Configuration{.basename = "trace"}, 64};
+    // Two slots suffice, since the callback below releases each slot as it fills.
+    trace::BufferDevice::Configuration cfg{Device::Configuration{.basename = "trace"}, 2};
     trace_buffer = system->make_device<trace::BufferDevice>(cfg);
   }
   system->initialize();
+  const PepISA3CPU *cpu = nullptr;
+  std::optional<PepInstructionHistogram> histogram;
+  // The next record to add to the histogram.
+  tvm::Cursor unread;
+  if (trace_buffer != nullptr) {
+    auto &tb = trace_buffer->buffer();
+    tb.on_watermark(1.0f / tb.ring_size(), [&tb, &histogram, &unread] {
+      const auto end = tb.cursor();
+      if (histogram) histogram->add(tb.range(unread, end));
+      tb.acknowledge(end);
+      unread = end;
+    });
+  }
 
-  if (const auto code = do_load(*system); code != 0) return emit finished(code);
+  if (const auto code = do_load(*system); code != 0) return code;
 
   // If tracing is enabled, wait to enable tracing until after initialization + loading.
-  if (trace_buffer != nullptr)
+  if (trace_buffer != nullptr) {
+    if (_opts.histogram_max_length != 0) {
+      for (auto *dev : *system->root())
+        if (const auto *found = dynamic_cast<const PepISA3CPU *>(dev); found != nullptr) cpu = found;
+      if (cpu == nullptr) {
+        std::cerr << "Error: --histogram needs a system with a Pep CPU\n";
+        return 1;
+      }
+      histogram.emplace(*cpu, trace_buffer->buffer(), system->buffer_manager(), _opts.histogram_max_length);
+    }
+    unread = trace_buffer->buffer().cursor();
     for (auto *dev : *system->root()) trace_buffer->trace(dev->id(), true);
+  }
 
-  if (const auto code = do_input(*system); code != 0) return emit finished(code);
-  else if (const auto code = do_run(*system); code != 0) return emit finished(code);
-  else if (const auto code = do_output(*system); code != 0) return emit finished(code);
-  else if (const auto code = do_print(*system); code != 0) return emit finished(code);
+  if (const auto code = do_input(*system); code != 0) return code;
+  else if (const auto code = do_run(*system); code != 0) return code;
+  else if (const auto code = do_output(*system); code != 0) return code;
+  else if (const auto code = do_print(*system); code != 0) return code;
 
-  if (trace_buffer != nullptr) std::cerr << trace_buffer->buffer().describe("pemu") << '\n';
+  if (trace_buffer != nullptr) {
+    auto &tb = trace_buffer->buffer();
+    try {
+      // Add the records written after the last watermark.
+      if (histogram) histogram->add(tb.range(unread, tb.cursor()));
+    } catch (const std::exception &e) {
+      std::cerr << "Error: Simulation stopped: " << e.what() << "\n";
+      return 1;
+    }
+    std::cerr << tb.describe("pemu") << '\n';
+    if (histogram) print_histogram(*histogram, *cpu->isa_description(), _opts.histogram_max_length);
+  }
 
-  return emit finished(0);
+  return 0;
 }

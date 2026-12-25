@@ -15,6 +15,7 @@
  */
 
 #pragma once
+#include <QtCore>
 #include <CLI11.hpp>
 #include "../shared.hpp"
 #include "../task.hpp"
@@ -24,9 +25,9 @@
 class RunTask : public Task {
   // Task interface
 public:
-  RunTask(int ed, std::string fname, QObject *parent);
+  RunTask(int ed, std::string fname);
   bool loadToElf();
-  void run() override;
+  int run() override;
   void setCharOut(std::string fname);
   void setCharIn(std::string fname);
   void setMemDump(std::string fname);
@@ -79,8 +80,8 @@ void registerRun(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static auto regOverrideOpt = runSC->add_option("--reg", regOverrides)->group("");
   runSC->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) {
-      auto ret = new RunTask(flags.edValue, objIn, parent);
+    task = [&]() {
+      auto ret = std::make_unique<RunTask>(flags.edValue, objIn);
       if (*charInOpt)
         ret->setCharIn(charIn);
       ret->setCharOut(charOut);

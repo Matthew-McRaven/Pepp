@@ -1,0 +1,52 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <string>
+#include <vector>
+#include "core/integers.h"
+
+namespace pepp::tc::c {
+
+enum class CStd : u8 {
+  C89,
+  C99,
+  C11,
+  C17,
+  C23,
+};
+
+// A directory searched for #include files.
+struct IncludeDir {
+  std::string path;
+  // Restrict the directory to quoted #include directives when set.
+  bool quote_only = false;
+  // Set by -isystem. Treat the files found in the directory, and those they include, as system headers.
+  bool is_system = false;
+};
+
+struct CompileOptions {
+  CStd std = CStd::C23;
+  bool suppress_warnings = false;
+  bool warnings_as_errors = false;
+  bool gnu_keywords = true;
+  // Search directories in order. The index identifies the directory for #include_next.
+  std::vector<IncludeDir> include_dirs;
+};
+
+} // namespace pepp::tc::c

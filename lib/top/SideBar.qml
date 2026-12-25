@@ -41,6 +41,9 @@ Column {
         ListElement {
             display: "Help"
         }
+        ListElement {
+            display: "C Test"
+        }
     }
     function mapModeToImage(mode) {
         mode = mode.toLowerCase();
@@ -54,6 +57,7 @@ Column {
         case "editor":
             return "edit.svg";
         case "self test":
+        case "c test":
             return "robot.svg";
         }
     }

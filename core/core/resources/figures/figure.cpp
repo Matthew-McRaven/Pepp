@@ -23,6 +23,8 @@ pepp::Figure::Figure(Architecture arch, Abstraction level, Features feats, std::
     : _arch(arch), _level(level), _features(feats), _prefix(prefix), _name_chapter(chapter), _name_figure(figure),
       _is_problem(is_problem) {}
 
+pepp::Figure::~Figure() = default;
+
 pepp::Architecture pepp::Figure::arch() const { return _arch; }
 
 pepp::Abstraction pepp::Figure::level() const { return _level; }
@@ -60,7 +62,11 @@ void pepp::Figure::set_default_os(const Figure *figure) { _default_os = figure; 
 
 const std::list<const pepp::Test *> &pepp::Figure::tests() const { return _tests; }
 
-void pepp::Figure::add_test(const Test *test) { _tests.push_back(test); }
+void pepp::Figure::add_test(std::unique_ptr<const Test> test) {
+  if (!test) return;
+  _tests.push_back(test.get());
+  _owned_tests.push_back(std::move(test));
+}
 
 bool pepp::Figure::has_fragment(const std::string &name) const {
   return _named_fragments.find(name) != _named_fragments.cend();
@@ -75,17 +81,21 @@ const pepp::Fragment *pepp::Figure::find_fragment(const std::string &name) const
 
 const std::vector<const pepp::Fragment *> &pepp::Figure::fragments() const { return _all_fragments; }
 
-bool pepp::Figure::add_fragment(const pepp::Fragment *fragment) {
+bool pepp::Figure::add_fragment(std::unique_ptr<const pepp::Fragment> fragment) {
+  if (!fragment) return false;
   const auto &name = fragment->name;
   // Unnamed fragments are always added. Such fragments are often used to produce exportable figures
   if (name.empty()) {
-    _all_fragments.push_back(fragment);
+    _all_fragments.push_back(fragment.get());
+    _owned_fragments.push_back(std::move(fragment));
     return true;
   }
   // Named fragments must be unique.
   else if (auto it = _named_fragments.find(name); it == _named_fragments.end()) {
-    _all_fragments.push_back(fragment);
-    _named_fragments[name] = fragment;
+    const auto *raw = fragment.get();
+    _all_fragments.push_back(raw);
+    _named_fragments[name] = raw;
+    _owned_fragments.push_back(std::move(fragment));
     return true;
   }
   SPDLOG_WARN("Duplicate fragment name '{}' in figure '{}'", name, name_full());

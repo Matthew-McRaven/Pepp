@@ -102,6 +102,7 @@ class ConstantValue : public AbstractValue {
 public:
   explicit ConstantValue() noexcept;
   explicit ConstantValue(bits::MaskedBits value) noexcept;
+  explicit ConstantValue(u64 bitPattern, u8 byteCount) noexcept;
   ConstantValue(const ConstantValue &other) noexcept;
   ConstantValue(ConstantValue &&other) noexcept;
   ConstantValue &operator=(ConstantValue other) noexcept;
@@ -179,7 +180,7 @@ private:
 class AliasValue : public AbstractValue {
 public:
   explicit AliasValue(u16 ptr_size) noexcept;
-  explicit AliasValue(u16 ptr_size, std::shared_ptr<const symbol::Entry> ptr) noexcept;
+  explicit AliasValue(u16 ptr_size, const symbol::Entry *ptr) noexcept;
   AliasValue(const AliasValue &other) noexcept;
   AliasValue(AliasValue &&other) noexcept;
   AliasValue &operator=(AliasValue other) noexcept;
@@ -195,7 +196,7 @@ public:
   bits::MaskedBits value() const noexcept override;
   symbol::Type type() const noexcept override;
 
-  std::shared_ptr<const Entry> symbol_pointer = {};
+  const Entry *symbol_pointer = nullptr;
 
 private:
   u16 _ptr_size;

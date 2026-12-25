@@ -18,6 +18,7 @@
 #include <catch.hpp>
 #include <memory>
 
+#include "core/ds/alloc/asan.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/trace_recorder.hpp"
 #include "core/sim/debugger/tvm_apply_backend.hpp"
@@ -25,6 +26,9 @@
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#ifdef PEPP_ASAN
+#include <sanitizer/allocator_interface.h>
+#endif
 
 // The ring is the part of this design that the other suites never actually drive. tvm_capacity covers the mechanics
 // in isolation but nothing there wraps the ring repeatedly while recording, and nothing reclaims a slot and then keeps
@@ -59,6 +63,12 @@ void drain_behind(tvm::TraceBuffer &tb) {
   const auto c = tb.cursor();
   if (c.slot > 0) tb.acknowledge({c.slot, 0});
 }
+
+#ifdef PEPP_ASAN
+thread_local std::size_t malloc_count = 0;
+void count_malloc(const volatile void *, std::size_t) { ++malloc_count; }
+void ignore_free(const volatile void *) {}
+#endif
 } // namespace
 
 TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
@@ -80,6 +90,25 @@ TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:cor
     CHECK(peak_allocated < 16);
     CHECK(mgr->free_buffers() + mgr->allocated_buffers() < 16);
   }
+
+#ifdef PEPP_ASAN
+  SECTION("Recording into a reused slot does not allocate from the heap") {
+    static const int hooks = __sanitizer_install_malloc_and_free_hooks(count_malloc, ignore_free);
+    REQUIRE(hooks > 0);
+    tvm::TraceBuffer tb(mgr, 2);
+    const auto record_until = [&](std::size_t slot) {
+      while (tb.cursor().slot < slot) record_one(tb, 1), drain_behind(tb);
+    };
+
+    record_until(2);
+    // The measurement must cover chains that grow past one buffer.
+    REQUIRE(tb.footprint().data > 2 * pepp::bts::Buffer::SIZE);
+    const auto before = malloc_count;
+    record_until(4);
+    const auto after = malloc_count;
+    CHECK(after == before);
+  }
+#endif
 
   SECTION("A location from a reclaimed slot stops resolving instead of reading a stranger's bytes") {
     // This is the property generation-tagged ids exist for. Before them a stale id resolved to whichever buffer had
@@ -133,6 +162,38 @@ TEST_CASE("tvm::TraceBuffer: ring under sustained load", "[scope:core][scope:cor
     CHECK(blaster.regs().DP.hi == live.data.id.value);
     CHECK(blaster.regs().DP.lo == live.data.offset);
   }
+
+  SECTION("Releasing a slot keeps the payloads of the next one") {
+    tvm::TraceBuffer tb(mgr, 2);
+    const auto released = record_one(tb, 1);
+    fill_slot(tb);
+    REQUIRE(tb.cursor().slot == 1);
+    const auto kept = record_one(tb, 2);
+    tb.acknowledge({1, 0});
+
+    CHECK(mgr->find(released.data.id) == nullptr);
+    CHECK(mgr->find(kept.data.id) != nullptr);
+  }
+
+#ifdef PEPP_ASAN
+  SECTION("ASan poisons the data chain of a released slot until its next payload") {
+    tvm::TraceBuffer tb(mgr, 2);
+    tb.begin(S);
+    const std::array<u8, 1> payload{1};
+    tb.append_data(S, {payload.data(), payload.size()});
+    auto *chain = tb.open_recording()->chain;
+    tb.commit(S);
+    const auto poisoned = [chain] { return __asan_region_is_poisoned(chain, sizeof(*chain)) != nullptr; };
+
+    fill_slot(tb);
+    CHECK_FALSE(poisoned());
+    tb.acknowledge({1, 0});
+    CHECK(poisoned());
+    fill_slot(tb);
+    record_one(tb, 1);
+    CHECK_FALSE(poisoned());
+  }
+#endif
 
   SECTION("Location buffers are released with their slot and re-acquired on demand") {
     tvm::TraceBuffer tb(mgr, 2);

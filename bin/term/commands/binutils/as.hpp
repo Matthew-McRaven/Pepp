@@ -56,8 +56,8 @@ public:
   struct PEP9Options {};
   using ArchOptions = std::variant<RISCVOptions, PEP10Options, PEP9Options>;
 
-  AsTask(Options &opts, ArchOptions arch_opts, QObject *parent = nullptr);
-  void run() override;
+  AsTask(Options &opts, ArchOptions arch_opts);
+  int run() override;
 
 private:
   // Returns an error message if the configuration's inputs cannot be read.
@@ -154,6 +154,6 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     }
 
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new AsTask(opts, arch_opts, parent); };
+    task = [&]() { return std::make_unique<AsTask>(opts, arch_opts); };
   });
 }

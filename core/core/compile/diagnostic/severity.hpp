@@ -21,6 +21,7 @@
 namespace pepp::tc {
 // Must be ordered so than can be compared by </<=
 enum class Severity : u8 {
+  Note,    // A minor nit on your program.
   Warning, // The output will simulate correctly, but debugging features may be inaccurate.
   Error,   // The output is wrong, but its layout is intact, so later stages may still run.
   Fatal,   // Later stages cannot run meaningfully.

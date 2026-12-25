@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <array>
+#include <stdexcept>
 #include "core/architectures.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"
 #include "core/integers.h"
@@ -96,6 +97,19 @@ enum class AddrMode : u8 {
 using AddrModeMask = u16;
 constexpr AddrModeMask mask_of(AddrMode mode) { return static_cast<AddrModeMask>(1u << static_cast<u8>(mode)); }
 
+// Bits 0 to 5 of a mask are A, X, N, Z, V and C, in that order. SP, PC, IS and OS have no mask bit.
+constexpr u8 mask_of(Register reg) {
+  if (reg != Register::A && reg != Register::X) throw std::logic_error("Only A and X have a mask bit");
+  return static_cast<u8>(1u << static_cast<u8>(reg));
+}
+constexpr u8 mask_of(StatusBit bit) {
+  if (bit == StatusBit::INVALID) throw std::logic_error("Invalid status bit has no mask bit");
+  return static_cast<u8>(1u << (static_cast<u8>(Register::X) + 1 + static_cast<u8>(bit)));
+}
+inline constexpr u8 nz_bits = mask_of(StatusBit::N) | mask_of(StatusBit::Z);
+inline constexpr u8 nzvc_bits = nz_bits | mask_of(StatusBit::V) | mask_of(StatusBit::C);
+inline constexpr u8 all_bits = mask_of(Register::A) | mask_of(Register::X) | nzvc_bits;
+
 // How to interpret the low bits of the opcode?
 enum class LowBitSpecifiers {
   None,
@@ -123,6 +137,26 @@ constexpr bool is_trap(Operation op) { return is_trap(op.opcode); }
 // Calls and traps both push a return address, which matters to the debugger's step modes.
 constexpr bool is_call(SharedOpBehavior op) { return op == SharedOpBehavior::CALL || is_trap(op); }
 constexpr bool is_store(SharedOpBehavior op) { return op == SharedOpBehavior::STW || op == SharedOpBehavior::STB; }
+// Returns true if execution may continue somewhere other than the following instruction.
+constexpr bool is_control_transfer(SharedOpBehavior op) {
+  using enum SharedOpBehavior;
+  switch (op) {
+  case RET: [[fallthrough]];
+  case RETN: [[fallthrough]];
+  case SRET: [[fallthrough]];
+  case RETTR: [[fallthrough]];
+  case BR: [[fallthrough]];
+  case BRLE: [[fallthrough]];
+  case BRLT: [[fallthrough]];
+  case BREQ: [[fallthrough]];
+  case BRNE: [[fallthrough]];
+  case BRGE: [[fallthrough]];
+  case BRGT: [[fallthrough]];
+  case BRV: [[fallthrough]];
+  case BRC: return true;
+  default: return is_call(op);
+  }
+}
 constexpr u8 operand_width(Operation op) {
   if (is_unary(op)) return 0;
   switch (op.opcode) {
@@ -132,6 +166,10 @@ constexpr u8 operand_width(Operation op) {
   default: return 2;
   }
 }
+// Returns the mask_of bits of the registers and flags read by the instruction.
+u8 registers_read(Operation op);
+// Returns the mask_of bits of the registers and flags written by the instruction. Traps return none.
+u8 registers_written(Operation op);
 constexpr bool operand_is_signed(Operation op) {
   using enum AddrMode;
   switch (op.addr_mode) {

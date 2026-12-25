@@ -15,10 +15,17 @@
  */
 
 #include <CLI11.hpp>
-#include <QtCore>
+#ifdef PEPP_BUILD_GUI
+#include <QCoreApplication>
+#endif
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include <iostream>
+#include <memory>
 #include <spdlog/sinks/stdout_sinks.h>
 #include <spdlog/spdlog.h>
+#include <vector>
 #include "./shared.hpp"
 #include "./task.hpp"
 #include "commands/about.hpp"
@@ -30,20 +37,29 @@
 #include "commands/binutils/emu.hpp"
 #include "commands/binutils/ld.hpp"
 #include "commands/binutils/readelf.hpp"
+#include "commands/cc.hpp"
+#include "commands/cpp.hpp"
 #include "commands/dumpbooks.hpp"
 #include "commands/dumptex.hpp"
-#include "commands/get-qrc.hpp"
+#include "commands/frontend.hpp"
 #include "commands/get.hpp"
+#include "commands/il.hpp"
+#include "commands/ilemu.hpp"
 #include "commands/interactive.hpp"
 #include "commands/license.hpp"
-#include "commands/ls-imgfmt.hpp"
-#include "commands/ls-qrc.hpp"
 #include "commands/ls.hpp"
 #include "commands/microasm.hpp"
+#include "commands/pass_diff.hpp"
+#include "commands/repro.hpp"
+#ifdef PEPP_BUILD_GUI
+#include "commands/get-qrc.hpp"
+#include "commands/ls-imgfmt.hpp"
+#include "commands/ls-qrc.hpp"
 #include "commands/microrun.hpp"
 #include "commands/run.hpp"
 #include "commands/rvemu.hpp"
 #include "commands/throughput.hpp"
+#endif
 
 int main(int argc, char **argv) {
   // Set up some useful loggers
@@ -62,13 +78,12 @@ int main(int argc, char **argv) {
 
   // Get the name of the executable, and see if it ends in term.
   // If so, we should present terminal help on being called with no args.
-  QFile execFile(argv[0]);
-  QFileInfo execInfo(execFile);
-  auto name = execInfo.baseName();
-  auto name_as_stdstr = name.toStdString();
-  bool is_pepp_term = name.endsWith("term", Qt::CaseInsensitive);
+  const std::string name_as_stdstr = std::filesystem::path(argv[0]).stem().string();
+  std::string lower_name = name_as_stdstr;
+  std::ranges::transform(lower_name, lower_name.begin(),
+                         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+  const bool is_pepp_term = lower_name.ends_with("term");
   CLI::App app{"Pepp", "pepp"};
-  app.prefix_command(is_pepp_term);
   app.set_help_flag("-h,--help", "Display this help message and exit.");
 
   auto shared_flags = detail::SharedFlags{.kind = detail::SharedFlags::Kind::DEFAULT};
@@ -83,15 +98,16 @@ int main(int argc, char **argv) {
   registerAbout(app, task, shared_flags);
 
   registerList(app, task, shared_flags);
-  registerListQRC(app, task, shared_flags);
-  registerGetQRC(app, task, shared_flags);
-  registerListImageFormats(app, task, shared_flags);
   registerGet(app, task, shared_flags);
 
   registerAsm(app, task, shared_flags);
+  registerCc(app, task, shared_flags);
+  registerCpp(app, task, shared_flags);
+  registerIl(app, task, shared_flags);
+  registerIlEmu(app, task, shared_flags);
+  registerPassDiff(app, task, shared_flags);
+  registerRepro(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);
-  registerRun(app, task, shared_flags);
-  registerMicroRun(app, task, shared_flags);
   // binutils-like programs
   registerAddr2Line(app, task, shared_flags);
   registerAr(app, task, shared_flags);
@@ -101,20 +117,29 @@ int main(int argc, char **argv) {
   registerReadelf(app, task, shared_flags);
   registerEmu(app, task, shared_flags);
 
-  // qemu-like programs
-  register_rvemu(app, task, shared_flags);
-
   // Hidden commands
-  registerThroughput(app, task, shared_flags);
   registerDumpBooks(app, task, shared_flags);
   registerDumpTex(app, task, shared_flags);
   registerInteractive(app, task, shared_flags);
+
+#ifdef PEPP_BUILD_GUI
+  registerListQRC(app, task, shared_flags);
+  registerGetQRC(app, task, shared_flags);
+  registerListImageFormats(app, task, shared_flags);
+  registerRun(app, task, shared_flags);
+  registerMicroRun(app, task, shared_flags);
+  // qemu-like programs
+  register_rvemu(app, task, shared_flags);
+  // Hidden commands
+  registerThroughput(app, task, shared_flags);
+#endif
 
   auto modified_args = std::vector<const char *>();
   for (int it = 0; it < argc; ++it) modified_args.push_back(argv[it]);
   // If being called via symlink, use the symlink name as the command name
   if (!is_pepp_term) modified_args.insert(modified_args.cbegin() + 1, name_as_stdstr.c_str());
   dash_ar_keys(modified_args);
+  term::replace_gcc_options(modified_args);
 
   try {
     app.parse(modified_args.size(), modified_args.data());
@@ -129,10 +154,9 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // TODO: Fix arg passing
-  QCoreApplication a(argc, argv);
-  auto taskInstance = task(&a);
-  QObject::connect(taskInstance, &Task::finished, &a, QCoreApplication::exit, Qt::QueuedConnection);
-  QTimer::singleShot(0, taskInstance, &Task::run);
-  return a.exec();
+#ifdef PEPP_BUILD_GUI
+  QCoreApplication qt_app(argc, argv);
+#endif
+  auto taskInstance = task();
+  return taskInstance->run();
 }

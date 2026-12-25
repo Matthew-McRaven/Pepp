@@ -29,14 +29,14 @@
 #include <string_view>
 #include <type_traits>
 #include <vector>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/ir_value/symbolic.hpp"
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/packed_storage.hpp"
-#include "core/langs/asmb/diagnostic_table.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -49,7 +49,7 @@ struct SectionOffsets {
 };
 } // namespace detail
 
-inline bool is_org(const LinearIR &line) {
+inline bool is_org(const MachineIR &line) {
   return line.type() == DotOrg::TYPE && static_cast<const DotOrg &>(line).behavior == DotOrg::Behavior::ORG;
 }
 
@@ -62,7 +62,7 @@ inline bool is_org(const LinearIR &line) {
 inline void link_symbol_lines(IRProgram &section) {
   // Symbol-only lines since the last line which generated object code.
   std::vector<SymbolLine *> waiting;
-  const auto resolve = [&](const LinearIR *target) {
+  const auto resolve = [&](const MachineIR *target) {
     // Does the target declare a symbol?
     const auto declared = target ? target->typed_attribute<SymbolDeclaration>() : nullptr;
     for (auto *line : waiting) {
@@ -74,33 +74,20 @@ inline void link_symbol_lines(IRProgram &section) {
     waiting.clear();
   };
   for (const auto &line : section) {
-    using enum LinearIRType;
-    if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line.get()));
+    using enum MachineIR::Type;
+    if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line));
     // Do not target across .ORGs
     else if (is_org(*line)) resolve(nullptr);
-    else if (line->object_size(0).has_value()) resolve(line.get());
+    else if (line->object_size(0).has_value()) resolve(line);
   }
   resolve(nullptr);
 }
 
-using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::LinearIR *);
+using LineToSymbolType = pepp::core::symbol::Type(const pepp::tc::MachineIR *);
 
-struct SectionDescriptor {
-  std::string name;
-  pepp::tc::SectionFlags flags;
-  u16 alignment = 1;
-  // The section's size. A Z section writes none of these bytes to the ELF file.
-  u32 byte_count = 0;
-  // Symbols need to know which section they are going to be relocated against.
-  // Rather than wait until the elf file has been generated, we can verify (through source code inspection!) the number
-  // that will be assigned to the first non-ELF-plumbing section.
-  // Then, splitting to sections can increment this counter AND update the symbol declaration's links.
-  static constexpr u16 section_base_index = 2; // After the null section and .shstrtab.
-  u16 section_index = section_base_index;
-};
-
-inline void suppress_object_code(LinearIR &line) {
-  if (!object_code_suppressed(line)) line.insert(std::make_unique<SuppressObjectCode>());
+inline void suppress_object_code(MachineIR &line) {
+  using namespace bits;
+  line.line_flags |= MachineIR::Flags::ObjectCodeSuppressed;
 }
 
 // Hide all "Z" sections object code from the listing.
@@ -151,20 +138,20 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       const auto size = maybe_size.value_or(0);
 
       // Perform special handling for non-code-generating dot commands
-      using Type = LinearIRType;
+      using Type = MachineIR::Type;
       switch (line->type()) {
       case (int)Type::DotOrg: {
         if (!is_org(*line)) break;
-        const addr_t target = std::static_pointer_cast<DotOrg>(line)->argument.value->template value_as<addr_t>();
+        const addr_t target = static_cast<addr_t>(static_cast<DotOrg *>(line)->argument.immediate_value());
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
-          diag.add_message(line->source_interval, message, Severity::Error);
+          diag.add_message(line->location, message, Severity::Error);
           continue;
         }
         // Pad to the target, so that offsets into the section's object code equal its addresses.
         const addr_t padding = target - base_address;
-        if (padding > 0) ret.container.emplace_back(line.get(), Address(base_address, padding, sec_desc.section_index));
+        if (padding > 0) ret.container.emplace_back(line, Address(base_address, padding, sec_desc.section_index));
         sec_desc.byte_count += padding;
         base_address = target;
         continue;
@@ -175,7 +162,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       }
 
       if (!maybe_size.has_value()) continue;
-      ret.container.emplace_back(line.get(), Address(base_address, size, sec_desc.section_index));
+      ret.container.emplace_back(line, Address(base_address, size, sec_desc.section_index));
       // Must explicitly handle address wrap-around, because math inside set address widens implicitly.
       base_address = (base_address + size) % MODULUS;
       sec_desc.byte_count += size;
@@ -188,7 +175,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
       if (auto line_symbol = line->template typed_attribute<SymbolDeclaration>(); line_symbol) {
         // Do not update the value of a symbol which aliases another.
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(line_symbol->entry->value.get())) continue;
-        const pepp::core::symbol::Type type = line_to_symbol(line.get());
+        const pepp::core::symbol::Type type = line_to_symbol(line);
         line_symbol->entry->value =
             std::make_shared<pepp::core::symbol::LocationValue>(size, sizeof(addr_t), symbol_base, 0, type);
       }
@@ -205,11 +192,11 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
     // Track the most recently seen address to handle the case where a symbol-only line is the last line in a section.
     addr_t end = 0;
     for (const auto &line : ir) {
-      if (line->type() == static_cast<int>(LinearIRType::Symbol)) {
-        auto *as_symbol = static_cast<SymbolLine *>(line.get());
+      if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) {
+        auto *as_symbol = static_cast<SymbolLine *>(line);
         const bool targeted = as_symbol->target && ret.count(as_symbol->target) != 0;
         const addr_t address = targeted ? ret.at(as_symbol->target).address : end;
-        symbol_lines.emplace_back(line.get(), Address(address, 0, desc.section_index));
+        symbol_lines.emplace_back(line, Address(address, 0, desc.section_index));
         auto &value = as_symbol->symbol.entry->value;
         // If this symbol aliases another, do not overwrite its value.
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(value.get())) continue;
@@ -223,8 +210,8 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
           value = std::make_shared<VL>(0, sizeof(addr_t), end, 0, line_to_symbol(as_symbol));
       }
       // Not a symbol line; update the end address
-      else if (ret.count(line.get()) != 0) {
-        const auto &placed = ret.at(line.get());
+      else if (ret.count(line) != 0) {
+        const auto &placed = ret.at(line);
         end = placed.address + placed.size;
       }
     }
@@ -236,19 +223,13 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
 
 // Create a lookup data structure that converts IR pointers back to the generated object code.
 // Since IR no longer know their own address, we need to cache the object code because it cannot easily be regenerated.
-using IR2ObjectPair = std::pair<const LinearIR *, std::span<u8>>;
+using IR2ObjectPair = std::pair<const MachineIR *, std::span<u8>>;
 struct IR2ObjectComparator {
   bool operator()(const IR2ObjectPair &lhs, const IR2ObjectPair &rhs) const { return lhs.first < rhs.first; }
-  bool operator()(LinearIR *const lhs, LinearIR *const rhs) const { return lhs < rhs; }
-  bool operator()(const LinearIR *const lhs, const LinearIR *const rhs) const { return lhs < rhs; }
+  bool operator()(MachineIR *const lhs, MachineIR *const rhs) const { return lhs < rhs; }
+  bool operator()(const MachineIR *const lhs, const MachineIR *const rhs) const { return lhs < rhs; }
 };
 using IR2ObjectCodeMap = fc::flat_map<std::vector<IR2ObjectPair>, IR2ObjectComparator>;
-
-struct SymbolOffset {
-  // Equivalent to hi bytes of r_info, which contain the symbol against which relocation is performed.
-  std::shared_ptr<pepp::core::symbol::Entry> symbol;
-  i64 addend = 0; // Constant from `symbol + constant`; added to the addend the ELF writer derives for the symbol.
-};
 
 struct Relocation {
   SymbolOffset target; // S + A
@@ -256,9 +237,9 @@ struct Relocation {
   u32 type;            // Architecture specific, e.g., RelocationsPep.
 };
 
-// True if value depends on a symbol which can move (e.g., a label or undefined symbol) or it uses a relocation
+// True if the operand depends on a symbol which can move (e.g., a label or undefined symbol) or it uses a relocation
 // function (%pcrel).
-bool value_needs_relocation(pepp::ast::IRValue &value);
+bool value_needs_relocation(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
 
 // Describe an operand which needs relocation, e.g., %hi(constant + symbol) is {Constant, Symbolic, Add, Call} with
 // function "%hi".
@@ -275,8 +256,8 @@ inline constexpr OperandPattern constant_plus_symbol_pattern{.kinds = constant_p
 // An IR operand whose tree has been maximally reduced.
 struct SimplifiedOperand {
   expr::Tree tree; // Empty for a lone symbol.
-  // The tree's first symbols in postfix order, or nullptr.
-  std::array<std::shared_ptr<pepp::core::symbol::Entry>, 2> symbols;
+  // The tree's first symbols in postfix order, or nullptr. The symbol table owns the entries.
+  std::array<const pepp::core::symbol::Entry *, 2> symbols{};
   i64 addend = 0; // The tree's constant, sign-extended.
 
   // Return true if the tree
@@ -285,10 +266,10 @@ struct SimplifiedOperand {
   // Must have matched a pattern which holds a symbol.
   SymbolOffset target() const { return SymbolOffset{symbols[0], addend}; }
 };
-// Returns nullopt if value is neither a symbol nor an expression.
-std::optional<SimplifiedOperand> simplify_operand(pepp::ast::IRValue &value);
-// value as `symbol [+ constant]` where symbol may be a constant.
-std::optional<SymbolOffset> symbol_offset(pepp::ast::IRValue &value);
+// Returns nullopt if the operand is neither a symbol nor an expression.
+std::optional<SimplifiedOperand> simplify_operand(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
+// The operand as `symbol [+ constant]` where symbol may be a constant.
+std::optional<SymbolOffset> symbol_offset(const Operand &operand, const pepp::core::symbol::LeafTable &symtab);
 
 // Append the relocation of type against operand's `[constant +] symbol` at offset.
 template <typename Type>
@@ -306,12 +287,13 @@ const Rule *find_fixup_rule(std::span<const Rule> rules, IRFormat format, const 
   return nullptr;
 }
 
-// If value cannot be encoded under the given constraint, report a diagnostic and return false. If narrowing_relocation
-// then overly large values are allowed, but will need a relocation.
-bool validate_argument(DiagnosticTable &diag, const LinearIR &line, pepp::ast::IRValue &value,
-                       ArgumentConstraint constraint, u8 address_bits, bool narrowing_relocation = false);
+// Report a diagnostic and return false if the operand cannot be encoded under the constraint. If narrowing_relocation
+// is set, a symbol too large for the field passes, since it needs a relocation.
+bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
+                       const pepp::core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
+                       bool narrowing_relocation = false);
 // As above, for a value computed at codegen, e.g. a branch's offset to its target.
-bool validate_value(DiagnosticTable &diag, const LinearIR &line, expr::Value value, ArgumentConstraint constraint);
+bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 struct ProgramObjectCodeResult {
   IR2ObjectCodeMap ir_to_object_code;
@@ -326,7 +308,7 @@ struct ProgramObjectCodeResult {
 
 // The lines of one section which occupy memory, sorted by address. Zero-sized lines (e.g., labels) share an address
 // with the line after them, so they are omitted.
-using LinesByAddress = fc::vector_map<u32, const LinearIR *>;
+using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
 
 // Values which do not fit their field are reported to diag, and their bytes are left as zeros.
 template <typename Address, typename Visitor, typename... Extra>
@@ -357,13 +339,13 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
     if (sec.flags.z) continue;
     LinesByAddress lines_by_address;
     for (const auto &line : ir)
-      if (const auto found = addresses.find(line.get()); found != addresses.end() && found->second.size > 0)
-        lines_by_address.container.emplace_back(found->second.address, line.get());
+      if (const auto found = addresses.find(line); found != addresses.end() && found->second.size > 0)
+        lines_by_address.container.emplace_back(found->second.address, line);
     // Establish flat-map invariant
     std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
     Visitor visitor(diag, addresses, lines_by_address, sec.section_index, slice.get(0, slice.size()),
                     ret.relocations[it], ret.ir_to_object_code, extra...);
-    for (const auto &line : ir) visitor.accept(line.get());
+    for (const auto &line : ir) visitor.accept(line);
   }
 
   //  Establish flat-map invariant

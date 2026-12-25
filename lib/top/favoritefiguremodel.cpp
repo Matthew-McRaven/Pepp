@@ -17,11 +17,12 @@
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "textutils.hpp"
 
 #include <QQmlEngine>
 FavoriteFigureModel::FavoriteFigureModel(QObject *parent) : QAbstractListModel(parent) {
-  _registry = std::make_shared<pepp::BuiltinRegistry>(builtins::QtFilesystemProvider::create());
+  _registry = std::make_shared<pepp::BuiltinRegistry>(pepp::TarFilesystemProvider::embedded());
   _favoritesCategory = pepp::settings::detail::AppSettingsData::getInstance()->favorites();
   connect(_favoritesCategory, &pepp::settings::FavoriteFigureCategory::favoritesChanged, this,
           &FavoriteFigureModel::onFavoritesChanged);

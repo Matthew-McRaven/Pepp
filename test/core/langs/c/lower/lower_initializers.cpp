@@ -1,0 +1,61 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <catch/catch.hpp>
+#include <string>
+#include "core/compile/ir_ssa/verifier.hpp"
+#include "fmt/format.h"
+#include "lower.hpp"
+
+using namespace c_lower_test;
+
+TEST_CASE("C lowering copies the constant image of an initializer",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  for (const auto &layout : {pep10(), rv32()}) {
+    CompileContext ctx(layout);
+    ssa::Module module;
+    // Each data object's name ends with its index in the module. Index 0 is q's literal, 1 is q, and 2, 3 and 4 are the
+    // images of f, g's literal and h.
+    lower_source(ctx,
+                 "int *q = (int[]){1, 2};\n"
+                 "int f(int v) { int a[4] = {[2] = 1, [3] = v}; return a[3]; }\n"
+                 "int *g(void) { int *p = (int[]){7, 8}; return p; }\n"
+                 "char h(void) { char s[4] = \"hi\"; return s[1]; }\n",
+                 module);
+    REQUIRE(module.functions.size() == 3);
+    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    const u64 int_size = layout.int_spec(IntKind::Int).size;
+    const u64 int_bits = 8 * int_size;
+    const std::string text = module_text(module);
+    CHECK(text.contains(fmt::format("@.compoundliteral.0 = internal global <{{ i{0} 1, i{0} 2 }}>", int_bits)));
+    CHECK(text.contains(fmt::format("@q = global <{{ i{} @.compoundliteral.0 }}>", ssa::pointer_type(layout).bits)));
+    // The image holds zeros for a non-constant element, and a store after the blit fills it.
+    CHECK(text.contains(fmt::format(
+        "@.const.2 = internal constant <{{ [{} x i8] zeroinitializer, i{} 1, [{} x i8] zeroinitializer }}>",
+        2 * int_size, int_bits, int_size)));
+    const std::string f = function_text(module, 0);
+    CHECK(f.contains(fmt::format("blit @.const.2, %a {{size = {}}}", 4 * int_size)));
+    CHECK(f.contains(fmt::format("add %a, {} :", 3 * int_size)));
+    // A local compound literal is a slot initialized from its image.
+    CHECK(text.contains(fmt::format("@.const.3 = internal constant <{{ i{0} 7, i{0} 8 }}>", int_bits)));
+    const std::string g = function_text(module, 1);
+    CHECK(g.contains("blit @.const.3, %compoundliteral"));
+    CHECK(g.contains("store %compoundliteral, %p"));
+    CHECK(text.contains("@.const.4 = internal constant <{ [3 x i8] c\"hi\\x00\", [1 x i8] zeroinitializer }>"));
+    CHECK(function_text(module, 2).contains("blit @.const.4, %s"));
+  }
+}

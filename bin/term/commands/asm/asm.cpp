@@ -14,7 +14,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "asm.hpp"
-#include <QFileInfo>
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -22,10 +21,11 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "../../basic_lazy_sink.hpp"
 #include "../../shared.hpp"
+#include "../frontend.hpp"
 #include "../link_os.hpp"
-#include "help/builtins/figure_wrappers.hpp"
 #include "spdlog/sinks/stdout_sinks.h"
 
 namespace {
@@ -37,17 +37,16 @@ bool write_lines(const std::filesystem::path &path, const std::vector<std::strin
 
 } // namespace
 
-AsmTask::AsmTask(int ed, std::string userFname, QObject *parent) : Task(parent), ed(ed), userIn(userFname) {
+AsmTask::AsmTask(int ed, std::string userFname) : ed(ed), userIn(userFname) {
   auto console_sink = std::make_shared<spdlog::sinks::stderr_sink_mt>();
   console_sink->set_level(spdlog::level::warn);
   console_sink->set_pattern("%v%");
 
-  QString fname = QString::fromStdString(userFname);
-  if (errOut) fname = QString::fromStdString(*errOut);
-  else if (pepoOut) fname = QString::fromStdString(*pepoOut);
-  QFileInfo base(fname);
-  QString errFName = base.path() + "/" + base.completeBaseName() + ".err.txt";
-  auto file_sink = std::make_shared<spdlog::sinks::basic_lazy_file_sink_mt>(errFName.toStdString(), true);
+  std::filesystem::path base = userFname;
+  if (errOut) base = *errOut;
+  else if (pepoOut) base = *pepoOut;
+  const std::string errFName = base.replace_extension(".err.txt").string();
+  auto file_sink = std::make_shared<spdlog::sinks::basic_lazy_file_sink_mt>(errFName, true);
   file_sink->set_level(spdlog::level::warn);
   file_sink->set_pattern("%v");
   _log.sinks() = {console_sink, file_sink};
@@ -66,24 +65,24 @@ void AsmTask::setOsListingFname(std::string fname) { osListOut = fname; }
 
 void AsmTask::emitElfTo(std::string fname) { elfOut = fname; }
 
-void AsmTask::run() {
+int AsmTask::run() {
   if (ed != 6) {
     _log.error("asm only supports Pep/10 (--ed 6). Use as and ld for other architectures.");
-    return emit finished(2);
+    return 2;
   }
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
-  if (book == nullptr) return emit finished(2);
+  if (book == nullptr) return 2;
 
   const auto user_source = term::read_text(userIn);
   if (!user_source) {
     _log.error("Failed to open source file for reading: {}", userIn);
-    return emit finished(3);
+    return 3;
   }
 
   using pepp::tc::OSKind;
   const auto os = term::link_os(_log, *book, forceBm ? OSKind::BareMetal : OSKind::Full, osIn);
-  if (os.executable == nullptr) return emit finished(6);
+  if (os.executable == nullptr) return 6;
   if (osListOut) {
     const auto listing = os.executable->listing(0);
     if (!listing) _log.error("Failed to list the OS: {}", listing.error());
@@ -94,7 +93,7 @@ void AsmTask::run() {
   term::log_diagnostics(_log, userIn, user);
   if (!user.ok()) {
     _log.error("Assembly failed for {}", userIn);
-    return emit finished(6);
+    return 6;
   }
 
   if (elfOut) {
@@ -119,5 +118,5 @@ void AsmTask::run() {
   else if (!write_lines(pepl_path, *listing))
     _log.error("Failed to open listing for writing: {}", pepl_path.string());
 
-  return emit finished(0);
+  return 0;
 }

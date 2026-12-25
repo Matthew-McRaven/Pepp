@@ -19,24 +19,22 @@
 #include <fmt/ranges.h>
 #include <ranges>
 #include <utility>
-#include "core/compile/ir_linear/attr_comment.hpp"
-#include "core/compile/ir_linear/attr_symbol.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
-#include "core/compile/lex/tokens.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
+#include "core/langs/asmb/context.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const std::shared_ptr<lex::Token>> tokens,
+std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbToken *const> tokens,
                                                            const lex::AsmbLexer &lexer) {
-  const auto is_comma = [](const std::shared_ptr<lex::Token> &token) {
-    return token->type() == lex::Literal::TYPE && std::static_pointer_cast<lex::Literal>(token)->literal == ",";
-  };
+  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::AsmbPunct::Comma); };
   std::vector<std::string> ret;
   if (tokens.empty()) return ret;
   // Each argument is the text from its first token to its last excluding the ,. An empty argument has no tokens.
@@ -44,96 +42,104 @@ std::vector<std::string> pepp::tc::parser::split_arguments(std::span<const std::
   while (true) {
     const auto tail = std::find_if(head, tokens.end(), is_comma);
     if (head == tail) ret.emplace_back();
-    else ret.emplace_back(lexer.view({(*head)->location().lower(), (*(tail - 1))->location().upper()}));
+    else ret.emplace_back(lexer.view({(*head)->location.span.lower(), (*(tail - 1))->location.span.upper()}));
     if (tail == tokens.end()) break;
     head = tail + 1;
   }
   return ret;
 }
 
-void pepp::tc::parser::MacroCapture::begin(std::shared_ptr<InlineMacroDefinition> definition) {
-  _definition = std::move(definition);
-}
+void pepp::tc::parser::MacroCapture::begin(InlineMacroDefinition *definition) { _definition = definition; }
 
 std::expected<void, pepp::tc::parser::MacroCapture::Error>
-pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, MacroRegistry &registry) {
+pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, AsmbContext &ctx) {
   using Kind = Error::Kind;
   const auto definition = std::exchange(_definition, nullptr);
-  const auto start = lexer.current_location();
+  const std::string name(definition->name);
+  const auto start = lexer.cursor().location();
   // Extent of the body's text, if it has any.
   std::optional<support::Location> first, last, end;
   for (int depth = 1; depth > 0;) {
     if (!lexer.input_remains())
-      return std::unexpected(Error{Kind::Unterminated, {start, lexer.current_location()}, definition->name});
-    const auto token = lexer.next_token();
-    if (!token) continue;
-    else if (token->type() == lex::DotCommand::TYPE) {
-      const auto dot = bits::to_upper(token->to_string());
+      return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, name});
+    const auto &token = *lexer.next_token();
+    const auto location = token.location.span;
+    if (token.is_category(lex::AsmbCategory::Directive)) {
+      const auto dot = bits::to_upper(token.text);
       if (dot == "MACRO") ++depth;
       else if (dot == "ENDM" && --depth == 0) {
-        end = token->location().upper();
+        end = location.upper();
         break;
       }
     }
-    if (!first) first = token->location().lower();
+    if (!first) first = location.lower();
     // The body excludes the newline ending its last line.
-    if (token->type() != lex::Empty::TYPE) last = token->location().upper();
+    if (!token.ends_line()) last = location.upper();
   }
   // Nothing may follow .ENDM on its line.
   if (lexer.input_remains())
-    if (const auto newline = lexer.next_token(); newline && newline->type() != lex::Empty::TYPE)
-      return std::unexpected(Error{Kind::MissingNewline, newline->location(), definition->name});
+    if (const auto &newline = *lexer.next_token(); !newline.ends_line())
+      return std::unexpected(Error{Kind::MissingNewline, newline.location.span, name});
 
   auto macro = std::make_shared<MacroDefinition>();
-  macro->name = definition->name;
+  macro->name = name;
   for (const auto &argument : definition->arguments)
-    macro->arguments.emplace_back(MacroDefinition::Argument{.name = argument, .default_value = std::nullopt});
-  if (first && last) definition->body = macro->body = lexer.view({*first, *last});
-  if (const auto header = definition->source_interval.lower(); header.valid() && end)
-    definition->source = lexer.view({support::Location(header.row, 0), *end});
-  if (!registry.insert(macro))
-    return std::unexpected(Error{Kind::Redefinition, {start, last.value_or(start)}, definition->name});
-  definition->macro = macro;
+    macro->arguments.emplace_back(
+        MacroDefinition::Argument{.name = std::string(argument), .default_value = std::nullopt});
+  if (first && last) {
+    macro->body = lexer.view({*first, *last});
+    definition->body = ctx.arena().copy_text(macro->body);
+  }
+  if (const auto header = definition->location.span.lower(); header.valid() && end)
+    definition->source = ctx.arena().copy_text(lexer.view({support::Location(header.row, 0), *end}));
+  if (!ctx.macros()->insert(macro))
+    return std::unexpected(Error{Kind::Redefinition, {start, last.value_or(start)}, name});
+  definition->macro = macro.get();
   return {};
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, std::optional<MacroComments> comments) {
+pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
+                                                     std::optional<MacroComments> comments) {
   IRProgram ret;
   // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
-  std::deque<std::shared_ptr<tc::LinearIR>> work_queue(program.begin(), program.end());
+  std::deque<MachineIR *> work_queue(program.begin(), program.end());
   // The leader only reserves the comment's column, since the comment line adds its own.
   const std::string leader(1, comments ? comments->comment_leader : ' ');
+  const auto comment_line = [&ctx](std::string_view text) {
+    return ctx.make_line<CommentLine>(Comment(ctx.arena().copy_text(text)));
+  };
   while (!work_queue.empty()) {
-    auto line = work_queue.front();
+    auto *line = work_queue.front();
     work_queue.pop_front();
     switch (line->type()) {
     case InlineMacroDefinition::TYPE: {
       if (!comments || !comments->list_definition) continue;
       // A leading space becomes the comment leader. Otherwise, the leader is prepended.
-      const auto definition = std::static_pointer_cast<pepp::tc::InlineMacroDefinition>(line);
-      for (const auto row : std::views::split(std::string_view(definition->source), '\n')) {
+      const auto *definition = static_cast<const InlineMacroDefinition *>(line);
+      for (const auto row : std::views::split(definition->source, '\n')) {
         std::string_view text(row.begin(), row.end());
         if (text.starts_with(' ')) text.remove_prefix(1);
-        auto comment = std::make_shared<CommentLine>(Comment{std::string(text)});
-        comment->source_interval = definition->source_interval;
-        ret.emplace_back(std::move(comment));
+        auto comment = comment_line(text);
+        comment->location = definition->location;
+        ret.emplace_back(comment);
       }
       continue;
     }
     case MacroInstantiation::TYPE: {
       // The symbol, an opening comment, the body, and a closing comment.
-      const auto macro = std::static_pointer_cast<pepp::tc::MacroInstantiation>(line);
-      std::vector<std::shared_ptr<LinearIR>> expansion;
+      using namespace bits;
+      const auto *macro = static_cast<const MacroInstantiation *>(line);
+      std::vector<MachineIR *> expansion;
       if (const auto symbol = macro->typed_attribute<SymbolDeclaration>(); symbol)
-        expansion.emplace_back(std::make_shared<SymbolLine>(SymbolDeclaration{symbol->entry}));
+        expansion.emplace_back(ctx.make_line<SymbolLine>(SymbolDeclaration{symbol->entry}));
       // Allow individual macros to opt out of start/end comments
-      const auto *individual_disable = macro->typed_attribute<ExpansionComments>();
-      const bool enable_comments = comments && (!individual_disable || individual_disable->value);
+      const bool enable_comments = comments && !any(macro->line_flags & MachineIR::Flags::ExpansionCommentsSuppressed);
       if (enable_comments) {
         const auto comment = macro->typed_attribute<Comment>();
         const auto args = fmt::format("{}", fmt::join(macro->arguments, comments->argument_separator));
-        auto start = comments->columns(leader, macro->macro->name, args, comment ? leader + comment->value : "");
-        expansion.emplace_back(std::make_shared<CommentLine>(Comment{start.substr(1)}));
+        auto start = comments->columns(leader, macro->macro->name, args,
+                                       comment ? fmt::format("{}{}", leader, comment->value) : "");
+        expansion.emplace_back(comment_line(start.substr(1)));
       }
       // Drop the body's final newline for nicer listing output.
       const auto &body = macro->lines;
@@ -141,26 +147,33 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(const IRProgram &program, s
       expansion.insert(expansion.end(), body.begin(), body.end() - (trailing_newline ? 1 : 0));
       if (enable_comments) {
         auto end = comments->columns(leader, "End " + macro->macro->name, "", "");
-        expansion.emplace_back(std::make_shared<CommentLine>(Comment{end.substr(1)}));
+        expansion.emplace_back(comment_line(end.substr(1)));
       }
       // Rows in a macro body are not rows of the original source file. Map the inner lines back to the source.
-      for (const auto &expanded : expansion) expanded->source_interval = macro->source_interval;
+      for (const auto &expanded : expansion) expanded->location = macro->location;
       work_queue.insert(work_queue.begin(), expansion.begin(), expansion.end());
       continue;
     }
-    // Copy all non-macro lines to the output.
     default: ret.emplace_back(line);
     }
   }
   return ret;
 }
 
-std::vector<std::shared_ptr<const pepp::tc::InlineMacroDefinition>>
-pepp::tc::parser::defined_macros(const IRProgram &program) {
-  std::vector<std::shared_ptr<const InlineMacroDefinition>> ret;
-  for_each_line(program, [&](const std::shared_ptr<LinearIR> &line) {
-    if (line->type() == InlineMacroDefinition::TYPE)
-      ret.emplace_back(std::static_pointer_cast<const InlineMacroDefinition>(line));
+pepp::tc::IRProgram pepp::tc::parser::flatten_functions(std::span<MachineIR *const> program) {
+  IRProgram ret;
+  for (auto *line : program) {
+    if (line->type() != MachineFunction::TYPE) ret.emplace_back(line);
+    else ret.insert(ret.end(), line->children().begin(), line->children().end());
+  }
+  return ret;
+}
+
+std::vector<const pepp::tc::InlineMacroDefinition *>
+pepp::tc::parser::defined_macros(std::span<MachineIR *const> program) {
+  std::vector<const InlineMacroDefinition *> ret;
+  for_each_line(program, [&](MachineIR *line) {
+    if (line->type() == InlineMacroDefinition::TYPE) ret.emplace_back(static_cast<const InlineMacroDefinition *>(line));
   });
   return ret;
 }

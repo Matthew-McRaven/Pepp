@@ -1,0 +1,42 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <utility>
+#include <vector>
+#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
+
+namespace pepp::tc::ssa {
+
+class PassContext;
+
+enum class PromoteCounter : u32 {
+  SlotsPromoted = first_pass_counter,
+  Count,
+};
+
+inline constexpr auto promote_counter_names = pass_counter_names<PromoteCounter>("slots_promoted");
+
+// Turns each qualifying stack slot into a temporary, which the function may then define more than once. The temporary
+// is undef on a path loading the slot before storing to it. Returns an error for each qualifying slot with a load and
+// no store, and then leaves the function unchanged.
+std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context);
+
+} // namespace pepp::tc::ssa

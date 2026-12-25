@@ -31,13 +31,13 @@ void report(const ArchiveError &error) {
 }
 } // namespace
 
-ArDumpTask::ArDumpTask(Options &opts, QObject *parent) : Task(parent), _opts(opts) {}
+ArDumpTask::ArDumpTask(Options &opts) : _opts(opts) {}
 
-void ArDumpTask::run() {
+int ArDumpTask::run() {
   const auto archive = PackedInputArchive::open(_opts.arfile);
   if (!archive) {
     report(archive.error());
-    return emit finished(1);
+    return 1;
   }
   std::cout << fmt::format("Archive '{}': {}, {} bytes\n", _opts.arfile, archive->thin() ? "thin" : "regular",
                            archive->size());
@@ -96,7 +96,7 @@ void ArDumpTask::run() {
 
   if (error) {
     report(*error);
-    return emit finished(1);
+    return 1;
   }
-  return emit finished(0);
+  return 0;
 }

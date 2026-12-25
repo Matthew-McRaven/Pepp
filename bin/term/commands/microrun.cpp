@@ -24,14 +24,14 @@
 #include "sim3/cores/pep/traced_pep9_mc2.hpp"
 #include "sim3/subsystems/ram/dense.hpp"
 
-MicroRunTask::MicroRunTask(int ed, std::string fname, int busWidth, QObject *parent)
-    : Task(parent), _ed(ed), _busWidth(busWidth), _pecpuIn(fname) {}
+MicroRunTask::MicroRunTask(int ed, std::string fname, int busWidth)
+    : _ed(ed), _busWidth(busWidth), _pecpuIn(fname) {}
 
 void MicroRunTask::setUnitTests(std::string fname) { _unitTest = fname; }
 
 void MicroRunTask::setErrName(std::string fname) { _errName = fname; }
 
-void MicroRunTask::run() {
+int MicroRunTask::run() {
   using namespace Qt::StringLiterals;
 
   sim::api2::device::ID id = 0;
@@ -49,7 +49,7 @@ void MicroRunTask::run() {
     QFile f(QString::fromStdString(_pecpuIn)); // auto-closes
     if (!f.exists()) {
       std::cerr << "Source file does not exist.\n";
-      return emit finished(3);
+      return 3;
     }
     (void)f.open(QIODevice::ReadOnly | QIODevice::Text);
     source_text = f.readAll();
@@ -59,7 +59,7 @@ void MicroRunTask::run() {
     QFile f(QString::fromStdString(*_unitTest)); // auto-closes
     if (!f.exists()) {
       std::cerr << "Test file does not exist.\n";
-      return emit finished(3);
+      return 3;
     }
     (void)f.open(QIODevice::ReadOnly | QIODevice::Text);
     unit_test_text = f.readAll();
@@ -70,7 +70,7 @@ void MicroRunTask::run() {
   switch (_ed) {
   case 5: arch = pepp::Architecture::PEP9; break;
   case 6: arch = pepp::Architecture::PEP10; break;
-  default: std::cerr << "Invalid edition: " << _ed << std::endl; return emit finished(4);
+  default: std::cerr << "Invalid edition: " << _ed << std::endl; return 4;
   }
 
   std::unique_ptr<targets::pep9::mc2::BaseCPU> cpu;
@@ -78,7 +78,7 @@ void MicroRunTask::run() {
   else if (_busWidth == 2) cpu = std::make_unique<targets::pep9::mc2::CPUWordBus>(desc_cpu, nextID);
   else {
     std::cerr << "Invalid bus width :" << _busWidth << std::endl;
-    return emit finished(4);
+    return 4;
   }
   cpu->setTarget(&mem, nullptr);
   cpu->setConstantRegisters(arch);
@@ -131,8 +131,8 @@ void MicroRunTask::run() {
       std::cerr << "Failed to open error log for writing: " << errFName.toStdString() << std::endl;
       for (auto const &message : errors) qWarning().noquote().nospace() << message.trimmed();
     }
-    return emit finished(6);
+    return 6;
   }
 
-  return emit finished(0);
+  return 0;
 }

@@ -18,34 +18,36 @@
 #include <iostream>
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
+#include "core/resources/figures/figure.hpp"
+#include "core/resources/figures/fragment.hpp"
+#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "fmt/format.h"
-#include "help/builtins/figure_wrappers.hpp"
 
-GetFigTask::GetFigTask(int ed, std::string ch, std::string fig, std::string type, bool isFigure, QObject *parent)
-    : Task(parent), ed(ed), isFigure(isFigure), ch(ch), fig(fig), type(type) {}
+GetFigTask::GetFigTask(int ed, std::string ch, std::string fig, std::string type, bool isFigure)
+    : ed(ed), isFigure(isFigure), ch(ch), fig(fig), type(type) {}
 
-void GetFigTask::run() {
+int GetFigTask::run() {
 
-  pepp::BuiltinRegistry books(builtins::QtFilesystemProvider::create());
+  pepp::BuiltinRegistry books(pepp::TarFilesystemProvider::embedded());
   auto book = books.find_book(pepp::edition_name(ed));
-  if (book == nullptr) return emit finished(1);
+  if (book == nullptr) return 1;
   std::shared_ptr<const pepp::Figure> item = nullptr;
   if (isFigure) item = book->find_figure(ch, fig);
   else item = book->find_problem(ch, fig);
   if (item == nullptr) {
     std::cerr << fmt::format("{} {}.{} does not exist.\n", isFigure ? "Figure" : "Problem", ch, fig);
-    return emit finished(1);
+    return 1;
   }
 
   if (!item->has_fragment(this->type)) {
     std::cerr << fmt::format("{} {}.{} does not contain a \"{}\" variant.\n", isFigure ? "Figure" : "Problem", ch, fig,
                              type);
 
-    return emit finished(2);
+    return 2;
   }
 
   auto body = item->find_fragment(type)->contents();
   std::cout << body << std::endl;
 
-  return emit finished(0);
+  return 0;
 }

@@ -16,26 +16,21 @@
  */
 
 #include "ir_visitor.hpp"
-#include "core/compile/ir_linear/line_base.hpp"
-#include "core/compile/ir_linear/line_comment.hpp"
-#include "core/compile/ir_linear/line_dot.hpp"
-#include "core/compile/ir_linear/line_empty.hpp"
-#include "core/compile/ir_linear/line_macro.hpp"
-#include "core/compile/ir_linear/line_symbol.hpp"
+#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
-void pepp::tc::accept(RISCVIRVisitor &visitor, const LinearIR *line) {
-  using Type = LinearIRType;
+void pepp::tc::accept(RISCVIRVisitor &visitor, const MachineIR *line) {
+  using Type = MachineIR::Type;
   switch (line->type()) {
   case EmptyLine::TYPE: visitor.visit(static_cast<const EmptyLine *>(line)); break;
   case CommentLine::TYPE: visitor.visit(static_cast<const CommentLine *>(line)); break;
   case SymbolLine::TYPE: visitor.visit(static_cast<const SymbolLine *>(line)); break;
-  case RTypeIR::TYPE: visitor.visit(static_cast<const RTypeIR *>(line)); break;
-  case ITypeIR::TYPE: visitor.visit(static_cast<const ITypeIR *>(line)); break;
-  case STypeIR::TYPE: visitor.visit(static_cast<const STypeIR *>(line)); break;
-  case BTypeIR::TYPE: visitor.visit(static_cast<const BTypeIR *>(line)); break;
-  case UTypeIR::TYPE: visitor.visit(static_cast<const UTypeIR *>(line)); break;
-  case JTypeIR::TYPE: visitor.visit(static_cast<const JTypeIR *>(line)); break;
+  case IntegerInstruction::TYPE: visitor.visit(static_cast<const IntegerInstruction *>(line)); break;
   case DotAlign::TYPE: visitor.visit(static_cast<const DotAlign *>(line)); break;
   case DotLiteral::TYPE: visitor.visit(static_cast<const DotLiteral *>(line)); break;
   case DotBlock::TYPE: visitor.visit(static_cast<const DotBlock *>(line)); break;
@@ -49,4 +44,4 @@ void pepp::tc::accept(RISCVIRVisitor &visitor, const LinearIR *line) {
   }
 }
 
-void pepp::tc::RISCVIRVisitor::accept(const LinearIR *line) { return pepp::tc::accept(*this, line); }
+void pepp::tc::RISCVIRVisitor::accept(const MachineIR *line) { return pepp::tc::accept(*this, line); }

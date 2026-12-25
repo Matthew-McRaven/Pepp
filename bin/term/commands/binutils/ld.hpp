@@ -27,8 +27,8 @@
 
 class LdTask : public Task {
 public:
-  LdTask(pepp::link::LinkConfig &config, QObject *parent = nullptr);
-  void run() override;
+  LdTask(pepp::link::LinkConfig &config);
+  int run() override;
 
 private:
   pepp::link::LinkConfig &_config;
@@ -96,6 +96,6 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->trigger_on_parse();
   ld->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&](QObject *parent) { return new LdTask(config, parent); };
+    task = [&]() { return std::make_unique<LdTask>(config); };
   });
 }

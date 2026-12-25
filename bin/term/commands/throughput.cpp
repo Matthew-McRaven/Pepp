@@ -164,9 +164,9 @@ auto make_riscv(bool use_sparse, bool traced) {
   return std::make_tuple(std::move(system), mem, cpu, tbdev);
 }
 
-ThroughputTask::ThroughputTask(WhichVersion ver, QObject *parent) : Task(parent), _version(ver) {}
+ThroughputTask::ThroughputTask(WhichVersion ver) : _version(ver) {}
 
-void ThroughputTask::run() {
+int ThroughputTask::run() {
   using namespace Qt::StringLiterals;
 
   std::chrono::high_resolution_clock::time_point start;
@@ -185,7 +185,7 @@ void ThroughputTask::run() {
   std::cout << fmt::format(locale, "Instructions: {:L}\n", maxInstr);
   std::cout << fmt::format(locale, "Throughput: {:L} instructions/second\n", (i32)(dt * maxInstr));
 
-  emit finished(0);
+  return 0;
 }
 
 std::vector<u8> ThroughputTask::pep_program(TestProgram prog) const {
@@ -269,7 +269,7 @@ std::chrono::high_resolution_clock::time_point ThroughputTask::do_sim3() {
   auto bp = p.compile("10 + 2");
   if (bp == nullptr) {
     std::cerr << "Failed to compile breakpoint expression.\n";
-    emit finished(1);
+    return 1;
     return;
   }*/
   // debugger->bps->addBP(0 /*, bp.get()*/);

@@ -17,22 +17,9 @@
 #pragma once
 #include <QtCore>
 #include <QtQmlIntegration>
+#include "core/version.hpp"
 
 namespace about {
-const char *g_GIT_SHA1();
-bool g_GIT_HAS_TAG();
-const char *g_GIT_TAG();
-const char *g_CXX_COMPILER_ID();
-const char *g_CXX_COMPILER_VERSION();
-const char *g_BUILD_SYSTEM_NAME();
-const char *g_BUILD_SYSTEM_VERSION();
-const char *g_BUILD_SYSTEM_PROCESSOR();
-const char *g_BUILD_TIMESTAMP();
-const char *g_BUILD_YEAR();
-int g_MAJOR_VERSION();
-int g_MINOR_VERSION();
-int g_PATCH_VERSION();
-bool g_GIT_LOCAL_CHANGES();
 
 class Version : public QObject {
   Q_OBJECT

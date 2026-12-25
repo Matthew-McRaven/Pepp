@@ -16,36 +16,30 @@
 #include "core/langs/expr/lexer.hpp"
 #include <catch.hpp>
 #include <string>
-#include <unordered_set>
 #include <vector>
-#include "core/compile/lex/tokens.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
 
 namespace {
 namespace lex = pepp::tc::lex;
 using pepp::tc::expr::ExpressionLexer;
+using pepp::tc::expr::Token;
 using pepp::tc::support::Location;
 using pepp::tc::support::SeekableData;
 
-// Lex until EoF. Identifier tokens point into the pool, so it must outlive them.
-std::vector<std::shared_ptr<lex::Token>> lex_all(std::shared_ptr<std::unordered_set<std::string>> pool, std::string text,
-                                                 Location origin = Location(0, 0),
-                                                 pepp::tc::expr::Options options = {}) {
-  ExpressionLexer lexer(pool, SeekableData(std::move(text), origin), options);
-  std::vector<std::shared_ptr<lex::Token>> ret;
+// Lex until EoF. Token text views into the lexer's input, so the lexer must outlive the tokens.
+std::vector<Token> lex_all(ExpressionLexer &lexer) {
+  std::vector<Token> ret;
   do {
-    ret.push_back(lexer.next_token());
-    REQUIRE(ret.back() != nullptr);
+    ret.push_back(*lexer.next_token());
     REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
-  } while (ret.back()->type() != lex::EoF::TYPE);
+  } while (ret.back().category != lex::TokenCategory::Eof);
   return ret;
 }
 
-// The repr() of each token, so a whole token stream can be compared at once.
-std::vector<std::string> reprs(const std::string &text, pepp::tc::expr::Options options = {}) {
-  auto pool = std::make_shared<std::unordered_set<std::string>>();
+// The token_repr() of each token, so a whole token stream can be compared at once.
+std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options = {}) {
+  ExpressionLexer lexer(SeekableData(text), options);
   std::vector<std::string> ret;
-  for (const auto &token : lex_all(pool, text, Location(0, 0), options)) ret.push_back(token->repr());
+  for (const auto &token : lex_all(lexer)) ret.push_back(pepp::tc::expr::token_repr(token));
   return ret;
 }
 } // namespace
@@ -59,6 +53,10 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     // Only leading, so a lone . is the location counter and .Lx a GNU local label.
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
           V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
+    // main.0 is a static local in GCC's output.
+    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2 x²", {.identifiers = Identifiers::Gas}) ==
+          V{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)", "Literal(+)", "Integer(1)",
+            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "Identifier(x²)", "EoF()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
@@ -95,19 +93,23 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs("0x") == V{"Invalid(0x)", "EoF()"});
     CHECK(reprs("18446744073709551616") == V{"Invalid(18446744073709551616)", "EoF()"}); // Exceeds 64 bits.
     CHECK(reprs("'ab'") == V{"Invalid(')", "Identifier(ab)", "Invalid(')", "EoF()"});
+    // No name may contain a no-break space, a curly quote, or a truncated UTF-8 sequence, so each byte becomes Invalid.
+    CHECK(reprs("\xC2\xA0 \xE2\x80\x99 \xC3", {.identifiers = pepp::tc::expr::Options::Identifiers::Gas}) ==
+          V{"Invalid(\xC2)", "Invalid(\xA0)", "Invalid(\xE2)", "Invalid(\x80)", "Invalid(\x99)", "Invalid(\xC3)",
+            "EoF()"});
   }
   SECTION("Whitespace and newlines") {
     CHECK(reprs("") == V{"EoF()"});
-    CHECK(reprs(" \t a \r\n b ") == V{"Identifier(a)", "Empty()", "Identifier(b)", "EoF()"});
+    CHECK(reprs(" \t a \r\n b ") == V{"Identifier(a)", "Newline()", "Identifier(b)", "EoF()"});
   }
   SECTION("Locations are relative to the start of the input") {
-    auto pool = std::make_shared<std::unordered_set<std::string>>();
-    const auto tokens = lex_all(pool, "  ab+0x10", Location(2, 5));
+    ExpressionLexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
+    const auto tokens = lex_all(lexer);
     REQUIRE(tokens.size() == 4);
-    CHECK(tokens[0]->location().lower() == Location(2, 7)); // ab
-    CHECK(tokens[0]->location().upper() == Location(2, 9));
-    CHECK(tokens[1]->location().lower() == Location(2, 9)); // +
-    CHECK(tokens[2]->location().lower() == Location(2, 10)); // 0x10
-    CHECK(tokens[2]->location().upper() == Location(2, 14));
+    CHECK(tokens[0].location.span.lower() == Location(2, 7)); // ab
+    CHECK(tokens[0].location.span.upper() == Location(2, 9));
+    CHECK(tokens[1].location.span.lower() == Location(2, 9));  // +
+    CHECK(tokens[2].location.span.lower() == Location(2, 10)); // 0x10
+    CHECK(tokens[2].location.span.upper() == Location(2, 14));
   }
 }
