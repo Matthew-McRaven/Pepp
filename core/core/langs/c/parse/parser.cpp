@@ -118,12 +118,24 @@ void Parser::report_inline_statics() {
   }
 }
 
+void Parser::mark_inline_definitions(std::span<Declaration> declarations) {
+  // GNU C89 exports a plain inline definition. TODO: export no 'extern inline' definition under GNU C89.
+  if (_ctx.options().std < CStd::C99) return;
+  for (Declaration &declaration : declarations) {
+    if (!declaration.body) continue;
+    const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(declaration.name));
+    declaration.is_inline_definition =
+        function && function->linkage == Linkage::External && function->allows_inline_definition;
+  }
+}
+
 TranslationUnit Parser::parse_translation_unit() {
   std::vector<Declaration> declarations;
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);
   const auto implied = tentative_definitions();
   report_undefined_inline_functions();
   report_inline_statics();
+  mark_inline_definitions(declarations);
   return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations)),
           _ctx.long_arena().copy_array(std::span<const Declaration>(implied))};
 }

@@ -45,7 +45,9 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
 
   auto fn = std::make_unique<ssa::Function>();
   fn->name = module_state.get_or_create_function_symbol(declaration.entity, declaration.name, type);
-  fn->linkage = module_state.definition_linkage(declaration.entity);
+  // An inline definition provides no external definition (C23 6.7.4p7).
+  fn->linkage = declaration.is_inline_definition ? ssa::Linkage::AvailableExternally
+                                                 : module_state.definition_linkage(declaration.entity);
   fn->signature.params = fn->arena.copy_array<ssa::AbiParam>(info->params);
   fn->signature.result = info->result;
   FunctionState state(module_state, *fn);

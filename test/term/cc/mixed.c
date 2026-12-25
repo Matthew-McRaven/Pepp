@@ -15,12 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 int scale(int value);
-int quadruple(int value);
+// An inline definition exports no symbol. The linker takes quadruple from quadruple.pep.
+inline int quadruple(int value) { return value << 2; }
 // The memory-mapped output port, which the OS exports.
 extern volatile unsigned char charOut;
-// The linker fills in this pointer, since another object defines scale.
+// The linker fills in these pointers, since other objects define scale and quadruple.
 int (*scale_pointer)(int) = scale;
+int (*quadruple_pointer)(int) = quadruple;
 int main(void) {
-  charOut = (unsigned char)(quadruple(scale_pointer(1)) + 'A');
+  charOut = (unsigned char)(quadruple_pointer(scale_pointer(1)) + 'A');
   return 0;
 }

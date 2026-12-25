@@ -102,20 +102,34 @@ TEST_CASE("C lowering defines each static local as a data object of its function
   }
 }
 
-TEST_CASE("C lowering takes the linkage of a definition from its first declaration",
+TEST_CASE("C lowering takes the linkage of a definition from its declarations",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   for (const auto &layout : {pep10(), rv32()}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
                  "static int f(void); int f(void) { return 1; }\n"
-                 "static int s; extern int s; int h(void) { return f() + s; }\n",
+                 "static int s; extern int s; int h(void) { return f() + s; }\n"
+                 "inline int g(void); inline int g(void) { return 2; }\n"
+                 "inline int k(void) { return 3; } extern int k(void);\n"
+                 "static inline int m(void) { return 4; }\n",
                  module);
-    REQUIRE(module.functions.size() == 2);
+    REQUIRE(module.functions.size() == 5);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
-    // A later declaration, even the defining one, does not change the linkage.
+    // A later declaration, even the defining one, does not change internal linkage.
     CHECK(function_text(module, 0).contains("define internal @f("));
-    CHECK(function_text(module, 1).contains("define @h("));
     CHECK(module_text(module).contains("@s = internal global"));
+    CHECK(function_text(module, 1).contains("define @h("));
+    CHECK(function_text(module, 2).contains("define available_externally @g("));
+    // The 'extern' declaration after the definition of k makes the definition external.
+    CHECK(function_text(module, 3).contains("define @k("));
+    CHECK(function_text(module, 4).contains("define internal @m("));
   }
+  // GNU C89 exports a plain inline definition.
+  CompileOptions c89;
+  c89.std = CStd::C89;
+  CompileContext ctx(pep10(), c89);
+  ssa::Module module;
+  lower_source(ctx, "inline int f(void) { return 1; }\n", module);
+  CHECK(function_text(module, 0).contains("define @f("));
 }
