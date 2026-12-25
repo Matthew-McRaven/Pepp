@@ -89,7 +89,8 @@ void place_data(const ssa::Module &module, StreamerBase &streamer) {
   std::string previous_section;
   for (const ssa::DataDefinition &data : module.data) {
     const std::string_view name = module.names.text(data.name);
-    if (data.duration != ssa::StorageDuration::Static) unsupported(fmt::format("thread storage of '{}'", name));
+    if (ssa::is_declaration_for_linker(data.linkage)) continue;
+    else if (data.duration != ssa::StorageDuration::Static) unsupported(fmt::format("thread storage of '{}'", name));
     else if (data.section.name) unsupported(fmt::format("the section of '{}'", name));
 
     const SectionDescriptor section = section_for(data);

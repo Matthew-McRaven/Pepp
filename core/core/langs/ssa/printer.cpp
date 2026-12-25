@@ -294,6 +294,7 @@ std::string_view linkage_prefix(Linkage linkage) {
   case Linkage::Internal: return "internal ";
   case Linkage::External: break;
   case Linkage::Common: return "common ";
+  case Linkage::AvailableExternally: return "available_externally ";
   }
   return "";
 }

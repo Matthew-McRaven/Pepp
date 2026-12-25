@@ -61,6 +61,7 @@ enum class Keyword : u16 {
   Attributes,
   Internal,
   Common,
+  AvailableExternally,
   Global,
   Constant,
   Zeroinitializer,

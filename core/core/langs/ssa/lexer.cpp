@@ -141,6 +141,7 @@ constexpr KeywordText keywords[] = {
     {"attributes", Keyword::Attributes},
     {"internal", Keyword::Internal},
     {"common", Keyword::Common},
+    {"available_externally", Keyword::AvailableExternally},
     {"global", Keyword::Global},
     {"constant", Keyword::Constant},
     {"zeroinitializer", Keyword::Zeroinitializer},

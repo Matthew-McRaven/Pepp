@@ -22,8 +22,8 @@
 namespace pepp::tc::backend::pep10 {
 
 // Places the module's data definitions in order, with a .SECTION line before the first and before each change of
-// section. Callers must pass a streamer on a context given to define_symbols(). Throws std::runtime_error for thread
-// storage, a non-default section, or a run of more than 0xFFFF zero bytes.
+// section. Omits available_externally definitions. Callers must pass a streamer on a context given to define_symbols().
+// Throws std::runtime_error for thread storage, a non-default section, or a run of more than 0xFFFF zero bytes.
 void place_data(const ssa::Module &module, StreamerBase &streamer);
 
 } // namespace pepp::tc::backend::pep10

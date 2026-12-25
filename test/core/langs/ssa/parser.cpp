@@ -49,7 +49,7 @@ void check_round_trip(std::string_view text) {
 TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   // A printed function reads back as itself. The text uses %later before defining it.
   check_round_trip(
-      R"(define internal @f(%c: s8, %n: i16, ...) -> f64 attributes {section = ".text.f", section_flags = "ax"} {
+      R"(define available_externally @f(%c: s8, %n: i16, ...) -> f64 {
 ^start:
   jump ^loop(%c, Inf, -0, @g-4)
 

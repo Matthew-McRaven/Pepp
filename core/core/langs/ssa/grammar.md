@@ -66,7 +66,7 @@ declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` result-type
 type-list       ::= abi-param (`,` abi-param)* (`,` `...`)? | `...`
 function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` result-type)?
                     (`attributes` dictionary-attribute)? `{` entry-block block* `}`
-linkage         ::= `internal` | `common`
+linkage         ::= `internal` | `common` | `available_externally`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` abi-param
 // An abi-param's dictionary accepts only byval = type-alias. With byval, the data-type must be the i type as wide as a

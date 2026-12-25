@@ -29,7 +29,11 @@ enum class Linkage : u8 {
   External,
   // External. The linker merges common symbols of the same name into one.
   Common,
+  // External. Passes may read this definition, but another object file supplies the symbol.
+  AvailableExternally,
 };
+
+constexpr bool is_declaration_for_linker(Linkage linkage) noexcept { return linkage == Linkage::AvailableExternally; }
 
 // The section containing a definition.
 struct Section {

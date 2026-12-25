@@ -166,7 +166,7 @@ private:
   // <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
   // If finish() or verification fails, reports each error and returns nullptr.
   std::unique_ptr<Function> function();
-  // (internal | common)?
+  // (internal | common | available_externally)?
   Linkage linkage();
   // ( <param-list>? ) (-> <result-type>)? (attributes <dictionary-attribute>)?
   std::vector<Parameter> signature(Function &fn);

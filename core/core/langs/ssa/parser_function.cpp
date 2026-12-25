@@ -85,6 +85,7 @@ std::unique_ptr<Function> Parser::function() {
 Linkage Parser::linkage() {
   if (match_keyword(Keyword::Internal)) return Linkage::Internal;
   else if (match_keyword(Keyword::Common)) return Linkage::Common;
+  else if (match_keyword(Keyword::AvailableExternally)) return Linkage::AvailableExternally;
   return Linkage::External;
 }
 
