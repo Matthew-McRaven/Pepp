@@ -80,7 +80,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 
   c::Preprocessor pp(ctx);
   ssa::Module module;
-  const auto passes = ssa::default_passes(ssa::OptimizationLevel::O2, layout);
+  constexpr auto level = ssa::OptimizationLevel::O2;
+  const auto passes = ssa::default_passes(level, layout);
   observe::PassLog log;
   ssa::PassContext context(ctx.sources());
   // The passes throw on unsupported input, and every stage on a broken invariant.
@@ -88,8 +89,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
     c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
     if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources(), path));
     ssa::run_passes(module, passes, log, context, {.records_il = false});
-    auto object = c::lower_to_object(module, {.source = path}, {},
-                                     {.reorder_blocks = true, .remove_redundant_loads = true, .peephole = true});
+    auto object = c::lower_to_object(module, {.source = path}, {}, backend::pep10::default_codegen_options(level));
     if (!object) return std::unexpected(first_error(object.error(), ctx.sources(), path));
     return std::move(*object);
   } catch (const std::exception &error) {

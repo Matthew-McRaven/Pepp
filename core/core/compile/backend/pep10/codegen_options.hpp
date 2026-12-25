@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstddef>
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -29,5 +30,7 @@ struct CodeGenOptions {
   bool remove_redundant_loads = false;
   bool peephole = false;
 };
+
+CodeGenOptions default_codegen_options(ssa::OptimizationLevel level);
 
 } // namespace pepp::tc::backend::pep10

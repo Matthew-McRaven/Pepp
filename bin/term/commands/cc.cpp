@@ -35,7 +35,6 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/compiler_rt.hpp"
@@ -173,16 +172,6 @@ struct CompileSettings {
 
 void append(std::vector<Pass> &passes, const std::vector<Pass> &more) {
   passes.insert(passes.end(), more.begin(), more.end());
-}
-
-// Returns the limit on register assignments for an optimization level. A lower limit compiles faster to larger code.
-std::size_t default_max_assignments(ssa::OptimizationLevel level) {
-  switch (level) {
-  case ssa::OptimizationLevel::O0: return 100;
-  case ssa::OptimizationLevel::O1: return 1000;
-  case ssa::OptimizationLevel::O2: break;
-  }
-  return ralloc::default_max_assignments;
 }
 
 // Writes the make rule of -MD or -MMD for a compiled file. Returns false after printing an error.
@@ -324,10 +313,12 @@ int CcTask::run() {
 
   const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
   const bool optimizes = level >= ssa::OptimizationLevel::O1;
-  settings.codegen_options = {.max_assignments = _opts.max_assignments.value_or(default_max_assignments(level)),
-                              .reorder_blocks = _opts.reorder_blocks.value_or(optimizes),
-                              .remove_redundant_loads = _opts.remove_redundant_loads.value_or(optimizes),
-                              .peephole = _opts.peephole.value_or(optimizes)};
+  const auto defaults = backend::pep10::default_codegen_options(level);
+  settings.codegen_options = {
+      .max_assignments = _opts.max_assignments.value_or(defaults.max_assignments),
+      .reorder_blocks = _opts.reorder_blocks.value_or(defaults.reorder_blocks),
+      .remove_redundant_loads = _opts.remove_redundant_loads.value_or(defaults.remove_redundant_loads),
+      .peephole = _opts.peephole.value_or(defaults.peephole)};
   auto &optimizations = settings.optimization_passes;
   if (optimizes) optimizations = term::limit_passes(ssa::optimization_passes(level), _opts.pipeline);
   // Restore SSA form, since --pass-limit can end the list outside it.
@@ -424,9 +415,9 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
                   fmt::format("Limit the register assignments kept at each node of the tree decomposition (default: "
                               "{} at -O0, {} at -O1, {} at -O2)",
-                              default_max_assignments(ssa::OptimizationLevel::O0),
-                              default_max_assignments(ssa::OptimizationLevel::O1),
-                              default_max_assignments(ssa::OptimizationLevel::O2)))
+                              backend::pep10::default_codegen_options(ssa::OptimizationLevel::O0).max_assignments,
+                              backend::pep10::default_codegen_options(ssa::OptimizationLevel::O1).max_assignments,
+                              backend::pep10::default_codegen_options(ssa::OptimizationLevel::O2).max_assignments))
       ->option_text("<count>");
   term::add_pipeline_options(*cmd, opts.pipeline);
   add_gcc_options(*cmd, opts);
