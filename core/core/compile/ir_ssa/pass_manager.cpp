@@ -153,7 +153,7 @@ constexpr std::array pass_infos{
     PassInfo{.pass = Pass::PlaceBlocks, .forms = requires_tac, .run = run_on_functions<place_blocks>},
     PassInfo{.pass = Pass::Promote,
              .forms = general_output,
-             .run = run_on_functions<Pass::Promote, promote>,
+             .run = run_on_functions<promote>,
              .counter_names = promote_counter_names,
              .introduces_undef = true},
     PassInfo{.pass = Pass::RemoveUnreachableBlocks,

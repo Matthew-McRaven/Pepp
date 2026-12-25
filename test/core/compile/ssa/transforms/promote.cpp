@@ -21,10 +21,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "../parse_function.hpp"
 #include "../run_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/ssa/printer.hpp"
 
 TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
@@ -81,24 +78,26 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 }
 )");
 
-  // Nothing stores to %s, so promote() returns an error without changing the function.
-  const std::string_view never_stored = R"(define @g() -> i32 {
+  // With no store to give %s a class, each copy takes the class of its load.
+  const auto never_stored = rewrite(R"(define @g() -> i32 {
 ^start:
   %s = alloc 4 {align = 4} : (i16) -> i16
   %a = load %s : (i16) -> i32
+  %b = load %s : (i16) -> f32
   ret %a
 }
-)";
-  Module module;
-  pepp::tc::support::SourceFileTable sources;
-  Function &fn = parse_function(never_stored, module, sources);
-  std::vector<std::string> messages;
-  PassContext context(sources);
-  for (const VerifierError &error : promote(fn, module, context))
-    messages.push_back(to_string(error.code, error.argument));
-  CHECK(messages == std::vector{to_string(VerifierErrorCode::Slot_NeverStored, "s")});
-  CHECK(verify(fn, module).empty());
-  CHECK(to_string(fn, module, sources) == never_stored);
+)");
+  CHECK(counter_value(never_stored, PromoteCounter::SlotsPromoted) == 1);
+  REQUIRE(never_stored.remarks.size() == 1);
+  CHECK(never_stored.remarks[0].name == "SlotNeverStored");
+  CHECK(*never_stored.text == R"(define @g() -> i32 {
+^start:
+  nop : () -> ()
+  %a = copy undef : (i32) -> i32
+  %b = copy undef : (f32) -> f32
+  ret %a
+}
+)");
 
   // A volatile store leaves its slot, and the load from it, in memory.
   const std::string_view volatile_slot = R"(define @h() -> i16 {

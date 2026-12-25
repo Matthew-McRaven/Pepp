@@ -51,7 +51,7 @@ TEST_CASE("IL scalar replacement of aggregates chooses the locals to split",
                "store %v, %u2 : (i16, i16) -> ()",
        .slots_split = 3,
        .blits_split = 2},
-      // sroa leaves %s for promote to report as never stored.
+      // sroa leaves %s, loaded only at its own address, for promote.
       {.body = "%x = load %s : (i16) -> i16"},
       // Adding to %o before its alloc makes %o escape.
       {.body = "%a = add %o, 2 : (i16, i16) -> i16 %o = alloc 4 {align = 2} : (i16) -> i16 "

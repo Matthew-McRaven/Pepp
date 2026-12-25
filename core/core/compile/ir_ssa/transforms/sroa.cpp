@@ -210,7 +210,6 @@ void reject_conflicts(Candidates &candidates, const std::vector<Blit> &blits) {
         std::ranges::adjacent_find(candidate.partitions, [](const Partition &left, const Partition &right) {
           return pepp::core::intersects(left.bytes, right.bytes);
         });
-    // Leaves a local needing no rewrite to promote, which reports a load with no store.
     if (candidate.partitions.empty() || overlapping != candidate.partitions.end() || !candidate.needs_rewrite)
       candidate.whole = true;
   }
