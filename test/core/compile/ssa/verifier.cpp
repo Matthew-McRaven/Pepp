@@ -45,9 +45,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const auto errors = verify(fn, module);
   REQUIRE(errors.size() == 1);
   CHECK(errors[0].code == VerifierErrorCode::Block_Invalid);
-  const auto &jump_site = std::get<InsSite>(errors[0].subject);
-  CHECK(jump_site.block == start);
-  CHECK(jump_site.index == 0);
+  const auto &jump_point = std::get<ProgramPoint>(errors[0].subject);
+  CHECK(jump_point.block == start);
+  CHECK(jump_point.index == 0);
 
   const pepp::tc::support::SourceFileTable sources;
   CHECK(to_string(fn, module, sources).contains("jump <<UNLINKED BLOCK>>\n"));
@@ -235,6 +235,9 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
   source->jump.arg = {};
   source->jump.targets.push_back({target});
   CHECK(error_codes(function, module) == std::vector{Operand_Count});
+  // The block is listed twice, so verify() returns before checking jumps.
+  function.blocks.push_back(source);
+  CHECK(error_codes(function, module) == std::vector{BlockID_Invalid});
 }
 
 TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

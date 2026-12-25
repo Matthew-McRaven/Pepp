@@ -156,3 +156,129 @@ define @main() -> i16 {
 )";
   check_random_assignments(il, caller);
 }
+
+TEST_CASE("Pep/10 indexed address selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // %p1 to %p8 each have one use, so their accesses use sx mode. The access through %p9 uses x mode if X holds
+  // %p9. %i, %b and %old live throughout, so some accesses find A and X in use.
+  constexpr std::string_view il = R"(define @f(%i: i16, %b: i16) -> i16 {
+^start:
+  %arr = alloc 14 {align = 2} : (i16) -> i16
+  %old = add %b, 5 : (i16, i16) -> i16
+  %p1 = add %arr, %i : (i16, i16) -> i16
+  store %b, %p1 : (i16, i16) -> ()
+  %four = add %arr, 4 : (i16, i16) -> i16
+  %p2 = add %i, %four : (i16, i16) -> i16
+  store.i32 -305419896, %p2 : (i32, i16) -> ()
+  %five = add %arr, 5 : (i16, i16) -> i16
+  %p3 = add %five, %i : (i16, i16) -> i16
+  store.i8 %i, %p3 : (i16, i16) -> ()
+  %ten = add %arr, 10 : (i16, i16) -> i16
+  %p4 = add %ten, %i : (i16, i16) -> i16
+  store %arr, %p4 : (i16, i16) -> ()
+  %p5 = add %arr, %i : (i16, i16) -> i16
+  %x = load %p5 : (i16) -> i16
+  %p6 = add %arr, %i : (i16, i16) -> i16
+  %c = load.s8 %p6 : (i16) -> i16
+  %p7 = add %four, %i : (i16, i16) -> i16
+  %w = load %p7 : (i16) -> i32
+  %p8 = add %ten, %i : (i16, i16) -> i16
+  %a = load %p8 : (i16) -> i16
+  %zero = sub %a, %arr : (i16, i16) -> i16
+  %p9 = add %a, 6 : (i16, i16) -> i16
+  %v = load %p9 : (i16) -> i32
+  %low = trunc %v : (i32) -> i16
+  %s = shr %w, 16 : (i32, i16) -> i32
+  %high = trunc %s : (i32) -> i16
+  %t1 = add %x, %x : (i16, i16) -> i16
+  %s1 = add %t1, %c : (i16, i16) -> i16
+  %t2 = add %s1, %s1 : (i16, i16) -> i16
+  %s2 = add %t2, %low : (i16, i16) -> i16
+  %t3 = add %s2, %s2 : (i16, i16) -> i16
+  %s3 = add %t3, %high : (i16, i16) -> i16
+  %t4 = add %s3, %s3 : (i16, i16) -> i16
+  %s4 = add %t4, %zero : (i16, i16) -> i16
+  %s5 = add %s4, %old : (i16, i16) -> i16
+  %s6 = add %s5, %i : (i16, i16) -> i16
+  %s7 = xor %s6, %b : (i16, i16) -> i16
+  ret %s7
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(2, -16657) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0xBEEF,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    2,i
+         CALL    f
+         ADDSP   2,i
+         RET
+)";
+  check_random_assignments(il, caller);
+
+  ssa::Module module;
+  support::SourceFileTable sources;
+  parse_module("form tac\n" + std::string(il), module, sources);
+  const ssa::Function &fn = *module.functions[0];
+  ralloc::RegisterAssignment assignment = in_memory(fn);
+  CHECK(select_source(fn, module, assignment).contains(",sx"));
+  assignment.registers[find_tmp(fn, module, "p9").value] = backend::pep10::register_x;
+  CHECK(select_source(fn, module, assignment).contains("8,x"));
+}
+
+TEST_CASE("Pep/10 equivalent memory selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // Three values need slots: a store overwrites the source of %kept, %ptr is an address, and %o overlaps its source.
+  constexpr std::string_view il = R"(@g = global <{ i16 4660, i16 22136 }>
+@h = global <{ i16 1, i16 20, i16 300 }>
+define @f(%a: i16, %b: i16) -> i16 {
+^start:
+  %arr = alloc 4 {align = 2} : (i16) -> i16
+  %p = add %arr, 2 : (i16, i16) -> i16
+  %x = load @g+2 : (i16) -> i16
+  %w = load @g : (i16) -> i32
+  %kept = load @g+2 : (i16) -> i16
+  %y = add %a, %x : (i16, i16) -> i16
+  %hi = shr %x, 8 : (i16, i16) -> i16
+  %sum = add %w, %w : (i32, i32) -> i32
+  store %y, @g+2 : (i16, i16) -> ()
+  store %sum, %arr : (i32, i16) -> ()
+  %v = load %p : (i16) -> i16
+  %t1 = xor %kept, %v : (i16, i16) -> i16
+  store @g, %arr : (i16, i16) -> ()
+  %ptr = load %arr : (i16) -> i16
+  %z = load %ptr : (i16) -> i16
+  %t2 = add %t1, %z : (i16, i16) -> i16
+  %t3 = add %t2, %hi : (i16, i16) -> i16
+  %t4 = add %t3, %t3 : (i16, i16) -> i16
+  %t5 = add %t4, %y : (i16, i16) -> i16
+  %o = load @h+2 : (i16) -> i32
+  store %o, @h : (i32, i16) -> ()
+  %q = load @h : (i16) -> i16
+  %t6 = add %t5, %q : (i16, i16) -> i16
+  %t7 = xor %t6, %b : (i16, i16) -> i16
+  ret %t7
+}
+define @main() -> i16 {
+^start:
+  %r = call @f(2, -16657) : (i16, i16) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    LDWA    0xBEEF,i
+         SUBSP   2,i
+         STWA    0,s
+         LDWA    2,i
+         CALL    f
+         ADDSP   2,i
+         RET
+)";
+  check_random_assignments(il, caller);
+
+  ssa::Module module;
+  support::SourceFileTable sources;
+  parse_module("form tac\n" + std::string(il), module, sources);
+  const ssa::Function &fn = *module.functions[0];
+  CHECK(select_source(fn, module, in_memory(fn)).contains("LDBA    g+2,d"));
+}

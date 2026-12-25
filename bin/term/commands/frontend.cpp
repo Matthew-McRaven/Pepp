@@ -15,42 +15,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "frontend.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <ranges>
 #include <system_error>
+#include <utility>
+#include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/ssa/parser.hpp"
 
-namespace {
-
 using namespace pepp::tc;
-
-std::string_view severity_label(Severity sev) noexcept {
-  switch (sev) {
-  case Severity::Note: return "note";
-  case Severity::Warning: return "warning";
-  case Severity::Error: return "error";
-  case Severity::Fatal: return "fatal error";
-  }
-  return "error";
-}
-
-void print_message(const support::SourceFileTable &sources, const support::SourceLocation &where,
-                   std::string_view label, std::string_view message) {
-  if (where.file) {
-    std::cerr << sources.name(where.file);
-    if (where.span.valid()) {
-      const auto pos = where.span.lower();
-      std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
-    }
-    std::cerr << ": ";
-  }
-  std::cerr << label << ": " << message << '\n';
-}
-
-} // namespace
 
 std::optional<pepp::tc::DataLayout> term::parse_march(std::string_view march) {
   auto ret = pepp::tc::find_data_layout(march);
@@ -91,6 +68,12 @@ std::optional<std::string> term::read_text(std::string_view path) {
   return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+std::string term::display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }
+
+std::string term::default_name(const std::string &input_file, const char *extension) {
+  return std::filesystem::path(input_file).stem().string() + extension;
+}
+
 std::optional<std::string> term::current_directory() {
   std::error_code error;
   const auto directory = std::filesystem::current_path(error);
@@ -98,12 +81,9 @@ std::optional<std::string> term::current_directory() {
   return directory.string();
 }
 
-void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources) {
-  for (const auto &[where, diag] : diagnostics) {
-    print_message(sources, where, severity_label(diag.severity), diag.message);
-    for (const auto &note : diag.notes)
-      print_message(sources, note.where, severity_label(Severity::Note), note.message);
-  }
+void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
+                             std::string_view default_file, Severity least_severity) {
+  std::cerr << format_diagnostics(diagnostics, sources, default_file, least_severity);
 }
 
 bool term::write_output(const std::string &path, std::string_view text) {
@@ -117,4 +97,14 @@ bool term::write_output(const std::string &path, std::string_view text) {
     out << text;
   }
   return true;
+}
+
+void term::replace_gcc_options(std::vector<const char *> &args) {
+  static constexpr std::pair<std::string_view, const char *> replacements[] = {
+      {"-O", "-O1"}, {"-W", "-Wextra"}, {"-g", "-g2"}, {"-M", "--dependencies"}};
+  const auto command = std::ranges::find_if(
+      args, [](std::string_view arg) { return arg == "cc" || arg == "pcc" || arg == "cpp" || arg == "il"; });
+  for (auto &arg : std::ranges::subrange(command, args.end()))
+    for (const auto &[option, replacement] : replacements)
+      if (option == arg) arg = replacement;
 }

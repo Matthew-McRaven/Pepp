@@ -137,7 +137,7 @@ std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump
 
 // Returns the subject of the instruction or jump at the index, or of the block when there is no index.
 VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
-  if (ins) return InsSite{block, *ins};
+  if (ins) return ProgramPoint{block, *ins};
   else return block;
 }
 
@@ -239,14 +239,14 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
     if (lists.def_count(tmp) > 1)
       report(VerifierErrorCode::Definition_Repeated, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
     else if (lists.def_count(tmp) == 0)
-      for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.site);
+      for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.point);
   }
   return ret;
 }
 } // namespace
 
 const Block *block_of(const VerifierErrorSubject &subject) {
-  if (const auto *site = std::get_if<InsSite>(&subject)) return site->block;
+  if (const auto *point = std::get_if<ProgramPoint>(&subject)) return point->block;
   else if (const auto *block = std::get_if<const Block *>(&subject)) return *block;
   else return nullptr;
 }
@@ -254,6 +254,10 @@ const Block *block_of(const VerifierErrorSubject &subject) {
 std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
+  for (u32 i = 0; i < fn.blocks.size(); ++i)
+    if (fn.blocks[i]->id != i) ret.push_back({.code = VerifierErrorCode::BlockID_Invalid, .subject = fn.blocks[i]});
+  // Return early, since is_valid() rejects a misnumbered jump target.
+  if (!ret.empty()) return ret;
   NameState names(fn, module);
   verify_signature(fn.signature, module, [&](VerifierErrorCode code, std::string_view argument) {
     ret.push_back({.code = code, .argument = std::string(argument)});
@@ -381,10 +385,10 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
     const auto index = def_index(lists, tmp);
     for (const Use &use : lists.uses(tmp))
       // A parameter's index is empty, which compares less than every index.
-      if (cfg.is_reachable(use.site.block) &&
-          (use.site.block == def ? use.site.index <= index : !tree.dominates(def, use.site.block)))
+      if (cfg.is_reachable(use.point.block) &&
+          (use.point.block == def ? use.point.index <= index : !tree.dominates(def, use.point.block)))
         ret.push_back({.code = VerifierErrorCode::Use_NotDominated,
-                       .subject = use.site,
+                       .subject = use.point,
                        .argument = std::string(names.tmp(tmp))});
   }
   return ret;
@@ -401,7 +405,7 @@ std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) 
                        .argument = std::string(names.tmp(param))});
     for (u32 i = 0; i < block->ins.size(); ++i)
       if (block->ins[i].op.op == Op::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
-        ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = InsSite{block, i}});
+        ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = ProgramPoint{block, i}});
   }
   return ret;
 }
@@ -416,6 +420,7 @@ std::vector<VerifierError> verify_form(const Function &fn, const Module &module)
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
+  case VerifierErrorCode::BlockID_Invalid: return "A block's number is not its position in the function";
   case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
   case VerifierErrorCode::Start_Targeted: return fmt::format("A jump cannot target the start block ^{}", argument);
   case VerifierErrorCode::Argument_Count: return fmt::format("Wrong number of arguments for ^{}", argument);

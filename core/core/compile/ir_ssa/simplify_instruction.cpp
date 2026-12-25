@@ -106,6 +106,7 @@ Ref simplify_instruction(const Function &fn, const Ins &ins, const KnownWidths &
   const OpInfo &info = op_info(ins.op.op);
   const bool rhs_is_identity = info.identity && integer_constant(fn, rhs) == info.identity;
   if (rhs_is_identity || (info.idempotent && lhs == rhs)) return lhs;
+  else if ((ins.op.op == Op::Mul || ins.op.op == Op::And) && integer_constant(fn, rhs) == 0) return rhs;
   else if (ins.op.op == Op::Ext && is_redundant_extension(fn, ins, widths)) return lhs;
   else if (ins.op.op == Op::And && is_redundant_mask(fn, ins, widths)) return lhs;
   return {};

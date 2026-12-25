@@ -42,6 +42,7 @@ struct SymbolOffset {
   // The symbol targeted by a relocation, stored in the hi bytes of r_info. The symbol table owns the entry.
   const core::symbol::Entry *symbol = nullptr;
   i64 addend = 0; // Constant from `symbol + constant`, added to the addend derived for the symbol by the ELF writer.
+  bool operator==(const SymbolOffset &) const = default;
 };
 
 // A notation for writing an immediate.
@@ -49,25 +50,31 @@ enum class Radix : u8 { SignedDecimal, UnsignedDecimal, Hexadecimal, Character }
 
 struct Register {
   u8 number = 0;
+  bool operator==(const Register &) const = default;
 };
 struct Immediate {
   u64 value = 0; // Bit pattern. Sign-extend a negative number to 64 bits.
   u8 size = 0;   // In bytes.
   Radix radix = Radix::UnsignedDecimal;
+  bool operator==(const Immediate &) const = default;
 };
 struct SymbolReference {
   SymbolOffset target;
   u8 size = 0; // In bytes.
+  bool operator==(const SymbolReference &) const = default;
 };
 // A parsed expression, owned by the arena. Its literals and symbol addresses take the default type's width.
 struct Expression {
   const expr::Tree *tree = nullptr;
   expr::Type default_type;
   u8 size = 0; // In bytes.
+  // Compares trees by address, so two parses of the same text are unequal.
+  bool operator==(const Expression &) const = default;
 };
 // A string's bytes, owned by the arena.
 struct String {
   std::string_view bytes;
+  bool operator==(const String &) const = default;
 };
 
 // An argument of an instruction or directive. The default, std::monostate, means no argument (e.g., .END).
@@ -76,6 +83,13 @@ static_assert(std::is_trivially_destructible_v<Operand>, "Operand must be trivia
 static_assert(std::is_trivially_copyable_v<Operand>, "Operand must be trivially copyable");
 
 inline bool is_empty(const Operand &operand) { return std::holds_alternative<std::monostate>(operand); }
+// Returns false for a symbol or expression with the value 0.
+inline bool is_zero(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->value == 0;
+}
+// Returns the operand's symbol if the operand is a symbol without an offset, otherwise null.
+const core::symbol::Entry *lone_symbol(const Operand &operand);
 
 // Returns the object-code size of the operand, in bytes.
 u64 serialized_size(const Operand &operand);

@@ -36,10 +36,13 @@ struct IncludeDir {
   std::string path;
   // Restrict the directory to quoted #include directives when set.
   bool quote_only = false;
+  // Set by -isystem. Treat the files found in the directory, and those they include, as system headers.
+  bool is_system = false;
 };
 
 struct CompileOptions {
   CStd std = CStd::C23;
+  bool suppress_warnings = false;
   bool warnings_as_errors = false;
   bool gnu_keywords = true;
   // Search directories in order. The index identifies the directory for #include_next.

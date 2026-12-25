@@ -31,8 +31,8 @@ std::optional<Con> fold_instruction(const Function &fn, const Ins &ins);
 // extension would make an i16 alloc size of 32768 negative.
 void canonicalize_constants(Function &fn, Ins &ins, const DataLayout &layout);
 
-// Returns the first operand of an integer instruction if an identity, idempotence or the widths show the result equals
-// it (e.g., x + 0), else null. Callers must pass widths which hold for the function.
+// Returns an operand of an integer instruction if an identity, absorber, idempotence or the widths show the result
+// equals it (e.g., x + 0), else null. Callers must pass widths which hold for the function.
 Ref simplify_instruction(const Function &fn, const Ins &ins, const KnownWidths &widths);
 
 } // namespace pepp::tc::ssa

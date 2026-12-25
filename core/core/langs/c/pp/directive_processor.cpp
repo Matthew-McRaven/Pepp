@@ -117,8 +117,9 @@ void apply_line_directive(CompileContext &ctx, const Token &hash, const Token &f
 DirectiveProcessor::DirectiveProcessor(CompileContext &ctx, MacroTable &macros, SourceStack &sources, Expander expand)
     : _ctx(ctx), _macros(macros), _sources(sources), _expand(std::move(expand)) {}
 
-void DirectiveProcessor::reset() {
+void DirectiveProcessor::reset(support::SourceFileID main_file) {
   _conditionals = {};
+  _dependencies.reset(main_file);
   _reported_unterminated = false;
 }
 

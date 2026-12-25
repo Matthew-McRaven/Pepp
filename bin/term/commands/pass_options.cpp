@@ -36,6 +36,7 @@
 #include "core/ds/line_diff.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "frontend.hpp"
 #include "repro_archive.hpp"
 
@@ -53,6 +54,16 @@ std::vector<Pass> parse_passes(std::string_view option, const std::vector<std::s
     passes.push_back(*pass);
   }
   return passes;
+}
+
+// Returns the level closest to GCC's -O<text>, or nullopt if GCC rejects the text.
+std::optional<ssa::OptimizationLevel> parse_level(std::string_view text) {
+  using enum ssa::OptimizationLevel;
+  if (text == "0") return O0;
+  else if (text == "1" || text == "g") return O1;
+  else if (text == "s" || text == "z" || text == "fast") return O2;
+  else if (!text.empty() && std::ranges::all_of(text, bits::is_ascii_digit)) return O2;
+  return std::nullopt;
 }
 
 bool same_path(std::string_view left, std::string_view right) {
@@ -260,7 +271,7 @@ CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, st
 }
 } // namespace
 
-std::vector<Pass> limit_passes(std::span<const Pass> passes, const PassOptions &options) {
+std::vector<Pass> limit_passes(std::span<const Pass> passes, const PipelineOptions &options) {
   std::vector<Pass> ret;
   for (std::size_t i = 0; i < passes.size(); ++i) {
     const bool runs = !options.pass_limit || i < *options.pass_limit;
@@ -295,24 +306,31 @@ void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option 
     for (auto *option : {side_by_side, width, context}) option->needs(diff_option);
 }
 
-void add_pass_options(CLI::App &command, PassOptions &options) {
-  using ssa::PassCaptureMode;
-  auto *passes = add_passes_option(command, options.passes);
-  command
-      .add_option_function<int>(
-          "-O", [&options](int level) { options.level = static_cast<ssa::OptimizationLevel>(level); },
-          "Run the passes of an optimization level (0, 1 or 2)")
-      ->check(CLI::Range(int{std::to_underlying(ssa::OptimizationLevel::O0)},
-                         int{std::to_underlying(ssa::OptimizationLevel::O2)}))
-      ->option_text("<level>")
-      ->excludes(passes);
+CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
   command
       .add_option_function<u32>(
           "--pass-limit", [&options](u32 count) { options.pass_limit = count; },
-          "Run only the first <count> passes, and print which run or are skipped. Legalization appended by cc always "
-          "runs. cc also restores SSA, so a limit ending after gvn tests gvn and gcm together")
+          "Run only the first <count> passes, and print which run or are skipped. cc counts only optimization passes, "
+          "and restores SSA form after those it runs, so a limit ending after gvn tests gvn and gcm together")
       ->option_text("<count>");
+  return command
+      .add_option_function<std::string>(
+          "-O",
+          [&options](const std::string &text) {
+            options.level = parse_level(text);
+            if (!options.level)
+              throw CLI::ValidationError("-O", "argument should be a non-negative integer, 'g', 's', 'z' or 'fast'");
+          },
+          "Run the passes of an optimization level. Levels above 2, 's', 'z' and 'fast' run 2, and 'g' runs 1")
+      ->take_last()
+      ->option_text("<level>");
+}
+
+void add_pass_options(CLI::App &command, PassOptions &options) {
+  using ssa::PassCaptureMode;
+  auto *passes = add_passes_option(command, options.passes);
+  add_pipeline_options(command, options)->excludes(passes);
   add_pass_list_option(command, "--remarks", options.remarks, "Print remarks from the listed passes");
   auto *print_after = command
       .add_option_function<std::vector<std::string>>(

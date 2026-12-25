@@ -48,7 +48,6 @@ pep::SharedOpBehavior branch_behavior(ssa::Predicate predicate) {
   }
 }
 
-// Returns true for an unsigned predicate.
 bool is_unsigned(ssa::Predicate predicate) {
   using enum ssa::Predicate;
   return predicate == Uge || predicate == Ugt || predicate == Ule || predicate == Ult;
@@ -69,7 +68,6 @@ struct FlagsToCarry {
   ssa::Predicate predicate = ssa::Predicate::None;
 };
 
-// Returns how to move the predicate's result into C.
 FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   using enum ssa::Predicate;
   using pep::uarch::csr_mask;
@@ -88,31 +86,28 @@ FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   }
 }
 
-// Returns the class of a comparison's operands. Throws std::runtime_error unless they are integers of 16, 32 or 64
-// bits.
 ssa::ValueClass compared_class(const ssa::Operation &comparison) {
   const auto cls = ssa::value_class(comparison.type());
   if (!cls || !ssa::is_integer(*cls)) unsupported("a comparison of a type other than a 16-, 32- or 64-bit integer");
   return *cls;
 }
 
-// Returns an immediate location for the label's address.
 ValueLocation label_location(core::symbol::Entry *label) {
   return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
 }
 
-// Returns a case value of a switch as an i16, since 65535 and -1 are the same word.
+// 65535 and -1 are the same word.
 i16 case_word(i64 value) { return static_cast<i16>(value); }
 } // namespace
 
-void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::InsSite site) {
+void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::ProgramPoint point) {
   const ssa::TmpID to = ins.to.tmp_id();
   ssa::Predicate predicate =
-      select_comparison(compared_class(ins.op), ins.op.predicate(), ins.args[0], ins.args[1], site);
+      select_comparison(compared_class(ins.op), ins.op.predicate(), ins.args[0], ins.args[1], point);
   // work_register() may push A, which keeps the flags.
-  const ScratchRegister work = work_register(ins, site);
+  const ScratchRegister work = work_register(ins, point);
   // place_flags_to_carry() overwrites A, so push a value held there. The pop keeps C.
-  const bool a_pushed = !tests_carry(predicate) && work.reg != register_a && is_register_used(register_a, site);
+  const bool a_pushed = !tests_carry(predicate) && work.reg != register_a && is_register_used(register_a, point);
   if (a_pushed) push(register_a);
   predicate = place_flags_to_carry(predicate);
   if (a_pushed) pop(register_a);
@@ -124,10 +119,9 @@ void InstructionSelector::select_cmp(const ssa::Ins &ins, ssa::InsSite site) {
   if (work.pushed) pop(work.reg);
 }
 
-void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
+void InstructionSelector::select(const ssa::Jump &jump, ssa::ProgramPoint point) {
   const ssa::Function &fn = _info.fn;
-  const u32 next_id = site.block->id + 1;
-  const ssa::Block *next = next_id < fn.blocks.size() ? fn.blocks[next_id] : nullptr;
+  const ssa::Block *next = _next_blocks[point.block->id];
   switch (jump.op) {
   case ssa::JumpOp::Ret:
     // Any word will do for an undef result that needs no extension.
@@ -148,14 +142,14 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::InsSite site) {
       return place_jump(*constant != 0 ? if_true : if_false, next);
     } else if (jump.arg.is_tmp()) cls = fn.tmps[jump.arg.index].cls;
     const ssa::Ref right = jump.has_comparison() ? jump.rhs : ssa::zero_con;
-    return place_branches(select_comparison(cls, predicate, jump.arg, right, site), if_true, if_false, next);
+    return place_branches(select_comparison(cls, predicate, jump.arg, right, point), if_true, if_false, next);
   }
-  case ssa::JumpOp::Switch: return select_switch(jump, site);
+  case ssa::JumpOp::Switch: return select_switch(jump, point);
   default: unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));
   }
 }
 
-void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::InsSite site) {
+void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::ProgramPoint point) {
   if (ssa::is_wide(_info.fn.tmps[jump.arg.index].cls)) unsupported("a switch on a wide value");
   else if (jump.case_values.empty()) unsupported("a switch without cases");
   const auto [low, high] = std::ranges::minmax(jump.case_values | std::views::transform(case_word));
@@ -165,7 +159,7 @@ void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::InsSite site
 
   // Indexing the table overwrites X. If a target reads X, save X, store the target's address in a word above the saved
   // X, pop X and RET to the target.
-  if (is_register_used(register_x, site)) {
+  if (is_register_used(register_x, point)) {
     reserve_bytes(2 * word_bytes);
     place(STW, register_x, stack_location());
     core::symbol::Entry *outside = next_local_label(), *chosen = next_local_label();
@@ -206,13 +200,12 @@ void InstructionSelector::place_jump_table(const ssa::Jump &jump, core::symbol::
 }
 
 ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left,
-                                                      ssa::Ref right, ssa::InsSite site) {
-  if (cls != ssa::ValueClass::I16) return select_wide_comparison(cls, predicate, left, right, site);
+                                                      ssa::Ref right, ssa::ProgramPoint point) {
+  if (cls != ssa::ValueClass::I16) return select_wide_comparison(cls, predicate, left, right, point);
 
-  // Put a slot address on the left if the other operand is in a register, since pushing the register is cheaper than
-  // computing and pushing the address. Otherwise put the only operand held in a register on the left, which then needs
-  // no load. With both operands in registers or neither, swap ugt and ule, since each tests Z and C while its swapped
-  // predicate tests only C.
+  // Given a slot address and a register, put the address on the left, since the register is cheaper to push. Otherwise
+  // put a lone register on the left, to skip its load. With both or neither in registers, swap the operands of ugt and
+  // ule, since the swapped predicates test only C.
   const bool tests_z_and_c = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
   ValueLocation from_left = location_of(left), from_right = location_of(right);
   bool swaps = tests_z_and_c;
@@ -225,7 +218,7 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
   }
 
   // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
-  const ScratchRegister work = register_for_value(left, site);
+  const ScratchRegister work = register_for_value(left, point);
   // CPWr reads its right operand only as an immediate or from memory, so push a register or a slot address.
   const bool right_pushed = from_right.reg || from_right.is_slot_address;
   if (from_right.is_slot_address) {
@@ -244,7 +237,7 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
 }
 
 ssa::Predicate InstructionSelector::select_wide_comparison(ssa::ValueClass cls, ssa::Predicate predicate, ssa::Ref left,
-                                                           ssa::Ref right, ssa::InsSite site) {
+                                                           ssa::Ref right, ssa::ProgramPoint point) {
   using enum ssa::Predicate;
   // Swap the operands of ugt, ule, sgt and sle, since each tests two flags while its swapped predicate tests one.
   if (predicate == Ugt || predicate == Ule || predicate == Sgt || predicate == Sle) {
@@ -252,7 +245,7 @@ ssa::Predicate InstructionSelector::select_wide_comparison(ssa::ValueClass cls, 
     predicate = ssa::swapped_predicate(predicate);
   }
 
-  const ScratchRegister work = scavenge_register(site);
+  const ScratchRegister work = scavenge_register(point);
   const u32 words = ssa::size_of(cls) / word_bytes;
   const auto is_zero_word = [&](u32 word) { return is_zero(word_location(right, word)); };
   const bool right_is_zero = std::ranges::all_of(std::views::iota(0u, words), is_zero_word);
@@ -323,9 +316,13 @@ void InstructionSelector::place_branches(ssa::Predicate predicate, const ssa::Bl
     return place_jump(if_true, next);
   default: break;
   }
-  // The inverse of each remaining predicate has a branch too, so either target can be the fall-through.
-  if (&if_true == next) place_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
-  else {
+  // The inverse of each remaining predicate has a branch too, so either target can be the fall-through. If neither is
+  // next, branch to the target that runs more often first, since only the other one then needs the BR.
+  const auto weight = [&](const ssa::Block &block) { return _info.loops.loop_weight(&block); };
+  if (&if_true == next || (&if_false != next && weight(if_false) > weight(if_true))) {
+    place_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
+    place_jump(if_true, next);
+  } else {
     place_branch(branch_behavior(predicate), if_true);
     place_jump(if_false, next);
   }

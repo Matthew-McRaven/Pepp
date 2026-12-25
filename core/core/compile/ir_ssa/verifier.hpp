@@ -29,6 +29,7 @@ namespace pepp::tc::ssa {
 // A rule broken by a function or data definition.
 enum class VerifierErrorCode : u8 {
   Block_Invalid,
+  BlockID_Invalid,
   // An operand, result, argument or parameter is out of range or of the wrong kind.
   Value_Invalid,
   // For the next two, the argument is the target's name without its sigil.
@@ -108,7 +109,7 @@ struct FieldSite {
 };
 
 // What breaks a rule. A Block stands for its parameters, and std::monostate for the function or its signature.
-using VerifierErrorSubject = std::variant<std::monostate, const Block *, InsSite, DataItemSite, FieldSite>;
+using VerifierErrorSubject = std::variant<std::monostate, const Block *, ProgramPoint, DataItemSite, FieldSite>;
 
 // Where a function or data definition breaks a rule.
 struct VerifierError {
@@ -118,7 +119,7 @@ struct VerifierError {
   std::string argument = {};
 };
 
-// Returns the block of a Block or InsSite subject. Returns null for any other subject.
+// Returns the block of a ProgramPoint or Block subject, or null for other subjects.
 const Block *block_of(const VerifierErrorSubject &subject);
 
 // The Module must hold the function's names. Errors come in block order, after the signature's.

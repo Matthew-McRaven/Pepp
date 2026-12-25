@@ -75,7 +75,7 @@ struct SlotInfo {
   // The class of every stored value, or nullopt if the slot has no store.
   std::optional<ValueClass> cls;
   // The first load in layout order, or nullopt if there is none.
-  std::optional<InsSite> load;
+  std::optional<ProgramPoint> load;
 };
 
 // A slot qualifies if one alloc defines it, only non-volatile loads and stores use it as their address, they agree on
@@ -88,10 +88,10 @@ std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, con
   bool extended = false;
   for (const Use &use : lists.uses(slot)) {
     if (use.kind != UseKind::Ins) return std::unexpected(MissedReason::Escapes);
-    const Ins &ins = use.site.block->ins[use.site.index];
+    const Ins &ins = *use.point.ins();
     if (is_volatile(ins.op)) return std::unexpected(MissedReason::Volatile);
     else if (ins.op.op == Op::Load) {
-      if (!ret.load) ret.load = use.site;
+      if (!ret.load) ret.load = use.point;
       extended = extended || is_extending(ins);
     } else if (ins.op.op == Op::Store && ins.args[1] == address && ins.args[0] != address) {
       const auto cls = promoted_class(ins.op.type(), layout);
@@ -138,7 +138,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
   for (const auto &[alloc, info] : slots) {
     const Ref tmp = info.address;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
-      Ins &ins = ins_at(fn, use.site);
+      Ins &ins = ins_at(fn, use.point);
       if (ins.op.op == Op::Store) {
         ins.op = Op::Copy;
         ins.cls = *info.cls;

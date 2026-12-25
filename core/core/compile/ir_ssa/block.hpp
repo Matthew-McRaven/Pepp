@@ -40,13 +40,16 @@ inline bool has_only_nops(const Block &block) {
   return std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
 }
 
-// The position of an instruction or jump.
-struct InsSite {
+// The point where an instruction or jump starts. Inserting or erasing an earlier instruction of the block invalidates
+// it, but overwriting one with nop does not.
+struct ProgramPoint {
   const Block *block = nullptr;
   // An index into block->ins. The jump has the index block->ins.size().
   u32 index = 0;
 
-  bool operator==(const InsSite &) const = default;
+  // Returns null for a jump.
+  const Ins *ins() const { return index < block->ins.size() ? &block->ins[index] : nullptr; }
+  bool operator==(const ProgramPoint &) const = default;
 };
 
 } // namespace pepp::tc::ssa

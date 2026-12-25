@@ -46,6 +46,7 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/directive_processor.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/macro.hpp"
@@ -68,9 +69,13 @@ public:
   void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
   bool is_defined(std::string_view name) const;
+  // Include the header ahead of each opened file (matching CLI -include). Callers must do so before the first open().
+  void include_cli(std::string_view path);
 
   // Start preprocessing a file. Replaces any file being preprocessed.
   void open(support::SourceFileID file_id);
+  // Returns the files read since the last open.
+  std::span<const Dependency> dependencies() const noexcept { return _directives.dependencies().files(); }
   // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
   Token *next_token();
   bts::ObjectArena &token_arena() noexcept { return _ctx.short_arena(); }
@@ -111,6 +116,8 @@ private:
   SourceStack _sources;
   Substitution _subst;
   DirectiveProcessor _directives;
+  // The contents of the <command-line> source.
+  std::string _command_line_includes;
 };
 
 } // namespace pepp::tc::c

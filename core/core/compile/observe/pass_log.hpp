@@ -45,6 +45,9 @@ struct Remark {
   std::optional<RemarkLocation> location;
 };
 
+// Returns the remark on one line (e.g., "applied Inlined at main.c:3: ...").
+std::string to_string(const Remark &remark);
+
 // A function present after a pass run.
 struct FunctionRecord {
   std::string name;

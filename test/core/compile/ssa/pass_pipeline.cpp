@@ -28,11 +28,11 @@ TEST_CASE("SSA optimization, legalization and codegen preparation passes",
   using namespace pepp::tc::ssa;
 
   // Mirrors how cc builds its pass list under --pass-limit.
-  for (const auto &target : {pep10(), rv32()}) {
-    auto required = legalization_passes(target);
-    const auto prepare = codegen_prepare_passes(target);
-    required.insert(required.end(), prepare.begin(), prepare.end());
+  for (const auto &target : {pep10(), rv32()})
     for (const auto level : {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2}) {
+      auto required = legalization_passes(target);
+      const auto prepare = codegen_prepare_passes(level, target);
+      required.insert(required.end(), prepare.begin(), prepare.end());
       const auto optimizations = optimization_passes(level);
       for (std::ptrdiff_t limit = 0; limit <= std::ssize(optimizations); ++limit) {
         std::vector passes(optimizations.begin(), optimizations.begin() + limit);
@@ -44,9 +44,9 @@ TEST_CASE("SSA optimization, legalization and codegen preparation passes",
         CHECK_NOTHROW(check_pass_pipeline(passes));
       }
     }
-  }
   CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});
   CHECK(legalization_passes(pep10()) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
-  CHECK(codegen_prepare_passes(pep10()) ==
+  CHECK(codegen_prepare_passes(OptimizationLevel::O0, pep10()) ==
         std::vector{Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks});
+  CHECK(codegen_prepare_passes(OptimizationLevel::O1, pep10()).front() == Pass::SinkAddresses);
 }

@@ -80,6 +80,8 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   define("__STDC_NO_COMPLEX__", "1");
   define("__STDC_NO_THREADS__", "1");
   if (!layout.has_atomics) define("__STDC_NO_ATOMICS__", "1");
+  // As in GCC, __STRICT_ANSI__ tells headers to hide their extensions.
+  if (!ctx.options().gnu_keywords) define("__STRICT_ANSI__", "1");
 
   switch (ctx.options().std) {
   case CStd::C89: break;

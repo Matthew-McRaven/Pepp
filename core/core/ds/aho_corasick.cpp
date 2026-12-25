@@ -1,7 +1,11 @@
 /*
  * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
- * File extracted from the mold linker from v2.42.1 (a tag). Includes and namespaces were
- * adjusted to fit this project.
+ * File extracted from the mold linker from v2.42.1 (a tag). Changes:
+ * - Adjusted includes and namespaces to fit this project.
+ * - Replaced find() and its early exit with next_state() and values().
+ * - Kept every value of a node, not only the largest.
+ * - Moved the creation of the root into a new constructor.
+ * - Removed can_handle() and the glob anchors, so a sequence may hold any byte.
  *
  * MIT License
  * Copyright (c) 2023 Rui Ueyama
@@ -24,16 +28,11 @@
  * SOFTWARE.
  */
 
-#include "core/ds/glob/aho_corasick.hpp"
-#include <algorithm>
-#include <cassert>
+#include "core/ds/aho_corasick.hpp"
 #include <queue>
+#include "core/ds/sort_unique.hpp"
 
-bool AhoCorasick::can_handle(std::string_view pat) {
-  if (pat.starts_with('*')) pat.remove_prefix(1);
-  if (pat.ends_with('*')) pat.remove_suffix(1);
-  return !pat.empty() && pat.find_first_of("*?[\\") == pat.npos;
-}
+AhoCorasick::AhoCorasick() : nodes(1) { root_children.fill(-1); }
 
 i32 AhoCorasick::find_child(i32 node, u8 ch) const {
   if (node == 0) return root_children[ch];
@@ -57,59 +56,21 @@ i32 AhoCorasick::add_child(i32 node, u8 ch) {
   return child;
 }
 
-i64 AhoCorasick::find(std::string_view str) {
-  if (nodes.empty()) return -1;
-
-  i32 idx = 0;
-  i64 val = -1;
-
-  auto walk = [&](u8 c) {
-    for (i32 j = idx; j != -1; j = nodes[j].suffix_link) {
-      if (i32 child = find_child(j, c); child != -1) {
-        idx = child;
-        val = std::max(val, nodes[child].value);
-        return;
-      }
-    }
-    idx = 0;
-  };
-
-  walk('\0');
-  for (u8 c : str) {
-    walk(c);
-    if (val == max_value) return val;
-  }
-  walk('\0');
-  return val;
+i32 AhoCorasick::next_state(i32 state, u8 byte) const {
+  for (i32 j = state; j != -1; j = nodes[j].suffix_link)
+    if (i32 child = find_child(j, byte); child != -1) return child;
+  return root;
 }
 
-bool AhoCorasick::add(std::string_view pat, i64 val) {
-  assert(can_handle(pat));
-  max_value = std::max(max_value, val);
-  if (nodes.empty()) {
-    root_children.fill(-1);
-    nodes.emplace_back();
-  }
-  i32 idx = 0;
+std::span<const i64> AhoCorasick::values(i32 state) const { return nodes[state].values; }
 
-  auto walk = [&](u8 c) { idx = add_child(idx, c); };
-
-  // We handle "foo" as if "\0foo\0", "*foo" as if "foo\0", "foo*" as
-  // if "\0foo", and "*foo*" as if "foo". Aho-Corasick can do only
-  // substring matching, so we use \0 as a beginning/end-of-string
-  // markers.
-  if (!pat.starts_with('*')) walk('\0');
-  for (u8 c : pat)
-    if (c != '*') walk(c);
-  if (!pat.ends_with('*')) walk('\0');
-
-  nodes[idx].value = std::max(nodes[idx].value, val);
-  return true;
+void AhoCorasick::add(std::span<const u8> sequence, i64 value) {
+  i32 idx = root;
+  for (u8 c : sequence) idx = add_child(idx, c);
+  nodes[idx].values.push_back(value);
 }
 
 void AhoCorasick::compile() {
-  if (nodes.empty()) return;
-
   // A failure link may refer to any node at the previous depth, so failure
   // links must be constructed breadth-first.
   std::queue<i32> queue;
@@ -122,6 +83,8 @@ void AhoCorasick::compile() {
     i32 idx = queue.front();
     queue.pop();
 
+    pepp::sort_unique(nodes[idx].values);
+
     for (i32 child = nodes[idx].first_child; child != -1; child = nodes[child].next_sibling) {
       i32 suffix = nodes[idx].suffix_link;
       while (suffix != 0 && find_child(suffix, nodes[child].ch) == -1) suffix = nodes[suffix].suffix_link;
@@ -129,7 +92,8 @@ void AhoCorasick::compile() {
       if (i32 next = find_child(suffix, nodes[child].ch); next != -1) suffix = next;
 
       nodes[child].suffix_link = suffix;
-      nodes[child].value = std::max(nodes[child].value, nodes[suffix].value);
+      const std::vector<i64> &inherited = nodes[suffix].values;
+      nodes[child].values.insert(nodes[child].values.end(), inherited.begin(), inherited.end());
       queue.push(child);
     }
   }

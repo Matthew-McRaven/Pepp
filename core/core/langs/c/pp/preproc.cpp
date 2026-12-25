@@ -39,9 +39,11 @@
  */
 
 #include "core/langs/c/pp/preproc.hpp"
+#include <optional>
 #include <utility>
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/pragma.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
 
@@ -69,9 +71,18 @@ void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
+void Preprocessor::include_cli(std::string_view path) {
+  _command_line_includes.append(fmt::format("#include \"{}\"\n", path));
+}
+
 void Preprocessor::open(support::SourceFileID file_id) {
   _sources.open(file_id);
-  _directives.reset();
+  _directives.reset(file_id);
+  if (_command_line_includes.empty()) return;
+  // <command-line> has no directory, so its includes search the working directory first, as in GCC.
+  const auto id = _ctx.sources().find_or_add("<command-line>");
+  _ctx.sources().set_contents(id, _command_line_includes);
+  _sources.enter_include(id, std::nullopt);
 }
 
 Token *Preprocessor::next_token() {

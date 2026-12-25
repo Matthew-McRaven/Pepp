@@ -27,7 +27,6 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-// Returns an Alloc's size in bytes.
 u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
   // Calls keep the stack pointer aligned only to max_align.
   if (ins.op.alignment() > max_align)
@@ -35,7 +34,6 @@ u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
   else return static_cast<u32>(ssa::integer_constant(fn, ins.args[0]).value());
 }
 
-// Returns the layout of a call's aggregate result.
 ssa::ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::TmpID result,
                                 const ssa::UseDefLists &use_defs) {
   const ssa::ObjectLayout layout = module.types.at(type.value).layout;
@@ -53,7 +51,6 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
   const ssa::Module &module = info.module;
   const u32 max_align = module.layout.max_align;
   FrameLayout ret{std::vector<std::optional<u32>>(fn.tmps.size())};
-  // Places the temporary's memory at the end of the frame, padded to the alignment.
   const auto place = [&](u32 tmp, u32 size, u32 align) {
     ret.size = bits::align_up(ret.size, align);
     ret.offsets[tmp] = ret.size;
@@ -64,7 +61,7 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
     for (const ssa::Ins &ins : block->ins)
       if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
       else if (ins.op.op == ssa::Op::Call && ins.to) {
-        if (const ssa::TypeID type = fn.calls[ins.args[1].index].signature.result.aggregate) {
+        if (const ssa::TypeID type = ssa::call_site(fn, ins).signature.result.aggregate) {
           const ssa::ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
           place(ins.to.index, layout.size, layout.align);
         }
@@ -82,14 +79,16 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
     if (!stack_offsets[tmp] && !info.use_defs.uses(id).empty() && !assignment.registers[tmp] &&
-        !info.base_offsets.find(id))
+        !info.base_offsets.find(id) && !info.equivalent_memory[tmp])
       in_memory[ssa::size_of(fn.tmps[tmp].cls)].push_back(id);
   }
-  // Give each color one slot, as LLVM's StackSlotColoring does. Equal slots pack without padding, since a size is a
-  // multiple of its alignment.
+  // Give each color one slot, as LLVM's StackSlotColoring does. Temporaries of different sizes never share one, since
+  // selection may store one word of a result before it reads the next word of an operand. Equal slots pack without
+  // padding, since a size is a multiple of its alignment.
   for (const auto &[size, tmps] : in_memory) {
     const std::vector<u32> colors =
-        chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps));
+        chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps),
+                         ralloc::find_copy_hints(fn, info.loops, tmps));
     const u32 first_slot = bits::align_up(ret.size, std::min(size, max_align));
     for (std::size_t i = 0; i < tmps.size(); ++i) ret.offsets[tmps[i].value] = first_slot + colors[i] * size;
     ret.size = first_slot + (std::ranges::max(colors) + 1) * size;

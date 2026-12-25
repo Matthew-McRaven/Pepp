@@ -76,18 +76,16 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   // Costs 1 for each operand or result in memory. Rejects a second operand in register 2, to imitate operand rules like
   // Pep/10's.
   const auto cost = [&](u32 vertex, std::span<const RegisterID> registers) {
-    const ssa::InsSite site = cfg.sites[vertex];
+    const ssa::ProgramPoint point = cfg.points[vertex];
     float ret = 0;
     const auto count = [&](ssa::Ref ref) {
       if (ref.is_tmp() && !registers[ref.index]) ret += 1;
     };
-    if (site.index == site.block->ins.size()) count(site.block->jump.arg);
-    else {
-      const ssa::Ins &ins = site.block->ins[site.index];
-      if (ins.args[1].is_tmp() && registers[ins.args[1].index] == RegisterID{2})
+    if (const ssa::Ins *ins = point.ins()) {
+      if (ins->args[1].is_tmp() && registers[ins->args[1].index] == RegisterID{2})
         return std::numeric_limits<float>::infinity();
-      for (const ssa::Ref ref : {ins.to, ins.args[0], ins.args[1]}) count(ref);
-    }
+      for (const ssa::Ref ref : {ins->to, ins->args[0], ins->args[1]}) count(ref);
+    } else count(point.block->jump.arg);
     return ret;
   };
 
@@ -102,7 +100,7 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   };
   const auto total_cost = [&](std::span<const RegisterID> registers) {
     float ret = 0;
-    for (u32 vertex = 0; vertex < cfg.sites.size(); ++vertex) ret += cost(vertex, registers);
+    for (u32 vertex = 0; vertex < cfg.points.size(); ++vertex) ret += cost(vertex, registers);
     return ret;
   };
 

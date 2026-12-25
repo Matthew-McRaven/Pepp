@@ -24,6 +24,7 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_registry.hpp"
@@ -225,9 +226,14 @@ std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, st
   using namespace bits;
   for (const auto &line : program) {
     if (any(line->line_flags & MachineIR::Flags::HiddenFromSource)) continue;
-    SourceVisitor r(dialect);
-    accept(r, line);
-    ret.emplace_back(r.text);
+    else if (line->type() == MachineFunction::TYPE) {
+      const auto body = format_source(dialect, line->children());
+      ret.insert(ret.end(), body.begin(), body.end());
+    } else {
+      SourceVisitor r(dialect);
+      accept(r, line);
+      ret.emplace_back(r.text);
+    }
   }
   return ret;
 }

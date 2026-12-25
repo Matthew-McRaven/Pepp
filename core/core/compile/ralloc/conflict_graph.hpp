@@ -20,6 +20,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
+#include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ralloc/instruction_cfg.hpp"
 #include "core/ds/graph/undirected_graph.hpp"
@@ -44,6 +45,10 @@ struct ConflictGraph {
 // temporary once, and a function in TAC form with its InstructionCFG and liveness.
 UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
                                          const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps);
+
+// Returns the positions of the temporaries each listed one is copied to or from, by decreasing total loop_weight().
+std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa::LoopInfo &loops,
+                                              std::span<const ssa::TmpID> tmps);
 
 // Callers must pass a function in TAC form with its InstructionCFG, liveness and BaseOffsets. Throws std::logic_error
 // if the vertices where any one variable is alive are not connected.

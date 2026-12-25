@@ -42,7 +42,7 @@ struct PeppSectionAnalysisResults {
 };
 
 // Expects that tree-like IR has already been flattened in a previous step.
-// See pepp::tc::parser::flatten_macros.
+// See pepp::tc::parser::flatten_macros and flatten_functions.
 // The returned vector points to the same underlying IR as the (linear) input program.
 // This allows addresses to be propogated to input original. which is useful for generating the listing.
 //

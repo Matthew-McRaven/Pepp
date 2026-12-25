@@ -20,6 +20,7 @@
 #include <fmt/format.h>
 #include <stdexcept>
 #include <string>
+#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/symbol/entry.hpp"
 
 namespace pepp::tc {
@@ -35,6 +36,14 @@ std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { 
 std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
 std::shared_ptr<MacroRegistry> AsmbContext::macros() noexcept { return _macros; }
 bts::ObjectArena &AsmbContext::arena() noexcept { return _arena; }
+
+MachineFunction *AsmbContext::make_function(std::size_t first) {
+  if (first > _lines.size()) throw std::logic_error("AsmbContext::make_function: first line is past the end");
+  auto *function = make_line<MachineFunction>(_arena.copy_array(lines().subspan(first)));
+  _lines.erase(_lines.begin() + static_cast<std::ptrdiff_t>(first), _lines.end());
+  _lines.push_back(function);
+  return function;
+}
 
 core::symbol::Entry *AsmbContext::local_symbol() {
   std::string name;

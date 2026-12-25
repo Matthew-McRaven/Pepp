@@ -102,6 +102,13 @@ std::optional<ResolvedHeader> DirectiveProcessor::resolve_directive_header(const
   return resolve_header(_ctx, header, is_next, hash.location.file, is_main_file, _sources.search_index());
 }
 
+support::SourceFileID DirectiveProcessor::add_dependency(const Token &hash, const ResolvedHeader &header) {
+  const auto id = register_file(_ctx.sources(), header.path, *header.contents);
+  const bool in_system_dir = header.search_index && _ctx.options().include_dirs[*header.search_index].is_system;
+  _dependencies.add(id, in_system_dir || _dependencies.is_system(hash.location.file));
+  return id;
+}
+
 void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool is_next) {
   const auto header = read_header_operand(cursor);
   if (!header) return report_error(_ctx, {hash, PPNullaryError::ExpectedIncludeFilename});
@@ -156,7 +163,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash,
     report_error(_ctx, parameters.error());
     return std::nullopt;
   }
-  const auto id = register_file(_ctx.sources(), resolved->path, *resolved->contents);
+  const auto id = add_dependency(hash, *resolved);
   std::string_view bytes = _ctx.sources().contents(id);
   if (parameters->limit) {
     const auto limit = evaluate_embed_limit(*parameters->limit);
@@ -233,12 +240,12 @@ Token *Preprocessor::has_embed(Token *name, std::span<Token> call) {
 }
 
 void DirectiveProcessor::enter_include(const Token &hash, const ResolvedHeader &header) {
+  const auto id = add_dependency(hash, header);
   if (_pragma_once.contains(header.path)) return;
   if (_sources.include_depth() >= MAX_INCLUDE_DEPTH) {
     report_error(_ctx, {hash, PPNullaryError::IncludeDepthExceeded});
     return;
   }
-  const auto id = register_file(_ctx.sources(), header.path, *header.contents);
   _sources.enter_include(id, header.search_index);
 }
 

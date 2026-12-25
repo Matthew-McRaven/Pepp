@@ -64,6 +64,8 @@ public:
 
   // Returns null if the temporary has no known base and offset.
   const BaseOffset *find(TmpID tmp) const;
+  // Like find(TmpID), but also accepts an integer or symbol constant.
+  std::optional<BaseOffset> find(Ref ref) const;
   // Unlike find(), also returns unknown bases. Such a base holds a single value only in SSA form. Returns nullopt for a
   // null Ref, a call site, undef or a floating-point constant. A constant keeps its offset as written.
   std::optional<BaseOffset> resolve(Ref ref) const;
@@ -75,5 +77,16 @@ private:
   // Indexed by TmpID.
   std::vector<std::optional<BaseOffset>> _offsets_from_unknown;
 };
+
+// The sum of a known address or integer and a variable offset.
+struct IndexedAddress {
+  BaseOffset known_address;
+  // In bytes.
+  TmpID index;
+  bool operator==(const IndexedAddress &) const = default;
+};
+
+// Splits the result of adding a variable to a known address or integer. Returns nullopt for any other instruction.
+std::optional<IndexedAddress> indexed_address(const Ins &ins, const BaseOffsets &base_offsets);
 
 } // namespace pepp::tc::ssa

@@ -16,14 +16,15 @@
  */
 #pragma once
 
+#include <span>
 #include <vector>
 #include "core/ds/graph/undirected_graph.hpp"
 #include "core/integers.h"
 
 namespace pepp {
 
-// Returns a color for each node, numbered from zero, with no two neighbors sharing one. Colors the nodes in the order
-// of SDCC's chaitin_salloc, giving each the lowest color its neighbors lack.
-std::vector<u32> chaitin_coloring(const UndirectedGraph &graph);
+// Returns a color for each node, numbered from zero, with no two neighbors sharing one. Colors in the order of SDCC's
+// chaitin_salloc. `hints` is indexed by node, and lists the nodes whose color it prefers, best first (biased coloring).
+std::vector<u32> chaitin_coloring(const UndirectedGraph &graph, std::span<const std::vector<u32>> hints);
 
 } // namespace pepp

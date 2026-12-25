@@ -52,8 +52,8 @@ InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liv
   _live_after = VecGraph<TmpID>(position_count, edges);
 }
 
-std::span<const TmpID> InstructionLiveness::live_after(InsSite site) const {
-  return _live_after.successors(_first_positions.at(site.block->id) + site.index);
+std::span<const TmpID> InstructionLiveness::live_after(ProgramPoint point) const {
+  return _live_after.successors(_first_positions.at(point.block->id) + point.index);
 }
 
 } // namespace pepp::tc::ssa

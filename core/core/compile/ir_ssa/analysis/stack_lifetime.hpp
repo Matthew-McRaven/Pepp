@@ -85,7 +85,7 @@ public:
   // Returns the slots in the order of their allocs.
   std::span<const StackSlot> slots() const { return _slots; }
   // Returns the dead stores, i.e., each store and blit writing a slot outside the slot's live range.
-  std::span<const InsSite> dead_stores() const { return _dead_stores; }
+  std::span<const ProgramPoint> dead_stores() const { return _dead_stores; }
   // Returns nullopt unless the address is based on a slot.
   std::optional<SlotOffset> find_slot(Ref address) const;
 
@@ -94,7 +94,7 @@ private:
   std::vector<StackSlot> _slots;
   // Indexed by TmpID. For the result of a slot's Alloc, the index of the slot. Otherwise nullopt.
   std::vector<std::optional<u32>> _slot_indices;
-  std::vector<InsSite> _dead_stores;
+  std::vector<ProgramPoint> _dead_stores;
 };
 
 } // namespace pepp::tc::ssa

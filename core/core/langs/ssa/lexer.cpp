@@ -27,15 +27,13 @@ namespace pepp::tc::ssa {
 
 namespace {
 
-// Returns true for an identifier character or a byte of a non-ASCII UTF-8 sequence.
+// Returns true for an identifier character or a non-ASCII byte.
 bool is_suffix_char(char c) noexcept { return is_ident_char(c) || static_cast<u8>(c) >= 0x80; }
 
-// Returns the number of leading characters that satisfy the predicate.
 std::size_t length_while(std::string_view text, bool (*predicate)(char) noexcept) noexcept {
   return static_cast<std::size_t>(std::ranges::find_if_not(text, predicate) - text.begin());
 }
 
-// Returns the number of leading lowercase hexadecimal digits.
 std::size_t lowercase_hex_length(std::string_view text) noexcept {
   return std::min(text.find_first_not_of("0123456789abcdef"), text.size());
 }
@@ -46,8 +44,7 @@ struct Number {
   bool is_float;
 };
 
-// Returns the length of the unsigned number starting the text and whether it is a float. Callers must pass text
-// beginning with a digit.
+// Returns the unsigned number starting the text. The text must begin with a digit.
 Number read_number(std::string_view text) noexcept {
   const auto digits = [](std::string_view from) { return bits::digits_length(from, bits::Radix::Decimal); };
   Number ret{digits(text), false};
@@ -59,7 +56,7 @@ Number read_number(std::string_view text) noexcept {
   return ret;
 }
 
-// Returns the length of the unsigned infinity or NaN starting the text, or 0 if there is none.
+// Returns 0 if no unsigned infinity or NaN starts the text.
 std::size_t nonfinite_length(std::string_view text) noexcept {
   const auto word = text.substr(0, length_while(text, is_ident_char));
   if (word == "Inf") return word.size();
@@ -74,12 +71,11 @@ std::size_t nonfinite_length(std::string_view text) noexcept {
 struct Escape {
   u32 value;
   std::size_t length;
-  // True for \u and \U, which encode a code point. Other escapes encode one byte.
+  // True for \u and \U. Other escapes encode one byte.
   bool is_code_point;
 };
 
-// Returns the escape starting the text, or nullopt if it is malformed or not a Unicode scalar. Callers must pass text
-// beginning with a backslash.
+// Returns nullopt if the escape is malformed or not a Unicode scalar. The text must begin with a backslash.
 std::optional<Escape> read_escape(std::string_view text) noexcept {
   if (text.size() < 2) return std::nullopt;
   const char letter = text[1];
@@ -99,7 +95,7 @@ std::optional<Escape> read_escape(std::string_view text) noexcept {
   return Escape{value, 2 + count, is_code_point};
 }
 
-// Returns the length of the string element starting the text, or 0 if it is a control character or a malformed escape.
+// Returns 0 if the string element starting the text is a control character or a malformed escape.
 std::size_t element_length(std::string_view text) noexcept {
   if (text.front() == '\\') {
     const auto escape = read_escape(text);
@@ -108,8 +104,7 @@ std::size_t element_length(std::string_view text) noexcept {
   return static_cast<u8>(text.front()) < 0x20 || text.front() == 0x7f ? 0 : 1;
 }
 
-// Returns the length of the string-literal starting the text, quotes included, or 0 if it is malformed or unclosed.
-// Callers must pass text beginning with a quote.
+// Returns the literal's length with quotes, or 0 if it is malformed or unclosed. The text must begin with a quote.
 std::size_t string_length(std::string_view text) noexcept {
   std::size_t length = 1;
   while (length < text.size() && text[length] != '"') {

@@ -44,11 +44,17 @@ struct DiffFormat {
   std::string render(const pepp::bts::LineDiff &lines) const;
 };
 
-struct PassOptions {
-  std::vector<pepp::tc::Pass> passes;
+// The options shared by cc and il.
+struct PipelineOptions {
   std::optional<pepp::tc::ssa::OptimizationLevel> level;
-  // How many optional passes run, counted from the start of the list.
+  // How many passes run, counted from the start of the list. cc counts only the optimization passes.
   std::optional<u32> pass_limit;
+  bool print_pipeline = false;
+};
+
+// Adds the options of il that inspect and verify passes.
+struct PassOptions : PipelineOptions {
+  std::vector<pepp::tc::Pass> passes;
   std::vector<pepp::tc::Pass> after;
   std::vector<pepp::tc::Pass> remarks;
   std::vector<std::string> functions;
@@ -62,11 +68,12 @@ struct PassOptions {
   bool verify_determinism = false;
   bool verify_round_trip = false;
   bool reproducer_log = false;
-  bool print_pipeline = false;
 
   pepp::tc::ssa::PassSnapshotOptions snapshots() const;
 };
 
+// Returns the -O option.
+CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options);
 void add_pass_options(CLI::App &command, PassOptions &options);
 void add_verify_flags(CLI::App &command, PassOptions &options);
 CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
@@ -75,7 +82,7 @@ CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &p
 void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option = nullptr);
 // Returns the first --pass-limit passes, or all of them without the flag. If the flag is set, also prints each pass to
 // stderr with its 1-based index and whether it runs, like LLVM's -opt-bisect-limit.
-std::vector<pepp::tc::Pass> limit_passes(std::span<const pepp::tc::Pass> passes, const PassOptions &options);
+std::vector<pepp::tc::Pass> limit_passes(std::span<const pepp::tc::Pass> passes, const PipelineOptions &options);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,

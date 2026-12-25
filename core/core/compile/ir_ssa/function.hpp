@@ -91,7 +91,7 @@ inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
 // Callers must pass a call. Changing Function::calls invalidates the reference.
 inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }
 
-// Callers must not pass a jump's site. Adding or erasing an instruction in the block invalidates the reference.
-inline Ins &ins_at(Function &fn, const InsSite &site) { return fn.blocks[site.block->id]->ins[site.index]; }
+// Callers must not pass the point of a jump. Adding or erasing an instruction in the block invalidates the reference.
+inline Ins &ins_at(Function &fn, const ProgramPoint &point) { return fn.blocks[point.block->id]->ins[point.index]; }
 
 } // namespace pepp::tc::ssa

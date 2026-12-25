@@ -33,7 +33,7 @@ namespace pepp::tc::backend::pep10 {
 
 namespace {
 [[noreturn]] void unsupported(std::string_view what) {
-  throw std::runtime_error(fmt::format("place_data: {} is not supported", what));
+  throw std::runtime_error(fmt::format("{} is not supported", what));
 }
 
 // Returns .rodata for a constant, .bss if every item is a run of zeros, and otherwise .data.
@@ -45,13 +45,12 @@ SectionDescriptor section_for(const ssa::DataDefinition &data) {
   return {.name = ".data", .flags = SectionFlags(true, true, false, false)};
 }
 
-// Places a .BLOCK of zeros. Throws for a count that its 16-bit operand cannot hold.
 void place_zeros(StreamerBase &streamer, u64 count) {
   if (count > bits::mask(word_bytes)) unsupported("a run of more than 0xFFFF zero bytes");
   else if (count != 0) streamer.allocate_line<DotBlock>(Argument{Immediate{.value = count, .size = word_bytes}});
 }
 
-// Places the value's low bytes, up to the data type's width, as one .BYTE or as .WORDs with the high word first.
+// Places one .BYTE, or .WORDs with the high word first.
 void place_int_value(StreamerBase &streamer, u64 value, u32 size) {
   if (size == 1)
     streamer.append_data(DotLiteral::Which::Byte1,
@@ -89,8 +88,9 @@ void place_item(const ssa::Module &module, const ssa::DataItem &item, StreamerBa
 void place_data(const ssa::Module &module, StreamerBase &streamer) {
   std::string previous_section;
   for (const ssa::DataDefinition &data : module.data) {
-    if (data.duration != ssa::StorageDuration::Static) unsupported("thread storage");
-    else if (data.section.name) unsupported("a definition in a non-default section");
+    const std::string_view name = module.names.text(data.name);
+    if (data.duration != ssa::StorageDuration::Static) unsupported(fmt::format("thread storage of '{}'", name));
+    else if (data.section.name) unsupported(fmt::format("the section of '{}'", name));
 
     const SectionDescriptor section = section_for(data);
     if (section.name != previous_section) streamer.append_section(section.name, section.flags);
@@ -99,7 +99,7 @@ void place_data(const ssa::Module &module, StreamerBase &streamer) {
       const Immediate alignment{.value = data.alignment, .size = word_bytes};
       streamer.allocate_line<DotAlign>(DotAlign::Which::ByteCount, Argument{alignment});
     }
-    place_label(streamer, module.names.text(data.name), data.linkage);
+    place_label(streamer, name, data.linkage);
     for (const ssa::DataItem &item : data.items) place_item(module, item, streamer);
   }
 }

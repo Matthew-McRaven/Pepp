@@ -67,9 +67,11 @@ struct MacroComments {
   bool list_definition = false;
 };
 // Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
-// instantiation's symbol goes on its own line before its lines.
+// instantiation's symbol goes on its own line before its lines. Function nodes must hold no macros.
 IRProgram flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
                          std::optional<MacroComments> comments = std::nullopt);
+// Replace each function node with its lines.
+IRProgram flatten_functions(std::span<MachineIR *const> program);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the location of the outermost instantiation.
 std::vector<const InlineMacroDefinition *> defined_macros(std::span<MachineIR *const> program);

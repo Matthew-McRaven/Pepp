@@ -47,7 +47,8 @@ inline ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
 
 // The selection state of one function.
 struct SelectorFixture {
-  SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : info{.fn = fn, .module = module} {
+  SelectorFixture(const ssa::Function &fn, const ssa::Module &module)
+      : info{.fn = fn, .module = module, .reorder_blocks = true} {
     backend::pep10::define_symbols(ctx, module);
     labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), ctx);
   }

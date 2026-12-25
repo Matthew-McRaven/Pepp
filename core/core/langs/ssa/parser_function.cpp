@@ -31,9 +31,8 @@
 namespace pepp::tc::ssa::detail {
 
 namespace {
-// Returns the Operation for an op and its suffix, or nullopt if the suffix is wrong or a required one is missing. If
-// the suffix gives no data type, takes one from the class of the first operand. Takes the alignment (a power of two)
-// only for alloc, the size only for blit, and the memory flags only for a load or store.
+// Returns nullopt if the suffix is wrong or a required one is missing. Without a data type in the suffix, uses the
+// class of the first operand. Uses only the attributes that the op takes. The alignment must be a power of two.
 std::optional<Operation> make_operation(Op op, std::optional<std::string_view> suffix, ValueClass first,
                                         const Attributes &attributes) {
   const OpInfo &info = op_info(op);
@@ -54,7 +53,7 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
   else if (info.format == OperationFormat::Memory) return Operation::memory(op, *type, attributes.memory_flags);
   return Operation{op, *type};
 }
-// Returns the Op of a bare-id, ignoring its suffix (e.g., cmp for cmp.slt), or nullopt for an unknown word.
+// Ignores the suffix (e.g., returns cmp for cmp.slt).
 std::optional<Op> find_op_name(std::string_view text) { return find_op(text.substr(0, text.find('.'))); }
 } // namespace
 
@@ -71,12 +70,13 @@ std::unique_ptr<Function> Parser::function() {
   auto errors = verify(*ret, _module);
   if (errors.empty()) errors = verify_form(*ret, _module);
   for (const VerifierError &error : errors) {
-    // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or InsSite.
-    const auto *site = std::get_if<InsSite>(&error.subject);
+    // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or
+    // ProgramPoint.
+    const auto *point = std::get_if<ProgramPoint>(&error.subject);
     const Block *block = block_of(error.subject);
     if (!block) throw std::logic_error("Parser::function: the error's subject has no block");
     const auto &locations = body.locations[block->id];
-    _diag.add_message(locations[site ? site->index + 1 : 0], to_string(error.code, error.argument), Severity::Error);
+    _diag.add_message(locations[point ? point->index + 1 : 0], to_string(error.code, error.argument), Severity::Error);
   }
   if (!errors.empty()) return nullptr;
   return ret;

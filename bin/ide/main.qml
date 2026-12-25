@@ -81,6 +81,7 @@ ApplicationWindow {
     // Used to expose actions to inner area.
     property var actionRef: actions
     property string mode: "welcome"
+    readonly property bool showsProject: !["welcome", "help", "c test"].includes(mode)
     function setProjectCharIn(charIn) {
         if (currentProject)
             currentProject.charIn = charIn;
@@ -137,7 +138,7 @@ ApplicationWindow {
 
     Top.ToolBar {
         id: toolbar
-        visible: !(window.mode === "welcome" || window.mode === "help")
+        visible: window.showsProject
         height: visible ? implicitHeight : 0
         anchors.top: parent.top
         anchors.left: sidebar.right
@@ -147,7 +148,7 @@ ApplicationWindow {
 
     Top.ProjectSelectBar {
         id: projectSelect
-        requestHide: window.mode === "welcome" || window.mode === "help"
+        requestHide: !window.showsProject
         height: visible ? implicitHeight : 0
         anchors.right: parent.right
         anchors.left: sidebar.right
@@ -340,6 +341,11 @@ ApplicationWindow {
                 }
             }
         }
+        // TODO: remove this temporary mode.
+        Top.CTestMode {
+            Layout.fillHeight: true
+            Layout.fillWidth: true
+        }
         Component.onCompleted: {
             window.modeChanged.connect(onModeChanged);
             onModeChanged();
@@ -351,6 +357,9 @@ ApplicationWindow {
                 break;
             case "help":
                 mainArea.currentIndex = 1;
+                break;
+            case "c test":
+                mainArea.currentIndex = 3;
                 break;
             default:
                 mainArea.currentIndex = 2;

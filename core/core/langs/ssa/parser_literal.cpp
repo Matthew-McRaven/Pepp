@@ -26,8 +26,7 @@
 namespace pepp::tc::ssa::detail {
 
 namespace {
-// Converts an infinity or NaN literal, inverting the printer's float_text(). Returns nullopt if the payload reaches the
-// quiet bit.
+// Inverts the printer's float_text() for an infinity or NaN. Returns nullopt if the payload reaches the quiet bit.
 template <std::floating_point T> std::optional<T> nonfinite_value(std::string_view text) {
   using Bits = FloatBits<T>;
   const bool negative = text.starts_with('-');
@@ -44,7 +43,7 @@ template <std::floating_point T> std::optional<T> nonfinite_value(std::string_vi
   return std::bit_cast<T>(raw);
 }
 
-// Returns the literal as a T. Rejects one out of range.
+// Rejects a literal out of range.
 template <std::floating_point T> T float_value(const Token &tok) {
   if (tok.text.find_first_of("IN") == std::string_view::npos) {
     if (const auto value = bits::from_chars_exact<T>(tok.text)) return *value;

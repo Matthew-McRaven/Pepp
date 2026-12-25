@@ -47,5 +47,10 @@ TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!th
   path.add_edge(0, 2);
   path.add_edge(2, 3);
   path.add_edge(3, 1);
-  CHECK(pepp::chaitin_coloring(path) == std::vector<u32>{0, 1, 1, 0});
+  CHECK(pepp::chaitin_coloring(path, std::vector<std::vector<u32>>(4)) == std::vector<u32>{0, 1, 1, 0});
+
+  // Node 0 can't take the color of its neighbor despite the hint. Without a hint, node 2 would take color 0.
+  pepp::UndirectedGraph edge(3);
+  edge.add_edge(0, 1);
+  CHECK(pepp::chaitin_coloring(edge, std::vector<std::vector<u32>>{{1}, {}, {0, 1}}) == std::vector<u32>{1, 0, 1});
 }

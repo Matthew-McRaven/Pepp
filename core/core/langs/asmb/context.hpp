@@ -35,6 +35,8 @@
 
 namespace pepp::tc {
 
+struct MachineFunction;
+
 struct SectionDescriptor {
   std::string name;
   SectionFlags flags;
@@ -74,6 +76,10 @@ public:
     static_assert(std::is_trivially_destructible_v<Line>, "Line must be trivially destructible");
     return _arena.make<Line>(std::forward<Args>(args)...);
   }
+  // Move the lines from an index onward into a function node, and return it. Throws std::logic_error if the index is
+  // past the end. Callers must not release() a mark taken between appending the line at that index and this call, since
+  // doing so frees the node.
+  MachineFunction *make_function(std::size_t first);
   // Defines and returns the first free `.L<N>` at or after the next local number.
   core::symbol::Entry *local_symbol();
 

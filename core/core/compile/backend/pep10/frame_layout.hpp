@@ -24,23 +24,19 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// The stack memory of a function.
 struct FrameLayout {
-  // Indexed by TmpID. The bytes from the stack pointer to each temporary's memory once the prologue has run, or nullopt
-  // for a temporary without memory. An Alloc's result, an aggregate call result and a byval parameter each hold an
-  // address, and the offset locates the object at that address.
+  // Indexed by TmpID. The bytes from SP after the prologue to each temporary's memory, or nullopt for a temporary
+  // without memory. For an Alloc, an aggregate call result or a byval parameter, that memory is the object whose
+  // address the temporary holds.
   std::vector<std::optional<u32>> offsets;
-  // How many bytes the prologue subtracts from the stack pointer.
+  // The bytes that the prologue subtracts from SP.
   u32 size = 0;
 };
 
-// Places in the frame each Alloc, each aggregate call result that has a temporary, and each used temporary with neither
-// a register nor a BaseOffsets entry. If a parameter's argument is on the stack, the parameter's offset locates that
-// argument instead. Temporaries of one size may share a slot unless build_tmp_conflict_graph() finds a conflict between
-// them. Temporaries of different sizes never share, since selection may store one word of a result before it reads the
-// next word of an operand. Callers must pass a function that passes verify_tac(), with analyses and an assignment
-// built from its current state. Throws std::logic_error for an aggregate call result with more than one definition, and
-// for an Alloc or an aggregate call result aligned above module.layout.max_align.
+// Gives memory to each Alloc, each aggregate call result with a temporary, and each used temporary without a register,
+// a BaseOffsets entry or equivalent memory. Callers must pass a function that passes verify_tac(), with analyses and an
+// assignment built from its current state. Throws std::logic_error for an aggregate call result with more than one
+// definition, and for an Alloc or such a result aligned above module.layout.max_align.
 FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc::RegisterAssignment &assignment);
 
 } // namespace pepp::tc::backend::pep10

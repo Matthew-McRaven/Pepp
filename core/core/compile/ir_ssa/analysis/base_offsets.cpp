@@ -28,7 +28,7 @@ std::optional<BaseOffset> constant_base_offset(const Function &fn, Ref ref) {
 
 BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists)
     : _fn(fn), _offsets(fn.tmps.size()), _offsets_from_unknown(fn.tmps.size()) {
-  const auto known_operand = [&](Ref ref) { return ref.is_tmp() ? _offsets[ref.index] : resolve(ref); };
+  const auto known_operand = [&](Ref ref) { return find(ref); };
   const auto any_operand = [&](Ref ref) { return resolve(ref); };
   // Returns nullopt unless the result is a base plus offset. Offsets are untruncated u64 sums, since signed overflow is
   // undefined.
@@ -83,12 +83,26 @@ const BaseOffset *BaseOffsets::find(TmpID tmp) const {
   return entry ? &*entry : nullptr;
 }
 
+std::optional<BaseOffset> BaseOffsets::find(Ref ref) const {
+  if (!ref.is_tmp()) return resolve(ref);
+  const BaseOffset *known = find(ref.tmp_id());
+  return known ? std::optional{*known} : std::nullopt;
+}
+
 std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
   if (ref.is_tmp()) {
     if (const BaseOffset *known = find(ref.tmp_id())) return *known;
     return _offsets_from_unknown[ref.index].value_or(BaseOffset{ref.tmp_id(), 0});
   } else if (ref.kind != RefKind::Con) return std::nullopt;
   else return constant_base_offset(_fn, ref);
+}
+
+std::optional<IndexedAddress> indexed_address(const Ins &ins, const BaseOffsets &base_offsets) {
+  if (ins.op.op != Op::Add) return std::nullopt;
+  const auto left = base_offsets.find(ins.args[0]), right = base_offsets.find(ins.args[1]);
+  if (left && !right && ins.args[1].is_tmp()) return IndexedAddress{*left, ins.args[1].tmp_id()};
+  else if (right && !left && ins.args[0].is_tmp()) return IndexedAddress{*right, ins.args[0].tmp_id()};
+  return std::nullopt;
 }
 
 } // namespace pepp::tc::ssa

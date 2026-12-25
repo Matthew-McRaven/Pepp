@@ -86,16 +86,75 @@ define @twice(%x: i32) -> i32 {
   parse_module(il, module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
 
-  std::vector<Pass> passes = ssa::optimization_passes(ssa::OptimizationLevel::O1);
-  for (const auto &more : {ssa::legalization_passes(module.layout), ssa::codegen_prepare_passes(module.layout)})
-    passes.insert(passes.end(), more.begin(), more.end());
   observe::PassLog log;
   ssa::PassContext context(sources);
-  ssa::run_passes(module, passes, log, context);
+  ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
 
+  // Lowers the module, checks the result of main, and returns the assembly.
+  const auto lower = [&](const backend::pep10::CodeGenOptions &options) {
+    AsmbContext ctx;
+    Streamer<PepInstruction> streamer{ctx};
+    DiagnosticTable diagnostics;
+    backend::pep10::lower_module(diagnostics, module, streamer, options);
+    REQUIRE(diagnostics.count() == 0);
+    std::string text = context_source(ctx);
+    CHECK(run_main(text).a == static_cast<u16>(expected));
+    return text;
+  };
+  CHECK(lower({.reorder_blocks = true, .remove_redundant_loads = true, .peephole = true}).size() < lower({}).size());
+}
+
+TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // The 2-byte return address and the 4-byte %wide bring the frame of @large_frame to 65536 bytes.
+  constexpr std::string_view il = R"(form tac
+@local = global <{ i16 1 }> {thread_local}
+define @large_frame(%wide: i32) {
+^start:
+  %slot = alloc 65530 {align = 2} : (i16) -> i16
+  ret
+}
+define @shift(%a: i16, %n: i16) -> i16 {
+^start:
+  %r = shl %a, %n : (i16, i16) -> i16
+  ret %r
+}
+define @multiply(%a: i16, %b: i16) -> i16 {
+^start:
+  %r = mul %a, %b : (i16, i16) -> i16
+  ret %r
+}
+define @supported() {
+^start:
+  ret
+}
+define @call_stack() {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  call %slot() : () -> ()
+  ret
+}
+define @wide_switch(%x: i32) {
+^start:
+  switch %x, ^done, [1: ^done]
+^done:
+  ret
+}
+)";
+  ssa::Module module;
+  support::SourceFileTable sources;
+  parse_module(il, module, sources);
   AsmbContext ctx;
   Streamer<PepInstruction> streamer{ctx};
-  backend::pep10::lower_module(module, streamer);
-  const std::string text = context_source(ctx);
-  CHECK(run_main(text).a == static_cast<u16>(expected));
+  DiagnosticTable diagnostics;
+  backend::pep10::lower_module(diagnostics, module, streamer);
+  std::vector<std::string> messages;
+  for (const auto &[where, diagnostic] : diagnostics) messages.push_back(diagnostic.message);
+  CHECK(messages == std::vector<std::string>{
+                        "in function 'large_frame': stack frame size (65536) exceeds limit (65535)",
+                        "in function 'shift': a shift by a variable count is not supported",
+                        "in function 'multiply': the operation mul is not supported",
+                        "in function 'call_stack': a call to a stack address is not supported",
+                        "in function 'wide_switch': a switch on a wide value is not supported",
+                        "thread storage of 'local' is not supported",
+                    });
 }

@@ -33,7 +33,7 @@ using enum pep::SharedOpBehavior;
 inline constexpr u32 word_bits = 8 * word_bytes;
 
 [[noreturn]] inline void unsupported(std::string_view what) {
-  throw std::runtime_error(fmt::format("InstructionSelector: {} is not supported", what));
+  throw std::runtime_error(fmt::format("{} is not supported", what));
 }
 
 inline pep::SharedOpBehavior load_behavior(u8 bytes) { return bytes == 1 ? LDB : LDW; }
@@ -51,13 +51,13 @@ inline pep::SharedOpBehavior arithmetic_behavior(ssa::Op op) {
   }
 }
 
-// Returns the size of the class that a value of the type has in a temporary. Callers must not pass void.
+// Callers must not pass void.
 inline u32 promoted_size(ssa::DataType type, const DataLayout &layout) {
   return ssa::size_of(ssa::promoted_class(type, layout).value());
 }
 
-// Returns true for a signed or unsigned type narrower than its promoted class. A caller extends an argument of such a
-// type, and a callee extends such a result, so the receiver may read every bit of the class.
+// Returns true for a signed or unsigned type narrower than its promoted class. The caller extends such an argument and
+// the callee extends such a result, so the receiver may read every bit.
 inline bool needs_extension(ssa::DataType type, const DataLayout &layout) {
   using namespace bits;
   const bool has_signedness = any(type.encoding & (ssa::Encoding::Signed | ssa::Encoding::Unsigned));
@@ -68,25 +68,22 @@ inline Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal)
   return {.value = value, .size = word_bytes, .radix = radix};
 }
 
-// Returns the byte offset of a wide value's word, counting from 0 at the least significant. Memory holds the most
-// significant word first.
+// Words count from 0 at the least significant, but memory holds the most significant word first.
 inline u32 word_offset(u32 size, u32 word) { return size - word_bytes - word * word_bytes; }
 
-// Returns an immediate location for the low 16 bits of the integer.
+// Keeps the integer's low 16 bits.
 inline ValueLocation immediate_location(i64 integer) {
   // Immediate::value takes a sign-extended bit pattern.
   const u64 result_bits = bits::sign_extend(static_cast<u64>(integer), word_bytes);
   return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
 }
 
-// Returns true if the location is an immediate 0.
+// Returns true only for an immediate 0.
 inline bool is_zero(const ValueLocation &location) {
-  const auto *immediate = std::get_if<Immediate>(&location.operand);
-  return location.mode == pep::AddrMode::I && immediate && immediate->value == 0;
+  return location.mode == pep::AddrMode::I && is_zero(location.operand);
 }
 
-// Returns the location of the memory at an address. No mode addresses memory through A, so callers must first push an
-// address held there.
+// No mode addresses memory through A, so callers must first push an address held there.
 inline ValueLocation memory_location(const ValueLocation &address) {
   if (address.is_slot_address) return {{}, pep::AddrMode::S, address.operand};
   else if (address.reg == register_x) return {{}, pep::AddrMode::X, word_immediate(0)};
@@ -114,8 +111,8 @@ inline Operand with_offset(Operand operand, u32 offset) {
   return operand;
 }
 
-// Returns a known address, or a memory operand in s, d or x mode, plus a byte offset. An integer address wraps to 16
-// bits. An s mode offset keeps all 64, since it may be negative until place() adds _pushed.
+// Adds a byte offset to a known address or a memory operand. An integer wraps to 16 bits, except in s mode, where it
+// may be negative until place() adds _pushed.
 inline ValueLocation with_offset(ValueLocation address, u32 offset) {
   address.operand = with_offset(address.operand, offset);
   if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)

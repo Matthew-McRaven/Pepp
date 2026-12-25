@@ -106,6 +106,9 @@ constexpr u8 mask_of(StatusBit bit) {
   if (bit == StatusBit::INVALID) throw std::logic_error("Invalid status bit has no mask bit");
   return static_cast<u8>(1u << (static_cast<u8>(Register::X) + 1 + static_cast<u8>(bit)));
 }
+inline constexpr u8 nz_bits = mask_of(StatusBit::N) | mask_of(StatusBit::Z);
+inline constexpr u8 nzvc_bits = nz_bits | mask_of(StatusBit::V) | mask_of(StatusBit::C);
+inline constexpr u8 all_bits = mask_of(Register::A) | mask_of(Register::X) | nzvc_bits;
 
 // How to interpret the low bits of the opcode?
 enum class LowBitSpecifiers {
@@ -163,6 +166,10 @@ constexpr u8 operand_width(Operation op) {
   default: return 2;
   }
 }
+// Returns the mask_of bits of the registers and flags read by the instruction.
+u8 registers_read(Operation op);
+// Returns the mask_of bits of the registers and flags written by the instruction. Traps return none.
+u8 registers_written(Operation op);
 constexpr bool operand_is_signed(Operation op) {
   using enum AddrMode;
   switch (op.addr_mode) {

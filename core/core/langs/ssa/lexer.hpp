@@ -42,8 +42,7 @@ enum class Punct : u16 {
   RAngleBrace,
 };
 
-// A token kind specific to the IL. Except Keyword, each enumerator follows a production of the text form (e.g.,
-// value-id).
+// Except Keyword, each token kind follows a production of the text form (e.g., value-id).
 enum class Category : u8 {
   Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
   ValueId,
@@ -70,7 +69,7 @@ enum class Keyword : u16 {
   Undef,
 };
 
-// A token of the IL, whose text omits any sigil and surrounding quotes. An Int stores its value in two's complement.
+// The text omits any sigil and surrounding quotes. An Int stores its value in two's complement.
 struct Token : lex::TokenHeader {
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(Category::Keyword) && subcategory<Keyword>() == k;
@@ -85,15 +84,14 @@ static_assert(std::is_trivially_destructible_v<Token>);
 // Returns the punctuation's characters (e.g., ->).
 std::string_view to_string(Punct p) noexcept;
 std::string_view to_string(Keyword k) noexcept;
-// Returns the keyword with the given characters, or nullopt if there is none.
 std::optional<Keyword> classify_keyword(std::string_view name) noexcept;
-// Formats a token as Category(text) for diagnostics and tests.
+// Formats a token as Category(text).
 std::string token_repr(const Token &tok);
 
 // Returns true for an ASCII letter, digit, '_', '.' or '$'.
 bool is_ident_char(char c) noexcept;
 
-// Lexer for the text form of the IL. Skips ';' comments and all whitespace, including newlines.
+// Skips ';' comments and all whitespace, including newlines.
 class Lexer : public lex::LexerWithArena {
 public:
   using lex::LexerWithArena::LexerWithArena;
@@ -104,14 +102,12 @@ private:
   void skip_blanks();
   // Lexes the token at the cursor. next_token() stores it.
   Token read_token();
-  // Consume one token of a known length.
   Token take(lex::TokenCategory category, std::size_t length);
   Token take_punct(Punct kind, std::size_t length);
-  // Consume an identifier or a keyword of the given length.
+  // Consume an identifier or a keyword.
   Token take_word(std::size_t length);
-  // Consume a decimal literal of the given length.
   Token take_int(std::size_t length);
-  // Consume a string, or a quoted name if a sigil of the given length precedes the quote.
+  // Consume a string, or a quoted name after a sigil of the given length.
   Token take_string(std::size_t sigil_length);
   // Consume a sigil and the name after it, or return nullopt if no name follows.
   std::optional<Token> take_name(Category category, bool (*predicate)(char) noexcept);

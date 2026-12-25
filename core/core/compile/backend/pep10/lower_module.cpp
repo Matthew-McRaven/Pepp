@@ -17,27 +17,37 @@
 
 #include "core/compile/backend/pep10/lower_module.hpp"
 #include <fmt/format.h>
-#include <fmt/ranges.h>
-#include "core/arch/pepx/asmb/pep10.hpp"
+#include <stdexcept>
 #include "core/compile/backend/pep10/lower_function.hpp"
+#include "core/compile/backend/pep10/peephole.hpp"
+#include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
-#include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb_pep/text_format.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
-void lower_module(const ssa::Module &module, Streamer<PepInstruction> &streamer, std::size_t max_assignments) {
+void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+                  const CodeGenOptions &options) {
   define_symbols(streamer.context(), module);
-  for (const auto &fn : module.functions) lower_function(*fn, module, streamer, max_assignments);
-  place_data(module, streamer);
-}
-
-std::string lower_to_assembly(const ssa::Module &module, std::size_t max_assignments) {
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
-  lower_module(module, streamer, max_assignments);
-  return fmt::format("{}\n", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+  // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
+  for (const auto &fn : module.functions) {
+    try {
+      const auto first = streamer.context().lines().size();
+      lower_function(*fn, module, streamer, options);
+      auto *function = streamer.context().make_function(first);
+      if (options.remove_redundant_loads) remove_redundant_loads(*function, streamer.context());
+      if (options.peephole) run_peephole(*function, streamer.context());
+    } catch (const std::runtime_error &error) {
+      diagnostics.add_message(support::SourceLocation{},
+                              fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
+                              Severity::Error);
+    }
+  }
+  try {
+    place_data(module, streamer);
+  } catch (const std::runtime_error &error) {
+    diagnostics.add_message(support::SourceLocation{}, error.what(), Severity::Error);
+  }
 }
 
 } // namespace pepp::tc::backend::pep10

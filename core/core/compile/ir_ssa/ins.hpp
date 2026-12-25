@@ -63,7 +63,7 @@ inline u32 load_store_size(const Ins &ins) {
   return width ? width / 8 : size_of(ins.cls);
 }
 
-// Overwrite an instruction with nop to remove it. The later instructions keep their indices.
+// Overwrite an instruction with nop to remove it, since erasing would shift every later ProgramPoint of the block.
 inline constexpr Ins nop{Op::Nop, ValueClass::None};
 
 } // namespace pepp::tc::ssa

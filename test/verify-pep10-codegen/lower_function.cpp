@@ -51,21 +51,3 @@ define @f(%n: i16) -> i16 {
   CHECK(assignment.cost == static_cast<float>(cost));
   CHECK(assignment.optimal);
 }
-
-TEST_CASE("Pep/10 stack frame limit", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {
-  // The 2-byte return address and the 4-byte %wide bring the frame to 65536 bytes.
-  ssa::Module module;
-  support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%wide: i32) {
-^start:
-  %slot = alloc 65530 {align = 2} : (i16) -> i16
-  ret
-}
-)",
-                                           module, sources);
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
-  backend::pep10::define_symbols(ctx, module);
-  CHECK_THROWS_WITH(backend::pep10::lower_function(fn, module, streamer),
-                    "@f: stack frame size (65536) exceeds limit (65535)");
-}

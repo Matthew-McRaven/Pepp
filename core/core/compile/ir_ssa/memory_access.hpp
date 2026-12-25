@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include "core/compile/ir_ssa/ins.hpp"
 
@@ -32,6 +33,12 @@ struct MemoryAccess {
 std::optional<MemoryAccess> read_access(const Ins &ins);
 // Returns the bytes written by a Store or Blit, or nullopt for any other instruction.
 std::optional<MemoryAccess> write_access(const Ins &ins);
+
+// Returns the index in Ins::args of the address of a Load or Store.
+inline std::size_t address_operand(Op op) { return op == Op::Store ? 1 : 0; }
+
+// Returns true for a load through the address, or for a store of any other value through it.
+bool is_load_or_store_at(const Ins &ins, TmpID address);
 
 // A Load with a data type always widens.
 bool is_extending(const Ins &load);
