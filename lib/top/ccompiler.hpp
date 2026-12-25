@@ -17,6 +17,7 @@
 #pragma once
 #include <QObject>
 #include <QtQmlIntegration>
+#include "passlogmodel.hpp"
 
 // A C to Pep/10 compiler for the temporary C Test mode.
 class CCompiler : public QObject {
@@ -26,8 +27,8 @@ class CCompiler : public QObject {
   // Empty if any stage fails.
   Q_PROPERTY(QString assembly READ assembly NOTIFY compiled)
   Q_PROPERTY(QString diagnostics READ diagnostics NOTIFY compiled)
-  // The time, IL counters and remarks of each finished pass, even if a later stage fails.
-  Q_PROPERTY(QString statistics READ statistics NOTIFY compiled)
+  // Lists each finished pass, even if a later stage fails.
+  Q_PROPERTY(QAbstractItemModel *passLog READ passLog CONSTANT)
   QML_ELEMENT
 
 public:
@@ -35,12 +36,12 @@ public:
   QString il() const { return _output.il; }
   QString assembly() const { return _output.assembly; }
   QString diagnostics() const { return _output.diagnostics; }
-  QString statistics() const { return _output.statistics; }
+  QAbstractItemModel *passLog() { return &_passLog; }
   // The optimization level must be 0 to 2.
   Q_INVOKABLE void compile(const QString &source, int level);
 
   struct Output {
-    QString il, assembly, diagnostics, statistics;
+    QString il, assembly, diagnostics;
   };
 
 signals:
@@ -48,4 +49,5 @@ signals:
 
 private:
   Output _output;
+  PassLogModel _passLog;
 };

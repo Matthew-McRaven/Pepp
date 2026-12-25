@@ -32,6 +32,11 @@ std::string_view remark_type_name(RemarkType type) noexcept {
   return "<<UNKNOWN REMARK TYPE>>";
 }
 
+std::string to_string(const Remark &remark) {
+  const auto where = remark.location ? fmt::format(" at {}:{}", remark.location->file, remark.location->line) : "";
+  return fmt::format("{} {}{}: {}", remark_type_name(remark.type), remark.name, where, remark.message);
+}
+
 namespace {
 
 std::string counter_label(CounterName counter_name, Pass pass, u32 index) {
@@ -55,13 +60,6 @@ void print_il(std::string &out, std::string_view indent, std::string_view text) 
   if (text.ends_with('\n')) text.remove_suffix(1);
   for (const auto line : std::views::split(text, '\n'))
     fmt::format_to(std::back_inserter(out), "{}  {}\n", indent, std::string_view(line.begin(), line.end()));
-}
-
-void print_remark(std::string &out, const Remark &remark) {
-  fmt::format_to(std::back_inserter(out), "    {} {}", remark_type_name(remark.type), remark.name);
-  if (remark.location)
-    fmt::format_to(std::back_inserter(out), " at {}:{}", remark.location->file, remark.location->line);
-  fmt::format_to(std::back_inserter(out), ": {}\n", remark.message);
 }
 
 nlohmann::json counters_json(const std::vector<u64> &counters, Pass pass, CounterName counter_name) {
@@ -102,7 +100,8 @@ std::string print_pass_log(const PassLog &log, CounterName counter_name) {
       fmt::format_to(std::back_inserter(out), "  @{}{}\n", function.name, function.changed ? " (changed)" : "");
       print_counters(out, "    ", function.counters, run.pass, counter_name);
       if (function.text) print_il(out, "    ", *function.text);
-      for (const auto &remark : function.remarks) print_remark(out, remark);
+      for (const auto &remark : function.remarks)
+        fmt::format_to(std::back_inserter(out), "    {}\n", to_string(remark));
     }
   }
   return out;

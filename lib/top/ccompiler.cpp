@@ -80,6 +80,6 @@ void CCompiler::compile(const QString &source, int level) {
   } catch (const std::exception &error) {
     _output.diagnostics += QString::fromStdString(fmt::format("error: {}\n", error.what()));
   }
-  _output.statistics = QString::fromStdString(observe::print_pass_log(log, ssa::counter_name));
+  _passLog.setLog(log);
   emit compiled();
 }
