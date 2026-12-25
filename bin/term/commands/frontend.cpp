@@ -23,39 +23,11 @@
 #include <ranges>
 #include <system_error>
 #include <utility>
+#include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/ssa/parser.hpp"
 
-namespace {
-
 using namespace pepp::tc;
-
-std::string_view severity_label(Severity sev) noexcept {
-  switch (sev) {
-  case Severity::Note: return "note";
-  case Severity::Warning: return "warning";
-  case Severity::Error: return "error";
-  case Severity::Fatal: return "fatal error";
-  }
-  return "error";
-}
-
-void print_message(const support::SourceFileTable &sources, const support::SourceLocation &where,
-                   std::string_view label, std::string_view message, std::string_view default_file) {
-  const std::string_view file = where.file ? sources.name(where.file) : default_file;
-  if (!file.empty()) {
-    std::cerr << file;
-    // A span without a file is not a position in the default file.
-    if (where.file && where.span.valid()) {
-      const auto pos = where.span.lower();
-      std::cerr << ':' << (static_cast<u32>(pos.row) + 1) << ':' << (static_cast<u32>(pos.column) + 1);
-    }
-    std::cerr << ": ";
-  }
-  std::cerr << label << ": " << message << '\n';
-}
-
-} // namespace
 
 std::optional<pepp::tc::DataLayout> term::parse_march(std::string_view march) {
   auto ret = pepp::tc::find_data_layout(march);
@@ -111,12 +83,7 @@ std::optional<std::string> term::current_directory() {
 
 void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
                              std::string_view default_file, Severity least_severity) {
-  for (const auto &[where, diag] : diagnostics) {
-    if (diag.severity < least_severity) continue;
-    print_message(sources, where, severity_label(diag.severity), diag.message, default_file);
-    for (const auto &note : diag.notes)
-      print_message(sources, note.where, severity_label(Severity::Note), note.message, default_file);
-  }
+  std::cerr << format_diagnostics(diagnostics, sources, default_file, least_severity);
 }
 
 bool term::write_output(const std::string &path, std::string_view text) {
