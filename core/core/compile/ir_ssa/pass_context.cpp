@@ -56,10 +56,8 @@ void PassContext::remark(const Function &fn, observe::RemarkType type, std::stri
   if (!_keeps_remarks)
     throw std::logic_error("PassContext: called remark() although keeps_remarks() is false");
   observe::Remark remark{.type = type, .name = std::move(name), .message = std::move(message)};
-  if (location && location.value < fn.locations.size()) {
-    const auto &at = fn.locations[location.value];
-    remark.location = observe::RemarkLocation{std::string(_sources.name(at.file)), at.physical_line()};
-  }
+  if (const auto *at = fn.find_location(location, _sources))
+    remark.location = observe::RemarkLocation{std::string(_sources.name(at->file)), at->physical_line()};
   _entries[&fn].remarks.push_back(std::move(remark));
 }
 

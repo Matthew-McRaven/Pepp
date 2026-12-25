@@ -121,9 +121,13 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
   Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
   copy.set_location(SourceLocationID{9});
+  // Location 1 has an invalid file ID, which no table contains.
+  dangling.locations.push_back({});
+  Ins call{Op::Call, ValueClass::None, {}, {undef, dangling_site}};
+  call.set_location(SourceLocationID{1});
   dangling_builder.switch_to_block(first);
   dangling_builder.place(copy);
-  dangling_builder.place({Op::Call, ValueClass::None, {}, {undef, dangling_site}});
+  dangling_builder.place(call);
   dangling_builder.place_jump({JumpOp::Jump, {}, {BlockCall{second, {undef}}}});
   dangling_builder.append_block_param(second, missing);
   dangling_builder.switch_to_block(second);
@@ -132,7 +136,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const auto text = to_string(dangling, module, sources);
   CHECK(text.contains("^next(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
   CHECK(text.contains("copy undef {loc = <<NULL VALUE>>} : (i16) -> i16\n"));
-  CHECK(text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) : (i16) -> ()\n"));
+  CHECK(
+      text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) {loc = <<NULL VALUE>>} : (i16) -> ()\n"));
 
   // verify_ssa() reports nothing for the %d in ^dead, since the block is unreachable.
   Module parsed;

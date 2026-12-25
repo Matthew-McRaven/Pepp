@@ -65,6 +65,11 @@ struct Function {
   bool is_valid(const Block *block) const noexcept {
     return block && block->id < blocks.size() && blocks[block->id] == block;
   }
+  // Returns null unless the ID indexes a location in a file of the table. Changing locations invalidates the pointer.
+  const support::SourceLocation *find_location(SourceLocationID id, const support::SourceFileTable &sources) const {
+    const bool known = id.value < locations.size() && sources.contains(locations[id.value].file);
+    return known ? &locations[id.value] : nullptr;
+  }
 };
 
 inline void renumber_blocks(Function &fn) {

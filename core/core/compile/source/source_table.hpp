@@ -53,6 +53,7 @@ public:
   // Returns an invalid ID if the table does not contain the named file.
   SourceFileID find(std::string_view name) const;
   std::string_view name(SourceFileID id) const;
+  bool contains(SourceFileID id) const;
   // Returns an empty view until set_contents(). Views are valid until SourceFileTable is destroyed.
   std::string_view contents(SourceFileID id) const;
   std::size_t size() const;

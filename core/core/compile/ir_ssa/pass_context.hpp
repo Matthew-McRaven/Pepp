@@ -45,7 +45,7 @@ struct MissedRemark {
 // The counters and remarks of the running pass. finish_pass() moves them into the log.
 class PassContext {
 public:
-  // The table must hold every file cited by IL locations. The log keeps remarks only from the given passes.
+  // Keeps remarks only from the given passes.
   explicit PassContext(const support::SourceFileTable &sources, std::vector<Pass> remark_passes = {});
 
   const support::SourceFileTable &sources() const noexcept { return _sources; }

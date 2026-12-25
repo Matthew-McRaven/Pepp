@@ -22,15 +22,13 @@
 
 namespace pepp::tc::ssa {
 
-// The Module must hold the function's names, and the SourceFileTable must hold the files of the function's locations.
-// The Module's layout sets the class of a pointer operand other than a temporary.
+// The Module must hold the function's names, and its layout sets the class of each non-temporary pointer operand.
 std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources);
 
 // Returns the IL text preceding the function definitions.
 std::string module_preamble(const Module &module);
 
-// Omits the target if data_layout_name() returns an empty string. The SourceFileTable must hold the files of the
-// functions' locations.
+// Omits the target if data_layout_name() returns an empty string.
 std::string to_string(const Module &module, const support::SourceFileTable &sources);
 
 } // namespace pepp::tc::ssa

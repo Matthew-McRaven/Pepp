@@ -31,6 +31,9 @@ TEST_CASE("Source file table", "[scope:core][scope:core.compile][kind:unit][arch
     CHECK(id);
     CHECK(table.name(id) == "a.c");
     CHECK(table.find("a.c") == id);
+    CHECK(table.contains(id));
+    CHECK(!table.contains({}));
+    CHECK(!table.contains(SourceFileID{id.value + 1}));
     CHECK(!table.find("b.c"));
     CHECK(!table.has_contents(id));
     CHECK(table.contents(id).empty());

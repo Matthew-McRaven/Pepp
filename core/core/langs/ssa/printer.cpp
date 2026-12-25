@@ -132,13 +132,12 @@ std::string attributes(const Printer &printer, const Ins &ins) {
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
   else if (format == OperationFormat::Size) entries.push_back(fmt::format("size = {}", ins.op.size()));
   if (is_volatile(ins.op)) entries.push_back("volatile");
-  if (const SourceLocationID id = ins.location(); id.value >= printer.fn.locations.size())
-    entries.push_back(fmt::format("loc = {}", null_value));
-  else if (id) {
-    const auto &at = printer.fn.locations[id.value];
-    const auto file = printer.sources.name(at.file);
-    const auto column = at.span.lower().column + 1;
-    entries.push_back(fmt::format("loc = [{}, {}, {}]", string_literal(file), at.physical_line(), column));
+  if (const SourceLocationID id = ins.location(); id) {
+    if (const auto *at = printer.fn.find_location(id, printer.sources)) {
+      const auto file = printer.sources.name(at->file);
+      const auto column = at->span.lower().column + 1;
+      entries.push_back(fmt::format("loc = [{}, {}, {}]", string_literal(file), at->physical_line(), column));
+    } else entries.push_back(fmt::format("loc = {}", null_value));
   }
   return entries.empty() ? "" : " " + dictionary(entries);
 }
