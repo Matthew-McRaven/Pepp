@@ -33,12 +33,11 @@
 namespace pepp::tc::ssa {
 
 namespace {
-// Markers for a value, type or block missing from malformed IL.
+// Markers printed in place of the bad parts of malformed IL.
 constexpr const char *null_value = "<<NULL VALUE>>";
 constexpr const char *null_type = "<<NULL TYPE>>";
 constexpr const char *unknown_value = "<<UNKNOWN SSA VALUE>>";
 constexpr const char *unlinked_block = "<<UNLINKED BLOCK>>";
-constexpr const char *missing_case_value = "<<NO VALUE>>";
 
 struct Printer {
   const Function &fn;
@@ -115,7 +114,10 @@ std::string to_string(const Printer &printer, Ref ref) {
 std::string to_string(const Operation &operation) {
   const auto &info = op_info(operation.op);
   std::string ret{info.name};
-  if (info.format == OperationFormat::Compare) ret += fmt::format(".{}", predicate_name(operation.predicate()));
+  if (info.format == OperationFormat::Compare) {
+    const Predicate predicate = operation.predicate();
+    ret += fmt::format(".{}", predicate == Predicate::None ? null_value : predicate_name(predicate));
+  }
   if (has_type_suffix(operation)) ret += fmt::format(".{}", to_string(operation.type()));
   return ret;
 }
@@ -243,7 +245,7 @@ std::string case_list(const Printer &printer, const Jump &jump) {
   const std::span<const BlockCall> cases = std::span{jump.targets}.subspan(first_case);
   std::vector<std::string> items;
   for (std::size_t i = 0; i < std::max(cases.size(), jump.case_values.size()); ++i) {
-    const auto value = i < jump.case_values.size() ? std::to_string(jump.case_values[i]) : missing_case_value;
+    const auto value = i < jump.case_values.size() ? std::to_string(jump.case_values[i]) : null_value;
     items.push_back(fmt::format("{}: {}", value, i < cases.size() ? to_string(printer, cases[i]) : unlinked_block));
   }
   return fmt::format("[{}]", fmt::join(items, ", "));
@@ -256,15 +258,20 @@ std::string comparison_text(const Printer &printer, const Jump &jump) {
                      fmt::join(operand_types(printer, compare), ", "));
 }
 
+// If a field of the jump is missing or unused, the reader must reject the returned text.
 std::string to_string(const Printer &printer, const Jump &jump) {
   const JumpInfo &info = jump_info(jump.op);
   std::vector<std::string> operands;
   if (jump.has_comparison()) operands.push_back(comparison_text(printer, jump));
-  else if (jump.arg) operands.push_back(to_string(printer, jump.arg));
-  for (const BlockCall &target : jump.successors().first(std::min<std::size_t>(info.target_count, jump.targets.size())))
-    operands.push_back(to_string(printer, target));
-  if (info.has_cases) operands.push_back(case_list(printer, jump));
-  return fmt::format("  {}{}\n", info.name, operand_list(operands));
+  else if (jump.arg || jump.rhs) {
+    operands.push_back(jump.arg ? to_string(printer, jump.arg) : null_value);
+    if (jump.rhs) operands.push_back(to_string(printer, jump.rhs));
+  }
+  for (std::size_t i = 0; i < info.target_count; ++i)
+    operands.push_back(i < jump.targets.size() ? to_string(printer, jump.targets[i]) : unlinked_block);
+  if (info.has_cases || jump.targets.size() > info.target_count || !jump.case_values.empty())
+    operands.push_back(case_list(printer, jump));
+  return fmt::format("  {}{}\n", jump.op == JumpOp::None ? null_value : info.name, operand_list(operands));
 }
 
 std::string typed_param(std::string_view name, std::string_view type) { return fmt::format("{}: {}", name, type); }
@@ -278,8 +285,7 @@ std::string to_string(const Printer &printer, const Block &block) {
   const auto list = params.empty() ? "" : fmt::format("({})", fmt::join(params, ", "));
   auto ret = fmt::format("{}{}:\n", block_label(printer, &block), list);
   for (const Ins &ins : block.ins) ret += to_string(printer, ins);
-  if (block.jump.op != JumpOp::None) ret += to_string(printer, block.jump);
-  return ret;
+  return ret + to_string(printer, block.jump);
 }
 
 // Returns the keyword and a space, or nothing for External.

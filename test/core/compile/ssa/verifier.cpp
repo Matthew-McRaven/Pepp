@@ -235,11 +235,25 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
   builder.switch_to_block(target);
   builder.place_jump({JumpOp::Trap});
   CHECK(error_codes(function, module).empty());
+  const pepp::tc::support::SourceFileTable sources;
+  const auto text = [&] { return to_string(function, module, sources); };
   source->jump.arg = undef;
   CHECK(error_codes(function, module) == std::vector{Operand_Count});
+  CHECK(text().contains("  jump undef, ^bb1\n"));
   source->jump.arg = {};
   source->jump.targets.push_back({target});
   CHECK(error_codes(function, module) == std::vector{Operand_Count});
+  CHECK(text().contains("  jump ^bb1, [<<NULL VALUE>>: ^bb1]\n"));
+  source->jump = {.op = JumpOp::Jump, .targets = {{target}}, .case_values = {1}};
+  CHECK(text().contains("  jump ^bb1, [1: <<UNLINKED BLOCK>>]\n"));
+  source->jump = {.op = JumpOp::Ret, .rhs = undef};
+  CHECK(text().contains("  ret <<NULL VALUE>>, undef\n"));
+  source->jump = {.op = JumpOp::Brif, .arg = undef, .targets = {{target}}};
+  CHECK(text().contains("  brif undef, ^bb1, <<UNLINKED BLOCK>>\n"));
+  source->jump = {.op = JumpOp::Brif, .comparison = Op::Cmp};
+  CHECK(text().contains("  brif cmp.<<NULL VALUE>> : (), <<UNLINKED BLOCK>>, <<UNLINKED BLOCK>>\n"));
+  source->jump = {};
+  CHECK(text().contains("  <<NULL VALUE>>\n"));
   // The block is listed twice, so verify() returns before checking jumps.
   function.blocks.push_back(source);
   CHECK(error_codes(function, module) == std::vector{BlockID_Invalid});
