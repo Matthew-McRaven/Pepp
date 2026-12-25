@@ -19,10 +19,11 @@
 
   compare_counts.py before.json after.json
 
-Compares the last pass of each program in both files, and prints a table for each counter that differs. A ratio is
-before / after, so it exceeds 1 if the counter fell. The harmonic mean of the ratios weighs every program equally, while
-a long program dominates the total. Each table ends with a mean over the programs not marked as benchmarks in
-manifest.json, then one over the benchmarks. The files may come from different levels or cc flags. Needs no pepp-term.
+Compares the last pass of each program in both files, and prints a table for each counter that differs, or one line for
+a counter found in only one file. A ratio is before / after, so it exceeds 1 if the counter fell. The harmonic mean of
+the ratios weighs every program equally, while a long program dominates the total. Each table ends with a mean over the
+programs not marked as benchmarks in manifest.json, then one over the benchmarks. The files may come from different
+levels or cc flags. Needs no pepp-term.
 """
 
 import argparse
@@ -64,13 +65,21 @@ def print_table(counter, counts, benchmarks):
     print()
 
 
-def compare_counters(before, after, benchmarks):
-    """Prints a table for each counter that differs in the last pass of a program in both files."""
-    for name in sorted(before.keys() ^ after.keys()):
+def print_unmatched(before, after):
+    """Prints a line for each program or counter found in only one file."""
+    for name in sorted(before ^ after):
         origin = "first" if name in before else "second"
         print(f"{name}: only in the {origin} file")
+
+
+def compare_counters(before, after, benchmarks):
+    """Prints a table for each counter that differs, and a line for each program or counter in only one file."""
+    print_unmatched(before.keys(), after.keys())
     pairs = {name: (before[name][-1]["counters"], after[name][-1]["counters"]) for name in after if name in before}
-    for counter in dict.fromkeys(counter for pair in pairs.values() for counters in pair for counter in counters):
+    before_counters = {counter for old, _ in pairs.values() for counter in old}
+    after_counters = {counter for _, new in pairs.values() for counter in new}
+    print_unmatched(before_counters, after_counters)
+    for counter in dict.fromkeys(counter for old, _ in pairs.values() for counter in old if counter in after_counters):
         counts = {name: (old.get(counter, 0), new.get(counter, 0)) for name, (old, new) in pairs.items()}
         if any(old != new for old, new in counts.values()): print_table(counter, counts, benchmarks)
 

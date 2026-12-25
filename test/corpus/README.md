@@ -8,8 +8,9 @@ instructions and jumps as `steps`. With `--emu`, it adds the size of the Pep/10 
 Pep/10 instructions executed as `emu_steps`. With `--each-pass`, it also measures these after each optional pass, and
 prints the harmonic mean of each pass's before / after ratios. `compare_counts.py` compares two files written by
 `corpus.py count --save`. For each counter that changed, it prints the programs' counts and the harmonic means of their
-before / after ratios, one for the benchmarks and one for the other programs. `corpus.py --help` shows how to select
-programs, pass flags to `cc` and keep the IL and assembly.
+before / after ratios, one for the benchmarks and one for the other programs. For a counter found in only one file, it
+prints a single line instead. `corpus.py --help` shows how to select programs, pass flags to `cc` and keep the IL and
+assembly.
 
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report
