@@ -95,7 +95,7 @@ public:
   QString objectCodeText() const;
   void setObjectCodeText(const QString &objectCodeText);
   Q_INVOKABLE static QStringListModel *modes() {
-    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger"});
+    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger", "C Test"});
     QQmlEngine::setObjectOwnership(&ret, QQmlEngine::CppOwnership);
     return &ret;
   }
@@ -337,7 +337,7 @@ public:
   QString microcodeText() const;
   void setMicrocodeText(const QString &microcodeText);
   Q_INVOKABLE static QStringListModel *modes() {
-    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger"});
+    static QStringListModel ret({"Welcome", "Help", "Editor", "Debugger", "C Test"});
     QQmlEngine::setObjectOwnership(&ret, QQmlEngine::CppOwnership);
     return &ret;
   }
