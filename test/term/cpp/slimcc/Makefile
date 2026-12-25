@@ -7,8 +7,7 @@ PYTHON ?= python3
 # the mkdtemp that main.c calls on macOS.
 SLIMCC_CFLAGS := -std=gnu11 -O1 -w -DBOOTSTRAP_NO_FENV -D_DARWIN_C_SOURCE
 
-# Match the default standard of pepp-term cpp. Each test passes its own include directories, since -nostdinc drops
-# the system ones.
+# Each test passes its own include directories, since -nostdinc drops the system ones.
 all:
 	build=$$(mktemp -d) && trap 'rm -rf "$${build:?}"' EXIT && \
 	$(CC) $(SLIMCC_CFLAGS) -I$(SLIMCC_SRC) -o "$$build/slimcc" $(addprefix $(SLIMCC_SRC)/,$(SRCS)) platform.c -lm && \
