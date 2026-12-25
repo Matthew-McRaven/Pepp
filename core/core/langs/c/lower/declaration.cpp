@@ -146,10 +146,7 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      access->layout, declaration.alignment);
-  if (!declaration.initializer) {
-    place_store(state, ssa::undef, {slot, *access, memory_flags(declaration.type.qualifiers)});
-    return {};
-  }
+  if (!declaration.initializer) return {};
   return lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
 }
 

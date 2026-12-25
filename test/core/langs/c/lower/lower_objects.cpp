@@ -34,7 +34,6 @@ TEST_CASE("C lowering stores each object in a slot",
   %y = alloc 2 {align = 2} : (i16) -> i16
   store %a, %a.addr : (i16, i16) -> ()
   store.i8 %c, %c.addr : (i16, i16) -> ()
-  store undef, %x : (i16, i16) -> ()
   %0 = load %a.addr : (i16) -> i16
   %1 = load.s8 %c.addr : (i16) -> i16
   %2 = add %0, %1 : (i16, i16) -> i16
@@ -53,7 +52,6 @@ TEST_CASE("C lowering stores each object in a slot",
   %y = alloc 4 {align = 4} : (i32) -> i32
   store %a, %a.addr : (i32, i32) -> ()
   store.i8 %c, %c.addr : (i32, i32) -> ()
-  store undef, %x : (i32, i32) -> ()
   %0 = load %a.addr : (i32) -> i32
   %1 = load.u8 %c.addr : (i32) -> i32
   %2 = add %0, %1 : (i32, i32) -> i32
@@ -84,8 +82,6 @@ TEST_CASE("C lowering stores each object in a slot",
   %a = alloc {1} {{align = {1}}} : ({0}) -> {0}
   %b = alloc {1} {{align = {1}}} : ({0}) -> {0}
   store %c, %c.addr : ({0}, {0}) -> ()
-  store undef, %a : ({0}, {0}) -> ()
-  store undef, %b : ({0}, {0}) -> ()
   %0 = load %c.addr : ({0}) -> {0}
   store %0, %b : ({0}, {0}) -> ()
   store %0, %a : ({0}, {0}) -> ()
@@ -100,7 +96,6 @@ TEST_CASE("C lowering stores each object in a slot",
     CHECK(function_text(module, 2) == fmt::format(R"(define @main() -> {0} {{
 ^bb0:
   %x = alloc {1} {{align = {1}}} : ({0}) -> {0}
-  store undef, %x : ({0}, {0}) -> ()
   ret 1
 
 ^bb1:
