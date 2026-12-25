@@ -55,6 +55,8 @@ void place_int_value(StreamerBase &streamer, u64 value, u32 size) {
   if (size == 1)
     streamer.append_data(DotLiteral::Which::Byte1,
                          Immediate{.value = value & bits::mask(1), .size = 1, .radix = Radix::Hexadecimal});
+  else if (size == 0 || size % word_bytes != 0)
+    throw std::logic_error("place_int_value: the size is neither 1 nor a positive multiple of word_bytes");
   else
     for (u32 end = size; end != 0; end -= word_bytes) {
       const u64 word = (value >> (8 * (end - word_bytes))) & bits::mask(word_bytes);
