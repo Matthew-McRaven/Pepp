@@ -53,6 +53,10 @@ ColumnLayout {
         TabButton {
             text: qsTr("Assembly")
         }
+        TabButton {
+            id: outputTab
+            text: qsTr("Compiler output")
+        }
     }
 
     StackLayout {
@@ -70,12 +74,15 @@ ColumnLayout {
         TextPane {
             text: compiler.assembly
         }
+        TextPane {
+            text: compiler.diagnostics + compiler.statistics
+        }
     }
 
-    // Keep the diagnostics outside the stack, so that they show on every tab.
+    // The stack shows one tab at a time, so the diagnostics of the other tabs sit outside it.
     TextPane {
         text: compiler.diagnostics
-        visible: text !== ""
+        visible: text !== "" && tabBar.currentItem !== outputTab
         Layout.fillWidth: true
         Layout.preferredHeight: 120
     }

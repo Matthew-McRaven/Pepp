@@ -21,11 +21,13 @@
 // A C to Pep/10 compiler for the temporary C Test mode.
 class CCompiler : public QObject {
   Q_OBJECT
-  // IL after the optimization passes. Empty if the front end or one of these passes fails.
+  // IL after the optimization passes. Empty if the front end or an optimization pass fails.
   Q_PROPERTY(QString il READ il NOTIFY compiled)
   // Empty if any stage fails.
   Q_PROPERTY(QString assembly READ assembly NOTIFY compiled)
   Q_PROPERTY(QString diagnostics READ diagnostics NOTIFY compiled)
+  // The time, IL counters and remarks of each finished pass, even if a later stage fails.
+  Q_PROPERTY(QString statistics READ statistics NOTIFY compiled)
   QML_ELEMENT
 
 public:
@@ -33,11 +35,12 @@ public:
   QString il() const { return _output.il; }
   QString assembly() const { return _output.assembly; }
   QString diagnostics() const { return _output.diagnostics; }
+  QString statistics() const { return _output.statistics; }
   // The optimization level must be 0 to 2.
   Q_INVOKABLE void compile(const QString &source, int level);
 
   struct Output {
-    QString il, assembly, diagnostics;
+    QString il, assembly, diagnostics, statistics;
   };
 
 signals:

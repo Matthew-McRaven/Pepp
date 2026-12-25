@@ -93,7 +93,9 @@ std::string print_pass_log(const PassLog &log, CounterName counter_name) {
   std::string out;
   for (std::size_t i = 0; i < log.runs.size(); ++i) {
     const auto &run = log.runs[i];
-    fmt::format_to(std::back_inserter(out), "{} {}\n", i, pass_name(run.pass));
+    fmt::format_to(std::back_inserter(out), "{} {}", i, pass_name(run.pass));
+    if (run.duration) fmt::format_to(std::back_inserter(out), " ({} ns)", run.duration->count());
+    out += '\n';
     print_counters(out, "  ", run.counters, run.pass, counter_name);
     if (run.text) print_il(out, "  ", *run.text);
     for (const auto &function : run.functions) {

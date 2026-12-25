@@ -38,7 +38,8 @@ using namespace pepp::tc;
 constexpr const char *source_name = "main.c";
 
 // Writes each result as soon as its stage finishes, because a later stage may throw.
-void compile_module(std::string source, ssa::OptimizationLevel level, CCompiler::Output &output) {
+void compile_module(std::string source, ssa::OptimizationLevel level, observe::PassLog &log,
+                    CCompiler::Output &output) {
   const auto layout = pep10();
   c::CompileContext ctx(layout);
   c::Preprocessor pp(ctx);
@@ -47,13 +48,12 @@ void compile_module(std::string source, ssa::OptimizationLevel level, CCompiler:
   output.diagnostics = QString::fromStdString(format_diagnostics(ctx.diagnostics(), ctx.sources()));
   if (ctx.has_errors()) return;
 
-  observe::PassLog log;
-  ssa::PassContext pass_context(ctx.sources());
-  const ssa::PassRunOptions run_options{.records_il = false};
-  ssa::run_passes(module, ssa::optimization_passes(level), log, pass_context, run_options);
+  // List every pass, since the context rejects remarks from the others.
+  ssa::PassContext pass_context(ctx.sources(), ssa::default_passes(level, layout));
+  ssa::run_passes(module, ssa::optimization_passes(level), log, pass_context);
   output.il = QString::fromStdString(ssa::to_string(module, ctx.sources()));
-  ssa::run_passes(module, ssa::legalization_passes(layout), log, pass_context, run_options);
-  ssa::run_passes(module, ssa::codegen_prepare_passes(level, layout), log, pass_context, run_options);
+  ssa::run_passes(module, ssa::legalization_passes(layout), log, pass_context);
+  ssa::run_passes(module, ssa::codegen_prepare_passes(level, layout), log, pass_context);
 
   const auto object = c::lower_to_object(module, {.source = source_name}, {.source = true},
                                          backend::pep10::default_codegen_options(level));
@@ -73,11 +73,13 @@ CCompiler::CCompiler(QObject *parent) : QObject(parent) {}
 
 void CCompiler::compile(const QString &source, int level) {
   _output = {};
+  observe::PassLog log;
   // Passes throw on unsupported input, and any stage throws on a broken invariant.
   try {
-    compile_module(source.toStdString(), static_cast<ssa::OptimizationLevel>(level), _output);
+    compile_module(source.toStdString(), static_cast<ssa::OptimizationLevel>(level), log, _output);
   } catch (const std::exception &error) {
     _output.diagnostics += QString::fromStdString(fmt::format("error: {}\n", error.what()));
   }
+  _output.statistics = QString::fromStdString(observe::print_pass_log(log, ssa::counter_name));
   emit compiled();
 }

@@ -49,7 +49,7 @@ TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope
     declare @helper(i16) -> i16
   @main
     counters: instructions=2
-1 promote
+1 promote (42 ns)
   counters: instructions=1 slots_promoted=1
   @main (changed)
     counters: instructions=1 slots_promoted=1
