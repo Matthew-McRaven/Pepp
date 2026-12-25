@@ -46,8 +46,6 @@ struct Partition {
   ByteRange bytes;
   // The type of the first load or store of these bytes, in this local or one joined to it by a blit. A gap has no type.
   DataType type{};
-  // True if a store or blit writes the field.
-  bool stored = false;
   Ref slot{};
 };
 
@@ -123,11 +121,9 @@ AddressOperand in_bounds_operand(Candidates &candidates, Ref address, i64 size) 
   return {address};
 }
 
-// Returns the field spanning exactly the byte range. If there is none, adds it with the type.
-Partition &find_or_add_field(Candidate &candidate, const ByteRange &bytes, DataType type) {
-  const auto found = std::ranges::find(candidate.partitions, bytes, &Partition::bytes);
-  if (found != candidate.partitions.end()) return *found;
-  return candidate.partitions.emplace_back(Partition{.bytes = bytes, .type = type});
+void add_field(Candidate &candidate, const ByteRange &bytes, DataType type) {
+  if (!std::ranges::contains(candidate.partitions, bytes, &Partition::bytes))
+    candidate.partitions.push_back({.bytes = bytes, .type = type});
 }
 
 DataType access_type(const Ins &ins) {
@@ -136,7 +132,6 @@ DataType access_type(const Ins &ins) {
   return data_type_of(ins.cls);
 }
 
-// Adds the field accessed by a load or store. A store also marks the field stored.
 void add_access(Candidates &candidates, const Ins &ins) {
   const bool is_store = ins.op.op == Op::Store;
   const MemoryAccess access = (is_store ? write_access(ins) : read_access(ins)).value();
@@ -144,7 +139,7 @@ void add_access(Candidates &candidates, const Ins &ins) {
   if (!at.candidate) return;
   at.candidate->needs_rewrite |= access.address != at.candidate->alloc.to;
   const ByteRange bytes = byte_range(at.offset, access.size);
-  find_or_add_field(*at.candidate, bytes, access_type(ins)).stored |= is_store;
+  add_field(*at.candidate, bytes, access_type(ins));
 }
 
 // Also keeps whole each candidate passed or returned by value.
@@ -183,7 +178,7 @@ bool carry_range(const AddressOperand &from, const AddressOperand &to, i64 size)
     const Partition field = from.candidate->partitions[i];
     if (!pepp::core::contains(range, field.bytes)) continue;
     const i64 offset = field.bytes.lower() - from.offset + to.offset;
-    find_or_add_field(*to.candidate, byte_range(offset, length_of(field.bytes)), field.type);
+    add_field(*to.candidate, byte_range(offset, length_of(field.bytes)), field.type);
   }
   return to.candidate->partitions.size() != count;
 }
@@ -222,14 +217,6 @@ void reject_conflicts(Candidates &candidates, const std::vector<Blit> &blits) {
       };
       if (std::ranges::any_of(operand->candidate->partitions, crosses)) operand->candidate->whole = true;
     }
-}
-
-// Needed because rewrite() turns a load of a field never stored into undef.
-void mark_blit_stores(const std::vector<Blit> &blits) {
-  for (const Blit &blit : blits)
-    if (Candidate *candidate = blit.destination.candidate)
-      for (Partition &field : candidate->partitions)
-        if (pepp::core::contains(byte_range(blit.destination.offset, blit.size), field.bytes)) field.stored = true;
 }
 
 // Also adds a gap for each run of bytes outside the fields, and leaves the new allocs unplaced. Callers must pass
@@ -272,11 +259,8 @@ Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &opera
   return builder.place_offset_address(pointer, base, distance);
 }
 
-// Returns undef for a candidate's never-stored field.
 Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand &source, i64 distance, DataType type) {
   const ValueClass cls = promoted_class(type, layout).value();
-  if (source.candidate && !partition_at(*source.candidate, source.offset + distance).stored)
-    return builder.place(Operation{Op::Copy}, cls, {undef});
   const Operation load =
       type.bits < 8 * size_of(cls) ? Operation{Op::Load, DataType{Encoding::Unsigned, type.bits}} : Operation{Op::Load};
   const ValueClass pointer = pointer_class(layout).value();
@@ -310,19 +294,13 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
   }
 }
 
-// Moves a load or store to its field's slot, and turns a load of a field never stored into undef. Overwrites with a nop
-// each computation of a split candidate's address, and the candidate's alloc after placing the new allocs.
+// Overwrites each computation of a split candidate's address with a nop.
 void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
   if (ins.op.op == Op::Load || ins.op.op == Op::Store) {
     const std::size_t operand = address_operand(ins.op.op);
     const AddressOperand at = candidates.find_split(ins.args[operand]);
     if (!at.candidate) return;
-    const Partition &field = partition_at(*at.candidate, at.offset);
-    ins.args[operand] = field.slot;
-    if (ins.op.op == Op::Load && !field.stored) {
-      ins.op = Op::Copy;
-      ins.args = {undef, Ref{}};
-    }
+    ins.args[operand] = partition_at(*at.candidate, at.offset).slot;
   } else if (ins.to) {
     const Candidate *candidate = candidates.find_split(ins.to).candidate;
     if (!candidate) return;
@@ -363,7 +341,6 @@ void sroa(Function &fn, const Module &module, PassContext &context) {
   const std::vector<Blit> blits = collect_fields(fn, candidates);
   carry_fields(blits);
   reject_conflicts(candidates, blits);
-  mark_blit_stores(blits);
 
   Builder builder(fn);
   const ValueClass pointer = pointer_class(layout).value();

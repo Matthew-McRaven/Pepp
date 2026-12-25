@@ -33,7 +33,6 @@ enum class SroaCounter : u32 {
 inline constexpr auto sroa_counter_names = pass_counter_names<SroaCounter>("slots_split", "blits_split");
 
 // Splits each unescaped, non-volatile slot accessed at fixed, disjoint ranges into one per range, after LLVM's SROA.
-// Turns a load of a range never stored into undef.
 void sroa(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

@@ -84,9 +84,8 @@ TEST_CASE("IL scalar replacement of aggregates chooses the locals to split",
 }
 
 TEST_CASE("IL scalar replacement of aggregates splits blits", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // The blit to %b gives %b the fields of %a. No instruction stores the i16 at byte 8 of %a, so %b receives undef.
-  // The blit to %whole ends inside a gap. The byval argument stops the split of %whole, so the pass adds offsets to it.
-  // The pass copies %a into %c as the i32 loaded from %c, not as the f32 stored to %a.
+  // The byval argument stops the split of %whole, so the pass adds offsets to it.
+  // The split blit into %c copies an i32, the type of its load, not the f32 stored to %a.
   const auto record = rewrite(R"(!bytes = { [12 x i8] }
 define @fields(%f: f32, %v: i16) -> i32 {
 ^start:
@@ -123,13 +122,13 @@ define @fields(%f: f32, %v: i16) -> i32 {
   store.i8 %v, %a.1 : (i16, i16) -> ()
   %n = load.u8 %a.1 : (i16) -> i16
   nop : () -> ()
-  %u = copy undef : (i16) -> i16
+  %u = load %a.3 : (i16) -> i16
   %0 = load %a : (i16) -> f32
   store %0, %b : (f32, i16) -> ()
   %1 = load.u8 %a.1 : (i16) -> i16
   store.i8 %1, %b.1 : (i16, i16) -> ()
   blit %a.2, %b.2 {size = 3} : (i16, i16) -> ()
-  %2 = copy undef : (i16) -> i16
+  %2 = load %a.3 : (i16) -> i16
   store %2, %b.3 : (i16, i16) -> ()
   blit %a.4, %b.4 {size = 2} : (i16, i16) -> ()
   %3 = load %b : (i16) -> f32
