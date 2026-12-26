@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <vector>
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/pass.hpp"
@@ -37,7 +38,13 @@ std::vector<Pass> legalization_passes(const DataLayout &target);
 std::vector<Pass> ssa_repair_passes(IlForm form);
 // Returns the passes preparing legalized IL for the target's instruction selector, after LLVM's CodeGenPrepare.
 std::vector<Pass> codegen_prepare_passes(OptimizationLevel level, const DataLayout &target);
-// Returns the optimization, legalization and codegen preparation passes, in that order.
-std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target);
+// Returns the optimization passes up to the limit, followed by the passes restoring SSA form. At -O0, returns none.
+std::vector<Pass> build_module_optimization_pipeline(OptimizationLevel level, std::optional<u32> pass_limit);
+// Returns the legalization and codegen preparation passes. If no optimization pass runs, `BuildSSA` comes first.
+std::vector<Pass> build_codegen_pipeline(OptimizationLevel level, const DataLayout &target,
+                                         std::optional<u32> pass_limit);
+// Returns the passes of build_module_optimization_pipeline, followed by those of build_codegen_pipeline.
+std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target,
+                                 std::optional<u32> pass_limit = std::nullopt);
 
 } // namespace pepp::tc::ssa

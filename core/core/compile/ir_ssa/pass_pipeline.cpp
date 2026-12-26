@@ -15,6 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include <algorithm>
+#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/target/data_layout.hpp"
 
 namespace pepp::tc::ssa {
@@ -62,10 +64,31 @@ std::vector<Pass> optimization_passes(OptimizationLevel level) {
           Pass::GlobalCodeMotion};
 }
 
-std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target) {
+std::vector<Pass> build_module_optimization_pipeline(OptimizationLevel level, std::optional<u32> pass_limit) {
+  if (level == OptimizationLevel::O0) return {};
   std::vector<Pass> ret = optimization_passes(level);
+  if (pass_limit) ret.resize(std::min<std::size_t>(*pass_limit, ret.size()));
+  if (ret.empty()) return ret;
+  // Append SSA repair passes, since the limit can end the list outside SSA form.
+  const auto repair = ssa_repair_passes(check_pass_pipeline(ret).back());
+  ret.insert(ret.end(), repair.begin(), repair.end());
+  return ret;
+}
+
+std::vector<Pass> build_codegen_pipeline(OptimizationLevel level, const DataLayout &target,
+                                         std::optional<u32> pass_limit) {
+  std::vector<Pass> ret;
+  // Without optimization passes, the front end's IL reaches legalization, which needs SSA form.
+  if (build_module_optimization_pipeline(level, pass_limit).empty()) ret = ssa_repair_passes(IlForm::General);
   for (const auto &required : {legalization_passes(target), codegen_prepare_passes(level, target)})
     ret.insert(ret.end(), required.begin(), required.end());
+  return ret;
+}
+
+std::vector<Pass> default_passes(OptimizationLevel level, const DataLayout &target, std::optional<u32> pass_limit) {
+  std::vector<Pass> ret = build_module_optimization_pipeline(level, pass_limit);
+  const auto codegen = build_codegen_pipeline(level, target, pass_limit);
+  ret.insert(ret.end(), codegen.begin(), codegen.end());
   return ret;
 }
 
