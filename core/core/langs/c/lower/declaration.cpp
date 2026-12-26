@@ -32,7 +32,7 @@ namespace {
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
-  const ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max(layout.align, alignment), name);
+  const ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
   auto &ins = state.start->ins;
   ins.insert(ins.begin() + state.allocations, alloc);
   ++state.allocations;

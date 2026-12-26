@@ -55,7 +55,7 @@ std::optional<ObjectLayout> object_layout(const AggregateType &type, std::span<c
   }
   size = bits::align_up(size, align);
   if (size > max_size) return std::nullopt;
-  return ObjectLayout{static_cast<u32>(size), align};
+  return ObjectLayout{size, align};
 }
 
 } // namespace pepp::tc::ssa

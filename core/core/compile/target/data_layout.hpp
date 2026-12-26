@@ -44,6 +44,13 @@ struct TypeSpec {
   bool operator==(const TypeSpec &) const = default;
 };
 
+// The size and alignment of an object, in bytes.
+struct ObjectLayout {
+  u64 size = 0;
+  u32 align = 1;
+  bool operator==(const ObjectLayout &) const = default;
+};
+
 // The ABI layout for one C target.
 struct DataLayout {
   std::string_view name;

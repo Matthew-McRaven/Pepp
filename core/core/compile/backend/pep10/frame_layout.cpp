@@ -34,9 +34,9 @@ u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
   else return static_cast<u32>(ssa::integer_constant(fn, ins.args[0]).value());
 }
 
-ssa::ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::TmpID result,
-                                const ssa::UseDefLists &use_defs) {
-  const ssa::ObjectLayout layout = module.types.at(type.value).layout;
+ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::TmpID result,
+                           const ssa::UseDefLists &use_defs) {
+  const ObjectLayout layout = module.types.at(type.value).layout;
   // Code finds the memory by the temporary's BaseOffsets entry, which requires a single definition.
   if (use_defs.def_count(result) != 1)
     throw std::logic_error("compute_frame_layout: a call result has more than one definition");
@@ -62,7 +62,7 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
       if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
       else if (ins.op.op == ssa::Op::Call && ins.to) {
         if (const ssa::TypeID type = ssa::call_site(fn, ins).signature.result.aggregate) {
-          const ssa::ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
+          const ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
           place(ins.to.index, layout.size, layout.align);
         }
       }

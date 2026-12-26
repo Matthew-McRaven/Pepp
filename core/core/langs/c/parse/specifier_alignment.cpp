@@ -32,7 +32,7 @@ namespace {
 std::expected<u8, ParseError> operand_alignment(QualifiedType type, const DataLayout &layout, const Token &keyword) {
   const auto object = object_layout(type.type, layout);
   if (!object) return std::unexpected(error_at(ParseErrorCode::InvalidSizeOperand, keyword));
-  else return object->align;
+  else return static_cast<u8>(object->align);
 }
 
 // Returns the alignment given by a constant-expression operand, which must be 0 or a power of two up to the target's
