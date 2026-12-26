@@ -57,7 +57,7 @@ struct FunctionRecord {
   std::vector<Remark> remarks;
 };
 
-// A module snapshot at pipeline entry or after a pass.
+// The log's entry for one pass, or for the pipeline's input.
 struct PassRun {
   Pass pass = Pass::Input;
   std::vector<FunctionRecord> functions;
@@ -75,7 +75,6 @@ struct PassLog {
 // Returns a unique name within the run, or an empty view for an unknown counter index.
 using CounterName = std::string_view (*)(Pass pass, u32 index);
 
-std::string print_pass_log(const PassLog &log, CounterName counter_name);
 nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name);
 
 } // namespace pepp::tc::observe

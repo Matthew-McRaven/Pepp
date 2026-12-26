@@ -19,7 +19,7 @@
 #include <nlohmann/json.hpp>
 #include "core/compile/observe/pass_log.hpp"
 
-TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("Pass log JSON preserves run order and remarks", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::observe;
   const Remark remark{RemarkType::Applied, "SlotPromoted", "Promoted %slot", RemarkLocation{"main.c", 3}};
@@ -43,21 +43,7 @@ TEST_CASE("Pass log writers preserve run order and remarks", "[scope:core][scope
     return {};
   };
 
-  CHECK(print_pass_log(log, counter_name) == R"(0 input
-  counters: instructions=2
-  IL:
-    declare @helper(i16) -> i16
-  @main
-    counters: instructions=2
-1 promote (42 ns)
-  counters: instructions=1 slots_promoted=1
-  @main (changed)
-    counters: instructions=1 slots_promoted=1
-    IL:
-      ^start:
-        ret 0
-    applied SlotPromoted at main.c:3: Promoted %slot
-)");
+  CHECK(to_string(remark) == "applied SlotPromoted at main.c:3: Promoted %slot");
 
   CHECK(pass_log_json(log, counter_name) == nlohmann::json::parse(R"({
     "runs": [

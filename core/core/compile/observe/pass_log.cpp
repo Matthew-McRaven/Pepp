@@ -16,9 +16,7 @@
  */
 #include "core/compile/observe/pass_log.hpp"
 #include <fmt/format.h>
-#include <iterator>
 #include <nlohmann/json.hpp>
-#include <ranges>
 #include <utility>
 
 namespace pepp::tc::observe {
@@ -42,24 +40,6 @@ namespace {
 std::string counter_label(CounterName counter_name, Pass pass, u32 index) {
   const auto name = counter_name(pass, index);
   return name.empty() ? fmt::format("counter[{}]", index) : std::string(name);
-}
-
-void print_counters(std::string &out, std::string_view indent, const std::vector<u64> &counters, Pass pass,
-                    CounterName counter_name) {
-  out += indent;
-  out += "counters:";
-  for (u32 i = 0; i < counters.size(); ++i) {
-    if (counters[i] != 0)
-      fmt::format_to(std::back_inserter(out), " {}={}", counter_label(counter_name, pass, i), counters[i]);
-  }
-  out += '\n';
-}
-
-void print_il(std::string &out, std::string_view indent, std::string_view text) {
-  fmt::format_to(std::back_inserter(out), "{}IL:\n", indent);
-  if (text.ends_with('\n')) text.remove_suffix(1);
-  for (const auto line : std::views::split(text, '\n'))
-    fmt::format_to(std::back_inserter(out), "{}  {}\n", indent, std::string_view(line.begin(), line.end()));
 }
 
 nlohmann::json counters_json(const std::vector<u64> &counters, Pass pass, CounterName counter_name) {
@@ -86,26 +66,6 @@ nlohmann::json function_json(const FunctionRecord &function, Pass pass, CounterN
 }
 
 } // namespace
-
-std::string print_pass_log(const PassLog &log, CounterName counter_name) {
-  std::string out;
-  for (std::size_t i = 0; i < log.runs.size(); ++i) {
-    const auto &run = log.runs[i];
-    fmt::format_to(std::back_inserter(out), "{} {}", i, pass_name(run.pass));
-    if (run.duration) fmt::format_to(std::back_inserter(out), " ({} ns)", run.duration->count());
-    out += '\n';
-    print_counters(out, "  ", run.counters, run.pass, counter_name);
-    if (run.text) print_il(out, "  ", *run.text);
-    for (const auto &function : run.functions) {
-      fmt::format_to(std::back_inserter(out), "  @{}{}\n", function.name, function.changed ? " (changed)" : "");
-      print_counters(out, "    ", function.counters, run.pass, counter_name);
-      if (function.text) print_il(out, "    ", *function.text);
-      for (const auto &remark : function.remarks)
-        fmt::format_to(std::back_inserter(out), "    {}\n", to_string(remark));
-    }
-  }
-  return out;
-}
 
 nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name) {
   auto runs = nlohmann::json::array();
