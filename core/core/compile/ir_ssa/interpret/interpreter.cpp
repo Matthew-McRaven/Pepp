@@ -43,9 +43,18 @@ u64 item_size(const DataItem &item, const Module &module) {
   return module.names.text(std::get<DataString>(item).bytes).size();
 }
 
-// Returns true if the caller and callee disagree on whether a parameter or result passes an aggregate, or on its type.
-bool passes_differently(const AbiParam &caller, const AbiParam &callee) noexcept {
-  return caller.purpose != callee.purpose || caller.aggregate != callee.aggregate;
+// Returns true if the caller and callee agree on how to pass a parameter or result.
+bool are_abi_compatible(const AbiParam &caller, const Module &caller_module, const AbiParam &callee,
+                        const Module &callee_module) noexcept {
+  return caller.purpose == callee.purpose && bool(caller.aggregate) == bool(callee.aggregate) &&
+         caller_module.types[caller.aggregate.value].layout == callee_module.types[callee.aggregate.value].layout;
+}
+
+// Returns the rank of a linkage. Among definitions of one name, the highest rank wins.
+int rank_of(Linkage linkage) noexcept {
+  if (linkage == Linkage::External) return 2;
+  else if (linkage == Linkage::Common) return 1;
+  return 0;
 }
 
 // A type neither Signed nor Unsigned needs no extension, so it counts as extended.
@@ -55,6 +64,7 @@ bool is_extended(DataType type, u64 value, const DataLayout &layout) noexcept {
 }
 
 struct Frame {
+  const Module &module;
   const Function &fn;
   // Indexed by TmpID. Each value is masked to the temporary's class.
   std::vector<u64> tmps;
@@ -66,6 +76,7 @@ struct Frame {
 
 // A function's entry in the table of addresses.
 struct Callee {
+  const Module *module;
   bts::StringID name;
   // Null for a declared function.
   const Function *fn;
@@ -73,28 +84,31 @@ struct Callee {
 
 class Interpreter {
 public:
-  Interpreter(const Module &module, const RunLimits &limits)
-      : _module(module), _limits(limits), _memory(byte_order_of(module.layout), module.layout.ptr_t.size),
-        _pointer_mask(bits::mask(module.layout.ptr_t.size)) {}
+  Interpreter(std::span<const Module *const> modules, const RunLimits &limits)
+      : _modules(modules), _layout(modules.front()->layout), _limits(limits),
+        _memory(byte_order_of(_layout), _layout.ptr_t.size), _pointer_mask(bits::mask(_layout.ptr_t.size)) {}
 
   // Allocate the globals and one address per function, then write the data items.
   std::expected<void, RunError> place_symbols();
-  std::expected<std::optional<u64>, RunError> call(const Function &fn, std::span<const u64> args, u32 depth);
+  std::expected<std::optional<u64>, RunError> call(const Module &module, const Function &fn, std::span<const u64> args,
+                                                   u32 depth);
   u64 steps() const noexcept { return _steps; }
 
 private:
   RunError fail(RunErrorCode code, const Frame &frame, std::string argument = {}) const {
-    return RunError{code, &frame.fn, frame.block, std::move(argument)};
+    return RunError{code, &frame.fn, frame.block, &frame.module, std::move(argument)};
   }
-  RunError fail(RunErrorCode code, const Frame &frame, bts::StringID symbol) const {
-    return fail(code, frame, std::string(_module.names.text(symbol)));
+  RunError fail(RunErrorCode code, const Frame &frame, const Module &module, bts::StringID symbol) const {
+    return fail(code, frame, std::string(module.names.text(symbol)));
   }
   // Allocates bytes for the symbol, and records and returns their address.
-  std::expected<u64, RunError> place(bts::StringID name, u64 size, u64 alignment);
-  std::expected<void, RunError> place_function(bts::StringID name, const Function *fn);
-  std::expected<void, RunError> write_data(const DataDefinition &data);
+  std::expected<u64, RunError> place(const Module &module, bts::StringID name, Linkage linkage, u64 size,
+                                     u64 alignment);
+  std::expected<void, RunError> place_function(const Module &module, bts::StringID name, Linkage linkage,
+                                               const Function *fn);
+  std::expected<void, RunError> write_data(const Module &module, const DataDefinition &data);
   // Returns the bits of a constant, or 0 for undef. A failure has no function or block.
-  std::expected<u64, RunError> constant(const Con &con) const;
+  std::expected<u64, RunError> constant(const Module &module, const Con &con) const;
   std::expected<u64, RunError> value(const Frame &frame, Ref ref) const;
   // Returns the values of both operands, with 0 for a missing operand.
   std::expected<std::array<u64, 2>, RunError> operands(const Frame &frame, const Ins &ins) const;
@@ -119,68 +133,108 @@ private:
   // Assigns the arguments of a jump to its target's parameters, and returns the target.
   std::expected<const Block *, RunError> enter(Frame &frame, const BlockCall &target);
 
-  const Module &_module;
+  std::span<const Module *const> _modules;
+  // The layout of every module.
+  const DataLayout &_layout;
   RunLimits _limits;
   Memory _memory;
   u64 _pointer_mask;
   u64 _steps = 0;
-  // Keyed by StringID::value.
-  std::unordered_map<u32, u64> _addresses;
+  // For each module, the address of every symbol it can refer to, keyed by StringID::value.
+  std::unordered_map<const Module *, std::unordered_map<u32, u64>> _addresses;
   // Keyed by address.
   std::unordered_map<u64, Callee> _functions;
 };
 
-std::expected<u64, RunError> Interpreter::place(bts::StringID name, u64 size, u64 alignment) {
+std::expected<u64, RunError> Interpreter::place(const Module &module, bts::StringID name, Linkage linkage, u64 size,
+                                                u64 alignment) {
   const auto address = _memory.allocate(size, alignment);
   if (!address) return std::unexpected(RunError{.code = RunErrorCode::OutOfMemory});
-  _addresses[name.value] = *address;
+  // A module's internal symbol wins over a chosen definition of its name, whichever is placed first.
+  if (linkage == Linkage::Internal) _addresses[&module][name.value] = *address;
+  else
+    for (const Module *other : _modules)
+      if (const auto id = other->names.find(module.names.text(name))) _addresses[other].try_emplace(id.value, *address);
   return *address;
 }
 
 // Each function takes one byte, so its address differs from every other symbol's.
-std::expected<void, RunError> Interpreter::place_function(bts::StringID name, const Function *fn) {
-  return place(name, 1, 1).transform([&](u64 address) { _functions[address] = Callee{name, fn}; });
+std::expected<void, RunError> Interpreter::place_function(const Module &module, bts::StringID name, Linkage linkage,
+                                                          const Function *fn) {
+  return place(module, name, linkage, 1, 1).transform([&](u64 address) {
+    _functions[address] = Callee{&module, name, fn};
+  });
 }
 
 std::expected<void, RunError> Interpreter::place_symbols() {
-  for (const DataDefinition &data : _module.data) {
-    u64 size = 0;
-    for (const DataItem &item : data.items) size += item_size(item, _module);
-    if (const auto placed = place(data.name, size, data.alignment); !placed) return std::unexpected(placed.error());
+  // The definition chosen for each non-internal name. The first module wins a tie.
+  std::unordered_map<std::string_view, std::pair<Linkage, const Module *>> chosen;
+  const auto choose = [&](const Module &module, bts::StringID name, Linkage linkage) {
+    if (linkage == Linkage::Internal) return;
+    const auto [it, added] = chosen.try_emplace(module.names.text(name), linkage, &module);
+    if (!added && rank_of(linkage) > rank_of(it->second.first)) it->second = {linkage, &module};
+  };
+  for (const Module *module : _modules) {
+    for (const DataDefinition &data : module->data) choose(*module, data.name, data.linkage);
+    for (const auto &fn : module->functions) choose(*module, fn->name, fn->linkage);
   }
-  for (const auto &fn : _module.functions)
-    if (const auto placed = place_function(fn->name, fn.get()); !placed) return placed;
-  for (const Declaration &declaration : _module.declarations)
-    if (const auto placed = place_function(declaration.name, nullptr); !placed) return placed;
-  for (const DataDefinition &data : _module.data)
-    if (const auto written = write_data(data); !written) return written;
+  const auto is_chosen = [&](const Module &module, bts::StringID name, Linkage linkage) {
+    return linkage == Linkage::Internal || chosen.at(module.names.text(name)).second == &module;
+  };
+
+  for (const Module *module : _modules)
+    for (const DataDefinition &data : module->data) {
+      if (!is_chosen(*module, data.name, data.linkage)) continue;
+      u64 size = 0;
+      for (const DataItem &item : data.items) size += item_size(item, *module);
+      if (const auto placed = place(*module, data.name, data.linkage, size, data.alignment); !placed)
+        return std::unexpected(placed.error());
+    }
+  for (const Module *module : _modules)
+    for (const auto &fn : module->functions) {
+      if (!is_chosen(*module, fn->name, fn->linkage)) continue;
+      if (const auto placed = place_function(*module, fn->name, fn->linkage, fn.get()); !placed) return placed;
+    }
+  for (const Module *module : _modules)
+    for (const Declaration &declaration : module->declarations) {
+      // Skip a name already placed by a non-internal definition or an earlier declaration.
+      if (_addresses[module].contains(declaration.name.value)) continue;
+      const auto placed = place_function(*module, declaration.name, Linkage::External, nullptr);
+      if (!placed) return placed;
+    }
+  for (const Module *module : _modules)
+    for (const DataDefinition &data : module->data) {
+      if (!is_chosen(*module, data.name, data.linkage)) continue;
+      if (const auto written = write_data(*module, data); !written) return written;
+    }
   return {};
 }
 
-std::expected<void, RunError> Interpreter::write_data(const DataDefinition &data) {
-  u64 address = _addresses.at(data.name.value);
+std::expected<void, RunError> Interpreter::write_data(const Module &module, const DataDefinition &data) {
+  u64 address = _addresses.at(&module).at(data.name.value);
   for (const DataItem &item : data.items) {
-    const u64 size = item_size(item, _module);
+    const u64 size = item_size(item, module);
     const auto bytes = _memory.bytes(address, size);
     if (!bytes) throw std::logic_error("Interpreter: a data item lies outside its definition");
     if (const auto *value = std::get_if<DataValue>(&item)) {
-      const auto raw = constant(value->value);
+      const auto raw = constant(module, value->value);
       if (!raw) return std::unexpected(raw.error());
-      bits::memcpy_endian(*bytes, byte_order_of(_module.layout), *raw);
+      bits::memcpy_endian(*bytes, byte_order_of(_layout), *raw);
     } else if (const auto *string = std::get_if<DataString>(&item)) {
-      std::ranges::copy(_module.names.text(string->bytes), bytes->begin());
+      std::ranges::copy(module.names.text(string->bytes), bytes->begin());
     }
     address += size;
   }
   return {};
 }
 
-std::expected<u64, RunError> Interpreter::constant(const Con &con) const {
+std::expected<u64, RunError> Interpreter::constant(const Module &module, const Con &con) const {
   if (const auto *number = std::get_if<i64>(&con.value)) return static_cast<u64>(*number);
   else if (const auto *address = std::get_if<SymbolAddress>(&con.value)) {
-    const auto found = _addresses.find(address->symbol.value);
-    if (found == _addresses.end()) {
-      const auto name = _module.names.text(address->symbol);
+    const auto &addresses = _addresses.at(&module);
+    const auto found = addresses.find(address->symbol.value);
+    if (found == addresses.end()) {
+      const auto name = module.names.text(address->symbol);
       return std::unexpected(RunError{.code = RunErrorCode::UndefinedSymbol, .argument = std::string(name)});
     }
     return (found->second + static_cast<u64>(address->offset)) & _pointer_mask;
@@ -190,7 +244,7 @@ std::expected<u64, RunError> Interpreter::constant(const Con &con) const {
 
 std::expected<u64, RunError> Interpreter::value(const Frame &frame, Ref ref) const {
   if (ref.kind == RefKind::Tmp) return frame.tmps[ref.index];
-  return constant(frame.fn.cons[ref.index]).transform_error([&](RunError error) {
+  return constant(frame.module, frame.fn.cons[ref.index]).transform_error([&](RunError error) {
     return fail(error.code, frame, std::move(error.argument));
   });
 }
@@ -216,9 +270,10 @@ std::expected<void, RunError> Interpreter::step(const Frame &frame) {
   return {};
 }
 
-std::expected<std::optional<u64>, RunError> Interpreter::call(const Function &fn, std::span<const u64> args,
-                                                             u32 depth) {
-  Frame frame{.fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start(), .depth = depth};
+std::expected<std::optional<u64>, RunError> Interpreter::call(const Module &module, const Function &fn,
+                                                              std::span<const u64> args, u32 depth) {
+  Frame frame{
+      .module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start(), .depth = depth};
   if (depth > _limits.call_depth) return std::unexpected(fail(RunErrorCode::CallDepth, frame));
   // Allocate an aggregate result before taking the mark, because the caller reads it after release(). It lasts until
   // the caller returns, as an alloc does.
@@ -244,7 +299,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::call(const Function &fn
     next = *jumped;
   } while (next);
   if (result_type) {
-    const u64 size = _module.types[result_type.value].layout.size;
+    const u64 size = module.types[result_type.value].layout.size;
     const auto copied = _memory.copy(frame.result.value_or(0), *result_address, size);
     if (!copied) return std::unexpected(fail(copied.error(), frame));
     frame.result = *result_address;
@@ -254,7 +309,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::call(const Function &fn
 }
 
 std::expected<u64, RunError> Interpreter::allocate_aggregate(const Frame &frame, TypeID type) {
-  const ObjectLayout &layout = _module.types[type.value].layout;
+  const ObjectLayout &layout = frame.module.types[type.value].layout;
   return _memory.allocate(layout.size, layout.align).transform_error([&](RunErrorCode code) {
     return fail(code, frame);
   });
@@ -263,7 +318,7 @@ std::expected<u64, RunError> Interpreter::allocate_aggregate(const Frame &frame,
 std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, TypeID type, u64 source) {
   const auto destination = allocate_aggregate(frame, type);
   if (!destination) return destination;
-  return _memory.copy(source, *destination, _module.types[type.value].layout.size)
+  return _memory.copy(source, *destination, frame.module.types[type.value].layout.size)
       .transform([&] { return *destination; })
       .transform_error([&](RunErrorCode code) { return fail(code, frame); });
 }
@@ -322,20 +377,20 @@ std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins 
   }
   if (!callee->second.fn) return call_runtime(frame, ins, callee->second, args);
   else if (const auto checked = check_call(frame, site, ins, args, callee->second); !checked) return checked;
-  const auto result = call(*callee->second.fn, args, frame.depth + 1);
+  const auto result = call(*callee->second.module, *callee->second.fn, args, frame.depth + 1);
   if (!result) return std::unexpected(result.error());
   if (!ins.to) return {};
   const u64 value = result->value_or(0);
   // jump() checks the result against the callee's type, which may differ from the call site's.
-  if (!is_extended(site.signature.result.type, value, _module.layout))
-    return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, callee->second.name));
+  if (!is_extended(site.signature.result.type, value, _layout))
+    return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, *callee->second.module, callee->second.name));
   assign(frame, ins.to, value);
   return {};
 }
 
 std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                                        std::span<const u64> args) {
-  const auto name = std::string(_module.names.text(callee.name));
+  const auto name = std::string(callee.module->names.text(callee.name));
   const auto operation = find_libcall_operation(name);
   if (!operation) return std::unexpected(fail(RunErrorCode::UndefinedSymbol, frame, name));
   else if (args.size() != 2) return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
@@ -349,14 +404,16 @@ std::expected<void, RunError> Interpreter::check_call(const Frame &frame, const 
                                                       std::span<const u64> args, const Callee &callee) const {
   const Signature &signature = callee.fn->signature;
   const auto &site_params = site.signature.params;
-  const auto agrees = [](const AbiParam &caller, const AbiParam &param) { return !passes_differently(caller, param); };
+  const auto agrees = [&](const AbiParam &caller, const AbiParam &param) {
+    return are_abi_compatible(caller, frame.module, param, *callee.module);
+  };
   if (site.args.size() < signature.params.size() || site_params.size() < signature.params.size() ||
-      (ins.to && signature.result.type.bits == 0) || passes_differently(site.signature.result, signature.result) ||
+      (ins.to && signature.result.type.bits == 0) || !agrees(site.signature.result, signature.result) ||
       !std::ranges::equal(site_params.first(signature.params.size()), signature.params, agrees))
-    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, callee.name));
+    return std::unexpected(fail(RunErrorCode::CallMismatch, frame, *callee.module, callee.name));
   for (std::size_t i = 0; i < signature.params.size(); ++i)
-    if (!is_extended(signature.params[i].type, args[i], _module.layout))
-      return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, callee.name));
+    if (!is_extended(signature.params[i].type, args[i], _layout))
+      return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, *callee.module, callee.name));
   return {};
 }
 
@@ -369,9 +426,9 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
   case JumpOp::Ret:
     if (terminator.arg) {
       const DataType type = frame.fn.signature.result.type;
-      frame.result = *arg & mask_of(promoted_class(type, _module.layout).value());
-      if (!is_extended(type, *frame.result, _module.layout))
-        return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, frame.fn.name));
+      frame.result = *arg & mask_of(promoted_class(type, _layout).value());
+      if (!is_extended(type, *frame.result, _layout))
+        return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, frame.module, frame.fn.name));
     }
     return nullptr;
   case JumpOp::Jump: return enter(frame, terminator.targets[0]);
@@ -432,14 +489,21 @@ std::string message(const RunError &error) {
 
 } // namespace
 
-std::string to_string(const RunError &error, const Module &module) {
+std::string to_string(const RunError &error) {
   if (!error.fn) return message(error);
-  NameState names(*error.fn, module);
+  NameState names(*error.fn, *error.module);
   const auto block = error.block ? fmt::format(" ^{}", names.block(error.block)) : std::string{};
-  return fmt::format("@{}{}: {}", module.names.text(error.fn->name), block, message(error));
+  return fmt::format("@{}{}: {}", error.module->names.text(error.fn->name), block, message(error));
 }
 
 std::expected<RunResult, RunError> run(const Module &module, std::string_view entry, const RunLimits &limits) {
+  const Module *const modules[] = {&module};
+  return run(modules, entry, limits);
+}
+
+std::expected<RunResult, RunError> run(std::span<const Module *const> modules, std::string_view entry,
+                                       const RunLimits &limits) {
+  const Module &module = *modules.front();
   const auto found =
       std::ranges::find_if(module.functions, [&](const auto &fn) { return module.names.text(fn->name) == entry; });
   if (found == module.functions.end())
@@ -451,10 +515,10 @@ std::expected<RunResult, RunError> run(const Module &module, std::string_view en
     return std::unexpected(
         RunError{.code = RunErrorCode::Unsupported, .argument = "an aggregate result from the entry function"});
 
-  Interpreter interpreter(module, limits);
+  Interpreter interpreter(modules, limits);
   if (const auto placed = interpreter.place_symbols(); !placed) return std::unexpected(placed.error());
   const auto cls = promoted_class(fn.signature.result.type, module.layout);
-  return interpreter.call(fn, {}, 0).transform([&](std::optional<u64> result) {
+  return interpreter.call(module, fn, {}, 0).transform([&](std::optional<u64> result) {
     RunResult ret{.value = std::nullopt, .steps = interpreter.steps()};
     if (result && cls) ret.value = sign_extend(*result, *cls);
     return ret;

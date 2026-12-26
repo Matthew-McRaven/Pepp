@@ -197,7 +197,7 @@ define @null() -> i16 {
   const auto argument = run(module, "argument");
   REQUIRE_FALSE(argument);
   CHECK(argument.error().code == RunErrorCode::UnextendedValue);
-  CHECK(to_string(argument.error(), module) ==
+  CHECK(to_string(argument.error()) ==
         "@argument ^start: a narrow argument or result of @signed_byte is not sign- or zero-extended");
   for (const auto *unextended : {"unsigned_result", "unsigned_caller"}) {
     const auto result = run(module, unextended);
@@ -209,20 +209,105 @@ define @null() -> i16 {
   CHECK(spin.error().code == RunErrorCode::StepLimit);
   const auto null = run(module, "null");
   REQUIRE_FALSE(null);
-  CHECK(to_string(null.error(), module) == "@null ^start: an access outside the program's memory");
+  CHECK(to_string(null.error()) == "@null ^start: an access outside the program's memory");
   const auto overlap = run(module, "overlap");
   REQUIRE_FALSE(overlap);
-  CHECK(to_string(overlap.error(), module) == "@overlap ^start: a copy between partly overlapping regions");
+  CHECK(to_string(overlap.error()) == "@overlap ^start: a copy between partly overlapping regions");
   const auto parameters = run(module, "fact");
   REQUIRE_FALSE(parameters);
   CHECK(parameters.error().code == RunErrorCode::EntryHasParameters);
   const auto missing = run(module, "missing");
   REQUIRE_FALSE(missing);
-  CHECK(to_string(missing.error(), module) == "no function @missing");
+  CHECK(to_string(missing.error()) == "no function @missing");
   // Run @fact again with its cmp inside the brif.
   for (const auto &fn : module.functions) build_tac(*fn);
   CHECK(module.functions.front()->start()->jump.has_comparison());
   const auto tac_result = run(module, "main");
   REQUIRE(tac_result);
   CHECK(tac_result->value == factorial->value);
+}
+
+TEST_CASE("IL interpreter links modules", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::ssa;
+  Module program, library;
+  pepp::tc::support::SourceFileTable sources;
+  // !unused shifts !pair's TypeID. The digits of @main's result show which definitions it used.
+  parse_module(R"(target pep10
+!unused = { i16 }
+!pair = { i16, i16 }
+@value = internal global <{ i16 3 }>
+@shared = global <{ i16 4 }>
+declare @get() -> i16
+declare @sum(i16 {byval = !pair}) -> i16
+
+define available_externally @replaced() -> i16 {
+^start:
+  ret 0
+}
+
+define @main() -> i16 {
+^start:
+  %a = call @replaced() : () -> i16
+  %b = call @get() : () -> i16
+  %c = load @value : (i16) -> i16
+  %d = load @remote : (i16) -> i16
+  %high = mul %a, 10000 : (i16, i16) -> i16
+  %middle = mul %b, 100 : (i16, i16) -> i16
+  %low = mul %c, 10 : (i16, i16) -> i16
+  %sum = add %high, %middle : (i16, i16) -> i16
+  %sum.1 = add %sum, %low : (i16, i16) -> i16
+  %r = add %sum.1, %d : (i16, i16) -> i16
+  ret %r
+}
+
+define @records() -> i16 {
+^start:
+  %in = alloc 4 {align = 2} : (i16) -> i16
+  store 3, %in : (i16, i16) -> ()
+  %in_b = add %in, 2 : (i16, i16) -> i16
+  store 4, %in_b : (i16, i16) -> ()
+  %r = call @sum(%in) : (i16 {byval = !pair}) -> i16
+  ret %r
+}
+)",
+               program, sources);
+  parse_module(R"(target pep10
+!pair = { i16, i16 }
+@value = internal global <{ i16 5 }>
+@shared = global <{ i16 6 }>
+@remote = global <{ i16 7 }>
+
+define @replaced() -> i16 {
+^start:
+  ret 2
+}
+
+define @get() -> i16 {
+^start:
+  %own = load @value : (i16) -> i16
+  %first = load @shared : (i16) -> i16
+  %tens = mul %own, 10 : (i16, i16) -> i16
+  %r = add %tens, %first : (i16, i16) -> i16
+  ret %r
+}
+
+define @sum(%p: i16 {byval = !pair}) -> i16 {
+^start:
+  %a = load %p : (i16) -> i16
+  %b_address = add %p, 2 : (i16, i16) -> i16
+  %b = load %b_address : (i16) -> i16
+  %tens = mul %a, 10 : (i16, i16) -> i16
+  %r = add %tens, %b : (i16, i16) -> i16
+  ret %r
+}
+)",
+               library, sources);
+
+  const Module *const modules[] = {&program, &library};
+  const auto linked = run(modules, "main");
+  REQUIRE(linked);
+  CHECK(linked->value == std::optional<i64>{25437});
+  const auto records = run(modules, "records");
+  REQUIRE(records);
+  CHECK(records->value == std::optional<i64>{34});
 }

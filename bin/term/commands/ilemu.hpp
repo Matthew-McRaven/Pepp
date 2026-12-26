@@ -19,6 +19,7 @@
 
 #include <CLI11.hpp>
 #include <string>
+#include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
 
@@ -27,6 +28,8 @@ class IlEmuTask : public Task {
 public:
   struct Options {
     std::string input_file;
+    // Linked with the input file, which supplies the entry function.
+    std::vector<std::string> extra_modules;
     // Empty unless -march is passed.
     std::string march;
     std::string entry = "main";

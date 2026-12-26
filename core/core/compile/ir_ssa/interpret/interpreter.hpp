@@ -19,6 +19,7 @@
 
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include "core/compile/ir_ssa/module.hpp"
@@ -33,13 +34,15 @@ struct RunError {
   // The function and block where the run failed. Null if it failed before entering the entry function.
   const Function *fn = nullptr;
   const Block *block = nullptr;
+  // The module containing fn. Null if fn is null.
+  const Module *module = nullptr;
   // The symbol for NoEntry, EntryHasParameters, UndefinedSymbol, CallMismatch and UnextendedValue, or the missing
   // feature for Unsupported.
   std::string argument;
 };
 
 // Returns the error's message, after its function and block if it has them (e.g., "@f ^loop: division by zero").
-std::string to_string(const RunError &error, const Module &module);
+std::string to_string(const RunError &error);
 
 struct RunLimits {
   // The most instructions and jumps a run may execute, excluding nops.
@@ -55,7 +58,10 @@ struct RunResult {
   u64 steps = 0;
 };
 
-// Fails if the named function takes parameters. The module must pass verify().
+// Links the modules by the names of their external symbols, and runs a function of the first module. Fails if the
+// function takes parameters. Each module must pass verify() and have the first module's layout.
+std::expected<RunResult, RunError> run(std::span<const Module *const> modules, std::string_view entry,
+                                       const RunLimits &limits = {});
 std::expected<RunResult, RunError> run(const Module &module, std::string_view entry, const RunLimits &limits = {});
 
 } // namespace pepp::tc::ssa
