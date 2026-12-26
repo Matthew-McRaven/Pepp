@@ -127,7 +127,10 @@ void PreprocessedWriter::add(const Token &tok) {
     _cur_line = next_line;
     _at_line_start = true;
   }
-  if (tok.has_space() || (!_at_line_start && would_paste(*_prev, tok))) _out.push_back(' ');
+  // GCC runs a directive of a .i file only if its '#' is in the first column.
+  if (tok.has_space() || (_at_line_start && tok.is_punct(Punct::Hash) && !tok.has_flag(CTokenFlag::Pragma)) ||
+      (!_at_line_start && would_paste(*_prev, tok)))
+    _out.push_back(' ');
 
   if (tok.is_category(CCategory::Embed)) append_embed_list(_out, tok.decoded_str);
   else _out.append(tok.text);

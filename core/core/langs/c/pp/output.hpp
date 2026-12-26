@@ -59,7 +59,7 @@ class PreprocessedWriter {
 public:
   PreprocessedWriter(const CompileContext &ctx, bool line_markers) : _ctx(ctx), _line_markers(line_markers) {}
 
-  // Append a token, with the space or line break its source position requires.
+  // Append a token, with any space or line break it needs.
   void add(const Token &tok);
   // Returns the text written so far, ending the last line.
   std::string finish();

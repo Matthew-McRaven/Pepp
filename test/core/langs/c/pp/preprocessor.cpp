@@ -629,15 +629,18 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                                   "#define E\n"
                                   "#define N 1e\n"
                                   "#define I(x) x\n"
+                                  "#define HASH #\n"
                                   "P+ -E- a/E/b N+ I(.)5 I(x)1 I(L)\"s\" I(.). a+++b\n"
-                                  "I(1e)+ /I(*) .I(1) I(foo)bar <I(:) :I(>)\n");
+                                  "I(1e)+ /I(*) .I(1) I(foo)bar <I(:) :I(>)\n"
+                                  "HASH define foo bar\n");
     REQUIRE(!ctx.has_errors());
     PreprocessedWriter writer(ctx, false);
     for (const auto &tok : list) writer.add(tok);
     const auto written = writer.finish();
     CHECK(written == "#pragma pack(1)\n"
                      "+ + - - a/ /b 1e + . 5 x 1 L \"s\" . . a+++b\n"
-                     "1e + / * . 1 foo bar < : : >\n");
+                     "1e + / * . 1 foo bar < : : >\n"
+                     " # define foo bar\n");
     const auto relexed = lex_text(ctx, written, ctx.short_arena());
     REQUIRE(relexed.size() == list.size());
     for (std::size_t i = 0; i < list.size(); ++i) {
