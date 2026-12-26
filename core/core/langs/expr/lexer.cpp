@@ -162,10 +162,9 @@ std::string token_repr(const Token &tok) {
   }
 }
 
-ExpressionLexer::ExpressionLexer(support::SeekableData &&data, Options options)
-    : LexerWithArena(std::move(data)), _options(options) {}
+Lexer::Lexer(support::SeekableData &&data, Options options) : LexerWithArena(std::move(data)), _options(options) {}
 
-void ExpressionLexer::skip_blanks() {
+void Lexer::skip_blanks() {
   while (input_remains()) {
     const auto next = _cursor.peek();
     if (next == ' ' || next == '\t' || next == '\r') _cursor.skip(1);
@@ -178,9 +177,9 @@ void ExpressionLexer::skip_blanks() {
   }
 }
 
-Token *ExpressionLexer::next_token() { return token_arena().make<Token>(read_token()); }
+Token *Lexer::next_token() { return token_arena().make<Token>(read_token()); }
 
-Token ExpressionLexer::read_token() {
+Token Lexer::read_token() {
   using lex::TokenCategory;
   skip_blanks();
   const auto start = _cursor.location();
@@ -221,7 +220,7 @@ Token ExpressionLexer::read_token() {
   return ret;
 }
 
-Token ExpressionLexer::integer(support::Location start) const noexcept {
+Token Lexer::integer(support::Location start) const noexcept {
   const auto text = _cursor.select();
   const auto parsed = parse_integer(text, _options.integers);
   if (!parsed) return make_token(lex::TokenCategory::Invalid, start, text);
@@ -231,14 +230,14 @@ Token ExpressionLexer::integer(support::Location start) const noexcept {
   return tok;
 }
 
-Token ExpressionLexer::name(support::Location start) const noexcept {
+Token Lexer::name(support::Location start) const noexcept {
   const auto text = _cursor.select();
   // The lexer only produces . where it is the location counter.
   if (text == ".") return make_punct(Punct::Dot, start);
   return make_token(lex::TokenCategory::Ident, start, text);
 }
 
-Token ExpressionLexer::make_punct(Punct kind, support::Location start) const noexcept {
+Token Lexer::make_punct(Punct kind, support::Location start) const noexcept {
   Token tok = make_token(lex::TokenCategory::Punct, start, _cursor.select());
   tok.set_subcategory(kind);
   return tok;

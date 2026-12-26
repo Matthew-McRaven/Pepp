@@ -28,7 +28,7 @@ namespace lex = pepp::tc::lex;
 using pepp::tc::support::Location;
 using pepp::tc::support::LocationInterval;
 using TokenCategory = lex::TokenCategory;
-using Cursor = lex::TokenBuffer<Token, ExpressionLexer>;
+using Cursor = lex::TokenBuffer<Token, Lexer>;
 
 /*
  * Implemented as a Pratt parser rather than recursive descent because precedence climbing is so easy to implement.
@@ -186,7 +186,7 @@ pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, 
   // The lexer reads one token past the end of the expression, but we need to return a cursor pointing immediately after
   // the last token of the expression.
   auto after = cursor;
-  ExpressionLexer lexer(std::move(cursor), options);
+  Lexer lexer(std::move(cursor), options);
   Cursor tokens(lexer);
   Parser parser(tokens, options, location_counter, constant_of);
   try {

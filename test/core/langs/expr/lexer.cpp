@@ -21,13 +21,13 @@
 
 namespace {
 namespace lex = pepp::tc::lex;
-using pepp::tc::expr::ExpressionLexer;
+using pepp::tc::expr::Lexer;
 using pepp::tc::support::Location;
 using pepp::tc::support::SeekableData;
 
 // The token_repr() of each token, so a whole token stream can be compared at once.
 std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options = {}) {
-  ExpressionLexer lexer(SeekableData(text), options);
+  Lexer lexer(SeekableData(text), options);
   std::vector<std::string> ret;
   for (const auto &token : lex_all(lexer, 100)) ret.push_back(pepp::tc::expr::token_repr(token));
   return ret;
@@ -93,7 +93,7 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs(" \t a \r\n b ") == V{"Identifier(a)", "Newline()", "Identifier(b)", "EoF()"});
   }
   SECTION("Locations are relative to the start of the input") {
-    ExpressionLexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
+    Lexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
     const auto start = lexer.first_character();
     const auto tokens = lex_all(lexer, 100);
     REQUIRE(tokens.size() == 4);

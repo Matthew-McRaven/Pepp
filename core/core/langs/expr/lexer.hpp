@@ -50,9 +50,9 @@ std::size_t name_part_length(std::string_view text, Options::Identifiers identif
 // Returns tok as Name(text), the form the lexer tests compare.
 std::string token_repr(const Token &tok);
 
-class ExpressionLexer : public lex::LexerWithArena<Token> {
+class Lexer : public lex::LexerWithArena<Token> {
 public:
-  explicit ExpressionLexer(support::SeekableData &&data, Options options = {});
+  explicit Lexer(support::SeekableData &&data, Options options = {});
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
 
