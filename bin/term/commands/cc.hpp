@@ -39,7 +39,7 @@ public:
     bool stop_after_assembling = false;
     // The -o file. With -E, -S or -c, "-" means stdout. If empty, use GCC's default name.
     std::string output_file;
-    // Set by -nostdlib. Omit the startup file, compiler-rt and the symbols of the OS.
+    // Set by -nostdlib. Omit the startup file, libc, compiler-rt and the symbols of the OS.
     bool no_standard_libraries = false;
     // Set by -nostartfiles.
     bool no_start_files = false;

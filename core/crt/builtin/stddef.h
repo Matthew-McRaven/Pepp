@@ -23,9 +23,9 @@
  * <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <__stddef_size_t.h>
 
 typedef __PTRDIFF_TYPE__ ptrdiff_t;
-typedef __SIZE_TYPE__ size_t;
 typedef __WCHAR_TYPE__ wchar_t;
 
 // On Pep/10 and RV32, no type is aligned more strictly than long long.

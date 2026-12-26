@@ -31,13 +31,15 @@ struct LinkedOS;
 // compile or assemble, or if there are no sources.
 std::expected<bts::PackedInputArchive, std::string>
 build_pep10_compiler_rt(const BuiltinRegistry::FilesystemProvider &files);
-// Returns the archive for the compiled-in sources. The first call builds it, and throws std::logic_error if a source
-// has an error.
+// Like build_pep10_compiler_rt, for libc.
+std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const BuiltinRegistry::FilesystemProvider &files);
+// Each returns an archive of compiled-in sources, built on the first call. Throws std::logic_error on a source error.
 const bts::PackedInputArchive &pep10_compiler_rt();
+const bts::PackedInputArchive &pep10_libc();
 // Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
 std::expected<link::LinkInput, std::string> build_pep10_crt1(const BuiltinRegistry::FilesystemProvider &files);
-// Returns the link inputs with compiler-rt, the OS's symbols and, if requested, crt1.o added. A null file provider
-// selects the compiled-in runtime. The OS's executable must be ok().
+// Returns the link inputs with libc, compiler-rt, the OS's symbols and, if requested, crt1.o added. A null file
+// provider selects the compiled-in runtime. The OS's executable must be ok().
 std::expected<std::vector<link::LinkInput>, std::string>
 add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os,
                        const BuiltinRegistry::FilesystemProvider *files, bool start_files);

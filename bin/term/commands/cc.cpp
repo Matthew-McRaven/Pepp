@@ -231,7 +231,7 @@ std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spd
   return nullptr;
 }
 
-// Adds compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false if one fails.
+// Adds libc, compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false on failure.
 bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
                             std::vector<pepp::link::LinkInput> &inputs) {
   std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> external;
@@ -352,7 +352,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -E, -S or -c)")
       ->option_text("<file>");
   cmd->add_flag("-nostdlib", opts.no_standard_libraries,
-                "Do not link the startup file, compiler-rt or the symbols of the OS");
+                "Do not link the startup file, libc, compiler-rt or the symbols of the OS");
   cmd->add_flag("-nostartfiles", opts.no_start_files, "Do not link the startup file");
   cmd->add_option("--emit-il", opts.il_file,
                   "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
