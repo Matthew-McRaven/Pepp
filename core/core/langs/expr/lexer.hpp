@@ -74,7 +74,7 @@ std::size_t name_part_length(std::string_view text, Options::Identifiers identif
 // Returns tok as Name(text), the form the lexer tests compare.
 std::string token_repr(const Token &tok);
 
-class ExpressionLexer : public lex::LexerWithArena {
+class ExpressionLexer : public lex::LexerWithArena<Token> {
 public:
   explicit ExpressionLexer(support::SeekableData &&data, Options options = {});
   // Returns the next token, valid until release_tokens() frees it.
@@ -86,7 +86,6 @@ private:
   // Skip whitespace and closed block comments.
   void skip_blanks();
   // Create tokens that span from start to _cursor.
-  Token make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept;
   Token integer(support::Location start) const noexcept;
   Token name(support::Location start) const noexcept;
   Token make_punct(Punct kind, support::Location start) const noexcept;

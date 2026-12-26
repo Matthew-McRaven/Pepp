@@ -22,15 +22,11 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
 #include <vector>
 #include "core/compile/lex/token_header.hpp"
 
 namespace pepp::tc::lex {
-
-template <typename Token>
-concept BufferToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
 
 template <typename Source, typename Token>
 concept TokenSource = requires(Source &source) {

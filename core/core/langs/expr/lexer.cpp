@@ -228,13 +228,6 @@ Token ExpressionLexer::read_token() {
   return ret;
 }
 
-Token ExpressionLexer::make_token(lex::TokenCategory category, support::Location start,
-                                  std::string_view text) const noexcept {
-  Token tok;
-  static_cast<lex::TokenHeader &>(tok) = make_header(category, start, text);
-  return tok;
-}
-
 Token ExpressionLexer::integer(support::Location start) const noexcept {
   const auto text = _cursor.select();
   const auto parsed = parse_integer(text, _options.integers);

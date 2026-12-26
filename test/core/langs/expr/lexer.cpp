@@ -104,6 +104,7 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
   }
   SECTION("Locations are relative to the start of the input") {
     ExpressionLexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
+    const auto start = lexer.first_character();
     const auto tokens = lex_all(lexer);
     REQUIRE(tokens.size() == 4);
     CHECK(tokens[0].location.span.lower() == Location(2, 7)); // ab
@@ -111,5 +112,13 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(tokens[1].location.span.lower() == Location(2, 9));  // +
     CHECK(tokens[2].location.span.lower() == Location(2, 10)); // 0x10
     CHECK(tokens[2].location.span.upper() == Location(2, 14));
+    // Rewind as if a sub-parser had read ab.
+    auto after = start;
+    after.skip(2);
+    const auto *placeholder = lexer.resume_after(after, start);
+    CHECK(placeholder->category == lex::TokenCategory::ExpressionPlaceholder);
+    CHECK(placeholder->text == "ab");
+    CHECK(placeholder->location.span.lower() == Location(2, 7));
+    CHECK(lexer.next_token()->text == "+");
   }
 }

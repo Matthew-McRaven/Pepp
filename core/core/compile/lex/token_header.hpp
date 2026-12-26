@@ -35,6 +35,7 @@ enum class TokenCategory : u8 {
   String,
   Comment,
   Newline,
+  ExpressionPlaceholder,
   FirstUser,
 };
 
@@ -98,5 +99,8 @@ struct TokenHeader {
 };
 
 static_assert(std::is_trivially_destructible_v<TokenHeader>);
+
+template <typename Token>
+concept BufferToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
 
 } // namespace pepp::tc::lex

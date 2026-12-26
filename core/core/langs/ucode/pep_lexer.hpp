@@ -20,7 +20,7 @@
 
 namespace pepp::tc::lex {
 
-class MicroLexer : public LexerWithArena {
+class MicroLexer : public LexerWithArena<MicroToken> {
 public:
   explicit MicroLexer(support::SeekableData &&data);
   // Returns the next token, valid until release_tokens() frees it.

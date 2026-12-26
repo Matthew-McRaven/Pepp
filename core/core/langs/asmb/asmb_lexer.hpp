@@ -33,7 +33,7 @@ struct AsmbOptions {
   std::string line_comment_leader = ";";
 };
 
-class AsmbLexer : public LexerWithArena {
+class AsmbLexer : public LexerWithArena<AsmbToken> {
 public:
   explicit AsmbLexer(support::SeekableData &&data, AsmbOptions options = AsmbOptions{},
                      support::SourceFileID file = {});

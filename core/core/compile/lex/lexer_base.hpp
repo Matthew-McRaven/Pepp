@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string_view>
+#include <utility>
 #include "core/compile/lex/token_header.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -58,13 +59,28 @@ protected:
   support::SourceFileID _file;
 };
 
-class LexerWithArena : public LexerBase {
+template <BufferToken Token> class LexerWithArena : public LexerBase {
 public:
   using LexerBase::LexerBase;
 
   bts::ObjectArena &token_arena() noexcept { return _token_arena; }
   // The buffer calls this after discarding its token pointers.
-  void release_tokens() noexcept;
+  void release_tokens() noexcept { _token_arena.reset(); }
+  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
+  // release_tokens() frees it.
+  Token *resume_after(support::SeekableData after, const support::SeekableData &start) {
+    resume_at(std::move(after));
+    return _token_arena.make<Token>(
+        make_token(TokenCategory::ExpressionPlaceholder, start.location(), text_since(start)));
+  }
+
+protected:
+  // Returns a token spanning from the given location to the cursor.
+  Token make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept {
+    Token tok;
+    static_cast<TokenHeader &>(tok) = make_header(category, start, text);
+    return tok;
+  }
 
 private:
   bts::ObjectArena _token_arena;

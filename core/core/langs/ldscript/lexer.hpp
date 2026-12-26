@@ -74,9 +74,9 @@ std::string token_repr(const Token &tok);
 bool is_unquoted_identifier(std::string_view text);
 
 // Lexer for GNU-compatible linker scripts. Arithmetic expressions are delegated to the expr sub-parser.
-class Lexer : public lex::LexerWithArena {
+class Lexer : public lex::LexerWithArena<Token> {
 public:
-  using lex::LexerWithArena::LexerWithArena;
+  using lex::LexerWithArena<Token>::LexerWithArena;
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
   // Return an expression placeholder spanning the text consumed by the sub-parser.
