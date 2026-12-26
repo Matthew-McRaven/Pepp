@@ -79,27 +79,20 @@ std::optional<bits::ParsedInteger> parse_integer(std::string_view word, Integers
   return std::nullopt;
 }
 
-struct PunctText {
-  std::string_view text;
-  Punct kind;
-};
-
 // Two-character operators first, so that << is not lexed as < <. A comma separates function arguments and otherwise
 // ends the expression. The lexer emits . only for the location counter, so it is not listed.
-constexpr PunctText puncts[] = {
-    {"<<", Punct::LAngle2}, {">>", Punct::RAngle2}, {"<=", Punct::LAngleEq}, {">=", Punct::RAngleEq},
-    {"==", Punct::Eq2},     {"!=", Punct::BangEq},  {"&&", Punct::Amp2},     {"||", Punct::Pipe2},
-    {"(", Punct::LParen},   {")", Punct::RParen},   {",", Punct::Comma},     {"~", Punct::BitNot},
-    {"!", Punct::Bang},     {"<", Punct::LAngle},   {">", Punct::RAngle},    {"+", Punct::Plus},
-    {"-", Punct::Minus},    {"*", Punct::Star},     {"/", Punct::Slash},     {"%", Punct::Percent},
-    {"&", Punct::Amp},      {"|", Punct::Pipe},     {"^", Punct::Caret},
+constexpr Punct puncts[] = {
+    Punct::LAngle2, Punct::RAngle2, Punct::LAngleEq, Punct::RAngleEq, Punct::Eq2,   Punct::BangEq,
+    Punct::Amp2,    Punct::Pipe2,   Punct::LParen,   Punct::RParen,   Punct::Comma, Punct::BitNot,
+    Punct::Bang,    Punct::LAngle,  Punct::RAngle,   Punct::Plus,     Punct::Minus, Punct::Star,
+    Punct::Slash,   Punct::Percent, Punct::Amp,      Punct::Pipe,     Punct::Caret,
 };
 
-// Returns the punctuator at the start of rest, or nullptr if there is none.
-const PunctText *match_punct(std::string_view rest) noexcept {
-  for (const auto &punct : puncts)
-    if (rest.starts_with(punct.text)) return &punct;
-  return nullptr;
+// Returns the punctuator starting the text, or nullopt if there is none.
+std::optional<Punct> match_punct(std::string_view rest) noexcept {
+  for (const Punct punct : puncts)
+    if (rest.starts_with(to_string(punct))) return punct;
+  return std::nullopt;
 }
 } // namespace
 
@@ -217,9 +210,9 @@ Token ExpressionLexer::read_token() {
     // ld also has numbers that start with a letter or $, such as ax and $1F.
     if (_options.integers == Integers::Ld) ret = integer(start);
     if (ret.category != TokenCategory::Int) ret = name(start);
-  } else if (const auto *punct = match_punct(rest)) {
-    _cursor.advance(punct->text.size());
-    ret = make_punct(punct->kind, start);
+  } else if (const auto punct = match_punct(rest)) {
+    _cursor.advance(to_string(*punct).size());
+    ret = make_punct(*punct, start);
   } else {
     _cursor.advance(1);
     ret = make_token(TokenCategory::Invalid, start, _cursor.select());

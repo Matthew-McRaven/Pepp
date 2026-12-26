@@ -22,15 +22,15 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 
 namespace {
+using pepp::tc::lex::Punct;
 using pepp::tc::lex::TokenCategory;
 using pepp::tc::lex::TokenBuffer;
 using pepp::tc::lex::TokenHeader;
-
-enum class Punct : u16 { Comma };
 
 struct StubLexer {
   std::vector<u64> values;

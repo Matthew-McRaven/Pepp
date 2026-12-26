@@ -18,38 +18,14 @@
 #include <string>
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_header.hpp"
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/options.hpp"
 
 namespace pepp::tc::expr {
 
-enum class Punct : u16 {
-  LParen,
-  RParen,
-  Comma,
-  Dot,
-  BitNot,
-  Bang,
-  BangEq,
-  LAngle,
-  LAngleEq,
-  LAngle2,
-  RAngle,
-  RAngleEq,
-  RAngle2,
-  Eq2,
-  Plus,
-  Minus,
-  Star,
-  Slash,
-  Percent,
-  Amp,
-  Amp2,
-  Pipe,
-  Pipe2,
-  Caret,
-};
+using lex::Punct;
 
 // An expression token. Integer tokens carry the radix they were written in.
 struct Token : lex::TokenHeader {
