@@ -18,6 +18,7 @@
 #include <cctype>
 #include <optional>
 #include <system_error>
+#include "core/compile/lex/punct.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -31,13 +32,13 @@ std::size_t identifier_length(std::string_view rest) noexcept {
   return len;
 }
 
-std::optional<MicroPunct> punct_of(char c) noexcept {
+std::optional<Punct> punct_of(char c) noexcept {
   switch (c) {
-  case '[': return MicroPunct::LBracket;
-  case ']': return MicroPunct::RBracket;
-  case '=': return MicroPunct::Eq;
-  case ',': return MicroPunct::Comma;
-  case ';': return MicroPunct::Semicolon;
+  case '[': return Punct::LBrack;
+  case ']': return Punct::RBrack;
+  case '=': return Punct::Eq;
+  case ',': return Punct::Comma;
+  case ';': return Punct::Semi;
   default: return std::nullopt;
   }
 }

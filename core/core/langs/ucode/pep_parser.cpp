@@ -19,6 +19,7 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/langs/ucode/pep_lexer.hpp"
@@ -96,14 +97,14 @@ bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
     else if (line.type != Type::Code) {
       if (!parse_test(line, error)) return false;
       // Require a comma, comment, or end of line after each test (e.g., Mem[0x1]=7 X=2 is an error).
-      if (match_punct(_cursor, MicroPunct::Comma) || !input_remains()) continue;
+      if (match_punct(_cursor, Punct::Comma) || !input_remains()) continue;
       else if (match(_cursor, TokenCategory::Newline)) return true;
       else if (const auto *comment = match(_cursor, TokenCategory::Comment)) line.comment = std::string{comment->text};
       else return error = "Expected comma, comment, or end of line after test", false;
     } else if (at_line_start() && match(_cursor, MicroCategory::UnitPre)) line.type = Type::Pre;
     else if (at_line_start() && match(_cursor, MicroCategory::UnitPost)) line.type = Type::Post;
     else if (match(_cursor, MicroCategory::SymbolDeclaration)) return error = "Symbols are forbidden", false;
-    else if (match_punct(_cursor, MicroPunct::Semicolon)) {
+    else if (match_punct(_cursor, Punct::Semi)) {
       _signals_in_group = 0;
       if (++_group >= group_count) return error = "Unexpected semicolon", false;
     } else if (const auto *id = match(_cursor, TokenCategory::Ident)) {
@@ -112,7 +113,7 @@ bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
       else if (!parse_signal(line, *def, error)) return false;
       // Require a separator, comment, or end of line after each signal (e.g., A=7 B=2 is an error).
       if (const auto *comment = match(_cursor, TokenCategory::Comment)) line.comment = std::string{comment->text};
-      else if (_cursor.peek().is_punct(MicroPunct::Semicolon) || match_punct(_cursor, MicroPunct::Comma) ||
+      else if (_cursor.peek().is_punct(Punct::Semi) || match_punct(_cursor, Punct::Comma) ||
                _cursor.peek().category == TokenCategory::Newline || !input_remains())
         continue;
       else return error = "Expected comma, semicolon, comment, or end of line after signal", false;
@@ -136,7 +137,7 @@ bool Parser::parse_signal(pep::ucode::Line &line, const pep::uarch::SignalDefini
     return true;
   }
 
-  if (!match_punct(_cursor, MicroPunct::Eq)) return error = "Expected '=' after signal", false;
+  if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after signal", false;
   else if (match(_cursor, TokenCategory::Ident)) return error = "Signal does not allow symbolic argument", false;
   const auto *value = match(_cursor, TokenCategory::Int);
   if (!value || value->radix() != bits::Radix::Decimal) return error = "Expected value for signal", false;
@@ -150,13 +151,13 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   if (!id) return error = "Expected identifier after pre/post unit", false;
   // Mem[address]=value
   if (pepp::bts::ci_eq{}(id->text, "mem")) {
-    if (!match_punct(_cursor, MicroPunct::LBracket)) return error = "Expected '[' after 'Mem'", false;
+    if (!match_punct(_cursor, Punct::LBrack)) return error = "Expected '[' after 'Mem'", false;
     const auto *address = match(_cursor, TokenCategory::Int);
     if (!address) return error = "Expected address after '['", false;
     else if (address->radix() != bits::Radix::Hexadecimal) return error = "Address must be hexadecimal", false;
     else if (address->value > 0xFFFF) return error = "Address out of range", false;
-    else if (!match_punct(_cursor, MicroPunct::RBracket)) return error = "Expected ']' after address", false;
-    else if (!match_punct(_cursor, MicroPunct::Eq)) return error = "Expected '=' after Mem", false;
+    else if (!match_punct(_cursor, Punct::RBrack)) return error = "Expected ']' after address", false;
+    else if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after Mem", false;
     const auto *value = match(_cursor, TokenCategory::Int);
     if (!value) return error = "Expected value after '='", false;
     else if (value->value > 0xFFFF) return error = "Value too large", false;
@@ -171,7 +172,7 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   const auto reg = pep::uarch::find_bank_register(id->text);
   const std::optional<u8> bit = reg ? std::nullopt : pep::uarch::find_status_bit(_desc, id->text);
   if (!reg && !bit) return error = fmt::format("Unknown register: {}", id->text), false;
-  else if (!match_punct(_cursor, MicroPunct::Eq)) return error = "Expected '=' after register", false;
+  else if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after register", false;
   const auto *value = match(_cursor, TokenCategory::Int);
   if (!value) return error = "Expected value after '='", false;
   else if (bit) {
