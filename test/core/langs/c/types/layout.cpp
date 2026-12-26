@@ -153,7 +153,7 @@ TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.la
     const auto c = ctx.idents().intern("c"), d = ctx.idents().intern("d");
     const QualifiedType bool_type{builtins.get(BuiltinKind::Bool), {}};
     const QualifiedType long_type{builtins.get(IntKind::Long), {}};
-    const bool is_big = layout.byte_order == std::endian::big;
+    const bool is_big = layout.byte_order == bits::Order::BigEndian;
     // Returns the target's bit position for a bit-field, given its unit's size in bytes, the bits allocated before it
     // and its width.
     const auto position = [&](u64 unit_size, u64 allocated, u64 width) {

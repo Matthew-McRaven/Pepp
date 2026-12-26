@@ -16,7 +16,6 @@
  */
 
 #include <catch/catch.hpp>
-#include <bit>
 #include <string>
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "fmt/format.h"
@@ -66,7 +65,7 @@ TEST_CASE("C lowering shares one data object between equal string literals",
     CHECK(text.contains("@.str = internal constant <{ [6 x i8] c\"hi\\x00yo\\x00\" }>\n"));
     CHECK(text.contains(fmt::format("@s = global <{{ i{0} @.str }}> {{align = {1}}}\n", bits, pointer_size)));
     // A char16_t unit takes two bytes in the target's byte order.
-    const bool big = layout.byte_order == std::endian::big;
+    const bool big = layout.byte_order == bits::Order::BigEndian;
     const std::string units = big ? "\\x00a\\x00b\\x00\\x00" : "a\\x00b\\x00\\x00\\x00";
     CHECK(text.contains(fmt::format("@.str.1 = internal constant <{{ [6 x i8] c\"{}\" }}> {{align = 2}}\n", units)));
     CHECK_FALSE(text.contains("@.str.2"));

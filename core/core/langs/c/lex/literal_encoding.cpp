@@ -41,7 +41,6 @@
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -237,7 +236,7 @@ std::expected<std::string_view, LexError> read_string_value(std::string_view &bo
   if (*bytes == 0) return std::string_view{};
 
   auto *decoded = static_cast<u8 *>(arena.allocate(*bytes, 1));
-  decode_string(text, size, byte_order_of(layout), {decoded, *bytes});
+  decode_string(text, size, layout.byte_order, {decoded, *bytes});
   return bits::as_string_view({decoded, *bytes});
 }
 

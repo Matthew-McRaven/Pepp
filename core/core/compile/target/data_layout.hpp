@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <bit>
 #include <optional>
 #include <string_view>
 #include "core/architectures.hpp"
@@ -47,8 +46,9 @@ struct TypeSpec {
 
 // The ABI layout for one C target.
 struct DataLayout {
+  std::string_view name;
   Architecture arch;
-  std::endian byte_order;
+  bits::Order byte_order;
   bool char_is_signed;
   bool has_atomics;
   u8 max_align;
@@ -75,17 +75,13 @@ struct DataLayout {
   static bool is_signed(IntKind kind) noexcept;
 };
 
-// Returns the layout's byte order for bits::memcpy_endian.
-bits::Order byte_order_of(const DataLayout &layout) noexcept;
-
 DataLayout pep10() noexcept;
 DataLayout rv32() noexcept;
 
 // Returns the layout for a target name (e.g., pep10), or nullopt if there is none. Accepts any suffix after rv32
 // (e.g., rv32imc) except one starting with e, since RV32E uses the ILP32E ABI.
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept;
-// Returns the target name (e.g., pep10) for the layout's architecture and pointer size. If there is none, returns an
-// empty string.
+// Returns the target name (e.g., pep10), or an empty string if the layout has none.
 std::string_view data_layout_name(const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc

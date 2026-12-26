@@ -143,7 +143,7 @@ std::vector<u64> string_code_units(const Expression &string, CompileContext &ctx
   const auto &array = *std::get<const ArrayType *>(string.type.type);
   const auto bytes = std::get<StringLiteral>(string.node).bytes;
   const auto size = object_layout(array.element.type, ctx.layout())->size;
-  const auto order = byte_order_of(ctx.layout());
+  const auto order = ctx.layout().byte_order;
   std::vector<u64> units;
   for (u64 index = 0; index < *array.count && index * size < bytes.size(); ++index)
     units.push_back(bits::memcpy_endian<u64>(bits::as_u8_span(bytes).subspan(index * size, size), order));

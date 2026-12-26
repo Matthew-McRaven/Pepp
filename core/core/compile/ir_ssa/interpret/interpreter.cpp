@@ -74,7 +74,7 @@ struct Callee {
 class Interpreter {
 public:
   Interpreter(const Module &module, const RunLimits &limits)
-      : _module(module), _limits(limits), _memory(byte_order_of(module.layout), module.layout.ptr_t.size),
+      : _module(module), _limits(limits), _memory(module.layout.byte_order, module.layout.ptr_t.size),
         _pointer_mask(bits::mask(module.layout.ptr_t.size)) {}
 
   // Allocate the globals and one address per function, then write the data items.
@@ -166,7 +166,7 @@ std::expected<void, RunError> Interpreter::write_data(const DataDefinition &data
     if (const auto *value = std::get_if<DataValue>(&item)) {
       const auto raw = constant(value->value);
       if (!raw) return std::unexpected(raw.error());
-      bits::memcpy_endian(*bytes, byte_order_of(_module.layout), *raw);
+      bits::memcpy_endian(*bytes, _module.layout.byte_order, *raw);
     } else if (const auto *string = std::get_if<DataString>(&item)) {
       std::ranges::copy(_module.names.text(string->bytes), bytes->begin());
     }

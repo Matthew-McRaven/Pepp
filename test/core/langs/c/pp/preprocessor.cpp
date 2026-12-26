@@ -99,7 +99,7 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
   SECTION("target macros follow the architecture, not the type sizes") {
     // Big-endian with a 2-byte int matches Pep/10, so only arch may select the target.
     DataLayout layout = rv32();
-    layout.byte_order = std::endian::big;
+    layout.byte_order = bits::Order::BigEndian;
     layout.int_t = {2, 2};
     CompileContext ctx(layout);
     Preprocessor pp(ctx);

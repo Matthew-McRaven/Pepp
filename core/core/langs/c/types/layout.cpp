@@ -145,7 +145,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     member.offset = bits::align_down(start, align_bits) / 8;
     if (member.width && width != 0) {
       const u64 allocated = start - 8 * member.offset;
-      const u64 shift = layout.byte_order == std::endian::little ? allocated : unit_bits - allocated - width;
+      const u64 shift = layout.byte_order == bits::Order::LittleEndian ? allocated : unit_bits - allocated - width;
       member.bit_position = static_cast<u16>(shift);
     }
     end = std::max(end, start + width);
