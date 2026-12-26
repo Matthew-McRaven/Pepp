@@ -64,9 +64,10 @@ std::string string_literal(std::string_view bytes) {
   return ret + '"';
 }
 
-// Prefixes '@', and quotes a name unless is_ident_char() accepts every character.
+// Prefixes '@'. Quotes the name if it is empty or is_ident_char() rejects any character.
 std::string global_name(std::string_view name) {
-  return std::ranges::all_of(name, is_ident_char) ? fmt::format("@{}", name) : "@" + string_literal(name);
+  return !name.empty() && std::ranges::all_of(name, is_ident_char) ? fmt::format("@{}", name)
+                                                                   : "@" + string_literal(name);
 }
 
 // Returns the shortest decimal that reads back as the value, or Cranelift's form of an infinity or NaN (e.g., -Inf,

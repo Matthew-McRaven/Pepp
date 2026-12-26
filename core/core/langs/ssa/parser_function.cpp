@@ -169,7 +169,7 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
   if (result && !returned.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
   else if (args.size() != params.size()) throw ParserError(NullaryError::Type_Count, name.location);
 
-  const Ref target = operand_ref(body, callee, std::nullopt);
+  const Ref target = operand_ref(body, callee, pointer_class(_module.layout));
   std::vector<Ref> refs;
   for (std::size_t i = 0; i < args.size(); ++i)
     refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type, _module.layout)));

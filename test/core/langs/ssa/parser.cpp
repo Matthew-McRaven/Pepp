@@ -76,7 +76,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   blit %x, @a {size = 12} : (i16, i16) -> ()
   %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
   call %r() : () -> ()
-  call @h() : () -> s16
+  call @""() : () -> s16
   nop : () -> ()
   jump ^loop(%r)
 
@@ -257,6 +257,7 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",
        unary(UnaryError::Class_Mismatch, "x"), 3, 2},
       {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Constant_Class, "1.5"), 2, 11},
+      {"define @f() {\n^a:\n  call -0.0() : () -> ()\n}", unary(UnaryError::Constant_Class, "-0.0"), 2, 7},
       {"define @f() {\n^a:\ntarget rv32", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"target z80", unary(UnaryError::Target_Unknown, "z80"), 0, 7},
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
