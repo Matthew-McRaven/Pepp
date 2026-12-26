@@ -437,6 +437,11 @@
       "name": "pcg_basic",
       "source": "programs/pcg_basic.c",
       "result": 15645
+    },
+    {
+      "name": "libfixmath",
+      "source": "programs/libfixmath.c",
+      "result": 8726
     }
   ]
 }
