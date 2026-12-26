@@ -416,6 +416,11 @@
       "name": "isqrt",
       "source": "programs/isqrt.c",
       "result": 456
+    },
+    {
+      "name": "cordic",
+      "source": "programs/cordic.c",
+      "result": 31646
     }
   ]
 }

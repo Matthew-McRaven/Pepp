@@ -19,6 +19,6 @@
 
 TEST_CASE("About Dependencies", "[scope:help.about][kind:unit][arch:*]") {
   auto deps = about::dependencies();
-  CHECK(deps.length() == 38);
+  CHECK(deps.length() == 39);
   for (const auto &dep : deps) CHECK(dep.licenseText.size() != 0);
 };
