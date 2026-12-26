@@ -17,7 +17,7 @@ target_link_libraries(fuzz_c_lexer PRIVATE pepp-core
 
 # Builds one executable per source, replacing hyphens with underscores (e.g., fuzz-pep-lexer.cpp builds
 # fuzz_pep_lexer).
-foreach(name pep-lexer pep-parser rv-lexer rv-parser)
+foreach(name pep-lexer pep-parser rv-lexer rv-parser ssa-parser)
   string(REPLACE "-" "_" target "fuzz_${name}")
   add_executable(${target} fuzz-${name}.cpp)
   target_link_libraries(${target} PRIVATE pepp-core
