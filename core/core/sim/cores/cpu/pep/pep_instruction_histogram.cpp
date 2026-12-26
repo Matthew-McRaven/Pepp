@@ -52,12 +52,19 @@ private:
   RegisterScan::RegisterRef _is_ref;
   u8 _is;
 };
+
+// Returns the ISA tables of an initialized processor.
+const pep::ISADescription &isa_description(const PepISA3CPU &cpu) {
+  const auto *isa = cpu.isa_description();
+  if (!isa) throw std::logic_error("PepInstructionHistogram: ISA description requested before initialize()");
+  return *isa;
+}
 } // namespace
 
 PepInstructionHistogram::PepInstructionHistogram(const PepISA3CPU &cpu, tvm::TraceBuffer &tb,
                                                  std::shared_ptr<pepp::bts::BufferManager> mgr, u32 max_length)
-    : _isa(*cpu.isa_description()),
-      _interpreter(mgr, std::make_unique<OpcodeBackend>(mgr, tb, *cpu.registers())), _window(max_length) {}
+    : _isa(isa_description(cpu)), _interpreter(mgr, std::make_unique<OpcodeBackend>(mgr, tb, *cpu.registers())),
+      _window(max_length) {}
 
 void PepInstructionHistogram::add(const tvm::TraceBuffer::CursorRange &range) {
   const auto &backend = static_cast<const OpcodeBackend &>(_interpreter.backend());
