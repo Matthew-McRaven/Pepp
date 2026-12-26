@@ -406,6 +406,11 @@
         "../../data/books/cs5e/ch06/fig0648/io0"
       ],
       "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "divmnu64",
+      "source": "programs/divmnu64.c",
+      "result": 3
     }
   ]
 }

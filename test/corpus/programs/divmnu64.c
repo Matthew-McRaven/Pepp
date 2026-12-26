@@ -3,12 +3,27 @@ n-m+1-word quotient and m-word remainder. The bignums are in arrays of
 words. Here a "word" is 32 bits. This routine is designed for a 64-bit
 machine which has a 64/64 division instruction. */
 
-#include <stdio.h>
-#include <stdlib.h>     //To define "exit", req'd by XLC.
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from divmnu64.c.txt of https://github.com/hcs0/Hackers-Delight at
+   commit 2bcb559da638, under the terms in data/about/dep/hackers-delight.txt. The first version of this file in Pepp's
+   git history is the unmodified original.
+
+   - Replaced the #include directives with definitions of NULL and uint32_t.
+   - Changed the type of each 32-bit word from unsigned to uint32_t, since Pep/10's unsigned has 16 bits.
+   - Replaced the two calls of alloca in divmnu with arrays of five words, enough for the longest dividend.
+   - Removed dumpit, the output to stdout and the count of cases.
+   - main takes void, and returns the number of errors instead of 0.
+   - Added a description of the program. */
+
+// Divides numbers of up to four 32-bit words by Knuth's Algorithm D. The first three cases fail, so main returns 3.
+
+#define NULL ((void *)0)
+
+// No standard type has exactly 32 bits on both Pep/10 and an LP64 host.
+typedef unsigned _BitInt(32) uint32_t;
 
 #define max(x, y) ((x) > (y) ? (x) : (y))
 
-int nlz(unsigned x) {
+int nlz(uint32_t x) {
    int n;
 
    if (x == 0) return(32);
@@ -19,13 +34,6 @@ int nlz(unsigned x) {
    if (x <= 0x3FFFFFFF) {n = n + 2; x = x << 2;}
    if (x <= 0x7FFFFFFF) {n = n + 1;}
    return n;
-}
-
-void dumpit(char *msg, int n, unsigned v[]) {
-   int i;
-   printf(msg);
-   for (i = n-1; i >= 0; i--) printf(" %08x", v[i]);
-   printf("\n");
 }
 
 /* q[0], r[0], u[0], and v[0] contain the LEAST significant words.
@@ -50,12 +58,12 @@ parameters (e.g., division by 0).
 that the dividend be at least as long as the divisor.  (In his terms,
 m >= 0 (unstated).  Therefore m+n >= n.) */
 
-int divmnu(unsigned q[], unsigned r[],
-     const unsigned u[], const unsigned v[],
+int divmnu(uint32_t q[], uint32_t r[],
+     const uint32_t u[], const uint32_t v[],
      int m, int n) {
 
    const unsigned long long b = 4294967296LL; // Number base (2**32).
-   unsigned *un, *vn;                         // Normalized form of u, v.
+   uint32_t un[5], vn[5];                     // Normalized form of u, v.
    unsigned long long qhat;                   // Estimated quotient digit.
    unsigned long long rhat;                   // A remainder.
    unsigned long long p;                      // Product of two digits.
@@ -80,12 +88,10 @@ int divmnu(unsigned q[], unsigned r[],
    high-order digit on the dividend; we do that unconditionally. */
 
    s = nlz(v[n-1]);             // 0 <= s <= 31.
-   vn = (unsigned *)alloca(4*n);
    for (i = n - 1; i > 0; i--)
       vn[i] = (v[i] << s) | ((unsigned long long)v[i-1] >> (32-s));
    vn[0] = v[0] << s;
 
-   un = (unsigned *)alloca(4*(m + 1));
    un[m] = (unsigned long long)u[m-1] >> (32-s);
    for (i = m - 1; i > 0; i--)
       un[i] = (u[i] << s) | ((unsigned long long)u[i-1] >> (32-s));
@@ -137,38 +143,30 @@ again:
 
 int errors;
 
-void check(unsigned q[], unsigned r[],
-           unsigned u[], unsigned v[],
+void check(uint32_t q[], uint32_t r[],
+           uint32_t u[], uint32_t v[],
            int m, int n,
-           unsigned cq[], unsigned cr[]) {
+           uint32_t cq[], uint32_t cr[]) {
    int i, szq;
 
    szq = max(m - n + 1, 1);
    for (i = 0; i < szq; i++) {
       if (q[i] != cq[i]) {
          errors = errors + 1;
-         dumpit("Error, dividend u =", m, u);
-         dumpit("       divisor  v =", n, v);
-         dumpit("For quotient,  got:", m-n+1, q);
-         dumpit("        Should get:", m-n+1, cq);
          return;
       }
    }
    for (i = 0; i < n; i++) {
       if (r[i] != cr[i]) {
          errors = errors + 1;
-         dumpit("Error, dividend u =", m, u);
-         dumpit("       divisor  v =", n, v);
-         dumpit("For remainder, got:", n, r);
-         dumpit("        Should get:", n, cr);
          return;
       }
    }
    return;
 }
 
-int main() {
-   static unsigned test[] = {
+int main(void) {
+   static uint32_t test[] = {
    // m, n, u...,          v...,          cq...,  cr....
       1, 1, 3,             0,             1,      1,            // Error, divide by 0.
       1, 2, 7,             1,3,           0,      7,0,          // Error, n > m.
@@ -205,13 +203,11 @@ int main() {
       4, 3, 0,0xfffffffe,0,0x80000000, 0x0000ffff,0,0x80000000, 0x00000000,1, 0x00000000,0xfffeffff,0x00000000,  // Shows that mult-sub quantity cannot be treated as signed.
       4, 3, 0,0xfffffffe,0,0x80000000, 0xffffffff,0,0x80000000, 0xffffffff,0, 0xffffffff,0xffffffff,0x7fffffff,  // Shows that mult-sub quantity cannot be treated as signed.
    };
-   int i, n, m, ncases, f;
-   unsigned q[10], r[10];
-   unsigned *u, *v, *cq, *cr;
+   int i, n, m, f;
+   uint32_t q[10], r[10];
+   uint32_t *u, *v, *cq, *cr;
 
-   printf("divmnu:\n");
    i = 0;
-   ncases = 0;
    while (i < sizeof(test)/4) {
       m = test[i];
       n = test[i+1];
@@ -222,16 +218,12 @@ int main() {
 
       f = divmnu(q, r, u, v, m, n);
       if (f) {
-         dumpit("Error return code for dividend u =", m, u);
-         dumpit("                      divisor  v =", n, v);
          errors = errors + 1;
       }
       else
          check(q, r, u, v, m, n, cq, cr);
       i = i + 2 + m + n + max(m-n+1, 1) + n;
-      ncases = ncases + 1;
    }
 
-   printf("%d errors out of %d cases; there should be 3.\n", errors, ncases);
-   return 0;
+   return errors;
 }
