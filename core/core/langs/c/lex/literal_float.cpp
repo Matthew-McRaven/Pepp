@@ -112,7 +112,7 @@ std::optional<BuiltinKind> read_suffix(std::string_view text) noexcept {
 }
 
 // Returns the size and alignment of a floating type in the layout.
-TypeSpec spec_of(BuiltinKind kind, const DataLayout &layout) noexcept {
+PrimitiveSpec spec_of(BuiltinKind kind, const DataLayout &layout) noexcept {
   switch (kind) {
   case BuiltinKind::Float: return layout.float_t;
   case BuiltinKind::Double: return layout.double_t;

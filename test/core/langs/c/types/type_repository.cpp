@@ -43,7 +43,8 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     CHECK(const_pointer->qualifiers.is_const);
     CHECK(const_pointer->type == TypeRef{pointer_to_int});
     CHECK(types.pointer_to(*const_int) == pointer_to_const);
-    CHECK(pointer_to_const->spec == (layout.arch == pepp::Architecture::PEP10 ? TypeSpec{2, 2} : TypeSpec{4, 4}));
+    CHECK(pointer_to_const->spec ==
+          (layout.arch == pepp::Architecture::PEP10 ? PrimitiveSpec{2, 2} : PrimitiveSpec{4, 4}));
 
     const auto restricted_pointer = types.qualify({pointer_to_int, {}}, {.is_volatile = true, .is_restrict = true});
     REQUIRE(restricted_pointer);

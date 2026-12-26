@@ -57,7 +57,7 @@ enum class StandardIntRank : u8 { None, Bool, Char, Short, Int, Long, LongLong }
 struct BuiltinType {
   BuiltinKind kind;
   // Zero size and alignment mark the absence of an object layout for void.
-  TypeSpec spec;
+  PrimitiveSpec spec;
   StandardIntRank rank = StandardIntRank::None;
   bool is_signed_integer = false;
 };

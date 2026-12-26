@@ -37,7 +37,7 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
     CHECK(plain_char != signed_char);
     CHECK(plain_char != unsigned_char);
     CHECK(signed_char != unsigned_char);
-    CHECK(plain_char->spec == TypeSpec{1, 1});
+    CHECK(plain_char->spec == PrimitiveSpec{1, 1});
     CHECK(plain_char->is_signed_integer == is_pep10);
     CHECK(signed_char->is_signed_integer);
     CHECK_FALSE(unsigned_char->is_signed_integer);
@@ -48,7 +48,7 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
     const auto *equal_width_type = types.get(is_pep10 ? IntKind::Short : IntKind::Long);
     CHECK(types.get(BuiltinKind::Int) == int_type);
     CHECK(int_type != equal_width_type);
-    CHECK(int_type->spec == (is_pep10 ? TypeSpec{2, 2} : TypeSpec{4, 4}));
+    CHECK(int_type->spec == (is_pep10 ? PrimitiveSpec{2, 2} : PrimitiveSpec{4, 4}));
     CHECK(int_type->spec == equal_width_type->spec);
     CHECK(int_type->is_signed_integer);
     CHECK(int_type->rank == StandardIntRank::Int);
@@ -69,7 +69,7 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
     CHECK(boolean->rank == StandardIntRank::Bool);
     CHECK(boolean->rank < plain_char->rank);
     const auto *void_type = types.get(BuiltinKind::Void);
-    CHECK(void_type->spec == TypeSpec{0, 0});
+    CHECK(void_type->spec == PrimitiveSpec{0, 0});
     CHECK(void_type->rank == StandardIntRank::None);
     CHECK(types.get(BuiltinKind::Float)->spec == layout.float_t);
     const auto *double_type = types.get(BuiltinKind::Double);

@@ -38,10 +38,10 @@ enum class IntKind : u8 {
 };
 
 // The size and alignment of a scalar type, in bytes.
-struct TypeSpec {
+struct PrimitiveSpec {
   u8 size;
   u8 align;
-  bool operator==(const TypeSpec &) const = default;
+  bool operator==(const PrimitiveSpec &) const = default;
 };
 
 // The size and alignment of an object, in bytes.
@@ -60,17 +60,17 @@ struct DataLayout {
   bool has_atomics;
   u8 max_align;
 
-  TypeSpec bool_t;
-  TypeSpec char_t;
-  TypeSpec short_t;
-  TypeSpec int_t;
-  TypeSpec long_t;
-  TypeSpec llong_t;
-  TypeSpec float_t;
-  TypeSpec double_t;
-  TypeSpec ldouble_t;
+  PrimitiveSpec bool_t;
+  PrimitiveSpec char_t;
+  PrimitiveSpec short_t;
+  PrimitiveSpec int_t;
+  PrimitiveSpec long_t;
+  PrimitiveSpec llong_t;
+  PrimitiveSpec float_t;
+  PrimitiveSpec double_t;
+  PrimitiveSpec ldouble_t;
   // Segmented targets (e.g., Pep/X) will replace ptr_t with MemoryModel, AddrSpace, and PointerSpec.
-  TypeSpec ptr_t;
+  PrimitiveSpec ptr_t;
 
   IntKind size_type;
   IntKind ptrdiff_type;
@@ -78,7 +78,7 @@ struct DataLayout {
   IntKind uintmax_type;
   IntKind wchar_type;
 
-  TypeSpec int_spec(IntKind kind) const noexcept;
+  PrimitiveSpec int_spec(IntKind kind) const noexcept;
   static bool is_signed(IntKind kind) noexcept;
 };
 

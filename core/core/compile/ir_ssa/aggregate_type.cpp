@@ -32,11 +32,11 @@ ObjectLayout element_layout(const std::variant<DataType, TypeID> &element, std::
   }
   const DataType type = std::get<DataType>(element);
   if (type.encoding == Encoding::Float) {
-    const TypeSpec spec = type.bits == 32 ? layout.float_t : layout.double_t;
+    const PrimitiveSpec spec = type.bits == 32 ? layout.float_t : layout.double_t;
     return {spec.size, spec.align};
   }
-  TypeSpec spec = layout.llong_t;
-  for (const TypeSpec narrower : {layout.long_t, layout.int_t, layout.short_t, layout.char_t})
+  PrimitiveSpec spec = layout.llong_t;
+  for (const PrimitiveSpec narrower : {layout.long_t, layout.int_t, layout.short_t, layout.char_t})
     if (type.bits <= 8 * narrower.size) spec = narrower;
   return {spec.size, spec.align};
 }

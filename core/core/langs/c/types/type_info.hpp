@@ -71,7 +71,7 @@ struct QualifiedType {
 
 struct PointerType {
   QualifiedType pointee;
-  TypeSpec spec;
+  PrimitiveSpec spec;
 };
 
 struct ArrayType {

@@ -19,7 +19,7 @@
 
 namespace pepp::tc {
 
-TypeSpec DataLayout::int_spec(IntKind kind) const noexcept {
+PrimitiveSpec DataLayout::int_spec(IntKind kind) const noexcept {
   switch (kind) {
   case IntKind::SChar:
   case IntKind::UChar: return char_t;
