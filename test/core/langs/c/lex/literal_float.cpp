@@ -25,7 +25,7 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
-  using enum FloatLiteralErrorKind;
+  using enum FloatLiteralErrorCode;
   const CompileOptions c23;
   CompileOptions c17;
   c17.std = CStd::C17;
@@ -68,7 +68,7 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
     layout.double_t = {4, 4};
     CHECK(parse_float_literal("0.1", layout, c23)->value == static_cast<double>(0.1f));
     layout.ldouble_t = {16, 16};
-    CHECK(parse_float_literal("1.0L", layout, c23).error().kind == UnsupportedFormat);
+    CHECK(parse_float_literal("1.0L", layout, c23).error().code == UnsupportedFormat);
   }
 
   SECTION("malformed text reports where it goes wrong") {
@@ -80,13 +80,13 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
     };
     // An invalid suffix reports its own offset. A decimal constant needs a point or an exponent, and a
     // separator is a C23 feature.
-    CHECK(error("1.5x", c23).kind == InvalidSuffix);
+    CHECK(error("1.5x", c23).code == InvalidSuffix);
     CHECK(error("1.5x", c23).offset == 3);
     for (const std::string_view text : {"1f", "0x1.8", "1e+", "1.5.2", "0x.p1"})
-      CHECK(error(text, c23).kind == InvalidDigits);
-    CHECK(error("1'000.5", c17).kind == InvalidDigits);
-    CHECK(error("1e999", c23).kind == OutOfRange);
-    CHECK(error("1e39f", c23).kind == OutOfRange);
+      CHECK(error(text, c23).code == InvalidDigits);
+    CHECK(error("1'000.5", c17).code == InvalidDigits);
+    CHECK(error("1e999", c23).code == OutOfRange);
+    CHECK(error("1e39f", c23).code == OutOfRange);
     CHECK(parse_float_literal("1e39", layout, c23));
   }
 }

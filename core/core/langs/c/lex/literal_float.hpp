@@ -33,7 +33,7 @@ struct FloatLiteral {
   BuiltinKind kind;
 };
 
-enum class FloatLiteralErrorKind : u8 {
+enum class FloatLiteralErrorCode : u8 {
   // A digit is missing, a separator is misplaced, or the text is not a floating constant.
   InvalidDigits,
   InvalidSuffix,
@@ -44,7 +44,7 @@ enum class FloatLiteralErrorKind : u8 {
 };
 
 struct FloatLiteralError {
-  FloatLiteralErrorKind kind;
+  FloatLiteralErrorCode code;
   // The byte offset of an invalid suffix in the text. Zero for any other error.
   std::size_t offset = 0;
 };

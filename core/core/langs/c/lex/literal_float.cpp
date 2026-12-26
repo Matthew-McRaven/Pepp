@@ -26,7 +26,7 @@ namespace pepp::tc::c {
 
 namespace {
 
-using enum FloatLiteralErrorKind;
+using enum FloatLiteralErrorCode;
 
 // Returns the error for text that is not a floating constant.
 std::unexpected<FloatLiteralError> invalid_digits() { return std::unexpected(FloatLiteralError{InvalidDigits}); }
@@ -162,7 +162,7 @@ bool is_at_least_one(const Parts &parts) {
 
 // Returns the Float value nearest to the digits (C23 6.4.4.2p4). An underflow rounds to a subnormal or zero, and an
 // overflow returns OutOfRange (C23 6.4.4p2).
-template <typename Float> std::expected<Float, FloatLiteralErrorKind> convert(const Parts &parts) {
+template <typename Float> std::expected<Float, FloatLiteralErrorCode> convert(const Parts &parts) {
   Float value{};
 #if PEPP_HAS_DOUBLE_FROM_CHARS
   const auto *last = parts.digits.data() + parts.digits.size();
@@ -183,7 +183,7 @@ template <typename Float> std::expected<Float, FloatLiteralErrorKind> convert(co
 
 // Returns the digits rounded to binary32 for a four-byte type or binary64 for an eight-byte type, and UnsupportedFormat
 // for any other size.
-std::expected<double, FloatLiteralErrorKind> convert_bytes(u8 bytes, const Parts &parts) {
+std::expected<double, FloatLiteralErrorCode> convert_bytes(u8 bytes, const Parts &parts) {
   if (bytes == sizeof(float)) return convert<float>(parts);
   else if (bytes == sizeof(double)) return convert<double>(parts);
   else return std::unexpected(UnsupportedFormat);
