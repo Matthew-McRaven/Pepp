@@ -21,6 +21,7 @@
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/type_info.hpp"
 #include "core/langs/expr/ir.hpp"
+#include "core/math/bitmanip/arithmetic.hpp"
 
 namespace pepp::tc::c {
 
@@ -35,7 +36,7 @@ static_assert(max_bit_int_width <= std::numeric_limits<u64>::digits);
 
 // Why an operation has no value. Each error is undefined behavior (C23 6.5p5, 6.5.5p6 to p7, 6.5.7p3 to p4), and a
 // constant expression must evaluate to a value in range (C23 6.6p4).
-enum class IntegerError : u8 { DivisionByZero, Overflow, ShiftOutOfRange };
+using bits::IntegerError;
 
 // Returns the value extended to 64 bits, by sign for a signed type. An unsigned value above INT64_MAX gives a negative
 // number.
