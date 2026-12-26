@@ -26,7 +26,8 @@ namespace pepp::tc::backend::pep10 {
 // Returns a word-sized reference, plus a byte offset, to the symbol for a name in the module.
 SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 offset);
 
-// Call before instruction selection and data placement, since a body or initializer may use a later definition.
+// Skips available_externally definitions. Call before instruction selection and data placement, since a body or
+// initializer may use a later definition.
 void define_symbols(AsmbContext &ctx, const ssa::Module &module);
 
 // Also exports the symbol unless the linkage is internal. Callers must pass a name defined by define_symbols().

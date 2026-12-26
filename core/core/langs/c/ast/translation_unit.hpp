@@ -61,6 +61,9 @@ struct Declaration {
   // The function specifiers written in this declaration (C23 6.7.4p1).
   bool is_inline = false;
   bool is_noreturn = false;
+  // Set by parse_translation_unit(), since a later declaration can make an inline definition external (C23 6.7.4p7).
+  // next_declaration() leaves it false.
+  bool is_inline_definition = false;
   // The strictest alignment specified by this declaration, in bytes, or 0 (C23 6.7.5p7).
   u8 alignment = 0;
   // Set only for an object declared with '='.

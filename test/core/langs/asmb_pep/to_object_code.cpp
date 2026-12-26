@@ -19,7 +19,6 @@
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "toolchain/link/mmio.hpp"
 
 namespace {
 static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };

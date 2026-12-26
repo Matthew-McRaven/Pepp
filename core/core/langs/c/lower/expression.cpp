@@ -469,7 +469,7 @@ std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, co
 }
 
 // Returns the Ref loaded by a postfix '++' or '--' and the Ref stored by a prefix '++' or '--' (C23 6.5.2.4p2,
-// 6.5.3.1p2).
+// p3, 6.5.3.1p2, p3).
 std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, const Expression &expression,
                                                        const IncrementExpression &increment) {
   const ssa::Ref one = state.builder.get_con({i64{1}});

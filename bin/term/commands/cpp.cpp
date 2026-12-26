@@ -40,7 +40,7 @@ void registerCpp(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags
       ->default_val("-")
       ->option_text("<file>");
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
-      ->default_val("rv32")
+      ->default_val("pep10")
       ->option_text("<arch>");
   term::add_preprocessor_options(*cmd, opts.preprocessor);
 

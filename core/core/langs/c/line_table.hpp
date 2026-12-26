@@ -24,11 +24,6 @@
 
 namespace pepp::tc::c {
 
-struct PresumedLocation {
-  support::SourceFileID file;
-  u32 line;
-};
-
 // The #line directives of each file, which renumber later lines and rename the file. A file read twice shares its
 // directives.
 // TODO: Key the directives by inclusion, as Clang's FileID does. A macro-dependent #line in a header read twice leaves
@@ -40,7 +35,7 @@ public:
   // none is given.
   void add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file);
   // Apply the latest #line directive at or before the physical line.
-  PresumedLocation presumed_location(support::SourceFileID file, u32 line) const;
+  support::PresumedLocation presumed_location(support::SourceFileID file, u32 line) const;
 
 private:
   struct Entry {

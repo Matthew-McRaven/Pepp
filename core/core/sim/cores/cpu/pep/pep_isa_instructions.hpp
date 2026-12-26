@@ -1,3 +1,4 @@
+#pragma once
 #include <tuple>
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/arch/pepx/isa/pep_registers.hpp"

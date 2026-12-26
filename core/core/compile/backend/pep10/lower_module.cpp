@@ -31,6 +31,7 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
   define_symbols(streamer.context(), module);
   // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
   for (const auto &fn : module.functions) {
+    if (ssa::is_declaration_for_linker(fn->linkage)) continue;
     try {
       const auto first = streamer.context().lines().size();
       lower_function(*fn, module, streamer, options);

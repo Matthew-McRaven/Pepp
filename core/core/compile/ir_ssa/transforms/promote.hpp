@@ -17,11 +17,9 @@
 #pragma once
 
 #include <utility>
-#include <vector>
 #include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -34,9 +32,8 @@ enum class PromoteCounter : u32 {
 
 inline constexpr auto promote_counter_names = pass_counter_names<PromoteCounter>("slots_promoted");
 
-// Turns each qualifying stack slot into a temporary, which the function may then define more than once. The temporary
-// is undef on a path loading the slot before storing to it. Returns an error for each qualifying slot with a load and
-// no store, and then leaves the function unchanged.
-std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context);
+// Turns each qualifying stack slot into a temporary, which the function may then define more than once. A load reads
+// undef on a path with no earlier store.
+void promote(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

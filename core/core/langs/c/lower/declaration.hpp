@@ -32,8 +32,8 @@ void lower_parameter(FunctionState &state, const Parameter &parameter);
 // initializer rejected by a local declaration or, for a static or thread literal, by a file-scope definition.
 std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &state, const Expression &expression);
 
-// Gives each automatic object a slot, stored with its initializer or undef (C23 6.7.10p11). Returns Unimplemented for a
-// braced scalar initializer with elements and for a type with no value class.
+// Gives each automatic object a slot and stores its initializer, if any. Returns Unimplemented for a braced scalar
+// initializer with elements and for a type with no value class.
 std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state, const Declaration &declaration);
 
 } // namespace pepp::tc::c

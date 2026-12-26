@@ -28,8 +28,10 @@
 
 TEST_CASE("Pep/10 module lowering", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // The result depends on every @table item, the stored byte, the call through @table, the jump table of @classify,
-  // and an odd number of swaps in ^loop.
+  // and an odd number of swaps in ^loop. The back end does not place @thrice, so the program links only if inline
+  // replaces the call.
   constexpr std::string_view il = R"(@table = global <{ i16 5, i32 100000, i16 @twice }>
+@primes = available_externally constant <{ i16 2, i16 3 }>
 define @main() -> i16 {
 ^start:
   %buf = alloc 2 {align = 2} : (i16) -> i16
@@ -59,7 +61,14 @@ define @main() -> i16 {
   %d = sub %p, %q : (i16, i16) -> i16
   %s = add %sum, %d : (i16, i16) -> i16
   %s = add %s, %hi : (i16, i16) -> i16
-  ret %s
+  %t = call @thrice(%s) : (i16) -> i16
+  ret %t
+}
+define available_externally @thrice(%x: i16) -> i16 {
+^start:
+  %double = add %x, %x : (i16, i16) -> i16
+  %r = add %double, %x : (i16, i16) -> i16
+  ret %r
 }
 define @classify(%x: i16) -> i16 {
 ^start:
@@ -90,7 +99,7 @@ define @twice(%x: i32) -> i32 {
   ssa::PassContext context(sources);
   ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
 
-  // Lowers the module, checks the result of main, and returns the assembly.
+  // Lowers and checks the module, and returns the assembly.
   const auto lower = [&](const backend::pep10::CodeGenOptions &options) {
     AsmbContext ctx;
     Streamer<PepInstruction> streamer{ctx};
@@ -99,6 +108,8 @@ define @twice(%x: i32) -> i32 {
     REQUIRE(diagnostics.count() == 0);
     std::string text = context_source(ctx);
     CHECK(run_main(text).a == static_cast<u16>(expected));
+    CHECK(!text.contains("thrice"));
+    CHECK(!text.contains("primes"));
     return text;
   };
   CHECK(lower({.reorder_blocks = true, .remove_redundant_loads = true, .peephole = true}).size() < lower({}).size());

@@ -18,6 +18,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 #include "core/resources/figures/builtin_registry.hpp"
@@ -36,7 +37,8 @@ public:
   bool using_external_figures() const override;
 
 private:
-  std::filesystem::path resolve(const std::string &path) const;
+  // Returns nullopt for a path outside _base after following symbolic links.
+  std::optional<std::filesystem::path> resolve(const std::string &path) const;
 
   std::filesystem::path _base;
 };

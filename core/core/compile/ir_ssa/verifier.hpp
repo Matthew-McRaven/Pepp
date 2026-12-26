@@ -94,8 +94,6 @@ enum class VerifierErrorCode : u8 {
   Alloc_Dynamic,
   // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
   Value_Uninitialized,
-  // Only promote() reports this code. The argument is the slot's name without its sigil.
-  Slot_NeverStored,
 };
 
 struct DataItemSite {

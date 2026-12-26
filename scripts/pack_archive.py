@@ -76,12 +76,7 @@ def collect_entries(
   return sorted(dirs), sorted(files.items())
 
 
-def build_tar_bytes(
-    dirs: list[str],
-    files: list[tuple[str, pathlib.Path]],
-    normalize_lf: bool,
-    deps: set[pathlib.Path],
-) -> bytes:
+def build_tar_bytes(dirs: list[str], files: list[tuple[str, pathlib.Path]]) -> bytes:
   buf = io.BytesIO()
   with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
     for dir_name in dirs:
@@ -96,10 +91,7 @@ def build_tar_bytes(
       tf.addfile(info)
 
     for arcname, disk_path in files:
-      deps.add(disk_path.resolve())
-      payload = disk_path.read_bytes()
-      if normalize_lf:
-        payload = payload.replace(b"\r\n", b"\n")
+      payload = disk_path.read_bytes().replace(b"\r\n", b"\n")
       info = tarfile.TarInfo(name=arcname)
       info.type = tarfile.REGTYPE
       info.size = len(payload)
@@ -114,15 +106,6 @@ def build_tar_bytes(
   return buf.getvalue()
 
 
-def write_depfile(depfile: pathlib.Path, output: pathlib.Path, deps: set[pathlib.Path]) -> None:
-  def escape_make(path: pathlib.Path) -> str:
-    return path.as_posix().replace(" ", "\\ ")
-
-  depfile.parent.mkdir(parents=True, exist_ok=True)
-  sorted_deps = " ".join(escape_make(p) for p in sorted(deps))
-  depfile.write_text(f"{escape_make(output)}: {sorted_deps}\n", encoding="utf-8")
-
-
 def parse_file_arg(raw: str) -> tuple[str, pathlib.Path]:
   if "=" not in raw:
     raise argparse.ArgumentTypeError(f"expected ARCNAME=PATH, got {raw!r}")
@@ -133,7 +116,6 @@ def parse_file_arg(raw: str) -> tuple[str, pathlib.Path]:
 def main() -> int:
   parser = argparse.ArgumentParser(description="Pack directories into a deterministic ustar archive.")
   parser.add_argument("--output", required=True, type=pathlib.Path, help="Path to output .tar archive")
-  parser.add_argument("--depfile", type=pathlib.Path, default=None, help="Optional Make/Ninja depfile output")
   parser.add_argument(
       "--file",
       dest="extra_files",
@@ -143,11 +125,6 @@ def main() -> int:
       metavar="ARCNAME=PATH",
       help="Include an individual file under ARCNAME in the archive",
   )
-  parser.add_argument(
-      "--no-normalize-lf",
-      action="store_true",
-      help="Keep raw file bytes instead of converting CRLF to LF",
-  )
   parser.add_argument("dirs", nargs="*", type=pathlib.Path, help="Input directories to pack")
   args = parser.parse_args()
 
@@ -155,15 +132,11 @@ def main() -> int:
     parser.error("at least one directory or --file is required")
 
   dirs, files = collect_entries(args.dirs, args.extra_files)
-  deps: set[pathlib.Path] = set()
-  tar_bytes = build_tar_bytes(dirs, files, not args.no_normalize_lf, deps)
+  tar_bytes = build_tar_bytes(dirs, files)
 
   if not args.output.is_file() or args.output.read_bytes() != tar_bytes:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(tar_bytes)
-
-  if args.depfile is not None:
-    write_depfile(args.depfile, args.output, deps)
   return 0
 
 

@@ -475,7 +475,6 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Alloc_Dynamic:
     return "In three-address code, an alloc must be in the start block and have a non-negative constant size";
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
-  case VerifierErrorCode::Slot_NeverStored: return fmt::format("Slot %{} is read but never stored to", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

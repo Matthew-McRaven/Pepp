@@ -25,6 +25,7 @@
 #include <memory>
 #include <spdlog/sinks/stdout_sinks.h>
 #include <spdlog/spdlog.h>
+#include <stdexcept>
 #include <vector>
 #include "./shared.hpp"
 #include "./task.hpp"
@@ -157,6 +158,12 @@ int main(int argc, char **argv) {
 #ifdef PEPP_BUILD_GUI
   QCoreApplication qt_app(argc, argv);
 #endif
-  auto taskInstance = task();
-  return taskInstance->run();
+  // A std::logic_error marks a broken invariant, so let it abort the process.
+  try {
+    auto taskInstance = task();
+    return taskInstance->run();
+  } catch (const std::runtime_error &e) {
+    std::cerr << "error: " << e.what() << '\n';
+    return 1;
+  }
 }

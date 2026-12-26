@@ -44,6 +44,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
@@ -115,11 +116,10 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 }
 } // namespace
 
-std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context) {
+void promote(Function &fn, const Module &module, PassContext &context) {
   Block *start = fn.start();
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
-  std::vector<VerifierError> errors;
   NameState names(fn, module);
   for (Ins &ins : start->ins) {
     if (ins.op.op != Op::Alloc) continue;
@@ -127,13 +127,13 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
     const auto info = analyze_slot(lists, module.layout, slot);
     if (!info) {
       if (context.keeps_remarks()) remark_missed(context, fn, ins, names.tmp(slot), info.error());
-    } else if (info->load && !info->cls)
-      errors.push_back({.code = VerifierErrorCode::Slot_NeverStored,
-                        .subject = *info->load,
-                        .argument = std::string(names.tmp(slot))});
-    else slots.emplace_back(&ins, *info);
+    } else {
+      if (info->load && !info->cls && context.keeps_remarks())
+        context.remark(fn, observe::RemarkType::Analysis, "SlotNeverStored",
+                       fmt::format("%{} is read but never stored to", names.tmp(slot)), info->load->ins()->location());
+      slots.emplace_back(&ins, *info);
+    }
   }
-  if (!errors.empty()) return errors;
 
   for (const auto &[alloc, info] : slots) {
     const Ref tmp = info.address;
@@ -144,7 +144,11 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
         ins.cls = *info.cls;
         ins.to = tmp;
         ins.args[1] = {};
-      } else ins.op = load_replacement(ins, *info.cls);
+      } else if (info.cls) ins.op = load_replacement(ins, *info.cls);
+      else {
+        ins.op = Op::Copy;
+        ins.args = {undef, Ref{}};
+      }
     }
     // The temporary held the slot's address and now holds the stored values, so give it their class.
     if (info.cls) fn.tmps[tmp.index].cls = *info.cls;
@@ -161,7 +165,6 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;
   context.count(fn, PromoteCounter::SlotsPromoted, slots.size());
-  return {};
 }
 
 } // namespace pepp::tc::ssa

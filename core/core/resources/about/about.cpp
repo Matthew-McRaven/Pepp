@@ -46,13 +46,6 @@ std::string archive_path(std::string_view path) {
   return fmt::format("about/{}", path);
 }
 
-// Trim leading and trailing ASCII whitespace.
-std::string_view trim_space(std::string_view text) noexcept {
-  while (!text.empty() && bits::is_ascii_space(text.front())) text.remove_prefix(1);
-  while (!text.empty() && bits::is_ascii_space(text.back())) text.remove_suffix(1);
-  return text;
-}
-
 // Split a string_view on a single delimiter character.
 std::vector<std::string_view> split_char(std::string_view text, char delimiter) {
   std::vector<std::string_view> parts;
@@ -99,9 +92,9 @@ std::vector<Dependency> dependencies() {
       SPDLOG_WARN("Failed to parse dependency row: {}", line);
       return {};
     }
-    const auto dev_flag = bits::from_chars_exact<int>(trim_space(parts[5]), 10);
+    const auto dev_flag = bits::from_chars_exact<int>(bits::trimmed_view(parts[5]), 10);
     if (!dev_flag) SPDLOG_WARN("Failed to parse devDependency as int: {}", parts[5]);
-    const auto license_text = read_resource(trim_space(parts[4]));
+    const auto license_text = read_resource(bits::trimmed_view(parts[4]));
     if (!license_text) return {};
     ret.push_back(Dependency{
         .name = std::string(parts[0]),

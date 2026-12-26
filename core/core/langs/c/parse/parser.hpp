@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -43,6 +44,8 @@ public:
   // Report each modifiable static object in a definition that is still an inline definition at the end of the unit (C23
   // 6.7.4p3), since a later declaration can make it external. Call once, after next_declaration returns nullopt.
   void report_inline_statics();
+  // Set is_inline_definition on each inline definition (C23 6.7.4p7). Call after next_declaration returns nullopt.
+  void mark_inline_definitions(std::span<Declaration> declarations);
   // Collect the remaining declarations and the tentative_definitions.
   TranslationUnit parse_translation_unit();
 

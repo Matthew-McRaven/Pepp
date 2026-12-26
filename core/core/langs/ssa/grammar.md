@@ -66,7 +66,7 @@ declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` result-type
 type-list       ::= abi-param (`,` abi-param)* (`,` `...`)? | `...`
 function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` result-type)?
                     (`attributes` dictionary-attribute)? `{` entry-block block* `}`
-linkage         ::= `internal` | `common`
+linkage         ::= `internal` | `common` | `available_externally`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` abi-param
 // An abi-param's dictionary accepts only byval = type-alias. With byval, the data-type must be the i type as wide as a
@@ -110,10 +110,10 @@ instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute
                   | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
 // An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
 // predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
-// operand_class()). A predicate must apply to that type. A temporary passed to a call has its parameter's class. Any
-// other temporary operand of an instruction has the class returned by operand_class(). `store`, `blit`, `vastart` and
-// `nop` have no result, and only `nop` has no operands. Only `call` may discard a result. Only `alloc` has `align`,
-// only `blit` has `size`, and only `load` and `store` have `volatile`.
+// operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
+// a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
+// operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may
+// discard a result. Only `alloc` has `align`, only `blit` has `size`, and only `load` and `store` have `volatile`.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant

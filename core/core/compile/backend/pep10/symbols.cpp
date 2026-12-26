@@ -39,9 +39,12 @@ SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 of
 }
 
 void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
-  for (const auto &fn : module.functions) ctx.symbol_table()->define(assembler_name(module.names.text(fn->name)));
+  for (const auto &fn : module.functions)
+    if (!ssa::is_declaration_for_linker(fn->linkage))
+      ctx.symbol_table()->define(assembler_name(module.names.text(fn->name)));
   for (const ssa::DataDefinition &data : module.data)
-    ctx.symbol_table()->define(assembler_name(module.names.text(data.name)));
+    if (!ssa::is_declaration_for_linker(data.linkage))
+      ctx.symbol_table()->define(assembler_name(module.names.text(data.name)));
 }
 
 void place_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage) {

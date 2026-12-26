@@ -14,7 +14,7 @@ option(BUILD_SHARED_LIBS
 option(PEPP_BUILD_PYTHON "Build only Python bindings" OFF)
 option(PEPP_BUILD_GUI "Build GUI applications" ON)
 option(PEPP_ENABLE_FUZZING
-       "Build only the fuzz tests, with sanitizers and coverage" OFF)
+       "Add the fuzz tests, sanitizers and coverage; drop the GUI and Python" OFF)
 option(PEPP_FUZZING_MODE
        "Run the fuzz tests as coverage-guided fuzzers; OFF runs them as unit tests" OFF)
 option(PEPP_PRECOMPILE_HEADERS "Enable precompiled headers" ON)

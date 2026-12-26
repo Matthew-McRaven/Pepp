@@ -28,8 +28,8 @@ public:
   struct Options {
     std::string input_file;
     std::string output_file = "-";
-    std::string march = "rv32";
-    term::PreprocessorOptions preprocessor{.std_name = "gnu17"};
+    std::string march = "pep10";
+    term::PreprocessorOptions preprocessor;
   };
 
   explicit CppTask(Options opts);

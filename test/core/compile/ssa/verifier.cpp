@@ -121,9 +121,13 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
   Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
   copy.set_location(SourceLocationID{9});
+  // Location 1 has an invalid file ID, which no table contains.
+  dangling.locations.push_back({});
+  Ins call{Op::Call, ValueClass::None, {}, {undef, dangling_site}};
+  call.set_location(SourceLocationID{1});
   dangling_builder.switch_to_block(first);
   dangling_builder.place(copy);
-  dangling_builder.place({Op::Call, ValueClass::None, {}, {undef, dangling_site}});
+  dangling_builder.place(call);
   dangling_builder.place_jump({JumpOp::Jump, {}, {BlockCall{second, {undef}}}});
   dangling_builder.append_block_param(second, missing);
   dangling_builder.switch_to_block(second);
@@ -132,7 +136,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const auto text = to_string(dangling, module, sources);
   CHECK(text.contains("^next(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
   CHECK(text.contains("copy undef {loc = <<NULL VALUE>>} : (i16) -> i16\n"));
-  CHECK(text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) : (i16) -> ()\n"));
+  CHECK(
+      text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) {loc = <<NULL VALUE>>} : (i16) -> ()\n"));
 
   // verify_ssa() reports nothing for the %d in ^dead, since the block is unreachable.
   Module parsed;
@@ -230,11 +235,25 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
   builder.switch_to_block(target);
   builder.place_jump({JumpOp::Trap});
   CHECK(error_codes(function, module).empty());
+  const pepp::tc::support::SourceFileTable sources;
+  const auto text = [&] { return to_string(function, module, sources); };
   source->jump.arg = undef;
   CHECK(error_codes(function, module) == std::vector{Operand_Count});
+  CHECK(text().contains("  jump undef, ^bb1\n"));
   source->jump.arg = {};
   source->jump.targets.push_back({target});
   CHECK(error_codes(function, module) == std::vector{Operand_Count});
+  CHECK(text().contains("  jump ^bb1, [<<NULL VALUE>>: ^bb1]\n"));
+  source->jump = {.op = JumpOp::Jump, .targets = {{target}}, .case_values = {1}};
+  CHECK(text().contains("  jump ^bb1, [1: <<UNLINKED BLOCK>>]\n"));
+  source->jump = {.op = JumpOp::Ret, .rhs = undef};
+  CHECK(text().contains("  ret <<NULL VALUE>>, undef\n"));
+  source->jump = {.op = JumpOp::Brif, .arg = undef, .targets = {{target}}};
+  CHECK(text().contains("  brif undef, ^bb1, <<UNLINKED BLOCK>>\n"));
+  source->jump = {.op = JumpOp::Brif, .comparison = Op::Cmp};
+  CHECK(text().contains("  brif cmp.<<NULL VALUE>> : (), <<UNLINKED BLOCK>>, <<UNLINKED BLOCK>>\n"));
+  source->jump = {};
+  CHECK(text().contains("  <<NULL VALUE>>\n"));
   // The block is listed twice, so verify() returns before checking jumps.
   function.blocks.push_back(source);
   CHECK(error_codes(function, module) == std::vector{BlockID_Invalid});

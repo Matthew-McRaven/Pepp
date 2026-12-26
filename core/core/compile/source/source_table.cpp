@@ -38,6 +38,8 @@ pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::find(std::st
 
 std::string_view pepp::tc::support::SourceFileTable::name(SourceFileID id) const { return at(id).name; }
 
+bool pepp::tc::support::SourceFileTable::contains(SourceFileID id) const { return id && id.value <= _files.size(); }
+
 std::string_view pepp::tc::support::SourceFileTable::contents(SourceFileID id) const {
   const auto &text = at(id).contents;
   return text ? std::string_view(*text) : std::string_view();

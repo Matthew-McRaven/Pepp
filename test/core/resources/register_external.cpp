@@ -90,4 +90,16 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     REQUIRE(book != nullptr);
     REQUIRE(book->figures().empty());
   }
+  SECTION("Does not read a path outside the directory") {
+    TempDir dir;
+    write_file(dir.path / "books" / "inner.txt", "inner");
+    write_file(dir.path / "outer.txt", "outer");
+    auto fs = pepp::make_figure_filesystem(dir.path / "books");
+    CHECK(fs->read_file("inner.txt") == "inner");
+    CHECK(fs->read_file((dir.path / "books" / "inner.txt").string()) == "inner");
+    CHECK(fs->read_file("../outer.txt").empty());
+    CHECK(fs->read_file((dir.path / "outer.txt").string()).empty());
+    CHECK(fs->enumerate_files("..").empty());
+    CHECK(fs->dir_of("..").empty());
+  }
 }
