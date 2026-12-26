@@ -37,7 +37,8 @@ public:
   // Return the outermost call site for a macro expansion, or the token's location if it has no expansion.
   support::SourceLocation expansion_location(const Token &tok) const;
   // Apply line control to the token's expansion location.
-  PresumedLocation presumed_location(const Token &tok) const;
+  support::PresumedLocation presumed_location(const Token &tok) const;
+  support::PresumedLocation presumed_location(const support::SourceLocation &location) const;
   u32 presumed_line(const Token &tok) const;
   support::SourceFileID presumed_file(const Token &tok) const;
 

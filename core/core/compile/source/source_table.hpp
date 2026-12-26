@@ -41,6 +41,12 @@ struct SourceLocation {
   bool operator==(const SourceLocation &) const = default;
 };
 
+// A location as renumbered and renamed by #line directives. Its line is one-based.
+struct PresumedLocation {
+  SourceFileID file;
+  u32 line;
+};
+
 // Files read while translating a single program.
 class SourceFileTable {
 public:

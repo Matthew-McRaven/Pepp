@@ -36,7 +36,7 @@ const LineTable::Entry *LineTable::find(support::SourceFileID file, u32 line) co
   return after == it->second.begin() ? nullptr : &*(after - 1);
 }
 
-PresumedLocation LineTable::presumed_location(support::SourceFileID file, u32 line) const {
+support::PresumedLocation LineTable::presumed_location(support::SourceFileID file, u32 line) const {
   const Entry *entry = find(file, line);
   if (!entry) return {file, line};
   return {entry->presumed_file ? entry->presumed_file : file, static_cast<u32>(line + entry->delta)};

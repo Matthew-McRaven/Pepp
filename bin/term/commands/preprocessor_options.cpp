@@ -21,6 +21,7 @@
 #include <iterator>
 #include <string_view>
 #include <utility>
+#include "core/compile/diagnostic/format.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -161,6 +162,13 @@ std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, 
   return pp.open_string(display_name(input_file), std::move(stdin_text));
 }
 
+void print_diagnostics(const CompileContext &ctx) {
+  const auto presumed_location = [&ctx](const support::SourceLocation &where) {
+    return ctx.locations().presumed_location(where);
+  };
+  std::cerr << format_diagnostics(ctx.diagnostics(), ctx.sources(), {}, Severity::Note, presumed_location);
+}
+
 bool write_dependencies(const CompileContext &ctx, const Preprocessor &pp, const DependencyOptions &options,
                         const std::string &default_target, const std::string &output_file) {
   if (!options.replaces_output() && !options.writes_file()) return true;
@@ -187,7 +195,7 @@ bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_opt
     for (const Token *tok = pp.next_token(); !tok->is_eof(); tok = pp.next_token()) writer.add(*tok);
   }
 
-  print_diagnostics(ctx.diagnostics(), ctx.sources());
+  print_diagnostics(ctx);
   if (ctx.has_errors()) return false;
   const std::string object_file = default_name(input_file, ".o");
   const auto &dependencies = options.dependencies;

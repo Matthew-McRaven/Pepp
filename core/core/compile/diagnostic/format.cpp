@@ -33,16 +33,17 @@ std::string_view severity_label(Severity severity) noexcept {
 }
 
 void append_message(std::string &out, const support::SourceFileTable &sources, const support::SourceLocation &where,
-                    Severity severity, std::string_view message, std::string_view default_file) {
-  const std::string_view file = where.file ? sources.name(where.file) : default_file;
-  if (!file.empty()) {
+                    Severity severity, std::string_view message, std::string_view default_file,
+                    const PresumedLocationOf &presumed_location) {
+  // A span without a file is not a position in the default file.
+  const bool has_position = where.file && where.span.valid();
+  support::PresumedLocation position{where.file, where.physical_line()};
+  if (has_position && presumed_location) position = presumed_location(where);
+  const std::string_view file = position.file ? sources.name(position.file) : default_file;
+  if (has_position || !file.empty()) {
     out += file;
-    // A span without a file is not a position in the default file.
-    if (where.file && where.span.valid()) {
-      const auto start = where.span.lower();
-      fmt::format_to(std::back_inserter(out), ":{}:{}", static_cast<u32>(start.row) + 1,
-                     static_cast<u32>(start.column) + 1);
-    }
+    if (has_position)
+      fmt::format_to(std::back_inserter(out), ":{}:{}", position.line, static_cast<u32>(where.span.lower().column) + 1);
     out += ": ";
   }
   fmt::format_to(std::back_inserter(out), "{}: {}\n", severity_label(severity), message);
@@ -51,13 +52,14 @@ void append_message(std::string &out, const support::SourceFileTable &sources, c
 } // namespace
 
 std::string format_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
-                               std::string_view default_file, Severity least_severity) {
+                               std::string_view default_file, Severity least_severity,
+                               const PresumedLocationOf &presumed_location) {
   std::string ret;
   for (const auto &[where, diagnostic] : diagnostics) {
     if (diagnostic.severity < least_severity) continue;
-    append_message(ret, sources, where, diagnostic.severity, diagnostic.message, default_file);
+    append_message(ret, sources, where, diagnostic.severity, diagnostic.message, default_file, presumed_location);
     for (const auto &note : diagnostic.notes)
-      append_message(ret, sources, note.where, Severity::Note, note.message, default_file);
+      append_message(ret, sources, note.where, Severity::Note, note.message, default_file, presumed_location);
   }
   return ret;
 }

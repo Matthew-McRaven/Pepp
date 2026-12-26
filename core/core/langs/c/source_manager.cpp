@@ -40,8 +40,11 @@ support::SourceLocation SourceManager::expansion_location(const Token &tok) cons
   return std::get<MacroExpansion>(_expansions.at(_expansions.root(tok.expansion))).call_site;
 }
 
-PresumedLocation SourceManager::presumed_location(const Token &tok) const {
-  const auto location = expansion_location(tok);
+support::PresumedLocation SourceManager::presumed_location(const Token &tok) const {
+  return presumed_location(expansion_location(tok));
+}
+
+support::PresumedLocation SourceManager::presumed_location(const support::SourceLocation &location) const {
   return _lines.presumed_location(location.file, location.physical_line());
 }
 

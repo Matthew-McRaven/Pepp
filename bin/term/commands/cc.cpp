@@ -201,7 +201,7 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Comp
   try {
     ssa::Module module;
     compile_to_ssa(ctx, pp, opened, module);
-    term::print_diagnostics(ctx.diagnostics(), ctx.sources());
+    term::print_diagnostics(ctx);
     if (ctx.has_errors() || !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
     ssa::run_passes(module, settings.optimization_passes, log, context, run_options);
     if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());

@@ -87,6 +87,8 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options);
 std::expected<void, pepp::tc::c::PPError> open_source(pepp::tc::c::CompileContext &ctx, pepp::tc::c::Preprocessor &pp,
                                                       const PreprocessorOptions &options,
                                                       const std::string &input_file);
+// Prints the diagnostics to stderr at their presumed locations.
+void print_diagnostics(const pepp::tc::c::CompileContext &ctx);
 // Writes the make rule if requested, naming the file of -MD after the output. Returns false after printing an error.
 bool write_dependencies(const pepp::tc::c::CompileContext &ctx, const pepp::tc::c::Preprocessor &pp,
                         const DependencyOptions &options, const std::string &default_target,
