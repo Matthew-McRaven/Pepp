@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "pep10_io.h"
+// Counts primes in an array of bits, with 32-bit loop counters which are truncated to 16 bits for each access.
 
 #define SIEVE_MAX 1000UL
 #define SIEVE_BYTES ((unsigned int)((SIEVE_MAX >> 4) + 2UL))
@@ -47,18 +47,10 @@ static unsigned long sieve(unsigned long limit) {
   return count;
 }
 
-static void show(unsigned long limit) {
-  print_str("primes(");
-  print_ulong(limit);
-  print_str(")=");
-  print_ulong(sieve(limit));
-  putchar('\n');
-}
-
 int main(void) {
-  show(1UL);
-  show(2UL);
-  show(100UL);
-  show(1000UL);
-  return 0;
+  static const unsigned long limits[] = {1UL, 2UL, 100UL, 1000UL};
+  unsigned long checksum = 0UL;
+  int i;
+  for (i = 0; i < sizeof limits / sizeof limits[0]; i++) checksum = checksum * 31UL + sieve(limits[i]);
+  return (int)checksum;
 }

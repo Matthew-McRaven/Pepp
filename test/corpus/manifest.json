@@ -452,6 +452,11 @@
       "name": "av_reduce",
       "source": "programs/av_reduce.c",
       "result": 588
+    },
+    {
+      "name": "sieve",
+      "source": "programs/sieve.c",
+      "result": 1904
     }
   ]
 }
