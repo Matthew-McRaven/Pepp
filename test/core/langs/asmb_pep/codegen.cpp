@@ -1,0 +1,149 @@
+/*
+ * Copyright (c) 2023-2024 J. Stanley Warford, Matthew McRaven
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/asmb_pep/codegen.hpp"
+#include <algorithm>
+#include <catch.hpp>
+#include <string>
+#include <string_view>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/langs/asmb_pep/parser.hpp"
+
+namespace {
+static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+// First line is empty!!
+static const auto ex1 = R"(
+.SECTION ".text", "rwx"
+LDWA 10,d
+.SECTION ".data", "rw"
+.block 30
+.word 10
+.SECTION ".text", "rwx"
+BR 0
+.SECTION "memvec", "rw"
+.BYTE 0
+.BYTE 0
+)";
+} // namespace
+
+TEST_CASE("Pepp ASM codegen sectioning",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  using Lexer = pepp::tc::lex::PepLexer;
+  using Parser = pepp::tc::parser::PepParser;
+  using SymbolTable = pepp::core::symbol::LeafTable;
+  using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
+  pepp::tc::DiagnosticTable diag;
+  auto p = Parser(ctx, data(ex1));
+  auto results = p.parse(diag);
+  CHECK(diag.count() == 0);
+  REQUIRE(results.size() == 11);
+  CHECK(dynamic_cast<EmptyLine *>(results[0]));
+  CHECK(dynamic_cast<DotSection *>(results[1]));
+  CHECK(dynamic_cast<DotSection *>(results[3]));
+  CHECK(dynamic_cast<DotSection *>(results[6]));
+  CHECK(dynamic_cast<DotSection *>(results[8]));
+  auto code = pepp::tc::parser::flatten_macros(ctx, results);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+  CHECK(diag.count() == 0);
+  auto &sections = result.grouped_ir;
+  CHECK(sections.size() == 3);
+  CHECK(sections[0].first.name == ".text");
+  CHECK(sections[0].second.size() == 5);
+  CHECK(sections[1].first.name == ".data");
+  CHECK(sections[1].second.size() == 3);
+  CHECK(sections[2].first.name == "memvec");
+  CHECK(sections[2].second.size() == 3);
+}
+
+TEST_CASE("Pepp ASM codegen address assignment",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  using Lexer = pepp::tc::lex::PepLexer;
+  using Parser = pepp::tc::parser::PepParser;
+  using SymbolTable = pepp::core::symbol::LeafTable;
+  using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
+  SECTION("No ORG") {
+    pepp::tc::DiagnosticTable diag;
+    auto p = Parser(ctx, data(ex1));
+    auto results = p.parse(diag);
+    CHECK(diag.count() == 0);
+    REQUIRE(results.size() == 11);
+    CHECK(dynamic_cast<EmptyLine *>(results[0]));
+    CHECK(dynamic_cast<DotSection *>(results[1]));
+    CHECK(dynamic_cast<DotSection *>(results[3]));
+    CHECK(dynamic_cast<DotSection *>(results[6]));
+    CHECK(dynamic_cast<DotSection *>(results[8]));
+    auto code = pepp::tc::parser::flatten_macros(ctx, results);
+    auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+    CHECK(diag.count() == 0);
+    auto &sections = result.grouped_ir;
+    auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
+    CHECK(sections.size() == 3);
+
+    CHECK(sections[0].first.name == ".text");
+    CHECK(sections[0].second.size() == 5);
+    auto s0 = sections[0].second;
+    CHECK(addresses.find(&*s0[0]) == addresses.end());
+    CHECK(addresses.find(&*s0[1]) == addresses.end());
+    CHECK(addresses.at(&*s0[2]).address == 0);
+    CHECK(addresses.find(&*s0[3]) == addresses.end());
+    CHECK(addresses.at(&*s0[4]).address == 3);
+    CHECK(sections[1].first.name == ".data");
+    CHECK(sections[1].second.size() == 3);
+    auto s1 = sections[1].second;
+    CHECK(addresses.find(&*s1[0]) == addresses.end());
+    CHECK(addresses.at(&*s1[1]).address == 0);
+    CHECK(addresses.at(&*s1[2]).address == 30);
+    CHECK(sections[2].first.name == "memvec");
+    CHECK(sections[2].second.size() == 3);
+    auto s2 = sections[2].second;
+    CHECK(addresses.find(&*s2[0]) == addresses.end());
+    CHECK(addresses.at(&*s2[1]).address == 0);
+    CHECK(addresses.at(&*s2[2]).address == 1);
+  }
+}
+
+TEST_CASE("Pepp ASM codegen .SCALL", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  using Lexer = pepp::tc::lex::PepLexer;
+  using Parser = pepp::tc::parser::PepParser;
+  using SymbolTable = pepp::core::symbol::LeafTable;
+  using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
+
+  pepp::tc::DiagnosticTable diag;
+  auto p = Parser(ctx, data(R"(
+    .SCALL DECI
+    .scall deco)"));
+  auto results = p.parse(diag);
+  CHECK(diag.count() == 0);
+  REQUIRE(results.size() == 3);
+  auto code = pepp::tc::parser::flatten_macros(ctx, results);
+  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+  CHECK(diag.count() == 0);
+  auto const &scalls = result.system_calls;
+  CHECK(scalls.size() == 2);
+  const auto contains = [&](const std::string &target) {
+    auto t = std::find(scalls.cbegin(), scalls.cend(), target);
+    return t != scalls.cend();
+  };
+  CHECK(contains("DECI"));
+  CHECK(!contains("deci"));
+  CHECK(contains("deco"));
+  CHECK(!contains("DECO"));
+}
