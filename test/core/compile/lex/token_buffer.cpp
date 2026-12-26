@@ -30,6 +30,8 @@ using pepp::tc::lex::TokenCategory;
 using pepp::tc::lex::TokenBuffer;
 using pepp::tc::lex::TokenHeader;
 
+enum class Punct : u16 { Comma };
+
 struct StubLexer {
   std::vector<u64> values;
   std::size_t index = 0;
@@ -135,7 +137,14 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
   SECTION("buffers the pointer the source returns") {
     const auto *peeked = &buffer.peek();
     CHECK(peeked == lexer.last_token);
-    CHECK(&buffer.advance() == peeked);
+    CHECK(match_punct(buffer, Punct::Comma) == nullptr);
+    CHECK(match(buffer, TokenCategory::Int) == peeked);
+    TokenHeader comma;
+    comma.category = TokenCategory::Punct;
+    comma.set_subcategory(Punct::Comma);
+    buffer.push(&comma);
+    CHECK(match(buffer, TokenCategory::Int) == nullptr);
+    CHECK(match_punct(buffer, Punct::Comma) == &comma);
   }
 
   SECTION("rolls back inside nested savepoints") {

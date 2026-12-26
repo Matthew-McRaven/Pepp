@@ -129,7 +129,7 @@ private:
         const auto argument = expression(0);
         if (!argument) expected_operand();
         arguments.push_back(*argument);
-      } while (_cursor.peek().is_punct(Punct::Comma) && (_cursor.advance(), true));
+      } while (match_punct(_cursor, Punct::Comma));
     }
     const auto close = expect_punct(Punct::RParen, NullaryError::Syntax_ExpectedCloseParen);
     const LocationInterval location(name.lower(), close.upper());
@@ -161,10 +161,9 @@ private:
 
   // Consume the Punct token p and return its location, otherwise throw err.
   LocationInterval expect_punct(Punct p, NullaryError err) {
-    const auto token = _cursor.peek();
-    if (!token.is_punct(p)) throw Error{token.location.span, err};
-    _cursor.advance();
-    return token.location.span;
+    const auto *token = match_punct(_cursor, p);
+    if (!token) throw Error{_cursor.peek().location.span, err};
+    return token->location.span;
   }
 
   // Called after an operator or '(' when no operand follows it.

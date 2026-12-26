@@ -284,4 +284,14 @@ void TokenBuffer<Token, Lexer>::release() {
   }
 }
 
+// Consume and return the next token if it has the given category or punctuator, otherwise return null.
+template <BufferToken Token, TokenSource<Token> Lexer, bits::ByteEnum Enum>
+const Token *match(TokenBuffer<Token, Lexer> &buffer, Enum category) {
+  return buffer.peek().is_category(category) ? &buffer.advance() : nullptr;
+}
+template <BufferToken Token, TokenSource<Token> Lexer, bits::EnumFittingIn<u16> Enum>
+const Token *match_punct(TokenBuffer<Token, Lexer> &buffer, Enum punct) {
+  return buffer.peek().is_punct(punct) ? &buffer.advance() : nullptr;
+}
+
 } // namespace pepp::tc::lex
