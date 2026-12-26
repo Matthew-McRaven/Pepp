@@ -411,6 +411,11 @@
       "name": "divmnu64",
       "source": "programs/divmnu64.c",
       "result": 3
+    },
+    {
+      "name": "isqrt",
+      "source": "programs/isqrt.c",
+      "result": 456
     }
   ]
 }
