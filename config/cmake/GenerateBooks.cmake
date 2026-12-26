@@ -134,6 +134,7 @@ pepp_embed_archive(
   INPUTS
   --file
   "COPYING.RUNTIME=${PROJECT_SOURCE_DIR}/core/crt/COPYING.RUNTIME"
+  "${PROJECT_SOURCE_DIR}/core/crt/builtin"
   "${PROJECT_SOURCE_DIR}/core/crt/compiler-rt"
   "${PROJECT_SOURCE_DIR}/core/crt/libc"
   "${PROJECT_SOURCE_DIR}/core/crt/pep10"

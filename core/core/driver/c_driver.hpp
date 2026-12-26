@@ -51,6 +51,10 @@ struct CDriverOptions {
   observe::PassLog *log = nullptr;
 };
 
+// Appends the directory of the standard headers to the include search path. Call before opening the source. A resource
+// directory needs a VirtualFS fallback which reads the disk.
+void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir = {});
+
 // Parses the preprocessor's source and appends its IL to the module. Reports errors, including a failure to open the
 // source, in the context's diagnostics. If the context has errors, do not use the module.
 void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,

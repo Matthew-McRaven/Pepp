@@ -22,6 +22,7 @@
 #include <string_view>
 #include <utility>
 #include "core/compile/diagnostic/format.hpp"
+#include "core/driver/c_driver.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -117,6 +118,12 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options) {
   command.add_option("-include", options.includes, "Include a file before each source file")
       ->option_text("<file>")
       ->allow_extra_args(false);
+  command.add_flag("-nostdinc", options.no_standard_includes, "Do not search the standard include directory");
+  command
+      .add_option("-resource-dir", options.resource_dir,
+                  "Read the standard headers and the runtime from a directory laid out like Pepp's core/crt. A .tar "
+                  "or .tar.zst supplies no headers")
+      ->option_text("<path>");
   add_dependency_options(command, options.dependencies);
   // Trigger -D and -U during parsing to record their command-line order.
   const auto macro = [&options](bool undefines) {
@@ -152,6 +159,7 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options) {
 std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, const PreprocessorOptions &options,
                                          const std::string &input_file) {
   ctx.vfs().set_fallback(read_text);
+  if (!options.no_standard_includes) add_default_include_paths(ctx, options.resource_dir);
   for (const auto &macro : options.macros)
     if (macro.undefines) pp.undef(macro.text);
     else pp.define_cli(macro.text);

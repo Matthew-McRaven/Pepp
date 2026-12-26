@@ -18,6 +18,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 #include "core/integers.h"
 
@@ -39,6 +40,9 @@ struct IncludeDir {
   // Set by -isystem. Treat the files found in the directory, and those they include, as system headers.
   bool is_system = false;
 };
+
+// A VirtualFS directory with no copy on disk.
+inline constexpr std::string_view builtin_include_dir = "<built-in>";
 
 struct CompileOptions {
   CStd std = CStd::C23;

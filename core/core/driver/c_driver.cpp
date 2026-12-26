@@ -16,6 +16,8 @@
  */
 
 #include "core/driver/c_driver.hpp"
+#include <filesystem>
+#include <fmt/format.h>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -27,8 +29,21 @@
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "core/resources/crt/crt.hpp"
 
 namespace pepp::tc::c {
+
+void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir) {
+  std::string include_dir(builtin_include_dir);
+  if (resource_dir.empty()) {
+    const auto &sources = crt::sources();
+    for (const auto &path : sources.enumerate_files("builtin")) {
+      const auto name = std::filesystem::path(path).filename().string();
+      ctx.vfs().add_file(fmt::format("{}/{}", include_dir, name), sources.read_file(path));
+    }
+  } else include_dir = (std::filesystem::path(resource_dir) / "builtin").generic_string();
+  ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});
+}
 
 void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
                     ssa::Module &module) {

@@ -43,8 +43,6 @@ public:
     bool no_standard_libraries = false;
     // Set by -nostartfiles.
     bool no_start_files = false;
-    // Set by -resource-dir to files laid out like core/crt. If empty, use the embedded runtime.
-    std::string resource_dir;
     // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;
     std::string asm_file;

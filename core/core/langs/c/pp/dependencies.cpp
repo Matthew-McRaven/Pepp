@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/pp/dependencies.hpp"
 #include <algorithm>
+#include "core/langs/c/options.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -71,8 +72,11 @@ std::string to_make_rule(const support::SourceFileTable &sources, std::span<cons
 
   std::string phony_rules;
   for (const auto &dependency : files) {
-    if (dependency.is_system && !options.include_system_headers) continue;
-    const std::string name = quote_make_name(sources.name(dependency.file));
+    const std::string_view source_name = sources.name(dependency.file);
+    // Omit compiled-in headers, since make cannot find them on disk.
+    if (source_name.starts_with(builtin_include_dir)) continue;
+    else if (dependency.is_system && !options.include_system_headers) continue;
+    const std::string name = quote_make_name(source_name);
     append_word(rule, name);
     if (options.use_phony_targets && dependency.file != files.front().file) phony_rules.append(name).append(":\n");
   }

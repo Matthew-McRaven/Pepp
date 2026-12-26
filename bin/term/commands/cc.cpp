@@ -241,15 +241,16 @@ std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spd
 bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
                             std::vector<pepp::link::LinkInput> &inputs) {
   std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> external;
-  if (!opts.resource_dir.empty()) {
-    external = open_resource_dir(log, opts.resource_dir);
+  const std::string &resource_dir = opts.preprocessor.resource_dir;
+  if (!resource_dir.empty()) {
+    external = open_resource_dir(log, resource_dir);
     if (!external) return false;
   }
   const auto os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
   if (!os.executable) return false;
   auto result = pepp::tc::add_standard_libraries(std::move(inputs), os, external.get(), !opts.no_start_files);
   if (!result) {
-    const std::string prefix = opts.resource_dir.empty() ? "" : opts.resource_dir + ": ";
+    const std::string prefix = resource_dir.empty() ? "" : resource_dir + ": ";
     log.error("{}{}", prefix, result.error());
     return false;
   }
@@ -361,9 +362,6 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_flag("-nostdlib", opts.no_standard_libraries,
                 "Do not link the startup file, compiler-rt or the symbols of the OS");
   cmd->add_flag("-nostartfiles", opts.no_start_files, "Do not link the startup file");
-  cmd->add_option("-resource-dir", opts.resource_dir,
-                  "Build the runtime from a directory, .tar or .tar.zst with the layout of Pepp's core/crt")
-      ->option_text("<path>");
   cmd->add_option("--emit-il", opts.il_file,
                   "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
                   "write IL at -O0 and run them with il")
