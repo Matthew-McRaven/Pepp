@@ -462,6 +462,36 @@
       "name": "fib",
       "source": "programs/fib.c",
       "result": 32216
+    },
+    {
+      "name": "record_slots",
+      "source": "programs/record_slots.c",
+      "result": 3385
+    },
+    {
+      "name": "equal_arms",
+      "source": "programs/equal_arms.c",
+      "result": 3040
+    },
+    {
+      "name": "deep_tail",
+      "source": "programs/deep_tail.c",
+      "result": 1500
+    },
+    {
+      "name": "even_odd",
+      "source": "programs/even_odd.c",
+      "result": 101
+    },
+    {
+      "name": "factorial",
+      "source": "programs/factorial.c",
+      "result": 5040
+    },
+    {
+      "name": "accumulate",
+      "source": "programs/accumulate.c",
+      "result": 22240
     }
   ]
 }
