@@ -427,6 +427,11 @@
       "source": "programs/bitcount.c",
       "result": 1095,
       "benchmark": true
+    },
+    {
+      "name": "pcg_variants",
+      "source": "programs/pcg_variants.c",
+      "result": 29792
     }
   ]
 }

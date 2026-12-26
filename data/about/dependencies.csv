@@ -38,3 +38,4 @@ umm_malloc,https://github.com/rhempel/umm_malloc,MIT License,MIT,:/about/dep/umm
 tiny-AES-c,https://github.com/kokke/tiny-AES-c,The Unlicense,Unlicense,:/about/dep/tiny-aes.txt, 1
 Hacker's Delight,https://github.com/hcs0/Hackers-Delight,Hacker's Delight permission notice,,:/about/dep/hackers-delight.txt, 1
 cordic,https://github.com/johnhw/cordic,MIT License,MIT,:/about/dep/cordic.txt, 1
+pcg-c,https://github.com/imneme/pcg-c,MIT License,MIT,:/about/dep/pcg-c.txt, 1
