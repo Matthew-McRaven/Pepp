@@ -93,7 +93,7 @@ private:
       return add(Integer{token.value, token.radix()}, location);
     } else if (token.category == TokenCategory::Char) {
       _cursor.advance();
-      const auto value = bits::escapedToByte(token.text);
+      const auto value = bits::escaped_to_byte(token.text);
       if (!value) throw Error{location, NullaryError::Syntax_InvalidCharacter};
       return add(Character{*value, std::string(token.text)}, location);
     } else if (token.category == TokenCategory::Ident) {

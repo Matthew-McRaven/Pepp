@@ -47,7 +47,7 @@ QList<quint8> obj::segmentAsAsciiHex(const ELFIO::segment *segment) {
       qCritical(e);
       throw std::logic_error(e);
     }
-    auto i = bits::bytesToAsciiHex(
+    auto i = bits::bytes_to_ascii_hex(
         {(char *)ret.data() + it, ret.length() - it},
         {reinterpret_cast<const quint8 *>(buffer.src),
          static_cast<size_type>(buffer.srcLength)},
@@ -56,8 +56,8 @@ QList<quint8> obj::segmentAsAsciiHex(const ELFIO::segment *segment) {
   }
   // Copy over 0's in excess of file size, but required for memsize.
   while (it + 1 < ret.size()) {
-    auto i = bits::bytesToAsciiHex({(char *)ret.data() + it, ret.length() - it},
-                                   {zero, 1}, rules);
+    auto i = bits::bytes_to_ascii_hex({(char *)ret.data() + it, ret.length() - it},
+                                      {zero, 1}, rules);
     it += i;
   }
   return ret;

@@ -17,7 +17,7 @@
 
 #include "core/math/bitmanip/strings.hpp"
 
-size_t bits::bytesToAsciiHex(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
+size_t bits::bytes_to_ascii_hex(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
   static const u8 chars[] = "0123456789ABCDEF";
   size_t outIt = 0;
   for (size_t inIt = 0; inIt < in.size(); inIt++) {
@@ -37,7 +37,7 @@ size_t bits::bytesToAsciiHex(span<char> out, span<const u8> in, span<const Separ
   return outIt;
 }
 
-size_t bits::bytesToPrintableAscii(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
+size_t bits::bytes_to_printable_ascii(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
   size_t outIt = 0;
   for (size_t inIt = 0; inIt < in.size(); inIt++) {
     char i = in[inIt];
@@ -62,7 +62,7 @@ u8 hex_to_int(char c) {
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
   return -1;
 }
-std::optional<std::vector<u8>> bits::asciiHexToByte(span<const char> in) {
+std::optional<std::vector<u8>> bits::ascii_hex_to_byte(span<const char> in) {
   std::vector<u8> ret = {};
   // We typically expect 3 bytes per octet (hex char, hex char, space), so allocate storage for the common case.
   ret.reserve(in.size() / 3 + 2);

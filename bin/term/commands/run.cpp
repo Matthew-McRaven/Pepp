@@ -87,7 +87,7 @@ bool RunTask::loadToElf() {
     _log.error("Failed to open object code: {}", _objIn);
     return false;
   }
-  const auto bytes = bits::asciiHexToByte({object_code->data(), object_code->size()});
+  const auto bytes = bits::ascii_hex_to_byte({object_code->data(), object_code->size()});
   if (!bytes) {
     _log.error("Failed to parse object code: {}", _objIn);
     return false;

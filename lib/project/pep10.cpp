@@ -485,7 +485,7 @@ bool Pep_ISA::onLoadObject() {
   // Only enable trace while running the program to prevent spurious changed highlights.
   _system->bus()->trace(false);
   std::string objText = utils.format(objectCodeText(), false).toStdString();
-  auto bytes = bits::asciiHexToByte({objText.data(), objText.size()});
+  auto bytes = bits::ascii_hex_to_byte({objText.data(), objText.size()});
   if (!bytes) {
     qWarning() << "Invalid object code, probably invalid hex characters.";
     return false;
