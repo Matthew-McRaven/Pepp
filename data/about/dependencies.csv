@@ -41,3 +41,4 @@ cordic,https://github.com/johnhw/cordic,MIT License,MIT,:/about/dep/cordic.txt, 
 pcg-c,https://github.com/imneme/pcg-c,MIT License,MIT,:/about/dep/pcg-c.txt, 1
 pcg-c-basic,https://github.com/imneme/pcg-c-basic,Apache License 2.0,Apache-2.0,:/about/dep/apache-2.0.txt, 1
 libfixmath,https://github.com/PetteriAimonen/libfixmath,MIT License,MIT,:/about/dep/libfixmath.txt, 1
+Berkeley SoftFloat,https://github.com/ucb-bar/berkeley-softfloat-3,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/softfloat.txt, 1

@@ -442,6 +442,11 @@
       "name": "libfixmath",
       "source": "programs/libfixmath.c",
       "result": 8726
+    },
+    {
+      "name": "f64_div",
+      "source": "programs/f64_div.c",
+      "result": 17654
     }
   ]
 }
