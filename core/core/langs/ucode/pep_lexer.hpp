@@ -30,9 +30,6 @@ private:
   // Lexes the next token without storing it, leaving storage to next_token().
   MicroToken read_token();
   MicroToken read_integer(support::Location start, std::string_view rest) noexcept;
-  MicroToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
-  template <typename Kind>
-  MicroToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
 };
 
 } // namespace pepp::tc::lex
