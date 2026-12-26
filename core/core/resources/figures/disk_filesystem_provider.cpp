@@ -26,10 +26,15 @@ namespace pepp {
 
 DiskFilesystemProvider::DiskFilesystemProvider(std::filesystem::path base_path) : _base(std::move(base_path)) {}
 
-std::filesystem::path DiskFilesystemProvider::resolve(const std::string &path) const {
-  const std::filesystem::path rel(path);
-  if (rel.is_absolute()) return rel.lexically_normal();
-  return (_base / rel).lexically_normal();
+std::optional<std::filesystem::path> DiskFilesystemProvider::resolve(const std::string &path) const {
+  std::error_code ec;
+  const auto base = std::filesystem::weakly_canonical(_base, ec);
+  if (ec) return std::nullopt;
+  // Appending an absolute path replaces the base.
+  const auto target = std::filesystem::weakly_canonical(base / path, ec);
+  if (ec || std::mismatch(base.begin(), base.end(), target.begin(), target.end()).first != base.end())
+    return std::nullopt;
+  return target;
 }
 
 std::string DiskFilesystemProvider::join(const std::string &path, const std::string &parent) const {
@@ -40,8 +45,9 @@ std::string DiskFilesystemProvider::join(const std::string &path, const std::str
 
 std::string DiskFilesystemProvider::dir_of(const std::string &path) const {
   const auto resolved = resolve(path);
+  if (!resolved) return {};
   std::error_code ec;
-  const auto target = std::filesystem::is_regular_file(resolved, ec) ? resolved.parent_path() : resolved;
+  const auto target = std::filesystem::is_regular_file(*resolved, ec) ? resolved->parent_path() : *resolved;
   const auto rel = std::filesystem::relative(target, _base, ec);
   if (ec || rel == ".") return {};
   return rel.generic_string();
@@ -49,9 +55,10 @@ std::string DiskFilesystemProvider::dir_of(const std::string &path) const {
 
 std::string DiskFilesystemProvider::read_file(const std::string &path) const {
   const auto resolved = resolve(path);
-  std::ifstream file(resolved, std::ios::binary);
-  if (!file) {
-    SPDLOG_WARN("Failed to open file {}", resolved.string());
+  std::ifstream file;
+  if (resolved) file.open(*resolved, std::ios::binary);
+  if (!file.is_open()) {
+    SPDLOG_WARN("Failed to open file {}", resolved ? resolved->string() : path);
     return {};
   }
   std::string contents{std::istreambuf_iterator<char>(file), {}};
@@ -68,9 +75,9 @@ std::string DiskFilesystemProvider::read_file(const std::string &path) const {
 std::vector<std::string> DiskFilesystemProvider::enumerate_files(const std::string &directory) const {
   const auto resolved = resolve(directory);
   std::error_code ec;
-  if (!std::filesystem::is_directory(resolved, ec)) return {};
+  if (!resolved || !std::filesystem::is_directory(*resolved, ec)) return {};
   std::vector<std::string> children;
-  for (const auto &entry : std::filesystem::directory_iterator(resolved, ec)) {
+  for (const auto &entry : std::filesystem::directory_iterator(*resolved, ec)) {
     const auto rel = std::filesystem::relative(entry.path(), _base, ec);
     if (!ec) children.push_back(rel.generic_string());
   }
