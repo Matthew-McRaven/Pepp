@@ -29,11 +29,11 @@
  *
  */
 
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from tests.c of https://github.com/adamdunkels/ubasic at commit
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from tests.c of https://github.com/adamdunkels/ubasic at commit
    cc07193c231e. The first version of this file in Pepp's git history is the unmodified original.
 
-   - Replaced the #include directives. The file now includes the library functions from core/crt/libc and the
-     interpreter from ubasic/, and defines NULL.
+   - Removed the #include directives of time.h, stdio.h and assert.h, and included ubasic/tokenizer.c and
+     ubasic/ubasic.c instead of ubasic.h.
    - Added a checksum, and record and record_string, which update it.
    - Lowered the loop limits of program_loop from 126, 126 and 10 to 2, 2 and 1. 126 * 126 * 10 exceeds a 16-bit int.
    - Added program_gosub, copied from use-ubasic.c in the same commit, and program_primes.
@@ -43,15 +43,6 @@
    - Added a description of the program. */
 
 // Interprets BASIC source text with a recursive-descent parser, and looks up jump targets in a linked list.
-
-#include "../../../core/crt/libc/atoi.c"
-#include "../../../core/crt/libc/isdigit.c"
-#include "../../../core/crt/libc/memcpy.c"
-#include "../../../core/crt/libc/strchr.c"
-#include "../../../core/crt/libc/strlen.c"
-#include "../../../core/crt/libc/strncmp.c"
-
-#define NULL ((void *)0)
 
 static unsigned short checksum;
 

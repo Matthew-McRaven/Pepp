@@ -14,11 +14,12 @@
    Originally from https://github.com/BonzaiThePenguin/WikiSort and placed
    into public domain. */
 
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/wikisort/libwikisort.c of
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/wikisort/libwikisort.c of
    https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
    is the unmodified original.
 
-   - Replaced the #include directives with definitions of memcpy and memmove, included from core/crt/libc.
+   - Removed the #include directives of support.h, stdio.h, stdlib.h, stdint.h, stdarg.h, math.h and limits.h, and a
+     duplicate of string.h.
    - Removed the definitions of true, false and bool, which are keywords in C23.
    - Added SquareRoot, and replaced the call of sqrt with it.
    - Copied rand_beebs from support/beebsc.c. Replaced the call of srand_beebs with an initializer.
@@ -34,8 +35,7 @@
 
 // Sorts records with a stable merge sort, passing records by value and comparing them through a function pointer.
 
-#include "../../../core/crt/libc/memcpy.c"
-#include "../../../core/crt/libc/memmove.c"
+#include <string.h>
 
 #define Var(name, value, type) type name = value
 

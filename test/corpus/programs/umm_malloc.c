@@ -1,9 +1,10 @@
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from cpputest/support_umm_malloc.cpp of
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from cpputest/support_umm_malloc.cpp of
    https://github.com/rhempel/umm_malloc at commit 6c78f70b6ee3, under the MIT license in
    data/about/dep/umm-malloc.txt. The first version of this file in Pepp's git history is the unmodified original.
 
-   - Replaced the #include directives. The file now includes memcpy, memmove and memset from core/crt/libc, defines
-     UMM_MALLOC_CFGFILE as umm_malloc_cfgport.h, and includes the configuration, the allocator and
+   - Removed the #include directives of stdbool.h, stdlib.h, stdio.h, time.h, CppUTest/TestHarness.h and umm_malloc.h,
+     which the allocator includes itself.
+   - Defined UMM_MALLOC_CFGFILE as umm_malloc_cfgport.h, and included the configuration, the allocator and
      support_umm_malloc.h from umm_malloc/.
    - Shrank test_umm_heap from 0x2000 blocks to 0x200. Moved UMM_MALLOC_CFG_HEAP_SIZE below test_umm_heap and
      initialized the size with sizeof(test_umm_heap). C does not accept the upstream initializer, a member of another
@@ -22,9 +23,7 @@
 
 // Stress-tests umm_malloc's best-fit allocator through a table of function pointers, and walks the block list.
 
-#include "../../../core/crt/libc/memcpy.c"
-#include "../../../core/crt/libc/memmove.c"
-#include "../../../core/crt/libc/memset.c"
+#include <string.h>
 
 #define UMM_MALLOC_CFGFILE "umm_malloc_cfgport.h"
 #include "umm_malloc/umm_malloc_cfg.h"

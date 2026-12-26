@@ -17,13 +17,13 @@ the `io` fixture directories of a program that reads and writes characters. For 
 the reason instead of running the program. `"benchmark": true` marks a program written independently of the compiler's
 passes. `compare_counts.py` averages these programs apart from the others.
 
-The programs in `programs/` do no input or output, and report only through `main`'s result. Until `corpus.py` can link
-several files, a program includes the definition of each library function it calls from `core/crt/libc/` by relative
-path. Each program has a comment saying what it exercises. In a program adapted from another project, the upstream
-header and then a notice come before that comment. The notice gives the source commit, the date and every change. A
-later edit of such a file must update the list and the date. When you add a program, keep every `int` within 16 bits and
-every `long` within 32, then copy its result from `make results` into `manifest.json`. The manifest points at the book
-figures in `data/books/cs5e` instead of copying them.
+The programs in `programs/` do no input or output, and report only through `main`'s result. A program includes the
+standard header of each library function it calls. Add a missing function to `core/crt/libc/`, and declare it in the
+matching header of `core/crt/builtin/`. Each program has a comment saying what it exercises. In a program adapted from
+another project, the upstream header and then a notice come before that comment. The notice gives the source commit, the
+date and every change. A later edit of such a file must update the list and the date. When you add a program, keep every
+`int` within 16 bits and every `long` within 32, then copy its result from `make results` into `manifest.json`. The
+manifest points at the book figures in `data/books/cs5e` instead of copying them.
 
 `compiler_rt.c` compares each Pep/10 assembly routine in `core/crt/compiler-rt/pep10/` with its C version. `mutate.py`
 runs it, and CTest does so as `corpus/compiler_rt`. `mutate.py ROUTINE` also replaces each instruction of the routine by

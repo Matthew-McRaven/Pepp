@@ -1,9 +1,8 @@
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from example/simple.c of https://github.com/zserge/jsmn at commit
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from example/simple.c of https://github.com/zserge/jsmn at commit
    25647e692c79, under the MIT license in jsmn/jsmn.h. The first version of this file in Pepp's git history is the
    unmodified original.
 
-   - Replaced the #include directives of the standard headers with definitions of strlen and strncmp, included from
-     core/crt/libc. Changed the path of jsmn.h to jsmn/jsmn.h.
+   - Removed the #include directives of stdio.h and stdlib.h. Changed the path of jsmn.h to jsmn/jsmn.h.
    - Added members to the JSON text, with escapes, nested arrays and an array of objects.
    - Added a checksum, and record, which updates it from a label and a text. Replaced the calls of printf in the loop
      with calls of record, and removed the calls which print errors.
@@ -15,9 +14,8 @@
 
 // Splits JSON text into an array of tokens, finds members by key, and rejects malformed texts.
 
-#include "../../../core/crt/libc/strlen.c"
-#include "../../../core/crt/libc/strncmp.c"
 #include "jsmn/jsmn.h"
+#include <string.h>
 
 /*
  * A small example of jsmn parsing when JSON structure is known and number of

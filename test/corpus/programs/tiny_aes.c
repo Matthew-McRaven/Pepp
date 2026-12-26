@@ -1,9 +1,9 @@
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from test.c of https://github.com/kokke/tiny-AES-c at commit
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from test.c of https://github.com/kokke/tiny-AES-c at commit
    23856752fbd1, under the Unlicense in data/about/dep/tiny-aes.txt. The first version of this file in Pepp's git
    history is the unmodified original.
 
-   - Replaced the #include directives of stdio.h, string.h and stdint.h with memcmp and memcpy from core/crt/libc and
-     a definition of uint8_t. Replaced the #include of aes.h with one of tiny_aes/aes.c.
+   - Removed the #include directive of stdio.h. Replaced stdint.h with a definition of uint8_t, and included
+     tiny_aes/aes.c instead of aes.h.
    - Added a checksum, and record and record_bytes, which update it.
    - Removed the calls of printf in main, which print headings and an error for a missing key size. The #if on the key
      size keeps its branches.
@@ -18,8 +18,7 @@
 
 // Checks AES-128 in ECB, CBC and CTR mode against NIST's test vectors, in nested loops over a 4 by 4 byte state.
 
-#include "../../../core/crt/libc/memcmp.c"
-#include "../../../core/crt/libc/memcpy.c"
+#include <string.h>
 
 typedef unsigned char uint8_t;
 

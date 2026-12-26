@@ -37,6 +37,10 @@ To inspect the passes, keep a program's unoptimized IL and give it to il:
   corpus.py check collatz -O 0 --keep
   pepp-term il -O1 --print-changed --side-by-side -o /dev/null corpus/collatz.O0.ssa
 
+check and count compile core/crt/libc to IL once per run, at -O2 and without the flags after --, and link it with each
+program's IL. check --keep writes the library's IL to ./corpus/libc. To run a kept IL file:
+  pepp-term ilemu corpus/collatz.O0.ssa $(printf -- '--extra-module=%s ' corpus/libc/*.ssa)
+
 check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz
 build's. Both run a skipped program only if it is named. Don't pass -c, -S or -o after --, since both choose cc's
 outputs. If the backend rejects a program, --keep reports the error without failing the check. check passes -O for each
@@ -52,15 +56,16 @@ compares each pass with the previous pass and with no optional pass. It shows th
 passes up to some pass, that pass has no means, and those of the next pass include its effect. Programs that fail with
 no optional pass are left out.
 
---emu links each program with compiler-rt and runs it under the Pep/10 OS, so a failure that appears only there points
-to a bug in the backend, the assembler or the linker. With --keep, it also writes each executable to ./corpus. To try a
-change to compiler-rt without rebuilding pepp-term, add `-- -resource-dir core/crt` in the repository's root.
+--emu links each program with compiler-rt and the C library, and runs it under the Pep/10 OS, so a failure that appears
+only there points to a bug in the backend, the assembler or the linker. With --keep, it also writes each executable to
+./corpus. To try a change to compiler-rt or core/crt/libc without rebuilding pepp-term, run from the repository's root
+and add `-- -resource-dir core/crt`.
 
 count runs the optimization passes in il, which logs the counters. count also runs the final IL in ilemu, and lists the
-number of executed instructions and jumps as the steps counter of the last pass. A multiplication or division is one
-step, since il does not legalize the IL. --emu adds two counters to the last pass: text_bytes is the size of the
-program's code without compiler-rt, and emu_steps is the number of Pep/10 instructions executed, including those of
-compiler-rt and the OS.
+number of executed instructions and jumps, including those of the C library, as the steps counter of the last pass. A
+multiplication or division is one step, since il does not legalize the IL. --emu adds the counters text_bytes and
+emu_steps to the last pass. text_bytes is the size of the program's code without compiler-rt and the C library, and
+emu_steps is the number of Pep/10 instructions executed, including those of compiler-rt, the C library and the OS.
 
 The exit code of check is 0 if every program that runs passes. count exits with 0 even if a program fails to compile or
 run.
@@ -79,6 +84,7 @@ import sys
 import tempfile
 
 MANIFEST = pathlib.Path(__file__).resolve().parent / "manifest.json"
+CRT = MANIFEST.parents[2] / "core" / "crt"
 KEEP = pathlib.Path("corpus")
 LEVELS = [0, 1, 2]
 # The levels check runs by default. -O2 differs from -O1 only in the register allocator's limit, so CTest runs it once.
@@ -124,6 +130,24 @@ def run_pepp(pepp_term, arguments, quiet=False):
     return ran
 
 
+def build_libc(out, arguments):
+    """Compiles the C library to IL under a directory's libc/, and returns the IL files. Raises CommandFailed."""
+    libc = out / "libc"
+    libc.mkdir(parents=True, exist_ok=True)
+    modules = []
+    for source in sorted((CRT / "libc").glob("*.c")):
+        modules.append(libc / f"{source.stem}.ssa")
+        # cc builds its library archive at -O2 without the user's flags.
+        run_pepp(arguments.pepp_term, ["cc", "-O2", "--emit-il", modules[-1], source], quiet=True)
+    return modules
+
+
+def run_il(il, arguments, *options, quiet):
+    """Returns the completed ilemu run of the IL linked with the C library."""
+    return run_pepp(arguments.pepp_term,
+                    ["ilemu", *options, il, *(f"--extra-module={module}" for module in arguments.extra_modules)], quiet)
+
+
 def write_assembly(program, level, asm, flags, arguments):
     """Compiles the program to Pep/10 assembly. Prints the error if the backend rejects the program."""
     # A failing cc leaves the previous file in place.
@@ -153,7 +177,7 @@ def check_program(program, level, out, arguments, limit=None):
         run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-il", il, program.source], quiet)
         # cc writes neither output if one fails, so the assembly takes a second run.
         if arguments.keep: write_assembly(program, level, asm, flags, arguments)
-        returned = run_pepp(arguments.pepp_term, ["ilemu", il], quiet).stdout.strip()
+        returned = run_il(il, arguments, quiet=quiet).stdout.strip()
         if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
         if arguments.emu:
             elf = il.with_suffix(".elf")
@@ -216,7 +240,7 @@ def read_steps(ran):
 
 def count_steps(il, arguments):
     """Returns the number of IL instructions and jumps executed by ilemu."""
-    return read_steps(run_pepp(arguments.pepp_term, ["ilemu", "--print-steps", il], quiet=True))
+    return read_steps(run_il(il, arguments, "--print-steps", quiet=True))
 
 
 def count_text_bytes(obj, arguments):
@@ -403,7 +427,13 @@ def main(argv):
     elif unknown := set(arguments.programs) - {program.name for program in programs}:
         sys.exit(f"corpus.py: not in the manifest: {', '.join(sorted(unknown))}")
     selected = [p for p in programs if not arguments.programs or p.name in arguments.programs]
-    return (check_programs if arguments.command == "check" else count_programs)(selected, arguments)
+    with tempfile.TemporaryDirectory() as scratch:
+        out = KEEP.resolve() if arguments.command == "check" and arguments.keep else pathlib.Path(scratch)
+        try:
+            arguments.extra_modules = build_libc(out, arguments)
+        except CommandFailed as error:
+            sys.exit(f"corpus.py: {error}")
+        return (check_programs if arguments.command == "check" else count_programs)(selected, arguments)
 
 
 if __name__ == "__main__":

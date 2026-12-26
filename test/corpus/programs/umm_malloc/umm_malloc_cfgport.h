@@ -15,8 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// The configuration of umm_malloc for Pep/10 and LP64 hosts. Before this header,
-// include a libc file which defines size_t.
+// Configures umm_malloc for Pep/10 and LP64 hosts.
 
 #pragma once
 
@@ -26,7 +25,6 @@ typedef unsigned short uint16_t;
 typedef unsigned _BitInt(32) uint32_t;
 typedef unsigned long long uint64_t;
 
-#define NULL ((void *)0)
 #define INT16_MAX 32767
 
 #define UMM_INTEGRITY_CHECK

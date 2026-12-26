@@ -28,10 +28,11 @@
  *
  */
 
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from ubasic.c of https://github.com/adamdunkels/ubasic at commit
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from ubasic.c of https://github.com/adamdunkels/ubasic at commit
    cc07193c231e. The first version of this file in Pepp's git history is the unmodified original.
 
-   - Removed the #include directives of the standard headers. ../ubasic.c defines NULL.
+   - Removed the #include directive of stdio.h. Removed the comment `exit()` beside stdlib.h, since no call of exit
+     remains.
    - Replaced each call of printf outside DEBUG_PRINTF with a call of record or record_string from ../ubasic.c.
    - Replaced malloc and free with the array line_index_pool. index_add skips a line if the array is full, and
      jump_linenum_slow finds the skipped line.
@@ -49,6 +50,8 @@
 
 #include "ubasic.h"
 #include "tokenizer.h"
+
+#include <stdlib.h>
 
 static char const *program_ptr;
 #define MAX_STRINGLEN 40
