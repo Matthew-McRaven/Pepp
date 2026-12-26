@@ -560,8 +560,8 @@ x:       .WORD   5
 )";
   const std::string name = "reopen.pep";
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back(
-      {name, pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
+  spec.sources.push_back(pepp::tc::AssemblySource{
+      name, pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());

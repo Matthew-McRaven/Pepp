@@ -23,10 +23,31 @@
 #include <fmt/format.h>
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/asmb/debug_line.hpp"
+#include "core/langs/c/pp/preproc.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/link/map_file.hpp"
 
 namespace pepp::tc {
+namespace {
+
+// Returns the object assembled from the source.
+DriverResult build_object(AssemblySource &file) {
+  std::visit([&](auto &config) { config.debug_files.source = config.debug_files.source.value_or(file.name); },
+             file.config);
+  return assemble(file.config, file.formatting, std::move(file.source));
+}
+
+// Returns the Pep/10 object compiled from the source.
+DriverResult build_object(CSource &file) {
+  c::CompileContext ctx(pep10(), std::move(file.options));
+  ctx.vfs() = std::move(file.vfs);
+  c::add_default_include_paths(ctx);
+  c::Preprocessor pp(ctx);
+  file.driver_options.debug_files.source = file.driver_options.debug_files.source.value_or(file.name);
+  return c::compile(ctx, pp, pp.open_string(file.name, std::move(file.source)), file.driver_options);
+}
+
+} // namespace
 
 bool ExecutableResult::ok() const { return link && link->ok() && link->output; }
 
@@ -86,13 +107,14 @@ std::optional<std::pair<std::size_t, u32>> detail::link_source_line(ExecutableRe
 ExecutableResult assemble_and_link(ExecutableSpec spec) {
   ExecutableResult ret;
   std::vector<link::LinkInput> inputs;
-  for (auto &file : spec.sources) {
-    std::visit([&](auto &config) { config.debug_files.source = config.debug_files.source.value_or(file.name); },
-               file.config);
-    auto &assembled = ret.assemblies.emplace_back(assemble(file.config, file.formatting, std::move(file.source)));
-    if (auto *object = assembled.elf())
-      inputs.push_back({link::LinkInput::Opened{file.name, bts::OpenedInput{to_input_elf(*object)}}});
-  }
+  for (auto &source : spec.sources)
+    std::visit(
+        [&](auto &file) {
+          auto &built = ret.assemblies.emplace_back(build_object(file));
+          if (auto *object = built.elf())
+            inputs.push_back({link::LinkInput::Opened{file.name, bts::OpenedInput{to_input_elf(*object)}}});
+        },
+        source);
   if (inputs.size() != spec.sources.size()) return ret;
 
   for (auto &input : spec.link.inputs) inputs.push_back(std::move(input));

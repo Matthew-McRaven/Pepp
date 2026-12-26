@@ -111,7 +111,7 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
   ExecutableSpec spec;
   auto formatting = default_formatting(arch);
   formatting.listings = {ListingKind::Assembler};
-  spec.sources.push_back({std::move(name), driver_config(arch, macros), formatting, std::move(source)});
+  spec.sources.push_back(AssemblySource{std::move(name), driver_config(arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{std::move(script)}});
   return {arch, std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
 }
@@ -131,7 +131,8 @@ pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string
   // A fresh registry per program, so that one program's .MACRO cannot leak into the next.
   auto macros = os.macros ? std::make_shared<MacroRegistry>(os.macros) : nullptr;
   ExecutableSpec spec;
-  spec.sources.push_back({std::move(name), driver_config(os.arch, macros), formatting, std::move(source)});
+  spec.sources.push_back(
+      AssemblySource{std::move(name), driver_config(os.arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{link::pep_user_script()}});
   // Like -R, take the OS's symbols without its sections.
   spec.link.inputs.push_back({os.executable->open(), true});

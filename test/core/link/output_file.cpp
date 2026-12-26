@@ -253,7 +253,7 @@ TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link
   REQUIRE(diag.count() == 0);
   ExecutableSpec spec;
   const auto source = ".SECTION \"memvec\", \"rw\"\n.BURN 0xFFFF\n.WORD 1\n.WORD 2\n";
-  spec.sources.push_back({"os.pep", Pep9DriverConfig{}, {}, source});
+  spec.sources.push_back(AssemblySource{"os.pep", Pep9DriverConfig{}, {}, source});
   spec.link.inputs.push_back({LinkInput::Script{std::move(script)}});
   auto result = assemble_and_link(std::move(spec));
   for (const auto &[_, diagnostic] : result.assemblies[0].diagnostics) UNSCOPED_INFO(diagnostic.message);
@@ -273,7 +273,8 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   fs::remove(output);
   ExecutableSpec spec;
   const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
-  spec.sources.push_back({"user.pep", Pep10DriverConfig{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
+  spec.sources.push_back(
+      AssemblySource{"user.pep", Pep10DriverConfig{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
   spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep_user_script()}});
   spec.link.output = output;
   spec.link.noinhibit_exec = true;
