@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <fmt/format.h>
 #include <memory>
+#include <ranges>
 #include <spdlog/spdlog.h>
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
@@ -49,16 +50,7 @@ std::string archive_path(std::string_view path) {
 // Split a string_view on a single delimiter character.
 std::vector<std::string_view> split_char(std::string_view text, char delimiter) {
   std::vector<std::string_view> parts;
-  std::size_t start = 0;
-  while (start <= text.size()) {
-    const auto next = text.find(delimiter, start);
-    if (next == std::string_view::npos) {
-      parts.push_back(text.substr(start));
-      break;
-    }
-    parts.push_back(text.substr(start, next - start));
-    start = next + 1;
-  }
+  for (const auto part : std::views::split(text, delimiter)) parts.emplace_back(part.begin(), part.end());
   return parts;
 }
 
