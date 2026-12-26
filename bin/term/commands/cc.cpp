@@ -17,6 +17,7 @@
 #include "cc.hpp"
 #include <algorithm>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -29,24 +30,16 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/observe/pass_log.hpp"
-#include "core/compile/pass.hpp"
-#include "core/compile/ir_ssa/il_form.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/compiler_rt.hpp"
 #include "core/driver/figure_build.hpp"
-#include "core/formats/ar/packed_archive.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
-#include "core/langs/ssa/printer.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/crt/crt.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
@@ -166,21 +159,6 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command.add_flag_callback("-pipe", [] {}, "Ignored");
 }
 
-// The settings for compiling each C file.
-struct CompileSettings {
-  DataLayout layout;
-  CompileOptions options;
-  std::vector<Pass> optimization_passes;
-  // Run after saving the --emit-il text, and only if needs_object is true.
-  std::vector<Pass> codegen_passes;
-  backend::pep10::CodeGenOptions codegen_options;
-  bool needs_object = false;
-};
-
-void append(std::vector<Pass> &passes, const std::vector<Pass> &more) {
-  passes.insert(passes.end(), more.begin(), more.end());
-}
-
 // Writes the make rule of -MD or -MMD for a compiled file. Returns false after printing an error.
 bool write_compile_dependencies(const CcTask::Options &opts, const CompileContext &ctx, const Preprocessor &pp,
                                 const std::string &input_file) {
@@ -194,47 +172,42 @@ bool write_compile_dependencies(const CcTask::Options &opts, const CompileContex
 }
 
 // Returns nullopt after printing an error. Also writes every IL and assembly file.
-std::optional<DriverResult> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
+std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
+                                         const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
-  CompileContext ctx(settings.layout, settings.options);
+  CompileContext ctx(layout, compile_options);
   Preprocessor pp(ctx);
   const auto opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
   const std::string source_name = term::display_name(input_file);
-  const ssa::PassRunOptions run_options{.records_il = false};
-  ssa::PassContext context(ctx.sources());
-  observe::PassLog log;
+  driver_options.debug_files = {.source = source_name, .directory = term::current_directory()};
   std::string il;
-  DriverResult result;
+  if (!opts.il_file.empty()) driver_options.il = &il;
+  std::optional<std::expected<DriverResult, DiagnosticTable>> result;
+  std::optional<std::string> exception_message;
   try {
-    ssa::Module module;
-    compile_to_ssa(ctx, pp, opened, module);
-    term::print_diagnostics(ctx);
-    if (ctx.has_errors() || !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
-    ssa::run_passes(module, settings.optimization_passes, log, context, run_options);
-    if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (settings.needs_object) {
-      ssa::run_passes(module, settings.codegen_passes, log, context, run_options);
-      auto object =
-          lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
-                          {.source = opts.stop_after_compiling || !opts.asm_file.empty()}, settings.codegen_options);
-      if (!object) {
-        term::print_diagnostics(object.error(), ctx.sources(), source_name, least_severity(settings.options));
-        return std::nullopt;
-      }
-      result = std::move(*object);
-    }
+    // MSVC deletes the move assignment of this std::expected, so construct it in place.
+    result.emplace(compile(ctx, pp, opened, driver_options));
   } catch (const std::exception &error) {
-    std::cerr << "error: " << error.what() << '\n';
+    exception_message = error.what();
+  }
+  term::print_diagnostics(ctx);
+  if (!ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
+  else if (exception_message) {
+    std::cerr << "error: " << *exception_message << '\n';
+    return std::nullopt;
+  } else if (!*result) {
+    term::print_diagnostics(result->error(), ctx.sources(), source_name, least_severity(compile_options));
     return std::nullopt;
   }
 
+  DriverResult &object = **result;
   if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
-  if (result.formatted_source) {
-    const std::string assembly = fmt::format("{}\n", fmt::join(*result.formatted_source, "\n"));
+  if (object.formatted_source) {
+    const std::string assembly = fmt::format("{}\n", fmt::join(*object.formatted_source, "\n"));
     if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
     if (opts.stop_after_compiling && !term::write_output(output_file, assembly)) return std::nullopt;
   }
-  return result;
+  return std::move(object);
 }
 
 // Returns nullopt after printing an error if the source or the book's macros cannot be read.
@@ -272,24 +245,15 @@ bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
     external = open_resource_dir(log, opts.resource_dir);
     if (!external) return false;
   }
-  if (!external) inputs.push_back({pep10_compiler_rt()});
-  else if (auto archive = build_pep10_compiler_rt(*external)) inputs.push_back({std::move(*archive)});
-  else {
-    log.error("cannot build compiler-rt from '{}': {}", opts.resource_dir, archive.error());
-    return false;
-  }
   const auto os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
   if (!os.executable) return false;
-  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
-  if (opts.no_start_files) return true;
-  const auto *files = external ? external.get() : &pepp::crt::sources();
-  auto crt1 = build_pep10_crt1(*files);
-  if (!crt1) {
-    log.error("cannot build crt1: {}", crt1.error());
+  auto result = pepp::tc::add_standard_libraries(std::move(inputs), os, external.get(), !opts.no_start_files);
+  if (!result) {
+    const std::string prefix = opts.resource_dir.empty() ? "" : opts.resource_dir + ": ";
+    log.error("{}{}", prefix, result.error());
     return false;
   }
-  // Link crt1.o first, since the OS calls address 0.
-  inputs.insert(inputs.begin(), std::move(*crt1));
+  inputs = std::move(*result);
   return true;
 }
 
@@ -314,37 +278,25 @@ int CcTask::run() {
   if (!compile_options) return 1;
 
   const LastStep step = last_step(_opts);
-  CompileSettings settings{.layout = *layout, .options = *compile_options};
   const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
-  settings.needs_object = step > LastStep::Compile || (step == LastStep::Compile && writes_assembly);
-
   const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
-  const bool optimizes = level >= ssa::OptimizationLevel::O1;
+  CDriverOptions driver_options{.level = level,
+                                .pass_limit = _opts.pipeline.pass_limit,
+                                .formatting = {.source = writes_assembly},
+                                .needs_object =
+                                    step > LastStep::Compile || (step == LastStep::Compile && writes_assembly)};
   using namespace bits;
-  auto &codegen_options = settings.codegen_options;
-  codegen_options = backend::pep10::default_codegen_options(level);
+  auto &codegen_options = driver_options.codegen_options;
   codegen_options.max_assignments = _opts.max_assignments.value_or(codegen_options.max_assignments);
   codegen_options.optimizations &= ~_opts.disabled_optimizations;
   codegen_options.optimizations |= _opts.enabled_optimizations;
-  auto &optimizations = settings.optimization_passes;
-  if (optimizes) optimizations = term::limit_passes(ssa::optimization_passes(level), _opts.pipeline);
-  // Restore SSA form, since --pass-limit can end the list outside it.
-  if (!optimizations.empty()) {
-    const auto forms = ssa::check_pass_pipeline(optimizations);
-    append(optimizations, ssa::ssa_repair_passes(forms.back()));
-  }
-  if (settings.needs_object) {
-    // Legalization needs SSA form, which the front end's IL lacks.
-    if (optimizations.empty()) append(settings.codegen_passes, ssa::ssa_repair_passes(ssa::IlForm::General));
-    append(settings.codegen_passes, ssa::legalization_passes(*layout));
-    append(settings.codegen_passes, ssa::codegen_prepare_passes(level, *layout));
-  }
+  if (level >= ssa::OptimizationLevel::O1) term::print_pass_messages(ssa::optimization_passes(level), _opts.pipeline);
   if (_opts.pipeline.print_pipeline) {
-    std::vector<Pass> passes = optimizations;
-    append(passes, settings.codegen_passes);
-    term::print_pass_list(passes);
+    term::print_pass_list(driver_options.needs_object
+                              ? ssa::default_passes(level, *layout, driver_options.pass_limit)
+                              : ssa::build_module_optimization_pipeline(level, driver_options.pass_limit));
     return 0;
-  } else if (settings.needs_object && _opts.march != "pep10") {
+  } else if (driver_options.needs_object && _opts.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
   } else if (!check_single_outputs(_opts, step)) return 1;
@@ -362,17 +314,19 @@ int CcTask::run() {
 
     const std::string output_file = output_name(_opts, step, file);
     if (step == LastStep::Preprocess) {
-      ok = term::preprocess_file(settings.layout, settings.options, _opts.preprocessor, file, output_file) && ok;
+      ok = term::preprocess_file(*layout, *compile_options, _opts.preprocessor, file, output_file) && ok;
       continue;
     }
-    auto result = language == InputLanguage::C ? compile_file(_opts, settings, file, output_file) : assemble_file(file);
+    auto result = language == InputLanguage::C
+                      ? compile_file(_opts, *layout, *compile_options, driver_options, file, output_file)
+                      : assemble_file(file);
     if (!result) {
       ok = false;
       continue;
     } else if (step == LastStep::Compile) continue;
 
     term::print_diagnostics(result->diagnostics, result->context->sources(), term::display_name(file),
-                            least_severity(settings.options));
+                            least_severity(*compile_options));
     auto *elf = result->elf();
     if (!elf) ok = false;
     else if (step == LastStep::Assemble)

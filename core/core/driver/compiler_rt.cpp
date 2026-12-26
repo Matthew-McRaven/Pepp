@@ -27,13 +27,10 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
+#include "core/driver/figure_build.hpp"
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
@@ -70,8 +67,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 }
 
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
-  const auto layout = pep10();
-  c::CompileContext ctx(layout);
+  c::CompileContext ctx(pep10());
   ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
     auto text = files.read_file(std::string(file));
     if (text.empty()) return std::nullopt;
@@ -79,18 +75,12 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   });
 
   c::Preprocessor pp(ctx);
-  ssa::Module module;
-  constexpr auto level = ssa::OptimizationLevel::O2;
-  const auto passes = ssa::default_passes(level, layout);
-  observe::PassLog log;
-  ssa::PassContext context(ctx.sources());
-  // The passes throw on unsupported input, and every stage on a broken invariant.
+  // compile() throws on unsupported input or a broken invariant.
   try {
-    c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
-    if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources(), path));
-    ssa::run_passes(module, passes, log, context, {.records_il = false});
-    auto object = c::lower_to_object(module, {.source = path}, {}, backend::pep10::default_codegen_options(level));
-    if (!object) return std::unexpected(first_error(object.error(), ctx.sources(), path));
+    auto object =
+        c::compile(ctx, pp, pp.open_file(path), {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
+    if (!object)
+      return std::unexpected(first_error(ctx.has_errors() ? ctx.diagnostics() : object.error(), ctx.sources(), path));
     return std::move(*object);
   } catch (const std::exception &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
@@ -139,6 +129,20 @@ std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files)
   auto object = build_object(files, "pep10/crt1.pep");
   if (!object) return std::unexpected(object.error());
   return link::LinkInput{link::LinkInput::Opened{"crt1.o", bts::OpenedInput{to_input_elf(*object)}}};
+}
+
+std::expected<std::vector<link::LinkInput>, std::string>
+add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files, bool start_files) {
+  if (!files) inputs.push_back({pep10_compiler_rt()});
+  else if (auto archive = build_pep10_compiler_rt(*files)) inputs.push_back({std::move(*archive)});
+  else return std::unexpected(fmt::format("cannot build compiler-rt: {}", archive.error()));
+  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
+  if (!start_files) return inputs;
+  auto crt1 = build_pep10_crt1(files ? *files : crt::sources());
+  if (!crt1) return std::unexpected(fmt::format("cannot build crt1: {}", crt1.error()));
+  // Link crt1.o first, since the OS calls address 0.
+  inputs.insert(inputs.begin(), std::move(*crt1));
+  return inputs;
 }
 
 const bts::PackedInputArchive &pep10_compiler_rt() {

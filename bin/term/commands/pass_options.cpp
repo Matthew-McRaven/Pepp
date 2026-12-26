@@ -271,16 +271,17 @@ CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, st
 }
 } // namespace
 
+void print_pass_messages(std::span<const Pass> passes, const PipelineOptions &options) {
+  if (!options.pass_limit) return;
+  for (std::size_t i = 0; i < passes.size(); ++i)
+    std::cerr << fmt::format("BISECT: {} pass ({}) {}\n", i < *options.pass_limit ? "running" : "NOT running", i + 1,
+                             pass_name(passes[i]));
+}
+
 std::vector<Pass> limit_passes(std::span<const Pass> passes, const PipelineOptions &options) {
-  std::vector<Pass> ret;
-  for (std::size_t i = 0; i < passes.size(); ++i) {
-    const bool runs = !options.pass_limit || i < *options.pass_limit;
-    if (options.pass_limit)
-      std::cerr << fmt::format("BISECT: {} pass ({}) {}\n", runs ? "running" : "NOT running", i + 1,
-                               pass_name(passes[i]));
-    if (runs) ret.push_back(passes[i]);
-  }
-  return ret;
+  print_pass_messages(passes, options);
+  if (options.pass_limit) passes = passes.first(std::min<std::size_t>(*options.pass_limit, passes.size()));
+  return {passes.begin(), passes.end()};
 }
 
 CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {

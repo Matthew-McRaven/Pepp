@@ -18,11 +18,13 @@
 #pragma once
 #include <expected>
 #include <string>
+#include <vector>
 #include "core/formats/ar/packed_archive.hpp"
 #include "core/link/link_config.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp::tc {
+struct LinkedOS;
 
 // Returns the archive of Pep/10 objects built from the files of compiler-rt, which must be laid out like core/crt. An
 // assembly file in compiler-rt/pep10 replaces the C file with the same stem. Returns an error if a source does not
@@ -34,5 +36,10 @@ build_pep10_compiler_rt(const BuiltinRegistry::FilesystemProvider &files);
 const bts::PackedInputArchive &pep10_compiler_rt();
 // Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
 std::expected<link::LinkInput, std::string> build_pep10_crt1(const BuiltinRegistry::FilesystemProvider &files);
+// Returns the link inputs with compiler-rt, the OS's symbols and, if requested, crt1.o added. A null file provider
+// selects the compiled-in runtime. The OS's executable must be ok().
+std::expected<std::vector<link::LinkInput>, std::string>
+add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os,
+                       const BuiltinRegistry::FilesystemProvider *files, bool start_files);
 
 } // namespace pepp::tc

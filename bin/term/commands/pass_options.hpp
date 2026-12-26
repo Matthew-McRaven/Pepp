@@ -80,8 +80,9 @@ CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &p
 // Registers --side-by-side, --truncate-at and --diff-context. If the command has an option that enables diffs, pass it,
 // and all three require that option.
 void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option = nullptr);
-// Returns the first --pass-limit passes, or all of them without the flag. If the flag is set, also prints each pass to
-// stderr with its 1-based index and whether it runs, like LLVM's -opt-bisect-limit.
+// If --pass-limit is set, prints each pass to stderr with its 1-based index and whether it runs.
+void print_pass_messages(std::span<const pepp::tc::Pass> passes, const PipelineOptions &options);
+// Calls print_pass_messages(), then returns the first --pass-limit passes, or all passes without the flag.
 std::vector<pepp::tc::Pass> limit_passes(std::span<const pepp::tc::Pass> passes, const PipelineOptions &options);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
