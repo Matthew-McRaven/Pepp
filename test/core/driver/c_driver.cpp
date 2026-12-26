@@ -1,0 +1,62 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/driver/c_driver.hpp"
+#include <catch/catch.hpp>
+#include <string>
+#include <utility>
+#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/target/data_layout.hpp"
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/pp/preproc.hpp"
+
+TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+  using namespace pepp::tc;
+
+  const auto compile_string = [](std::string source, const c::CDriverOptions &options) {
+    c::CompileContext ctx(pep10());
+    c::Preprocessor pp(ctx);
+    return c::compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
+  };
+  const std::string source = "int f(int x) { int y = x; return y; }\n";
+  std::string il;
+  c::CDriverOptions options{.level = ssa::OptimizationLevel::O1, .pass_limit = 0, .il = &il};
+
+  auto unoptimized = compile_string(source, options);
+  REQUIRE(unoptimized);
+  CHECK(unoptimized->elf() != nullptr);
+  CHECK(il.contains(ssa::op_info(ssa::Op::Alloc).name));
+
+  observe::PassLog log;
+  options.pass_limit = 3;
+  options.log = &log;
+  auto partly_optimized = compile_string(source, options);
+  REQUIRE(partly_optimized);
+  CHECK(partly_optimized->elf() != nullptr);
+  // Run 0 holds the input.
+  CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10(), options.pass_limit).size());
+
+  options.needs_object = false;
+  options.log = nullptr;
+  auto without_object = compile_string(source, options);
+  REQUIRE(without_object);
+  CHECK(without_object->elf() == nullptr);
+
+  CHECK_FALSE(compile_string("int f(void) { return x; }\n", {}));
+}

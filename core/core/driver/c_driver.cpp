@@ -18,10 +18,15 @@
 #include "core/driver/c_driver.hpp"
 #include <memory>
 #include <utility>
+#include <vector>
 #include "core/compile/backend/pep10/lower_module.hpp"
+#include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/observe/pass_log.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/ssa/printer.hpp"
 
 namespace pepp::tc::c {
 
@@ -42,6 +47,29 @@ std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &
   backend::pep10::lower_module(diagnostics, module, streamer, options);
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
   return assemble_pep10(debug_files, fmtcfg, std::move(context));
+}
+
+std::expected<DriverResult, DiagnosticTable> compile(CompileContext &ctx, Preprocessor &pp,
+                                                     const std::expected<void, PPError> &opened,
+                                                     const CDriverOptions &options) {
+  ssa::Module module;
+  compile_to_ssa(ctx, pp, opened, module);
+  if (ctx.has_errors()) return std::unexpected(DiagnosticTable{});
+
+  observe::PassLog own_log;
+  observe::PassLog &log = options.log ? *options.log : own_log;
+  const ssa::PassRunOptions run_options{.records_il = options.log != nullptr};
+  std::vector<Pass> remark_passes;
+  if (options.log) remark_passes = ssa::default_passes(options.level, ctx.layout(), options.pass_limit);
+  ssa::PassContext context(ctx.sources(), std::move(remark_passes));
+
+  const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.pass_limit);
+  ssa::run_passes(module, optimizations, log, context, run_options);
+  if (options.il) *options.il = ssa::to_string(module, ctx.sources());
+  if (!options.needs_object) return DriverResult{};
+  const auto codegen = ssa::build_codegen_pipeline(options.level, ctx.layout(), options.pass_limit);
+  ssa::run_passes(module, codegen, log, context, run_options);
+  return lower_to_object(module, options.debug_files, options.formatting, options.codegen_options);
 }
 
 } // namespace pepp::tc::c
