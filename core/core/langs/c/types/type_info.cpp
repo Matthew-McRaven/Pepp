@@ -240,7 +240,7 @@ std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, s
                                                            u8 maximum_field_alignment) {
   if (record.is_complete()) throw std::logic_error("complete_record: the record is already complete");
   else if (members.empty()) throw std::logic_error("complete_record: the member list is empty");
-  // C23 6.7.2.1p3
+  // Only the last member of a structure may be a flexible array member (C23 6.7.2.1p3).
   else if (const auto leading = record.kind() == StructOrUnion::Struct ? members.first(members.size() - 1) : members;
            std::ranges::any_of(leading, [](const Member &member) { return is_incomplete_array(member.type.type); }))
     throw std::logic_error("complete_record: an array of unknown size is not the last member of a structure");

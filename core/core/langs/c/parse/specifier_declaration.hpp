@@ -151,7 +151,7 @@ std::expected<DeclarationProperties, ParseError> read_specifier_qualifier_list(P
 
 // [<storage-class-specifiers>] <specifier-qualifier-list> (C23 6.5.2.5p1)
 // Returns the properties of a type name's specifiers as read_specifier_qualifier_list does, but accepts leading
-// 'static', 'thread_local', 'register' or 'constexpr' (C23 6.5.2.5p1) and rejects any other storage-class specifier.
+// 'static', 'thread_local', 'register' or 'constexpr' (C23 6.5.2.5p5) and rejects any other storage-class specifier.
 // Callers must reject a leading storage-class specifier unless a compound literal follows.
 std::expected<DeclarationProperties, ParseError> read_compound_literal_specifiers(ParserState &parser);
 

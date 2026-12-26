@@ -52,7 +52,8 @@ const Expression *converted_pointer_or_nullptr(const Expression &expression) noe
   else return nullptr;
 }
 
-// Require a named constant (C23 6.6p7, p9), since it is the only constant expression of structure or union type.
+// Require a named constant or a compound literal constant, the only constant expressions of structure or union type
+// (C23 6.6p6, p7, p9).
 std::expected<void, ConstantError> check_record_constant(const Expression &expression) {
   const auto constant = named_constant_initializer(expression);
   if (constant) return {};

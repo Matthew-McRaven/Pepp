@@ -57,7 +57,7 @@ const EmbedExpression *as_embed(const Expression *expression) {
   return expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr;
 }
 
-// Returns the first byte of a nonempty run as an integer constant (C23 6.10.3.1p6, p7).
+// Returns the first byte of a nonempty run as an integer constant.
 Expression first_byte(const Expression &run) {
   Expression byte = run;
   byte.node = IntegerConstant{static_cast<u8>(std::get<EmbedExpression>(run.node).bytes.front())};
@@ -242,8 +242,7 @@ bool next_is_embed(ParserTokens &tokens) {
   return token.is_category(CCategory::Embed) && !token.has_flag(CTokenFlag::Diagnosed);
 }
 
-// Returns an initializer holding the bytes of the next token as one run (C23 6.10.3.1p6, p7). The next token must be
-// an #embed resource.
+// Returns an initializer holding the bytes of the next token as one run. The next token must be an #embed resource.
 std::expected<ParsedInitializer, ParseError> read_embed_run(ParserState &parser) {
   const Token &embed = parser.tokens.advance();
   const QualifiedType type{parser.ctx.builtin_types().get(IntKind::Int), {}};
@@ -296,7 +295,7 @@ ParseError excess_initializer(const ParsedInitializer &item, std::string_view ki
 }
 
 // Returns an error for a subscript at or beyond the array's bound (C23 6.7.10p3), or beyond what size_t can count if
-// the bound is unknown (C23 6.7.10p7).
+// the bound is unknown.
 std::expected<void, ParseError> check_subscript(const ArraySubscript &subscript, const ArrayType &array,
                                                 CompileContext &ctx) {
   if (array.count && subscript.value >= *array.count)
@@ -431,7 +430,7 @@ std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<con
                                                    RemainingItems &items, CompileContext &ctx);
 
 // Returns the byte count stored from the front #embed run as one array element, or nullopt if the object is not an
-// integer array or a designator remains (C23 6.10.3.1p6, p7). A _Bool array takes each byte as a scalar.
+// integer array or a designator remains. A _Bool array takes each byte as a scalar.
 std::optional<u64> place_run(TypeRef object, u64 index, std::span<const u64> inner_indexes,
                              std::vector<InitializerElement> &elements, RemainingItems &items, CompileContext &ctx) {
   const auto *array = std::get_if<const ArrayType *>(&object);

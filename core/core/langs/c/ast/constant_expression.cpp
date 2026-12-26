@@ -53,7 +53,7 @@ bool casts_immediate_constant(const Conversion &conversion) noexcept {
 }
 
 // Returns the initializer of a member access on a named constant of structure or union type (C23 6.6p7). A member
-// omitted from the initializer list is the empty list, which holds zero (C23 6.7.10p11).
+// omitted from the initializer list is the empty list, which holds zero (C23 6.7.10p20).
 std::expected<const Initializer *, ConstantError> member_initializer(const Expression &expression) {
   const auto &access = std::get<MemberAccessExpression>(expression.node);
   auto container = named_constant_initializer(*access.operand);

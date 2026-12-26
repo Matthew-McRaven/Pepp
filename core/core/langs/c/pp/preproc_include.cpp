@@ -58,7 +58,7 @@ support::SourceFileID register_file(support::SourceFileTable &sources, const std
   return id;
 }
 
-// Returns the token standing for the bytes of a resource (C23 6.10.3.1p7), located at the directive's '#'.
+// Returns the token standing for the bytes of a resource (C23 6.10.3.1p10), located at the directive's '#'.
 Token make_embed_token(const Token &hash, std::string_view path, std::string_view bytes) {
   Token token = hash;
   token.category = lex::category_of(CCategory::Embed);

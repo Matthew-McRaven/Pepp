@@ -58,7 +58,7 @@ std::expected<Parameter, ParseError> read_parameter(ParserState &parser) {
   // Clang rejects an alignment specifier on a parameter, which C23 6.7.5p2 does not list.
   else if (properties->alignas_site)
     return std::unexpected(ParseError{ParseErrorCode::AlignasParameter, properties->alignas_site});
-  // C23 6.7.6.3p2
+  // A parameter takes no storage class other than 'register' (C23 6.7.6.3p2).
   else if (const auto site = properties->storage.constexpr_site ? properties->storage.constexpr_site
                                                                 : properties->storage.auto_site)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});

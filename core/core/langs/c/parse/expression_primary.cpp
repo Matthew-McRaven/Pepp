@@ -31,7 +31,7 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the canonical type of an integer constant (C23 6.5.1p3).
+// Returns the canonical type of an integer constant (C23 6.4.4.1p6).
 TypeRef type_of(const IntLiteral &literal, CompileContext &ctx) {
   return std::visit([](const auto *type) { return TypeRef{type}; }, ctx.builtin_types().type_of(literal));
 }
