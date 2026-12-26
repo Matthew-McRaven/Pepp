@@ -14,18 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "pep10_io.h"
+// Adds the results of two recursive calls.
 
 static int fib(int n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
 
 int main(void) {
+  unsigned short checksum = 0;
   int n;
-  for (n = 0; n <= 12; n++) {
-    print_str("fib(");
-    print_int(n);
-    print_str(")=");
-    print_int(fib(n));
-    putchar('\n');
-  }
-  return 0;
+  for (n = 0; n <= 12; n++) checksum = (unsigned short)(checksum * 31 + fib(n));
+  return checksum & 0x7FFF;
 }

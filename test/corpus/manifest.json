@@ -457,6 +457,11 @@
       "name": "sieve",
       "source": "programs/sieve.c",
       "result": 1904
+    },
+    {
+      "name": "fib",
+      "source": "programs/fib.c",
+      "result": 32216
     }
   ]
 }
