@@ -447,6 +447,11 @@
       "name": "f64_div",
       "source": "programs/f64_div.c",
       "result": 17654
+    },
+    {
+      "name": "av_reduce",
+      "source": "programs/av_reduce.c",
+      "result": 588
     }
   ]
 }

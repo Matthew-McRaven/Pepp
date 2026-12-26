@@ -42,3 +42,4 @@ pcg-c,https://github.com/imneme/pcg-c,MIT License,MIT,:/about/dep/pcg-c.txt, 1
 pcg-c-basic,https://github.com/imneme/pcg-c-basic,Apache License 2.0,Apache-2.0,:/about/dep/apache-2.0.txt, 1
 libfixmath,https://github.com/PetteriAimonen/libfixmath,MIT License,MIT,:/about/dep/libfixmath.txt, 1
 Berkeley SoftFloat,https://github.com/ucb-bar/berkeley-softfloat-3,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/softfloat.txt, 1
+FFmpeg,https://github.com/FFmpeg/FFmpeg,GNU Lesser General Public License v2.1 or later,LGPL-2.1-or-later,:/about/dep/lgpl-2.1.txt, 1
