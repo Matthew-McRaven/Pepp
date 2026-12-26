@@ -29,13 +29,13 @@ void ScopedSymbolTable::push_hiding_scope() {
   ++_open_hiding_scopes;
 }
 
-void ScopedSymbolTable::pop() {
-  _ordinary.pop();
-  _tags.pop();
+void ScopedSymbolTable::pop_scope() {
+  _ordinary.pop_scope();
+  _tags.pop_scope();
 }
 
 void ScopedSymbolTable::pop_hiding_scope() {
-  pop();
+  pop_scope();
   if (_open_hiding_scopes) --_open_hiding_scopes;
 }
 

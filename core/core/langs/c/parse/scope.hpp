@@ -65,7 +65,7 @@ public:
   // Enter a scope holding a temporary entry that hides an outer declaration (C23 6.2.1p7). at_file_scope skips it.
   void push_hiding_scope();
   // An empty stack ignores the call.
-  void pop();
+  void pop_scope();
   // Must pair with push_hiding_scope, or at_file_scope miscounts.
   void pop_hiding_scope();
   // Returns true if the file scope is the innermost scope that is not a hiding scope (C23 6.2.1p4).
@@ -111,7 +111,7 @@ private:
 // A scope open for the lifetime of this guard (e.g., a block or function prototype scope, C23 6.2.1p4).
 struct ParseScope {
   explicit ParseScope(ScopedSymbolTable &symbols) : symbols(symbols) { symbols.push_scope(); }
-  ~ParseScope() { symbols.pop(); }
+  ~ParseScope() { symbols.pop_scope(); }
   ParseScope(const ParseScope &) = delete;
   ParseScope &operator=(const ParseScope &) = delete;
 
