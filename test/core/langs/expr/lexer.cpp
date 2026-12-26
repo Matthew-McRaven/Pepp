@@ -17,29 +17,19 @@
 #include <catch.hpp>
 #include <string>
 #include <vector>
+#include "../../compile/lex/lex_all.hpp"
 
 namespace {
 namespace lex = pepp::tc::lex;
 using pepp::tc::expr::ExpressionLexer;
-using pepp::tc::expr::Token;
 using pepp::tc::support::Location;
 using pepp::tc::support::SeekableData;
-
-// Lex until EoF. Token text views into the lexer's input, so the lexer must outlive the tokens.
-std::vector<Token> lex_all(ExpressionLexer &lexer) {
-  std::vector<Token> ret;
-  do {
-    ret.push_back(*lexer.next_token());
-    REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
-  } while (ret.back().category != lex::TokenCategory::Eof);
-  return ret;
-}
 
 // The token_repr() of each token, so a whole token stream can be compared at once.
 std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options = {}) {
   ExpressionLexer lexer(SeekableData(text), options);
   std::vector<std::string> ret;
-  for (const auto &token : lex_all(lexer)) ret.push_back(pepp::tc::expr::token_repr(token));
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(pepp::tc::expr::token_repr(token));
   return ret;
 }
 } // namespace
@@ -105,7 +95,7 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
   SECTION("Locations are relative to the start of the input") {
     ExpressionLexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
     const auto start = lexer.first_character();
-    const auto tokens = lex_all(lexer);
+    const auto tokens = lex_all(lexer, 100);
     REQUIRE(tokens.size() == 4);
     CHECK(tokens[0].location.span.lower() == Location(2, 7)); // ab
     CHECK(tokens[0].location.span.upper() == Location(2, 9));

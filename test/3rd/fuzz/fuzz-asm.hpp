@@ -23,6 +23,7 @@
 #include <optional>
 #include <cstddef>
 #include <string>
+#include "../../core/compile/lex/lex_all.hpp"
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/compile/source/seekable.hpp"
 #include <vector>
@@ -48,13 +49,7 @@ template <typename Lexer> void lexes_to_eof(const std::string &text) {
   print_input(text);
   Lexer lexer(pepp::tc::support::SeekableData{text});
   const auto max_tokens = 2 * text.size() + 4;
-  for (std::size_t count = 0; count < max_tokens; count++) {
-    auto *tok = lexer.next_token();
-    ASSERT_NE(tok, nullptr);
-    if (tok->is_eof()) return;
-    lexer.release_tokens();
-  }
-  FAIL() << "No Eof after " << max_tokens << " tokens";
+  if (!lex_all(lexer, max_tokens).back().is_eof()) FAIL() << "No Eof after " << max_tokens << " tokens";
 }
 
 // A line of assembly, given as random numbers that the fuzzer can shrink.
