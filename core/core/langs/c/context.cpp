@@ -60,10 +60,8 @@ void CompileContext::report(support::SourceLocation location, Severity severity,
 
 void CompileContext::report(support::SourceLocation location, Severity severity, std::string message,
                             std::vector<DiagnosticNote> notes) {
-  if (severity == Severity::Warning) {
-    if (_options.suppress_warnings) return;
-    else if (_options.warnings_as_errors) severity = Severity::Error;
-  }
+  if (severity == Severity::Warning && _options.warnings_as_errors && !_options.suppress_warnings)
+    severity = Severity::Error;
   _diagnostics.add_message(location, std::move(message), severity, std::move(notes));
 }
 

@@ -66,10 +66,8 @@ std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &
                                                              const FormattingConfig &,
                                                              const backend::pep10::CodeGenOptions &options = {});
 
-// Targets Pep/10. If the front end reports errors, returns an empty table and leaves the diagnostics in the context.
-// Passes throw on unsupported input.
-std::expected<DriverResult, DiagnosticTable> compile(CompileContext &ctx, Preprocessor &pp,
-                                                     const std::expected<void, PPError> &opened,
-                                                     const CDriverOptions &options);
+// Targets Pep/10 and throws on unsupported input. The result's context->sources() holds the files of the diagnostics.
+DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
+                     const CDriverOptions &options);
 
 } // namespace pepp::tc::c

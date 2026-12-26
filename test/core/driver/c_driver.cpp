@@ -39,24 +39,27 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   c::CDriverOptions options{.level = ssa::OptimizationLevel::O1, .pass_limit = 0, .il = &il};
 
   auto unoptimized = compile_string(source, options);
-  REQUIRE(unoptimized);
-  CHECK(unoptimized->elf() != nullptr);
+  CHECK(unoptimized.elf() != nullptr);
   CHECK(il.contains(ssa::op_info(ssa::Op::Alloc).name));
 
   observe::PassLog log;
   options.pass_limit = 3;
   options.log = &log;
   auto partly_optimized = compile_string(source, options);
-  REQUIRE(partly_optimized);
-  CHECK(partly_optimized->elf() != nullptr);
+  CHECK(partly_optimized.elf() != nullptr);
   // Run 0 holds the input.
   CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10(), options.pass_limit).size());
 
   options.needs_object = false;
   options.log = nullptr;
   auto without_object = compile_string(source, options);
-  REQUIRE(without_object);
-  CHECK(without_object->elf() == nullptr);
+  CHECK(without_object.ok());
+  CHECK(without_object.elf() == nullptr);
 
-  CHECK_FALSE(compile_string("int f(void) { return x; }\n", {}));
+  auto rejected = compile_string("int f(void) { return x; }\n", {});
+  CHECK_FALSE(rejected.ok());
+  CHECK(rejected.unchecked_elf() == nullptr);
+  REQUIRE(rejected.diagnostics.count() > 0);
+  // compile() copies the source table, so the file ID resolves after the CompileContext dies.
+  CHECK(rejected.context->sources().name(rejected.diagnostics.begin()->first.file) == "main.c");
 }

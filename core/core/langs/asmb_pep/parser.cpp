@@ -341,8 +341,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag
   auto ret = expand(mismatch_error ? expansion : diag, definition.get(), args);
   // True when macro expansion failed AND instruction parsing failed, in which case we should prefer instruction error.
   if (expansion.count(Severity::Error) > 0) throw *mismatch_error;
-  for (const auto &[where, diagnostic] : expansion)
-    diag.add_message(where, diagnostic.message, diagnostic.severity, diagnostic.notes);
+  diag.merge(std::move(expansion));
   return ret;
 }
 

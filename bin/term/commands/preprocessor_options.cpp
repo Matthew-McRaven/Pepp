@@ -170,11 +170,16 @@ std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, 
   return pp.open_string(display_name(input_file), std::move(stdin_text));
 }
 
-void print_diagnostics(const CompileContext &ctx) {
+Severity least_severity(const CompileOptions &options) {
+  return options.suppress_warnings ? Severity::Error : Severity::Note;
+}
+
+void print_diagnostics(const CompileContext &ctx, const DiagnosticTable &diagnostics, std::string_view default_file) {
   const auto presumed_location = [&ctx](const support::SourceLocation &where) {
     return ctx.locations().presumed_location(where);
   };
-  std::cerr << format_diagnostics(ctx.diagnostics(), ctx.sources(), {}, Severity::Note, presumed_location);
+  std::cerr << format_diagnostics(diagnostics, ctx.sources(), default_file, least_severity(ctx.options()),
+                                  presumed_location);
 }
 
 bool write_dependencies(const CompileContext &ctx, const Preprocessor &pp, const DependencyOptions &options,
@@ -203,7 +208,7 @@ bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_opt
     for (const Token *tok = pp.next_token(); !tok->is_eof(); tok = pp.next_token()) writer.add(*tok);
   }
 
-  print_diagnostics(ctx);
+  print_diagnostics(ctx, ctx.diagnostics());
   if (ctx.has_errors()) return false;
   const std::string object_file = default_name(input_file, ".o");
   const auto &dependencies = options.dependencies;

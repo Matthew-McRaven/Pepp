@@ -77,11 +77,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   c::Preprocessor pp(ctx);
   // compile() throws on unsupported input or a broken invariant.
   try {
-    auto object =
-        c::compile(ctx, pp, pp.open_file(path), {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
-    if (!object)
-      return std::unexpected(first_error(ctx.has_errors() ? ctx.diagnostics() : object.error(), ctx.sources(), path));
-    return std::move(*object);
+    return c::compile(ctx, pp, pp.open_file(path),
+                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
   } catch (const std::exception &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }

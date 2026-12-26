@@ -49,6 +49,8 @@ public:
                    std::vector<DiagnosticNote> notes);
   // Adds a diagnostic with no file.
   void add_message(support::LocationInterval where, std::string message, Severity severity);
+  // Keeps this table's diagnostics first at a shared location.
+  void merge(DiagnosticTable other);
   auto begin() { return _raw.cbegin(); }
   auto end() { return _raw.cend(); }
   auto begin() const { return _raw.cbegin(); }

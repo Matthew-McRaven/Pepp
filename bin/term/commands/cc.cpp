@@ -17,7 +17,6 @@
 #include "cc.hpp"
 #include <algorithm>
 #include <exception>
-#include <expected>
 #include <filesystem>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -29,7 +28,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
@@ -106,10 +104,6 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   return true;
 }
 
-Severity least_severity(const CompileOptions &options) {
-  return options.suppress_warnings ? Severity::Error : Severity::Note;
-}
-
 // GCC's -f options matching how cc already compiles, or leaving a program's behavior unchanged.
 constexpr std::string_view ignored_f_options[] = {
     "data-sections", "diagnostics-color", "freestanding", "function-sections", "no-asynchronous-unwind-tables",
@@ -182,36 +176,33 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   driver_options.debug_files = {.source = source_name, .directory = term::current_directory()};
   std::string il;
   if (!opts.il_file.empty()) driver_options.il = &il;
-  std::optional<std::expected<DriverResult, DiagnosticTable>> result;
+  std::optional<DriverResult> result;
   std::optional<std::string> exception_message;
   try {
-    // MSVC deletes the move assignment of this std::expected, so construct it in place.
     result.emplace(compile(ctx, pp, opened, driver_options));
   } catch (const std::exception &error) {
     exception_message = error.what();
   }
-  term::print_diagnostics(ctx);
+  // Like GCC, report no assembler messages if cc does not assemble.
+  const bool front_end_only = !result || (last_step(opts) == LastStep::Compile && result->formatted_source);
+  term::print_diagnostics(ctx, front_end_only ? ctx.diagnostics() : result->diagnostics, source_name);
   if (!ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
   else if (exception_message) {
     std::cerr << "error: " << *exception_message << '\n';
     return std::nullopt;
-  } else if (!*result) {
-    term::print_diagnostics(result->error(), ctx.sources(), source_name, least_severity(compile_options));
-    return std::nullopt;
-  }
+  } else if (ctx.has_errors()) return std::nullopt;
 
-  DriverResult &object = **result;
   if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
-  if (object.formatted_source) {
-    const std::string assembly = fmt::format("{}\n", fmt::join(*object.formatted_source, "\n"));
+  if (result->formatted_source) {
+    const std::string assembly = fmt::format("{}\n", fmt::join(*result->formatted_source, "\n"));
     if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
     if (opts.stop_after_compiling && !term::write_output(output_file, assembly)) return std::nullopt;
-  }
-  return std::move(object);
+  } else if (!result->ok()) return std::nullopt;
+  return result;
 }
 
-// Returns nullopt after printing an error if the source or the book's macros cannot be read.
-std::optional<DriverResult> assemble_file(const std::string &file) {
+// Assembles a file and prints its messages. Returns nullopt if the source or the book's macros cannot be read.
+std::optional<DriverResult> assemble_file(const CompileOptions &compile_options, const std::string &file) {
   auto text = term::read_text(file);
   if (!text) {
     std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
@@ -225,7 +216,10 @@ std::optional<DriverResult> assemble_file(const std::string &file) {
   }
   const Pep10DriverConfig config{.macros = std::move(*macros),
                                  .debug_files = {.source = file, .directory = term::current_directory()}};
-  return assemble_pep10(config, {}, std::move(*text));
+  auto result = assemble_pep10(config, {}, std::move(*text));
+  term::print_diagnostics(result.diagnostics, result.context->sources(), term::display_name(file),
+                          term::least_severity(compile_options));
+  return result;
 }
 
 // Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
@@ -320,14 +314,12 @@ int CcTask::run() {
     }
     auto result = language == InputLanguage::C
                       ? compile_file(_opts, *layout, *compile_options, driver_options, file, output_file)
-                      : assemble_file(file);
+                      : assemble_file(*compile_options, file);
     if (!result) {
       ok = false;
       continue;
     } else if (step == LastStep::Compile) continue;
 
-    term::print_diagnostics(result->diagnostics, result->context->sources(), term::display_name(file),
-                            least_severity(*compile_options));
     auto *elf = result->elf();
     if (!elf) ok = false;
     else if (step == LastStep::Assemble)
