@@ -118,7 +118,10 @@ constexpr std::array targets{Target{"pep10", pep10}, Target{rv32_target, rv32}};
 } // namespace
 
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept {
-  if (name.starts_with(rv32_target)) name = rv32_target;
+  if (name.starts_with(rv32_target)) {
+    if (name.substr(rv32_target.size()).starts_with('e')) return std::nullopt;
+    name = rv32_target;
+  }
   const auto it = std::ranges::find(targets, name, &Target::name);
   if (it == targets.end()) return std::nullopt;
   return it->layout();
