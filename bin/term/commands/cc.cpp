@@ -126,11 +126,12 @@ constexpr std::string_view ignored_f_options[] = {
 // A GCC -f option turning a pass on. Its "no-" form turns the pass off.
 struct PassFOption {
   std::string_view name;
-  std::optional<bool> CcTask::Options::*member;
+  backend::pep10::CodeGenOptimizations flag;
 };
-constexpr PassFOption pass_f_options[] = {{"gcse-after-reload", &CcTask::Options::remove_redundant_loads},
-                                          {"peephole2", &CcTask::Options::peephole},
-                                          {"reorder-blocks", &CcTask::Options::reorder_blocks}};
+constexpr PassFOption pass_f_options[] = {
+    {"gcse-after-reload", backend::pep10::CodeGenOptimizations::RemoveRedundantLoads},
+    {"peephole2", backend::pep10::CodeGenOptimizations::Peephole},
+    {"reorder-blocks", backend::pep10::CodeGenOptimizations::ReorderBlocks}};
 
 void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
@@ -142,8 +143,14 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
               const bool enable = !positive_name.starts_with("no-");
               if (!enable) positive_name.remove_prefix(3);
               const auto option = std::ranges::find(pass_f_options, positive_name, &PassFOption::name);
-              if (option != std::end(pass_f_options)) opts.*(option->member) = enable;
-              else if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
+              if (option != std::end(pass_f_options)) {
+                using namespace bits;
+                // A later -f<name> or -fno-<name> overrides an earlier one.
+                opts.enabled_optimizations &= ~option->flag;
+                opts.disabled_optimizations &= ~option->flag;
+                if (enable) opts.enabled_optimizations |= option->flag;
+                else opts.disabled_optimizations |= option->flag;
+              } else if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
                 throw CLI::ValidationError("-f" + name, "not supported");
             }
           },
@@ -313,12 +320,12 @@ int CcTask::run() {
 
   const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
   const bool optimizes = level >= ssa::OptimizationLevel::O1;
-  const auto defaults = backend::pep10::default_codegen_options(level);
-  settings.codegen_options = {
-      .max_assignments = _opts.max_assignments.value_or(defaults.max_assignments),
-      .reorder_blocks = _opts.reorder_blocks.value_or(defaults.reorder_blocks),
-      .remove_redundant_loads = _opts.remove_redundant_loads.value_or(defaults.remove_redundant_loads),
-      .peephole = _opts.peephole.value_or(defaults.peephole)};
+  using namespace bits;
+  auto &codegen_options = settings.codegen_options;
+  codegen_options = backend::pep10::default_codegen_options(level);
+  codegen_options.max_assignments = _opts.max_assignments.value_or(codegen_options.max_assignments);
+  codegen_options.optimizations &= ~_opts.disabled_optimizations;
+  codegen_options.optimizations |= _opts.enabled_optimizations;
   auto &optimizations = settings.optimization_passes;
   if (optimizes) optimizations = term::limit_passes(ssa::optimization_passes(level), _opts.pipeline);
   // Restore SSA form, since --pass-limit can end the list outside it.

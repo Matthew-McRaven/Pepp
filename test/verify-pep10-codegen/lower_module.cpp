@@ -112,7 +112,9 @@ define @twice(%x: i32) -> i32 {
     CHECK(!text.contains("primes"));
     return text;
   };
-  CHECK(lower({.reorder_blocks = true, .remove_redundant_loads = true, .peephole = true}).size() < lower({}).size());
+  using namespace bits;
+  using enum backend::pep10::CodeGenOptimizations;
+  CHECK(lower({.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole}).size() < lower({}).size());
 }
 
 TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {

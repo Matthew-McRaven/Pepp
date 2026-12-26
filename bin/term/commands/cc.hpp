@@ -24,6 +24,7 @@
 #include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
+#include "core/compile/backend/pep10/codegen_options.hpp"
 #include "pass_options.hpp"
 #include "preprocessor_options.hpp"
 
@@ -51,12 +52,9 @@ public:
     term::PreprocessorOptions preprocessor;
     // Set by --max-allocs-per-node. If unset, the optimization level chooses the limit.
     std::optional<std::size_t> max_assignments;
-    // Set by -freorder-blocks and -fno-reorder-blocks. If unset, -O1 and above rotate loops.
-    std::optional<bool> reorder_blocks;
-    // Set by -fgcse-after-reload and -fno-gcse-after-reload. If unset, -O1 and above run the pass.
-    std::optional<bool> remove_redundant_loads;
-    // Set by -fpeephole2 and -fno-peephole2. If unset, -O1 and above run the pass.
-    std::optional<bool> peephole;
+    // Set by -f<name> and -fno-<name>. A flag in neither set takes the optimization level's default.
+    pepp::tc::backend::pep10::CodeGenOptimizations enabled_optimizations{};
+    pepp::tc::backend::pep10::CodeGenOptimizations disabled_optimizations{};
     term::PipelineOptions pipeline;
   };
 
