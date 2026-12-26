@@ -85,9 +85,11 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         // Negation forces signedness
         {"-1", pep, {0xFFFF, {16, Signed}}},
         {"-4 / 2", pep, {0xFFFE, {16, Signed}}},
+        {"-7 % 2", pep, {0xFFFF, {16, Signed}}},
         {"-16 >> 2", pep, {0xFFFC, {16, Signed}}},
         // Non-signed bits follow default
         {"0xFFFF / 2", pep, {0x7FFF, {16, Unsigned}}},
+        {"0xFFFF % 10", pep, {5, {16, Unsigned}}},
         {"0xFFFF / 2", pep_signed, {0, {16, Signed}}},
         {"0xFFFF >> 4", pep, {0x0FFF, {16, Unsigned}}},
         {"0xFFFF >> 4", pep_signed, {0xFFFF, {16, Signed}}},
