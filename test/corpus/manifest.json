@@ -421,6 +421,12 @@
       "name": "cordic",
       "source": "programs/cordic.c",
       "result": 31646
+    },
+    {
+      "name": "bitcount",
+      "source": "programs/bitcount.c",
+      "result": 1095,
+      "benchmark": true
     }
   ]
 }

@@ -17,10 +17,16 @@
 
 */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from bench/kernel/bitcount/bitcnt_4.c of
+   https://github.com/tacle/tacle-bench at commit c6a0d73e47bb. The first version of this file in Pepp's git history is
+   the unmodified original.
+
+   - Renamed the table bitcount_bits to bitcount_bits4, since bitcount.c also includes bitcnt_3.c, which defines a
+     table with the original name. */
 
 #include "bitops.h"   /* from Snippets */
 
-static char bitcount_bits[ 256 ];
+static char bitcount_bits4[ 256 ];
 
 /*
 **  Count bits in each nybble
@@ -52,13 +58,13 @@ void bitcount_init4( void )
   };
 
   for ( i = 0; i < 256; i++ )
-    bitcount_bits[ i ] = bitcount_bits_tmp[ i ];
+    bitcount_bits4[ i ] = bitcount_bits_tmp[ i ];
 }
 
 int bitcount_ntbl_bitcnt( unsigned long x )
 {
     
-  int cnt = bitcount_bits[ ( int )( x & 0x0000000FL ) ];
+  int cnt = bitcount_bits4[ ( int )( x & 0x0000000FL ) ];
 
   if ( 0L != ( x >>= 4 ) )
     cnt += bitcount_ntbl_bitcnt( x );
@@ -77,7 +83,7 @@ int bitcount_btbl_bitcnt( unsigned long x )
 #else
   int idx =  0;
 #endif
-  int cnt = bitcount_bits[( ( char * ) & x )[idx] & 0xFF];
+  int cnt = bitcount_bits4[( ( char * ) & x )[idx] & 0xFF];
 
   if ( 0L != ( x >>= 8 ) )
     cnt += bitcount_btbl_bitcnt( x );

@@ -17,8 +17,20 @@
 
 */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from bench/kernel/bitcount/bitcount.c of
+   https://github.com/tacle/tacle-bench at commit c6a0d73e47bb. The first version of this file in Pepp's git history is
+   the unmodified original.
 
-#include "bitops.h"
+   - Replaced the #include directive of bitops.h with those of bitcnt_1.c, bitcnt_2.c, bitcnt_3.c and bitcnt_4.c.
+   - bitcount_return returns the count of set bits instead of comparing it with 1095.
+   - Added a description of the program. */
+
+// Counts bits with eight functions called from a switch. Two of the functions call themselves and add to the result.
+
+#include "bitcount/bitcnt_1.c"
+#include "bitcount/bitcnt_2.c"
+#include "bitcount/bitcnt_3.c"
+#include "bitcount/bitcnt_4.c"
 
 #define FUNCS  8
 
@@ -56,7 +68,7 @@ int bitcount_bit_shifter( long int x )
 
 int bitcount_return()
 {
-  return ( bitcount_n + ( -1095 ) ) != 0;
+  return ( int )bitcount_n;
 }
 
 void bitcount_init()
