@@ -15,8 +15,8 @@
  */
 #include "core/langs/expr/lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
-#include "core/ds/unicode/identifier.hpp"
 #include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/xid.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -100,7 +100,7 @@ std::size_t name_start_length(std::string_view text, Options::Identifiers identi
   using enum Options::Identifiers;
   if (text.empty()) return 0;
   const char c = text.front();
-  if (static_cast<u8>(c) > 0x7F) return extended_length(text, identifiers, bts::is_extended_ident_start);
+  if (static_cast<u8>(c) > 0x7F) return extended_length(text, identifiers, bts::is_xid_start);
   const bool dot = c == '.' && identifiers == Dotted;
   const bool dollar = c == '$' && (identifiers == Dotted || identifiers == Gas);
   return bits::is_ascii_alpha(c) || c == '_' || dot || dollar ? 1 : 0;
@@ -108,8 +108,7 @@ std::size_t name_start_length(std::string_view text, Options::Identifiers identi
 
 std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept {
   if (text.empty()) return 0;
-  else if (static_cast<u8>(text.front()) > 0x7F)
-    return extended_length(text, identifiers, bts::is_extended_ident_continue);
+  else if (static_cast<u8>(text.front()) > 0x7F) return extended_length(text, identifiers, bts::is_xid_continue);
   else return is_name_part(text.front(), identifiers) ? 1 : 0;
 }
 

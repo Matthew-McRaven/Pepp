@@ -44,9 +44,9 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
           V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
     // main.0 is a static local in GCC's output.
-    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2 x²", {.identifiers = Identifiers::Gas}) ==
+    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2", {.identifiers = Identifiers::Gas}) ==
           V{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)", "Literal(+)", "Integer(1)",
-            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "Identifier(x²)", "EoF()"});
+            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "EoF()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
