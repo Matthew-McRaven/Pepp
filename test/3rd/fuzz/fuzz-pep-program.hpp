@@ -80,8 +80,7 @@ inline std::string directive_operands(Choices &c) {
 // Returns the directives written as ".NAME", in a stable order, plus one no dialect accepts.
 inline const std::vector<std::string> &directives() {
   static const auto list = [] {
-    std::vector<std::string> out;
-    for (const auto &entry : pep::directive_names) out.push_back("." + std::string(entry.name));
+    auto out = fuzz_asm::pep_directives();
     out.push_back(".BOGUS");
     return out;
   }();

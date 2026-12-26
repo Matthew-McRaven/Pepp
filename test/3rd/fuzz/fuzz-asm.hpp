@@ -23,6 +23,7 @@
 #include <optional>
 #include <cstddef>
 #include <string>
+#include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/compile/source/seekable.hpp"
 #include <vector>
 
@@ -108,13 +109,20 @@ inline std::vector<std::string> common_fragments() {
           "\\()", "@",  "$",   "_a", "a",   "L",   ".L",  "x",    "\r", "\xe2\x82\xac", "\xff", std::string(1, '\0')};
 }
 
+// Returns the Pep directives written as ".NAME".
+inline std::vector<std::string> pep_directives() {
+  std::vector<std::string> out;
+  for (const auto &entry : pep::directive_names) out.push_back("." + std::string(entry.name));
+  return out;
+}
+
 inline std::vector<std::string> pep_fragments() {
   auto out = common_fragments();
+  const auto directives = pep_directives();
+  out.insert(out.end(), directives.begin(), directives.end());
   const std::vector<std::string> extra = {
-      ".ASCII", ".BLOCK", ".BYTE",  ".WORD",   ".ORG",    ".BURN",   ".EQUATE", ".EXPORT", ".IMPORT", ".SECTION",
-      ".ALIGN", ".INPUT", ".OUTPUT", ".MACRO", ".MACROEND", ".IF",   ".ELSE",   ".ENDIF",  "LDWA",    "STWA",
-      "ADDA",   "BR",     "BRNE",   "CALL",    "RET",     "NOTA",    "DECO",    "STRO",    "SCALL",   "@DECO",
-      ",i",     ",d",     ",x",     ",s",      ",sx",     "main:",   "msg:",    "0xFFFF",  "-32768",  "65535"};
+      "LDWA", "STWA", "ADDA", "BR", "BRNE", "CALL",  "RET",  "NOTA",   "DECO",   "STRO",  "SCALL", "@DECO",
+      ",i",   ",d",   ",x",   ",s", ",sx",  "main:", "msg:", "0xFFFF", "-32768", "65535"};
   out.insert(out.end(), extra.begin(), extra.end());
   return out;
 }
