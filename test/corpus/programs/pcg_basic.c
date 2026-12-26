@@ -28,7 +28,17 @@
  * your project.
  */
 
-#include "pcg_basic.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from pcg_basic.c of https://github.com/imneme/pcg-c-basic at
+   commit bc39cd76ac3d, under the Apache License 2.0 in data/about/dep/apache-2.0.txt. The first version of this file in
+   Pepp's git history is the unmodified original.
+
+   - Changed the path of pcg_basic.h.
+   - Added checksum, record, bounds and main, which returns a checksum of the numbers drawn.
+   - Added a description of the program. */
+
+// Draws random 32-bit numbers, with 32-bit rotations by a variable, 32-bit remainders and 64-bit products.
+
+#include "pcg_basic/pcg_basic.h"
 
 // state for global RNGs
 
@@ -114,3 +124,31 @@ uint32_t pcg32_boundedrand(uint32_t bound)
     return pcg32_boundedrand_r(&pcg32_global, bound);
 }
 
+static unsigned short checksum;
+
+static void record(uint32_t value)
+{
+    checksum = (unsigned short)(checksum * 31 + (unsigned short)value);
+    checksum = (unsigned short)(checksum * 31 + (unsigned short)(value >> 16));
+}
+
+// pcg32_boundedrand_r rejects almost half of the numbers drawn for the last bound.
+static const uint32_t bounds[] = {2, 6, 52, 1000, 1000000007, 0x80000001};
+
+int main(void)
+{
+    pcg32_random_t rng;
+    int i, j;
+    pcg32_srandom_r(&rng, 42, 54);
+    for (i = 0; i < 6; i++)
+        record(pcg32_random_r(&rng));
+    for (i = 0; i < sizeof bounds / sizeof bounds[0]; i++)
+        for (j = 0; j < 8; j++)
+            record(pcg32_boundedrand_r(&rng, bounds[i]));
+    // The global generator keeps the state of PCG32_INITIALIZER until the call of pcg32_srandom.
+    record(pcg32_random());
+    record(pcg32_boundedrand(6));
+    pcg32_srandom(42, 54);
+    record(pcg32_random());
+    return checksum & 0x7FFF;
+}
