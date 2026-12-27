@@ -28,7 +28,7 @@ using pepp::tc::lex::AsmbLexer;
 using pepp::tc::lex::AsmbOptions;
 
 // The token_repr() of each token up to and including EoF.
-std::vector<std::string> reprs(std::string text, AsmbOptions options = {}) {
+std::vector<std::string> reprs(std::string text, AsmbOptions options) {
   AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
   std::vector<std::string> ret;
   do {
@@ -55,14 +55,13 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
   SECTION("Macro placeholders") {
     CHECK(reprs("\\@\\+\\()", p10) == V{"MacroPlaceholder(@)", "MacroPlaceholder(+)", "MacroPlaceholder(())", "EoF()"});
     CHECK(reprs("\\foo\\bar", p10) == V{"MacroPlaceholder(foo)", "MacroPlaceholder(bar)", "EoF()"});
-    CHECK(reprs("\\foo") == V{"Invalid(\\foo)", "EoF()"});
   }
   SECTION("Comment") {
     CHECK(reprs(" ;Comment here\n", p10) == V{"InlineComment(Comment here)", "Empty()", "EoF()"});
     CHECK(reprs(" #Comment here\n", rv) == V{"InlineComment(Comment here)", "Empty()", "EoF()"});
   }
   SECTION("Identifiers") {
-    CHECK(reprs("a bCd b0 b9 a_word ") ==
+    CHECK(reprs("a bCd b0 b9 a_word ", p10) ==
           V{"Identifier(a)", "Identifier(bCd)", "Identifier(b0)", "Identifier(b9)", "Identifier(a_word)", "EoF()"});
     CHECK(reprs("a b.C.d b.0 b.9 a_w.ord ", rv) == V{"Identifier(a)", "Identifier(b.C.d)", "Identifier(b.0)",
                                                      "Identifier(b.9)", "Identifier(a_w.ord)", "EoF()"});

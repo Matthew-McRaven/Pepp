@@ -16,7 +16,6 @@
  */
 
 #pragma once
-#include <stack>
 #include "core/langs/asmb/asmb_lexer.hpp"
 namespace pepp::tc::lex {
 

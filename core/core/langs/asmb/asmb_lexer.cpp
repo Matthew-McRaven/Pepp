@@ -42,10 +42,16 @@ std::size_t directive_length(std::string_view rest) noexcept {
 }
 
 // Returns the length of the symbol declaration starting the text, including its trailing :, or 0 if there is none.
-std::size_t symbol_length(std::string_view text, bool local) noexcept {
-  const std::size_t head = local && text.starts_with(".L") ? 2 : expr::name_start_length(text, symbols);
+std::size_t symbol_length(std::string_view text) noexcept {
+  // Treat a .L prefix as a GNU local label, not a directive.
+  const std::size_t head = text.starts_with(".L") ? 2 : expr::name_start_length(text, symbols);
   const std::size_t end = name_length(text, head);
   return end > 0 && end < text.size() && text[end] == ':' ? end + 1 : 0;
+}
+
+// Returns the length of the identifier starting the text, or 0 if there is none. A macro's name may start with @.
+std::size_t identifier_length(std::string_view rest) noexcept {
+  return name_length(rest, rest.starts_with('@') ? 1 : expr::name_start_length(rest, symbols));
 }
 
 // Returns the length of the macro argument starting the text, including its leading \, or 0 if there is none.
@@ -92,11 +98,6 @@ AsmbToken *AsmbLexer::resume_after(support::SeekableData after, const support::S
 
 AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(read_token()); }
 
-std::size_t AsmbLexer::identifier_length(std::string_view rest) const noexcept {
-  const bool at = _opts.allow_at_in_ident && rest.starts_with('@');
-  return name_length(rest, at ? 1 : expr::name_start_length(rest, symbols));
-}
-
 AsmbToken AsmbLexer::read_token() {
   while (input_remains() && _cursor.peek() != '\n' && bits::is_ascii_space(_cursor.peek())) _cursor.skip(1);
   const auto start = _cursor.location();
@@ -117,10 +118,8 @@ AsmbToken AsmbLexer::read_token() {
   } else if (rest[0] == ',') ret = token(AsmbPunct::Comma, 1);
   else if (_opts.allow_parens && rest[0] == '(') ret = token(AsmbPunct::LParen, 1);
   else if (_opts.allow_parens && rest[0] == ')') ret = token(AsmbPunct::RParen, 1);
-  else if ((len = macro_argument_length(rest)))
-    ret = _opts.allow_macro_arguments ? token(AsmbCategory::MacroArgument, len, 1) : token(TokenCategory::Invalid, len);
-  else if ((len = symbol_length(rest, _opts.allow_local_labels)))
-    ret = token(AsmbCategory::SymbolDeclaration, len, 0, 1);
+  else if ((len = macro_argument_length(rest))) ret = token(AsmbCategory::MacroArgument, len, 1);
+  else if ((len = symbol_length(rest))) ret = token(AsmbCategory::SymbolDeclaration, len, 0, 1);
   else if ((len = identifier_length(rest))) ret = token(TokenCategory::Ident, len);
   else if ((len = directive_length(rest))) ret = token(AsmbCategory::Directive, len, 1);
   else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
