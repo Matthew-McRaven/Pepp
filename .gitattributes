@@ -11,3 +11,4 @@ test/binutils/**/*.a binary
 test/binutils/**/*.o binary
 test/binutils/**/*.expected binary
 test/binutils/ar/*/members/** binary
+test/corpus/programs/*.bin binary

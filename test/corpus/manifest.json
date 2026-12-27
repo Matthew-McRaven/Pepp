@@ -406,6 +406,186 @@
         "../../data/books/cs5e/ch06/fig0648/io0"
       ],
       "skip": "Needs printf or scanf from the C library, which is not written yet."
+    },
+    {
+      "name": "divmnu64",
+      "source": "programs/divmnu64.c",
+      "result": 3
+    },
+    {
+      "name": "isqrt",
+      "source": "programs/isqrt.c",
+      "result": 456
+    },
+    {
+      "name": "cordic",
+      "source": "programs/cordic.c",
+      "result": 31646
+    },
+    {
+      "name": "bitcount",
+      "source": "programs/bitcount.c",
+      "result": 1095,
+      "benchmark": true
+    },
+    {
+      "name": "pcg_variants",
+      "source": "programs/pcg_variants.c",
+      "result": 29792
+    },
+    {
+      "name": "pcg_basic",
+      "source": "programs/pcg_basic.c",
+      "result": 15645
+    },
+    {
+      "name": "libfixmath",
+      "source": "programs/libfixmath.c",
+      "result": 8726
+    },
+    {
+      "name": "f64_div",
+      "source": "programs/f64_div.c",
+      "result": 17654
+    },
+    {
+      "name": "av_reduce",
+      "source": "programs/av_reduce.c",
+      "result": 588
+    },
+    {
+      "name": "sieve",
+      "source": "programs/sieve.c",
+      "result": 1904
+    },
+    {
+      "name": "fib",
+      "source": "programs/fib.c",
+      "result": 32216
+    },
+    {
+      "name": "record_slots",
+      "source": "programs/record_slots.c",
+      "result": 3385
+    },
+    {
+      "name": "equal_arms",
+      "source": "programs/equal_arms.c",
+      "result": 3040
+    },
+    {
+      "name": "deep_tail",
+      "source": "programs/deep_tail.c",
+      "result": 1350
+    },
+    {
+      "name": "even_odd",
+      "source": "programs/even_odd.c",
+      "result": 101
+    },
+    {
+      "name": "factorial",
+      "source": "programs/factorial.c",
+      "result": 5040
+    },
+    {
+      "name": "accumulate",
+      "source": "programs/accumulate.c",
+      "result": 22240
+    },
+    {
+      "name": "disjoint_arrays",
+      "source": "programs/disjoint_arrays.c",
+      "result": 16256
+    },
+    {
+      "name": "wide_switch",
+      "source": "programs/wide_switch.c",
+      "result": 19945
+    },
+    {
+      "name": "wide_records",
+      "source": "programs/wide_records.c",
+      "result": 3331
+    },
+    {
+      "name": "dispatch",
+      "source": "programs/dispatch.c",
+      "result": 868
+    },
+    {
+      "name": "volatile_port",
+      "source": "programs/volatile_port.c",
+      "result": 127
+    },
+    {
+      "name": "bit_precise",
+      "source": "programs/bit_precise.c",
+      "result": 30210
+    },
+    {
+      "name": "declarations",
+      "source": "programs/declarations.c",
+      "result": 8191
+    },
+    {
+      "name": "packed",
+      "source": "programs/packed.c",
+      "result": 6785
+    },
+    {
+      "name": "divide",
+      "source": "programs/divide.c",
+      "result": 19973
+    },
+    {
+      "name": "shifts",
+      "source": "programs/shifts.c",
+      "result": 28294
+    },
+    {
+      "name": "compare_wide",
+      "source": "programs/compare_wide.c",
+      "result": 2813
+    },
+    {
+      "name": "union_views",
+      "source": "programs/union_views.c",
+      "result": 2686
+    },
+    {
+      "name": "branch_facts",
+      "source": "programs/branch_facts.c",
+      "result": 1003
+    },
+    {
+      "name": "load_pre",
+      "source": "programs/load_pre.c",
+      "result": 4956
+    },
+    {
+      "name": "md5sum",
+      "source": "programs/md5sum.c",
+      "result": 29620,
+      "benchmark": true
+    },
+    {
+      "name": "aha_mont64",
+      "source": "programs/aha_mont64.c",
+      "result": 1895,
+      "benchmark": true
+    },
+    {
+      "name": "ndes",
+      "source": "programs/ndes.c",
+      "result": 26680,
+      "benchmark": true
+    },
+    {
+      "name": "tarai",
+      "source": "programs/tarai.c",
+      "result": 900,
+      "benchmark": true
     }
   ]
 }

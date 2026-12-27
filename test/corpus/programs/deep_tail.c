@@ -14,18 +14,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "pep10_io.h"
-
-static int fib(int n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
-
-int main(void) {
-  int n;
-  for (n = 0; n <= 12; n++) {
-    print_str("fib(");
-    print_int(n);
-    print_str(")=");
-    print_int(fib(n));
-    putchar('\n');
-  }
-  return 0;
+// Recurses 900 levels deep in tail position. Without tail call elimination, the stack holds a frame for each level.
+static int walk(int n, int sum) {
+  if (n == 0) return sum;
+  return walk(n - 1, sum + (n & 3));
 }
+
+int main(void) { return walk(900, 0); }
