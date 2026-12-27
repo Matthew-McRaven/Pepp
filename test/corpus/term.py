@@ -36,12 +36,12 @@ def add_pepp_term(parser):
 
 
 def run_pepp(pepp_term, arguments, quiet=False):
-    """Runs pepp-term and returns the completed process, or raises CommandFailed. If quiet, captures stderr and appends
-    it to the failure's message."""
+    """Returns the completed pepp-term run, or raises CommandFailed. If quiet, the failure's message includes stderr."""
     sys.stdout.flush()
     try:
+        # A mutant can print bytes that are not UTF-8.
         ran = subprocess.run([pepp_term, *map(str, arguments)], stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE if quiet else None, text=True, timeout=60)
+                             stderr=subprocess.PIPE if quiet else None, text=True, errors="replace", timeout=60)
     except subprocess.TimeoutExpired:
         raise CommandFailed(f"{arguments[0]} timed out")
     if ran.returncode != 0:
@@ -71,9 +71,9 @@ def run_il(il, arguments, *options, quiet):
                     ["ilemu", *options, il, *(f"--extra-module={module}" for module in arguments.extra_modules)], quiet)
 
 
-def run_executable(elf, arguments, *options, quiet):
+def run_executable(elf, arguments, *options, max_steps=30_000_000, quiet):
     """Returns the completed emu run of the executable under the OS. The options go to emu."""
-    return run_pepp(arguments.pepp_term, ["emu", "--system", "pep10", "--max-steps", 30_000_000, *options, elf,
+    return run_pepp(arguments.pepp_term, ["emu", "--system", "pep10", "--max-steps", max_steps, *options, elf,
                                           "--mmo", "charOut=-"], quiet)
 
 

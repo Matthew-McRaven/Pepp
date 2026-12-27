@@ -47,10 +47,9 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 import tempfile
 
-from term import CRT, add_pepp_term
+from term import CRT, CommandFailed, add_pepp_term, run_executable, run_pepp
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROUTINES = pathlib.Path("compiler-rt", "pep10")
@@ -60,21 +59,20 @@ MAX_STEPS = 2_000_000
 INSTRUCTION = re.compile(r"(\S+:)?\s*[A-Z]+\b.*")
 
 
-def run_test(pepp_term, crt):
+def run_test(arguments, crt):
     """Returns None if the test passes with the runtime built from a directory like core/crt, or else the error."""
     with tempfile.TemporaryDirectory() as scratch:
         elf = pathlib.Path(scratch, "test.elf")
-        built = subprocess.run([pepp_term, "cc", "-O1", "-resource-dir", crt, "-o", elf, TEST], capture_output=True,
-                               text=True)
-        if built.returncode: return f"cc exited with {built.returncode}\n{built.stderr}"
-        ran = subprocess.run([pepp_term, "emu", "--system", "pep10", "--max-steps", str(MAX_STEPS), elf, "--mmo",
-                              "charOut=-"], capture_output=True, text=True, errors="replace")
-        # The OS prints main's result unless it is 0.
-        if ran.returncode or ran.stdout.strip(): return ran.stdout.strip() or ran.stderr
-    return None
+        try:
+            run_pepp(arguments.pepp_term, ["cc", "-O1", "-resource-dir", crt, "-o", elf, TEST], quiet=True)
+            ran = run_executable(elf, arguments, max_steps=MAX_STEPS, quiet=True)
+        except CommandFailed as error:
+            return str(error)
+    # The OS prints main's result unless it is 0.
+    return ran.stdout.strip() or None
 
 
-def survives(pepp_term, routine, index):
+def survives(arguments, routine, index):
     """Returns whether the test passes after NOP replaces the instruction at a line index of the routine."""
     with tempfile.TemporaryDirectory() as scratch:
         crt = shutil.copytree(CRT, pathlib.Path(scratch, "crt"))
@@ -82,13 +80,13 @@ def survives(pepp_term, routine, index):
         lines = path.read_text().splitlines()
         lines[index] = f"{INSTRUCTION.fullmatch(lines[index])[1] or ''} NOP"
         path.write_text("\n".join(lines) + "\n")
-        return run_test(pepp_term, crt) is None
+        return run_test(arguments, crt) is None
 
 
-def mutate_routine(pool, pepp_term, routine):
+def mutate_routine(pool, arguments, routine):
     lines = (CRT / ROUTINES / f"{routine}.pep").read_text().splitlines()
     mutants = [index for index, line in enumerate(lines) if INSTRUCTION.fullmatch(line)]
-    passed = list(pool.map(lambda index: survives(pepp_term, routine, index), mutants))
+    passed = list(pool.map(lambda index: survives(arguments, routine, index), mutants))
     survivors = [index for index, survived in zip(mutants, passed) if survived]
     print(f"{routine}: {len(mutants)} mutants, {len(survivors)} survived")
     for index in survivors: print(f"  {routine}.pep:{index + 1}: {lines[index]}")
@@ -97,12 +95,12 @@ def mutate_routine(pool, pepp_term, routine):
 def run_mutate(arguments):
     if unknown := set(arguments.routines) - set(arguments.names):
         arguments.error(f"no assembly for {', '.join(sorted(unknown))}")
-    if failure := run_test(arguments.pepp_term, CRT):
+    if failure := run_test(arguments, CRT):
         print(f"FAIL: unaltered routines\n{failure}")
         return 1
     print("PASS: unaltered routines")
     with concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
-        for routine in arguments.routines: mutate_routine(pool, arguments.pepp_term, routine)
+        for routine in arguments.routines: mutate_routine(pool, arguments, routine)
     return 0
 
 
