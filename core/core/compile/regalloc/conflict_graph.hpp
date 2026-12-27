@@ -23,19 +23,19 @@
 #include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/ds/graph/undirected_graph.hpp"
 #include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 // A variable is a temporary that the allocator may keep in a register. It fits in a register, some instruction or
 // jump reads it, and it has no BaseOffsets entry, since selection recomputes a temporary with an entry at each use.
 struct ConflictGraph {
   // Indexed by variable, in increasing order.
   std::vector<ssa::TmpID> tmps;
-  // Indexed by InstructionCFG vertex. The variables live after it, read or written by it, in increasing order.
+  // Indexed by InstructionCFG vertex. The variables alive after it, read or written by it, in increasing order.
   bts::VecGraph<u32> alive;
   // An edge joins two variables that cannot share a register.
   bts::UndirectedGraph graph;
@@ -58,4 +58,4 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
                                    const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
                                    const ssa::UseDefLists &use_defs, u32 register_size_in_bytes);
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include <catch/catch.hpp>
 #include <cmath>
 #include <limits>
@@ -29,7 +29,7 @@
 
 TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
-  using ralloc::RegisterID;
+  using regalloc::RegisterID;
 
   ssa::Module module;
   support::SourceFileTable sources;
@@ -66,12 +66,13 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
 }
 )",
                                            module, sources);
-  const ralloc::InstructionCFG cfg = ralloc::build_instruction_cfg(fn);
+  const regalloc::InstructionCFG cfg = regalloc::build_instruction_cfg(fn);
   const ssa::ControlFlowGraph flow(fn);
   const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, flow));
   const ssa::UseDefLists use_defs(fn);
   const ssa::BaseOffsets base_offsets(fn, flow, use_defs);
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness, base_offsets, use_defs, 2);
+  const regalloc::ConflictGraph conflicts =
+      regalloc::build_conflict_graph(fn, cfg, liveness, base_offsets, use_defs, 2);
   REQUIRE(conflicts.tmps.size() == 6);
 
   // Costs 1 for each operand or result in memory. Rejects a second operand in register 2, to imitate operand rules like
@@ -106,7 +107,7 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   };
 
   // Try all 3^6 ways to put the 6 variables in memory or one of the 2 registers.
-  ralloc::RegisterAssignment cheapest{{}, std::numeric_limits<float>::infinity()};
+  regalloc::RegisterAssignment cheapest{{}, std::numeric_limits<float>::infinity()};
   for (u32 choice = 0; choice < 729; ++choice) {
     std::vector<RegisterID> registers(fn.tmps.size());
     for (u32 variable = 0, digits = choice; variable < conflicts.tmps.size(); ++variable, digits /= 3)
@@ -118,18 +119,18 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
 
   // Only one choice costs 6, so the found registers must equal the cheapest ones.
   CHECK(cheapest.cost == 6);
-  const ralloc::RegisterAssignment found = ralloc::assign_registers(fn, cfg, conflicts, 2, cost);
+  const regalloc::RegisterAssignment found = regalloc::assign_registers(fn, cfg, conflicts, 2, cost);
   CHECK(found.optimal);
   CHECK(found.cost == cheapest.cost);
   CHECK(found.registers == cheapest.registers);
 
-  // With a limit of 1, assign_registers() drops candidates but must still return a usable assignment.
-  const ralloc::RegisterAssignment bounded = ralloc::assign_registers(fn, cfg, conflicts, 2, cost, 1);
+  // With a limit of 1, assign_registers() drops candidates but must still return a valid assignment.
+  const regalloc::RegisterAssignment bounded = regalloc::assign_registers(fn, cfg, conflicts, 2, cost, 1);
   CHECK_FALSE(bounded.optimal);
   CHECK_FALSE(shares_register(bounded.registers));
   CHECK(std::isfinite(bounded.cost));
   CHECK(bounded.cost == total_cost(bounded.registers));
 
   const auto reject = [](u32, std::span<const RegisterID>) { return std::numeric_limits<float>::infinity(); };
-  CHECK_THROWS_AS(ralloc::assign_registers(fn, cfg, conflicts, 2, reject), std::logic_error);
+  CHECK_THROWS_AS(regalloc::assign_registers(fn, cfg, conflicts, 2, reject), std::logic_error);
 }

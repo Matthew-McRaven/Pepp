@@ -25,7 +25,7 @@
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/target.hpp"
-#include "core/compile/ralloc/conflict_graph.hpp"
+#include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -39,7 +39,7 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 }
 } // namespace
 
-ralloc::RegisterAssignment
+regalloc::RegisterAssignment
 codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
                  const CodeGenOptions &options,
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
@@ -52,23 +52,23 @@ codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<Pe
                                   .reorder_blocks = reorder_blocks};
 
   // Start with every value in memory, so that each temporary that may spill has a slot and a label.
-  const ralloc::RegisterAssignment all_in_memory{std::vector<ralloc::RegisterID>(fn.tmps.size())};
+  const regalloc::RegisterAssignment all_in_memory{std::vector<regalloc::RegisterID>(fn.tmps.size())};
   FrameLayout frame = compute_frame_layout(info, all_in_memory);
   std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
   InstructionSelector selector(info, frame, labels, streamer);
 
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(
+  const regalloc::ConflictGraph conflicts = regalloc::build_conflict_graph(
       fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs, word_bytes);
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
-  const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {
+  const auto cost = [&](u32 vertex, std::span<const regalloc::RegisterID> registers) {
     const ssa::ProgramPoint point = info.instruction_cfg.points[vertex];
     const float prologue = vertex == 0 ? selector.prologue_size_in_bytes(registers) : 0;
     return prologue +
            static_cast<float>(info.loops.loop_weight(point.block)) * selector.size_in_bytes(point, registers);
   };
-  const ralloc::RegisterAssignment assignment =
-      ralloc::assign_registers(fn, info.instruction_cfg, conflicts, register_count, cost, options.max_assignments);
+  const regalloc::RegisterAssignment assignment =
+      regalloc::assign_registers(fn, info.instruction_cfg, conflicts, register_count, cost, options.max_assignments);
   frame = compute_frame_layout(info, assignment);
   check_stack_frame_size(fn, module, frame);
   replace_slot_labels(fn, module, frame, slot_names, labels, streamer.context());

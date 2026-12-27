@@ -22,7 +22,7 @@
  * (c) 2010-2012 Goethe-Universität Frankfurt
  */
 
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include <algorithm>
 #include <cmath>
 #include <compare>
@@ -31,12 +31,12 @@
 #include <ranges>
 #include <stdexcept>
 #include <utility>
-#include "core/compile/ralloc/elimination_ordering.hpp"
-#include "core/compile/ralloc/tree_decomposition.hpp"
+#include "core/compile/regalloc/elimination_ordering.hpp"
+#include "core/compile/regalloc/tree_decomposition.hpp"
 #include "core/ds/insert_sorted.hpp"
 #include "core/ds/sort_unique.hpp"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 namespace {
 // The candidate register assignments for the subtree of a node, one in each row of two arrays.
@@ -207,7 +207,7 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
     bts::insert_sorted(list.variables, variable);
   }
 
-  // Compute the cost here, so that later introductions copy only usable candidates. The cost must depend only on the
+  // Compute the cost here, so that later introductions copy only valid candidates. The cost must depend only on the
   // registers of the variables alive at the vertex, so candidates that agree on those registers share one call.
   const std::span<const u32> alive = conflicts.alive.successors(vertex);
   const auto differs = [&](std::size_t a, std::size_t b) {
@@ -215,15 +215,15 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
   };
   sort_rows(spare.rows, list, alive, spare);
   spare.vertex_costs.resize(list.size);
-  float price = 0;
+  float vertex_cost = 0;
   for (std::size_t i = 0; i < list.size; ++i) {
     const std::size_t row = spare.rows[i];
     if (i == 0 || differs(spare.rows[i - 1], row)) {
       for (const u32 variable : alive)
         spare.tmp_registers[conflicts.tmps[variable].value] = list.register_row(row)[variable];
-      price = cost(vertex, spare.tmp_registers);
+      vertex_cost = cost(vertex, spare.tmp_registers);
     }
-    spare.vertex_costs[row] = price;
+    spare.vertex_costs[row] = vertex_cost;
   }
   for (const u32 variable : alive) spare.tmp_registers[conflicts.tmps[variable].value] = {};
   spare.list.clear_rows(list.cost_count + 1);
@@ -346,4 +346,4 @@ RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCF
   return {.registers = std::move(registers), .cost = root.cost_row(0)[0], .optimal = root.optimal};
 }
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

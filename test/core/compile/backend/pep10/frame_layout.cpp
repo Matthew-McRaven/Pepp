@@ -38,7 +38,7 @@ void check_offsets(const ssa::Function &fn, const ssa::Module &module, const bac
 } // namespace
 
 TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  using ralloc::RegisterID;
+  using regalloc::RegisterID;
 
   ssa::Module module;
   support::SourceFileTable sources;
@@ -63,7 +63,7 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 }
 )",
                                            module, sources);
-  ralloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
+  regalloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
   assignment.registers[find_tmp(fn, module, "b").value] = backend::pep10::register_x;
   assignment.registers[find_tmp(fn, module, "reg").value] = backend::pep10::register_a;
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment);

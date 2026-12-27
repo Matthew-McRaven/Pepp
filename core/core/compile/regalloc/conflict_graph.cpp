@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ralloc/conflict_graph.hpp"
+#include "core/compile/regalloc/conflict_graph.hpp"
 #include <algorithm>
 #include <functional>
 #include <iterator>
@@ -29,7 +29,7 @@
 #include "core/ds/disjoint_set.hpp"
 #include "core/ds/sort_unique.hpp"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 namespace {
 // Returns the temporaries that have a variable, in increasing order.
@@ -178,4 +178,4 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
   return ret;
 }
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

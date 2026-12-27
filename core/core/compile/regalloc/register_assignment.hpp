@@ -21,12 +21,12 @@
 #include <span>
 #include <vector>
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ralloc/conflict_graph.hpp"
-#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/compile/regalloc/conflict_graph.hpp"
+#include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 // A register of the target, numbered from one. Zero means memory.
 using RegisterID = bts::OpaqueHandle<struct RegisterTag, u8>;
@@ -35,7 +35,7 @@ struct RegisterAssignment {
   // Indexed by TmpID.
   std::vector<RegisterID> registers;
   float cost = 0;
-  // True only if assign_registers() dropped no assignment to meet its limit. No usable assignment then costs less.
+  // True only if assign_registers() dropped no assignment to meet its limit. No valid assignment then costs less.
   bool optimal = false;
 };
 
@@ -46,7 +46,7 @@ inline constexpr std::size_t default_max_assignments = 3000;
 // variable stays in memory. Keeps up to the given number of assignments at each tree decomposition node, or one more
 // than the number of registers if that is larger, so a lower limit may miss the cheapest assignment.
 //
-// Callers must pass a cost function returning infinity for an assignment unusable by the target, and a finite cost when
+// Callers must pass a cost function returning infinity for an assignment invalid for the target, and a finite cost when
 // every variable alive at the vertex is in memory. Its result must depend only on the registers of those variables.
 // Throws std::logic_error if no assignment has a finite cost.
 RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
@@ -54,4 +54,4 @@ RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCF
                                     const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
                                     std::size_t max_assignments = default_max_assignments);
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

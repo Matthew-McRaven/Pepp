@@ -61,15 +61,15 @@ inline bool is_signed(ssa::DataType type) {
 }
 
 struct ScratchRegister {
-  ralloc::RegisterID reg;
+  regalloc::RegisterID reg;
   // True if the caller must pop the register afterward.
   bool pushed = false;
 };
 
-void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc::RegisterID reg);
+void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regalloc::RegisterID reg);
 // Pops the register if live after the instruction or jump, or else drops its word. Callers must restore in reverse
 // order of pushes.
-void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, ralloc::RegisterID reg, ssa::ProgramPoint point);
+void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, regalloc::RegisterID reg, ssa::ProgramPoint point);
 // Returns the result's register, or else a dying operand's, or else a scavenged one.
 ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
                                  ssa::ProgramPoint point);
@@ -79,10 +79,10 @@ ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &build
 ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref,
                                    ssa::ProgramPoint point);
 // Callers must pass shl, shr or sar, a count from 0 to 15, and a word in memory or in an immediate.
-void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg,
+void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, regalloc::RegisterID reg,
                          u32 count);
 // Sets every bit of the register to its sign bit.
-void append_sign_copies(MachineIRBuilder &builder, ralloc::RegisterID reg);
+void append_sign_copies(MachineIRBuilder &builder, regalloc::RegisterID reg);
 
 // Each select_*() preserves the registers live after its instruction or jump.
 
@@ -97,11 +97,11 @@ void select_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
                        u32 count);
 // Overwrites the register. Callers must pass the memory operand of the first byte.
 void append_word_stores(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value, u32 size,
-                        const ValueLocation &memory, ralloc::RegisterID scratch);
+                        const ValueLocation &memory, regalloc::RegisterID scratch);
 // Stores sign copies for a signed data type, and 0 otherwise, from the given word up. Overwrites the register.
 // Callers must load the word below the given one into the register.
 void append_high_words(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
-                       ralloc::RegisterID scratch, u32 first_word);
+                       regalloc::RegisterID scratch, u32 first_word);
 // Passes must leave every blit whole, so that we can later also call a runtime helper from here.
 void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
 // An aggregate or 8-byte result goes to the memory of the call's temporary, or above the arguments if there is none.

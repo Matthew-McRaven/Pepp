@@ -17,14 +17,23 @@
 #pragma once
 
 #include <vector>
+#include "core/compile/ir_ssa/block.hpp"
+#include "core/compile/ir_ssa/function.hpp"
 #include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
-// Returns every node in elimination order. Thorup's heuristic gives small bags for structured code (Mikkel Thorup, "All
-// Structured Programs have Small Tree-Width and Good Register Allocation", Appendix A). Nodes must follow layout order,
-// since the heuristic skips an edge from node i to i + 1 as falling through. Every edge must target a node.
-std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg);
+// A control flow graph with one vertex per instruction and jump, in layout order. Any change to the function
+// invalidates the graph.
+struct InstructionCFG {
+  // Indexed by vertex. The instruction or jump at the vertex.
+  std::vector<ssa::ProgramPoint> points;
+  // The successors of each vertex.
+  bts::VecGraph<u32> graph;
+};
 
-} // namespace pepp::tc::ralloc
+// Keeps duplicate edges. Throws std::logic_error if a jump targets a block outside the function.
+InstructionCFG build_instruction_cfg(const ssa::Function &fn);
+
+} // namespace pepp::tc::regalloc

@@ -40,14 +40,14 @@
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
-#include "core/compile/ralloc/conflict_graph.hpp"
+#include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 
 using namespace pepp::tc;
 
 // Returns an assignment that puts every value of the function in memory.
-inline ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
-  return {std::vector<ralloc::RegisterID>(fn.tmps.size())};
+inline regalloc::RegisterAssignment in_memory(const ssa::Function &fn) {
+  return {std::vector<regalloc::RegisterID>(fn.tmps.size())};
 }
 
 // The selection state of one function.
@@ -70,7 +70,7 @@ inline std::string context_source(const AsmbContext &ctx) {
 
 // Returns true for a copy within one slot, which final selection drops and a dry run counts in full.
 inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::FrameLayout &frame,
-                                const ralloc::RegisterAssignment &assignment) {
+                                const regalloc::RegisterAssignment &assignment) {
   if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) return false;
   const u32 from = ins.args[0].tmp_id().value, to = ins.to.tmp_id().value;
   return !assignment.registers[from] && !assignment.registers[to] && frame.offsets[from] == frame.offsets[to];
@@ -78,7 +78,7 @@ inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::Frame
 
 // Returns the function's code under the assignment, and checks that the dry runs counted its size.
 inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const ssa::Module &module,
-                                                const ralloc::RegisterAssignment &assignment) {
+                                                const regalloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
@@ -107,14 +107,14 @@ inline void check_code(std::string_view assembly, std::unique_ptr<AsmbContext> c
 
 // Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
 // conflicting variable already has the drawn register.
-inline ralloc::RegisterAssignment random_assignment(const ssa::Function &fn, const ralloc::ConflictGraph &conflicts,
-                                                    u32 seed) {
-  constexpr std::array registers{ralloc::RegisterID{}, backend::pep10::register_a, backend::pep10::register_x};
-  ralloc::RegisterAssignment ret = in_memory(fn);
+inline regalloc::RegisterAssignment random_assignment(const ssa::Function &fn, const regalloc::ConflictGraph &conflicts,
+                                                      u32 seed) {
+  constexpr std::array registers{regalloc::RegisterID{}, backend::pep10::register_a, backend::pep10::register_x};
+  regalloc::RegisterAssignment ret = in_memory(fn);
   // The engine's output is the same in every standard library, but a distribution's is not.
   std::mt19937 rng(seed);
   for (u32 variable = 0; variable < conflicts.tmps.size(); ++variable) {
-    const ralloc::RegisterID reg = registers[rng() % registers.size()];
+    const regalloc::RegisterID reg = registers[rng() % registers.size()];
     const auto holds = [&](u32 other) { return ret.registers[conflicts.tmps[other].value] == reg; };
     if (std::ranges::none_of(conflicts.graph.neighbors(variable), holds))
       ret.registers[conflicts.tmps[variable].value] = reg;
@@ -149,7 +149,7 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   for (const auto &other : module.functions | std::views::drop(1)) other->linkage = ssa::Linkage::AvailableExternally;
   const ssa::Function &fn = *module.functions[0];
   const backend::FunctionLoweringInfo info = lowering_info(fn, module);
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(
+  const regalloc::ConflictGraph conflicts = regalloc::build_conflict_graph(
       fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs, backend::pep10::word_bytes);
   // 50 seeds reach all 13 assignments of three values that live throughout @f, if they are its first variables.
   for (u32 seed = 0; seed < seed_count; ++seed) {

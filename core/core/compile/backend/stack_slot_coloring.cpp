@@ -18,12 +18,12 @@
 #include "core/compile/backend/stack_slot_coloring.hpp"
 #include <algorithm>
 #include <utility>
-#include "core/compile/ralloc/conflict_graph.hpp"
+#include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/ds/graph/chaitin_coloring.hpp"
 
 namespace pepp::tc::backend {
 
-std::vector<std::vector<ssa::TmpID>> color_slots(const ssa::Function &fn, const ralloc::InstructionCFG &cfg,
+std::vector<std::vector<ssa::TmpID>> color_slots(const ssa::Function &fn, const regalloc::InstructionCFG &cfg,
                                                  const ssa::InstructionLiveness &liveness, const ssa::LoopInfo &loops,
                                                  std::span<const ssa::TmpID> tmps) {
   // Group by size, since selection may store one word of a result before it reads the next word of an operand.
@@ -37,9 +37,8 @@ std::vector<std::vector<ssa::TmpID>> color_slots(const ssa::Function &fn, const 
 
   std::vector<std::vector<ssa::TmpID>> ret;
   for (const auto &[size, group] : groups) {
-    const std::vector<u32> colors =
-        bts::chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, cfg, liveness, group),
-                              ralloc::find_copy_hints(fn, loops, group));
+    const std::vector<u32> colors = bts::chaitin_coloring(regalloc::build_tmp_conflict_graph(fn, cfg, liveness, group),
+                                                          regalloc::find_copy_hints(fn, loops, group));
     const std::size_t first_slot = ret.size();
     ret.resize(first_slot + std::ranges::max(colors) + 1);
     for (std::size_t i = 0; i < group.size(); ++i) ret[first_slot + colors[i]].push_back(group[i]);

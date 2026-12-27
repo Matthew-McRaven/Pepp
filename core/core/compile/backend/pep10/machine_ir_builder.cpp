@@ -30,7 +30,7 @@ MachineIRBuilder::MachineIRBuilder(const ssa::Function &fn, Streamer<PepInstruct
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = context().local_symbol();
 }
 
-void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode,
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg, pep::AddrMode mode,
                                           Operand operand) {
   using enum pep::AddrMode;
   const pep::InstructionDefinition *row = pep::pep10::row_of(behavior, register_of(reg));
@@ -42,19 +42,19 @@ void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, ralloc
 }
 
 void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode, Operand operand) {
-  append_instruction(behavior, ralloc::RegisterID{}, mode, operand);
+  append_instruction(behavior, regalloc::RegisterID{}, mode, operand);
 }
 
-void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg,
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg,
                                           const ValueLocation &location) {
   append_instruction(behavior, reg, location.mode, location.operand);
 }
 
 void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, const ValueLocation &location) {
-  append_instruction(behavior, ralloc::RegisterID{}, location);
+  append_instruction(behavior, regalloc::RegisterID{}, location);
 }
 
-void MachineIRBuilder::append_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
+void MachineIRBuilder::append_move(regalloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
                                    u8 bytes) {
   append_instruction(load_behavior(bytes), reg, from);
   append_instruction(store_behavior(bytes), reg, to);
@@ -85,18 +85,18 @@ void MachineIRBuilder::append_address(core::symbol::Entry *label) {
 }
 
 // Copy through the stack, since no Pep/10 instruction moves one register to the other.
-void MachineIRBuilder::copy_register(ralloc::RegisterID from, ralloc::RegisterID to) {
+void MachineIRBuilder::copy_register(regalloc::RegisterID from, regalloc::RegisterID to) {
   if (from == to) return;
   push(from);
   pop(to);
 }
 
-void MachineIRBuilder::push(ralloc::RegisterID reg) {
+void MachineIRBuilder::push(regalloc::RegisterID reg) {
   reserve_bytes(word_bytes);
   append_instruction(STW, reg, stack_location());
 }
 
-void MachineIRBuilder::pop(ralloc::RegisterID reg) {
+void MachineIRBuilder::pop(regalloc::RegisterID reg) {
   append_instruction(LDW, reg, stack_location());
   drop_word();
 }

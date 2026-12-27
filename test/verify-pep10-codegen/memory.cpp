@@ -38,7 +38,7 @@ TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][ki
 )",
                                            module, sources);
   SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const regalloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
   CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) != 0);
@@ -180,7 +180,7 @@ define @main() -> i16 {
   support::SourceFileTable sources;
   parse_module("form tac\n" + std::string(il), module, sources);
   const ssa::Function &fn = *module.functions[0];
-  ralloc::RegisterAssignment assignment = in_memory(fn);
+  regalloc::RegisterAssignment assignment = in_memory(fn);
   CHECK(context_source(*select_code(fn, module, assignment)).contains(",sx"));
   assignment.registers[find_tmp(fn, module, "p9").value] = backend::pep10::register_x;
   CHECK(context_source(*select_code(fn, module, assignment)).contains("8,x"));

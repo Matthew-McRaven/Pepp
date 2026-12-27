@@ -19,7 +19,7 @@
 #include <optional>
 #include <vector>
 #include "core/compile/backend/function_lowering_info.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::backend::pep10 {
@@ -37,6 +37,6 @@ struct FrameLayout {
 // a BaseOffsets entry or equivalent memory. Callers must pass a function that passes verify_tac(), with analyses and an
 // assignment built from its current state. Throws std::logic_error for an aggregate call result with more than one
 // definition, and for an Alloc or such a result aligned above module.layout.max_align.
-FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc::RegisterAssignment &assignment);
+FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regalloc::RegisterAssignment &assignment);
 
 } // namespace pepp::tc::backend::pep10

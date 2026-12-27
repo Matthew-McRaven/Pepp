@@ -32,7 +32,7 @@ bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destin
 
 // Overwrites the register. Callers must pass known addresses.
 void append_copy_by_pieces(MachineIRBuilder &builder, const ValueLocation &source, const ValueLocation &destination,
-                           u32 size, ralloc::RegisterID scratch) {
+                           u32 size, regalloc::RegisterID scratch) {
   for (u32 offset = 0; offset < size; offset += word_bytes) {
     const u8 bytes = std::min<u32>(size - offset, word_bytes);
     const ValueLocation from = memory_location(with_offset(source, offset));
@@ -97,7 +97,7 @@ void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
     if (scratch.pushed) builder.pop(scratch.reg);
   } else {
     // The loop overwrites A and X.
-    const auto must_push = [&](ralloc::RegisterID reg) {
+    const auto must_push = [&](regalloc::RegisterID reg) {
       return reg == source.reg || reg == destination.reg || vrm.is_register_used(reg, point);
     };
     const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
@@ -125,14 +125,15 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   const bool uses_a_before_call =
       is_indirect || result_in_memory || std::ranges::any_of(params, &ssa::AbiParam::is_byval);
   const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
-  const ralloc::RegisterID first_argument_reg = arrives_in_a ? vrm.location_of(call.args[0]).reg : ralloc::RegisterID{};
+  const regalloc::RegisterID first_argument_reg =
+      arrives_in_a ? vrm.location_of(call.args[0]).reg : regalloc::RegisterID{};
   // The code before CALL may overwrite A and X. If it needs A, push the register holding the first argument, and load A
   // from the pushed word just before CALL.
-  const ralloc::RegisterID reload_reg = uses_a_before_call ? first_argument_reg : ralloc::RegisterID{};
+  const regalloc::RegisterID reload_reg = uses_a_before_call ? first_argument_reg : regalloc::RegisterID{};
 
   // The callee may overwrite A and X. A push keeps both, so arguments remain readable there.
   // CALL cannot read a register, so also push a register holding the pointer.
-  const auto must_push = [&](ralloc::RegisterID reg) {
+  const auto must_push = [&](regalloc::RegisterID reg) {
     return reg == reload_reg || reg == callee.reg || vrm.is_register_used(reg, point);
   };
   const bool a_pushed = must_push(register_a), x_pushed = must_push(register_x);
@@ -160,15 +161,16 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
     return call.args[i] != ssa::undef || needs_extension(params[i].type, layout);
   };
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && needs_placement(i); };
-  const auto store_argument = [&](std::size_t i, ralloc::RegisterID reg) {
+  const auto store_argument = [&](std::size_t i, regalloc::RegisterID reg) {
     builder.append_instruction(STW, reg, builder.stack_location(locations.arguments[i].stack_offset));
   };
   // Store stack arguments already in registers first, since the loads below overwrite A or X.
   for (std::size_t i = 0; i < call.args.size(); ++i)
-    if (const ralloc::RegisterID reg = vrm.location_of(call.args[i]).reg; reg && needs_store(i)) store_argument(i, reg);
+    if (const regalloc::RegisterID reg = vrm.location_of(call.args[i]).reg; reg && needs_store(i))
+      store_argument(i, reg);
 
   // Keep a first argument in A by loading the stack arguments into X, unless the code before CALL reloads A anyway.
-  const ralloc::RegisterID scratch_reg =
+  const regalloc::RegisterID scratch_reg =
       first_argument_reg == register_a && !uses_a_before_call ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (needs_store(i) && !params[i].is_byval() && !vrm.location_of(call.args[i]).reg) {
@@ -210,7 +212,7 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   builder.drop_bytes(reserved_bytes);
   if (ins.to && !result_in_memory) {
     const ssa::TmpID to = ins.to.tmp_id();
-    if (const ralloc::RegisterID reg = vrm.assigned_register(to)) builder.copy_register(register_a, reg);
+    if (const regalloc::RegisterID reg = vrm.assigned_register(to)) builder.copy_register(register_a, reg);
     else if (vrm.is_read(to) && ssa::size_of(ins.cls) <= word_bytes)
       builder.append_instruction(STW, register_a, vrm.slot_location(to));
     else if (vrm.is_read(to)) {

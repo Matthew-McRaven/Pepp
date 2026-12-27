@@ -50,7 +50,7 @@ bool is_word_in_memory(const ValueLocation &location) {
 // Preserves the registers live after the instruction or jump.
 void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref from, ssa::TmpID to, ssa::ProgramPoint point) {
   if (from == ssa::Ref::tmp(to)) return;
-  else if (const ralloc::RegisterID reg = vrm.assigned_register(to)) return load(vrm, builder, from, reg);
+  else if (const regalloc::RegisterID reg = vrm.assigned_register(to)) return load(vrm, builder, from, reg);
   const ScratchRegister value = register_for_value(vrm, builder, from, point);
   load(vrm, builder, from, value.reg);
   builder.append_instruction(STW, value.reg, vrm.slot_location(to));
@@ -87,7 +87,7 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
   if (right_location.slot_address) load(vrm, builder, right, scratch.reg);
   // No instruction reads two registers, so push a right operand held in one. Both operands may be the same temporary,
   // so push before negating.
-  const ralloc::RegisterID right_reg = right_location.slot_address ? scratch.reg : right_location.reg;
+  const regalloc::RegisterID right_reg = right_location.slot_address ? scratch.reg : right_location.reg;
   if (right_reg) builder.push(right_reg);
   load(vrm, builder, left, scratch.reg);
   if (negate) builder.append_instruction(NEG, scratch.reg);
@@ -104,7 +104,7 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
 }
 
 // Sign-extends the low byte. Callers must clear the high byte first.
-void append_sign_extension(MachineIRBuilder &builder, ralloc::RegisterID reg) {
+void append_sign_extension(MachineIRBuilder &builder, regalloc::RegisterID reg) {
   const Immediate sign_bit = word_immediate(0x80, Radix::Hexadecimal);
   builder.append_instruction(XOR, reg, pep::AddrMode::I, sign_bit);
   builder.append_instruction(SUB, reg, pep::AddrMode::I, sign_bit);
@@ -193,7 +193,7 @@ void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::I
 }
 
 // Clears the register's high byte. Callers must pass a value of at most a word.
-void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc::RegisterID reg) {
+void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regalloc::RegisterID reg) {
   const ValueLocation from = vrm.location_of(ref);
   // Memory holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
   if (is_word_in_memory(from)) builder.append_instruction(LDB, reg, with_offset(from, 1));
@@ -225,7 +225,7 @@ void select_ext(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins
 }
 
 // Callers must pass shl, shr or sar, and a count from 1 to 15.
-void append_shift(MachineIRBuilder &builder, ssa::Op op, ralloc::RegisterID reg, u32 count) {
+void append_shift(MachineIRBuilder &builder, ssa::Op op, regalloc::RegisterID reg, u32 count) {
   if (op == ssa::Op::Sar && count == word_bits - 1) return append_sign_copies(builder, reg);
 
   // A rotation passes through C, so it cycles 17 bits. A large shl or shr takes fewer instructions as a rotation in the
@@ -275,7 +275,7 @@ void select_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
 }
 } // namespace
 
-void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg,
+void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, regalloc::RegisterID reg,
                          u32 count) {
   if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_word_in_memory(from)) {
     // LDBr zero-extends the high byte, so ASRr needs no ANDr. A shift by 15 is shorter as a rotation.
@@ -287,7 +287,7 @@ void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocat
   }
 }
 
-void append_sign_copies(MachineIRBuilder &builder, ralloc::RegisterID reg) {
+void append_sign_copies(MachineIRBuilder &builder, regalloc::RegisterID reg) {
   // ASLr moves the sign into C, which LDWr keeps.
   builder.append_instruction(ASL, reg);
   builder.append_instruction(LDW, reg, pep::AddrMode::I, word_immediate(0));
@@ -297,23 +297,23 @@ void append_sign_copies(MachineIRBuilder &builder, ralloc::RegisterID reg) {
 
 ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
                                  ssa::ProgramPoint point) {
-  if (const ralloc::RegisterID reg = vrm.assigned_register(ins.to.tmp_id())) return {reg};
+  if (const regalloc::RegisterID reg = vrm.assigned_register(ins.to.tmp_id())) return {reg};
   const std::span<const ssa::TmpID> live = vrm.info().liveness.live_after(point);
   for (const ssa::Ref operand : ins.args) {
     if (!operand.is_tmp() || std::ranges::find(live, operand.tmp_id()) != live.end()) continue;
-    else if (const ralloc::RegisterID reg = vrm.location_of(operand).reg) return {reg};
+    else if (const regalloc::RegisterID reg = vrm.location_of(operand).reg) return {reg};
   }
   return scavenge_register(vrm, builder, point);
 }
 
 ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::ProgramPoint point) {
-  for (const ralloc::RegisterID reg : {register_a, register_x})
+  for (const regalloc::RegisterID reg : {register_a, register_x})
     if (!vrm.is_register_used(reg, point)) return {reg};
   builder.push(register_a);
   return {.reg = register_a, .pushed = true};
 }
 
-void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc::RegisterID reg) {
+void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regalloc::RegisterID reg) {
   const ValueLocation from = vrm.location_of(ref);
   if (from.reg) builder.copy_register(from.reg, reg);
   else if (!from.slot_address) builder.append_instruction(LDW, reg, from);
@@ -329,11 +329,11 @@ void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc
 
 ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref,
                                    ssa::ProgramPoint point) {
-  if (const ralloc::RegisterID reg = vrm.location_of(ref).reg) return {reg};
+  if (const regalloc::RegisterID reg = vrm.location_of(ref).reg) return {reg};
   else return scavenge_register(vrm, builder, point);
 }
 
-void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, ralloc::RegisterID reg, ssa::ProgramPoint point) {
+void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, regalloc::RegisterID reg, ssa::ProgramPoint point) {
   if (vrm.is_register_used(reg, point)) builder.pop(reg);
   else builder.drop_word();
 }
@@ -352,7 +352,7 @@ InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, const
     _next_blocks[info.block_order[i - 1]->id] = info.block_order[i];
 }
 
-void InstructionSelector::select_function(std::span<const ralloc::RegisterID> registers) {
+void InstructionSelector::select_function(std::span<const regalloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
   const ssa::Function &fn = _info.fn;
 
@@ -366,12 +366,12 @@ void InstructionSelector::select_function(std::span<const ralloc::RegisterID> re
   }
 }
 
-u32 InstructionSelector::size_in_bytes(ssa::ProgramPoint point, std::span<const ralloc::RegisterID> registers) {
+u32 InstructionSelector::size_in_bytes(ssa::ProgramPoint point, std::span<const regalloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
   return _builder.dry_run_size_in_bytes([&] { select(vrm, point); });
 }
 
-u32 InstructionSelector::prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers) {
+u32 InstructionSelector::prologue_size_in_bytes(std::span<const regalloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
   return _builder.dry_run_size_in_bytes([&] { append_prologue(vrm); });
 }
@@ -384,7 +384,7 @@ void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
     const ssa::TmpID param = _info.fn.start()->params.at(i);
     // A byval parameter needs no move, since we recompute its address at each use.
     if (_info.base_offsets.find(param)) continue;
-    const ralloc::RegisterID argument_reg = locations.arguments[i].reg, param_reg = vrm.assigned_register(param);
+    const regalloc::RegisterID argument_reg = locations.arguments[i].reg, param_reg = vrm.assigned_register(param);
     if (argument_reg && param_reg) _builder.copy_register(argument_reg, param_reg);
     else if (argument_reg && vrm.is_read(param))
       _builder.append_instruction(STW, argument_reg, vrm.slot_location(param));

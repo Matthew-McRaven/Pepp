@@ -21,7 +21,7 @@
 #include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 // A tree decomposition of a control flow graph. We call the graph's nodes vertices, to distinguish them from the tree's
 // nodes. Some bag holds both ends of each edge, and the nodes whose bags hold a given vertex form a subtree.
@@ -44,4 +44,4 @@ TreeDecomposition build_tree_decomposition(const bts::VecGraph<u32> &cfg, std::s
 // and a join node's two children repeat its bag. Numbers nodes depth first, so each subtree takes consecutive indices.
 TreeDecomposition build_nice_tree_decomposition(const TreeDecomposition &tree);
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

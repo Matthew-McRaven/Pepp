@@ -21,7 +21,7 @@
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/compile/backend/pep10/virt_reg_map.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
@@ -59,14 +59,14 @@ public:
   void set_volatile(bool is_volatile) { _is_volatile = is_volatile; }
 
   // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
-  void append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg,
+  void append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg,
                           pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
   void append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary,
                           Operand operand = {});
-  void append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
+  void append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg, const ValueLocation &location);
   void append_instruction(pep::SharedOpBehavior behavior, const ValueLocation &location);
   // Copies a byte or word, overwriting the register.
-  void append_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
+  void append_move(regalloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
   // Computes the address of an s mode operand in A.
   void append_stack_address(const Operand &operand);
 
@@ -80,9 +80,9 @@ public:
   // Appends a word holding the label's address.
   void append_address(core::symbol::Entry *label);
 
-  void copy_register(ralloc::RegisterID from, ralloc::RegisterID to);
-  void push(ralloc::RegisterID reg);
-  void pop(ralloc::RegisterID reg);
+  void copy_register(regalloc::RegisterID from, regalloc::RegisterID to);
+  void push(regalloc::RegisterID reg);
+  void pop(regalloc::RegisterID reg);
   void drop_word();
   // Moves SP down. Appends nothing for 0.
   void reserve_bytes(u32 bytes);

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ralloc/tree_decomposition.hpp"
+#include "core/compile/regalloc/tree_decomposition.hpp"
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
@@ -23,10 +23,10 @@
 #include <ranges>
 #include <utility>
 #include <vector>
-#include "core/compile/ralloc/elimination_ordering.hpp"
+#include "core/compile/regalloc/elimination_ordering.hpp"
 
 namespace {
-using Node = pepp::tc::ralloc::TreeDecomposition::Node;
+using Node = pepp::tc::regalloc::TreeDecomposition::Node;
 
 bool holds(const Node &node, u32 vertex) { return std::ranges::binary_search(node.bag, vertex); }
 
@@ -83,7 +83,7 @@ std::size_t largest_bag_size(const std::vector<Node> &nodes) {
 } // namespace
 
 TEST_CASE("Tree decomposition", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ralloc;
+  using namespace pepp::tc::regalloc;
 
   // A while inside a do-while, whose ordering depends on both sets of maximal chains.
   const std::array<std::pair<u32, u32>, 7> nested_loops{{{0, 1}, {1, 2}, {1, 4}, {2, 3}, {3, 1}, {4, 0}, {4, 5}}};

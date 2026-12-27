@@ -20,7 +20,7 @@
 #include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
@@ -30,7 +30,7 @@ namespace pepp::tc::backend::pep10 {
 // weighted by LoopInfo::loop_weight(). Pass find_slot_names() to label slots with C names instead of local labels.
 // Callers must pass a TAC function and a streamer on a define_symbols() context. Throws std::runtime_error as
 // InstructionSelector does, and for a stack frame over 0xFFFF bytes.
-ralloc::RegisterAssignment
+regalloc::RegisterAssignment
 codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
                  const CodeGenOptions &options = {},
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names = {});

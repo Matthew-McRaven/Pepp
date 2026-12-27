@@ -44,7 +44,7 @@ ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::Tmp
 }
 } // namespace
 
-FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc::RegisterAssignment &assignment) {
+FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regalloc::RegisterAssignment &assignment) {
   const ssa::Function &fn = info.fn;
   const ssa::Module &module = info.module;
   const u32 max_align = module.layout.max_align;

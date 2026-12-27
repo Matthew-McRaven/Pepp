@@ -51,7 +51,7 @@ define @g(%m: i16) {
   const ssa::Function &fn = *module.functions[0];
   AsmbContext ctx;
   StreamerBase streamer(ctx);
-  ralloc::RegisterAssignment assignment{std::vector<ralloc::RegisterID>(fn.tmps.size())};
+  regalloc::RegisterAssignment assignment{std::vector<regalloc::RegisterID>(fn.tmps.size())};
   auto labels = backend::pep10::create_slot_labels(
       backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment), ctx);
   const std::size_t m = find_tmp(fn, module, "m").value, i = find_tmp(fn, module, "i").value,

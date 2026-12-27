@@ -29,7 +29,7 @@ namespace {
 constexpr bool reverses_wide_shift(u32 count) { return count > 8; }
 
 // Adds two words and C, for a word above word 0. Leaves the carry out in C, except for the last word.
-void append_add_with_carry(MachineIRBuilder &builder, ralloc::RegisterID scratch, const ValueLocation &left,
+void append_add_with_carry(MachineIRBuilder &builder, regalloc::RegisterID scratch, const ValueLocation &left,
                            const ValueLocation &right, bool is_last) {
   // Rotate C into a zeroed register.
   builder.append_instruction(LDW, scratch, pep::AddrMode::I, word_immediate(0));
@@ -51,7 +51,7 @@ void append_add_with_carry(MachineIRBuilder &builder, ralloc::RegisterID scratch
 }
 
 // Like append_add_with_carry(), but subtracts. A clear C is a borrow, both in and out.
-void append_sub_with_borrow(MachineIRBuilder &builder, ralloc::RegisterID scratch, const ValueLocation &left,
+void append_sub_with_borrow(MachineIRBuilder &builder, regalloc::RegisterID scratch, const ValueLocation &left,
                             const ValueLocation &right, bool is_last) {
   builder.append_instruction(LDW, scratch, left);
   core::symbol::Entry *subtract = builder.next_local_label(), *done = nullptr;
@@ -74,7 +74,7 @@ void append_sub_with_borrow(MachineIRBuilder &builder, ralloc::RegisterID scratc
 
 // Overwrites the register. Callers must pass the memory operand of the first byte.
 void append_word_moves(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
-                       ralloc::RegisterID scratch, const ValueLocation &memory) {
+                       regalloc::RegisterID scratch, const ValueLocation &memory) {
   const u32 size = ssa::load_store_size(ins);
   if (ins.op.op == ssa::Op::Store) return append_word_stores(vrm, builder, ins.args[0], size, memory, scratch);
 
@@ -90,13 +90,13 @@ void append_word_moves(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
 // Shifts two adjacent words of the value. For shl, returns the register holding the high word, and for shr and sar, the
 // low word. Up to a count of 8, the other register holds the other word. For shr, callers must clear the sign copies in
 // it. Overwrites A and X. Callers must pass the lower word's index and a count from 1 to 15.
-ralloc::RegisterID append_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Op op, ssa::Ref value,
-                                     u32 low_word, u32 count) {
+regalloc::RegisterID append_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Op op, ssa::Ref value,
+                                       u32 low_word, u32 count) {
   const bool is_reversed = reverses_wide_shift(count);
   const bool goes_left = (op == ssa::Op::Shl) != is_reversed;
   builder.append_instruction(LDW, register_a, vrm.word_location(value, low_word + 1));
   builder.append_instruction(LDW, register_x, vrm.word_location(value, low_word));
-  const ralloc::RegisterID result = goes_left ? register_a : register_x, other = goes_left ? register_x : register_a;
+  const regalloc::RegisterID result = goes_left ? register_a : register_x, other = goes_left ? register_x : register_a;
   for (u32 step = 0; step < (is_reversed ? word_bits - count : count); ++step) {
     builder.append_instruction(goes_left ? ASL : ASR, other);
     builder.append_instruction(goes_left ? ROL : ROR, result);
@@ -156,7 +156,7 @@ void select_wide_access(const VirtRegMap &vrm, MachineIRBuilder &builder, const 
 }
 
 void append_word_stores(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value, u32 size,
-                        const ValueLocation &memory, ralloc::RegisterID scratch) {
+                        const ValueLocation &memory, regalloc::RegisterID scratch) {
   for (u32 word = 0; word < size / word_bytes; ++word)
     builder.append_move(scratch, vrm.word_location(value, word), with_offset(memory, word_offset(size, word)),
                         word_bytes);
@@ -165,7 +165,7 @@ void append_word_stores(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::R
 void select_wide_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
   if (ins.args[0] == ins.to) return;
   // Only the result of a trunc to i16 can be in a register.
-  else if (const ralloc::RegisterID reg = vrm.assigned_register(ins.to.tmp_id()))
+  else if (const regalloc::RegisterID reg = vrm.assigned_register(ins.to.tmp_id()))
     return builder.append_instruction(LDW, reg, vrm.word_location(ins.args[0], 0));
 
   const ScratchRegister scratch = scavenge_register(vrm, builder, point);
@@ -226,7 +226,7 @@ void select_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
 }
 
 void append_high_words(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
-                       ralloc::RegisterID scratch, u32 first_word) {
+                       regalloc::RegisterID scratch, u32 first_word) {
   const u32 words = ssa::size_of(ins.cls) / word_bytes;
   if (first_word >= words) return;
   else if (is_signed(ins.op.type())) append_sign_copies(builder, scratch);

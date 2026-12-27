@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ralloc/conflict_graph.hpp"
+#include "core/compile/regalloc/conflict_graph.hpp"
 #include <algorithm>
 #include <catch/catch.hpp>
 #include <stdexcept>
@@ -33,7 +33,7 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
     const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
     const ssa::UseDefLists use_defs(fn);
     const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
-    return ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness, base_offsets, use_defs, 2);
+    return regalloc::build_conflict_graph(fn, regalloc::build_instruction_cfg(fn), liveness, base_offsets, use_defs, 2);
   };
 
   ssa::Module module;
@@ -54,7 +54,7 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
 }
 )",
                                            module, sources);
-  const ralloc::ConflictGraph conflicts = build_conflicts(fn);
+  const regalloc::ConflictGraph conflicts = build_conflicts(fn);
 
   // The parser assigns TmpIDs in order of first appearance. Nothing reads %unread (TmpID 6), and %v (TmpID 5), %arr
   // and %p (TmpIDs 9 and 10) have BaseOffsets entries, so none of the four has a variable.
@@ -91,7 +91,7 @@ define @f() {
 }
 )",
                                                cmp_module, sources);
-  const ralloc::ConflictGraph cmp_conflicts = build_conflicts(cmp_fn);
+  const regalloc::ConflictGraph cmp_conflicts = build_conflicts(cmp_fn);
   CHECK(std::ranges::equal(cmp_conflicts.alive.successors(3), std::vector<u32>{0, 1}));
   CHECK(std::ranges::equal(cmp_conflicts.graph.neighbors(0), std::vector<u32>{1}));
 
@@ -107,8 +107,8 @@ define @f() {
 )",
                                              wide_module, sources);
   const ssa::ControlFlowGraph wide_flow(wide);
-  const auto wide_graph = ralloc::build_tmp_conflict_graph(
-      wide, ralloc::build_instruction_cfg(wide), ssa::InstructionLiveness(wide, ssa::Liveness(wide, wide_flow)),
+  const auto wide_graph = regalloc::build_tmp_conflict_graph(
+      wide, regalloc::build_instruction_cfg(wide), ssa::InstructionLiveness(wide, ssa::Liveness(wide, wide_flow)),
       std::vector<TmpID>{TmpID{3}, TmpID{1}, TmpID{2}, TmpID{4}});
   const std::vector<std::vector<u32>> wide_neighbors{{1}, {0, 2}, {1}, {}};
   for (u32 position = 0; position < wide_neighbors.size(); ++position)

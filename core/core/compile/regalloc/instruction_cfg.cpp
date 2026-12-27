@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/compile/regalloc/instruction_cfg.hpp"
 #include <utility>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
   std::vector<ssa::ProgramPoint> points;
@@ -41,4 +41,4 @@ InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
   return {std::move(points), std::move(graph)};
 }
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

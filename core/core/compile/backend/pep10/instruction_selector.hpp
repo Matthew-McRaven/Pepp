@@ -25,7 +25,7 @@
 #include "core/compile/backend/pep10/virt_reg_map.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
@@ -39,10 +39,10 @@ public:
 
   // Appends the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
   // non-default section or an unsupported instruction, jump or operand.
-  void select_function(std::span<const ralloc::RegisterID> registers);
+  void select_function(std::span<const regalloc::RegisterID> registers);
   // Returns the maximum code size of an instruction or jump, and appends nothing. Throws as select_function() does.
-  u32 size_in_bytes(ssa::ProgramPoint point, std::span<const ralloc::RegisterID> registers);
-  u32 prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers);
+  u32 size_in_bytes(ssa::ProgramPoint point, std::span<const regalloc::RegisterID> registers);
+  u32 prologue_size_in_bytes(std::span<const regalloc::RegisterID> registers);
 
 private:
   // Reserves the frame and moves each argument to its parameter's register or slot.

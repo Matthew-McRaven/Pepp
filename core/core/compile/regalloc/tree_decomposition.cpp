@@ -22,7 +22,7 @@
  * (c) 2010-2011 Goethe-Universität Frankfurt
  */
 
-#include "core/compile/ralloc/tree_decomposition.hpp"
+#include "core/compile/regalloc/tree_decomposition.hpp"
 #include <algorithm>
 #include <iterator>
 #include <ranges>
@@ -31,7 +31,7 @@
 #include "core/ds/graph/undirected_graph.hpp"
 #include "core/ds/insert_sorted.hpp"
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 TreeDecomposition build_tree_decomposition(const bts::VecGraph<u32> &cfg, std::span<const u32> elimination_ordering) {
   bts::UndirectedGraph graph(cfg.size());
@@ -110,4 +110,4 @@ TreeDecomposition build_nice_tree_decomposition(const TreeDecomposition &tree) {
   return ret;
 }
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

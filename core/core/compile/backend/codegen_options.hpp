@@ -18,7 +18,7 @@
 
 #include <cstddef>
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
 
@@ -33,7 +33,7 @@ enum class CodeGenOptimizations : u8 {
 consteval void is_bitflags(CodeGenOptimizations);
 
 struct CodeGenOptions {
-  std::size_t max_assignments = ralloc::default_max_assignments;
+  std::size_t max_assignments = regalloc::default_max_assignments;
   // ReorderBlocks rotates loops. codegen_function() ignores the other flags.
   CodeGenOptimizations optimizations = CodeGenOptimizations::None;
 };

@@ -20,17 +20,17 @@
 #include "core/arch/pepx/isa/pep_registers.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/signature.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::backend::pep10 {
 
 // The registers that can hold a value, numbered for register allocation.
-inline constexpr ralloc::RegisterID register_a{1}, register_x{2};
+inline constexpr regalloc::RegisterID register_a{1}, register_x{2};
 inline constexpr u8 register_count = 2;
 
-constexpr pep::Register register_of(ralloc::RegisterID reg) {
+constexpr pep::Register register_of(regalloc::RegisterID reg) {
   if (reg == register_a) return pep::Register::A;
   else if (reg == register_x) return pep::Register::X;
   else return pep::Register::INVALID;
@@ -44,7 +44,7 @@ inline constexpr u32 return_address_bytes = 2;
 // Where the caller leaves one argument.
 struct ArgumentLocation {
   // Null for an argument on the stack.
-  ralloc::RegisterID reg;
+  regalloc::RegisterID reg;
   // The bytes from the stack pointer just before CALL to the argument. 0 for an argument in a register.
   u32 stack_offset = 0;
   bool operator==(const ArgumentLocation &) const = default;

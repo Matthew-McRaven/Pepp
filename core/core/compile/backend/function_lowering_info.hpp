@@ -31,7 +31,7 @@
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
-#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::backend {
@@ -58,7 +58,7 @@ struct FunctionLoweringInfo {
   const std::vector<std::optional<ssa::BaseOffset>> equivalent_memory =
       find_equivalent_memory(fn, base_offsets, use_defs, register_size_in_bytes);
   const ssa::InstructionLiveness liveness{fn, ssa::Liveness(fn, cfg)};
-  const ralloc::InstructionCFG instruction_cfg = ralloc::build_instruction_cfg(fn);
+  const regalloc::InstructionCFG instruction_cfg = regalloc::build_instruction_cfg(fn);
 };
 
 } // namespace pepp::tc::backend

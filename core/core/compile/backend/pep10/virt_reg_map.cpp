@@ -36,7 +36,7 @@ ValueLocation VirtRegMap::location_of(ssa::Ref ref) const {
 
   const ssa::TmpID tmp = ref.tmp_id();
   if (const ssa::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
-  else if (const ralloc::RegisterID reg = _registers[tmp.value]) return {reg};
+  else if (const regalloc::RegisterID reg = _registers[tmp.value]) return {reg};
   else if (const auto memory = equivalent_memory_location(tmp)) return *memory;
   else if (_labels[tmp.value]) return slot_location(tmp);
   else unsupported("a temporary with neither a register nor a slot label");
@@ -100,7 +100,7 @@ ValueLocation VirtRegMap::hidden_pointer_location() const {
   return {{}, pep::AddrMode::S, word_immediate(_frame.size + return_address_bytes)};
 }
 
-bool VirtRegMap::is_register_used(ralloc::RegisterID reg, ssa::ProgramPoint point) const {
+bool VirtRegMap::is_register_used(regalloc::RegisterID reg, ssa::ProgramPoint point) const {
   // Ignore the result, since the instruction writes it last. Callers must push an operand sharing the result's register
   // before overwriting that register.
   const ssa::Ref result = point.ins() ? point.ins()->to : ssa::Ref{};

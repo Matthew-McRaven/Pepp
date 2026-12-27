@@ -46,10 +46,10 @@ TEST_CASE("Pep/10 copy selection", "[scope:core][scope:core.compile][kind:int][a
          ADDSP   4,i
          RET
 )";
-  constexpr ralloc::RegisterID a = backend::pep10::register_a, x = backend::pep10::register_x, none{};
+  constexpr regalloc::RegisterID a = backend::pep10::register_a, x = backend::pep10::register_x, none{};
   // TmpID 0 is unused, and %a, %b, %c, %d, %e and %g follow. Under the first assignment, both registers hold live
   // values at the copy of %c.
-  const std::array<std::vector<ralloc::RegisterID>, 3> assignments{{
+  const std::array<std::vector<regalloc::RegisterID>, 3> assignments{{
       {none, x, a, none, none, none, none},
       {none, none, none, none, none, none, none},
       {none, a, none, none, x, none, none},

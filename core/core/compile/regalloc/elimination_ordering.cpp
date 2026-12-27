@@ -22,13 +22,13 @@
  * (c) 2010-2011 Goethe-Universität Frankfurt
  */
 
-#include "core/compile/ralloc/elimination_ordering.hpp"
+#include "core/compile/regalloc/elimination_ordering.hpp"
 #include <algorithm>
 #include <numeric>
 #include <span>
 #include <utility>
 
-namespace pepp::tc::ralloc {
+namespace pepp::tc::regalloc {
 
 namespace {
 // Thorup's algorithm E. Takes the highest target or neighbor of each node, or the node itself, and returns a graph with
@@ -98,4 +98,4 @@ std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg) {
   return ret;
 }
 
-} // namespace pepp::tc::ralloc
+} // namespace pepp::tc::regalloc

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ralloc/instruction_cfg.hpp"
+#include "core/compile/regalloc/instruction_cfg.hpp"
 #include <algorithm>
 #include <catch/catch.hpp>
 #include <vector>
@@ -46,7 +46,7 @@ TEST_CASE("Instruction control flow graph", "[scope:core][scope:core.compile][ki
 }
 )",
                                            module, sources);
-  const ralloc::InstructionCFG cfg = ralloc::build_instruction_cfg(fn);
+  const regalloc::InstructionCFG cfg = regalloc::build_instruction_cfg(fn);
 
   // The successors of each vertex. ^loop starts at vertex 2, and ^done is vertex 6.
   const std::vector<std::vector<u32>> expected{{1}, {2}, {3}, {4, 4}, {5}, {2, 6}, {}};

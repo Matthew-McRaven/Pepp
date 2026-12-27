@@ -27,7 +27,7 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/function.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -37,7 +37,7 @@ namespace pepp::tc::backend::pep10 {
 // Operands in s, sf, sx and sfx modes count from SP after the prologue.
 struct ValueLocation {
   // Null unless the value is in a register.
-  ralloc::RegisterID reg;
+  regalloc::RegisterID reg;
   // INVALID for a register or a slot address.
   pep::AddrMode mode = pep::AddrMode::INVALID;
   Operand operand = {};
@@ -115,7 +115,7 @@ class VirtRegMap {
 public:
   // Callers must pass a define_symbols() context and one register per TmpID. Arguments must outlive the map.
   VirtRegMap(const FunctionLoweringInfo &info, const FrameLayout &frame, std::span<core::symbol::Entry *const> labels,
-             std::span<const ralloc::RegisterID> registers, AsmbContext &context)
+             std::span<const regalloc::RegisterID> registers, AsmbContext &context)
       : _info(info), _frame(frame), _labels(labels), _registers(registers), _context(context) {}
 
   const FunctionLoweringInfo &info() const { return _info; }
@@ -136,10 +136,10 @@ public:
   // Returns the location of the hidden result pointer passed by the caller.
   ValueLocation hidden_pointer_location() const;
   // Returns null for a temporary in memory.
-  ralloc::RegisterID assigned_register(ssa::TmpID tmp) const { return _registers[tmp.value]; }
+  regalloc::RegisterID assigned_register(ssa::TmpID tmp) const { return _registers[tmp.value]; }
   bool has_slot_label(ssa::TmpID tmp) const { return _labels[tmp.value]; }
   // Returns true if the register holds a value live after the instruction or jump. Ignores the instruction's result.
-  bool is_register_used(ralloc::RegisterID reg, ssa::ProgramPoint point) const;
+  bool is_register_used(regalloc::RegisterID reg, ssa::ProgramPoint point) const;
   bool is_read(ssa::TmpID tmp) const;
   // Callers must assign the final frame layout first.
   bool shares_slot(ssa::Ref ref, ssa::TmpID tmp) const;
@@ -155,7 +155,7 @@ private:
   // Indexed by TmpID. Null for a temporary that needs no slot even with every value in memory.
   std::span<core::symbol::Entry *const> _labels;
   // Indexed by TmpID.
-  std::span<const ralloc::RegisterID> _registers;
+  std::span<const regalloc::RegisterID> _registers;
   AsmbContext &_context;
 };
 
