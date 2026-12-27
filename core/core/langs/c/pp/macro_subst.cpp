@@ -49,15 +49,20 @@ namespace {
 
 using lex::TokenCategory;
 
-// Join tokens into a string literal, escaping \ and " only in string, character, and invalid tokens (e.g., an unclosed
-// literal).
+// Returns true for a string or character literal, even an unclosed or malformed one.
+bool is_literal(const Token &tok) noexcept {
+  if (tok.category == TokenCategory::Invalid)
+    return tok.lex_error() != LexError::StrayCharacter && tok.lex_error() != LexError::InvalidIdentifier;
+  else return tok.category == TokenCategory::String || tok.category == TokenCategory::Char;
+}
+
+// Join tokens into a string literal, escaping \ and " only within the literals among them.
 std::string stringize_text(std::span<const Token> tokens) {
   std::string out = "\"";
   for (std::size_t i = 0; i < tokens.size(); ++i) {
     const Token &t = tokens[i];
     if (i != 0 && t.has_space()) out.push_back(' ');
-    const bool escape = t.category == TokenCategory::String || t.category == TokenCategory::Char ||
-                        t.category == TokenCategory::Invalid;
+    const bool escape = is_literal(t);
     for (char c : t.text) {
       if (escape && (c == '\\' || c == '"')) out.push_back('\\');
       out.push_back(c);

@@ -40,6 +40,7 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
 #include "core/integers.h"
 
@@ -65,7 +66,8 @@ enum class IntLiteralError : u8 {
   TooLarge,
 };
 
-std::string_view to_string(LexError error) noexcept;
+// The invalid token's text must not be empty.
+std::string to_string(LexError error, std::string_view text);
 std::string_view to_string(IntLiteralError error) noexcept;
 
 } // namespace pepp::tc::c

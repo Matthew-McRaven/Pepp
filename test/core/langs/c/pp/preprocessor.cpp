@@ -149,8 +149,9 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(pp_tokens("#define STR(x) #x\nSTR((1,\n2))\n") == std::vector<std::string>{"\"(1, 2)\""});
   }
 
-  SECTION("stringizing preserves a digraph's spelling") {
-    CHECK(pp_tokens("#define STR(x) #x\nSTR(<:) STR([)\n") == std::vector<std::string>{"\"<:\"", "\"[\""});
+  SECTION("stringizing preserves the spelling of a digraph and a stray character") {
+    CHECK(pp_tokens("#define STR(x) #x\nSTR(<:) STR([) STR(@ \\n)\n") ==
+          std::vector<std::string>{"\"<:\"", "\"[\"", "\"@ \\n\""});
   }
 
   SECTION("nested calls expand during argument prescan") {
@@ -366,7 +367,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                                   "#endif\n"
                                   "#warning don't\n"
                                   "#error stop now\n"
-                                  "'\\x' @\n");
+                                  "'\\x' \x01\n");
     REQUIRE(ctx.diagnostics().count() == 2);
     auto directive = ctx.diagnostics().begin();
     CHECK(directive->first.span.lower() == support::Location(3, 0));
@@ -380,8 +381,8 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     for (const auto &tok : list) report_if_invalid(tok, ctx);
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 4);
-    CHECK(diagnostics[2].message == to_string(LexError::InvalidChar));
-    CHECK(diagnostics[3].message == to_string(PPUnaryError::StrayCharacter, "@"));
+    CHECK(diagnostics[2].message == to_string(LexError::InvalidChar, "'\\x'"));
+    CHECK(diagnostics[3].message == "stray '\\1' in program");
   }
 
   SECTION("defined produced by macro expansion is evaluated") {

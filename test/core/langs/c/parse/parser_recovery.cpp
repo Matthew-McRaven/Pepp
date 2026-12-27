@@ -152,7 +152,7 @@ TEST_CASE("C parser reports a malformed declaration once and resumes",
   }
   SECTION("invalid token substituted for a name") {
     input = "#define DECL(n) int n;\nDECL(@)\nint good;\n";
-    expected_message = to_string(PPUnaryError::StrayCharacter, "@");
+    expected_message = to_string(LexError::StrayCharacter, "@");
     invocation_row = 1;
   }
   SECTION("preprocessing already diagnosed the token") {

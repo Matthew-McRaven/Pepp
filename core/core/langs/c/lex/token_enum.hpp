@@ -60,7 +60,6 @@ enum class CCategory : u8 {
 };
 
 enum class Punct : u16 {
-  Other,
   LParen,
   RParen,
   Comma,
@@ -189,7 +188,7 @@ enum class CTokenFlag : u8 {
   Pragma = static_cast<u8>(lex::TokenFlag::FirstUser) << 2,
 };
 
-// Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.
+// Returns the non-digraph text of a punctuator.
 std::string_view to_string(Punct kind) noexcept;
 // Return the longest matching punctuator and its length. Consider digraphs only when requested.
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;

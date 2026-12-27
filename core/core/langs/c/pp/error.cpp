@@ -64,7 +64,6 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::TooManyArguments: return fmt::format("too many arguments to macro '{}'", arg);
   case PPUnaryError::ExpectedLParenAfter: return fmt::format("expected '(' after {}", arg);
   case PPUnaryError::ExpectedRParenAfterOperand: return fmt::format("expected ')' after {} operand", arg);
-  case PPUnaryError::StrayCharacter: return fmt::format("stray '{}' in program", arg);
   }
   PEPP_UNREACHABLE();
 }
@@ -81,7 +80,7 @@ std::string to_string(const PPErrorCode &code, std::string_view arg, std::string
   if (const auto *nullary = std::get_if<PPNullaryError>(&code)) return to_string(*nullary);
   if (const auto *unary = std::get_if<PPUnaryError>(&code)) return to_string(*unary, arg);
   if (const auto *binary = std::get_if<PPBinaryError>(&code)) return to_string(*binary, arg, second_arg);
-  return std::string(to_string(std::get<LexError>(code)));
+  return to_string(std::get<LexError>(code), arg);
 }
 
 PPError::PPError(SourceSite site, PPNullaryError err) : site(site), code(err) {}
@@ -92,7 +91,7 @@ PPError::PPError(SourceSite site, PPUnaryError err, std::string_view arg)
 PPError::PPError(SourceSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs)
     : site(site), code(err), argument(lhs), second_argument(rhs) {}
 
-PPError::PPError(SourceSite site, LexError err) : site(site), code(err) {}
+PPError::PPError(SourceSite site, LexError err, std::string_view text) : site(site), code(err), argument(text) {}
 
 void report_error(CompileContext &ctx, const PPError &error, Severity severity) {
   report_diagnostic(ctx, error.site, severity, error.message());

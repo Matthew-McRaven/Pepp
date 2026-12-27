@@ -107,15 +107,11 @@ constexpr PunctText punct_text[] = {
     {"-", Punct::Minus},
     {"|", Punct::Pipe},
     {"=", Punct::Eq},
-    {"@", Punct::Other},
-    {"`", Punct::Other},
-    {"\\", Punct::Other},
 };
 
 } // namespace
 
 std::string_view to_string(Punct kind) noexcept {
-  if (kind == Punct::Other) return {};
   for (const auto &entry : punct_text)
     if (entry.punct == kind && !entry.is_digraph) return entry.text;
   return {};

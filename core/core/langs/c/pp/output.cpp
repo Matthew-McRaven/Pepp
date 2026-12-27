@@ -103,11 +103,8 @@ std::string quote_string(std::string_view text) {
 
 bool report_if_invalid(const Token &tok, CompileContext &ctx) {
   if (tok.has_flag(CTokenFlag::Diagnosed)) return true;
-  if (tok.category == TokenCategory::Invalid)
-    report_error(ctx, {tok, tok.lex_error()});
-  else if (tok.is_punct(Punct::Other))
-    report_error(ctx, {tok, PPUnaryError::StrayCharacter, tok.text});
-  else return false;
+  else if (tok.category != TokenCategory::Invalid) return false;
+  report_error(ctx, {tok, tok.lex_error(), tok.text});
   return true;
 }
 

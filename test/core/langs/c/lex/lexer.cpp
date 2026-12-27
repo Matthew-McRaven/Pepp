@@ -376,7 +376,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 0));
   }
 
-  SECTION("digraphs need C94 and other characters lex as one-character punctuators") {
+  SECTION("digraphs need C94 and stray characters lex as one-character invalid tokens") {
     CompileOptions c89;
     c89.std = CStd::C89;
     CompileContext ctx(rv32_data_layout(), c89);
@@ -385,8 +385,10 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     REQUIRE(toks.size() == 5);
     CHECK(toks[0].is_punct(Punct::LAngle));
     CHECK(toks[1].is_punct(Punct::Colon));
-    CHECK(toks[2].is_punct(Punct::Other));
-    CHECK(toks[3].is_punct(Punct::Other));
+    CHECK(toks[2].text == "@");
+    CHECK(toks[2].lex_error() == LexError::StrayCharacter);
+    CHECK(toks[3].text == "\\");
+    CHECK(toks[3].lex_error() == LexError::StrayCharacter);
   }
 }
 

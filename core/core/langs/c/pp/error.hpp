@@ -67,7 +67,6 @@ enum class PPUnaryError : u8 {
   TooManyArguments,
   ExpectedLParenAfter,
   ExpectedRParenAfterOperand,
-  StrayCharacter,
 };
 // The arguments are the left and right operands as text.
 enum class PPBinaryError : u8 { InvalidPaste };
@@ -83,7 +82,7 @@ struct PPError {
   PPError(SourceSite site, PPNullaryError err);
   PPError(SourceSite site, PPUnaryError err, std::string_view arg);
   PPError(SourceSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs);
-  PPError(SourceSite site, LexError err);
+  PPError(SourceSite site, LexError err, std::string_view text);
   // Returns true if the error has the given code and arguments.
   bool matches(PPErrorCode code, std::string_view arg = {}, std::string_view second_arg = {}) const {
     return this->code == code && argument == arg && second_argument == second_arg;
