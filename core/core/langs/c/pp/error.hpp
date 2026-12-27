@@ -51,6 +51,12 @@ enum class PPNullaryError : u8 {
   ExpectedEmbedFilename,
   DefinedInEmbedParameter,
   NegativeEmbedOperand,
+  ExtraTokensInIf,
+  ExpectedColonInIf,
+  ExpectedExpressionInIf,
+  ExpectedRParenInIf,
+  DivisionByZeroInIf,
+  ModuloByZeroInIf,
 };
 // The argument is the text causing the error (e.g., a macro name or header path).
 enum class PPUnaryError : u8 {
@@ -67,6 +73,8 @@ enum class PPUnaryError : u8 {
   TooManyArguments,
   ExpectedLParenAfter,
   ExpectedRParenAfterOperand,
+  InvalidIntegerInIf,
+  UnexpectedTokenInIf,
 };
 // The arguments are the left and right operands as text.
 enum class PPBinaryError : u8 { InvalidPaste };

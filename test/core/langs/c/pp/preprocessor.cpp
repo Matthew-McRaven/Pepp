@@ -335,7 +335,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
           std::vector<std::string>{"precedence", "wrap", "characters", "short_circuit"});
   }
 
-  SECTION("missing operands point to the end of the directive") {
+  SECTION("#if errors locate a missing operand at the directive's end and note a token's macro expansion") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);
     (void)preprocess_string(pp, "missing.c",
@@ -344,18 +344,24 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                             "#endif\n"
                             "#if 0\n"
                             "#elif INCOMPLETE\n"
+                            "#endif\n"
+                            "#define QUOTIENT 1 / 0\n"
+                            "#if QUOTIENT\n"
                             "#endif\n");
     const auto &diagnostics = ctx.diagnostics();
-    REQUIRE(diagnostics.count() == 2);
+    REQUIRE(diagnostics.count() == 3);
     auto diagnostic = diagnostics.begin();
     const auto file = ctx.sources().find("missing.c");
     for (const auto end : {support::Location(1, 7), support::Location(4, 16)}) {
       CHECK(diagnostic->first.file == file);
       CHECK(diagnostic->first.span.lower() == end);
       CHECK(diagnostic->first.span.upper() == end);
-      CHECK(diagnostic->second.message == "expected expression in #if");
+      CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedExpressionInIf));
       ++diagnostic;
     }
+    CHECK(diagnostic->second.message == to_string(PPNullaryError::DivisionByZeroInIf));
+    REQUIRE(diagnostic->second.notes.size() == 1);
+    CHECK(diagnostic->second.notes.front().message == "in expansion of macro 'QUOTIENT'");
   }
 
   SECTION("invalid tokens are reported only if they survive preprocessing") {
@@ -489,7 +495,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(diagnostics[5].message == to_string(PPUnaryError::ExpectedLParenAfter, "limit"));
     CHECK(diagnostics[6].message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "limit"));
     // limit() reaches the #if evaluator, which reports the missing expression.
-    CHECK(diagnostics[7].message == "expected expression in #if");
+    CHECK(diagnostics[7].message == to_string(PPNullaryError::ExpectedExpressionInIf));
   }
 
   SECTION("#embed prefix and suffix wrap the bytes and if_empty replaces an empty resource") {

@@ -41,9 +41,9 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/math/bitmanip/mask.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -85,7 +85,7 @@ public:
 
   i64 evaluate() {
     const PPValue val = parse_conditional();
-    if (!_cursor.peek().is_eof()) _ctx.report(_cursor.location(), Severity::Error, "extra tokens in #if expression");
+    if (!_cursor.at_end()) report_at_next_token(PPNullaryError::ExtraTokensInIf);
     return static_cast<i64>(val.bits);
   }
 
@@ -96,6 +96,10 @@ private:
   PPValue parse_unary();
   PPValue parse_primary();
   PPValue apply(const Token &op, PPValue lhs, PPValue rhs);
+  // Unlike the cursor's location, the next token keeps its macro expansion.
+  void report_at_next_token(PPNullaryError error) {
+    report_error(_ctx, {_cursor.at_end() ? SourceSite(_cursor.location()) : SourceSite(_cursor.peek()), error});
+  }
   // Wrap a bit pattern to the width of intmax_t.
   PPValue wrap(u64 bits, bool is_unsigned) const noexcept {
     return {is_unsigned ? bits & bits::mask(_width) : bits::sign_extend(bits, _width), is_unsigned};
@@ -116,7 +120,7 @@ PPValue ConstExprEval::parse_conditional() {
   const PPValue then_val = parse_conditional();
   _eval_active = saved;
   if (!match(_cursor, Punct::Colon)) {
-    _ctx.report(_cursor.location(), Severity::Error, "expected ':' in #if ternary expression");
+    report_at_next_token(PPNullaryError::ExpectedColonInIf);
     return then_val;
   }
   _eval_active = saved && (cond.bits == 0);
@@ -173,8 +177,7 @@ PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
     const bool is_div = op.is_punct(Punct::Slash);
     if (rhs.bits == 0) {
       if (_eval_active)
-        _ctx.report(op.location, Severity::Error,
-                    is_div ? "division by zero in #if expression" : "modulo by zero in #if expression");
+        report_error(_ctx, {op, is_div ? PPNullaryError::DivisionByZeroInIf : PPNullaryError::ModuloByZeroInIf});
       return {0, is_unsigned};
     }
     if (is_unsigned) return wrap(is_div ? lhs.bits / rhs.bits : lhs.bits % rhs.bits, true);
@@ -204,21 +207,20 @@ PPValue ConstExprEval::parse_unary() {
 }
 
 PPValue ConstExprEval::parse_primary() {
-  if (_cursor.peek().is_eof()) {
-    _ctx.report(_cursor.location(), Severity::Error, "expected expression in #if");
+  if (_cursor.at_end()) {
+    report_at_next_token(PPNullaryError::ExpectedExpressionInIf);
     return {0, false};
   }
   if (match(_cursor, Punct::LParen)) {
     const PPValue val = parse_conditional();
-    if (!match(_cursor, Punct::RParen))
-      _ctx.report(_cursor.location(), Severity::Error, "expected ')' in #if expression");
+    if (!match(_cursor, Punct::RParen)) report_at_next_token(PPNullaryError::ExpectedRParenInIf);
     return val;
   }
   const Token &tok = _cursor.advance();
   if (tok.is_category(CCategory::PPNum)) {
     if (auto lit = parse_int_literal(tok.text, _ctx.layout(), _ctx.options()))
       return wrap(lit->value, lit->is_unsigned());
-    _ctx.report(tok.location, Severity::Error, fmt::format("invalid integer constant '{}' in #if", tok.text));
+    report_error(_ctx, {tok, PPUnaryError::InvalidIntegerInIf, tok.text});
     return {0, false};
   }
   if (tok.category == TokenCategory::Char) {
@@ -237,7 +239,7 @@ PPValue ConstExprEval::parse_primary() {
     if (_ctx.options().std >= CStd::C23 && tok.text == "true") return {1, false};
     return {0, false};
   }
-  _ctx.report(tok.location, Severity::Error, fmt::format("unexpected token '{}' in #if", tok.text));
+  report_error(_ctx, {tok, PPUnaryError::UnexpectedTokenInIf, tok.text});
   return {0, false};
 }
 

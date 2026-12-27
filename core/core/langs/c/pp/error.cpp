@@ -45,6 +45,12 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedEmbedFilename: return "expected filename in #embed";
   case PPNullaryError::DefinedInEmbedParameter: return "'defined' in '#embed' parameter";
   case PPNullaryError::NegativeEmbedOperand: return "negative embed parameter operand";
+  case PPNullaryError::ExtraTokensInIf: return "extra tokens in #if expression";
+  case PPNullaryError::ExpectedColonInIf: return "expected ':' in #if ternary expression";
+  case PPNullaryError::ExpectedExpressionInIf: return "expected expression in #if";
+  case PPNullaryError::ExpectedRParenInIf: return "expected ')' in #if expression";
+  case PPNullaryError::DivisionByZeroInIf: return "division by zero in #if expression";
+  case PPNullaryError::ModuloByZeroInIf: return "modulo by zero in #if expression";
   }
   PEPP_UNREACHABLE();
 }
@@ -64,6 +70,8 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::TooManyArguments: return fmt::format("too many arguments to macro '{}'", arg);
   case PPUnaryError::ExpectedLParenAfter: return fmt::format("expected '(' after {}", arg);
   case PPUnaryError::ExpectedRParenAfterOperand: return fmt::format("expected ')' after {} operand", arg);
+  case PPUnaryError::InvalidIntegerInIf: return fmt::format("invalid integer constant '{}' in #if", arg);
+  case PPUnaryError::UnexpectedTokenInIf: return fmt::format("unexpected token '{}' in #if", arg);
   }
   PEPP_UNREACHABLE();
 }
