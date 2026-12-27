@@ -19,11 +19,11 @@
   python3 test/corpus pass-summary counts.json
 
 Write the file with `count --save` and either --each-pass or --without-each-pass. Prints a table for each of steps,
-text_bytes and emu_steps in the file. A row shows the programs' total before and after a pass, the delta in percent, how
-many programs improved, how many regressed and the three worst regressions. A program regresses if its count rises. With
---each-pass, "before" counts the build up to the previous pass and "after" the build up to this one. With
---without-each-pass, "before" counts the build without the pass and "after" the full build. A pass has an empty row if
-any program fails the build measuring it. With --each-pass, the next row then compares against the last pass built by
+text_bytes, emu_steps and stack_usage in the file. A row shows the programs' total before and after a pass, the delta in
+percent, how many programs improved, how many regressed and the three worst regressions. A program regresses if its
+count rises. With --each-pass, "before" counts the build up to the previous pass and "after" the build up to this one.
+With --without-each-pass, "before" counts the build without the pass and "after" the full build. A pass has an empty row
+if any program fails the build measuring it. With --each-pass, the next row then compares against the last pass built by
 every program. Needs no pepp-term.
 """
 
@@ -34,7 +34,7 @@ import sys
 
 from tables import counts_by_run, each_pass_pairs, format_delta, left_out_pairs, print_rows
 
-COUNTERS = ["steps", "text_bytes", "emu_steps"]
+COUNTERS = ["steps", "text_bytes", "emu_steps", "stack_usage"]
 
 
 def pass_pairs(counter, tables):

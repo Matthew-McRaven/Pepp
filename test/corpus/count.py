@@ -18,8 +18,8 @@
 
   python3 test/corpus count collatz -O 1           count one program
   python3 test/corpus count --save before.json     also save the counters to before.json, for the compare subcommand
-  python3 test/corpus count --emu                  also count the bytes of each program's Pep/10 code and the
-                                                   instructions it executes
+  python3 test/corpus count --emu                  also count the bytes of each program's Pep/10 code, the
+                                                   instructions it executes and the stack it uses
   python3 test/corpus count --emu --each-pass      also count after each optional pass, and print the mean ratio of each
                                                    pass
   python3 test/corpus count -O 1 --codegen-passes  also count after the code generation passes
@@ -29,17 +29,18 @@
 count runs the optimization passes in il, which logs the counters. Except with --codegen-passes, count also runs the
 final IL in ilemu, and lists the number of executed instructions and jumps, including those of the C library, as the
 steps counter of the last pass. A multiplication or division is one step, since il does not legalize the IL. --emu adds
-the counters text_bytes and emu_steps to the last pass. text_bytes is the size of the program's code without compiler-rt
-and the C library, and emu_steps is the number of Pep/10 instructions executed, including those of compiler-rt, the C
-library and the OS. Without -O, count passes none to cc.
+the counters text_bytes, emu_steps and stack_usage to the last pass. text_bytes is the size of the program's code
+without compiler-rt and the C library, and emu_steps is the number of Pep/10 instructions executed, including those of
+compiler-rt, the C library and the OS. stack_usage is the maximum number of stack bytes used by the user program, not
+counting those of the OS. Without -O, count passes none to cc.
 
---each-pass also adds steps, and with --emu text_bytes and emu_steps, to the input and to each optional pass. It
-measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form. For
-text_bytes and emu_steps, the build then runs the required passes. Each of these counters gets a table at the end, which
-compares each pass with the previous pass and with no optional pass. It shows the harmonic mean of the programs' before
-/ after ratios, which exceeds 1 if the counter fell. Benchmarks have their own means. If any program fails with the
-passes up to some pass, that pass has no means, and those of the next pass include its effect. Programs that fail with
-no optional pass are left out.
+--each-pass also adds steps, and with --emu text_bytes, emu_steps and stack_usage, to the input and to each optional
+pass. It measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form.
+For text_bytes, emu_steps and stack_usage, the build then runs the required passes. Each of these counters gets a table
+at the end, which compares each pass with the previous pass and with no optional pass. It shows the harmonic mean of the
+programs' before / after ratios, which exceeds 1 if the counter fell. Benchmarks have their own means. If any program
+fails with the passes up to some pass, that pass has no means, and those of the next pass include its effect. Programs
+that fail with no optional pass are left out.
 
 --without-each-pass builds each program once without each optional pass, and once with all of them. With --emu, it also
 leaves out sink_addresses, simpljmp and place_blocks. For each counter it prints the harmonic mean of the programs'
@@ -68,14 +69,14 @@ from tables import counts_by_run, each_pass_pairs, harmonic_mean, left_out_pairs
 from term import LEVELS, CommandFailed, build_libc, optional_passes, pipeline_passes, run_executable, run_il, run_pepp
 
 
-def read_steps(ran):
-    """Returns the step count printed by a run of ilemu or emu with --print-steps."""
-    return int(re.search(r"^steps: (\d+)$", ran.stderr, re.M)[1])
+def read_count(ran, label):
+    """Returns the number printed after the label on stderr by a run of ilemu or emu."""
+    return int(re.search(rf"^{label}: (\d+)$", ran.stderr, re.M)[1])
 
 
 def count_steps(il, arguments):
     """Returns the number of IL instructions and jumps executed by ilemu."""
-    return read_steps(run_il(il, arguments, "--print-steps", quiet=True))
+    return read_count(run_il(il, arguments, "--print-steps", quiet=True), "steps")
 
 
 def count_text_bytes(obj, arguments):
@@ -86,13 +87,13 @@ def count_text_bytes(obj, arguments):
 
 
 def count_code(program, scratch, flags, arguments):
-    """Builds the program in the scratch directory, and returns the text_bytes and emu_steps counters of its Pep/10
-    code."""
+    """Returns the text_bytes, emu_steps and stack_usage counters of the program's Pep/10 code."""
     obj, elf = pathlib.Path(scratch, "program.o"), pathlib.Path(scratch, "program.elf")
     run_pepp(arguments.pepp_term, ["cc", *flags, "-c", "-o", obj, program.source], quiet=True)
     run_pepp(arguments.pepp_term, ["cc", *flags, "-o", elf, obj], quiet=True)
-    ran = run_executable(elf, arguments, "--print-steps", quiet=True)
-    return {"text_bytes": count_text_bytes(obj, arguments), "emu_steps": read_steps(ran)}
+    ran = run_executable(elf, arguments, "--print-steps", "--print-stack-usage", quiet=True)
+    return {"text_bytes": count_text_bytes(obj, arguments), "emu_steps": read_count(ran, "steps"),
+            "stack_usage": read_count(ran, "stack usage")}
 
 
 def cc_flags(arguments):
@@ -233,7 +234,7 @@ def count_builds(programs, descriptions, count_runs, build_flags, arguments):
 
 def mean_counters(arguments):
     """Returns the names of the counters that get means."""
-    return ["steps", *(["emu_steps", "text_bytes"] if arguments.emu else [])]
+    return ["steps", *(["emu_steps", "text_bytes", "stack_usage"] if arguments.emu else [])]
 
 
 def count_programs(programs, arguments):

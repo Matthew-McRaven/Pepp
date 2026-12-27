@@ -6,15 +6,16 @@ by listing a directory. Run each subcommand below as `python3 test/corpus SUBCOM
 `list` prints the programs, and `check` compiles each one, runs it in `ilemu` and compares the result of `main`. With
 `--emu`, it also runs the program on the Pep/10 simulator. `count` prints the IL counters after each pass. It also runs
 the final IL in `ilemu` and reports the number of executed instructions and jumps as `steps`. With `--emu`, it adds the
-size of the Pep/10 code as `text_bytes`, and the number of Pep/10 instructions executed as `emu_steps`. With
-`--each-pass`, it also measures these after each optional pass, and prints the harmonic mean of each pass's before /
-after ratios. With `--codegen-passes`, it prints the counters after every pass run by `cc` for Pep/10, and omits
-`steps`. `compare` reads two files written by `count --save`. For each counter that changed, it prints the programs'
-counts and the harmonic means of their before / after ratios, one for the benchmarks and one for the other programs. For
-a counter found in only one file, it prints a single line instead. `pass-summary` reads one file written by
-`count --save` with `--each-pass` or `--without-each-pass`. For each pass, it prints the delta of the programs' total
-and the worst regressions. `python3 test/corpus check --help` and `count --help` show how to select programs, pass flags
-to `cc` and keep the IL and assembly.
+size of the Pep/10 code as `text_bytes`, the number of Pep/10 instructions executed as `emu_steps`, and the maximum
+number of stack bytes used by the user program, without those of the OS, as `stack_usage`. With `--each-pass`, it also
+measures these after each optional pass, and prints the harmonic mean of each pass's before / after ratios. With
+`--codegen-passes`, it prints the counters after every pass run by `cc` for Pep/10, and omits `steps`. `compare` reads
+two files written by `count --save`. For each counter that changed, it prints the programs' counts and the harmonic
+means of their before / after ratios, one for the benchmarks and one for the other programs. For a counter found in only
+one file, it prints a single line instead. `pass-summary` reads one file written by `count --save` with `--each-pass` or
+`--without-each-pass`. For each pass, it prints the delta of the programs' total and the worst regressions.
+`python3 test/corpus check --help` and `count --help` show how to select programs, pass flags to `cc` and keep the IL
+and assembly.
 
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report
