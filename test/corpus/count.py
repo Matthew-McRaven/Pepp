@@ -22,15 +22,16 @@
                                                    instructions it executes
   python3 test/corpus count --emu --each-pass      also count after each optional pass, and print the mean ratio of each
                                                    pass
+  python3 test/corpus count -O 1 --codegen-passes  also count after the code generation passes
   python3 test/corpus count -O 1 --without-each-pass
                                                    leave out one pass at a time, and print how each changes the counters
 
-count runs the optimization passes in il, which logs the counters. count also runs the final IL in ilemu, and lists the
-number of executed instructions and jumps, including those of the C library, as the steps counter of the last pass. A
-multiplication or division is one step, since il does not legalize the IL. --emu adds the counters text_bytes and
-emu_steps to the last pass. text_bytes is the size of the program's code without compiler-rt and the C library, and
-emu_steps is the number of Pep/10 instructions executed, including those of compiler-rt, the C library and the OS.
-Without -O, count passes none to cc.
+count runs the optimization passes in il, which logs the counters. Except with --codegen-passes, count also runs the
+final IL in ilemu, and lists the number of executed instructions and jumps, including those of the C library, as the
+steps counter of the last pass. A multiplication or division is one step, since il does not legalize the IL. --emu adds
+the counters text_bytes and emu_steps to the last pass. text_bytes is the size of the program's code without compiler-rt
+and the C library, and emu_steps is the number of Pep/10 instructions executed, including those of compiler-rt, the C
+library and the OS. Without -O, count passes none to cc.
 
 --each-pass also adds steps, and with --emu text_bytes and emu_steps, to the input and to each optional pass. It
 measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form. For
@@ -47,6 +48,9 @@ without ssa or the first gcm, so neither has means. Leaving out the last gcm cha
 restore SSA form. --save writes a run for each pass left out, then the full build. The compare subcommand reads that
 last run.
 
+--codegen-passes has il run all of cc's passes for Pep/10, adding those from strength_reduction to place_blocks. count
+then lists no steps, since expand_libcalls replaces multiplications with calls.
+
 The exit code is 0 even if a program fails to compile or run.
 """
 
@@ -61,7 +65,7 @@ import tempfile
 
 from manifest import benchmark_names, find_programs
 from tables import counts_by_run, each_pass_pairs, harmonic_mean, left_out_pairs, print_rows
-from term import LEVELS, CommandFailed, build_libc, optional_passes, run_executable, run_il, run_pepp
+from term import LEVELS, CommandFailed, build_libc, optional_passes, pipeline_passes, run_executable, run_il, run_pepp
 
 
 def read_steps(ran):
@@ -96,21 +100,24 @@ def cc_flags(arguments):
     return [*([] if arguments.level is None else [f"-O{arguments.level}"]), *arguments.cc_args]
 
 
+def count_passes(program, il, selection, arguments):
+    """Writes the final IL to the given path, and returns the counters of each pass run. Run 0 is the input."""
+    source_il = il.with_name("input.ssa")
+    run_pepp(arguments.pepp_term, ["cc", *cc_flags(arguments), "-O0", "--emit-il", source_il, program.source],
+             quiet=True)
+    ran = run_pepp(arguments.pepp_term, ["il", selection, "--save-log=-", "-o", il, source_il], quiet=True)
+    return [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
+            for run in json.loads(ran.stdout)["runs"]]
+
+
 def count_program(program, arguments):
-    """Returns the pass name and nonzero module counters of each run in il's pass log. Run 0 is the input. Also
-    interprets the final IL, and stores the number of instructions and jumps executed in the last run's counters. With
-    --emu, adds the counters of the Pep/10 code there. If the program fails to run, also returns the error."""
-    flags = cc_flags(arguments)
+    """Returns the counters of each pass run at the -O level, and the error from running the program, or None."""
     with tempfile.TemporaryDirectory() as scratch:
-        source_il, il = pathlib.Path(scratch, "input.ssa"), pathlib.Path(scratch, "program.ssa")
-        run_pepp(arguments.pepp_term, ["cc", *flags, "-O0", "--emit-il", source_il, program.source], quiet=True)
-        ran = run_pepp(arguments.pepp_term,
-                       ["il", f"-O{arguments.level or 0}", "--save-log=-", "-o", il, source_il], quiet=True)
-        runs = [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
-                for run in json.loads(ran.stdout)["runs"]]
+        il = pathlib.Path(scratch, "program.ssa")
+        runs = count_passes(program, il, f"-O{arguments.level or 0}", arguments)
         try:
             runs[-1]["counters"]["steps"] = count_steps(il, arguments)
-            if arguments.emu: runs[-1]["counters"] |= count_code(program, scratch, flags, arguments)
+            if arguments.emu: runs[-1]["counters"] |= count_code(program, scratch, cc_flags(arguments), arguments)
         except CommandFailed as error:
             return runs, error
     return runs, None
@@ -174,10 +181,10 @@ def select_programs(programs, arguments):
     return selected
 
 
-def list_passes(program, arguments):
-    """Returns cc's optional passes with the flags, which every program shares."""
+def list_passes(read_passes, program, arguments):
+    """Returns one of cc's pass lists for the flags, or exits. The list is the same for every program."""
     try:
-        return optional_passes(program, cc_flags(arguments), arguments)
+        return read_passes(program, cc_flags(arguments), arguments)
     except CommandFailed as error:
         sys.exit(f"corpus: {error}")
 
@@ -231,7 +238,7 @@ def mean_counters(arguments):
 
 def count_programs(programs, arguments):
     """Prints the counters, plus the means under --each-pass, and returns the tables."""
-    passes = ["input", *list_passes(programs[0], arguments)] if arguments.each_pass else []
+    passes = ["input", *list_passes(optional_passes, programs[0], arguments)] if arguments.each_pass else []
     build_flags = [[f"--pass-limit={limit}"] for limit in range(len(passes))]
     descriptions = [f"up to {name} (pass {limit})" if limit else "with no optional pass"
                     for limit, name in enumerate(passes)]
@@ -256,7 +263,7 @@ def left_out_builds(passes, arguments):
 
 def count_without_each_pass(programs, arguments):
     """Prints the counters and means with one pass left out at a time, and returns the tables."""
-    builds = left_out_builds(list_passes(programs[0], arguments), arguments)
+    builds = left_out_builds(list_passes(optional_passes, programs[0], arguments), arguments)
     passes, descriptions, build_flags = map(list, zip(*builds))
 
     def blank_runs(program, arguments):
@@ -268,6 +275,22 @@ def count_without_each_pass(programs, arguments):
     return tables
 
 
+def count_codegen_passes(programs, arguments):
+    """Prints the counters after each pass run by cc, and returns the tables."""
+    selection = "--passes=" + list_passes(pipeline_passes, programs[0], arguments)
+
+    def codegen_runs(program, arguments):
+        with tempfile.TemporaryDirectory() as scratch:
+            runs = count_passes(program, pathlib.Path(scratch, "program.ssa"), selection, arguments)
+            try:
+                if arguments.emu: runs[-1]["counters"] |= count_code(program, scratch, cc_flags(arguments), arguments)
+            except CommandFailed as error:
+                return runs, error
+        return runs, None
+
+    return count_builds(programs, [], codegen_runs, [], arguments)
+
+
 def run_count(arguments):
     # il runs the counted passes, and does not receive these arguments.
     pass_flags = ("-O", "--pass-limit", "--opt-bisect", "--opt-disable")
@@ -276,7 +299,9 @@ def run_count(arguments):
     programs = find_programs(arguments.programs)
     with tempfile.TemporaryDirectory() as scratch:
         arguments.extra_modules = build_libc(pathlib.Path(scratch), arguments)
-        count_mode = count_without_each_pass if arguments.without_each_pass else count_programs
+        if arguments.without_each_pass: count_mode = count_without_each_pass
+        elif arguments.codegen_passes: count_mode = count_codegen_passes
+        else: count_mode = count_programs
         tables = count_mode(select_programs(programs, arguments), arguments)
     if arguments.save: pathlib.Path(arguments.save).write_text(json.dumps(tables, indent=1) + "\n")
     return 0
@@ -292,6 +317,8 @@ def add_parser(commands, common):
     modes.add_argument("--each-pass", action="store_true", help="also count after each optional pass")
     modes.add_argument("--without-each-pass", action="store_true",
                        help="leave out one optional pass at a time, and print the mean ratio of each pass")
+    modes.add_argument("--codegen-passes", action="store_true",
+                       help="count after every pass run by cc for Pep/10, and omit steps")
     parser.add_argument("-j", dest="jobs", type=int, metavar="N",
                         help="number of parallel jobs (default: from the number of CPUs)")
     parser.add_argument("--save", metavar="FILE", help="also write the tables to FILE as JSON")

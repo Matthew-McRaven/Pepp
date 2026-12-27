@@ -77,6 +77,12 @@ def run_executable(elf, arguments, *options, max_steps=30_000_000, quiet):
                                           "--mmo", "charOut=-"], quiet)
 
 
+def pipeline_passes(program, flags, arguments):
+    """Returns cc's optimization and code generation passes as a comma-separated list for il --passes."""
+    return run_pepp(arguments.pepp_term, ["cc", *flags, "--print-pipeline-passes", "-S", program.source],
+                    quiet=True).stdout.strip()
+
+
 def optional_passes(program, flags, arguments):
     """Returns cc's optional passes with the flags, in order. cc lists them on stderr."""
     listed = run_pepp(arguments.pepp_term, ["cc", *flags, "--pass-limit=0", "--print-pipeline-passes",
