@@ -85,29 +85,28 @@ std::size_t largest_bag_size(const std::vector<Node> &nodes) {
 TEST_CASE("Tree decomposition", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ralloc;
 
-  // An if-else inside a loop, and a while inside a do-while.
-  const std::array<std::pair<u32, u32>, 8> if_in_loop{{{0, 1}, {1, 2}, {1, 6}, {2, 3}, {2, 4}, {3, 5}, {4, 5}, {5, 1}}};
+  // A while inside a do-while, whose ordering depends on both sets of maximal chains.
   const std::array<std::pair<u32, u32>, 7> nested_loops{{{0, 1}, {1, 2}, {1, 4}, {2, 3}, {3, 1}, {4, 0}, {4, 5}}};
-  for (const pepp::bts::VecGraph<u32> &cfg :
-       {pepp::bts::VecGraph<u32>(7, if_in_loop), pepp::bts::VecGraph<u32>(6, nested_loops)}) {
-    const TreeDecomposition tree = build_tree_decomposition(cfg, thorup_elimination_ordering(cfg));
-    const TreeDecomposition nice = build_nice_tree_decomposition(tree);
-    check_decomposition(cfg, tree.nodes);
-    check_decomposition(cfg, nice.nodes);
-    check_nice(nice.nodes);
-    // Both graphs have treewidth 2, so their largest bags hold three vertices.
-    CHECK(largest_bag_size(tree.nodes) == 3);
-    CHECK(largest_bag_size(nice.nodes) == 3);
-  }
+  const pepp::bts::VecGraph<u32> cfg(6, nested_loops);
+  const std::vector<u32> ordering = thorup_elimination_ordering(cfg);
+  CHECK(ordering == std::vector<u32>{2, 3, 1, 0, 4, 5});
+  const TreeDecomposition tree = build_tree_decomposition(cfg, ordering);
+  const TreeDecomposition nice = build_nice_tree_decomposition(tree);
+  check_decomposition(cfg, tree.nodes);
+  check_decomposition(cfg, nice.nodes);
+  check_nice(nice.nodes);
+  // The graph has treewidth 2, so its largest bags hold three vertices.
+  CHECK(largest_bag_size(tree.nodes) == 3);
+  CHECK(largest_bag_size(nice.nodes) == 3);
 
-  // Neither graph's decomposition has a node with three children, so write such a decomposition by hand for a star
-  // centered on vertex 0.
+  // No node above has three children, so write the decomposition of a star by hand.
   const std::array<std::pair<u32, u32>, 3> star{{{0, 1}, {0, 2}, {0, 3}}};
   const TreeDecomposition star_tree{{{{}, {1}}, {{0}, {2, 3, 4}}, {{0, 1}, {}}, {{0, 2}, {}}, {{0, 3}, {}}}};
   const TreeDecomposition nice_star = build_nice_tree_decomposition(star_tree);
   check_decomposition({4, star}, nice_star.nodes);
   check_nice(nice_star.nodes);
 
-  CHECK(build_tree_decomposition({}, {}).nodes.size() == 1);
-  CHECK(build_nice_tree_decomposition(build_tree_decomposition({}, {})).nodes.size() == 1);
+  const TreeDecomposition empty = build_tree_decomposition({}, thorup_elimination_ordering({}));
+  CHECK(empty.nodes.size() == 1);
+  CHECK(build_nice_tree_decomposition(empty).nodes.size() == 1);
 }

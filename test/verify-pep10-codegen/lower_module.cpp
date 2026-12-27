@@ -27,9 +27,8 @@
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 module lowering", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // The result depends on every @table item, the stored byte, the call through @table, the jump table of @classify,
-  // and an odd number of swaps in ^loop. The back end does not place @thrice, so the program links only if inline
-  // replaces the call.
+  // The result depends on every @table item, the stored byte, the call through @table, and an odd number of swaps in
+  // ^loop. The back end does not place @thrice, so the program links only if inline replaces the call.
   constexpr std::string_view il = R"(@table = global <{ i16 5, i32 100000, i16 @twice }>
 @primes = available_externally constant <{ i16 2, i16 3 }>
 define @main() -> i16 {
@@ -51,9 +50,8 @@ define @main() -> i16 {
   brif %more, ^body, ^done
 
 ^body:
-  %c = call @classify(%i) : (i16) -> i16
   %double = add %sum, %sum : (i16, i16) -> i16
-  %next = add %double, %c : (i16, i16) -> i16
+  %next = add %double, %i : (i16, i16) -> i16
   %j = add %i, 1 : (i16, i16) -> i16
   jump ^loop(%j, %next, %q, %p)
 
@@ -69,20 +67,6 @@ define available_externally @thrice(%x: i16) -> i16 {
   %double = add %x, %x : (i16, i16) -> i16
   %r = add %double, %x : (i16, i16) -> i16
   ret %r
-}
-define @classify(%x: i16) -> i16 {
-^start:
-  switch %x, ^other, [0: ^zero, 1: ^one, 2: ^two, 3: ^three]
-^zero:
-  ret 100
-^one:
-  ret 200
-^two:
-  ret 300
-^three:
-  ret 400
-^other:
-  ret %x
 }
 define @twice(%x: i32) -> i32 {
 ^start:

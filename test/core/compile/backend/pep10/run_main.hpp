@@ -30,13 +30,12 @@
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
 
-// Assembles the source and links it, with any library, into a user program.
-inline pepp::tc::ExecutableResult assemble_user(std::string source,
-                                                std::optional<pepp::bts::PackedInputArchive> library = {}) {
+// Assembles the source and links it, with any other input, into a user program.
+inline pepp::tc::ExecutableResult assemble_user(std::string source, std::optional<pepp::link::LinkInput> input) {
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back(pepp::tc::AssemblySource{"user.pep", pepp::tc::Pep10DriverConfig{}, {}, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
-  if (library) spec.link.inputs.push_back({std::move(*library)});
+  if (input) spec.link.inputs.push_back(std::move(*input));
   return pepp::tc::assemble_and_link(std::move(spec));
 }
 
@@ -52,15 +51,15 @@ struct RunResult {
   u16 a = 0, x = 0;
 };
 
-// Runs the main that the assembler text defines, with no OS, and returns the values it leaves in A and X. Fails the
-// test if the text does not assemble and link, or if main does not return or does not restore SP.
-inline RunResult run_main(std::string_view text, std::optional<pepp::bts::PackedInputArchive> library = {}) {
+// Runs the main defined by the assembler text or by the other input, with no OS, and returns the values it leaves in A
+// and X. Fails the test if the text does not assemble and link, or if main does not return or does not restore SP.
+inline RunResult run_main(std::string_view text, std::optional<pepp::link::LinkInput> input = {}) {
   // The startup code halts with a byte store to pwrOff, since a word would run past the end of memory. Stores leave A
   // and X unchanged.
   const std::string source =
       fmt::format("CALL main\nSTBA {},d\n{}", static_cast<u16>(pep::pep10::MemoryVectors::PwrOff), text);
   INFO(source);
-  auto program = assemble_user(source, std::move(library));
+  auto program = assemble_user(source, std::move(input));
   INFO(diagnostics_of(program));
   REQUIRE(program.ok());
 
@@ -87,4 +86,14 @@ inline RunResult run_main(std::string_view text, std::optional<pepp::bts::Packed
   REQUIRE(ticks != max_ticks);
   CHECK(scan->read<u16>(sp) == initial_sp);
   return {scan->read<u16>(a), scan->read<u16>(x)};
+}
+
+inline RunResult run_main(std::string_view text, pepp::bts::PackedInputArchive library) {
+  return run_main(text, pepp::link::LinkInput{std::move(library)});
+}
+
+// Fails the test if the object has errors.
+inline RunResult run_main(std::string_view text, pepp::tc::DriverResult object) {
+  REQUIRE(object.ok());
+  return run_main(text, pepp::link::LinkInput{pepp::tc::to_input_elf(*object.elf())});
 }

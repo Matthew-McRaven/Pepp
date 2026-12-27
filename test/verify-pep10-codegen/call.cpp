@@ -107,6 +107,7 @@ define @main() -> i16 {
   constexpr std::string_view caller = R"(main:    CALL    f
          ADDA    sum,d
          RET
+.EXPORT g
 g:       ADDA    2,s
          RET
 )";
@@ -192,6 +193,10 @@ define @main() -> i16 {
          CALL    f
          ADDSP   2,i
          RET
+.EXPORT g
+.EXPORT h
+.EXPORT k
+.EXPORT r
 g:       SUBA    2,s
          RET
 h:       ASLA

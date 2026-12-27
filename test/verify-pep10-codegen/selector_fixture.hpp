@@ -21,9 +21,12 @@
 #include <catch/catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <memory>
 #include <random>
+#include <ranges>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "../core/compile/backend/pep10/run_main.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
@@ -49,13 +52,14 @@ inline ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
 struct SelectorFixture {
   SelectorFixture(const ssa::Function &fn, const ssa::Module &module)
       : info{.fn = fn, .module = module, .reorder_blocks = true} {
-    backend::pep10::define_symbols(ctx, module);
-    labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), ctx);
+    backend::pep10::define_symbols(*ctx, module);
+    labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), *ctx);
   }
 
   const backend::pep10::FunctionLoweringInfo info;
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
+  // A pointer, since the assembler takes ownership of the context.
+  std::unique_ptr<AsmbContext> ctx = std::make_unique<AsmbContext>();
+  Streamer<PepInstruction> streamer{*ctx};
   std::vector<pepp::core::symbol::Entry *> labels;
 };
 
@@ -71,9 +75,9 @@ inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::Frame
   return !assignment.registers[from] && !assignment.registers[to] && frame.offsets[from] == frame.offsets[to];
 }
 
-// Returns Pep/10 source for the function, using the assignment's registers. Checks the dry-run sizes against the code.
-inline std::string select_source(const ssa::Function &fn, const ssa::Module &module,
-                                 const ralloc::RegisterAssignment &assignment) {
+// Returns the function's code under the assignment, and checks that the dry runs counted its size.
+inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const ssa::Module &module,
+                                                const ralloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
@@ -82,22 +86,22 @@ inline std::string select_source(const ssa::Function &fn, const ssa::Module &mod
     for (u32 i = 0; i <= block->ins.size(); ++i)
       if (i == block->ins.size() || !is_copy_within_slot(block->ins[i], frame, assignment))
         dry_run_size += selector.size_in_bytes({block, i}, assignment.registers);
-  CHECK(fixture.ctx.lines().empty());
+  CHECK(fixture.ctx->lines().empty());
   selector.select_function(assignment.registers);
   u32 code_size = 0;
-  for (const MachineIR *line : fixture.ctx.lines()) code_size += static_cast<u32>(line->object_size(0).value_or(0));
+  for (const MachineIR *line : fixture.ctx->lines()) code_size += static_cast<u32>(line->object_size(0).value_or(0));
   CHECK(dry_run_size == code_size);
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
-  return context_source(fixture.ctx);
+  return std::move(fixture.ctx);
 }
 
-// Returns Pep/10 source for the module's data definitions.
-inline std::string data_source(const ssa::Module &module) {
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
-  backend::pep10::define_symbols(ctx, module);
+// Checks the value left in A by main, after linking the assembly with the code and the module's data.
+inline void check_code(std::string_view assembly, std::unique_ptr<AsmbContext> code, const ssa::Module &module,
+                       i64 expected) {
+  Streamer<PepInstruction> streamer{*code};
   backend::pep10::place_data(module, streamer);
-  return context_source(ctx);
+  INFO(context_source(*code));
+  CHECK(run_main(assembly, assemble_pep10(DebugLineFiles{}, {}, std::move(code))).a == static_cast<u16>(expected));
 }
 
 // Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
@@ -117,17 +121,15 @@ inline ralloc::RegisterAssignment random_assignment(const ssa::Function &fn, con
   return ret;
 }
 
-// Selects instructions for the @main of the IL text with every value in memory, appends the module's data, runs the
-// program, and checks that A equals the IL interpreter's result.
+// Selects instructions for the @main of the IL text with every value in memory, runs it with the module's data, and
+// checks that A equals the IL interpreter's result.
 inline void check_main(std::string_view il) {
   INFO(il);
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function("form tac\n" + std::string(il), module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
-
-  const std::string source = select_source(fn, module, in_memory(fn)) + "\n" + data_source(module);
-  CHECK(run_main(source).a == static_cast<u16>(expected));
+  check_code({}, select_code(fn, module, in_memory(fn)), module, expected);
 }
 
 // Calls @f without arguments.
@@ -135,32 +137,27 @@ inline constexpr std::string_view call_f = R"(main:    CALL    f
          RET
 )";
 
-// Selects @f, the first function of the IL text, under random assignments and then with lower_function(). Appends each
-// selection's code and the module's data to the caller's assembly, runs it, and checks that A equals the IL
-// interpreter's result for @main. Three values that live throughout a function have 13 possible assignments to memory,
-// A and X. If those values are the first variables, 50 seeds reach all of them. A test of wide values may pass fewer
-// seeds, since only its other values vary between assignments.
+// Checks that the assembly calling @f, the first function of the IL text, computes the IL interpreter's result for
+// @main under random assignments and with lower_function(). The assembly must export each function called by @f.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
   ssa::Module module;
   support::SourceFileTable sources;
   parse_module("form tac\n" + std::string(il), module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
+  // The assembly defines the other functions.
+  for (const auto &other : module.functions | std::views::drop(1)) other->linkage = ssa::Linkage::AvailableExternally;
   const ssa::Function &fn = *module.functions[0];
   const backend::pep10::FunctionLoweringInfo info{.fn = fn, .module = module};
   const ralloc::ConflictGraph conflicts =
       ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs);
-  const std::string data = data_source(module);
-  const auto check = [&](const std::string &code) {
-    const std::string source = std::string(assembly) + code + "\n" + data;
-    CHECK(run_main(source).a == static_cast<u16>(expected));
-  };
+  // 50 seeds reach all 13 assignments of three values that live throughout @f, if they are its first variables.
   for (u32 seed = 0; seed < seed_count; ++seed) {
     CAPTURE(seed);
-    check(select_source(fn, module, random_assignment(fn, conflicts, seed)));
+    check_code(assembly, select_code(fn, module, random_assignment(fn, conflicts, seed)), module, expected);
   }
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
-  backend::pep10::define_symbols(ctx, module);
+  auto ctx = std::make_unique<AsmbContext>();
+  Streamer<PepInstruction> streamer{*ctx};
+  backend::pep10::define_symbols(*ctx, module);
   backend::pep10::lower_function(fn, module, streamer);
-  check(context_source(ctx));
+  check_code(assembly, std::move(ctx), module, expected);
 }

@@ -75,7 +75,11 @@ define @main() -> i16 {
 @z = global <{ [3 x i8] zeroinitializer }>
 )",
                module, sources);
-  CHECK(data_source(module) == R"(         .SECTION ".rodata", "r"
+  AsmbContext ctx;
+  Streamer<PepInstruction> streamer{ctx};
+  backend::pep10::define_symbols(ctx, module);
+  backend::pep10::place_data(module, streamer);
+  CHECK(context_source(ctx) == R"(         .SECTION ".rodata", "r"
          .EXPORT k
 k:
          .WORD   0x0102
