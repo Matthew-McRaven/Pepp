@@ -52,17 +52,21 @@ std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbTo
 void pepp::tc::parser::MacroCapture::begin(InlineMacroDefinition *definition) { _definition = definition; }
 
 std::expected<void, pepp::tc::parser::MacroCapture::Error>
-pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, AsmbContext &ctx) {
+pepp::tc::parser::MacroCapture::capture(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, AsmbContext &ctx) {
   using Kind = Error::Kind;
+  // Release the definition's tokens on every return, otherwise the next line's span includes them.
+  lex::AsmbCursor::Checkpoint cp(cursor);
   const auto definition = std::exchange(_definition, nullptr);
   const std::string name(definition->name);
   const auto start = lexer.cursor().location();
   // Extent of the body's text, if it has any.
   std::optional<support::Location> first, last, end;
   for (int depth = 1; depth > 0;) {
-    if (!lexer.input_remains())
+    if (!input_remains(cursor, lexer))
       return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, name});
-    const auto &token = *lexer.next_token();
+    // Apply a marker now, since it also renumbers the lines after the definition.
+    if (match_line_marker(cursor, ctx)) continue;
+    const auto &token = cursor.advance();
     const auto location = token.location.span;
     if (token.is_category(lex::AsmbCategory::Directive)) {
       const auto dot = bits::to_upper(token.text);
@@ -77,8 +81,8 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbLexer &lexer, AsmbContext &ctx)
     if (!token.ends_line()) last = location.upper();
   }
   // Nothing may follow .ENDM on its line.
-  if (lexer.input_remains())
-    if (const auto &newline = *lexer.next_token(); !newline.ends_line())
+  if (input_remains(cursor, lexer))
+    if (const auto &newline = cursor.advance(); !newline.ends_line())
       return std::unexpected(Error{Kind::MissingNewline, newline.location.span, name});
 
   auto macro = std::make_shared<MacroDefinition>();

@@ -16,6 +16,8 @@
  */
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -158,6 +160,26 @@ std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind) {
 bool match_line_end(AsmbCursor &cursor) {
   if (!cursor.peek().ends_line()) return false;
   cursor.advance();
+  return true;
+}
+
+bool match_line_marker(AsmbCursor &cursor, AsmbContext &ctx) {
+  AsmbCursor::Checkpoint cp(cursor);
+  const auto hash = match(cursor, TokenCategory::Invalid);
+  if (!hash || hash->text != "#" || hash->location.span.lower().column != 0) return cp.rollback(), false;
+  const auto number = match(cursor, TokenCategory::Int);
+  if (!number) return cp.rollback(), false;
+  const auto name = match(cursor, TokenCategory::String);
+  if (!name) return cp.rollback(), false;
+  while (match(cursor, TokenCategory::Int)) {
+  }
+  if (!match_line_end(cursor)) return cp.rollback(), false;
+  // A macro expansion has no file to renumber.
+  if (!hash->location.file) return true;
+  const auto presumed_name = pepp::tc::parser::string_operand(ctx.arena(), name->text).bytes;
+  const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
+  const u32 next_line = hash->location.physical_line() + 1;
+  ctx.line_directives().add(hash->location.file, next_line, static_cast<i64>(number->value) - next_line, presumed_file);
   return true;
 }
 

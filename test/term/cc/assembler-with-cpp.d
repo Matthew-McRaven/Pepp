@@ -1,7 +1,7 @@
 #name: cc assembles the preprocessed text of a .S file
 #run: cc -S assembler_with_cpp.S
 #run: cc -E -P -U__ASSEMBLER__ assembler_with_cpp.S
-# The long label draws a warning, to check that cc reports a line of the .S file.
+# The long labels draw warnings, to check line numbers before a macro and after a #line in its body.
 #run: cc -c -MD -MF - assembler_with_cpp.S
 
 #...
@@ -9,7 +9,7 @@
 #...
 assembled: LDWA 2,i
 #...
- RET
+afterwards: RET
 ; Keep this comment ?'s apostrophe\.
  ASLA
  \.MACRO twice
@@ -17,6 +17,7 @@ assembled: LDWA 2,i
  ASLA
  \.ENDM
  twice
- RET
+afterwards: RET
 assembler_with_cpp\.o: assembler_with_cpp\.S assembler_with_cpp\.h
 assembler_with_cpp\.S:22:1: warning: Symbol declaration too long
+assembler_with_cpp\.S:43:1: warning: Symbol declaration too long

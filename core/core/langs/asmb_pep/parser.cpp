@@ -145,28 +145,6 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
   }
   PEPP_UNREACHABLE();
 }
-
-// Consume a line marker (e.g., # 7 "a.c" 1) and renumber later lines of its file, or return false, consuming nothing.
-bool match_line_marker(pepp::tc::lex::AsmbCursor &cursor, pepp::tc::AsmbContext &ctx) {
-  using pepp::tc::lex::TokenCategory;
-  pepp::tc::lex::AsmbCursor::Checkpoint cp(cursor);
-  const auto hash = match(cursor, TokenCategory::Invalid);
-  if (!hash || hash->text != "#" || hash->location.span.lower().column != 0) return cp.rollback(), false;
-  const auto number = match(cursor, TokenCategory::Int);
-  if (!number) return cp.rollback(), false;
-  const auto name = match(cursor, TokenCategory::String);
-  if (!name) return cp.rollback(), false;
-  while (match(cursor, TokenCategory::Int)) {
-  }
-  if (!match_line_end(cursor)) return cp.rollback(), false;
-  // A macro expansion has no file to renumber.
-  if (!hash->location.file) return true;
-  const auto presumed_name = pepp::tc::parser::string_operand(ctx.arena(), name->text).bytes;
-  const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
-  const u32 next_line = hash->location.physical_line() + 1;
-  ctx.line_directives().add(hash->location.file, next_line, static_cast<i64>(number->value) - next_line, presumed_file);
-  return true;
-}
 } // namespace
 
 static const u8 MAX_PARSE_DEPTH = 4;
@@ -652,7 +630,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   // This is particularly helpful for macros definitions where we need to associate the macro IR object with its inline
   // body.
   if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(lexer, _ctx); !ok) throw macro_error(ok.error());
+    if (const auto ok = _macro_capture.capture(cursor, lexer, _ctx); !ok) throw macro_error(ok.error());
   }
 
   const auto start_depth = _conditionals.depth();

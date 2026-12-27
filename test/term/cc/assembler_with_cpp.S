@@ -23,7 +23,8 @@ assembled: LDWA COUNT,i
 #endif
          .MACRO twice
          ASLA
+#line 40
          ASLA
          .ENDM
          twice
-         RET
+afterwards: RET

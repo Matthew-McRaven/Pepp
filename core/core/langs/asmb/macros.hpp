@@ -23,16 +23,13 @@
 #include <string_view>
 #include <vector>
 #include "core/compile/source/location.hpp"
+#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 
 namespace pepp::tc {
 class AsmbContext;
 class MacroRegistry;
 struct InlineMacroDefinition;
-namespace lex {
-struct AsmbToken;
-class AsmbLexer;
-} // namespace lex
 } // namespace pepp::tc
 
 namespace pepp::tc::parser {
@@ -40,7 +37,7 @@ namespace pepp::tc::parser {
 // Split a token list into the source text of each comma-separated argument (e.g., `.MACRO name a, b` or `name 1, 2`).
 std::vector<std::string> split_arguments(std::span<lex::AsmbToken *const> tokens, const lex::AsmbLexer &lexer);
 
-// Reads the body of a .MACRO definition directly from the lexer, then registers the macro.
+// Reads the body of a .MACRO definition, then registers the macro.
 class MacroCapture {
 public:
   struct Error {
@@ -51,9 +48,8 @@ public:
   // A .MACRO line was parsed, and its body follows.
   void begin(InlineMacroDefinition *definition);
   bool capturing() const { return _definition != nullptr; }
-  // Read up to the .ENDM matching the .MACRO (a nested definition is part of the body) and the newline after it. Then
-  // copy the definition's body and source into the context's arena, and insert the macro into the registry.
-  std::expected<void, Error> capture(lex::AsmbLexer &lexer, AsmbContext &ctx);
+  // Consume the body through the newline after the matching .ENDM, then register the macro.
+  std::expected<void, Error> capture(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, AsmbContext &ctx);
 
 private:
   InlineMacroDefinition *_definition = nullptr;
