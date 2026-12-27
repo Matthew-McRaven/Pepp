@@ -37,3 +37,54 @@ after changing a routine or the values that test it. `mutate --help` explains th
 `compiler_rt.c` the `#define` and `#undef` that rename its C version, an include of the C file, and the values and
 comparison that test it. Add a new check function to the `checks` array in `main`. `compiler_rt.c` is not in
 `manifest.json`, since `count` would add its counters to the means.
+
+## Coverage
+
+A list may omit programs.
+
+| C feature | Programs |
+|---|---|
+| Recursion outside tail position | `factorial`, `fib`, `accumulate`, `tarai` |
+| Tail recursion | `deep_tail`, `tail_calls` |
+| Mutual recursion | `even_odd` (both calls in tail position), `regex`, `ubasic` |
+| Large arrays in disjoint block scopes, or live together | `disjoint_arrays` |
+| `switch` with 4 or more cases covering at least 40% of their value range | `stack_vm`, `picojpeg`, `ubasic`, `wide_switch` |
+| `switch` with fewer than 4 cases | `regex`, `g723_enc`, `nettle_sha256` |
+| `switch` with cases covering under 40% of their value range | `tokens`, `jsmn`, `picojpeg` |
+| `switch` on a `long` or `long long` | `wide_switch`, `umm_malloc` |
+| Records of 4 bytes passed or returned by value | `points`, `wikisort` |
+| Records over 4 bytes passed or returned by value | `wide_records`, `av_reduce`, `f64_div` |
+| `union` | `union_views`, `f64_div`, `bitcount`, `umm_malloc` |
+| 64-bit `+`, `-`, comparisons and bitwise operators | programs using `long long` (e.g., `compare_wide`) |
+| 64-bit `*` | `bit_precise`, `aha_mont64` |
+| 64-bit `/` and `%` | `divide` and `av_reduce` (signed), `divide` and `pcg_variants` (unsigned) |
+| 64-bit shifts | `shifts`, `libfixmath` |
+| 32-bit `*`, `/` and `%` | many programs using `long` (e.g., `divide`) |
+| `_BitInt` of 16, 32 and 64 bits | `bit_precise`, `shifts`, `union_views` |
+| Function pointers | `dispatch`, `wide_records`, `wikisort`, `picojpeg` |
+| `volatile` scalars | `volatile_port`, `lift`, `g723_enc`, `ndes` |
+| `goto` | `jsmn`, `divmnu64`, `parse_ubx`, `umm_malloc` |
+| `do` loops | `load_pre`, `picojpeg`, `regex` |
+| Comma operator | `edn`, `ndes`, `lift` |
+| Variadic functions | none |
+| Bit-fields | none |
+| `volatile` records and arrays | none |
+| Floating point | none |
+| `printf` and `scanf` | none (the manifest skips the book figures calling them) |
+| Several source files in one program | none |
+
+The next table lists the pass counters and `core/crt/compiler-rt` routines reached by fewer than three programs at
+`-O1`. A routine's programs are those calling it from their own code. Only other division routines call
+`__udivmodhi4`, `__udivmodsi4` and `__udivmoddi4`, and at least three programs reach each of them that way. At least
+one program reaches every counter and routine. The table omits passes with no counter of their own
+(e.g., `lowerswitch`).
+
+| Counter or routine | Programs |
+|---|---|
+| `slots_fused` of `coalesce` | `record_slots`, `wikisort` |
+| `blits_removed` of `coalesce` | `record_slots` |
+| `jumps_replaced` of `simplcfg` | `equal_arms` |
+| `__divdi3`, `__moddi3` | `av_reduce`, `divide` |
+| `__udivhi3` | `divide`, `isqrt` |
+| `__umodhi3` | `divide`, `parse_ubx` |
+| `__umoddi3` | `divide`, `pcg_variants` |
