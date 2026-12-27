@@ -37,39 +37,33 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-
 #pragma once
 
-#include <span>
-#include <string_view>
+#include <optional>
+#include <string>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
 
-// Returns the shared Eof token that readers report past the end of a token array.
-const Token &eof_token();
-// Returns the token at an index, or Eof past the end of the tokens.
-const Token &token_at(std::span<const Token> tokens, std::size_t i);
+// Formats preprocessed tokens as C source text, adding #line markers when the caller asks for them.
+class PreprocessedWriter {
+public:
+  PreprocessedWriter(const CompileContext &ctx, bool line_markers) : _ctx(ctx), _line_markers(line_markers) {}
 
-enum class CommaHandling { Keep, Stop };
-enum class BalancedStop { Comma, RParen, Exhausted };
+  // Append a token, with any space or line break it needs.
+  void add(const Token &tok);
+  // Returns the text written so far, ending the last line.
+  std::string finish();
 
-struct BalancedPrefix {
-  std::span<const Token> tokens;
-  BalancedStop stop;
+private:
+  const CompileContext &_ctx;
+  bool _line_markers;
+  std::string _out;
+  u32 _cur_line = 1;
+  support::SourceFileID _cur_file;
+  bool _at_line_start = true;
+  std::optional<Token> _prev;
 };
-
-// Returns the prefix before the first top-level ')' or, when requested, ','.
-BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas);
-
-// Copy the leading flags with the location. The caller selects the expansion.
-void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion);
-// Returns an integer token that replaces a given token and inherits its location.
-Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value);
-// Returns a punctuator token that replaces a given token and inherits its location.
-Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct);
-// Returns a string literal token for text that replaces a given token and inherits its location.
-Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text);
 
 } // namespace pepp::tc::c

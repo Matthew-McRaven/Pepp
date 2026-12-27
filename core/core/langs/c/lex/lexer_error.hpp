@@ -56,18 +56,7 @@ enum class LexError : u16 {
   InvalidChar,
 };
 
-enum class IntLiteralError : u8 {
-  // The text is a floating constant or some other pp-number.
-  NotInteger,
-  // A digit is missing, out of range for the base, or next to a misplaced separator.
-  InvalidDigits,
-  InvalidSuffix,
-  // No type of the target can represent the value.
-  TooLarge,
-};
-
 // The invalid token's text must not be empty.
 std::string to_string(LexError error, std::string_view text);
-std::string_view to_string(IntLiteralError error) noexcept;
 
 } // namespace pepp::tc::c

@@ -50,6 +50,16 @@
 
 namespace pepp::tc::c {
 
+std::string_view to_string(IntLiteralError error) noexcept {
+  switch (error) {
+  case IntLiteralError::NotInteger: return "not an integer constant";
+  case IntLiteralError::InvalidDigits: return "invalid digits in integer constant";
+  case IntLiteralError::InvalidSuffix: return "invalid integer suffix";
+  case IntLiteralError::TooLarge: return "integer constant is too large";
+  }
+  return {};
+}
+
 bool IntLiteral::is_unsigned() const noexcept {
   if (const auto *bit_int = std::get_if<BitIntType>(&type)) return bit_int->is_unsigned;
   return !DataLayout::is_signed(std::get<IntKind>(type));

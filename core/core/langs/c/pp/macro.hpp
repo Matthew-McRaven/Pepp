@@ -56,9 +56,6 @@
 
 namespace pepp::tc::c {
 
-// The value of a has_embed expression, also the value of the matching __STDC_EMBED_*__ macro (C23 6.10.1p7).
-enum class EmbedResult : u8 { NotFound, Found, Empty };
-
 enum class Builtin : u8 {
   None,
   File,
@@ -95,6 +92,17 @@ struct MacroArg {
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
 };
+
+enum class CommaHandling { Keep, Stop };
+enum class BalancedStop { Comma, RParen, Exhausted };
+
+struct BalancedPrefix {
+  std::span<const Token> tokens;
+  BalancedStop stop;
+};
+
+// Returns the prefix before the first top-level ')' or, when requested, ','.
+BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas);
 
 // Return spans into the tokens supplied between the invocation's parentheses.
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,

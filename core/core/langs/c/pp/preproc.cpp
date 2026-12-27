@@ -40,12 +40,56 @@
 
 #include "core/langs/c/pp/preproc.hpp"
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 #include "core/langs/c/lex/lexer.hpp"
-#include "core/langs/c/pp/pragma.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
+namespace {
+
+struct PragmaOperand {
+  std::vector<Token> tokens;
+  bool complete = false;
+};
+
+// Returns the tokens of a parenthesized string through the first mismatch. Leaves an Eof pending.
+PragmaOperand read_pragma_operand(SourceStack &sources) {
+  constexpr bool (*predicates[])(const Token &) = {
+      [](const Token &tok) { return tok.is_punct(Punct::LParen); },
+      [](const Token &tok) { return tok.category == lex::TokenCategory::String; },
+      [](const Token &tok) { return tok.is_punct(Punct::RParen); },
+  };
+  PragmaOperand operand;
+  for (const auto matches : predicates) {
+    const auto input = sources.read();
+    const Token &tok = *input.tok;
+    if (tok.is_eof()) {
+      sources.put_back(input);
+      return operand;
+    }
+    operand.tokens.push_back(tok);
+    if (!matches(tok)) return operand;
+  }
+  operand.complete = true;
+  return operand;
+}
+
+// Form a #pragma line from the string literal's token text, unescaping only quotes and backslashes.
+std::string destringize(const Token &str) {
+  std::string text = "#pragma ";
+  std::string_view body = str.text.substr(str.text.find('"') + 1);
+  body.remove_suffix(1);
+  for (std::size_t i = 0; i < body.size(); ++i) {
+    if (body[i] == '\\' && i + 1 < body.size() && (body[i + 1] == '\\' || body[i + 1] == '"')) ++i;
+    text.push_back(body[i]);
+  }
+  return text;
+}
+
+} // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
     : _ctx(ctx),

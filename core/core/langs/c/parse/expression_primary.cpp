@@ -23,7 +23,7 @@
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_generic.hpp"
 #include "core/langs/c/parse/string_run.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
 

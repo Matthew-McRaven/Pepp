@@ -46,7 +46,7 @@
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -109,6 +109,21 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 }
 
 } // namespace
+
+BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas) {
+  std::size_t depth = 0;
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    const Token &tok = tokens[i];
+    if (tok.is_punct(Punct::LParen)) ++depth;
+    else if (tok.is_punct(Punct::RParen)) {
+      if (depth == 0) return {tokens.first(i), BalancedStop::RParen};
+      --depth;
+    } else if (depth == 0 && commas == CommaHandling::Stop && tok.is_punct(Punct::Comma)) {
+      return {tokens.first(i), BalancedStop::Comma};
+    }
+  }
+  return {tokens, BalancedStop::Exhausted};
+}
 
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
                                       std::span<const Token> remaining) {

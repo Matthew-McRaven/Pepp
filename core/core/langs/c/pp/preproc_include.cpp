@@ -42,7 +42,7 @@
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/header_search.hpp"
 #include "core/langs/c/pp/preproc.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::c {

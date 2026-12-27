@@ -65,14 +65,4 @@ std::string to_string(LexError error, std::string_view text) {
   return {};
 }
 
-std::string_view to_string(IntLiteralError error) noexcept {
-  switch (error) {
-  case IntLiteralError::NotInteger: return "not an integer constant";
-  case IntLiteralError::InvalidDigits: return "invalid digits in integer constant";
-  case IntLiteralError::InvalidSuffix: return "invalid integer suffix";
-  case IntLiteralError::TooLarge: return "integer constant is too large";
-  }
-  return {};
-}
-
 } // namespace pepp::tc::c

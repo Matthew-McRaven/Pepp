@@ -43,7 +43,7 @@
 #include <utility>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/macro.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
 

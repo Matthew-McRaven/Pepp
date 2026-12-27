@@ -42,6 +42,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 #include "core/integers.h"
 
@@ -81,5 +82,10 @@ struct LiteralElement {
 
 // Consume one literal element, or return nullopt at EOF, newline, or the closing quote.
 std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept;
+
+// Append the text, adding a \ before each \ and ".
+void append_escaped(std::string &out, std::string_view text);
+// Return the text as a C string literal, escaping \ and ".
+std::string quote_string(std::string_view text);
 
 } // namespace pepp::tc::c

@@ -39,6 +39,7 @@
  */
 
 #include <utility>
+#include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"

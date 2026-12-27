@@ -37,43 +37,47 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#pragma once
 
-#include <optional>
-#include <string>
-#include <string_view>
-#include "core/langs/c/context.hpp"
-#include "core/langs/c/lex/token.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
+#include "core/langs/c/lex/escape.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
 
-// Append the text, adding a \ before each \ and ".
-void append_escaped(std::string &out, std::string_view text);
-// Quote a string as a C string literal, escaping \ and ".
-std::string quote_string(std::string_view text);
+using lex::TokenCategory;
 
-// Return true after reporting an invalid token or if preprocessing already diagnosed it.
-// Must run after preprocessing, so skipped groups, #error text, and -E output stay silent.
-bool report_if_invalid(const Token &tok, CompileContext &ctx);
+void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion) {
+  tok.location = replaced.location;
+  tok.set_flag(lex::TokenFlag::AtBol, replaced.at_bol());
+  tok.set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
+  tok.expansion = expansion;
+}
 
-// Formats preprocessed tokens as C source text, adding #line markers when the caller asks for them.
-class PreprocessedWriter {
-public:
-  PreprocessedWriter(const CompileContext &ctx, bool line_markers) : _ctx(ctx), _line_markers(line_markers) {}
+Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value) {
+  auto *tok = arena.make<Token>();
+  tok->category = lex::category_of(CCategory::PPNum);
+  tok->text = arena.copy_text(fmt::to_string(value));
+  set_replacement_site(*tok, replaced, replaced.expansion);
+  return tok;
+}
 
-  // Append a token, with any space or line break it needs.
-  void add(const Token &tok);
-  // Returns the text written so far, ending the last line.
-  std::string finish();
+Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct) {
+  auto *tok = arena.make<Token>();
+  tok->category = TokenCategory::Punct;
+  tok->set_subcategory(punct);
+  tok->text = to_string(punct);
+  set_replacement_site(*tok, replaced, replaced.expansion);
+  return tok;
+}
 
-private:
-  const CompileContext &_ctx;
-  bool _line_markers;
-  std::string _out;
-  u32 _cur_line = 1;
-  support::SourceFileID _cur_file;
-  bool _at_line_start = true;
-  std::optional<Token> _prev;
-};
+Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text) {
+  auto *tok = arena.make<Token>();
+  tok->category = TokenCategory::String;
+  tok->set_subcategory(LiteralEncoding::None);
+  tok->text = arena.copy_text(quote_string(text));
+  tok->decoded_str = arena.copy_text(text);
+  set_replacement_site(*tok, replaced, replaced.expansion);
+  return tok;
+}
 
 } // namespace pepp::tc::c

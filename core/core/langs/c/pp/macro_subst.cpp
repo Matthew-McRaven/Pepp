@@ -41,9 +41,9 @@
 #include "core/langs/c/pp/macro_subst.hpp"
 #include <algorithm>
 #include <utility>
+#include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/c/pp/output.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
 
 namespace pepp::tc::c {
 namespace {

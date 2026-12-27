@@ -105,4 +105,11 @@ void report_error(CompileContext &ctx, const PPError &error, Severity severity) 
   report_diagnostic(ctx, error.site, severity, error.message());
 }
 
+bool report_if_invalid(const Token &tok, CompileContext &ctx) {
+  if (tok.has_flag(CTokenFlag::Diagnosed)) return true;
+  else if (tok.category != lex::TokenCategory::Invalid) return false;
+  report_error(ctx, {tok, tok.lex_error(), tok.text});
+  return true;
+}
+
 } // namespace pepp::tc::c

@@ -37,10 +37,10 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/pp/preproc.hpp"
 #include <utility>
 #include "core/langs/c/pp/invocation.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
 
 namespace pepp::tc::c {
 

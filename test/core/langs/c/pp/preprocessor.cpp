@@ -23,8 +23,8 @@
 #include <variant>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
-#include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/preprocessed_writer.hpp"
 
 namespace {
 

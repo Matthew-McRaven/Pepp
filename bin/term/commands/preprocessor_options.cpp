@@ -25,8 +25,8 @@
 #include "core/driver/c_driver.hpp"
 #include "core/io/disk_filesystem_provider.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
-#include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/preprocessed_writer.hpp"
 #include "frontend.hpp"
 
 namespace term {

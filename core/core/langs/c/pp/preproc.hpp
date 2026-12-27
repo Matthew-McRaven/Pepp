@@ -48,6 +48,7 @@
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/directive_processor.hpp"
+#include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"

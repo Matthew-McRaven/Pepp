@@ -18,7 +18,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
-#include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/macros.hpp"
 #include "fmt/format.h"

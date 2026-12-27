@@ -40,22 +40,19 @@
 
 #pragma once
 
-#include <string>
-#include <vector>
+#include <string_view>
+#include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/token.hpp"
 
 namespace pepp::tc::c {
 
-class SourceStack;
-
-struct PragmaOperand {
-  std::vector<Token> tokens;
-  bool complete = false;
-};
-
-// Read a parenthesized string through the first mismatch. Leave EOF pending on its source.
-PragmaOperand read_pragma_operand(SourceStack &sources);
-// Form a #pragma line from the string literal's token text, unescaping only quotes and backslashes.
-std::string destringize(const Token &str);
+// Copy the leading flags with the location. The caller selects the expansion.
+void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansion);
+// Returns an integer token that replaces a given token and inherits its location.
+Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value);
+// Returns a punctuator token that replaces a given token and inherits its location.
+Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct);
+// Returns a string literal token for text that replaces a given token and inherits its location.
+Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text);
 
 } // namespace pepp::tc::c

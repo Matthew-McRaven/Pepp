@@ -37,12 +37,12 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/preprocessed_writer.hpp"
 #include <string>
 #include <string_view>
+#include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
-#include "core/langs/c/pp/error.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -86,27 +86,6 @@ void append_embed_list(std::string &out, std::string_view bytes) {
 }
 
 } // namespace
-
-void append_escaped(std::string &out, std::string_view text) {
-  for (const char c : text) {
-    if (c == '\\' || c == '"') out.push_back('\\');
-    out.push_back(c);
-  }
-}
-
-std::string quote_string(std::string_view text) {
-  std::string out = "\"";
-  append_escaped(out, text);
-  out.push_back('"');
-  return out;
-}
-
-bool report_if_invalid(const Token &tok, CompileContext &ctx) {
-  if (tok.has_flag(CTokenFlag::Diagnosed)) return true;
-  else if (tok.category != TokenCategory::Invalid) return false;
-  report_error(ctx, {tok, tok.lex_error(), tok.text});
-  return true;
-}
 
 void PreprocessedWriter::add(const Token &tok) {
   if (tok.at_bol()) {

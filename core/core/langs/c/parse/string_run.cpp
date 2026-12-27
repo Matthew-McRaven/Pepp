@@ -17,7 +17,6 @@
 #include "core/langs/c/parse/string_run.hpp"
 #include <string>
 #include "core/langs/c/lex/literal_encoding.hpp"
-#include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
 
