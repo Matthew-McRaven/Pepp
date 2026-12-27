@@ -45,7 +45,7 @@ std::expected<Statement, ParseError> read_nested_block(ParserState &parser, cons
 } // namespace
 
 std::expected<Statement, ParseError> read_statement(ParserState &parser, const FunctionScopeInfo &function) {
-  if (next_is(parser.tokens, Punct::LCurly)) return read_nested_block(parser, function);
+  if (next_is(parser.tokens, Punct::LBrace)) return read_nested_block(parser, function);
   else if (const auto keyword = keyword_at(parser.tokens.peek(), parser.ctx); keyword == Keyword::Return)
     return read_return_statement(parser, function);
   else if (keyword == Keyword::If) return read_if_statement(parser, function);

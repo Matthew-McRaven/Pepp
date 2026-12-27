@@ -105,7 +105,7 @@ std::expected<Statement, ParseError> read_block_item_label(ParserState &parser, 
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   const bool precedes_label = starts_label(parser.tokens, parser.ctx);
   const Token &next = parser.tokens.peek();
-  const bool ends_block = next_is(parser.tokens, Punct::RCurly);
+  const bool ends_block = next_is(parser.tokens, Punct::RBrace);
   if (!precedes_label && (ends_block || starts_declaration(next, parser.ctx, parser.symbols))) {
     // Only C23 lets a label precede a declaration or a '}' (C23 6.8.2p1).
     if (parser.ctx.options().std >= CStd::C23) return label;

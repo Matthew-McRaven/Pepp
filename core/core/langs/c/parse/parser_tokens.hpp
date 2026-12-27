@@ -95,14 +95,14 @@ inline const Token *match(ParserTokens &tokens, Punct punct) {
 
 // Consume any ',' and return true if a list item follows it. Return false for a trailing ',' before a '}'.
 inline bool match_separator(ParserTokens &tokens) {
-  return match(tokens, Punct::Comma) && !next_is(tokens, Punct::RCurly);
+  return match(tokens, Punct::Comma) && !next_is(tokens, Punct::RBrace);
 }
 
 // The punctuators required by read_punct, each paired with the code for its absence.
 inline constexpr std::pair<Punct, ParseErrorCode> missing_punct_codes[] = {
     {Punct::Colon, ParseErrorCode::ExpectedColon},       {Punct::Comma, ParseErrorCode::ExpectedComma},
     {Punct::LParen, ParseErrorCode::ExpectedLeftParen},  {Punct::RBrack, ParseErrorCode::ExpectedRightBracket},
-    {Punct::RCurly, ParseErrorCode::ExpectedRightBrace}, {Punct::RParen, ParseErrorCode::ExpectedRightParen},
+    {Punct::RBrace, ParseErrorCode::ExpectedRightBrace}, {Punct::RParen, ParseErrorCode::ExpectedRightParen},
     {Punct::Semi, ParseErrorCode::ExpectedSemicolon},
 };
 

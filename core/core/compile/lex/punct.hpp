@@ -16,6 +16,8 @@
  */
 #pragma once
 
+#include <optional>
+#include <span>
 #include <string_view>
 #include "core/integers.h"
 
@@ -78,5 +80,7 @@ enum class Punct : u16 {
 
 // Returns the punctuator's characters (e.g., ->).
 std::string_view to_string(Punct punct) noexcept;
+// Returns the first punctuator of the list that starts the text, or nullopt if none does.
+std::optional<Punct> match_punct(std::string_view text, std::span<const Punct> puncts) noexcept;
 
 } // namespace pepp::tc::lex

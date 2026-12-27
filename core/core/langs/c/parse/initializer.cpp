@@ -268,7 +268,7 @@ std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserS
 std::expected<std::vector<ParsedInitializer>, ParseError> read_braced_initializer(ParserState &parser) {
   const Token &brace = parser.tokens.advance();
   std::vector<ParsedInitializer> items;
-  if (match(parser.tokens, Punct::RCurly)) {
+  if (match(parser.tokens, Punct::RBrace)) {
     if (parser.ctx.options().std >= CStd::C23) return items;
     else return std::unexpected(ParseError{ParseErrorCode::EmptyInitializerRequiresC23, brace});
   }
@@ -277,7 +277,7 @@ std::expected<std::vector<ParsedInitializer>, ParseError> read_braced_initialize
     if (!item) return std::unexpected(item.error());
     else items.push_back(std::move(*item));
   } while (match_separator(parser.tokens));
-  if (const auto closed = read_punct(parser.tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
   else return items;
 }
 
@@ -631,7 +631,7 @@ std::expected<Expression, ParseError> scalar_initializer_expression(const Parsed
 
 std::expected<ParsedInitializer, ParseError> read_initializer(ParserState &parser) {
   const Token &start = parser.tokens.peek();
-  if (next_is(parser.tokens, Punct::LCurly)) {
+  if (next_is(parser.tokens, Punct::LBrace)) {
     auto items = read_braced_initializer(parser);
     if (!items) return std::unexpected(items.error());
     else return ParsedInitializer{.start = start, .value = std::move(*items)};

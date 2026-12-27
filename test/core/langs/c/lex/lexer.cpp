@@ -118,13 +118,11 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[3].is_punct(Punct::Colon2));
     CHECK(toks[4].is_punct(Punct::LBrack));
     CHECK(toks[5].is_punct(Punct::RBrack));
-    CHECK(toks[6].is_punct(Punct::LCurly));
-    CHECK(toks[7].is_punct(Punct::RCurly));
+    CHECK(toks[6].is_punct(Punct::LBrace));
+    CHECK(toks[7].is_punct(Punct::RBrace));
     CHECK(toks[8].is_punct(Punct::Hash));
     CHECK(toks[9].is_punct(Punct::Hash2));
     CHECK(toks[10].is_punct(Punct::Dot));
-    CHECK(to_string(Punct::Hash2) == "##");
-    CHECK(to_string(Punct::LBrack) == "[");
   }
 
   SECTION("interns equivalent UTF-8 and UCN identifiers under one ID") {

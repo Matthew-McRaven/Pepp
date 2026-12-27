@@ -80,7 +80,7 @@ const FunctionOperation *function_operation_of(const Declarator &declarator) {
 // Returns true if a function body follows the declarator. Only file scope takes one (C23 6.9p1), and the declarator
 // must declare the function itself, not through a typedef name (C23 6.9.1p2).
 bool function_body_follows(ParserTokens &tokens, const Declarator &declarator, const ScopedSymbolTable &symbols) {
-  return symbols.at_file_scope() && function_operation_of(declarator) && next_is(tokens, Punct::LCurly);
+  return symbols.at_file_scope() && function_operation_of(declarator) && next_is(tokens, Punct::LBrace);
 }
 
 // Returns true for an 'extern' declaration at block scope, which takes no initializer (C23 6.7.10p6).

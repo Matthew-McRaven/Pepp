@@ -202,7 +202,7 @@ std::expected<std::vector<Member>, ParseError> read_member_declaration_list(Pars
   MemberList list{.kind = kind};
   do {
     if (const auto member = read_member_declaration(parser, list); !member) return std::unexpected(member.error());
-  } while (!match(parser.tokens, Punct::RCurly));
+  } while (!match(parser.tokens, Punct::RBrace));
   return std::move(list.members);
 }
 
@@ -249,11 +249,11 @@ std::expected<TagDecl, ParseError> bind_record_tag(CompileContext &ctx, ScopedSy
 
 std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserState &parser, Keyword keyword,
                                                                        SourceSite keyword_site) {
-  if (match(parser.tokens, Punct::LCurly)) return read_untagged_definition(parser, keyword, keyword_site);
+  if (match(parser.tokens, Punct::LBrace)) return read_untagged_definition(parser, keyword, keyword_site);
   const auto name = read_name(parser.tokens, parser.ctx);
   if (!name) return std::unexpected(name.error());
   // A specifier without a member list declares a tag only if none is visible (C23 6.7.2.3p12, p13).
-  const bool has_member_list = match(parser.tokens, Punct::LCurly);
+  const bool has_member_list = match(parser.tokens, Punct::LBrace);
   const auto use = has_member_list                               ? TagUse::Definition
                    : parser.symbols.lookup_tag(name->ident_id()) ? TagUse::Reference
                                                                  : TagUse::Declaration;

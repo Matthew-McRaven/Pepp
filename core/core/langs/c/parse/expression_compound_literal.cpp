@@ -74,7 +74,7 @@ read_type_name_or_compound_literal(ParserState &parser) {
   const SourceSite open = parser.tokens.peek();
   const auto name = read_parenthesized_type_name_with_specifiers(parser);
   if (!name) return std::unexpected(name.error());
-  else if (next_is(parser.tokens, Punct::LCurly)) {
+  else if (next_is(parser.tokens, Punct::LBrace)) {
     const auto literal = read_compound_literal(parser, open, *name);
     if (!literal) return std::unexpected(literal.error());
     else return *literal;

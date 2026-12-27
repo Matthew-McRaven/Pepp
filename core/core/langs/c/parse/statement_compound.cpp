@@ -70,7 +70,7 @@ std::expected<CompoundStatement, ParseError> read_compound_statement(ParserState
                                                                      const FunctionScopeInfo &function) {
   parser.tokens.advance();
   std::vector<Statement> statements;
-  while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RCurly)) {
+  while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
     ParserTokens::Checkpoint checkpoint(parser.tokens);
     const auto item = read_block_item(parser, function);
     if (item) statements.push_back(*item);
@@ -83,7 +83,7 @@ std::expected<CompoundStatement, ParseError> read_compound_statement(ParserState
                           parser.symbols, item.error().code);
     }
   }
-  if (const auto closed = read_punct(parser.tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
   return CompoundStatement{parser.ctx.long_arena().copy_array(std::span<const Statement>(statements))};
 }
 

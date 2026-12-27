@@ -163,7 +163,7 @@ read_enumerators(ParserState &parser, const EnumType &enumeration) {
     if (const auto enumerator = read_enumerator(parser, enumeration, constants); !enumerator)
       return std::unexpected(enumerator.error());
   } while (match_separator(parser.tokens));
-  if (const auto closed = read_punct(parser.tokens, Punct::RCurly); !closed) return std::unexpected(closed.error());
+  if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
   else return constants;
 }
 
@@ -189,7 +189,7 @@ check_redefinition(const EnumType &enumeration,
 // Return the identifier after 'enum', or nullopt if '{' or a ':' starting an enum type specifier comes next.
 std::expected<std::optional<Token>, ParseError> read_optional_identifier(ParserTokens &tokens, CompileContext &ctx,
                                                                          const ScopedSymbolTable &symbols) {
-  if (next_is(tokens, Punct::LCurly) || starts_type_name_after(tokens, Punct::Colon, ctx, symbols)) return std::nullopt;
+  if (next_is(tokens, Punct::LBrace) || starts_type_name_after(tokens, Punct::Colon, ctx, symbols)) return std::nullopt;
   else if (const auto name = read_name(tokens, ctx); !name) return std::unexpected(name.error());
   else return *name;
 }
@@ -267,7 +267,7 @@ std::expected<TagSpecifier, ParseError> read_enum_specifier(ParserState &parser,
   if (!name) return std::unexpected(name.error());
   const auto type = read_enum_type_specifier(parser);
   if (!type) return std::unexpected(type.error());
-  const bool has_enumerator_list = match(parser.tokens, Punct::LCurly);
+  const bool has_enumerator_list = match(parser.tokens, Punct::LBrace);
   if (!*name && has_enumerator_list) return read_untagged_definition(parser, keyword_site, *type);
   else if (!*name) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedLeftBrace, parser.tokens));
   else if (!has_enumerator_list && !*type) return read_tag_reference(parser.symbols, keyword_site, **name);

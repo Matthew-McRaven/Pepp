@@ -52,4 +52,10 @@ static_assert(punct_text.size() == std::to_underlying(Punct::RAngleBrace) + 1u);
 
 std::string_view to_string(Punct punct) noexcept { return punct_text[std::to_underlying(punct)].text; }
 
+std::optional<Punct> match_punct(std::string_view text, std::span<const Punct> puncts) noexcept {
+  for (const Punct punct : puncts)
+    if (text.starts_with(to_string(punct))) return punct;
+  return std::nullopt;
+}
+
 } // namespace pepp::tc::lex
