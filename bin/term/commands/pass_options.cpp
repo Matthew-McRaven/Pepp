@@ -317,27 +317,15 @@ std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
 
 CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
-  auto *pass_limit =
-      command
-          .add_option_function<u32>(
-              "--pass-limit",
-              [&options](u32 count) {
-                auto &intervals = options.opt_bisect.intervals.emplace();
-                if (count) intervals.insert(1, count);
-              },
-              "Run only the first <count> passes, and print which run or are skipped. cc counts only optimization "
-              "passes, and restores SSA form after those it runs, so a limit ending after gvn tests gvn and gcm "
-              "together")
-          ->option_text("<count>");
   command
       .add_option_function<std::vector<std::string>>(
           "--opt-bisect",
           [&options](const auto &intervals) { options.opt_bisect.intervals = parse_intervals(intervals); },
-          "Run only the passes numbered in the list (e.g., 1-4,7), and print which run or are skipped")
+          "Run only the passes numbered in the list (e.g., 1-4,7), and print which run or are skipped. cc numbers only "
+          "the optimization passes, and restores SSA form after those it runs")
       ->delimiter(',')
       ->allow_extra_args(false)
-      ->option_text("<intervals>")
-      ->excludes(pass_limit);
+      ->option_text("<intervals>");
   add_pass_list_option(command, "--opt-disable", options.opt_bisect.disabled,
                        "Do not run the listed passes, except to restore SSA form");
   return command

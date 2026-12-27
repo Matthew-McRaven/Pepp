@@ -79,6 +79,6 @@ def run_executable(elf, arguments, *options, max_steps=30_000_000, quiet):
 
 def optional_passes(program, flags, arguments):
     """Returns cc's optional passes with the flags, in order. cc lists them on stderr."""
-    listed = run_pepp(arguments.pepp_term, ["cc", *flags, "--pass-limit=0", "--print-pipeline-passes",
+    listed = run_pepp(arguments.pepp_term, ["cc", *flags, "--opt-bisect=0", "--print-pipeline-passes",
                                             program.source], quiet=True)
     return re.findall(r"^BISECT: NOT running pass \(\d+\) (\S+)$", listed.stderr, re.M)
