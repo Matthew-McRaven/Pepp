@@ -70,13 +70,12 @@ function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` re
 linkage         ::= `internal` | `common` | `available_externally`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` abi-param
-// An abi-param's dictionary accepts only byval = type-alias. With byval, the data-type must be the i type as wide as a
-// pointer (i16 on pep10). A type-alias result-type also has that i type. With byval, the argument is the address of the
-// bytes, and the callee receives the address of its own copy, so a write through it never reaches the caller's object.
-// A type-alias result is returned as the address of the bytes, and the caller receives the address of its own copy.
-// That copy lasts until the same `call` instruction runs again or the caller returns.
-// If an s or u data-type is narrower than its value class, the caller sign- or zero-extends the argument to the class,
-// and the callee the result.
+// With byval, the data-type must be the i type as wide as a pointer (i16 on pep10). A type-alias result-type also has
+// that i type. With byval, the argument is the address of the bytes, and the callee receives the address of its own
+// copy, so a write through it never reaches the caller's object. A type-alias result is returned as the address of the
+// bytes, and the caller receives the address of its own copy. That copy lasts until the same `call` instruction runs
+// again or the caller returns. If an s or u data-type is narrower than its value class, the caller sign- or
+// zero-extends the argument to the class, and the callee the result.
 abi-param       ::= data-type dictionary-attribute?
 result-type     ::= data-type | type-alias
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
@@ -94,12 +93,21 @@ data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data
 data-item       ::= data-type constant
                   | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
 
-// Attributes. Only thread_local and volatile have no value. section_flags takes only the letters r, w, x and z, and
-// requires section in the same dictionary.
+// Attributes. section_flags takes only the letters r, w, x and z, and requires section in the same dictionary. An
+// `alloc` requires align, and a `blit` requires size.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id
                   | `[` attribute-value (`,` attribute-value)* `]`
+//   Key            Value                                                   Accepted by
+//   align          a power of two below 2^32                               type-def, data-def, alloc
+//   byval          type-alias                                              abi-param
+//   loc            [string-literal, line, column], line and column from 1  every instruction
+//   section        string-literal                                          function, data-def
+//   section_flags  string-literal                                          function, data-def
+//   size           a positive integer below 2^24                           blit
+//   thread_local   none                                                    data-def
+//   volatile       none                                                    load, store
 
 // Blocks. No block repeats a parameter.
 entry-block     ::= caret-id `:` instruction* terminator
@@ -115,7 +123,7 @@ instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute
 // operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
 // a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
 // operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may
-// discard a result. Only `alloc` has `align`, only `blit` has `size`, and only `load` and `store` have `volatile`.
+// discard a result.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant
