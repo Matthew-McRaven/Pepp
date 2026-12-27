@@ -17,11 +17,9 @@
 
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include <algorithm>
-#include <array>
 #include <fmt/format.h>
 #include <optional>
 #include <stdexcept>
-#include <utility>
 #include <variant>
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
@@ -36,22 +34,6 @@ namespace pepp::tc::backend::pep10 {
 using namespace detail;
 
 namespace {
-// The Pep/10 instruction rows, indexed by behavior and then target register, with RegisterID{} for no target.
-constexpr auto instruction_rows = []() consteval {
-  std::array<std::array<const pep::InstructionDefinition *, register_count + 1>, std::to_underlying(MAX_VALUE)> ret{};
-  for (const pep::InstructionDefinition &row : pep::pep10::instructions) {
-    ralloc::RegisterID reg;
-    if (row.target == pep::Register::A) reg = register_a;
-    else if (row.target == pep::Register::X) reg = register_x;
-    else if (row.target != pep::Register::INVALID)
-      throw std::logic_error("InstructionSelector: a row has a target other than A or X");
-    const pep::InstructionDefinition *&entry = ret[std::to_underlying(row.behavior)][reg.value];
-    if (entry) throw std::logic_error("InstructionSelector: two rows have the same behavior and target");
-    entry = &row;
-  }
-  return ret;
-}();
-
 bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
   const auto integer = ssa::integer_constant(fn, ref);
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
@@ -65,7 +47,7 @@ u8 access_bytes(const ssa::Ins &ins) {
 
 // Returns true for a value in d or s mode, where with_offset() reaches each byte.
 bool is_word_in_memory(const ValueLocation &location) {
-  return location.mode == pep::AddrMode::D || (location.mode == pep::AddrMode::S && !location.is_slot_address);
+  return location.mode == pep::AddrMode::D || location.mode == pep::AddrMode::S;
 }
 } // namespace
 
@@ -203,17 +185,17 @@ void InstructionSelector::select_arithmetic(const ssa::Ins &ins, ssa::ProgramPoi
   // loading the left one overwrites. Keep the order if the left one is a slot address. A swapped sub computes a - b as
   // -b + a.
   bool negate = false;
-  if (right && !location_of(left).is_slot_address &&
-      (location_of(right).is_slot_address || location_of(right).reg == work.reg)) {
+  if (right && !location_of(left).slot_address &&
+      (location_of(right).slot_address || location_of(right).reg == work.reg)) {
     std::swap(left, right);
     negate = ins.op.op == ssa::Op::Sub;
   }
   const ValueLocation right_location = right ? location_of(right) : ValueLocation{};
   // A right slot address implies a left one, so computing it in the work register overwrites neither.
-  if (right_location.is_slot_address) load(right, work.reg);
+  if (right_location.slot_address) load(right, work.reg);
   // No instruction reads two registers, so push a right operand held in one. Both operands may be the same temporary,
   // so push before negating.
-  const ralloc::RegisterID right_reg = right_location.is_slot_address ? work.reg : right_location.reg;
+  const ralloc::RegisterID right_reg = right_location.slot_address ? work.reg : right_location.reg;
   if (right_reg) push(right_reg);
   load(left, work.reg);
   if (negate) place(NEG, work.reg);
@@ -324,7 +306,7 @@ void InstructionSelector::select_shift(const ssa::Ins &ins, ssa::ProgramPoint po
   const ScratchRegister work = work_register(ins, point);
   const ValueLocation from = location_of(operand);
   // place_shifted_word() reads only memory and immediates, so use load() for a register or stack address.
-  if (from.reg || from.is_slot_address) {
+  if (from.reg || from.slot_address) {
     load(operand, work.reg);
     if (count != 0) place_shift(ins.op.op, work.reg, count);
   } else place_shifted_word(ins.op.op, from, work.reg, count);
@@ -400,11 +382,9 @@ ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
 
 ValueLocation InstructionSelector::location_of(const ssa::BaseOffset &value) const {
   if (const auto *symbol = std::get_if<bts::StringID>(&value.base)) return symbol_location(*symbol, value.offset);
-  else if (const auto *slot = std::get_if<ssa::TmpID>(&value.base)) {
-    ValueLocation ret = slot_location(*slot, value.offset);
-    ret.is_slot_address = true;
-    return ret;
-  } else return immediate_location(value.offset);
+  else if (const auto *slot = std::get_if<ssa::TmpID>(&value.base))
+    return {.slot_address = slot_location(*slot, value.offset).operand};
+  else return immediate_location(value.offset);
 }
 
 std::optional<ValueLocation> InstructionSelector::equivalent_memory_location(ssa::TmpID tmp) const {
@@ -505,12 +485,12 @@ bool InstructionSelector::shares_slot(ssa::Ref ref, ssa::TmpID tmp) const {
 void InstructionSelector::load(ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = location_of(ref);
   if (from.reg) copy_register(from.reg, reg);
-  else if (!from.is_slot_address) place(LDW, reg, from);
+  else if (!from.slot_address) place(LDW, reg, from);
   // MOVSPA writes only A, so compute a slot address there.
-  else if (reg == register_a) place_stack_address(from);
+  else if (reg == register_a) place_stack_address(*from.slot_address);
   else {
     push(register_a);
-    place_stack_address(from);
+    place_stack_address(*from.slot_address);
     copy_register(register_a, reg);
     pop(register_a);
   }
@@ -566,9 +546,9 @@ void InstructionSelector::restore(ralloc::RegisterID reg, ssa::ProgramPoint poin
   else drop_word();
 }
 
-void InstructionSelector::place_stack_address(const ValueLocation &location) {
+void InstructionSelector::place_stack_address(const Operand &operand) {
   place(MOVSPA);
-  place(ADD, register_a, pep::AddrMode::I, with_offset(location.operand, _pushed));
+  place(ADD, register_a, pep::AddrMode::I, with_offset(operand, _pushed));
 }
 
 void InstructionSelector::reserve_bytes(u32 bytes) {
@@ -586,8 +566,9 @@ void InstructionSelector::drop_bytes(u32 bytes) {
 void InstructionSelector::place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode,
                                 Operand operand) {
   using enum pep::AddrMode;
-  const pep::InstructionDefinition *row = instruction_rows[std::to_underlying(behavior)][reg.value];
+  const pep::InstructionDefinition *row = pep::pep10::row_of(behavior, register_of(reg));
   if (!row) throw std::logic_error("InstructionSelector: no instruction has the behavior and target register");
+  else if (mode == INVALID) throw std::logic_error("InstructionSelector: the location has no addressing mode");
   if (mode == S || mode == SF || mode == SX || mode == SFX) operand = with_offset(operand, _pushed);
   if (_dry_run) _dry_run_bytes += pep::size_in_bytes(*row);
   else _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});

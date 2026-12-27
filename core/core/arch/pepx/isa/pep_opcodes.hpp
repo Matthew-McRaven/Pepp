@@ -15,9 +15,11 @@
  */
 #pragma once
 #include <array>
+#include <initializer_list>
 #include <stdexcept>
-#include "core/architectures.hpp"
+#include <utility>
 #include "core/arch/pepx/isa/pep_registers.hpp"
+#include "core/architectures.hpp"
 #include "core/integers.h"
 namespace pep {
 // The possible simulation behaviors of the pep CPU, formed by a union over all instructions of Pep8, 9, and 10.
@@ -96,6 +98,20 @@ enum class AddrMode : u8 {
 // Bit (1 << mode) for each AddrMode in a set.
 using AddrModeMask = u16;
 constexpr AddrModeMask mask_of(AddrMode mode) { return static_cast<AddrModeMask>(1u << static_cast<u8>(mode)); }
+
+// Returns a table mapping the first mode of each pair to the second, and every other mode to INVALID.
+constexpr auto addr_mode_table(std::initializer_list<std::pair<AddrMode, AddrMode>> pairs) {
+  std::array<AddrMode, static_cast<std::size_t>(AddrMode::INVALID) + 1> ret;
+  ret.fill(AddrMode::INVALID);
+  for (const auto &[from, to] : pairs) ret[static_cast<std::size_t>(from)] = to;
+  return ret;
+}
+// Indexed by the mode loading an address. The mode reading the memory at that address, or INVALID if no mode does.
+inline constexpr auto memory_modes =
+    addr_mode_table({{AddrMode::I, AddrMode::D}, {AddrMode::D, AddrMode::N}, {AddrMode::S, AddrMode::SF}});
+// Like memory_modes, but the mode also adds X to the address.
+inline constexpr auto indexed_memory_modes =
+    addr_mode_table({{AddrMode::I, AddrMode::X}, {AddrMode::S, AddrMode::SFX}});
 
 // Bits 0 to 5 of a mask are A, X, N, Z, V and C, in that order. SP, PC, IS and OS have no mask bit.
 constexpr u8 mask_of(Register reg) {

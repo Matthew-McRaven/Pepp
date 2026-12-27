@@ -86,24 +86,25 @@ inline bool is_zero(const ValueLocation &location) {
 
 // No mode addresses memory through A, so callers must first push an address held there.
 inline ValueLocation memory_location(const ValueLocation &address) {
-  if (address.is_slot_address) return {{}, pep::AddrMode::S, address.operand};
+  if (address.slot_address) return {{}, pep::AddrMode::S, *address.slot_address};
   else if (address.reg == register_x) return {{}, pep::AddrMode::X, word_immediate(0)};
-  else if (address.mode == pep::AddrMode::I) return {{}, pep::AddrMode::D, address.operand};
-  else if (address.mode == pep::AddrMode::S) return {{}, pep::AddrMode::SF, address.operand};
-  else throw std::logic_error("InstructionSelector: no mode addresses memory through A");
+  const pep::AddrMode mode = pep::memory_modes[static_cast<u8>(address.mode)];
+  if (mode == pep::AddrMode::INVALID) throw std::logic_error("InstructionSelector: no mode addresses memory through A");
+  return {{}, mode, address.operand};
 }
 
 // Returns the location of the memory X bytes past an address. Callers must first push an address held in a register.
 inline ValueLocation indexed_memory_location(const ValueLocation &address) {
-  if (address.is_slot_address) return {{}, pep::AddrMode::SX, address.operand};
-  else if (address.mode == pep::AddrMode::I) return {{}, pep::AddrMode::X, address.operand};
-  else if (address.mode == pep::AddrMode::S) return {{}, pep::AddrMode::SFX, address.operand};
-  else throw std::logic_error("InstructionSelector: no mode indexes an address held in a register");
+  if (address.slot_address) return {{}, pep::AddrMode::SX, *address.slot_address};
+  const pep::AddrMode mode = pep::indexed_memory_modes[static_cast<u8>(address.mode)];
+  if (mode == pep::AddrMode::INVALID)
+    throw std::logic_error("InstructionSelector: no mode indexes an address held in a register");
+  return {{}, mode, address.operand};
 }
 
 // Returns true for a slot address, symbol or integer.
 inline bool is_known_address(const ValueLocation &address) {
-  return address.is_slot_address || address.mode == pep::AddrMode::I;
+  return address.slot_address || address.mode == pep::AddrMode::I;
 }
 
 inline Operand with_offset(Operand operand, u32 offset) {
@@ -112,9 +113,13 @@ inline Operand with_offset(Operand operand, u32 offset) {
   return operand;
 }
 
-// Adds a byte offset to a known address or a memory operand. An integer wraps to 16 bits, except in s mode, where it
-// may be negative until place() adds _pushed.
+// Adds a byte offset to a known address or a memory operand. An integer wraps to 16 bits, except in a stack location,
+// where it may be negative until place() adds _pushed.
 inline ValueLocation with_offset(ValueLocation address, u32 offset) {
+  if (address.slot_address) {
+    address.slot_address = with_offset(*address.slot_address, offset);
+    return address;
+  }
   address.operand = with_offset(address.operand, offset);
   if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
     integer->value = bits::sign_extend(integer->value, word_bytes);

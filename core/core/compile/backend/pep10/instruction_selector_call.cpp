@@ -99,7 +99,7 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::ProgramPoint poi
   const std::span<const ssa::AbiParam> params = call.signature.params;
   const DataLayout &layout = _info.module.layout;
   const ValueLocation callee = location_of(ins.args[0]);
-  if (callee.is_slot_address) unsupported("a call to a stack address");
+  if (callee.slot_address) unsupported("a call to a stack address");
   const bool is_indirect = callee.mode != pep::AddrMode::I;
   const ArgumentLocations locations = locate_arguments(call.signature, _info.module);
   const ssa::TypeID result_type = call.signature.result.aggregate;
@@ -169,9 +169,9 @@ void InstructionSelector::select_call(const ssa::Ins &ins, ssa::ProgramPoint poi
     }
   if (result_in_memory) {
     // A record's temporary holds the address of the result, but a wide scalar's slot holds the result itself.
-    if (discards_result) place_stack_address(stack_location(locations.stack_bytes));
+    if (discards_result) place_stack_address(stack_location(locations.stack_bytes).operand);
     else if (result_type) load(ins.to, register_a);
-    else place_stack_address(slot_location(ins.to.tmp_id()));
+    else place_stack_address(slot_location(ins.to.tmp_id()).operand);
     // locate_arguments() reserves stack offset 0 for the hidden pointer.
     place(STW, register_a, stack_location());
   }
@@ -207,7 +207,7 @@ void InstructionSelector::place_byval_copy(ssa::Ref argument, u32 size, u32 stac
   // select_call() stored a register-held address at the stack offset, so read it there. The copy loop overwrites that
   // word last.
   if (from.reg) from = stack_location(stack_offset);
-  const ValueLocation to{{}, pep::AddrMode::S, stack_location(stack_offset).operand, true};
+  const ValueLocation to{.slot_address = stack_location(stack_offset).operand};
   if (can_copy_by_pieces(from, to, size)) place_copy_by_pieces(from, to, size, register_a);
   else place_copy_loop(from, to, size);
 }

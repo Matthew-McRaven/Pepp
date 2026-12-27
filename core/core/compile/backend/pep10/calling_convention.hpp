@@ -17,6 +17,7 @@
 #pragma once
 
 #include <vector>
+#include "core/arch/pepx/isa/pep_registers.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/signature.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
@@ -28,6 +29,12 @@ namespace pepp::tc::backend::pep10 {
 // The registers that can hold a value, numbered for register allocation.
 inline constexpr ralloc::RegisterID register_a{1}, register_x{2};
 inline constexpr u8 register_count = 2;
+
+constexpr pep::Register register_of(ralloc::RegisterID reg) {
+  if (reg == register_a) return pep::Register::A;
+  else if (reg == register_x) return pep::Register::X;
+  else return pep::Register::INVALID;
+}
 
 inline constexpr u8 word_bytes = 2;
 

@@ -217,8 +217,8 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
   const bool tests_z_and_c = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
   ValueLocation from_left = location_of(left), from_right = location_of(right);
   bool swaps = tests_z_and_c;
-  if (from_left.reg) swaps = from_right.is_slot_address || (from_right.reg && tests_z_and_c);
-  else if (from_right.reg) swaps = !from_left.is_slot_address;
+  if (from_left.reg) swaps = from_right.slot_address || (from_right.reg && tests_z_and_c);
+  else if (from_right.reg) swaps = !from_left.slot_address;
   if (swaps) {
     std::swap(left, right);
     std::swap(from_left, from_right);
@@ -228,15 +228,15 @@ ssa::Predicate InstructionSelector::select_comparison(ssa::ValueClass cls, ssa::
   // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
   const ScratchRegister work = register_for_value(left, point);
   // CPWr reads its right operand only as an immediate or from memory, so push a register or a slot address.
-  const bool right_pushed = from_right.reg || from_right.is_slot_address;
-  if (from_right.is_slot_address) {
+  const bool right_pushed = from_right.reg || from_right.slot_address;
+  if (from_right.slot_address) {
     load(right, work.reg);
     push(work.reg);
   } else if (from_right.reg) push(from_right.reg);
   load(left, work.reg);
 
   // A signed predicate, eq or ne tests only N and Z, and LDWr sets both as CPWr with 0 would.
-  const bool loaded = !from_left.reg && !from_left.is_slot_address;
+  const bool loaded = !from_left.reg && !from_left.slot_address;
   if (!loaded || !is_zero(from_right) || is_unsigned(predicate))
     place(CPW, work.reg, right_pushed ? stack_location() : from_right);
   // ADDSP keeps the flags.

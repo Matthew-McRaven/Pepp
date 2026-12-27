@@ -34,10 +34,11 @@ namespace pepp::tc::backend::pep10 {
 struct ValueLocation {
   // Null unless the value is in a register.
   ralloc::RegisterID reg;
+  // INVALID for a register or a slot address.
   pep::AddrMode mode = pep::AddrMode::INVALID;
   Operand operand = {};
-  // True if the value is the stack address itself, not the word stored there.
-  bool is_slot_address = false;
+  // Set if the value is a stack address, not the word stored there.
+  std::optional<Operand> slot_address;
 };
 
 // A selector of Pep/10 instructions for one TAC function.
@@ -146,8 +147,8 @@ private:
   ValueLocation hidden_pointer_location() const;
   // Overwrites A and X.
   void place_return_value(ssa::Ref value);
-  // Computes the location's address in A.
-  void place_stack_address(const ValueLocation &location);
+  // Computes the address of an s mode operand in A.
+  void place_stack_address(const Operand &operand);
   // Copies a byte or word, overwriting the register.
   void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
 
@@ -215,7 +216,6 @@ private:
   void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode = pep::AddrMode::Unary,
              Operand operand = {});
   void place(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
-  // Callers must pass an immediate or a memory location other than a slot address.
   void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
   void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
 
