@@ -19,7 +19,7 @@
 #include <expected>
 #include <string>
 #include "core/compile/backend/codegen_options.hpp"
-#include "core/compile/backend/pep10/lower_module.hpp"
+#include "core/compile/backend/pep10/codegen_module.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
@@ -58,7 +58,7 @@ void add_default_include_paths(CompileContext &ctx, const std::string &resource_
 void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
                     ssa::Module &module);
 
-// Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of lower_module() if they have errors.
+// Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have errors.
 std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
                                                              const DebugLineFiles &debug_files,
                                                              const FormattingConfig &,

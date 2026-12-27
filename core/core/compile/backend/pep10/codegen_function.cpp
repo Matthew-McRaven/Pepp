@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/lower_function.hpp"
+#include "core/compile/backend/pep10/codegen_function.hpp"
 #include <fmt/format.h>
 #include <span>
 #include <stdexcept>
@@ -40,9 +40,9 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 } // namespace
 
 ralloc::RegisterAssignment
-lower_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
-               const CodeGenOptions &options,
-               const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
+codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+                 const CodeGenOptions &options,
+                 const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
   using namespace bits;
   const bool reorder_blocks = any(options.optimizations & CodeGenOptimizations::ReorderBlocks);
   const FunctionLoweringInfo info{.fn = fn,

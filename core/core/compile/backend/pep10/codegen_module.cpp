@@ -15,10 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/lower_module.hpp"
+#include "core/compile/backend/pep10/codegen_module.hpp"
 #include <fmt/format.h>
 #include <stdexcept>
-#include "core/compile/backend/pep10/lower_function.hpp"
+#include "core/compile/backend/pep10/codegen_function.hpp"
 #include "core/compile/backend/pep10/peephole.hpp"
 #include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
@@ -27,8 +27,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
-                  const CodeGenOptions &options) {
+void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+                    const CodeGenOptions &options) {
   using namespace bits;
   using enum CodeGenOptimizations;
   define_symbols(streamer.context(), module);
@@ -38,7 +38,7 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
     if (ssa::is_declaration_for_linker(fn->linkage)) continue;
     try {
       const auto first = streamer.context().lines().size();
-      lower_function(*fn, module, streamer, options, slot_names);
+      codegen_function(*fn, module, streamer, options, slot_names);
       auto *function = streamer.context().make_function(first);
       if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
       if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());

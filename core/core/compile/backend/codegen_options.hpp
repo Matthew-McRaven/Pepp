@@ -34,7 +34,7 @@ consteval void is_bitflags(CodeGenOptimizations);
 
 struct CodeGenOptions {
   std::size_t max_assignments = ralloc::default_max_assignments;
-  // ReorderBlocks rotates loops. lower_function() ignores the other flags.
+  // ReorderBlocks rotates loops. codegen_function() ignores the other flags.
   CodeGenOptimizations optimizations = CodeGenOptimizations::None;
 };
 

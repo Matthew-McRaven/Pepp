@@ -22,7 +22,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-#include "core/compile/backend/pep10/lower_module.hpp"
+#include "core/compile/backend/pep10/codegen_module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/observe/pass_log.hpp"
@@ -84,7 +84,7 @@ std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &
   auto context = std::make_unique<AsmbContext>();
   Streamer<PepInstruction> streamer{*context};
   DiagnosticTable diagnostics;
-  backend::pep10::lower_module(diagnostics, module, streamer, options);
+  backend::pep10::codegen_module(diagnostics, module, streamer, options);
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
   return assemble_pep10(debug_files, fmtcfg, std::move(context));
 }

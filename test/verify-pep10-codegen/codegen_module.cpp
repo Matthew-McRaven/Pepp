@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/lower_module.hpp"
+#include "core/compile/backend/pep10/codegen_module.hpp"
 #include <catch/catch.hpp>
 #include <string>
 #include <string_view>
@@ -26,7 +26,7 @@
 #include "core/compile/observe/pass_log.hpp"
 #include "selector_fixture.hpp"
 
-TEST_CASE("Pep/10 module lowering", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+TEST_CASE("Pep/10 module codegen", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // The result depends on every @table item, the stored byte, the call through @table, and an odd number of swaps in
   // ^loop. The back end generates no code for @thrice, so the program links only if inline replaces the call.
   constexpr std::string_view il = R"(@table = global <{ i16 5, i32 100000, i16 @twice }>
@@ -83,12 +83,12 @@ define @twice(%x: i32) -> i32 {
   ssa::PassContext context(sources);
   ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
 
-  // Lowers and checks the module, and returns the assembly.
-  const auto lower = [&](const backend::CodeGenOptions &options) {
+  // Checks the code generated for the module, and returns the assembly.
+  const auto codegen = [&](const backend::CodeGenOptions &options) {
     AsmbContext ctx;
     Streamer<PepInstruction> streamer{ctx};
     DiagnosticTable diagnostics;
-    backend::pep10::lower_module(diagnostics, module, streamer, options);
+    backend::pep10::codegen_module(diagnostics, module, streamer, options);
     REQUIRE(diagnostics.count() == 0);
     std::string text = context_source(ctx);
     CHECK(run_main(text).a == static_cast<u16>(expected));
@@ -98,7 +98,7 @@ define @twice(%x: i32) -> i32 {
   };
   using namespace bits;
   using enum backend::CodeGenOptimizations;
-  CHECK(lower({.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole}).size() < lower({}).size());
+  CHECK(codegen({.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole}).size() < codegen({}).size());
 }
 
 TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -149,7 +149,7 @@ define @large_switch(%x: i16) {
   AsmbContext ctx;
   Streamer<PepInstruction> streamer{ctx};
   DiagnosticTable diagnostics;
-  backend::pep10::lower_module(diagnostics, module, streamer);
+  backend::pep10::codegen_module(diagnostics, module, streamer);
   std::vector<std::string> messages;
   for (const auto &[where, diagnostic] : diagnostics) messages.push_back(diagnostic.message);
   CHECK(messages == std::vector<std::string>{

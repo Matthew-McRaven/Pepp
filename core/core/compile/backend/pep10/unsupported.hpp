@@ -22,7 +22,7 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Throws std::runtime_error, which lower_module() reports as an error in the user's program.
+// Throws std::runtime_error, which codegen_module() reports as an error in the user's program.
 [[noreturn]] inline void unsupported(std::string_view what) {
   throw std::runtime_error(fmt::format("{} is not supported", what));
 }

@@ -34,8 +34,8 @@
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "core/compile/backend/pep10/codegen_function.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
-#include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
@@ -139,7 +139,7 @@ inline constexpr std::string_view call_f = R"(main:    CALL    f
 )";
 
 // Checks that the assembly calling @f, the first function of the IL text, computes the IL interpreter's result for
-// @main under random assignments and with lower_function(). The assembly must export each function called by @f.
+// @main under random assignments and with codegen_function(). The assembly must export each function called by @f.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
   ssa::Module module;
   support::SourceFileTable sources;
@@ -159,6 +159,6 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   auto ctx = std::make_unique<AsmbContext>();
   Streamer<PepInstruction> streamer{*ctx};
   backend::pep10::define_symbols(*ctx, module);
-  backend::pep10::lower_function(fn, module, streamer);
+  backend::pep10::codegen_function(fn, module, streamer);
   check_code(assembly, std::move(ctx), module, expected);
 }
