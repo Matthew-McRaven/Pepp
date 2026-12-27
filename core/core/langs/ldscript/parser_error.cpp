@@ -19,19 +19,19 @@
 
 std::string pepp::tc::ldscript::to_string(NullaryError err) {
   switch (err) {
-  case NullaryError::Name_Expected: return "Expected a name";
-  case NullaryError::Expression_Expected: return "Expected an expression";
+  case NullaryError::Name_Expected: return "expected a name";
+  case NullaryError::Expression_Expected: return "expected an expression";
   }
   PEPP_UNREACHABLE();
 }
 
 std::string pepp::tc::ldscript::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
-  case UnaryError::Token_Expected: return fmt::format("Expected \"{}\"", arg);
-  case UnaryError::Token_Invalid: return fmt::format("Unrecognized token: {}", arg);
-  case UnaryError::Format_Unknown: return fmt::format("Unknown output format \"{}\"", arg);
-  case UnaryError::Architecture_Unknown: return fmt::format("Unknown architecture \"{}\"", arg);
-  case UnaryError::Expression_Invalid: return fmt::format("Invalid expression: {}", arg);
+  case UnaryError::Token_Expected: return fmt::format("expected \"{}\"", arg);
+  case UnaryError::Token_Invalid: return fmt::format("unrecognized token: {}", arg);
+  case UnaryError::Format_Unknown: return fmt::format("unknown output format \"{}\"", arg);
+  case UnaryError::Architecture_Unknown: return fmt::format("unknown architecture \"{}\"", arg);
+  case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
   }
   PEPP_UNREACHABLE();
 }

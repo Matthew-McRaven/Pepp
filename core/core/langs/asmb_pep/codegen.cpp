@@ -106,7 +106,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
   // A symbol which can move must be used in a form which a fixup rule can relocate.
   const auto check_operand = [&diag, &symtab](const MachineIR &line, const Operand &arg) {
     if (value_needs_relocation(arg, symtab) && !find_fixup(line, simplify_operand(arg, symtab)))
-      diag.add_message(line.location, "Operands referencing symbols must be of the form symbol [+ constant]",
+      diag.add_message(line.location, "operands referencing symbols must be of the form symbol [+ constant]",
                        Severity::Error);
   };
   // Stack adjustments the debugger cannot follow statically.
@@ -114,7 +114,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     const auto behavior = line.instruction.row->behavior;
     if ((behavior == pep::SharedOpBehavior::ADDSP || behavior == pep::SharedOpBehavior::SUBSP) &&
         line.instruction.mode != pep::AddrMode::I)
-      diag.add_message(line.location, "Stack trace not possible unless immediate addressing is specified",
+      diag.add_message(line.location, "stack trace not possible unless immediate addressing is specified",
                        Severity::Warning);
   };
   int burn_count = 0;
@@ -188,7 +188,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       // A .ORG's padding is never listed.
       if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
       else if (burn_count++ > 0) {
-        diag.add_message(line->location, "Only one .BURN is allowed", Severity::Fatal);
+        diag.add_message(line->location, "only one .BURN is allowed", Severity::Fatal);
       }
       break;
     }
@@ -411,7 +411,7 @@ ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemor
     // No one line is at fault, so the error covers the whole file.
     using support::Location;
     diag.add_message(support::LocationInterval(Location(0, 0), Location(Location::MAX, Location::MAX)),
-                     fmt::format("Object code must fit within {} bytes.", pep_address_space_size), Severity::Fatal);
+                     fmt::format("object code must fit within {} bytes.", pep_address_space_size), Severity::Fatal);
     return {};
   }
   return to_object_code<PeppAddress, PeppObjectVistitor>(diag, addresses, prog, symtab);

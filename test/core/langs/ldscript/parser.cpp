@@ -191,7 +191,7 @@ z = 4)";
     REQUIRE(errors.size() == 4);
     CHECK(errors[0].message == to_string(UnaryError::Format_Unknown, "elf32-unknown"));
     CHECK(errors[0].at == Location(0, 14));
-    CHECK(errors[1].message.starts_with("Invalid expression"));
+    CHECK(errors[1].message.starts_with("invalid expression"));
     CHECK(errors[1].at.row == 2);
     CHECK(errors[2].message == to_string(NullaryError::Name_Expected));
     CHECK(errors[2].at.row == 3);

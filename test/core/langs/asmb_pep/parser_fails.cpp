@@ -33,6 +33,7 @@ TEST_CASE("Pepp ASM parser errors",
   using namespace pepp::tc;
   using NullaryError = pepp::tc::asmb::NullaryError;
   using UnaryError = pepp::tc::asmb::UnaryError;
+  using ExprError = pepp::tc::expr::NullaryError;
   pepp::tc::AsmbContext ctx;
   SECTION("Dyadic missing argument") {
     pepp::tc::DiagnosticTable diag;
@@ -142,9 +143,10 @@ TEST_CASE("Pepp ASM parser errors",
     };
     const std::vector<Case> cases = {
         {"\nadda *3,i", to_string(NullaryError::Argument_Missing)}, // * cannot start an operand
-        {"\nadda -,i", to_string(UnaryError::Expression_Invalid, "Expected an operand")},
-        {"\nadda 1 + ,i", to_string(UnaryError::Expression_Invalid, "Expected an operand")},
-        {"\nadda 1 / 0,i", to_string(UnaryError::Expression_Invalid, "Division by zero")}, // Constant expression
+        {"\nadda -,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
+        {"\nadda 1 + ,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
+        {"\nadda 1 / 0,i", to_string(UnaryError::Expression_Invalid,
+                                     to_string(ExprError::Evaluation_DivisionByZero))}, // Constant expression
     };
     for (const auto &c : cases) {
       CAPTURE(c.source);

@@ -20,8 +20,8 @@ afterwards: RET
  twice
 afterwards: RET
 assembler_with_cpp\.o: assembler_with_cpp\.S assembler_with_cpp\.h
-assembler_with_cpp\.S:22:1: warning: Symbol declaration too long
-assembler_with_cpp\.S:43:1: warning: Symbol declaration too long
+assembler_with_cpp\.S:22:1: warning: symbol declaration too long
+assembler_with_cpp\.S:43:1: warning: symbol declaration too long
 #...
 assembler_with_cpp\.h +18 +\S+ +x +\.text
 #...

@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/link/section_layout.hpp"
 #include "core/link/section_placements.hpp"
 #include <algorithm>
 #include <catch.hpp>
@@ -25,13 +24,15 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <tuple>
+#include <utility>
 #include <vector>
 #include "./helpers.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/formats/elf/packed_io.hpp"
+#include "core/langs/expr/error.hpp"
 #include "core/langs/ldscript/parser.hpp"
+#include "core/link/section_layout.hpp"
 
 namespace {
 using namespace pepp::bts;
@@ -308,7 +309,8 @@ TEST_CASE("section layout with SIZEOF and ADDR", "[scope:core][scope:core.link][
   const auto entries = link_test::entries_of(diagnostics);
   REQUIRE(entries.size() == 1);
   CHECK(entries[0].code == DiagnosticCode{LinkCode::ForwardReference});
-  CHECK(std::get<ScriptMessage>(entries[0].subject).message == "Invalid forward reference to late");
+  CHECK(std::get<ScriptMessage>(entries[0].subject).message ==
+        to_string(pepp::tc::expr::UnaryError::Symbol_InvalidForwardReference, "late"));
 }
 
 TEST_CASE("SIZEOF converges across layout passes", "[scope:core][scope:core.link][kind:unit][arch:*]") {

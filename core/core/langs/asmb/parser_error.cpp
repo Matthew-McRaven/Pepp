@@ -20,55 +20,55 @@
 
 std::string pepp::tc::asmb::to_string(NullaryError err) {
   switch (err) {
-  case NullaryError::Argument_Missing: return "Expected an argument";
-  case NullaryError::Argument_ExpectedInteger: return "Argument must be an integer";
-  case NullaryError::Argument_ExpectedIdentifier: return "Argument must be an identifier";
-  case NullaryError::Argument_ExpectedHex: return "Argument must be a hexadecimal integer";
-  case NullaryError::Argument_ExpectedString: return "Argument must be a string";
-  case NullaryError::Argument_SymbolicEquate: return "An .EQUATE must be constant or previously-EQUATE'd symbol";
+  case NullaryError::Argument_Missing: return "expected an argument";
+  case NullaryError::Argument_ExpectedInteger: return "argument must be an integer";
+  case NullaryError::Argument_ExpectedIdentifier: return "argument must be an identifier";
+  case NullaryError::Argument_ExpectedHex: return "argument must be a hexadecimal integer";
+  case NullaryError::Argument_ExpectedString: return "argument must be a string";
+  case NullaryError::Argument_SymbolicEquate: return "an .EQUATE must be constant or previously-EQUATE'd symbol";
   case NullaryError::Section_StringName: return ".SECTION name must be a string";
   case NullaryError::Section_TwoArgs: return ".SECTION requires two arguments";
   case NullaryError::Section_StringFlags: return ".SECTION flags must be a string";
-  case NullaryError::SymbolDeclaration_Required: return "Requires a symbol declaration";
-  case NullaryError::SymbolDeclaration_Forbidden: return "Does not allow a symbol declaration";
-  case NullaryError::Token_MissingNewline: return "Expected \\n";
-  case NullaryError::Conditional_UnmatchedEndif: return "Unmatched .ENDIF directive";
-  case NullaryError::Conditional_UnmatchedElseif: return "Unmatched .ELSEIF directive";
-  case NullaryError::Conditional_UnmatchedElse: return "Unmatched .ELSE directive";
-  case NullaryError::Conditional_MultipleElse: return "Multiple .ELSE directives in the same conditional";
-  case NullaryError::Conditional_Unterminated: return "Unterminated conditional directive";
-  case NullaryError::Conditional_NotConstant: return "A conditional must be constant or previously-EQUATE'd symbol";
-  case NullaryError::Macro_Unterminated: return "Unterminated macro definition";
-  case NullaryError::Macro_UnmatchedEndm: return "Unmatched .ENDM directive";
-  case NullaryError::Macro_ExcessiveRecursion: return "Macro expansion exceeded maximum recursion depth";
-  case NullaryError::Argument_Exceeded2Bytes: return "Argument must fit in two bytes";
-  case NullaryError::Argument_ExpectedPowerOfTwo: return "Argument must be (1|2|4|8)";
-  case NullaryError::AddressingMode_Required: return "Addressing mode required for this instruction";
-  case NullaryError::AddressingMode_Invalid: return "Invalid addressing mode";
-  case NullaryError::AddressingMode_Missing: return "Expected addressing mode";
-  case NullaryError::SymbolDeclaration_TooLong: return "Symbol declaration too long";
-  case NullaryError::Argument_Exceeded4Bytes: return "Argument exceeds 4 bytes";
-  case NullaryError::Argument_ExpectedRD: return "Expected register rd";
-  case NullaryError::Argument_ExpectedRS1: return "Expected register rs1";
-  case NullaryError::Argument_ExpectedRS2: return "Expected register rs2";
-  case NullaryError::Argument_ExpectedIdentNumeric: return "Expected identifier or numeric argument";
-  case NullaryError::Argument_ExpectedImm: return "Expected immediate operand";
-  case NullaryError::Argument_ExpectedFenceOrdering: return "Expected fence ordering of 'iorw' or '0'";
-  case NullaryError::Token_MissingComma: return "Expected ','";
+  case NullaryError::SymbolDeclaration_Required: return "requires a symbol declaration";
+  case NullaryError::SymbolDeclaration_Forbidden: return "does not allow a symbol declaration";
+  case NullaryError::Token_MissingNewline: return "expected \\n";
+  case NullaryError::Conditional_UnmatchedEndif: return "unmatched .ENDIF directive";
+  case NullaryError::Conditional_UnmatchedElseif: return "unmatched .ELSEIF directive";
+  case NullaryError::Conditional_UnmatchedElse: return "unmatched .ELSE directive";
+  case NullaryError::Conditional_MultipleElse: return "multiple .ELSE directives in the same conditional";
+  case NullaryError::Conditional_Unterminated: return "unterminated conditional directive";
+  case NullaryError::Conditional_NotConstant: return "a conditional must be constant or previously-EQUATE'd symbol";
+  case NullaryError::Macro_Unterminated: return "unterminated macro definition";
+  case NullaryError::Macro_UnmatchedEndm: return "unmatched .ENDM directive";
+  case NullaryError::Macro_ExcessiveRecursion: return "macro expansion exceeded maximum recursion depth";
+  case NullaryError::Argument_Exceeded2Bytes: return "argument must fit in two bytes";
+  case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be (1|2|4|8)";
+  case NullaryError::AddressingMode_Required: return "addressing mode required for this instruction";
+  case NullaryError::AddressingMode_Invalid: return "invalid addressing mode";
+  case NullaryError::AddressingMode_Missing: return "expected addressing mode";
+  case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
+  case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
+  case NullaryError::Argument_ExpectedRD: return "expected register rd";
+  case NullaryError::Argument_ExpectedRS1: return "expected register rs1";
+  case NullaryError::Argument_ExpectedRS2: return "expected register rs2";
+  case NullaryError::Argument_ExpectedIdentNumeric: return "expected identifier or numeric argument";
+  case NullaryError::Argument_ExpectedImm: return "expected immediate operand";
+  case NullaryError::Argument_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
+  case NullaryError::Token_MissingComma: return "expected ','";
   }
   PEPP_UNREACHABLE();
 }
 
 std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
-  case UnaryError::Token_Invalid: return fmt::format("Unrecognized token: {}", arg);
-  case UnaryError::Dot_Invalid: return fmt::format("Invalid pseudo-operation \"{}\".", arg);
-  case UnaryError::Expression_Invalid: return fmt::format("Invalid expression: {}", arg);
-  case UnaryError::Macro_Redefinition: return fmt::format("Redefinition of macro \"{}\".", arg);
-  case UnaryError::Macro_WrongArgumentCount: return fmt::format("Wrong number of arguments to macro \"{}\".", arg);
-  case UnaryError::Mnemonic_Invalid: return fmt::format("Invalid mnemonic \"{}\".", arg);
+  case UnaryError::Token_Invalid: return fmt::format("unrecognized token: {}", arg);
+  case UnaryError::Dot_Invalid: return fmt::format("invalid pseudo-operation \"{}\".", arg);
+  case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
+  case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\".", arg);
+  case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\".", arg);
+  case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\".", arg);
   case UnaryError::AddressingMode_InvalidForMnemonic:
-    return fmt::format("Illegal addressing mode \"{}\" for this instruction", arg);
+    return fmt::format("illegal addressing mode \"{}\" for this instruction", arg);
   case UnaryError::Dot_UserError: return std::string{arg};
   }
   PEPP_UNREACHABLE();
