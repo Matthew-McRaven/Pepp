@@ -480,14 +480,16 @@ TEST_CASE("RISCV ASM parser dot commands",
   }
   SECTION("Data and .EQUATE  allow expressions") {
     pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3"));
+    auto p =
+        Parser(ctx, data(".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 5);
+    REQUIRE(results.size() == 6);
     const auto literal = [&](size_t index) { return dynamic_cast<DotLiteral *>(results[index])->argument.operand; };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
     CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');
+    CHECK(value_as<u32>(literal(5), *ctx.symbol_table()) == 'a');
     auto masked = ctx.symbol_table()->get("b").value()->value->value();
     CHECK(masked() == 6);
   }

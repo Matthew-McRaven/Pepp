@@ -223,7 +223,9 @@ pepp::tc::Operand pepp::tc::parser::RISCVParser::numeric_argument() {
 
 pepp::tc::Operand pepp::tc::parser::RISCVParser::literal_argument() {
   auto arg = argument();
-  return is_integer(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg) ? arg : Operand{};
+  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg)
+             ? arg
+             : Operand{};
 }
 
 pepp::tc::Operand pepp::tc::parser::RISCVParser::hex_argument() {
