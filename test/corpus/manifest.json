@@ -532,6 +532,26 @@
       "name": "packed",
       "source": "programs/packed.c",
       "result": 6785
+    },
+    {
+      "name": "divide",
+      "source": "programs/divide.c",
+      "result": 19973
+    },
+    {
+      "name": "shifts",
+      "source": "programs/shifts.c",
+      "result": 28294
+    },
+    {
+      "name": "compare_wide",
+      "source": "programs/compare_wide.c",
+      "result": 2813
+    },
+    {
+      "name": "union_views",
+      "source": "programs/union_views.c",
+      "result": 2686
     }
   ]
 }
