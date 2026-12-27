@@ -30,7 +30,7 @@
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/devicetree.hpp"

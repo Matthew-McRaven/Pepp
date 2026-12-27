@@ -24,7 +24,7 @@
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 DumpTexTask::DumpTexTask(std::string dir) : _dir(std::move(dir)) {}
 

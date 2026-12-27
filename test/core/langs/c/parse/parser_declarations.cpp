@@ -339,7 +339,7 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
     CHECK_FALSE(static_cast<bool>(record_of("v1")->members()[0].name));
     CHECK(record_of("e4")->members().size() == 2);
     // The ':0' moves `b` to the next int, where `c` follows it in the same byte.
-    const bool is_big = layout.byte_order == std::endian::big;
+    const bool is_big = layout.byte_order == bits::Order::BigEndian;
     const auto fields = record_of("bf")->members();
     REQUIRE(fields.size() == 5);
     CHECK_FALSE(static_cast<bool>(fields[1].name));

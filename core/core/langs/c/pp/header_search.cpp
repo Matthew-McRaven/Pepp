@@ -42,8 +42,8 @@
 #include <filesystem>
 #include <string_view>
 #include <utility>
+#include "core/io/vfs.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
 
@@ -80,24 +80,24 @@ std::optional<ResolvedHeader> resolve_header(const CompileContext &ctx, const He
   const auto find_header = [&vfs](const std::filesystem::path &candidate,
                                   std::optional<std::size_t> directory_index) -> std::optional<ResolvedHeader> {
     auto path = candidate.lexically_normal().generic_string();
-    auto contents = vfs.read(path);
+    auto contents = vfs.read_file(path);
     if (!contents) return std::nullopt;
     return ResolvedHeader{std::move(path), directory_index, std::move(contents)};
   };
-  const std::filesystem::path header_path(VirtualFS::normalize_path(header.path));
+  const std::filesystem::path header_path(bts::VirtualFS::normalize_path(header.path));
   if (header_path.is_absolute()) return find_header(header_path, std::nullopt);
   // The main file has no search directory, so #include_next acts as #include there.
   const bool is_continuing = is_next && !is_main_file;
   if (!header.is_angled && !is_continuing) {
     const auto includer_path = includer ? ctx.sources().name(includer) : std::string_view{};
-    const auto includer_dir = std::filesystem::path(VirtualFS::normalize_path(includer_path)).parent_path();
+    const auto includer_dir = std::filesystem::path(bts::VirtualFS::normalize_path(includer_path)).parent_path();
     if (auto found = find_header(includer_dir / header_path, std::nullopt)) return found;
   }
   const auto &dirs = ctx.options().include_dirs;
   const std::size_t start = is_continuing && search_index ? *search_index + 1 : 0;
   for (std::size_t i = start; i < dirs.size(); ++i) {
     if (header.is_angled && dirs[i].quote_only) continue;
-    if (auto found = find_header(std::filesystem::path(VirtualFS::normalize_path(dirs[i].path)) / header_path, i))
+    if (auto found = find_header(std::filesystem::path(bts::VirtualFS::normalize_path(dirs[i].path)) / header_path, i))
       return found;
   }
   return std::nullopt;

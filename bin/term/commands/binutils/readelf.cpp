@@ -449,10 +449,10 @@ size_t print_one_hex_row(bits::span<const u8> data, size_t offset) {
 
   char hex_bytes[hex_bytes_per_row * 2 + 3];
   auto hex_bytes_span = bits::span<char>(hex_bytes);
-  auto hex_end = bits::bytesToAsciiHex(hex_bytes_span, data.first(n), hex_rules);
+  auto hex_end = bits::bytes_to_ascii_hex(hex_bytes_span, data.first(n), hex_rules);
   char ascii_bytes[hex_bytes_per_row];
   auto ascii_bytes_span = bits::span<char>(ascii_bytes);
-  auto ascii_end = bits::bytesToPrintableAscii(ascii_bytes_span, data.first(n), {});
+  auto ascii_end = bits::bytes_to_printable_ascii(ascii_bytes_span, data.first(n), {});
   std::cout << fmt::format("  0x{:08x} {:35} {:16}", offset, std::string_view(hex_bytes, hex_end),
                            std::string_view(ascii_bytes, ascii_end))
             << std::endl;

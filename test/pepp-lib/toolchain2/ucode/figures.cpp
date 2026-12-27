@@ -26,7 +26,7 @@
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "core/sim/cores/cpu/pep/pep_uarch.hpp"
 #include "core/sim/cores/cpu/pep/pep_unit_tests.hpp"
 #include "core/sim/system.hpp"

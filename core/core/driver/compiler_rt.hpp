@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 #include "core/formats/ar/packed_archive.hpp"
+#include "core/io/filesystem_provider.hpp"
 #include "core/link/link_config.hpp"
-#include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp::tc {
 struct LinkedOS;
@@ -29,19 +29,18 @@ struct LinkedOS;
 // Returns the archive of Pep/10 objects built from the files of compiler-rt, which must be laid out like core/crt. An
 // assembly file in compiler-rt/pep10 replaces the C file with the same stem. Returns an error if a source does not
 // compile or assemble, or if there are no sources.
-std::expected<bts::PackedInputArchive, std::string>
-build_pep10_compiler_rt(const BuiltinRegistry::FilesystemProvider &files);
+std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const bts::FilesystemProvider &files);
 // Like build_pep10_compiler_rt, for libc.
-std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const BuiltinRegistry::FilesystemProvider &files);
+std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const bts::FilesystemProvider &files);
 // Each returns an archive of compiled-in sources, built on the first call. Throws std::logic_error on a source error.
 const bts::PackedInputArchive &pep10_compiler_rt();
 const bts::PackedInputArchive &pep10_libc();
 // Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
-std::expected<link::LinkInput, std::string> build_pep10_crt1(const BuiltinRegistry::FilesystemProvider &files);
+std::expected<link::LinkInput, std::string> build_pep10_crt1(const bts::FilesystemProvider &files);
 // Returns the link inputs with libc, compiler-rt, the OS's symbols and, if requested, crt1.o added. A null file
 // provider selects the compiled-in runtime. The OS's executable must be ok().
 std::expected<std::vector<link::LinkInput>, std::string>
-add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os,
-                       const BuiltinRegistry::FilesystemProvider *files, bool start_files);
+add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const bts::FilesystemProvider *files,
+                       bool start_files);
 
 } // namespace pepp::tc

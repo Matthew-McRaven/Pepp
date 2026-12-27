@@ -22,7 +22,7 @@
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 GetIOTask::GetIOTask(int ed, std::string ch, std::string fig, bool isFigure, int testIdx)
     : ed(ed), testIdx(testIdx), isFigure(isFigure), ch(ch), fig(fig) {}

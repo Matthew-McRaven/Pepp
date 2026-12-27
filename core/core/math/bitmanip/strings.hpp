@@ -107,7 +107,7 @@ constexpr std::size_t c_integer_length(std::string_view text) noexcept {
   return digits_length(text, Radix::Decimal);
 }
 
-template <typename Iterator> bool charactersToByte(Iterator &start, Iterator end, u8 &value) {
+template <typename Iterator> bool characters_to_byte(Iterator &start, Iterator end, u8 &value) {
   // If start == end, then there are no characters to parse!
   if (start == end) {
     return false;
@@ -133,14 +133,14 @@ template <typename Iterator> bool charactersToByte(Iterator &start, Iterator end
 
 // The byte denoted by text, which must be exactly one character or escape sequence, e.g. the text between the quotes of
 // a character constant.
-inline std::optional<u8> escapedToByte(std::string_view text) {
+inline std::optional<u8> escaped_to_byte(std::string_view text) {
   auto start = text.begin(), end = text.end();
   u8 value = 0;
-  if (!charactersToByte(start, end, value) || start != end) return std::nullopt;
+  if (!characters_to_byte(start, end, value) || start != end) return std::nullopt;
   return value;
 }
 
-template <typename OutputIt> OutputIt byteToEscaped(u8 value, OutputIt out) {
+template <typename OutputIt> OutputIt byte_to_escaped(u8 value, OutputIt out) {
   // Quotes print raw, since only the caller knows which quote delimits the literal.
   for (const auto &escape : simple_escapes)
     if (escape.value == value && escape.letter != '\'' && escape.letter != '"')
@@ -157,11 +157,11 @@ struct SeparatorRule {
 };
 
 // Separates every byte with a space.
-size_t bytesToAsciiHex(span<char> out, span<const u8> in, bits::span<const SeparatorRule> separator);
+size_t bytes_to_ascii_hex(span<char> out, span<const u8> in, bits::span<const SeparatorRule> separator);
 // Copy printable ASCII characters from in to out, inserting separators at the appropriate times.
 // Non-printable characters are replaced by a "." / full-stop.
-size_t bytesToPrintableAscii(span<char> out, span<const u8> in, bits::span<const SeparatorRule> separator);
-std::optional<std::vector<u8>> asciiHexToByte(span<const char> in);
+size_t bytes_to_printable_ascii(span<char> out, span<const u8> in, bits::span<const SeparatorRule> separator);
+std::optional<std::vector<u8>> ascii_hex_to_byte(span<const char> in);
 
 inline void to_upper_inplace(std::string &s) {
   std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });

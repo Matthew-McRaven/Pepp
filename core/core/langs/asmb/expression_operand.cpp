@@ -76,7 +76,7 @@ pepp::tc::String pepp::tc::parser::string_operand(bts::ObjectArena &arena, std::
   std::string bytes;
   for (auto it = text.begin(); it != text.end();) {
     u8 byte = 0;
-    if (!bits::charactersToByte(it, text.end(), byte)) throw std::logic_error("Invalid escape sequence in string");
+    if (!bits::characters_to_byte(it, text.end(), byte)) throw std::logic_error("Invalid escape sequence in string");
     bytes.push_back(static_cast<char>(byte));
   }
   return String{arena.copy_text(bytes)};

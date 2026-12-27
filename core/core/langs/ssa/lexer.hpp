@@ -93,9 +93,9 @@ std::string token_repr(const Token &tok);
 bool is_ident_char(char c) noexcept;
 
 // Skips ';' comments and all whitespace, including newlines.
-class Lexer : public lex::LexerWithArena {
+class Lexer : public lex::LexerWithArena<Token> {
 public:
-  using lex::LexerWithArena::LexerWithArena;
+  using lex::LexerWithArena<Token>::LexerWithArena;
   // Returns the next token, valid until release_tokens().
   Token *next_token();
 

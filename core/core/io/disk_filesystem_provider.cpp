@@ -15,18 +15,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/resources/figures/disk_filesystem_provider.hpp"
+#include "core/io/disk_filesystem_provider.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iterator>
-#include <spdlog/spdlog.h>
 #include <system_error>
+#include <utility>
 
-namespace pepp {
+namespace pepp::bts {
 
 DiskFilesystemProvider::DiskFilesystemProvider(std::filesystem::path base_path) : _base(std::move(base_path)) {}
 
 std::optional<std::filesystem::path> DiskFilesystemProvider::resolve(const std::string &path) const {
+  if (_base.empty()) return path;
   std::error_code ec;
   const auto base = std::filesystem::weakly_canonical(_base, ec);
   if (ec) return std::nullopt;
@@ -48,28 +49,19 @@ std::string DiskFilesystemProvider::dir_of(const std::string &path) const {
   if (!resolved) return {};
   std::error_code ec;
   const auto target = std::filesystem::is_regular_file(*resolved, ec) ? resolved->parent_path() : *resolved;
-  const auto rel = std::filesystem::relative(target, _base, ec);
+  const auto rel = std::filesystem::proximate(target, _base, ec);
   if (ec || rel == ".") return {};
   return rel.generic_string();
 }
 
-std::string DiskFilesystemProvider::read_file(const std::string &path) const {
+std::optional<std::string> DiskFilesystemProvider::read_file(const std::string &path) const {
   const auto resolved = resolve(path);
-  std::ifstream file;
-  if (resolved) file.open(*resolved, std::ios::binary);
-  if (!file.is_open()) {
-    SPDLOG_WARN("Failed to open file {}", resolved ? resolved->string() : path);
-    return {};
-  }
-  std::string contents{std::istreambuf_iterator<char>(file), {}};
-  // Match Qt's QIODevice::Text newline translation on CRLF checkouts.
-  std::string normalized;
-  normalized.reserve(contents.size());
-  for (std::size_t i = 0; i < contents.size(); ++i) {
-    if (contents[i] == '\r' && i + 1 < contents.size() && contents[i + 1] == '\n') continue;
-    normalized.push_back(contents[i]);
-  }
-  return normalized;
+  std::error_code ec;
+  // On POSIX, is_open() is also true for a directory.
+  if (!resolved || !std::filesystem::is_regular_file(*resolved, ec)) return std::nullopt;
+  std::ifstream file(*resolved, std::ios::binary);
+  if (!file.is_open()) return std::nullopt;
+  return std::string{std::istreambuf_iterator<char>(file), {}};
 }
 
 std::vector<std::string> DiskFilesystemProvider::enumerate_files(const std::string &directory) const {
@@ -78,13 +70,11 @@ std::vector<std::string> DiskFilesystemProvider::enumerate_files(const std::stri
   if (!resolved || !std::filesystem::is_directory(*resolved, ec)) return {};
   std::vector<std::string> children;
   for (const auto &entry : std::filesystem::directory_iterator(*resolved, ec)) {
-    const auto rel = std::filesystem::relative(entry.path(), _base, ec);
+    const auto rel = std::filesystem::proximate(entry.path(), _base, ec);
     if (!ec) children.push_back(rel.generic_string());
   }
   std::ranges::sort(children);
   return children;
 }
 
-bool DiskFilesystemProvider::using_external_figures() const { return true; }
-
-} // namespace pepp
+} // namespace pepp::bts

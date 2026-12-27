@@ -63,9 +63,9 @@ template <typename T, typename... Alternatives> constexpr bool is_one_of = (std:
 std::string escaped(std::string_view bytes, char delimiter) {
   std::string out;
   for (auto byte : bytes) {
-    // byteToEscaped() prints quotes raw, so escape the delimiting quote first.
+    // byte_to_escaped() prints quotes raw, so escape the delimiting quote first.
     if (byte == delimiter) out += '\\';
-    bits::byteToEscaped(byte, std::back_inserter(out));
+    bits::byte_to_escaped(byte, std::back_inserter(out));
   }
   return out;
 }

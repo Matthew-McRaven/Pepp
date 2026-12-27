@@ -16,10 +16,10 @@
  */
 
 #include <catch/catch.hpp>
+#include "core/io/vfs.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/header_search.hpp"
-#include "core/langs/c/vfs.hpp"
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;

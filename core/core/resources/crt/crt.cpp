@@ -25,7 +25,6 @@ extern const std::size_t pepp_crt_tar_zst_size;
 }
 
 const pepp::TarFilesystemProvider &pepp::crt::sources() {
-  static const auto instance =
-      TarFilesystemProvider::from_zstd({pepp_crt_tar_zst_data, pepp_crt_tar_zst_size}, false);
+  static const auto instance = TarFilesystemProvider::from_zstd({pepp_crt_tar_zst_data, pepp_crt_tar_zst_size});
   return *instance;
 }

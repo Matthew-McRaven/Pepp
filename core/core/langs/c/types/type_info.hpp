@@ -71,7 +71,7 @@ struct QualifiedType {
 
 struct PointerType {
   QualifiedType pointee;
-  TypeSpec spec;
+  PrimitiveSpec spec;
 };
 
 struct ArrayType {
@@ -95,13 +95,6 @@ struct FunctionType {
   Prototype prototype;
 
   bool operator==(const FunctionType &other) const noexcept;
-};
-
-// The size in bytes and the alignment of a complete object type.
-struct ObjectLayout {
-  u64 size;
-  u8 align;
-  bool operator==(const ObjectLayout &) const = default;
 };
 
 // The keyword of a structure or union specifier (C23 6.7.2.1p1).

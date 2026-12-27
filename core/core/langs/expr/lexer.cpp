@@ -15,8 +15,8 @@
  */
 #include "core/langs/expr/lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
-#include "core/ds/unicode/identifier.hpp"
 #include "core/ds/unicode/utf8.hpp"
+#include "core/ds/unicode/xid.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -79,27 +79,20 @@ std::optional<bits::ParsedInteger> parse_integer(std::string_view word, Integers
   return std::nullopt;
 }
 
-struct PunctText {
-  std::string_view text;
-  Punct kind;
-};
-
 // Two-character operators first, so that << is not lexed as < <. A comma separates function arguments and otherwise
 // ends the expression. The lexer emits . only for the location counter, so it is not listed.
-constexpr PunctText puncts[] = {
-    {"<<", Punct::LAngle2}, {">>", Punct::RAngle2}, {"<=", Punct::LAngleEq}, {">=", Punct::RAngleEq},
-    {"==", Punct::Eq2},     {"!=", Punct::BangEq},  {"&&", Punct::Amp2},     {"||", Punct::Pipe2},
-    {"(", Punct::LParen},   {")", Punct::RParen},   {",", Punct::Comma},     {"~", Punct::BitNot},
-    {"!", Punct::Bang},     {"<", Punct::LAngle},   {">", Punct::RAngle},    {"+", Punct::Plus},
-    {"-", Punct::Minus},    {"*", Punct::Star},     {"/", Punct::Slash},     {"%", Punct::Percent},
-    {"&", Punct::Amp},      {"|", Punct::Pipe},     {"^", Punct::Caret},
+constexpr Punct puncts[] = {
+    Punct::LAngle2, Punct::RAngle2, Punct::LAngleEq, Punct::RAngleEq, Punct::Eq2,   Punct::BangEq,
+    Punct::Amp2,    Punct::Pipe2,   Punct::LParen,   Punct::RParen,   Punct::Comma, Punct::BitNot,
+    Punct::Bang,    Punct::LAngle,  Punct::RAngle,   Punct::Plus,     Punct::Minus, Punct::Star,
+    Punct::Slash,   Punct::Percent, Punct::Amp,      Punct::Pipe,     Punct::Caret,
 };
 
-// Returns the punctuator at the start of rest, or nullptr if there is none.
-const PunctText *match_punct(std::string_view rest) noexcept {
-  for (const auto &punct : puncts)
-    if (rest.starts_with(punct.text)) return &punct;
-  return nullptr;
+// Returns the punctuator starting the text, or nullopt if there is none.
+std::optional<Punct> match_punct(std::string_view rest) noexcept {
+  for (const Punct punct : puncts)
+    if (rest.starts_with(to_string(punct))) return punct;
+  return std::nullopt;
 }
 } // namespace
 
@@ -107,7 +100,7 @@ std::size_t name_start_length(std::string_view text, Options::Identifiers identi
   using enum Options::Identifiers;
   if (text.empty()) return 0;
   const char c = text.front();
-  if (static_cast<u8>(c) > 0x7F) return extended_length(text, identifiers, bts::is_extended_ident_start);
+  if (static_cast<u8>(c) > 0x7F) return extended_length(text, identifiers, bts::is_xid_start);
   const bool dot = c == '.' && identifiers == Dotted;
   const bool dollar = c == '$' && (identifiers == Dotted || identifiers == Gas);
   return bits::is_ascii_alpha(c) || c == '_' || dot || dollar ? 1 : 0;
@@ -115,8 +108,7 @@ std::size_t name_start_length(std::string_view text, Options::Identifiers identi
 
 std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept {
   if (text.empty()) return 0;
-  else if (static_cast<u8>(text.front()) > 0x7F)
-    return extended_length(text, identifiers, bts::is_extended_ident_continue);
+  else if (static_cast<u8>(text.front()) > 0x7F) return extended_length(text, identifiers, bts::is_xid_continue);
   else return is_name_part(text.front(), identifiers) ? 1 : 0;
 }
 
@@ -169,10 +161,9 @@ std::string token_repr(const Token &tok) {
   }
 }
 
-ExpressionLexer::ExpressionLexer(support::SeekableData &&data, Options options)
-    : LexerWithArena(std::move(data)), _options(options) {}
+Lexer::Lexer(support::SeekableData &&data, Options options) : LexerWithArena(std::move(data)), _options(options) {}
 
-void ExpressionLexer::skip_blanks() {
+void Lexer::skip_blanks() {
   while (input_remains()) {
     const auto next = _cursor.peek();
     if (next == ' ' || next == '\t' || next == '\r') _cursor.skip(1);
@@ -185,9 +176,9 @@ void ExpressionLexer::skip_blanks() {
   }
 }
 
-Token *ExpressionLexer::next_token() { return token_arena().make<Token>(read_token()); }
+Token *Lexer::next_token() { return token_arena().make<Token>(read_token()); }
 
-Token ExpressionLexer::read_token() {
+Token Lexer::read_token() {
   using lex::TokenCategory;
   skip_blanks();
   const auto start = _cursor.location();
@@ -217,9 +208,9 @@ Token ExpressionLexer::read_token() {
     // ld also has numbers that start with a letter or $, such as ax and $1F.
     if (_options.integers == Integers::Ld) ret = integer(start);
     if (ret.category != TokenCategory::Int) ret = name(start);
-  } else if (const auto *punct = match_punct(rest)) {
-    _cursor.advance(punct->text.size());
-    ret = make_punct(punct->kind, start);
+  } else if (const auto punct = match_punct(rest)) {
+    _cursor.advance(to_string(*punct).size());
+    ret = make_punct(*punct, start);
   } else {
     _cursor.advance(1);
     ret = make_token(TokenCategory::Invalid, start, _cursor.select());
@@ -228,14 +219,7 @@ Token ExpressionLexer::read_token() {
   return ret;
 }
 
-Token ExpressionLexer::make_token(lex::TokenCategory category, support::Location start,
-                                  std::string_view text) const noexcept {
-  Token tok;
-  static_cast<lex::TokenHeader &>(tok) = make_header(category, start, text);
-  return tok;
-}
-
-Token ExpressionLexer::integer(support::Location start) const noexcept {
+Token Lexer::integer(support::Location start) const noexcept {
   const auto text = _cursor.select();
   const auto parsed = parse_integer(text, _options.integers);
   if (!parsed) return make_token(lex::TokenCategory::Invalid, start, text);
@@ -245,14 +229,14 @@ Token ExpressionLexer::integer(support::Location start) const noexcept {
   return tok;
 }
 
-Token ExpressionLexer::name(support::Location start) const noexcept {
+Token Lexer::name(support::Location start) const noexcept {
   const auto text = _cursor.select();
   // The lexer only produces . where it is the location counter.
   if (text == ".") return make_punct(Punct::Dot, start);
   return make_token(lex::TokenCategory::Ident, start, text);
 }
 
-Token ExpressionLexer::make_punct(Punct kind, support::Location start) const noexcept {
+Token Lexer::make_punct(Punct kind, support::Location start) const noexcept {
   Token tok = make_token(lex::TokenCategory::Punct, start, _cursor.select());
   tok.set_subcategory(kind);
   return tok;

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
@@ -25,8 +25,8 @@
 #include <spdlog/spdlog.h>
 #include <system_error>
 #include <zstd.h>
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/figures/disk_filesystem_provider.hpp"
 #include "core/resources/figures/embedded_books.hpp"
 
 namespace pepp {
@@ -162,35 +162,34 @@ std::shared_ptr<const TarFilesystemProvider::ArchiveIndex> embedded_index() {
 
 } // namespace
 
-TarFilesystemProvider::TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index, bool external)
-    : _index(index ? std::move(index) : empty_index()), _external(external) {}
+TarFilesystemProvider::TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index)
+    : _index(index ? std::move(index) : empty_index()) {}
 
 std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::embedded() {
-  return std::make_unique<TarFilesystemProvider>(embedded_index(), false);
+  return std::make_unique<TarFilesystemProvider>(embedded_index());
 }
 
-std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_tar(bts::PackedInputTar tar, bool external) {
-  return std::make_unique<TarFilesystemProvider>(index_tar(nullptr, std::move(tar)), external);
+std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_tar(bts::PackedInputTar tar) {
+  return std::make_unique<TarFilesystemProvider>(index_tar(nullptr, std::move(tar)));
 }
 
-std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_zstd(bits::span<const u8> compressed,
-                                                                        bool external) {
+std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_zstd(bits::span<const u8> compressed) {
   auto decoded = decompress_zstd(compressed);
-  if (!decoded) return std::make_unique<TarFilesystemProvider>(empty_index(), external);
+  if (!decoded) return std::make_unique<TarFilesystemProvider>(empty_index());
   auto buffer = std::make_shared<std::vector<u8>>(std::move(*decoded));
   auto tar = bts::PackedInputTar::open(bits::span<const u8>{*buffer});
   if (!tar) {
     SPDLOG_WARN("Failed to open decompressed TAR: {}", bts::TarError::to_string(tar.error().code));
-    return std::make_unique<TarFilesystemProvider>(empty_index(), external);
+    return std::make_unique<TarFilesystemProvider>(empty_index());
   }
-  return std::make_unique<TarFilesystemProvider>(index_tar(std::move(buffer), std::move(*tar)), external);
+  return std::make_unique<TarFilesystemProvider>(index_tar(std::move(buffer), std::move(*tar)));
 }
 
 std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_file(const std::filesystem::path &path) {
   std::ifstream file(path, std::ios::binary);
   if (!file) {
     SPDLOG_WARN("Failed to open archive file {}", path.string());
-    return std::make_unique<TarFilesystemProvider>(empty_index(), true);
+    return std::make_unique<TarFilesystemProvider>(empty_index());
   }
   std::array<u8, 4> head{};
   file.read(reinterpret_cast<char *>(head.data()), static_cast<std::streamsize>(head.size()));
@@ -199,14 +198,14 @@ std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_file(const st
     file.clear();
     file.seekg(0, std::ios::beg);
     std::vector<u8> raw{std::istreambuf_iterator<char>(file), {}};
-    return from_zstd(raw, true);
+    return from_zstd(raw);
   }
   auto tar = bts::PackedInputTar::open(path.string());
   if (!tar) {
     SPDLOG_WARN("Failed to open TAR file {}: {}", path.string(), bts::TarError::to_string(tar.error().code));
-    return std::make_unique<TarFilesystemProvider>(empty_index(), true);
+    return std::make_unique<TarFilesystemProvider>(empty_index());
   }
-  return from_tar(std::move(*tar), true);
+  return from_tar(std::move(*tar));
 }
 
 std::optional<std::string> TarFilesystemProvider::normalize_path(std::string_view path) {
@@ -244,17 +243,11 @@ std::string TarFilesystemProvider::dir_of(const std::string &path) const {
   return (slash == std::string::npos) ? std::string{} : clean_path->substr(0, slash);
 }
 
-std::string TarFilesystemProvider::read_file(const std::string &path) const {
+std::optional<std::string> TarFilesystemProvider::read_file(const std::string &path) const {
   const auto clean_path = normalize_path(path);
-  if (!clean_path) {
-    SPDLOG_WARN("Failed to open TAR resource {}", path);
-    return {};
-  }
+  if (!clean_path) return std::nullopt;
   const auto it = _index->files.find(*clean_path);
-  if (it == _index->files.end()) {
-    SPDLOG_WARN("Failed to open TAR resource {}", path);
-    return {};
-  }
+  if (it == _index->files.end()) return std::nullopt;
   return std::string{bits::as_string_view(it->second)};
 }
 
@@ -266,13 +259,11 @@ std::vector<std::string> TarFilesystemProvider::enumerate_files(const std::strin
   return it->second;
 }
 
-bool TarFilesystemProvider::using_external_figures() const { return _external; }
-
-std::unique_ptr<BuiltinRegistry::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
+std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
   if (external_path.empty()) return TarFilesystemProvider::embedded();
   std::error_code ec;
   if (std::filesystem::is_regular_file(external_path, ec)) return TarFilesystemProvider::from_file(external_path);
-  return std::make_unique<DiskFilesystemProvider>(external_path);
+  return std::make_unique<bts::DiskFilesystemProvider>(external_path);
 }
 
 } // namespace pepp

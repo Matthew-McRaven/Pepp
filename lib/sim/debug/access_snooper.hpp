@@ -178,7 +178,7 @@ template <typename Address> void AccessSnooper<Address>::printData(detail::Decod
     while (it < decoded.length) {
       auto count = std::min<u64>(sizeof(data), decoded.length - it);
       target->read(decoded.address + count, data, count, detail::gs);
-      bits::bytesToAsciiHex(strSpan, dataSpan, {});
+      bits::bytes_to_ascii_hex(strSpan, dataSpan, {});
       std::cout.write(str, count * 2);
       it += count;
     }

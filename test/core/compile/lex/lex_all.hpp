@@ -14,14 +14,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
 
-namespace pepp::bts {
+#include <concepts>
+#include <cstddef>
+#include <type_traits>
+#include <vector>
+#include "core/compile/lex/lexer_base.hpp"
 
-// Classify decoded UTF-8 and UCN characters at the start of a C identifier.
-bool is_extended_ident_start(char32_t code_point) noexcept;
-// Classify decoded UTF-8 and UCN characters after the start of a C identifier.
-bool is_extended_ident_continue(char32_t code_point) noexcept;
-
-} // namespace pepp::bts
+// Returns tokens through Eof, or up to the cap without Eof. Token text views the input, so the lexer must outlive them.
+template <std::derived_from<pepp::tc::lex::LexerBase> Lexer> auto lex_all(Lexer &lexer, std::size_t max_tokens) {
+  std::vector<std::remove_pointer_t<decltype(lexer.next_token())>> ret;
+  do {
+    ret.push_back(*lexer.next_token());
+  } while (!ret.back().is_eof() && ret.size() < max_tokens);
+  return ret;
+}

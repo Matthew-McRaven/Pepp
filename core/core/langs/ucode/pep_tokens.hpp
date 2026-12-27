@@ -21,14 +21,6 @@
 
 namespace pepp::tc::lex {
 
-enum class MicroPunct : u16 {
-  LBracket,
-  RBracket,
-  Eq,
-  Comma,
-  Semicolon,
-};
-
 // The kinds of token specific to microcode.
 enum class MicroCategory : u8 {
   // A line number (e.g., 12.), stored in value.

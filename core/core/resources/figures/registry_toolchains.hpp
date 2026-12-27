@@ -21,5 +21,5 @@
 
 namespace pepp {
 // Creates a registry whose generated fragments come from the new toolchain.
-std::shared_ptr<BuiltinRegistry> registry_with_toolchains(std::unique_ptr<BuiltinRegistry::FilesystemProvider> fs);
+std::shared_ptr<BuiltinRegistry> registry_with_toolchains(std::unique_ptr<bts::FilesystemProvider> fs);
 } // namespace pepp

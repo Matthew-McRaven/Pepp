@@ -86,7 +86,7 @@ class Interpreter {
 public:
   Interpreter(std::span<const Module *const> modules, const RunLimits &limits)
       : _modules(modules), _layout(modules.front()->layout), _limits(limits),
-        _memory(byte_order_of(_layout), _layout.ptr_t.size), _pointer_mask(bits::mask(_layout.ptr_t.size)) {}
+        _memory(_layout.byte_order, _layout.ptr_t.size), _pointer_mask(bits::mask(_layout.ptr_t.size)) {}
 
   // Allocate the globals and one address per function, then write the data items.
   std::expected<void, RunError> place_symbols();
@@ -219,7 +219,7 @@ std::expected<void, RunError> Interpreter::write_data(const Module &module, cons
     if (const auto *value = std::get_if<DataValue>(&item)) {
       const auto raw = constant(module, value->value);
       if (!raw) return std::unexpected(raw.error());
-      bits::memcpy_endian(*bytes, byte_order_of(_layout), *raw);
+      bits::memcpy_endian(*bytes, _layout.byte_order, *raw);
     } else if (const auto *string = std::get_if<DataString>(&item)) {
       std::ranges::copy(module.names.text(string->bytes), bytes->begin());
     }

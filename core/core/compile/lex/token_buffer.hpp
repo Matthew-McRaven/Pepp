@@ -22,22 +22,15 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
 #include <vector>
 #include "core/compile/lex/token_header.hpp"
-#include "core/ds/alloc/object_arena.hpp"
 
 namespace pepp::tc::lex {
 
-template <typename Token>
-concept BufferToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
-
-// A token producer whose arena also stores replacement tokens.
 template <typename Source, typename Token>
 concept TokenSource = requires(Source &source) {
   { source.next_token() } -> std::same_as<Token *>;
-  { source.token_arena() } -> std::same_as<bts::ObjectArena &>;
   { source.release_tokens() } -> std::same_as<void>;
 };
 
@@ -74,15 +67,9 @@ public:
   // Append a token after any lookahead, standing in for text read by a sub-parser (e.g., expr::parse). The token must
   // stay valid until the buffer consumes it.
   void push(Token *tok);
-  // Call after peek() so the source cannot reclaim the copy before replace() or split() uses it.
-  Token *make_token(const Token &tok);
-  // Replace the buffered lookahead token the given distance ahead (0 is the next one). Unlike editing a token's fields
-  // in place, rollback() undoes this replacement.
-  void replace(std::size_t ahead, Token *tok);
-  // Replace the buffered lookahead token the given distance ahead with several (e.g., '>>' becomes two '>'), or with
-  // none. The span must not alias lookahead() or matched().
+  // Replace the lookahead token at an offset (0 is the next one) with any number of tokens. Allocate the new tokens
+  // after peek(), which can free the source's earlier tokens. The span must not alias lookahead() or matched().
   void split(std::size_t ahead, std::span<Token *const> tokens);
-  std::size_t buffered_count() const noexcept;
   bool has_savepoints() const noexcept { return _savepoints != 0; }
   // Drop the consumed tokens, and mark the source's tokens for freeing at the next peek() if none are buffered ahead.
   // Call it at a boundary (e.g., the end of a line). No savepoint may be open.
@@ -99,7 +86,6 @@ private:
   };
 
   void release_stale_tokens();
-  void rewrite(std::size_t ahead, std::span<Token *const> tokens);
   // Undo the newest rewrites until the given number remain.
   void undo_rewrites(std::size_t keep) noexcept;
 
@@ -259,22 +245,7 @@ void TokenBuffer<Token, Lexer>::push(Token *tok) {
 }
 
 template <BufferToken Token, TokenSource<Token> Lexer>
-Token *TokenBuffer<Token, Lexer>::make_token(const Token &tok) {
-  return _lexer.token_arena().template make<Token>(tok);
-}
-
-template <BufferToken Token, TokenSource<Token> Lexer>
-void TokenBuffer<Token, Lexer>::replace(std::size_t ahead, Token *tok) {
-  rewrite(ahead, std::span<Token *const>(&tok, 1));
-}
-
-template <BufferToken Token, TokenSource<Token> Lexer>
 void TokenBuffer<Token, Lexer>::split(std::size_t ahead, std::span<Token *const> tokens) {
-  rewrite(ahead, tokens);
-}
-
-template <BufferToken Token, TokenSource<Token> Lexer>
-void TokenBuffer<Token, Lexer>::rewrite(std::size_t ahead, std::span<Token *const> tokens) {
   if (ahead >= _tokens.size() - _pos) throw std::out_of_range("Only buffered lookahead tokens may be rewritten");
   const std::size_t position = _pos + ahead;
   if (has_savepoints()) {
@@ -297,11 +268,6 @@ void TokenBuffer<Token, Lexer>::undo_rewrites(std::size_t keep) noexcept {
 }
 
 template <BufferToken Token, TokenSource<Token> Lexer>
-std::size_t TokenBuffer<Token, Lexer>::buffered_count() const noexcept {
-  return _tokens.size();
-}
-
-template <BufferToken Token, TokenSource<Token> Lexer>
 void TokenBuffer<Token, Lexer>::release() {
   if (has_savepoints()) throw std::logic_error("Cannot release tokens with an open savepoint or after a failed close");
   _rewrites.clear();
@@ -316,6 +282,16 @@ void TokenBuffer<Token, Lexer>::release() {
     _tokens.erase(_tokens.begin(), _tokens.begin() + static_cast<std::ptrdiff_t>(_pos));
     _pos = 0;
   }
+}
+
+// Consume and return the next token if it has the given category or punctuator, otherwise return null.
+template <BufferToken Token, TokenSource<Token> Lexer, bits::ByteEnum Enum>
+const Token *match(TokenBuffer<Token, Lexer> &buffer, Enum category) {
+  return buffer.peek().is_category(category) ? &buffer.advance() : nullptr;
+}
+template <BufferToken Token, TokenSource<Token> Lexer, bits::EnumFittingIn<u16> Enum>
+const Token *match_punct(TokenBuffer<Token, Lexer> &buffer, Enum punct) {
+  return buffer.peek().is_punct(punct) ? &buffer.advance() : nullptr;
 }
 
 } // namespace pepp::tc::lex

@@ -56,15 +56,6 @@ std::string_view pepp::tc::support::SeekableData::view_between(size_t start, siz
   return text().substr(start, end - start);
 }
 
-pepp::tc::support::SeekableData::match pepp::tc::support::SeekableData::matchView(const std::regex &re) {
-  auto str = text().substr(_start);
-
-  // match_continuous acts like old Anchored.
-  std::match_results<std::string_view::const_iterator> m;
-  std::regex_search(str.begin(), str.end(), m, re, std::regex_constants::match_continuous);
-  return m;
-}
-
 pepp::tc::support::Location pepp::tc::support::SeekableData::location() const { return _end_loc; }
 
 namespace {

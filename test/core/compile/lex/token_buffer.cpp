@@ -22,10 +22,12 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 
 namespace {
+using pepp::tc::lex::Punct;
 using pepp::tc::lex::TokenCategory;
 using pepp::tc::lex::TokenBuffer;
 using pepp::tc::lex::TokenHeader;
@@ -49,7 +51,6 @@ struct StubLexer {
     tok->value = values[index++];
     return tok;
   }
-  pepp::bts::ObjectArena &token_arena() noexcept { return arena; }
   void release_tokens() { arena.reset(); }
 };
 } // namespace
@@ -62,8 +63,7 @@ TEST_CASE("TokenBuffer rejects invalid operations", "[scope:core][scope:core.com
   SECTION("rejects lookahead offsets before adding them to the cursor") {
     const auto &first = buffer.advance();
     buffer.peek();
-    auto *replacement = buffer.make_token(TokenHeader{});
-    CHECK_THROWS_AS(buffer.replace(std::numeric_limits<std::size_t>::max(), replacement), std::out_of_range);
+    CHECK_THROWS_AS(buffer.split(std::numeric_limits<std::size_t>::max(), {}), std::out_of_range);
     CHECK(buffer.matched().front() == &first);
     CHECK(buffer.advance().value == 20);
   }
@@ -71,7 +71,7 @@ TEST_CASE("TokenBuffer rejects invalid operations", "[scope:core][scope:core.com
   SECTION("rejects rollback after an ancestor discards the saved rewrites") {
     const auto *original = &buffer.peek();
     Buffer::Savepoint outer(buffer);
-    TokenHeader *const halves[] = {buffer.make_token(*original), buffer.make_token(*original)};
+    TokenHeader *const halves[] = {lexer.arena.make<TokenHeader>(*original), lexer.arena.make<TokenHeader>(*original)};
     buffer.split(0, halves);
     CHECK(&buffer.advance() == halves[0]);
     CHECK(&buffer.advance() == halves[1]);
@@ -114,27 +114,37 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
   StubLexer lexer({10, 20, 30, 40});
   TokenBuffer<TokenHeader, StubLexer> buffer(lexer);
 
-  SECTION("keeps consumed tokens until release() drops them") {
+  SECTION("release() drops consumed tokens, which stay valid until the next peek()") {
     CHECK(buffer.advance().value == 10);
-    CHECK(buffer.advance().value == 20);
+    const auto &last = buffer.advance();
+    CHECK(last.value == 20);
     CHECK(buffer.matched().size() == 2);
     buffer.release();
-    CHECK(buffer.buffered_count() == 0);
     CHECK(buffer.matched().empty());
+    CHECK(buffer.lookahead().empty());
+    CHECK(last.value == 20);
   }
 
   SECTION("release() keeps tokens peeked but not consumed") {
     CHECK(buffer.advance().value == 10);
     CHECK(buffer.peek().value == 20);
     buffer.release();
-    CHECK(buffer.buffered_count() == 1);
+    CHECK(buffer.matched().empty());
+    CHECK(buffer.lookahead().size() == 1);
     CHECK(buffer.advance().value == 20);
   }
 
   SECTION("buffers the pointer the source returns") {
     const auto *peeked = &buffer.peek();
     CHECK(peeked == lexer.last_token);
-    CHECK(&buffer.advance() == peeked);
+    CHECK(match_punct(buffer, Punct::Comma) == nullptr);
+    CHECK(match(buffer, TokenCategory::Int) == peeked);
+    TokenHeader comma;
+    comma.category = TokenCategory::Punct;
+    comma.set_subcategory(Punct::Comma);
+    buffer.push(&comma);
+    CHECK(match(buffer, TokenCategory::Int) == nullptr);
+    CHECK(match_punct(buffer, Punct::Comma) == &comma);
   }
 
   SECTION("rolls back inside nested savepoints") {
@@ -152,10 +162,10 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
       CHECK(buffer.matched_after(outer_start).size() == 1);
       CHECK(buffer.advance().value == 20);
       CHECK(buffer.advance().value == 30);
-      CHECK(buffer.buffered_count() == 3);
+      CHECK(buffer.matched().size() == 3);
     }
     buffer.release();
-    CHECK(buffer.buffered_count() == 0);
+    CHECK(buffer.matched().empty());
     CHECK(buffer.peek().value == 40);
   }
 
@@ -168,7 +178,7 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
       }
       CHECK(buffer.matched().size() == 1);
     }
-    CHECK(buffer.buffered_count() == 0);
+    CHECK(buffer.matched().empty());
   }
 
   SECTION("rolls back an outer checkpoint while an inner checkpoint is alive when tokens were only read") {
@@ -199,69 +209,24 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
     CHECK(buffer.advance().category == TokenCategory::Ident);
     CHECK(buffer.advance().value == 20);
   }
-}
 
-TEST_CASE("TokenBuffer rewrites lookahead and rollback undoes it",
-          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  StubLexer lexer({10, 20, 30});
-  TokenBuffer<TokenHeader, StubLexer> buffer(lexer);
-  const auto *original = &buffer.peek();
-  const auto token = [&](u64 value) {
-    TokenHeader tok;
-    tok.category = TokenCategory::Int;
-    tok.value = value;
-    return buffer.make_token(tok);
-  };
-
-  SECTION("replace and split show through advance()") {
-    TokenBuffer<TokenHeader, StubLexer>::Savepoint cp(buffer);
-    buffer.replace(0, token(11));
-    CHECK(buffer.advance().value == 11);
-    CHECK(buffer.peek().value == 20);
-    TokenHeader *const halves[] = {token(21), token(22)};
-    buffer.split(0, halves);
-    CHECK(buffer.advance().value == 21);
-    CHECK(buffer.advance().value == 22);
-    CHECK(buffer.advance().value == 30);
-  }
-
-  SECTION("release keeps a rewritten token until the buffer empties and reads again") {
-    CHECK(buffer.advance().value == 10);
-    CHECK(buffer.peek().value == 20);
-    buffer.replace(0, token(21));
-    buffer.release();
-    const auto &replaced = buffer.advance();
-    buffer.release();
-    CHECK(replaced.value == 21);
-    CHECK(buffer.peek().value == 30);
-  }
-
-  SECTION("rollback restores the original tokens, innermost first") {
+  SECTION("rolls back splits, innermost first, through a moved, committed savepoint") {
+    const auto *original = &buffer.peek();
+    TokenHeader *const single[] = {lexer.arena.make<TokenHeader>(*original)};
+    TokenHeader *const halves[] = {lexer.arena.make<TokenHeader>(*original), lexer.arena.make<TokenHeader>(*original)};
     TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
-    buffer.replace(0, token(11));
     {
       TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
-      TokenHeader *const halves[] = {token(12), token(13)};
+      buffer.split(0, single);
+      inner.commit();
       buffer.split(0, halves);
-      CHECK(buffer.lookahead().size() == 2);
-      inner.rollback();
+      auto moved = std::move(inner);
+      moved.rollback();
     }
-    CHECK(buffer.peek().value == 11);
+    CHECK(&buffer.peek() == single[0]);
     CHECK(buffer.lookahead().size() == 1);
     outer.rollback();
     CHECK(&buffer.advance() == original);
     CHECK(buffer.advance().value == 20);
-  }
-
-  SECTION("an outer rollback undoes rewrites that a moved, committed savepoint kept") {
-    TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
-    TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
-    buffer.replace(0, token(11));
-    inner.commit();
-    auto moved = std::move(inner);
-    moved.rollback();
-    CHECK(buffer.peek().value == 11);
-    outer.rollback();
-    CHECK(&buffer.peek() == original);
   }
 }

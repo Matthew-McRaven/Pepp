@@ -139,7 +139,7 @@ define internal @g() {
   CHECK(unit.module.declarations.size() == 2);
 
   // The printer omits the target if the layout has no target name.
-  unit.module.layout.ptr_t = {8, 8};
+  unit.module.layout.name = {};
   CHECK(to_string(unit.module, unit.sources).starts_with("declare @puts"));
 
   // Data definitions, with explicit padding and a forward reference to @s.

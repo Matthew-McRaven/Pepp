@@ -20,7 +20,7 @@
 #include <fstream>
 #include <iostream>
 #include <system_error>
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 DumpBooksTask::DumpBooksTask(std::string dir) : _dir(std::move(dir)) {}
 
@@ -55,10 +55,14 @@ int DumpBooksTask::run() {
       }
       for (auto &child : children) pending.push_back(std::move(child));
     } else {
+      const auto data = fs->read_file(rel);
+      if (!data) {
+        std::cerr << "Failed to read resource: " << rel << "\n";
+        continue;
+      }
       std::filesystem::create_directories(dest.parent_path(), ec);
       std::ofstream out(dest, std::ios::binary | std::ios::trunc);
-      const auto data = fs->read_file(rel);
-      out.write(data.data(), static_cast<std::streamsize>(data.size()));
+      out.write(data->data(), static_cast<std::streamsize>(data->size()));
       if (!out.flush()) std::cerr << "Failed to create output file: " << dest.string() << "\n";
     }
   }

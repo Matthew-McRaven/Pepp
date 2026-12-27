@@ -38,7 +38,6 @@
  * SOFTWARE.
  */
 
-#include <bit>
 #include <utility>
 #include "core/langs/c/pp/macro.hpp"
 #include "core/math/bitmanip/enums.hpp"
@@ -93,7 +92,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
 
   define("__ORDER_LITTLE_ENDIAN__", "1234");
   define("__ORDER_BIG_ENDIAN__", "4321");
-  define("__BYTE_ORDER__", layout.byte_order == std::endian::big ? "4321" : "1234");
+  define("__BYTE_ORDER__", layout.byte_order == bits::Order::BigEndian ? "4321" : "1234");
 
   define("__CHAR_BIT__", "8");
   define("__SIZEOF_SHORT__", fmt::to_string(layout.short_t.size));

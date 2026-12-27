@@ -19,6 +19,7 @@
 #include <array>
 #include <utility>
 #include "core/langs/expr/traversal.hpp"
+#include "core/math/bitmanip/arithmetic.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace {
@@ -103,6 +104,19 @@ Value convert(Value v, Type to) {
 }
 
 Value make(u64 value, Type type) { return {value & bits::mask(type.bits / 8), type}; }
+
+NullaryError code_of(bits::IntegerError error) {
+  switch (error) {
+  case bits::IntegerError::DivisionByZero: return NullaryError::Evaluation_DivisionByZero;
+  case bits::IntegerError::Overflow: return NullaryError::Evaluation_SignedDivisionOverflow;
+  case bits::IntegerError::ShiftOutOfRange: return NullaryError::Evaluation_ShiftOutOfRange;
+  }
+  std::unreachable();
+}
+
+std::expected<Value, NullaryError> make(std::expected<u64, bits::IntegerError> result, Type type) {
+  return result.transform([type](u64 value) { return make(value, type); }).transform_error(code_of);
+}
 
 using Result = std::expected<Value, EvaluationError>;
 
@@ -206,25 +220,21 @@ pepp::tc::expr::apply(BinaryOp op, Value lhs, Value rhs, Type default_type) {
   const auto types = operation_types(op, lhs.type, rhs.type, default_type);
   const auto l = convert(lhs, types.operand), r = convert(rhs, types.operand);
   const bool is_signed = types.operand.sign == Signed;
+  const u8 width = types.operand.bits;
   switch (op) {
   case Multiply: return make(l.bits * r.bits, types.result);
-  case Divide: [[fallthrough]];
-  case Modulo: {
-    if (r.bits == 0) return std::unexpected(NullaryError::Evaluation_DivisionByZero);
-    if (!is_signed) return make(op == Divide ? l.bits / r.bits : l.bits % r.bits, types.result);
-    const i64 x = l.as_signed(), y = r.as_signed();
-    if (y == -1 && l.bits == (bits::mask(l.type.bits / 8) >> 1) + 1) return std::unexpected(NullaryError::Evaluation_SignedDivisionOverflow);
-    return make(static_cast<u64>(op == Divide ? x / y : x % y), types.result);
-  }
+  case Divide: return make((is_signed ? bits::checked_sdiv : bits::udiv)(l.bits, r.bits, width), types.result);
+  case Modulo:
+    if (!is_signed) return make(bits::urem(l.bits, r.bits, width), types.result);
+    // srem returns 0 if the quotient overflows, but C leaves that remainder undefined.
+    else if (const auto quotient = bits::checked_sdiv(l.bits, r.bits, width); !quotient)
+      return make(quotient, types.result);
+    else return make(bits::srem(l.bits, r.bits, width), types.result);
   case Add: return make(l.bits + r.bits, types.result);
   case Subtract: return make(l.bits - r.bits, types.result);
-  case ShiftLeft: [[fallthrough]];
-  case ShiftRight: {
-    // Actually need to treat shift amount as unsigned. negative shift amount is nonsense.
-    if (const u64 count = rhs.bits; count >= types.result.bits) return std::unexpected(NullaryError::Evaluation_ShiftOutOfRange);
-    else if (op == ShiftLeft) return make(l.bits << count, types.result);
-    else return make(is_signed ? static_cast<u64>(l.as_signed() >> count) : l.bits >> count, types.result);
-  }
+  // Actually need to treat shift amount as unsigned. negative shift amount is nonsense.
+  case ShiftLeft: return make(bits::shl(l.bits, rhs.bits, width), types.result);
+  case ShiftRight: return make((is_signed ? bits::ashr : bits::lshr)(l.bits, rhs.bits, width), types.result);
   case Less: return make(is_signed ? l.as_signed() < r.as_signed() : l.bits < r.bits, types.result);
   case LessEqual: return make(is_signed ? l.as_signed() <= r.as_signed() : l.bits <= r.bits, types.result);
   case Greater: return make(is_signed ? l.as_signed() > r.as_signed() : l.bits > r.bits, types.result);

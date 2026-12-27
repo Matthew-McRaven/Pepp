@@ -26,13 +26,13 @@
 #include <vector>
 #include "core/formats/tar/packed_tar.hpp"
 #include "core/integers.h"
+#include "core/io/filesystem_provider.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp {
 
-// BuiltinRegistry filesystem backed by a POSIX ustar/PAX TAR archive in memory or on disk.
-class TarFilesystemProvider : public BuiltinRegistry::FilesystemProvider {
+// A POSIX ustar or PAX TAR archive read as a filesystem.
+class TarFilesystemProvider : public bts::FilesystemProvider {
 public:
   // Shared indexed view over a TAR archive's entries, keeping the backing bytes alive.
   struct ArchiveIndex {
@@ -42,33 +42,30 @@ public:
     std::map<std::string, std::vector<std::string>, std::less<>> dirs;
   };
 
-  explicit TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index, bool external = false);
+  explicit TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index);
 
   // Return a provider backed by the compiled-in zstd-compressed books archive.
   static std::unique_ptr<TarFilesystemProvider> embedded();
   // Index an open TAR archive. Caller-owned bytes backing the archive must outlive the provider.
-  static std::unique_ptr<TarFilesystemProvider> from_tar(bts::PackedInputTar tar, bool external = true);
+  static std::unique_ptr<TarFilesystemProvider> from_tar(bts::PackedInputTar tar);
   // Return a provider by decompressing a zstd-compressed TAR archive in memory.
-  static std::unique_ptr<TarFilesystemProvider> from_zstd(bits::span<const u8> compressed, bool external = true);
+  static std::unique_ptr<TarFilesystemProvider> from_zstd(bits::span<const u8> compressed);
   // Return a provider from a .tar or .tar.zst file on disk.
   static std::unique_ptr<TarFilesystemProvider> from_file(const std::filesystem::path &path);
 
   std::string join(const std::string &path, const std::string &parent) const override;
   std::string dir_of(const std::string &path) const override;
-  std::string read_file(const std::string &path) const override;
+  std::optional<std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
-  bool using_external_figures() const override;
 
   // Collapse '.', '..', and slashes into a root-relative path, or return std::nullopt above the root.
   static std::optional<std::string> normalize_path(std::string_view path);
 
 private:
   std::shared_ptr<const ArchiveIndex> _index;
-  bool _external = false;
 };
 
 // Open the compiled-in books archive, or an external directory / .tar / .tar.zst when a path is given.
-std::unique_ptr<BuiltinRegistry::FilesystemProvider>
-make_figure_filesystem(const std::filesystem::path &external_path = {});
+std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path = {});
 
 } // namespace pepp

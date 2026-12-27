@@ -38,7 +38,7 @@
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
 
@@ -223,8 +223,7 @@ std::optional<DriverResult> assemble_file(const CompileOptions &compile_options,
 }
 
 // Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
-std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spdlog::logger &log,
-                                                                             const std::string &path) {
+std::unique_ptr<pepp::bts::FilesystemProvider> open_resource_dir(spdlog::logger &log, const std::string &path) {
   std::error_code error;
   if (std::filesystem::exists(path, error)) return pepp::make_figure_filesystem(path);
   log.error("cannot find the resource directory '{}'", path);
@@ -234,7 +233,7 @@ std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spd
 // Adds libc, compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false on failure.
 bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
                             std::vector<pepp::link::LinkInput> &inputs) {
-  std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> external;
+  std::unique_ptr<pepp::bts::FilesystemProvider> external;
   const std::string &resource_dir = opts.preprocessor.resource_dir;
   if (!resource_dir.empty()) {
     external = open_resource_dir(log, resource_dir);

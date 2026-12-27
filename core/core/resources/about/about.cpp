@@ -19,9 +19,10 @@
 #include <cstddef>
 #include <fmt/format.h>
 #include <memory>
+#include <ranges>
 #include <spdlog/spdlog.h>
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 extern "C" {
 extern const u8 *const pepp_about_tar_zst_data;
@@ -33,7 +34,7 @@ namespace {
 
 // Return the cached TarFilesystemProvider backing the embedded about archive.
 const TarFilesystemProvider &about_fs() {
-  static const auto instance = TarFilesystemProvider::from_zstd(embedded_about_tar_zst(), false);
+  static const auto instance = TarFilesystemProvider::from_zstd(embedded_about_tar_zst());
   return *instance;
 }
 
@@ -49,16 +50,7 @@ std::string archive_path(std::string_view path) {
 // Split a string_view on a single delimiter character.
 std::vector<std::string_view> split_char(std::string_view text, char delimiter) {
   std::vector<std::string_view> parts;
-  std::size_t start = 0;
-  while (start <= text.size()) {
-    const auto next = text.find(delimiter, start);
-    if (next == std::string_view::npos) {
-      parts.push_back(text.substr(start));
-      break;
-    }
-    parts.push_back(text.substr(start, next - start));
-    start = next + 1;
-  }
+  for (const auto part : std::views::split(text, delimiter)) parts.emplace_back(part.begin(), part.end());
   return parts;
 }
 
@@ -70,9 +62,8 @@ bits::span<const u8> embedded_about_tar_zst() noexcept {
 }
 
 std::optional<std::string> read_resource(std::string_view path) {
-  const auto key = archive_path(path);
-  const auto text = about_fs().read_file(key);
-  if (text.empty()) return std::nullopt;
+  auto text = about_fs().read_file(archive_path(path));
+  if (!text) SPDLOG_WARN("Failed to read about resource {}", path);
   return text;
 }
 

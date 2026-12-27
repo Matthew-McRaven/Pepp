@@ -43,14 +43,14 @@ const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &
 
 // Returns the error for a malformed floating constant, located at the invalid suffix if there is one.
 ParseError float_error(const Token &token, const FloatLiteralError &error) {
-  switch (error.kind) {
-  case FloatLiteralErrorKind::InvalidDigits: return error_at(ParseErrorCode::InvalidNumber, token);
-  case FloatLiteralErrorKind::InvalidSuffix:
+  switch (error.code) {
+  case FloatLiteralErrorCode::InvalidDigits: return error_at(ParseErrorCode::InvalidNumber, token);
+  case FloatLiteralErrorCode::InvalidSuffix:
     return {.code = ParseErrorCode::InvalidFloatSuffix,
             .site = site_from_offset(token, error.offset),
             .quoted_text = token.text.substr(error.offset)};
-  case FloatLiteralErrorKind::OutOfRange: return error_at(ParseErrorCode::FloatOutOfRange, token);
-  case FloatLiteralErrorKind::UnsupportedFormat: return {.code = ParseErrorCode::UnsupportedFloatFormat, .site = token};
+  case FloatLiteralErrorCode::OutOfRange: return error_at(ParseErrorCode::FloatOutOfRange, token);
+  case FloatLiteralErrorCode::UnsupportedFormat: return {.code = ParseErrorCode::UnsupportedFloatFormat, .site = token};
   }
   PEPP_UNREACHABLE();
 }

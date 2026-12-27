@@ -41,7 +41,7 @@
 namespace pepp::tc {
 namespace {
 
-using Files = BuiltinRegistry::FilesystemProvider;
+using Files = bts::FilesystemProvider;
 
 // Returns the path of the source file for each stem.
 std::map<std::string, std::string> source_paths(const Files &files, const std::string &library) {
@@ -68,11 +68,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
   c::CompileContext ctx(pep10());
-  ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
-    auto text = files.read_file(std::string(file));
-    if (text.empty()) return std::nullopt;
-    return text;
-  });
+  ctx.vfs().set_fallback(files);
 
   c::Preprocessor pp(ctx);
   // compile() throws on unsupported input or a broken invariant.
@@ -86,9 +82,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 
 std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path) {
   auto source = files.read_file(path);
-  // read_file() returns an empty string for a missing file, and an empty source assembles without errors.
-  if (source.empty()) return std::unexpected(fmt::format("{} is missing or empty", path));
-  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(source));
+  if (!source) return std::unexpected(fmt::format("{} is missing", path));
+  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*source));
 }
 
 // Returns an ELF object built from C or assembly source.

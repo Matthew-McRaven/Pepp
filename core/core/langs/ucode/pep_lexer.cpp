@@ -18,7 +18,7 @@
 #include <cctype>
 #include <optional>
 #include <system_error>
-#include <type_traits>
+#include "core/compile/lex/punct.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -32,37 +32,19 @@ std::size_t identifier_length(std::string_view rest) noexcept {
   return len;
 }
 
-std::optional<MicroPunct> punct_of(char c) noexcept {
+std::optional<Punct> punct_of(char c) noexcept {
   switch (c) {
-  case '[': return MicroPunct::LBracket;
-  case ']': return MicroPunct::RBracket;
-  case '=': return MicroPunct::Eq;
-  case ',': return MicroPunct::Comma;
-  case ';': return MicroPunct::Semicolon;
+  case '[': return Punct::LBrack;
+  case ']': return Punct::RBrack;
+  case '=': return Punct::Eq;
+  case ',': return Punct::Comma;
+  case ';': return Punct::Semi;
   default: return std::nullopt;
   }
 }
 } // namespace
 
 MicroLexer::MicroLexer(support::SeekableData &&data) : LexerWithArena(std::move(data)) {}
-
-MicroToken MicroLexer::make_token(TokenCategory category, support::Location start,
-                                  std::string_view text) const noexcept {
-  MicroToken tok;
-  static_cast<TokenHeader &>(tok) = make_header(category, start, text);
-  return tok;
-}
-
-template <typename Kind>
-MicroToken MicroLexer::make_token(Kind kind, support::Location start, std::string_view text) const noexcept {
-  if constexpr (std::is_same_v<Kind, MicroPunct>) {
-    MicroToken tok = make_token(TokenCategory::Punct, start, text);
-    tok.set_subcategory(kind);
-    return tok;
-  } else {
-    return make_token(category_of(kind), start, text);
-  }
-}
 
 MicroToken MicroLexer::read_integer(support::Location start, std::string_view rest) noexcept {
   // A bare 0x is a decimal zero followed by an identifier.
@@ -96,7 +78,8 @@ MicroToken MicroLexer::read_token() {
     ret = make_token(TokenCategory::Newline, start, _cursor.select());
   } else if (const auto punct = punct_of(rest[0])) {
     _cursor.advance(1);
-    ret = make_token(*punct, start, _cursor.select());
+    ret = make_token(TokenCategory::Punct, start, _cursor.select());
+    ret.set_subcategory(*punct);
   } else if (const auto len = identifier_length(rest)) {
     // UnitPre: and UnitPost: look like symbol declarations.
     const bool has_colon = len < rest.size() && rest[len] == ':';
@@ -106,9 +89,9 @@ MicroToken MicroLexer::read_token() {
       const auto name = rest.substr(0, len);
       using ci_sv = std::basic_string_view<char, bts::ci_char_traits>;
       const ci_sv ci_name{name.data(), name.size()};
-      if (ci_name == ci_sv{"UnitPre"}) ret = make_token(MicroCategory::UnitPre, start, text);
-      else if (ci_name == ci_sv{"UnitPost"}) ret = make_token(MicroCategory::UnitPost, start, text);
-      else ret = make_token(MicroCategory::SymbolDeclaration, start, text.substr(0, text.size() - 1));
+      if (ci_name == ci_sv{"UnitPre"}) ret = make_token(category_of(MicroCategory::UnitPre), start, text);
+      else if (ci_name == ci_sv{"UnitPost"}) ret = make_token(category_of(MicroCategory::UnitPost), start, text);
+      else ret = make_token(category_of(MicroCategory::SymbolDeclaration), start, text.substr(0, text.size() - 1));
     } else ret = make_token(TokenCategory::Ident, start, text);
   } else if (bits::is_ascii_digit(rest[0])) ret = read_integer(start, rest);
   else if (rest.starts_with("//")) {

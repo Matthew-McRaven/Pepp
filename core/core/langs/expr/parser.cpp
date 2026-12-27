@@ -28,7 +28,7 @@ namespace lex = pepp::tc::lex;
 using pepp::tc::support::Location;
 using pepp::tc::support::LocationInterval;
 using TokenCategory = lex::TokenCategory;
-using Cursor = lex::TokenBuffer<Token, ExpressionLexer>;
+using Cursor = lex::TokenBuffer<Token, Lexer>;
 
 /*
  * Implemented as a Pratt parser rather than recursive descent because precedence climbing is so easy to implement.
@@ -93,7 +93,7 @@ private:
       return add(Integer{token.value, token.radix()}, location);
     } else if (token.category == TokenCategory::Char) {
       _cursor.advance();
-      const auto value = bits::escapedToByte(token.text);
+      const auto value = bits::escaped_to_byte(token.text);
       if (!value) throw Error{location, NullaryError::Syntax_InvalidCharacter};
       return add(Character{*value, std::string(token.text)}, location);
     } else if (token.category == TokenCategory::Ident) {
@@ -129,7 +129,7 @@ private:
         const auto argument = expression(0);
         if (!argument) expected_operand();
         arguments.push_back(*argument);
-      } while (_cursor.peek().is_punct(Punct::Comma) && (_cursor.advance(), true));
+      } while (match_punct(_cursor, Punct::Comma));
     }
     const auto close = expect_punct(Punct::RParen, NullaryError::Syntax_ExpectedCloseParen);
     const LocationInterval location(name.lower(), close.upper());
@@ -161,10 +161,9 @@ private:
 
   // Consume the Punct token p and return its location, otherwise throw err.
   LocationInterval expect_punct(Punct p, NullaryError err) {
-    const auto token = _cursor.peek();
-    if (!token.is_punct(p)) throw Error{token.location.span, err};
-    _cursor.advance();
-    return token.location.span;
+    const auto *token = match_punct(_cursor, p);
+    if (!token) throw Error{_cursor.peek().location.span, err};
+    return token->location.span;
   }
 
   // Called after an operator or '(' when no operand follows it.
@@ -187,7 +186,7 @@ pepp::tc::expr::ParseResult pepp::tc::expr::parse(support::SeekableData cursor, 
   // The lexer reads one token past the end of the expression, but we need to return a cursor pointing immediately after
   // the last token of the expression.
   auto after = cursor;
-  ExpressionLexer lexer(std::move(cursor), options);
+  Lexer lexer(std::move(cursor), options);
   Cursor tokens(lexer);
   Parser parser(tokens, options, location_counter, constant_of);
   try {

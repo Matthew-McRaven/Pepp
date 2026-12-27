@@ -22,9 +22,10 @@
 #include <random>
 #include <string_view>
 #include <system_error>
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 namespace {
 constexpr std::string_view toc = R"({"bookName" : "Test","dbVersion" : "2"})";
@@ -90,16 +91,24 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     REQUIRE(book != nullptr);
     REQUIRE(book->figures().empty());
   }
-  SECTION("Does not read a path outside the directory") {
+  SECTION("Reads regular files, only inside a nonempty base") {
     TempDir dir;
     write_file(dir.path / "books" / "inner.txt", "inner");
-    write_file(dir.path / "outer.txt", "outer");
+    write_file(dir.path / "books" / "empty.txt", "");
+    write_file(dir.path / "outer.txt", "outer\r\n");
     auto fs = pepp::make_figure_filesystem(dir.path / "books");
     CHECK(fs->read_file("inner.txt") == "inner");
     CHECK(fs->read_file((dir.path / "books" / "inner.txt").string()) == "inner");
-    CHECK(fs->read_file("../outer.txt").empty());
-    CHECK(fs->read_file((dir.path / "outer.txt").string()).empty());
+    CHECK(fs->read_file("empty.txt") == "");
+    CHECK(!fs->read_file(".").has_value());
+    CHECK(!fs->read_file("../outer.txt").has_value());
+    CHECK(!fs->read_file((dir.path / "outer.txt").string()).has_value());
     CHECK(fs->enumerate_files("..").empty());
     CHECK(fs->dir_of("..").empty());
+    const pepp::bts::DiskFilesystemProvider disk({});
+    CHECK(disk.read_file((dir.path / "outer.txt").string()) == "outer\r\n");
+    const auto children = disk.enumerate_files(dir.path.string());
+    REQUIRE(children.size() == 2);
+    CHECK(disk.read_file(children.back()) == "outer\r\n");
   }
 }

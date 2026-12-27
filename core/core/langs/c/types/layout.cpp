@@ -102,7 +102,7 @@ std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) 
   else return std::nullopt;
 }
 
-u8 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
+u32 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
   const auto object = member_layout(type, layout);
   return object ? object->align : 0;
 }
@@ -114,7 +114,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
   const u64 bit_limit = 8 * std::min(limit, std::numeric_limits<u64>::max() / 8);
   // In a structure, the next free bit. In a union, the width in bits of the widest member.
   u64 end = 0;
-  u8 record_align = 1;
+  u32 record_align = 1;
   for (auto &member : members) {
     const auto object = member_layout(member.type.type, layout);
     if (!object) return object;
@@ -122,10 +122,11 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     const u64 unit_bits = 8 * object->size;
     const u64 width = member.width ? *member.width : unit_bits;
     if (width > unit_bits) throw std::logic_error("record_layout: a bit-field is wider than its type");
-    const u8 uncapped_align = std::max(object->align, member.alignment);
+    const u32 uncapped_align = std::max<u32>(object->align, member.alignment);
     // GCC exempts a zero-width bit-field from #pragma pack, so it aligns the next member to its declared alignment.
-    const u8 align = maximum_field_alignment && member.width != 0 ? std::min(uncapped_align, maximum_field_alignment)
-                                                                  : uncapped_align;
+    const u32 align = maximum_field_alignment && member.width != 0
+                          ? std::min<u32>(uncapped_align, maximum_field_alignment)
+                          : uncapped_align;
     const u64 align_bits = 8 * align;
     // An unnamed bit-field adds no alignment to its record (RISC-V psABI, "Bit-Fields").
     if (!member.width || member.name) record_align = std::max(record_align, align);
@@ -145,7 +146,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     member.offset = bits::align_down(start, align_bits) / 8;
     if (member.width && width != 0) {
       const u64 allocated = start - 8 * member.offset;
-      const u64 shift = layout.byte_order == std::endian::little ? allocated : unit_bits - allocated - width;
+      const u64 shift = layout.byte_order == bits::Order::LittleEndian ? allocated : unit_bits - allocated - width;
       member.bit_position = static_cast<u16>(shift);
     }
     end = std::max(end, start + width);

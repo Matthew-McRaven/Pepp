@@ -19,12 +19,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <iterator>
 #include <ranges>
 #include <system_error>
 #include <utility>
 #include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/langs/ssa/parser.hpp"
 
 using namespace pepp::tc;
@@ -59,13 +59,7 @@ bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std:
 }
 
 std::optional<std::string> term::read_text(std::string_view path) {
-  const std::filesystem::path host_path(path);
-  // Opening a directory succeeds and reads as an empty file, so reject it here.
-  std::error_code error;
-  if (!std::filesystem::is_regular_file(host_path, error)) return std::nullopt;
-  std::ifstream in(host_path, std::ios::binary);
-  if (!in.is_open()) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  return pepp::bts::DiskFilesystemProvider({}).read_file(std::string(path));
 }
 
 std::string term::display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }

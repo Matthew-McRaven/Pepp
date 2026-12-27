@@ -16,10 +16,10 @@
 
 #pragma once
 #include <concepts>
-#include <type_traits>
-#include <regex>
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include "./location.hpp"
 
 namespace pepp::tc::support {
@@ -48,10 +48,6 @@ struct SeekableData {
   void skip(size_t n);
   // Advance the row cursor by one, and reset the column cursor to 0.
   void newline();
-  // Perform a AnchorAtOffsetMatchOption match at the current start position.
-  // You must check the result for a match and call advance() if you want to move forward.
-  using match = std::match_results<std::string_view::const_iterator>;
-  match matchView(const std::regex &re);
   support::Location location() const;
 
   size_t start() const;

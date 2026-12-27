@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 #include "core/architectures.hpp"
+#include "core/io/filesystem_provider.hpp"
 
 namespace pepp {
 static const char *default_builtins_path = "/";
@@ -46,21 +47,10 @@ public:
     virtual ~Formatter() = default;
     virtual std::string operator()(std::any assembled) = 0;
   };
-  struct FilesystemProvider {
-    virtual ~FilesystemProvider() = default;
-    virtual std::string join(const std::string &path, const std::string &parent) const = 0;
-    virtual std::string dir_of(const std::string &path) const = 0;
-    virtual std::string read_file(const std::string &path) const = 0;
-    // Return the full paths of all files within the given directory. If the path is a file, it returns an empty vector.
-    virtual std::vector<std::string> enumerate_files(const std::string &directory) const = 0;
-    // Return true if these are not the "compiled in" figures.
-    virtual bool using_external_figures() const = 0;
-  };
-  // Crawling the filesystem create books is handled inside CTOR.
-  explicit BuiltinRegistry(std::unique_ptr<FilesystemProvider> fs);
+  // Loads every book found in the provider.
+  explicit BuiltinRegistry(std::unique_ptr<bts::FilesystemProvider> fs);
   std::list<std::shared_ptr<const pepp::Book>> books() const;
   std::shared_ptr<const pepp::Book> find_book(std::string name) const;
-  bool using_external_figures() const { return _fs->using_external_figures(); }
   void add_dependency(const Fragment *dependent, const Fragment *dependee);
   std::string content_for(Fragment &fragment);
   void add_toolchain(pepp::Architecture arch, std::unique_ptr<Toolchain> &&toolchain);
@@ -70,7 +60,7 @@ private:
   void link_figure_to_OS(const std::string &manifest_path, std::shared_ptr<Figure> figure,
                          std::shared_ptr<const Book> book);
 
-  std::unique_ptr<FilesystemProvider> _fs;
+  std::unique_ptr<bts::FilesystemProvider> _fs;
   std::list<std::shared_ptr<const pepp::Book>> _books;
   // Given an element, determine which element it depends on.
   std::map<const Fragment * /*dependent*/, const Fragment * /*dependee*/> _dependencies;

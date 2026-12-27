@@ -26,6 +26,7 @@ TEST_CASE("Embedded about.tar.zst supplies attribution and licenses", "[scope:co
   CHECK(!pepp::about::license_full().empty());
   CHECK(!pepp::about::license_notice().empty());
   CHECK(pepp::about::read_resource(":/about/LICENSE_FULL") == pepp::about::license_full());
+  CHECK(!pepp::about::read_resource(":/about/missing").has_value());
 
   const auto deps = pepp::about::dependencies();
   REQUIRE(!deps.empty());

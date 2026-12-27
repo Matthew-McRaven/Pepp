@@ -16,21 +16,25 @@
  */
 
 #include "core/compile/source/source_table.hpp"
+#include <utility>
 
 pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::find_or_add(std::string name) {
   if (auto id = find(name)) return id;
-  _files.push_back({name, std::nullopt});
+  _files.push_back({name, nullptr});
   const SourceFileID id(static_cast<u32>(_files.size()));
   _by_name.emplace(std::move(name), id);
   return id;
 }
 bool pepp::tc::support::SourceFileTable::set_contents(SourceFileID id, std::string_view text) {
+  return set_contents(id, std::make_shared<const std::string>(text));
+}
+bool pepp::tc::support::SourceFileTable::set_contents(SourceFileID id, std::shared_ptr<const std::string> text) {
   auto &file = at(id);
   if (file.contents) return false;
-  file.contents = std::string(text);
+  file.contents = std::move(text);
   return true;
 }
-bool pepp::tc::support::SourceFileTable::has_contents(SourceFileID id) const { return at(id).contents.has_value(); }
+bool pepp::tc::support::SourceFileTable::has_contents(SourceFileID id) const { return at(id).contents != nullptr; }
 pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::find(std::string_view name) const {
   if (auto it = _by_name.find(name); it != _by_name.end()) return it->second;
   return {};

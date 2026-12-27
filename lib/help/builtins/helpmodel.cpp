@@ -17,7 +17,7 @@
 #include <deque>
 #include "helpdata.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "figure_wrappers.hpp"
 #include "settings/settings.hpp"
 
@@ -48,6 +48,8 @@ HelpModel::HelpModel(QObject *parent) : QAbstractItemModel{parent} {
   };
   _indexOfFigs = 5;
   _indexOfMacros = 11;
+  if (!figDirectory.isEmpty())
+    for (int i = _indexOfFigs; i <= _indexOfMacros; ++i) _roots[i]->isExternal = true;
 
   for (auto &root : _roots) addToIndex(root);
   auto favs = pepp::settings::detail::AppSettingsData::getInstance()->favorites();

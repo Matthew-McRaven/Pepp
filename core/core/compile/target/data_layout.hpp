@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <bit>
 #include <optional>
 #include <string_view>
 #include "core/architectures.hpp"
@@ -39,31 +38,39 @@ enum class IntKind : u8 {
 };
 
 // The size and alignment of a scalar type, in bytes.
-struct TypeSpec {
+struct PrimitiveSpec {
   u8 size;
   u8 align;
-  bool operator==(const TypeSpec &) const = default;
+  bool operator==(const PrimitiveSpec &) const = default;
+};
+
+// The size and alignment of an object, in bytes.
+struct ObjectLayout {
+  u64 size = 0;
+  u32 align = 1;
+  bool operator==(const ObjectLayout &) const = default;
 };
 
 // The ABI layout for one C target.
 struct DataLayout {
+  std::string_view name;
   Architecture arch;
-  std::endian byte_order;
+  bits::Order byte_order;
   bool char_is_signed;
   bool has_atomics;
   u8 max_align;
 
-  TypeSpec bool_t;
-  TypeSpec char_t;
-  TypeSpec short_t;
-  TypeSpec int_t;
-  TypeSpec long_t;
-  TypeSpec llong_t;
-  TypeSpec float_t;
-  TypeSpec double_t;
-  TypeSpec ldouble_t;
+  PrimitiveSpec bool_t;
+  PrimitiveSpec char_t;
+  PrimitiveSpec short_t;
+  PrimitiveSpec int_t;
+  PrimitiveSpec long_t;
+  PrimitiveSpec llong_t;
+  PrimitiveSpec float_t;
+  PrimitiveSpec double_t;
+  PrimitiveSpec ldouble_t;
   // Segmented targets (e.g., Pep/X) will replace ptr_t with MemoryModel, AddrSpace, and PointerSpec.
-  TypeSpec ptr_t;
+  PrimitiveSpec ptr_t;
 
   IntKind size_type;
   IntKind ptrdiff_type;
@@ -71,21 +78,17 @@ struct DataLayout {
   IntKind uintmax_type;
   IntKind wchar_type;
 
-  TypeSpec int_spec(IntKind kind) const noexcept;
+  PrimitiveSpec int_spec(IntKind kind) const noexcept;
   static bool is_signed(IntKind kind) noexcept;
 };
-
-// Returns the layout's byte order for bits::memcpy_endian.
-bits::Order byte_order_of(const DataLayout &layout) noexcept;
 
 DataLayout pep10() noexcept;
 DataLayout rv32() noexcept;
 
 // Returns the layout for a target name (e.g., pep10), or nullopt if there is none. Accepts any suffix after rv32
-// (e.g., rv32imc).
+// (e.g., rv32imc) except one starting with e, since RV32E uses the ILP32E ABI.
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept;
-// Returns the target name (e.g., pep10) for the layout's architecture and pointer size. If there is none, returns an
-// empty string.
+// Returns the target name (e.g., pep10), or an empty string if the layout has none.
 std::string_view data_layout_name(const DataLayout &layout) noexcept;
 
 } // namespace pepp::tc

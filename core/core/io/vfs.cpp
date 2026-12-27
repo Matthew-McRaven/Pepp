@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/vfs.hpp"
+#include "core/io/vfs.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <utility>
 
-namespace pepp::tc::c {
+namespace pepp::bts {
 
 void VirtualFS::add_file(std::string_view path, std::string contents) {
   add_file(path, std::make_shared<const std::string>(std::move(contents)));
@@ -30,15 +30,16 @@ void VirtualFS::add_file(std::string_view path, std::shared_ptr<const std::strin
   _files[normalize_path(path)] = std::move(contents);
 }
 
-void VirtualFS::set_fallback(FallbackFn fn) { _fallback = std::move(fn); }
+void VirtualFS::set_fallback(const FilesystemProvider &provider) { _fallback = &provider; }
 
-bool VirtualFS::exists(std::string_view path) const { return read(path) != nullptr; }
+bool VirtualFS::exists(std::string_view path) const { return read_file(path) != nullptr; }
 
-std::shared_ptr<const std::string> VirtualFS::read(std::string_view path) const {
+std::shared_ptr<const std::string> VirtualFS::read_file(std::string_view path) const {
   auto key = normalize_path(path);
   if (auto it = _files.find(key); it != _files.end()) return it->second;
   else if (!_fallback) return nullptr;
-  else if (auto data = _fallback(key)) return _files[key] = std::make_shared<const std::string>(std::move(*data));
+  else if (auto data = _fallback->read_file(key))
+    return _files[key] = std::make_shared<const std::string>(std::move(*data));
   else return nullptr;
 }
 
@@ -49,4 +50,4 @@ std::string VirtualFS::normalize_path(std::string_view path) {
   return std::filesystem::path(std::move(posix)).lexically_normal().generic_string();
 }
 
-} // namespace pepp::tc::c
+} // namespace pepp::bts

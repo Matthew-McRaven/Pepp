@@ -52,7 +52,7 @@ std::vector<std::string> source_rows(pepp::tc::ListingStyle style, std::optional
   const std::string gap(style.address_gap, ' ');
   std::vector<char> hex(object_width);
   const auto hex_of = [&](bits::span<const u8> chunk) {
-    return std::string(hex.data(), bits::bytesToAsciiHex(hex, chunk, {}));
+    return std::string(hex.data(), bits::bytes_to_ascii_hex(hex, chunk, {}));
   };
   std::vector<std::string> ret;
   if (!start) {
@@ -97,7 +97,7 @@ std::vector<std::string> hex_rows(pepp::tc::ListingStyle style, std::optional<u6
                                   std::string_view comment) {
   const auto hex = [](bits::span<const u8> chunk) {
     std::string ret(2 * chunk.size(), '\0');
-    bits::bytesToAsciiHex(bits::span<char>(ret.data(), ret.size()), chunk, {});
+    bits::bytes_to_ascii_hex(bits::span<char>(ret.data(), ret.size()), chunk, {});
     return ret;
   };
   const auto suffix = comment.empty() ? std::string(" ") : fmt::format(" ;{}", comment);

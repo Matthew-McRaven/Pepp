@@ -24,7 +24,7 @@
 #include "../compile/backend/pep10/run_main.hpp"
 #include "../formats/tar/make_storage.hpp"
 #include "core/formats/tar/packed_tar.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 namespace {
 using namespace pepp;

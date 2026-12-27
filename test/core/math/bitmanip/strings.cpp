@@ -20,22 +20,22 @@
 
 TEST_CASE("Escaped character bit ops", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   SECTION("Escape sequences") {
-    CHECK(bits::escapedToByte(R"(\n)") == u8('\n'));
-    CHECK(bits::escapedToByte(R"(\t)") == u8('\t'));
-    CHECK(bits::escapedToByte(R"(\0)") == u8(0));
-    CHECK(bits::escapedToByte(R"(\\)") == u8('\\'));
-    CHECK(bits::escapedToByte(R"(\')") == u8('\''));
-    CHECK(bits::escapedToByte(R"(\")") == u8('"'));
-    CHECK(bits::escapedToByte(R"(\x41)") == u8(0x41));
-    CHECK(bits::escapedToByte(R"(\xfF)") == u8(0xFF));
+    CHECK(bits::escaped_to_byte(R"(\n)") == u8('\n'));
+    CHECK(bits::escaped_to_byte(R"(\t)") == u8('\t'));
+    CHECK(bits::escaped_to_byte(R"(\0)") == u8(0));
+    CHECK(bits::escaped_to_byte(R"(\\)") == u8('\\'));
+    CHECK(bits::escaped_to_byte(R"(\')") == u8('\''));
+    CHECK(bits::escaped_to_byte(R"(\")") == u8('"'));
+    CHECK(bits::escaped_to_byte(R"(\x41)") == u8(0x41));
+    CHECK(bits::escaped_to_byte(R"(\xfF)") == u8(0xFF));
   }
   SECTION("Reject invalid escape sequences") {
-    CHECK(!bits::escapedToByte(""));
-    CHECK(!bits::escapedToByte("ab"));     // More than one character.
-    CHECK(!bits::escapedToByte(R"(\q)"));  // Unknown escape.
-    CHECK(!bits::escapedToByte(R"(\)"));   // Truncated escape.
-    CHECK(!bits::escapedToByte(R"(\x4)")); // Too few hex digits.
-    CHECK(!bits::escapedToByte(R"(\x+1)")); // Not hex digits.
+    CHECK(!bits::escaped_to_byte(""));
+    CHECK(!bits::escaped_to_byte("ab"));      // More than one character.
+    CHECK(!bits::escaped_to_byte(R"(\q)"));   // Unknown escape.
+    CHECK(!bits::escaped_to_byte(R"(\)"));    // Truncated escape.
+    CHECK(!bits::escaped_to_byte(R"(\x4)"));  // Too few hex digits.
+    CHECK(!bits::escaped_to_byte(R"(\x+1)")); // Not hex digits.
   }
 }
 

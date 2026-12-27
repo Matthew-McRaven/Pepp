@@ -21,26 +21,25 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "core/resources/figures/builtin_registry.hpp"
+#include "core/io/filesystem_provider.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
-// BuiltinRegistry filesystem backed by a directory on disk.
-class DiskFilesystemProvider : public BuiltinRegistry::FilesystemProvider {
+class DiskFilesystemProvider : public FilesystemProvider {
 public:
+  // An empty base allows any file and resolves relative paths against the working directory.
   explicit DiskFilesystemProvider(std::filesystem::path base_path);
 
   std::string join(const std::string &path, const std::string &parent) const override;
   std::string dir_of(const std::string &path) const override;
-  std::string read_file(const std::string &path) const override;
+  std::optional<std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
-  bool using_external_figures() const override;
 
 private:
-  // Returns nullopt for a path outside _base after following symbolic links.
+  // Returns nullopt if the canonical path falls outside a nonempty _base.
   std::optional<std::filesystem::path> resolve(const std::string &path) const;
 
   std::filesystem::path _base;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

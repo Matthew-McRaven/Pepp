@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fmt/format.h>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 #include "core/compile/backend/pep10/lower_module.hpp"
@@ -63,8 +64,10 @@ void add_default_include_paths(CompileContext &ctx, const std::string &resource_
   if (resource_dir.empty()) {
     const auto &sources = crt::sources();
     for (const auto &path : sources.enumerate_files("builtin")) {
+      auto text = sources.read_file(path);
+      if (!text) throw std::logic_error(fmt::format("cannot read the standard header {}", path));
       const auto name = std::filesystem::path(path).filename().string();
-      ctx.vfs().add_file(fmt::format("{}/{}", include_dir, name), sources.read_file(path));
+      ctx.vfs().add_file(fmt::format("{}/{}", include_dir, name), std::move(*text));
     }
   } else include_dir = (std::filesystem::path(resource_dir) / "builtin").generic_string();
   ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});

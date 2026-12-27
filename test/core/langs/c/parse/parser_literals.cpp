@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <catch/catch.hpp>
 #include <cstring>
 #include <string>
@@ -130,7 +129,7 @@ const char *p = "p" "q";
     const auto wide = [&](std::string_view text) {
       const std::string padding(layout.int_spec(layout.wchar_type).size - 1u, '\0');
       std::string bytes;
-      for (const char c : text) bytes += layout.byte_order == std::endian::big ? padding + c : c + padding;
+      for (const char c : text) bytes += layout.byte_order == bits::Order::BigEndian ? padding + c : c + padding;
       return bytes;
     };
     const std::array<std::tuple<std::string_view, std::string, LiteralEncoding>, 4> expected{{

@@ -17,29 +17,19 @@
 #include <catch.hpp>
 #include <string>
 #include <vector>
+#include "../../compile/lex/lex_all.hpp"
 
 namespace {
 namespace lex = pepp::tc::lex;
-using pepp::tc::expr::ExpressionLexer;
-using pepp::tc::expr::Token;
+using pepp::tc::expr::Lexer;
 using pepp::tc::support::Location;
 using pepp::tc::support::SeekableData;
 
-// Lex until EoF. Token text views into the lexer's input, so the lexer must outlive the tokens.
-std::vector<Token> lex_all(ExpressionLexer &lexer) {
-  std::vector<Token> ret;
-  do {
-    ret.push_back(*lexer.next_token());
-    REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
-  } while (ret.back().category != lex::TokenCategory::Eof);
-  return ret;
-}
-
 // The token_repr() of each token, so a whole token stream can be compared at once.
 std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options = {}) {
-  ExpressionLexer lexer(SeekableData(text), options);
+  Lexer lexer(SeekableData(text), options);
   std::vector<std::string> ret;
-  for (const auto &token : lex_all(lexer)) ret.push_back(pepp::tc::expr::token_repr(token));
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(pepp::tc::expr::token_repr(token));
   return ret;
 }
 } // namespace
@@ -54,9 +44,9 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
           V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
     // main.0 is a static local in GCC's output.
-    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2 x²", {.identifiers = Identifiers::Gas}) ==
+    CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2", {.identifiers = Identifiers::Gas}) ==
           V{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)", "Literal(+)", "Integer(1)",
-            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "Identifier(x²)", "EoF()"});
+            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "EoF()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
@@ -83,7 +73,7 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
   }
   SECTION("Identifiers and character constants") {
     CHECK(reprs("foo _bar x2") == V{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "EoF()"});
-    // The token holds the text between the quotes; escapes are decoded by bits::escapedToByte().
+    // The token holds the text between the quotes; escapes are decoded by bits::escaped_to_byte().
     CHECK(reprs(R"('a' '\n' '\x41' '\'')") == V{"CharacterConstant(a)", R"(CharacterConstant(\n))", R"(CharacterConstant(\x41))", R"(CharacterConstant(\'))", "EoF()"});
     CHECK(reprs(R"('\"' '\f')") == V{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "EoF()"});
   }
@@ -103,13 +93,22 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     CHECK(reprs(" \t a \r\n b ") == V{"Identifier(a)", "Newline()", "Identifier(b)", "EoF()"});
   }
   SECTION("Locations are relative to the start of the input") {
-    ExpressionLexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
-    const auto tokens = lex_all(lexer);
+    Lexer lexer(SeekableData("  ab+0x10", Location(2, 5)));
+    const auto start = lexer.first_character();
+    const auto tokens = lex_all(lexer, 100);
     REQUIRE(tokens.size() == 4);
     CHECK(tokens[0].location.span.lower() == Location(2, 7)); // ab
     CHECK(tokens[0].location.span.upper() == Location(2, 9));
     CHECK(tokens[1].location.span.lower() == Location(2, 9));  // +
     CHECK(tokens[2].location.span.lower() == Location(2, 10)); // 0x10
     CHECK(tokens[2].location.span.upper() == Location(2, 14));
+    // Rewind as if a sub-parser had read ab.
+    auto after = start;
+    after.skip(2);
+    const auto *placeholder = lexer.resume_after(after, start);
+    CHECK(placeholder->category == lex::TokenCategory::ExpressionPlaceholder);
+    CHECK(placeholder->text == "ab");
+    CHECK(placeholder->location.span.lower() == Location(2, 7));
+    CHECK(lexer.next_token()->text == "+");
   }
 }

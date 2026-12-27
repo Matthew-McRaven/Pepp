@@ -16,12 +16,10 @@
  */
 
 #include "core/compile/target/data_layout.hpp"
-#include <algorithm>
-#include <array>
 
 namespace pepp::tc {
 
-TypeSpec DataLayout::int_spec(IntKind kind) const noexcept {
+PrimitiveSpec DataLayout::int_spec(IntKind kind) const noexcept {
   switch (kind) {
   case IntKind::SChar:
   case IntKind::UChar: return char_t;
@@ -35,10 +33,6 @@ TypeSpec DataLayout::int_spec(IntKind kind) const noexcept {
   case IntKind::ULLong: return llong_t;
   }
   return int_t;
-}
-
-bits::Order byte_order_of(const DataLayout &layout) noexcept {
-  return layout.byte_order == std::endian::big ? bits::Order::BigEndian : bits::Order::LittleEndian;
 }
 
 bool DataLayout::is_signed(IntKind kind) noexcept {
@@ -57,10 +51,16 @@ bool DataLayout::is_signed(IntKind kind) noexcept {
   return false;
 }
 
+namespace {
+constexpr std::string_view pep10_target = "pep10";
+constexpr std::string_view rv32_target = "rv32";
+} // namespace
+
 DataLayout pep10() noexcept {
   return DataLayout{
+      .name = pep10_target,
       .arch = Architecture::PEP10,
-      .byte_order = std::endian::big,
+      .byte_order = bits::Order::BigEndian,
       .char_is_signed = true,
       .has_atomics = false,
       .max_align = 2,
@@ -84,8 +84,9 @@ DataLayout pep10() noexcept {
 
 DataLayout rv32() noexcept {
   return DataLayout{
+      .name = rv32_target,
       .arch = Architecture::RISCV,
-      .byte_order = std::endian::little,
+      .byte_order = bits::Order::LittleEndian,
       .char_is_signed = false,
       .has_atomics = true,
       .max_align = 8,
@@ -107,30 +108,12 @@ DataLayout rv32() noexcept {
   };
 }
 
-namespace {
-// A target accepted by find_data_layout().
-struct Target {
-  std::string_view name;
-  DataLayout (*layout)() noexcept;
-};
-constexpr std::string_view rv32_target = "rv32";
-constexpr std::array targets{Target{"pep10", pep10}, Target{rv32_target, rv32}};
-} // namespace
-
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept {
-  if (name.starts_with(rv32_target)) name = rv32_target;
-  const auto it = std::ranges::find(targets, name, &Target::name);
-  if (it == targets.end()) return std::nullopt;
-  return it->layout();
+  if (name == pep10_target) return pep10();
+  else if (name.starts_with(rv32_target) && !name.substr(rv32_target.size()).starts_with('e')) return rv32();
+  return std::nullopt;
 }
 
-std::string_view data_layout_name(const DataLayout &layout) noexcept {
-  const auto it = std::ranges::find_if(targets, [&](const Target &target) {
-    const DataLayout other = target.layout();
-    return other.arch == layout.arch && other.ptr_t.size == layout.ptr_t.size;
-  });
-  if (it == targets.end()) return {};
-  return it->name;
-}
+std::string_view data_layout_name(const DataLayout &layout) noexcept { return layout.name; }
 
 } // namespace pepp::tc

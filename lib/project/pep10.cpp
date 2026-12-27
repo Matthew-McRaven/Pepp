@@ -22,9 +22,10 @@
 #include "core/math/bitmanip/enums.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
+#include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "core/resources/figures/fragment.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "cpu/formats.hpp"
 #include "help/builtins/figure_wrappers.hpp"
 #include "settings/settings.hpp"
@@ -485,7 +486,7 @@ bool Pep_ISA::onLoadObject() {
   // Only enable trace while running the program to prevent spurious changed highlights.
   _system->bus()->trace(false);
   std::string objText = utils.format(objectCodeText(), false).toStdString();
-  auto bytes = bits::asciiHexToByte({objText.data(), objText.size()});
+  auto bytes = bits::ascii_hex_to_byte({objText.data(), objText.size()});
   if (!bytes) {
     qWarning() << "Invalid object code, probably invalid hex characters.";
     return false;

@@ -17,9 +17,9 @@
 
 #include "core/langs/c/pp/dependencies.hpp"
 #include <catch/catch.hpp>
+#include "core/io/vfs.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
-#include "core/langs/c/vfs.hpp"
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;

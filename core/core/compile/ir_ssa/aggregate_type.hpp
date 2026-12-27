@@ -33,13 +33,6 @@ struct Field {
   u32 count = 1;
 };
 
-// The size and alignment of an object, in bytes.
-struct ObjectLayout {
-  u32 size = 0;
-  u32 align = 1;
-  bool operator==(const ObjectLayout &) const = default;
-};
-
 // A structure type of the Module.
 struct AggregateType {
   bts::StringID name;

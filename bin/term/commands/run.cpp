@@ -24,7 +24,7 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"
@@ -87,7 +87,7 @@ bool RunTask::loadToElf() {
     _log.error("Failed to open object code: {}", _objIn);
     return false;
   }
-  const auto bytes = bits::asciiHexToByte({object_code->data(), object_code->size()});
+  const auto bytes = bits::ascii_hex_to_byte({object_code->data(), object_code->size()});
   if (!bytes) {
     _log.error("Failed to parse object code: {}", _objIn);
     return false;

@@ -59,7 +59,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
     CHECK(ctx.diagnostics().count() == 0);
     CHECK(!ctx.has_errors());
     CHECK(ctx.next_counter() == 0);
-    CHECK(ctx.layout().byte_order == std::endian::big);
+    CHECK(ctx.layout().byte_order == bits::Order::BigEndian);
     CHECK(ctx.vfs().exists("/sys/stdbool.h"));
   }
 }
