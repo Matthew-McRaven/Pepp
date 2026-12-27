@@ -59,79 +59,78 @@ constexpr ClassSet all_but_i64_f64{.i16 = true, .i32 = true, .f32 = true};
 // Bitcast rejects I16, which is narrower than every floating-point class.
 constexpr ClassSet all_but_i16{.i32 = true, .i64 = true, .f32 = true, .f64 = true};
 
-// Sets OpInfo::pinned without listing the members before it.
-constexpr OpInfo pinned(OpInfo row) {
-  row.pinned = true;
-  return row;
-}
-
-// Sets OpInfo::commutative without listing the members before it.
-constexpr OpInfo commutative(OpInfo row) {
-  row.commutative = true;
-  return row;
-}
-
-// Sets OpInfo::identity without listing the members before it.
-constexpr OpInfo identity(OpInfo row, i64 value) {
-  row.identity = value;
-  return row;
-}
-
-// Sets OpInfo::idempotent without listing the members before it.
-constexpr OpInfo idempotent(OpInfo row) {
-  row.idempotent = true;
-  return row;
-}
-
-// Sets OpInfo::associative without listing the members before it.
-constexpr OpInfo associative(OpInfo row) {
-  row.associative = true;
+// Fills in the members without a default value, so each row lists only the defaults it overrides.
+constexpr OpInfo make_op_info(Op op, std::string_view name, ClassSet result_classes, OperandConstraint first_operand,
+                              OperandConstraint second_operand, OpInfo row = {}) {
+  row.op = op;
+  row.name = name;
+  row.result_classes = result_classes;
+  row.first_operand = first_operand;
+  row.second_operand = second_operand;
   return row;
 }
 
 // Indexed by Op.
 constexpr std::array table{
-    associative(identity(commutative(OpInfo{Op::Add, "add", all_classes, SameAsResult, SameAsResult}), 0)),
-    identity(OpInfo{Op::Sub, "sub", all_classes, SameAsResult, SameAsResult}, 0),
-    OpInfo{Op::Neg, "neg", all_classes, SameAsResult, None},
-    identity(OpInfo{Op::Div, "div", all_classes, SameAsResult, SameAsResult}, 1),
-    OpInfo{Op::Rem, "rem", integer_classes, SameAsResult, SameAsResult},
-    identity(OpInfo{Op::Udiv, "udiv", integer_classes, SameAsResult, SameAsResult}, 1),
-    OpInfo{Op::Urem, "urem", integer_classes, SameAsResult, SameAsResult},
-    identity(commutative(OpInfo{Op::Mul, "mul", all_classes, SameAsResult, SameAsResult}), 1),
-    associative(idempotent(commutative(OpInfo{Op::And, "and", integer_classes, SameAsResult, SameAsResult}))),
-    associative(
-        idempotent(identity(commutative(OpInfo{Op::Or, "or", integer_classes, SameAsResult, SameAsResult}), 0))),
-    associative(identity(commutative(OpInfo{Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult}), 0)),
-    identity(OpInfo{Op::Sar, "sar", integer_classes, SameAsResult, Int}, 0),
-    identity(OpInfo{Op::Shr, "shr", integer_classes, SameAsResult, Int}, 0),
-    identity(OpInfo{Op::Shl, "shl", integer_classes, SameAsResult, Int}, 0),
+    make_op_info(Op::Add, "add", all_classes, SameAsResult, SameAsResult,
+                 {.commutative = true, .identity = 0, .associative = true}),
+    make_op_info(Op::Sub, "sub", all_classes, SameAsResult, SameAsResult, {.identity = 0}),
+    make_op_info(Op::Neg, "neg", all_classes, SameAsResult, None),
+    make_op_info(Op::Div, "div", all_classes, SameAsResult, SameAsResult, {.identity = 1}),
+    make_op_info(Op::Rem, "rem", integer_classes, SameAsResult, SameAsResult),
+    make_op_info(Op::Udiv, "udiv", integer_classes, SameAsResult, SameAsResult, {.identity = 1}),
+    make_op_info(Op::Urem, "urem", integer_classes, SameAsResult, SameAsResult),
+    make_op_info(Op::Mul, "mul", all_classes, SameAsResult, SameAsResult, {.commutative = true, .identity = 1}),
+    make_op_info(Op::And, "and", integer_classes, SameAsResult, SameAsResult,
+                 {.commutative = true, .idempotent = true, .associative = true}),
+    make_op_info(Op::Or, "or", integer_classes, SameAsResult, SameAsResult,
+                 {.commutative = true, .identity = 0, .idempotent = true, .associative = true}),
+    make_op_info(Op::Xor, "xor", integer_classes, SameAsResult, SameAsResult,
+                 {.commutative = true, .identity = 0, .associative = true}),
+    make_op_info(Op::Sar, "sar", integer_classes, SameAsResult, Int, {.identity = 0}),
+    make_op_info(Op::Shr, "shr", integer_classes, SameAsResult, Int, {.identity = 0}),
+    make_op_info(Op::Shl, "shl", integer_classes, SameAsResult, Int, {.identity = 0}),
     // A load omits the data type to read a whole value (e.g., a float). A typed load always extends.
-    pinned(OpInfo{Op::Load, "load", all_classes, Pointer, None, OperationFormat::Memory,
-                  Encoding::Signed | Encoding::Unsigned, ResultConstraint::Wider, ResultCount::OneResult, true}),
-    OpInfo{Op::Copy, "copy", all_classes, SameAsResult, None},
-    OpInfo{Op::Cmp, "cmp", integer_classes, Typed, Typed, OperationFormat::Compare, Encoding::Bits | Encoding::Float},
-    pinned(OpInfo{Op::Store, "store", ClassSet{}, Promoted, Pointer, OperationFormat::Memory,
-                  Encoding::Bits | Encoding::Float, ResultConstraint::Any, ResultCount::ZeroResults}),
-    OpInfo{Op::Ext, "ext", all_but_f32, Promoted, None, OperationFormat::Type,
-           Encoding::Signed | Encoding::Unsigned | Encoding::Float, ResultConstraint::Wider},
-    OpInfo{Op::Trunc, "trunc", all_but_i64_f64, Typed, None, OperationFormat::Type, Encoding::Bits | Encoding::Float,
-           ResultConstraint::Narrower},
-    OpInfo{Op::Itof, "itof", float_classes, Typed, None, OperationFormat::Type, Encoding::Signed | Encoding::Unsigned},
-    OpInfo{Op::Ftosi, "ftosi", integer_classes, Typed, None, OperationFormat::Type, Encoding::Float},
-    OpInfo{Op::Ftoui, "ftoui", integer_classes, Typed, None, OperationFormat::Type, Encoding::Float},
-    OpInfo{Op::Bitcast, "bitcast", all_but_i16, SameSizeAsResult, None},
-    pinned(OpInfo{Op::Alloc, "alloc", all_classes, Pointer, None, OperationFormat::Alignment, Encoding{},
-                  ResultConstraint::Pointer}),
-    pinned(OpInfo{Op::Blit, "blit", ClassSet{}, Pointer, Pointer, OperationFormat::Size, Encoding{},
-                  ResultConstraint::Any, ResultCount::ZeroResults}),
-    pinned(OpInfo{Op::Vaarg, "vaarg", all_classes, Pointer, None}),
-    pinned(OpInfo{Op::Vastart, "vastart", ClassSet{}, Pointer, None, OperationFormat::None, Encoding{},
-                  ResultConstraint::Any, ResultCount::ZeroResults}),
-    pinned(OpInfo{Op::Call, "call", all_classes, Pointer, CallSite, OperationFormat::None, Encoding{},
-                  ResultConstraint::Any, ResultCount::VariadicResults}),
-    OpInfo{Op::Nop, "nop", ClassSet{}, None, None, OperationFormat::None, Encoding{}, ResultConstraint::Any,
-           ResultCount::ZeroResults},
+    make_op_info(Op::Load, "load", all_classes, Pointer, None,
+                 {.format = OperationFormat::Memory,
+                  .encodings = Encoding::Signed | Encoding::Unsigned,
+                  .result_constraint = ResultConstraint::Wider,
+                  .type_optional = true,
+                  .pinned = true}),
+    make_op_info(Op::Copy, "copy", all_classes, SameAsResult, None),
+    make_op_info(Op::Cmp, "cmp", integer_classes, Typed, Typed,
+                 {.format = OperationFormat::Compare, .encodings = Encoding::Bits | Encoding::Float}),
+    make_op_info(Op::Store, "store", ClassSet{}, Promoted, Pointer,
+                 {.format = OperationFormat::Memory,
+                  .encodings = Encoding::Bits | Encoding::Float,
+                  .result_count = ResultCount::ZeroResults,
+                  .pinned = true}),
+    make_op_info(Op::Ext, "ext", all_but_f32, Promoted, None,
+                 {.format = OperationFormat::Type,
+                  .encodings = Encoding::Signed | Encoding::Unsigned | Encoding::Float,
+                  .result_constraint = ResultConstraint::Wider}),
+    make_op_info(Op::Trunc, "trunc", all_but_i64_f64, Typed, None,
+                 {.format = OperationFormat::Type,
+                  .encodings = Encoding::Bits | Encoding::Float,
+                  .result_constraint = ResultConstraint::Narrower}),
+    make_op_info(Op::Itof, "itof", float_classes, Typed, None,
+                 {.format = OperationFormat::Type, .encodings = Encoding::Signed | Encoding::Unsigned}),
+    make_op_info(Op::Ftosi, "ftosi", integer_classes, Typed, None,
+                 {.format = OperationFormat::Type, .encodings = Encoding::Float}),
+    make_op_info(Op::Ftoui, "ftoui", integer_classes, Typed, None,
+                 {.format = OperationFormat::Type, .encodings = Encoding::Float}),
+    make_op_info(Op::Bitcast, "bitcast", all_but_i16, SameSizeAsResult, None),
+    make_op_info(
+        Op::Alloc, "alloc", all_classes, Pointer, None,
+        {.format = OperationFormat::Alignment, .result_constraint = ResultConstraint::Pointer, .pinned = true}),
+    make_op_info(Op::Blit, "blit", ClassSet{}, Pointer, Pointer,
+                 {.format = OperationFormat::Size, .result_count = ResultCount::ZeroResults, .pinned = true}),
+    make_op_info(Op::Vaarg, "vaarg", all_classes, Pointer, None, {.pinned = true}),
+    make_op_info(Op::Vastart, "vastart", ClassSet{}, Pointer, None,
+                 {.result_count = ResultCount::ZeroResults, .pinned = true}),
+    make_op_info(Op::Call, "call", all_classes, Pointer, CallSite,
+                 {.result_count = ResultCount::VariadicResults, .pinned = true}),
+    make_op_info(Op::Nop, "nop", ClassSet{}, None, None, {.result_count = ResultCount::ZeroResults}),
 };
 
 static_assert(bits::in_enum_order(table, &OpInfo::op));
