@@ -86,7 +86,7 @@ enum class VerifierErrorCode : u8 {
   Definition_Duplicate,
   Value_Undefined,
   Use_NotDominated,
-  // Only verify() reports this code. Outside TAC, a brif cannot have a comparison.
+  // Only verify_form() reports this code. Outside TAC, a brif cannot have a comparison.
   Comparison_Unexpected,
   // Only verify_tac() reports this code. The argument is the parameter's name without its sigil.
   Parameter_Unexpected,

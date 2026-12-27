@@ -327,8 +327,6 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (jump.op == JumpOp::Brif && !jump.has_comparison() && !(jump.arg && is_integer_value(fn, jump.arg)))
       report(VerifierErrorCode::Condition_Mismatch, jump_ins);
     else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
-    else if (jump.has_comparison() && module.form != IlForm::TAC)
-      report(VerifierErrorCode::Comparison_Unexpected, jump_ins);
     else if (jump.has_comparison()) {
       const auto report_jump = [&](VerifierErrorCode code, std::string_view argument = {}) {
         report(code, jump_ins, argument);
@@ -434,10 +432,14 @@ std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) 
 }
 
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module) {
-  if (module.form == IlForm::SSA) return verify_ssa(fn, module);
-  else if (module.form == IlForm::SSADominanceBroken) return verify_definitions(fn, module);
-  else if (module.form == IlForm::TAC) return verify_tac(fn, module);
-  return {};
+  if (module.form == IlForm::TAC) return verify_tac(fn, module);
+  std::vector<VerifierError> ret;
+  if (module.form == IlForm::SSA) ret = verify_ssa(fn, module);
+  else if (module.form == IlForm::SSADominanceBroken) ret = verify_definitions(fn, module);
+  for (const Block *block : fn.blocks)
+    if (block->jump.has_comparison())
+      ret.push_back({VerifierErrorCode::Comparison_Unexpected, subject_at(block, static_cast<u32>(block->ins.size()))});
+  return ret;
 }
 
 std::vector<VerifierError> verify(const Module &module) {

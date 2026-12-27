@@ -215,13 +215,11 @@ define @f(%n: i32) -> i32 {
 )",
                                        tac_module, parsed_sources);
   CHECK(verify_tac(tac, tac_module).empty());
-  const auto ssa_errors = verify_ssa(tac, tac_module);
-  REQUIRE(ssa_errors.size() == 1);
-  CHECK(ssa_errors[0].code == Definition_Duplicate);
-  tac_module.form = IlForm::General;
-  const auto general_errors = verify(tac, tac_module);
-  REQUIRE(general_errors.size() == 1);
-  CHECK(general_errors[0].code == Comparison_Unexpected);
+  tac_module.form = IlForm::SSA;
+  const auto form_errors = verify(tac_module);
+  REQUIRE(form_errors.size() == 2);
+  CHECK(form_errors[0].code == Definition_Duplicate);
+  CHECK(form_errors[1].code == Comparison_Unexpected);
   Module loop_module;
   const Function &loop = parse_function(R"(define @f() -> i32 {
 ^start:
