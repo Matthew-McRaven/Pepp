@@ -155,12 +155,17 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   }
 
   SECTION("nested calls expand during argument prescan") {
-    CHECK(pp_tokens("#define F(x) x\nF(F(1))\n") == std::vector<std::string>{"1"});
+    CHECK(pp_tokens("#define F(x) x\nF(F(1)) F()\n") == std::vector<std::string>{"1"});
   }
 
   SECTION("the last replacement token remains ineligible across lookahead") {
     CHECK(pp_tokens("#define F(x) bar x\nF(F) (2) F(3)\n") ==
           std::vector<std::string>{"bar", "F", "(", "2", ")", "bar", "3"});
+  }
+
+  SECTION("commas split arguments only outside parentheses and before the variable arguments") {
+    CHECK(pp_tokens("#define F(a, b, ...) a b __VA_ARGS__\nF((x, y),, __COUNTER__, z)\n") ==
+          std::vector<std::string>{"(", "x", ",", "y", ")", "0", ",", "z"});
   }
 
   SECTION("GNU comma elision supports named variadic arguments") {
@@ -668,15 +673,16 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(pp_tokens(std::string(70000, '\n') + "#line 5\n__LINE__\n") == std::vector<std::string>{"5"});
   }
 
-  SECTION("missing and invalid #line numbers leave the previous mapping in effect") {
+  SECTION("a malformed directive reports one error and leaves the next line pending") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);
     const auto list = preprocess_string(pp, "line.c",
-                                        "#define BAD 2147483648\n#line 20 \"mapped.c\"\n"
-                                        "#line\n#line BAD\n__LINE__ __FILE__\n");
-    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\""});
+                                        "#define BAD 2147483648\n# 20 \"mapped.c\" 1\n"
+                                        "#line\n#line BAD\n__LINE__ __FILE__\n"
+                                        "#\n#unknown\n#undef\n#define F(x) x\n#line 40 F(1\n__LINE__\n");
+    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\"", "40"});
     const auto &diagnostics = ctx.diagnostics();
-    REQUIRE(diagnostics.count() == 2);
+    REQUIRE(diagnostics.count() == 5);
     auto diagnostic = diagnostics.begin();
     CHECK(diagnostic->second.message == to_string(PPNullaryError::InvalidLineNumber));
     CHECK(diagnostic->first.span.lower() == support::Location(0, 12));
@@ -685,11 +691,16 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     ++diagnostic;
     CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedLineNumber));
     CHECK(diagnostic->first.span.lower() == support::Location(2, 0));
+    CHECK((++diagnostic)->second.message == to_string(PPUnaryError::InvalidDirective, "unknown"));
+    CHECK((++diagnostic)->second.message == to_string(PPNullaryError::ExpectedMacroNameAfterUndef));
+    CHECK((++diagnostic)->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
   }
 
   SECTION("a generated pragma preserves its name and a following inline hash") {
     CHECK(pp_tokens("#define first changed\n_Pragma(\"first\") # define X 1\nfirst X\n") ==
           std::vector<std::string>{"#", "pragma", "first", "#", "define", "X", "1", "changed", "X"});
+    CHECK(pp_tokens(R"src(_Pragma(L"\"a\\n\""))src") == std::vector<std::string>{"#", "pragma", R"("a\n")"});
+    CHECK(pp_tokens("_Pragma(\"\")") == std::vector<std::string>{"#", "pragma"});
   }
 
   SECTION("malformed _Pragma operands replay tokens through EOF") {

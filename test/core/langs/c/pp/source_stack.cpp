@@ -15,12 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch/catch.hpp>
-#include "core/langs/c/pp/directive_processor.hpp"
-#include "core/langs/c/pp/invocation.hpp"
-#include "core/langs/c/pp/macro.hpp"
-#include "core/langs/c/pp/pragma.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
+#include <catch/catch.hpp>
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/lexer.hpp"
+#include "core/langs/c/pp/macro.hpp"
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
@@ -53,7 +52,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   sources.finish_bounded();
 }
 
-TEST_CASE("C source stack bounds lookahead and operand recovery",
+TEST_CASE("C source stack keeps the position of tokens put back or replayed",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
@@ -101,60 +100,5 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     CHECK(sources.read().tok == eof.tok);
     sources.finish_bounded();
     CHECK(sources.read().tok->text == "tail");
-  }
-
-  SECTION("a closed empty invocation returns an empty span") {
-    DirectiveProcessor directives(ctx, macros, sources, {});
-    auto tokens = lex_text(ctx, "F() tail", ctx.short_arena());
-    REQUIRE(tokens.size() == 4);
-    sources.begin_bounded(std::span(tokens).subspan(2));
-
-    const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
-    REQUIRE(collected.argument_tokens.has_value());
-    CHECK(collected.argument_tokens->empty());
-    CHECK(sources.read().tok->text == "tail");
-    REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
-    sources.finish_bounded();
-    CHECK_FALSE(ctx.has_errors());
-  }
-
-  SECTION("an unterminated invocation replays before bounded EOF") {
-    DirectiveProcessor directives(ctx, macros, sources, {});
-    auto tokens = lex_text(ctx, "F(1", ctx.short_arena());
-    REQUIRE(tokens.size() == 3);
-    sources.begin_bounded(std::span(tokens).subspan(2));
-
-    const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
-    CHECK_FALSE(collected.argument_tokens);
-    CHECK(collected.pragmas.empty());
-    CHECK(sources.read().tok->is_punct(Punct::LParen));
-    CHECK(sources.read().tok->text == "1");
-    REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
-    sources.finish_bounded();
-    REQUIRE(ctx.diagnostics().count() == 1);
-    CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
-  }
-
-  SECTION("pragma reading stops at the closing parenthesis or first mismatch") {
-    const auto [source, consumed, pragma_line] =
-        GENERATE(Catch::Generators::table<std::string_view, std::size_t, std::string_view>(
-            {{"wrong tail", 1, ""},
-             {"(wrong tail", 2, ""},
-             {"(\"once\" wrong tail", 3, ""},
-             {R"src((L"pack\\value\t") tail)src", 3, R"(#pragma pack\value\t)"},
-             {"(\"\") tail", 3, "#pragma "}}));
-    CAPTURE(source);
-    auto tokens = lex_text(ctx, source, ctx.short_arena());
-    REQUIRE(tokens.size() == consumed + 1);
-    sources.begin_bounded(tokens);
-
-    const auto operand = read_pragma_operand(sources);
-    REQUIRE(operand.tokens.size() == consumed);
-    for (std::size_t i = 0; i < consumed; ++i) CHECK(operand.tokens[i].text == tokens[i].text);
-    REQUIRE(operand.complete == !pragma_line.empty());
-    if (operand.complete) CHECK(destringize(operand.tokens[1]) == pragma_line);
-    CHECK(sources.read().tok->text == "tail");
-    REQUIRE(sources.read().tok->is_eof());
-    sources.finish_bounded();
   }
 }
