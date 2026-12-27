@@ -144,7 +144,7 @@ std::expected<IntLiteral, IntLiteralError> bit_precise_literal(u64 value, bool i
 }
 
 // Candidate types in the order C23 6.4.4.1 tries them, with C89 also trying unsigned long for decimals.
-// If no signed type fits a decimal, slimcc and GCC fall back to unsigned long long.
+// A decimal that fits no signed type becomes unsigned long long, as in GCC.
 constexpr IntKind unsigned_order[] = {IntKind::UInt, IntKind::ULong, IntKind::ULLong};
 constexpr IntKind decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::LLong, IntKind::ULLong};
 constexpr IntKind c89_decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::ULong, IntKind::LLong,

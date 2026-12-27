@@ -61,7 +61,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
   std::vector<Token> argument_tokens;
   std::vector<std::span<Token>> pragmas;
   int depth = 0;
-  // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
+  // Pop an included file that ends inside the arguments. The file holding the macro name ends the invocation instead.
   const u32 call_depth = sources.include_depth();
   for (auto input = sources.read(); depth != 0 || !input.tok->is_punct(Punct::RParen); input = sources.read()) {
     Token *tok = input.tok;

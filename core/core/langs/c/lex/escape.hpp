@@ -48,7 +48,7 @@
 
 namespace pepp::tc::c {
 
-// One non-ASCII UTF-8 sequence or universal character name (UCN), including malformed input.
+// A multibyte UTF-8 sequence or a universal character name (UCN), possibly malformed.
 struct ExtendedChar {
   // Unset if the sequence is malformed.
   std::optional<char32_t> code_point;

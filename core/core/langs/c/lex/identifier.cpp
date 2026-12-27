@@ -59,7 +59,6 @@ ScannedIdentifier scan_identifier(std::string_view text) noexcept {
   return {length, has_ucn, valid};
 }
 
-// TODO: avoid the temporary std::string by writing straight into the caller's arena.
 std::string expand_ucns(std::string_view text) {
   std::string out;
   while (!text.empty()) {

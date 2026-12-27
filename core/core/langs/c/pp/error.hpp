@@ -106,7 +106,7 @@ struct PPError {
 // Report an error to the diagnostics of a compile context.
 void report_error(CompileContext &ctx, const PPError &error, Severity severity = Severity::Error);
 // Return true after reporting an invalid token or if preprocessing already diagnosed it.
-// Must run after preprocessing, so skipped groups, #error text, and -E output stay silent.
+// Call only on tokens that survive preprocessing, since C allows invalid tokens in skipped groups.
 bool report_if_invalid(const Token &tok, CompileContext &ctx);
 
 } // namespace pepp::tc::c

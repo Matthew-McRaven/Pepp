@@ -25,7 +25,7 @@
 
 namespace pepp::tc::c {
 
-// The value of a has_embed expression, also the value of the matching __STDC_EMBED_*__ macro (C23 6.10.1p7).
+// The value of a has_embed expression and of the matching __STDC_EMBED_*__ macro (C23 6.10.1p7).
 enum class EmbedResult : u8 { NotFound, Found, Empty };
 
 // The parsed parameters of one #embed directive.

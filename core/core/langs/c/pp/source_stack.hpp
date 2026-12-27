@@ -57,7 +57,7 @@ class CompileContext;
 struct Macro;
 class MacroTable;
 
-// The main file and the sources read ahead of it.
+// The files and token lists being read.
 class SourceStack {
 public:
   struct InputToken {

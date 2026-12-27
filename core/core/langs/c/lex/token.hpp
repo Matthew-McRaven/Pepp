@@ -51,7 +51,7 @@
 
 namespace pepp::tc::c {
 
-// A token that extends TokenHeader with macro metadata.
+// A preprocessing token.
 struct Token : lex::TokenHeader {
   // The innermost macro expansion containing the token, or an invalid ID for tokens read from source.
   ExpansionID expansion;
@@ -74,7 +74,7 @@ struct Token : lex::TokenHeader {
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
-// Formats tok as Category(text) for diagnostics and tests.
+// Formats a token for diagnostics and tests (e.g., Ident(x)).
 std::string token_repr(const Token &tok);
 
 } // namespace pepp::tc::c

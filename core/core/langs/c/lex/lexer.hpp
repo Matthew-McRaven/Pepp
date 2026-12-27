@@ -96,7 +96,7 @@ private:
   Token read_char(std::size_t prefix_size, LiteralEncoding enc);
 
   CompileContext &_ctx;
-  // Holds the spliced text and decoded strings that tokens point into.
+  // Must outlive the tokens, which point into it.
   bts::ObjectArena *_text_arena;
   SplicedSource _source;
 };
