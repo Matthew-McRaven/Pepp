@@ -33,22 +33,21 @@
 #include "core/resources/crt/crt.hpp"
 
 namespace pepp::tc::c {
-namespace {
 
-// Runs the passes on the module, then lowers it to an object unless the options stop before code generation.
-DriverResult compile_module(const CompileContext &ctx, ssa::Module &module, const CDriverOptions &options) {
+DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,
+                            const CDriverOptions &options) {
   observe::PassLog own_log;
   observe::PassLog &log = options.log ? *options.log : own_log;
   const ssa::PassRunOptions run_options{.records_il = options.log != nullptr};
   std::vector<Pass> remark_passes;
-  if (options.log) remark_passes = ssa::default_passes(options.level, ctx.layout(), options.opt_bisect);
-  ssa::PassContext context(ctx.sources(), std::move(remark_passes));
+  if (options.log) remark_passes = ssa::default_passes(options.level, module.layout, options.opt_bisect);
+  ssa::PassContext context(sources, std::move(remark_passes));
 
   const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.opt_bisect);
   ssa::run_passes(module, optimizations, log, context, run_options);
-  if (options.il) *options.il = ssa::to_string(module, ctx.sources());
+  if (options.il) *options.il = ssa::to_string(module, sources);
   if (!options.needs_object) return {};
-  const auto codegen = ssa::build_codegen_pipeline(options.level, ctx.layout(), options.opt_bisect);
+  const auto codegen = ssa::build_codegen_pipeline(options.level, module.layout, options.opt_bisect);
   ssa::run_passes(module, codegen, log, context, run_options);
   auto object = lower_to_object(module, options.debug_files, options.formatting, options.codegen_options);
   if (object) return std::move(*object);
@@ -56,8 +55,6 @@ DriverResult compile_module(const CompileContext &ctx, ssa::Module &module, cons
   rejected.diagnostics = std::move(object.error());
   return rejected;
 }
-
-} // namespace
 
 void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir) {
   std::string include_dir(builtin_include_dir);
@@ -98,7 +95,7 @@ DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<
   compile_to_ssa(ctx, pp, opened, module);
 
   DriverResult result;
-  if (!ctx.has_errors()) result = compile_module(ctx, module, options);
+  if (!ctx.has_errors()) result = compile_module(ctx.sources(), module, options);
   result.diagnostics.merge(ctx.diagnostics());
   result.context->sources() = ctx.sources();
   return result;

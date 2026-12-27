@@ -45,7 +45,7 @@ struct CDriverOptions {
   bool needs_object = true;
   // If set, receives the IL before code generation.
   std::string *il = nullptr;
-  // If set, compile() records IL counts and remarks here. The log must be empty.
+  // If set, receives IL counts and remarks. The log must be empty.
   observe::PassLog *log = nullptr;
 };
 
@@ -63,6 +63,10 @@ std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &
                                                              const DebugLineFiles &debug_files,
                                                              const FormattingConfig &,
                                                              const backend::pep10::CodeGenOptions &options = {});
+
+// Runs the passes on a module in general or SSA form, then lowers it to a Pep/10 object. Throws on unsupported input.
+DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,
+                            const CDriverOptions &options);
 
 // Targets Pep/10 and throws on unsupported input. The result's context->sources() holds the files of the diagnostics.
 DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,

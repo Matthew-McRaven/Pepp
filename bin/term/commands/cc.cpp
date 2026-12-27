@@ -17,6 +17,7 @@
 #include "cc.hpp"
 #include <algorithm>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -29,6 +30,7 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+#include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
@@ -55,6 +57,7 @@ enum class InputLanguage : u8 {
   Assembly,
   // Preprocess, then assemble. GCC names this language assembler-with-cpp.
   AssemblerWithCpp,
+  Il,
   // Any other input (e.g., an object, archive, linker script or -l<name> library).
   None,
 };
@@ -66,6 +69,7 @@ InputLanguage language_of(const std::string &file) {
   else if (file == "-" || extension == ".c") return InputLanguage::C;
   else if (extension == ".s" || extension == ".pep") return InputLanguage::Assembly;
   else if (extension == ".S") return InputLanguage::AssemblerWithCpp;
+  else if (extension == ".ssa") return InputLanguage::Il;
   return InputLanguage::None;
 }
 
@@ -100,19 +104,19 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   const auto count = [&](InputLanguage language) {
     return std::ranges::count(opts.input_files, language, language_of);
   };
-  const auto c_files = count(InputLanguage::C);
-  const auto source_files = c_files + count(InputLanguage::Assembly) + count(InputLanguage::AssemblerWithCpp);
+  const auto c_and_il_files = count(InputLanguage::C) + count(InputLanguage::Il);
+  const auto source_files = c_and_il_files + count(InputLanguage::Assembly) + count(InputLanguage::AssemblerWithCpp);
   if (step != LastStep::Link && !opts.output_file.empty() && source_files > 1) {
     std::cerr << "fatal error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files\n"
                  "compilation terminated.\n";
     return false;
-  } else if (c_files == 1) return true;
+  } else if (c_and_il_files == 1) return true;
 
   const std::pair<const char *, const std::string &> outputs[] = {{"--emit-il", opts.il_file},
                                                                   {"--emit-asm", opts.asm_file}};
   for (const auto &[option, file] : outputs)
     if (!file.empty()) {
-      std::cerr << fmt::format("error: '{}' requires exactly one C file\n", option);
+      std::cerr << fmt::format("error: '{}' requires exactly one C or IL file\n", option);
       return false;
     }
   return true;
@@ -179,13 +183,29 @@ bool write_compile_dependencies(const CcTask::Options &opts, const CompileContex
   return term::write_dependencies(ctx, pp, dependencies, object_file, prefix + object_file);
 }
 
+// Reads an IL file of a form that the passes accept. Returns false after printing an error.
+bool read_il(ssa::Module &module, support::SourceFileTable &sources, const std::string &input_file,
+             const std::string &march) {
+  if (!term::parse_il(module, sources, input_file, march)) return false;
+  // The passes throw std::logic_error on TAC and ssa_dominance_broken IL.
+  else if (module.form != ssa::IlForm::General && module.form != ssa::IlForm::SSA) {
+    std::cerr << fmt::format("{}: error: cannot compile IL in {} form\n", input_file, ssa::il_form_name(module.form));
+    return false;
+  }
+  return true;
+}
+
 // Returns nullopt after printing an error. Also writes every IL and assembly file.
 std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
                                          const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
+  const bool is_il = language_of(input_file) == InputLanguage::Il;
   CompileContext ctx(layout, compile_options);
   Preprocessor pp(ctx);
-  const auto opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
+  ssa::Module module;
+  std::expected<void, PPError> opened;
+  if (!is_il) opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
+  else if (!read_il(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
   const std::string source_name = term::display_name(input_file);
   driver_options.debug_files = {.source = source_name, .directory = term::current_directory()};
   std::string il;
@@ -193,7 +213,8 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   std::optional<DriverResult> result;
   std::optional<std::string> exception_message;
   try {
-    result.emplace(compile(ctx, pp, opened, driver_options));
+    if (is_il) result.emplace(compile_module(ctx.sources(), module, driver_options));
+    else result.emplace(compile(ctx, pp, opened, driver_options));
   } catch (const std::logic_error &) {
     // Like GCC, print the diagnostics before run() reports the internal compiler error.
     term::print_diagnostics(ctx, ctx.diagnostics(), source_name);
@@ -204,7 +225,7 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   // Like GCC, report no assembler messages if cc does not assemble.
   const bool front_end_only = !result || (last_step(opts) == LastStep::Compile && result->formatted_source);
   term::print_diagnostics(ctx, front_end_only ? ctx.diagnostics() : result->diagnostics, source_name);
-  if (!ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
+  if (!is_il && !ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
   else if (exception_message) {
     std::cerr << "error: " << *exception_message << '\n';
     return std::nullopt;
@@ -387,7 +408,8 @@ int CcTask::run() try {
       else if (file != "-lm") inputs.push_back({std::filesystem::path(file)});
       continue;
     } else if (language == InputLanguage::Assembly && step <= LastStep::Compile) continue;
-    // --emit-il and --emit-asm apply to C files alone, so without -S skip a .S file.
+    else if (language == InputLanguage::Il && step == LastStep::Preprocess) continue;
+    // Only C and IL inputs use --emit-il and --emit-asm, so without -S skip a .S file.
     else if (language == InputLanguage::AssemblerWithCpp && step == LastStep::Compile && !_opts.stop_after_compiling)
       continue;
 
@@ -399,7 +421,7 @@ int CcTask::run() try {
       ok = term::preprocess_file(*layout, *compile_options, options, file, output_file) && ok;
       continue;
     }
-    auto result = language == InputLanguage::C
+    auto result = language == InputLanguage::C || language == InputLanguage::Il
                       ? compile_file(_opts, *layout, *compile_options, driver_options, file, output_file)
                       : assemble_file(_opts, *layout, *compile_options, file);
     if (!result) {
