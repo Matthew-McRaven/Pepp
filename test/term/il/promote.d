@@ -1,7 +1,5 @@
-#name: il packages a failed pass for replay
-#run: not il --passes=remove_unreachable_blocks,ssa,promote --verify-determinism --verify-round-trip --reproducer=repro.tar.zst --reproducer-log self_use.ssa
-#run: not repro repro.tar.zst
+#name: il prints a rerun command line after a failed pass
+#run: not il -march rv32 --passes=remove_unreachable_blocks,ssa,promote --verify-determinism --verify-round-trip self_use.ssa
 
-wrote reproducer 'repro\.tar\.zst'
+Program arguments: pepp-term il -march rv32 self_use\.ssa --passes=remove_unreachable_blocks,ssa --verify-determinism --verify-round-trip
 self_use\.ssa: error: @f: Value %x may be used uninitialized \(after ssa\)
-input\.ssa: error: @f: Value %x may be used uninitialized \(after ssa\)

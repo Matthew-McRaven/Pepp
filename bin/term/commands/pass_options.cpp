@@ -20,7 +20,6 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
-#include <exception>
 #include <filesystem>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -38,7 +37,6 @@
 #include "core/langs/ssa/printer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "frontend.hpp"
-#include "repro_archive.hpp"
 
 namespace term {
 using namespace pepp::tc;
@@ -313,10 +311,6 @@ std::vector<Pass> limit_passes(std::span<const Pass> passes, const PipelineOptio
   return options.opt_bisect.limit_passes(passes);
 }
 
-CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
-  return add_pass_list_option(command, "--passes", passes, "Run the listed IL passes in order");
-}
-
 std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
   return side_by_side ? lines.side_by_side(column_width, context) : lines.unified(context);
 }
@@ -361,7 +355,7 @@ CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
 
 void add_pass_options(CLI::App &command, PassOptions &options) {
   using ssa::PassCaptureMode;
-  auto *passes = add_passes_option(command, options.passes);
+  auto *passes = add_pass_list_option(command, "--passes", options.passes, "Run the listed IL passes in order");
   add_pipeline_options(command, options)->excludes(passes);
   add_pass_list_option(command, "--remarks", options.remarks, "Print remarks from the listed passes");
   auto *print_after = command
@@ -396,19 +390,9 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_flag("--pass-summary", options.pass_summary,
                    "Print each pass run's duration, instruction count and number of changed functions");
-  add_verify_flags(command, options);
+  for (const auto &flag : verify_flags) command.add_flag(flag.name, options.*flag.enabled, flag.help);
   command.add_option("--save-log", options.log_file, "Write the pass log as JSON ('-' for stdout)")
       ->option_text("<file>");
-  auto *reproducer = command
-                         .add_option("--reproducer", options.reproducer_file,
-                                     "Write a tar.zst archive if a pass or a verification fails")
-                         ->option_text("<file>");
-  command.add_flag("--reproducer-log", options.reproducer_log, "Include the completed pass runs in the reproducer")
-      ->needs(reproducer);
-}
-
-void add_verify_flags(CLI::App &command, PassOptions &options) {
-  for (const auto &flag : verify_flags) command.add_flag(flag.name, options.*flag.enabled, flag.help);
 }
 
 void print_pass_list(std::span<const Pass> passes) {
@@ -416,40 +400,27 @@ void print_pass_list(std::span<const Pass> passes) {
 }
 
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
-                       ssa::PassContext &context, const PassOptions &options,
-                       const ssa::PassSnapshotOptions &snapshots) {
-  const bool records_il = options.stats || options.pass_summary || !options.log_file.empty() || options.reproducer_log;
+                       ssa::PassContext &context, const PassOptions &options, const ssa::PassSnapshotOptions &snapshots,
+                       std::string_view command) {
+  const bool records_il = options.stats || options.pass_summary || !options.log_file.empty();
   ssa::PassRunOptions run_options{.snapshots = &snapshots, .records_il = records_il};
-  const bool reproduce = !options.reproducer_file.empty() && !passes.empty();
   const bool stepped = options.verify_round_trip && !passes.empty();
-  const bool keep_input = reproduce || options.verify_determinism;
-  const auto input = keep_input ? ssa::to_string(module, context.sources()) : std::string{};
-  // Writes a reproducer that runs a prefix of the pass list.
-  const auto write_reproducer = [&](std::size_t count) {
-    try {
-      ReproArchive archive;
-      archive.argv = {"pepp-term", "il", "input.ssa", "--passes=" + pass_list_text(passes.first(count))};
-      for (const auto &flag : verify_flags)
-        if (options.*flag.enabled) archive.argv.emplace_back(flag.name);
-      archive.files.emplace("input.ssa", input);
-      if (options.reproducer_log) archive.files.emplace("pass-log.json", pass_log_json_text(log));
-      write_repro_archive(options.reproducer_file, archive);
-      std::cerr << fmt::format("wrote reproducer '{}'\n", options.reproducer_file);
-    } catch (const std::exception &error) {
-      std::cerr << fmt::format("error: could not write reproducer '{}': {}\n", options.reproducer_file, error.what());
-    }
+  const auto input = options.verify_determinism ? ssa::to_string(module, context.sources()) : std::string{};
+  const auto print_command = [&](std::size_t count) {
+    if (passes.empty()) return;
+    std::cerr << fmt::format("Program arguments: {} --passes={}", command, pass_list_text(passes.first(count)));
+    for (const auto &flag : verify_flags)
+      if (options.*flag.enabled) std::cerr << ' ' << flag.name;
+    std::cerr << '\n';
   };
   // Count of passes run by earlier run_passes calls. on_failure receives only the current call's passes.
   std::size_t completed_passes = 0;
-  if (reproduce) run_options.on_failure = [&](std::span<const Pass> attempted) {
-    write_reproducer(completed_passes + attempted.size());
-  };
-  // If the verification throws, write a reproducer of the leading passes and rethrow.
+  run_options.on_failure = [&](std::span<const Pass> attempted) { print_command(completed_passes + attempted.size()); };
   const auto check = [&](std::size_t count, const auto &verify) {
     try {
       verify();
     } catch (...) {
-      if (reproduce) write_reproducer(count);
+      print_command(count);
       throw;
     }
   };
@@ -472,12 +443,6 @@ bool check_log_destination(std::string_view log_file, std::string_view output_fi
   if (log_file != output_file && (log_file == "-" || output_file == "-")) return true;
   else if (!same_path(log_file, output_file)) return true;
   std::cerr << fmt::format("error: the pass log and compiler output both use '{}'\n", log_file);
-  return false;
-}
-
-bool check_reproducer_destination(std::string_view reproducer_file, std::string_view input_file) {
-  if (!same_path(reproducer_file, input_file)) return true;
-  std::cerr << fmt::format("error: the reproducer and compiler input both use '{}'\n", reproducer_file);
   return false;
 }
 
