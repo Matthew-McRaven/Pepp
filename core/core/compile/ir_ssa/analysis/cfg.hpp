@@ -53,8 +53,6 @@ public:
   // Omits unreachable blocks from rpo, but preds() returns them. Throws std::logic_error if a jump targets a block
   // outside the function.
   explicit ControlFlowGraph(const Function &fn);
-  // The callback orders each block's successors for rpo, and must return all of them and no block outside the function.
-  ControlFlowGraph(const Function &fn, const std::function<std::vector<Block *>(const Block &)> &successors);
   // In layout order, each predecessor once. Throws std::out_of_range if Block::id is not less than the graph's block
   // count.
   std::span<Block *const> preds(const Block *block) const;

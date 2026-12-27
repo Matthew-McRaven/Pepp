@@ -69,7 +69,6 @@ std::vector<Pass> optimization_passes(OptimizationLevel level) {
           Pass::GlobalCodeMotion,
           Pass::TailRecursionElimination,
           Pass::EliminateRedundantLoads,
-          Pass::CoalesceStackSlots,
           Pass::GlobalValueNumbering,
           Pass::SimplifyCFG,
           Pass::GlobalCodeMotion};

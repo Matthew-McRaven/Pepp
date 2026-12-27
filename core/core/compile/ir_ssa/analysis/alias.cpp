@@ -39,6 +39,7 @@
 
 #include "core/compile/ir_ssa/analysis/alias.hpp"
 #include "core/compile/ir_ssa/analysis/global_alias.hpp"
+#include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -82,6 +83,18 @@ AliasResult compare_offsets(const MemoryLocation &first, const MemoryLocation &s
   if (second_to_first < second.size) return {Aliasing::MustAlias, static_cast<i64>(second_to_first)};
   else if (first_to_second < first.size) return {Aliasing::MustAlias, static_cast<i64>(0 - first_to_second)};
   return {Aliasing::NoAlias};
+}
+
+// Returns flags indexed by TmpID, true for each base of a volatile access.
+std::vector<bool> find_volatile_bases(const Function &fn, const BaseOffsets &offsets) {
+  std::vector<bool> ret(fn.tmps.size());
+  for (const Block *block : fn.blocks)
+    for (const Ins &ins : block->ins)
+      if (is_volatile(ins.op))
+        for (const auto &access : {read_access(ins), write_access(ins)})
+          if (access)
+            if (const auto address = offsets.resolve(access->address)) ret[base_tmp(*address).value] = true;
+  return ret;
 }
 
 } // namespace
@@ -147,6 +160,17 @@ bool AliasAnalysis::never_aliases(const BaseOffset &address, const BaseOffset &o
   // Internal data never overlaps another symbol, even if its address escapes.
   else if (base_symbol(other)) return _globals->is_internal_data(symbol);
   return !_globals->address_escapes(symbol);
+}
+
+std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOffsets &offsets,
+                                               const AliasAnalysis &aliases) {
+  const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
+  std::vector<const Ins *> ret;
+  for (const Ins &ins : fn.start()->ins)
+    if (ins.op.op == Op::Alloc && integer_constant(fn, ins.args[0]) && !aliases.escapes({ins.to.tmp_id(), 0}) &&
+        !volatile_bases[ins.to.index])
+      ret.push_back(&ins);
+  return ret;
 }
 
 } // namespace pepp::tc::ssa

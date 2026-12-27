@@ -23,7 +23,6 @@
 #include "core/compile/ir_ssa/analysis/alias.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/analysis/stack_lifetime.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"

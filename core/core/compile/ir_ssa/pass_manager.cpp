@@ -30,7 +30,6 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
-#include "core/compile/ir_ssa/transforms/coalesce_stack_slots.hpp"
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include "core/compile/ir_ssa/transforms/inline_functions.hpp"
@@ -125,10 +124,6 @@ constexpr std::array pass_infos{
              .run = run_on_functions<Pass::BuildSSA, build_ssa>,
              .counter_names = build_ssa_counter_names},
     PassInfo{.pass = Pass::BuildTAC, .forms = builds_tac, .run = run_on_functions<build_tac>},
-    PassInfo{.pass = Pass::CoalesceStackSlots,
-             .forms = requires_ssa,
-             .run = run_on_functions<coalesce_stack_slots>,
-             .counter_names = coalesce_stack_slots_counter_names},
     PassInfo{.pass = Pass::EliminateRedundantLoads,
              .forms = requires_ssa,
              .run = eliminate_redundant_loads,
