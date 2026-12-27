@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <functional>
 #include <optional>
-#include <stdexcept>
 #include <utility>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
@@ -145,48 +144,31 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
   }
   PEPP_UNREACHABLE();
 }
+
+// Assume that an expansion nested deeper than this recurses forever.
+constexpr std::size_t max_expansion_depth = 4;
 } // namespace
 
-static const u8 MAX_PARSE_DEPTH = 4;
 void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
-  // Prevent infinite recursion of macro expansions by arbitrarily bounding parse depth.
-  if (_lexer_stack.size() > MAX_PARSE_DEPTH) {
-    // We've only entered the loop n-1 times, but we need to pop n lexers.
-    // Pop an extra one here for that sake.
-    _lexer_stack.pop();
-    throw PepRecursionError(_instantiation_location->span);
-  }
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
   while (input_remains(cursor, lexer)) {
     try {
       if (auto *line = statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
-    } catch (PepRecursionError &e) {
-      if (_lexer_stack.size() == 2) {
-        // About to re-enter the root context, convert to a normal parser error so we can use the normal logging
-        _lexer_stack.pop();
-        _instantiation_location.reset();
-        throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, e.loc);
-      } else {
-        // Bubble up error until we reach the root context.
-        _lexer_stack.pop();
-        throw;
-      }
     } catch (PepParserError &e) {
       synchronize();
       diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(),
                        Severity::Fatal);
     }
   }
-  // Pop the lexer for this context before returning to caller.
-  // Don't pop root context, we probably want it for later.
-  if (_lexer_stack.size() > 1) _lexer_stack.pop();
 }
 
 pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                         std::span<const std::string> args) {
   auto &cursor = active_cursor();
+  if (_lexer_stack.size() > max_expansion_depth)
+    throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, matched_interval(cursor));
   const auto enclosing = _instantiation_location;
   if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
   auto replacements = _counters.counters_for(definition->name);
@@ -205,12 +187,12 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, 
   using namespace bits;
   if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
-  // do_parse pops the expansion's lexer.
   std::vector<MachineIR *> lines;
   do_parse(diag, &lines);
   ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
   _conditional_floor = floor;
   _instantiation_location = enclosing;
+  _lexer_stack.pop();
   return ret;
 }
 

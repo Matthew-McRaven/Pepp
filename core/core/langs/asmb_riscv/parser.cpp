@@ -144,7 +144,7 @@ pepp::tc::RISCVParserError macro_error(const pepp::tc::parser::MacroCapture::Err
   PEPP_UNREACHABLE();
 }
 
-// Expansions nested deeper than this are assumed to recurse forever.
+// Assume that an expansion nested deeper than this recurses forever.
 constexpr std::size_t max_expansion_depth = 4;
 
 // RAII helper to prevent a macro expansion from sharing its host line's location counter.

@@ -339,6 +339,17 @@ TEST_CASE("Pepp ASM parser errors",
     auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(1, Location::MAX)));
     CHECK(start != diag.cend());
     CHECK(start->second.message == PE::to_string(NullaryError::Macro_ExcessiveRecursion));
+
+    // Accept macros nested four deep, but not five.
+    const std::string macros = ".macro @A\nASLA\n.endm\n.macro @B\n@A\n.endm\n.macro @C\n@B\n.endm\n"
+                               ".macro @D\n@C\n.endm\n.macro @E\n@D\n.endm\n";
+    pepp::tc::DiagnosticTable nested;
+    (void)Parser(ctx, data(macros + "@D")).parse(nested);
+    CHECK(nested.count() == 0);
+    pepp::tc::AsmbContext too_deep;
+    (void)Parser(too_deep, data(macros + "@E")).parse(nested);
+    REQUIRE(nested.count() == 1);
+    CHECK(nested.cbegin()->first.physical_line() == 16);
   }
   SECTION("Error in a nested expansion") {
     pepp::tc::DiagnosticTable diag;
