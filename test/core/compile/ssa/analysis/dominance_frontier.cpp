@@ -25,7 +25,7 @@ TEST_CASE("IL dominance frontiers", "[scope:core][scope:core.compile][kind:unit]
   using namespace pepp::tc::ssa;
 
   DiamondLoop shape;
-  auto &[fn, start, left, right, join, header, body, done, dead] = shape;
+  auto &[module, sources, fn, start, left, right, join, header, body, done, dead] = shape;
 
   const ControlFlowGraph cfg(fn);
   const DominanceFrontier frontiers(fn, cfg, DominatorTree(fn, cfg));

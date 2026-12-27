@@ -48,3 +48,12 @@ inline pepp::tc::ssa::TmpID find_tmp(const pepp::tc::ssa::Function &fn, const pe
   REQUIRE(found != names.end());
   return pepp::tc::ssa::TmpID{static_cast<u32>(found - names.begin())};
 }
+
+// Returns the block printed as ^name, and fails the test if there is none.
+inline pepp::tc::ssa::Block *find_block(const pepp::tc::ssa::Function &fn, const pepp::tc::ssa::Module &module,
+                                        std::string_view name) {
+  const auto names = pepp::tc::ssa::block_names(fn, module);
+  const auto found = std::ranges::find(names, name);
+  REQUIRE(found != names.end());
+  return fn.blocks[found - names.begin()];
+}

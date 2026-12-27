@@ -20,29 +20,33 @@
 #include <array>
 #include <catch/catch.hpp>
 #include <stdexcept>
+#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
-  Function fn;
-  Builder builder(fn);
-  Block *start = builder.new_block({});
-  Block *dead = builder.new_block({});
-  Block *left = builder.new_block({});
-  Block *right = builder.new_block({});
-  Block *join = builder.new_block({});
-  builder.switch_to_block(start);
-  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
-  builder.switch_to_block(dead);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
-  // preds() reports join once for left, which switches to it three times, and once for right, which branches twice.
-  builder.switch_to_block(left);
-  builder.place_jump({JumpOp::Switch, zero_con, {BlockCall{join}, BlockCall{join}, BlockCall{join}}, {1, 2}});
-  builder.switch_to_block(right);
-  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{join}, BlockCall{join}}});
-  builder.switch_to_block(join);
-  builder.place_jump({JumpOp::Ret});
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  const Function &fn = parse_function(R"(define @f(%x: i16) {
+^start:
+  brif 0, ^left, ^right
+^dead:
+  jump ^join
+^left:
+  switch %x, ^join, [1: ^join, 2: ^join]
+^right:
+  brif 0, ^join, ^join
+^join:
+  ret
+}
+)",
+                                      module, sources);
+  Block *start = find_block(fn, module, "start");
+  Block *dead = find_block(fn, module, "dead");
+  Block *left = find_block(fn, module, "left");
+  Block *right = find_block(fn, module, "right");
+  Block *join = find_block(fn, module, "join");
 
   const ControlFlowGraph cfg(fn);
   CHECK(cfg.rpo == std::vector{start, right, left, join});
@@ -51,6 +55,7 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   CHECK(cfg.preds(start).empty());
   CHECK(std::ranges::equal(cfg.preds(left), std::array{start}));
   CHECK(std::ranges::equal(cfg.preds(right), std::array{start}));
+  // preds() lists a predecessor once, even if several of its edges enter ^join.
   CHECK(std::ranges::equal(cfg.preds(join), std::array{dead, left, right}));
 
   Function empty;

@@ -16,32 +16,38 @@
  */
 #pragma once
 
-#include "core/compile/ir_ssa/builder.hpp"
+#include "../parse_function.hpp"
 
 // A function with a diamond followed by a loop. The last block is an unreachable predecessor of the join.
 struct DiamondLoop {
-  DiamondLoop() {
-    using namespace pepp::tc::ssa;
-    Builder builder(fn);
-    for (Block **block : {&start, &left, &right, &join, &header, &body, &done, &dead}) *block = builder.new_block({});
-    builder.switch_to_block(start);
-    builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{left}, BlockCall{right}}});
-    builder.switch_to_block(left);
-    builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
-    builder.switch_to_block(right);
-    builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
-    builder.switch_to_block(join);
-    builder.place_jump({JumpOp::Jump, {}, {BlockCall{header}}});
-    builder.switch_to_block(header);
-    builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{body}, BlockCall{done}}});
-    builder.switch_to_block(body);
-    builder.place_jump({JumpOp::Jump, {}, {BlockCall{header}}});
-    builder.switch_to_block(done);
-    builder.place_jump({JumpOp::Ret});
-    builder.switch_to_block(dead);
-    builder.place_jump({JumpOp::Jump, {}, {BlockCall{join}}});
-  }
-
-  pepp::tc::ssa::Function fn;
-  pepp::tc::ssa::Block *start, *left, *right, *join, *header, *body, *done, *dead;
+  pepp::tc::ssa::Module module;
+  pepp::tc::support::SourceFileTable sources;
+  pepp::tc::ssa::Function &fn = parse_function(R"(define @f() {
+^start:
+  brif 0, ^left, ^right
+^left:
+  jump ^join
+^right:
+  jump ^join
+^join:
+  jump ^header
+^header:
+  brif 0, ^body, ^done
+^body:
+  jump ^header
+^done:
+  ret
+^dead:
+  jump ^join
+}
+)",
+                                               module, sources);
+  pepp::tc::ssa::Block *start = find_block(fn, module, "start");
+  pepp::tc::ssa::Block *left = find_block(fn, module, "left");
+  pepp::tc::ssa::Block *right = find_block(fn, module, "right");
+  pepp::tc::ssa::Block *join = find_block(fn, module, "join");
+  pepp::tc::ssa::Block *header = find_block(fn, module, "header");
+  pepp::tc::ssa::Block *body = find_block(fn, module, "body");
+  pepp::tc::ssa::Block *done = find_block(fn, module, "done");
+  pepp::tc::ssa::Block *dead = find_block(fn, module, "dead");
 };
