@@ -288,7 +288,7 @@ template <typename Value> void Parser::dictionary(Value &&value) {
   do {
     const Token key = expect_bare_id();
     if (std::ranges::contains(keys, key.text))
-      throw ParserError(UnaryError::Attribute_Repeated, key.location, key.text);
+      throw ParserError(UnaryError::Attribute_Duplicate, key.location, key.text);
     keys.push_back(key.text);
     const auto attribute = find_attribute(key.text);
     if (!attribute || attribute->takes_value) expect_punct(Punct::Eq);

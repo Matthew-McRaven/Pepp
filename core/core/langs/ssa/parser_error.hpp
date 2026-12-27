@@ -47,7 +47,7 @@ enum class NullaryError : u8 {
   Length_Expected,
   Constant_Expected,
   Type_TooLarge,
-  Field_Type_Expected,
+  FieldType_Expected,
   Aggregate_Expected,
 };
 enum class UnaryError : u8 {
@@ -61,7 +61,7 @@ enum class UnaryError : u8 {
   Type_Redefined,
   // For the next two, the argument is the key.
   Attribute_Unknown,
-  Attribute_Repeated,
+  Attribute_Duplicate,
   // For the next two, the argument is the operation's name with any suffix.
   Operation_Unknown,
   Suffix_Invalid,

@@ -44,7 +44,7 @@ enum class VerifierErrorCode : u8 {
   // A start block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's name
   // without its sigil.
   Parameter_Mismatch,
-  Parameter_Repeated, // Argument is the parameter's name without its sigil.
+  Parameter_Duplicate, // Argument is the parameter's name without its sigil.
   // Only for a missing second operand, since any other invalid one is Value_Invalid.
   CallSite_Invalid,
   CallArgument_Count,
@@ -60,8 +60,8 @@ enum class VerifierErrorCode : u8 {
   Aggregate_Invalid,  // The aggregate is not a type of the module. Argument is its index.
   Aggregate_Mismatch, // The data type is not the i type as wide as a pointer. Argument is the type's text form.
   // For the next two, the subject is a FieldSite and the argument is the field's index.
-  FieldType_Invalid,  // A field uses a type that is absent or does not precede the aggregate type.
-  FieldCount_Invalid, // A field has no elements.
+  FieldType_Invalid, // A field uses a type that is absent or does not precede the aggregate type.
+  Field_Count,       // A field has no elements.
   // For the next three, the argument is the operation's name.
   Operation_Invalid,
   Operand_Count,
@@ -81,9 +81,9 @@ enum class VerifierErrorCode : u8 {
   // A switch case value does not fit the class of the switched value.
   CaseValue_Invalid,
   // Two case values of a switch are equal in the class of the switched value.
-  CaseValue_Repeated,
+  CaseValue_Duplicate,
   // For the next three, the argument is the temporary's name without its sigil.
-  Definition_Repeated,
+  Definition_Duplicate,
   Value_Undefined,
   Use_NotDominated,
   // Only verify() reports this code. Outside TAC, a brif cannot have a comparison.

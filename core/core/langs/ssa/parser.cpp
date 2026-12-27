@@ -154,7 +154,7 @@ std::variant<DataType, TypeID> Parser::element_type() {
   const DataType ret = data_type().first;
   // A sign does not affect a layout.
   if (ret.encoding != Encoding::Bits && ret.encoding != Encoding::Float)
-    throw ParserError(NullaryError::Field_Type_Expected, location);
+    throw ParserError(NullaryError::FieldType_Expected, location);
   return ret;
 }
 

@@ -184,7 +184,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   std::vector<std::string> messages;
   for (const VerifierError &error : verify_ssa(broken, parsed))
     messages.push_back(to_string(error.code, error.argument));
-  CHECK(messages == std::vector{to_string(Definition_Repeated, "r"), to_string(Use_NotDominated, "a"),
+  CHECK(messages == std::vector{to_string(Definition_Duplicate, "r"), to_string(Use_NotDominated, "a"),
                                 to_string(Use_NotDominated, "b"), to_string(Use_NotDominated, "d")});
   const auto definition_errors = verify_definitions(broken, parsed);
   REQUIRE(definition_errors.size() == 1);
@@ -217,7 +217,7 @@ define @f(%n: i32) -> i32 {
   CHECK(verify_tac(tac, tac_module).empty());
   const auto ssa_errors = verify_ssa(tac, tac_module);
   REQUIRE(ssa_errors.size() == 1);
-  CHECK(ssa_errors[0].code == Definition_Repeated);
+  CHECK(ssa_errors[0].code == Definition_Duplicate);
   tac_module.form = IlForm::General;
   const auto general_errors = verify(tac, tac_module);
   REQUIRE(general_errors.size() == 1);
@@ -249,7 +249,7 @@ define @f(%n: i32) -> i32 {
   const auto type_errors = verify(TypeID{2}, module);
   REQUIRE(type_errors.size() == 3);
   CHECK(type_errors[0].code == DataType_Invalid);
-  CHECK(type_errors[1].code == FieldCount_Invalid);
+  CHECK(type_errors[1].code == Field_Count);
   CHECK(type_errors[2].code == FieldType_Invalid);
   CHECK(std::get<FieldSite>(type_errors[2].subject).index == 3);
 
@@ -336,7 +336,7 @@ TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.c
   jump.case_values = {65536, 1};
   CHECK(error_codes(fn, module) == std::vector{CaseValue_Invalid});
   jump.case_values = {-1, 65535};
-  CHECK(error_codes(fn, module) == std::vector{CaseValue_Repeated});
+  CHECK(error_codes(fn, module) == std::vector{CaseValue_Duplicate});
   jump.case_values = {1, 2};
   jump.targets[2].args.clear();
   CHECK(error_codes(fn, module) == std::vector{Argument_Count});

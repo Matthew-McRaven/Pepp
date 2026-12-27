@@ -44,7 +44,7 @@ std::string to_string(NullaryError err) {
   case NullaryError::Length_Expected: return "Expected an array length (e.g., 4)";
   case NullaryError::Constant_Expected: return "Expected a constant (e.g., 1 or @x)";
   case NullaryError::Type_TooLarge: return "The type is too large";
-  case NullaryError::Field_Type_Expected: return "Expected an i or f type (e.g., i8)";
+  case NullaryError::FieldType_Expected: return "Expected an i or f type (e.g., i8)";
   case NullaryError::Aggregate_Expected: return "Expected an aggregate type (e.g., !pair)";
   }
   throw std::logic_error("to_string: NullaryError out of range");
@@ -61,7 +61,7 @@ std::string to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Type_Unknown: return fmt::format("Type !{} is not defined", arg);
   case UnaryError::Type_Redefined: return fmt::format("Type !{} is already defined", arg);
   case UnaryError::Attribute_Unknown: return fmt::format("Unknown attribute \"{}\"", arg);
-  case UnaryError::Attribute_Repeated: return fmt::format("Repeated attribute \"{}\"", arg);
+  case UnaryError::Attribute_Duplicate: return fmt::format("Repeated attribute \"{}\"", arg);
   case UnaryError::Operation_Unknown: return fmt::format("Unknown operation {}", arg);
   case UnaryError::Suffix_Invalid: return fmt::format("Missing or wrong suffix on {}", arg);
   case UnaryError::Block_Redefined: return fmt::format("Block ^{} is already defined", arg);

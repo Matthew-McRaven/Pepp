@@ -132,7 +132,7 @@ std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump
   if (!cls || !is_integer(*cls)) return VerifierErrorCode::SwitchValue_Mismatch;
   else if (!std::ranges::all_of(jump.case_values, [&](i64 value) { return fits_class(value, *cls); }))
     return VerifierErrorCode::CaseValue_Invalid;
-  else if (has_repeated_case(jump, *cls)) return VerifierErrorCode::CaseValue_Repeated;
+  else if (has_repeated_case(jump, *cls)) return VerifierErrorCode::CaseValue_Duplicate;
   return std::nullopt;
 }
 
@@ -238,7 +238,7 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
       ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
     };
     if (lists.def_count(tmp) > 1)
-      report(VerifierErrorCode::Definition_Repeated, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
+      report(VerifierErrorCode::Definition_Duplicate, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
     else if (lists.def_count(tmp) == 0)
       for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.point);
   }
@@ -291,7 +291,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
       if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
       else if (std::ranges::contains(block->params.begin(), it, *it))
-        report(VerifierErrorCode::Parameter_Repeated, std::nullopt, names.tmp(*it));
+        report(VerifierErrorCode::Parameter_Duplicate, std::nullopt, names.tmp(*it));
     if (block == fn.start()) {
       const auto params = fn.signature.params;
       if (block->params.size() != params.size())
@@ -385,7 +385,7 @@ std::vector<VerifierError> verify(TypeID type, const Module &module) {
         report(VerifierErrorCode::DataType_Invalid, to_string(*data));
     } else if (const TypeID used = std::get<TypeID>(fields[i].type); !used || used.value >= type.value)
       report(VerifierErrorCode::FieldType_Invalid, std::to_string(i));
-    if (fields[i].count == 0) report(VerifierErrorCode::FieldCount_Invalid, std::to_string(i));
+    if (fields[i].count == 0) report(VerifierErrorCode::Field_Count, std::to_string(i));
   }
   return ret;
 }
@@ -468,7 +468,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Parameter_Count: return fmt::format("Wrong number of parameters for ^{}", argument);
   case VerifierErrorCode::Parameter_Mismatch:
     return fmt::format("The class of parameter %{} does not match the signature", argument);
-  case VerifierErrorCode::Parameter_Repeated: return fmt::format("Repeated parameter %{}", argument);
+  case VerifierErrorCode::Parameter_Duplicate: return fmt::format("Repeated parameter %{}", argument);
   case VerifierErrorCode::CallSite_Invalid: return "A call's second operand is not a call site of the function";
   case VerifierErrorCode::CallArgument_Count: return "A call needs one argument for each parameter of its signature";
   case VerifierErrorCode::CallArgument_Mismatch:
@@ -487,7 +487,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
                        argument);
   case VerifierErrorCode::FieldType_Invalid:
     return fmt::format("Field {} uses a type that is absent or does not precede the aggregate type", argument);
-  case VerifierErrorCode::FieldCount_Invalid: return fmt::format("Field {} has no elements", argument);
+  case VerifierErrorCode::Field_Count: return fmt::format("Field {} has no elements", argument);
   case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);
   case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
   case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
@@ -501,9 +501,9 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
   case VerifierErrorCode::SwitchValue_Mismatch: return "The value of a switch must be an integer temporary";
   case VerifierErrorCode::CaseValue_Invalid: return "A switch case value does not fit the class of the switched value";
-  case VerifierErrorCode::CaseValue_Repeated:
+  case VerifierErrorCode::CaseValue_Duplicate:
     return "Two switch case values are equal in the class of the switched value";
-  case VerifierErrorCode::Definition_Repeated: return fmt::format("Value %{} is defined more than once", argument);
+  case VerifierErrorCode::Definition_Duplicate: return fmt::format("Value %{} is defined more than once", argument);
   case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("The definition of %{} does not dominate a use", argument);
