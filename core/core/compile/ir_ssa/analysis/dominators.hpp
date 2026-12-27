@@ -56,7 +56,7 @@ private:
   // Indexed by Block::id.
   std::vector<DominatorTreeNode> _nodes;
   // Indexed by Block::id. Each edge points from a block to a child.
-  VecGraph<Block *> _children;
+  bts::VecGraph<Block *> _children;
 };
 
 } // namespace pepp::tc::ssa

@@ -37,7 +37,7 @@ InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
     for (const ssa::Block *target : ssa::successor_blocks(fn, block->jump))
       edges.emplace_back(jump_vertex, first_vertices[target->id]);
   }
-  VecGraph<u32> graph(points.size(), edges);
+  bts::VecGraph<u32> graph(points.size(), edges);
   return {std::move(points), std::move(graph)};
 }
 

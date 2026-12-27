@@ -83,7 +83,7 @@ void AhoCorasick::compile() {
     i32 idx = queue.front();
     queue.pop();
 
-    pepp::sort_unique(nodes[idx].values);
+    pepp::bts::sort_unique(nodes[idx].values);
 
     for (i32 child = nodes[idx].first_child; child != -1; child = nodes[child].next_sibling) {
       i32 suffix = nodes[idx].suffix_link;

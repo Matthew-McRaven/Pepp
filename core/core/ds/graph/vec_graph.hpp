@@ -24,7 +24,7 @@
 #include <vector>
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 // A directed graph over nodes numbered from zero, its successors stored in one array.
 template <class Target> class VecGraph {
@@ -61,4 +61,4 @@ template <class Target> std::span<const Target> VecGraph<Target>::successors(u32
   return std::span(_targets).subspan(begin, end - begin);
 }
 
-} // namespace pepp
+} // namespace pepp::bts

@@ -66,7 +66,7 @@ private:
   // Indexed by TmpID.
   std::vector<DefInfo> _defs;
   // Indexed by TmpID.
-  VecGraph<Use> _uses;
+  bts::VecGraph<Use> _uses;
 };
 
 } // namespace pepp::tc::ssa

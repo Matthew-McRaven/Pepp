@@ -85,5 +85,5 @@ bool is_code_line(const Line &line);
 std::vector<uarch::ControlWord> microcode(const Program &program);
 Tests collect_tests(const Program &program);
 // Map each code line's 0-based source line to its address.
-pepp::Line2Address addresses(const Program &program);
+pepp::bts::Line2Address addresses(const Program &program);
 } // namespace pep::ucode

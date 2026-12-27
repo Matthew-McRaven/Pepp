@@ -205,11 +205,11 @@ Tests collect_tests(const Program &program) {
   return ret;
 }
 
-pepp::Line2Address addresses(const Program &program) {
+pepp::bts::Line2Address addresses(const Program &program) {
   std::vector<std::pair<int, u32>> mapping;
   for (std::size_t index = 0; index < program.lines.size(); index++)
     if (const auto &line = program.lines[index]; line.address) mapping.emplace_back(index, *line.address);
-  return pepp::Line2Address(mapping);
+  return pepp::bts::Line2Address(mapping);
 }
 
 Program parse(std::string_view source, const uarch::Description &desc) { return Parser(source, desc).parse(); }

@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 // A partition of the numbers below size() into disjoint sets (union-find). Each number starts alone. Merging is
 // transitive, so after unite(0, 1) and unite(1, 2), same(0, 2) returns true.
@@ -56,4 +56,4 @@ private:
   std::vector<u32> _parent;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

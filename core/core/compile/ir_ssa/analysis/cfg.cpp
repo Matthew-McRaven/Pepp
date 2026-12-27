@@ -55,7 +55,7 @@ Block *target_block(const Function &fn, const BlockCall &target) {
 // Returns the blocks targeted by a jump, each once.
 std::vector<Block *> unique_successors(const Function &fn, const Jump &jump) {
   std::vector<Block *> ret = successor_blocks(fn, jump);
-  sort_unique(ret);
+  bts::sort_unique(ret);
   return ret;
 }
 } // namespace
@@ -116,7 +116,7 @@ ControlFlowGraph::ControlFlowGraph(const Function &fn,
   std::vector<std::pair<u32, Block *>> edges;
   for (Block *block : fn.blocks)
     for (const Block *to : unique_successors(fn, block->jump)) edges.emplace_back(to->id, block);
-  _preds = VecGraph<Block *>(fn.blocks.size(), edges);
+  _preds = bts::VecGraph<Block *>(fn.blocks.size(), edges);
 }
 
 std::span<Block *const> ControlFlowGraph::preds(const Block *block) const { return _preds.successors(block->id); }

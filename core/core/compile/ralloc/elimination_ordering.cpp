@@ -33,7 +33,7 @@ namespace pepp::tc::ralloc {
 namespace {
 // Thorup's algorithm E. Takes the highest target or neighbor of each node, or the node itself, and returns a graph with
 // an edge from the last node of each maximal chain to its first.
-VecGraph<u32> maximal_chains(std::span<const u32> highest) {
+bts::VecGraph<u32> maximal_chains(std::span<const u32> highest) {
   struct Chain {
     u32 first, last;
   };
@@ -57,12 +57,12 @@ VecGraph<u32> maximal_chains(std::span<const u32> highest) {
     }
   // Close the chains still open, since each is maximal too. Thorup's paper omits this step.
   while (chains.size() > 1) close();
-  return VecGraph<u32>(highest.size(), edges);
+  return bts::VecGraph<u32>(highest.size(), edges);
 }
 
 // Thorup's algorithm D. Visits the nodes from the last to the first, listing each and then the first node of every
 // maximal chain ending there. Lists each node once.
-std::vector<u32> reverse_elimination_ordering(const VecGraph<u32> &both, const VecGraph<u32> &jumps) {
+std::vector<u32> reverse_elimination_ordering(const bts::VecGraph<u32> &both, const bts::VecGraph<u32> &jumps) {
   std::vector<u32> ret;
   std::vector<bool> listed(both.size());
   const auto list = [&](u32 node) {
@@ -79,7 +79,7 @@ std::vector<u32> reverse_elimination_ordering(const VecGraph<u32> &both, const V
 }
 } // namespace
 
-std::vector<u32> thorup_elimination_ordering(const VecGraph<u32> &cfg) {
+std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg) {
   // Indexed by node. The highest target of the node's forward jumps, or the node itself.
   std::vector<u32> jumps(cfg.size());
   std::iota(jumps.begin(), jumps.end(), u32{0});

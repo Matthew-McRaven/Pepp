@@ -122,7 +122,7 @@ private:
 
   bts::ObjectArena &_arena;
   bts::HashedStringPool &_idents;
-  std::unordered_map<IdentID, Macro *, pepp::handle_hash<IdentID>> _macros;
+  std::unordered_map<IdentID, Macro *, bts::handle_hash<IdentID>> _macros;
 };
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.

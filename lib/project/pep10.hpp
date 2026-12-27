@@ -430,7 +430,7 @@ protected:
   std::vector<pep::uarch::ControlWord> _microcode = {};
   pep::uarch::ControlWord _activeLine = {};
   std::vector<pep::ucode::Test> _testsPre = {}, _testsPost = {};
-  pepp::Line2Address _line2addr;
+  pepp::bts::Line2Address _line2addr;
   // TODO: at some point this type info needs to be extracted from the assembler + loader.
   pepp::debug::types::TypeInfo _typeInfo;
   QMap<QString, std::function<QVariant()>> _paint_key;

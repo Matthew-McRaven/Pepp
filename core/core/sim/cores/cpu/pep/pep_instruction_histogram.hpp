@@ -36,11 +36,11 @@ public:
   // Add ranges in recording order, with no gaps. Throws std::runtime_error if replaying a record stops the machine.
   void add(const tvm::TraceBuffer::CursorRange &range);
   // Each sequence is in execution order.
-  const pepp::PrefixHistogram<u32> &histogram() const { return _histogram; }
+  const pepp::bts::PrefixHistogram<u32> &histogram() const { return _histogram; }
 
 private:
   const pep::ISADescription &_isa;
   tvm::Interpreter _interpreter;
-  pepp::SlidingWindow<u32> _window;
-  pepp::PrefixHistogram<u32> _histogram;
+  pepp::bts::SlidingWindow<u32> _window;
+  pepp::bts::PrefixHistogram<u32> _histogram;
 };

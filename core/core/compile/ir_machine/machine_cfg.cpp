@@ -182,10 +182,10 @@ MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::o
   for (const auto &[label, block] : graph.blocks_by_label)
     if (mentioned.contains(label->name)) graph.blocks[block].has_unknown_predecessors = true;
 
-  sort_unique(graph.edges);
-  _successors = VecGraph<u32>(graph.blocks.size(), graph.edges);
+  bts::sort_unique(graph.edges);
+  _successors = bts::VecGraph<u32>(graph.blocks.size(), graph.edges);
   for (auto &[from, to] : graph.edges) std::swap(from, to);
-  _predecessors = VecGraph<u32>(graph.blocks.size(), graph.edges);
+  _predecessors = bts::VecGraph<u32>(graph.blocks.size(), graph.edges);
   for (const u32 block : graph.blocks_after_data)
     if (predecessors(block).empty()) graph.blocks[block].has_unknown_predecessors = true;
   _blocks = std::move(graph.blocks);

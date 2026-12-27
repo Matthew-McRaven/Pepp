@@ -30,7 +30,7 @@ struct cs_hash {
 struct ci_hash {
   using is_transparent = void;
 
-  std::size_t operator()(std::string_view s) const noexcept { return pepp::case_insensitive_fnv_1a<ci_char_traits>(s); }
+  std::size_t operator()(std::string_view s) const noexcept { return case_insensitive_fnv_1a<ci_char_traits>(s); }
 };
 
 // Transparent, case-sensitive equality.
@@ -54,4 +54,4 @@ struct ci_eq {
   }
 };
 
-} // namespace pepp::core
+} // namespace pepp::bts

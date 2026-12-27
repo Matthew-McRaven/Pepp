@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/ds/opaque_handle.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
 // A map in which inner scopes shadow outer ones.
 template <class Key, class Value, class Hash = handle_hash<Key>> class ScopedMap {
@@ -53,4 +53,4 @@ private:
   std::vector<std::unordered_map<Key, Value, Hash>> _scopes;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

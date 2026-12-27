@@ -24,7 +24,7 @@
 #include "core/ds/bloom.hpp"
 #include "fmt/format.h"
 
-using namespace pepp;
+using namespace pepp::bts;
 
 namespace {
 // Try keys from 0..kSpace in the test function,

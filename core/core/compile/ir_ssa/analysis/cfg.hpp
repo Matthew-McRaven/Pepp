@@ -66,7 +66,7 @@ public:
 
 private:
   // Indexed by Block::id. Each edge points from a block to a predecessor.
-  VecGraph<Block *> _preds;
+  bts::VecGraph<Block *> _preds;
   // Indexed by Block::id.
   std::vector<std::optional<u32>> _rpo_numbers;
 };

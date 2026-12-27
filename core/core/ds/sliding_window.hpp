@@ -22,7 +22,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace pepp {
+namespace pepp::bts {
 
 // The newest values, up to a fixed capacity.
 template <typename T> class SlidingWindow {
@@ -54,4 +54,4 @@ private:
   std::size_t _size = 0;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

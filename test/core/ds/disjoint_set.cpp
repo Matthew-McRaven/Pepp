@@ -20,7 +20,7 @@
 #include <stdexcept>
 
 TEST_CASE("DisjointSet", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
-  pepp::DisjointSet sets(4);
+  pepp::bts::DisjointSet sets(4);
   CHECK(sets.size() == 4);
   CHECK_FALSE(sets.same(0, 1));
 

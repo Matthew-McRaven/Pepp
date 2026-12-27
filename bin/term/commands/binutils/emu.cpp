@@ -88,7 +88,7 @@ std::string stringize_opcode(const pep::ISADescription &isa, u8 opcode) {
 
 // Prints the most frequent opcode sequences of each length to stderr.
 void print_histogram(const PepInstructionHistogram &histogram, const pep::ISADescription &isa, u32 max_length) {
-  using Sequence = pepp::PrefixHistogram<u32>::Sequence;
+  using Sequence = pepp::bts::PrefixHistogram<u32>::Sequence;
   const auto &prefixes = histogram.histogram();
   const auto to_name = [&isa](u32 opcode) { return stringize_opcode(isa, static_cast<u8>(opcode)); };
   for (u32 length = 1; length <= max_length; ++length) {

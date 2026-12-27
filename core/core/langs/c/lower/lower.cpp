@@ -48,7 +48,7 @@ std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, 
 // that arrange_free_function_type rejects. A record result defines its IL type, even if the function is skipped.
 void declare_undefined_functions(ModuleState &module_state) {
   ssa::Module &module = module_state.module;
-  std::unordered_set<bts::StringID, pepp::handle_hash<bts::StringID>> defined;
+  std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> defined;
   for (const auto &fn : module.functions) defined.insert(fn->name);
   for (const auto &[symbol, type] : module_state.used_functions) {
     if (defined.contains(symbol)) continue;

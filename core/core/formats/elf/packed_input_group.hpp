@@ -35,7 +35,7 @@
 
 namespace pepp::bts {
 // Identifies one file within a PackedInputElfGroup. IDs are dense from 1, so a default-constructed ID is invalid.
-using ElfFileID = pepp::OpaqueHandle<struct ElfFileTag, u32>;
+using ElfFileID = OpaqueHandle<struct ElfFileTag, u32>;
 
 // Identifies a section or segment within a PackedInputElfGroup by its file and its index within that file.
 // Files are only ever appended to a group, so a handle stays valid for the group's lifetime.
@@ -53,7 +53,7 @@ using InputElfSegmentHandle = InputElfItemHandle<struct InputElfSegmentTag>;
 using InputElfSymbolHandle = InputElfItemHandle<struct InputElfSymbolTag>;
 
 // Identifies one archive within a PackedInputElfGroup. IDs are dense from 1. A default-constructed ID is invalid.
-using ElfArchiveID = pepp::OpaqueHandle<struct ElfArchiveTag, u32>;
+using ElfArchiveID = OpaqueHandle<struct ElfArchiveTag, u32>;
 
 struct InputGroupError {
   enum class Code : u8 {

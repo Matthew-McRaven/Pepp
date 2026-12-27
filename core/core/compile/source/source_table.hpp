@@ -27,7 +27,7 @@
 
 namespace pepp::tc::support {
 // A file handle in a SourceFileTable. The default-constructed handle is invalid.
-using SourceFileID = pepp::OpaqueHandle<struct SourceFileTag, u32>;
+using SourceFileID = bts::OpaqueHandle<struct SourceFileTag, u32>;
 
 struct SourceLocation {
   SourceFileID file;

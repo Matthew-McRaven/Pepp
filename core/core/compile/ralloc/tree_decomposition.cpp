@@ -33,8 +33,8 @@
 
 namespace pepp::tc::ralloc {
 
-TreeDecomposition build_tree_decomposition(const VecGraph<u32> &cfg, std::span<const u32> elimination_ordering) {
-  UndirectedGraph graph(cfg.size());
+TreeDecomposition build_tree_decomposition(const bts::VecGraph<u32> &cfg, std::span<const u32> elimination_ordering) {
+  bts::UndirectedGraph graph(cfg.size());
   for (u32 from = 0; from < cfg.size(); ++from)
     for (const u32 to : cfg.successors(from)) graph.add_edge(from, to);
 
@@ -61,7 +61,7 @@ TreeDecomposition build_tree_decomposition(const VecGraph<u32> &cfg, std::span<c
     if (parent == newest_first.end())
       throw std::logic_error("build_tree_decomposition: no bag holds the later neighbors of a vertex");
     parent->children.push_back(static_cast<u32>(ret.nodes.size()));
-    insert_sorted(bag, vertex);
+    bts::insert_sorted(bag, vertex);
     ret.nodes.push_back({std::move(bag), {}});
   }
   return ret;
@@ -102,7 +102,7 @@ TreeDecomposition build_nice_tree_decomposition(const TreeDecomposition &tree) {
       stack.push_back({index, std::move(bag), pending.subtrees});
     } else if (const auto added = std::ranges::find_if(highest_first, not_in_bag); added != highest_first.end()) {
       std::vector<u32> bag = pending.bag;
-      insert_sorted(bag, *added);
+      bts::insert_sorted(bag, *added);
       stack.push_back({index, std::move(bag), pending.subtrees});
     }
     ret.nodes.push_back({std::move(pending.bag), {}});

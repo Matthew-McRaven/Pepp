@@ -35,7 +35,7 @@ public:
 
 private:
   // Indexed by Block::id. Each edge points from a block to a member of its frontier.
-  VecGraph<Block *> _frontiers;
+  bts::VecGraph<Block *> _frontiers;
 };
 
 } // namespace pepp::tc::ssa

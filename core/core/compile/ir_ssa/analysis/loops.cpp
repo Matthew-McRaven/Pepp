@@ -71,7 +71,7 @@ LoopInfo::LoopInfo(const Function &fn, const ControlFlowGraph &cfg) : _weights(f
           _weights[block->id] = std::min(_weights[block->id], std::numeric_limits<u64>::max() / 10) * 10;
         }
   }
-  _blocks = VecGraph<Block *>(fn.blocks.size(), edges);
+  _blocks = bts::VecGraph<Block *>(fn.blocks.size(), edges);
 }
 
 std::span<Block *const> LoopInfo::blocks(const Block *header) const { return _blocks.successors(header->id); }

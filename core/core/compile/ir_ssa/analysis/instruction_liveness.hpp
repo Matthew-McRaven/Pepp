@@ -40,7 +40,7 @@ private:
   // layout order.
   std::vector<u32> _first_positions;
   // Indexed by position.
-  VecGraph<TmpID> _live_after;
+  bts::VecGraph<TmpID> _live_after;
 };
 
 } // namespace pepp::tc::ssa

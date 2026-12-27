@@ -64,9 +64,9 @@ namespace {
 
 struct InsHash {
   std::size_t operator()(const Ins *ins) const noexcept {
-    u64 ret = fnv_1a(std::bit_cast<u32>(ins->op));
-    ret = fnv_1a(std::to_underlying(ins->cls), ret);
-    for (const Ref arg : ins->args) ret = fnv_1a(arg.index, fnv_1a(std::to_underlying(arg.kind), ret));
+    u64 ret = bts::fnv_1a(std::bit_cast<u32>(ins->op));
+    ret = bts::fnv_1a(std::to_underlying(ins->cls), ret);
+    for (const Ref arg : ins->args) ret = bts::fnv_1a(arg.index, bts::fnv_1a(std::to_underlying(arg.kind), ret));
     return ret;
   }
 };

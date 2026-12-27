@@ -279,7 +279,7 @@ private:
   Lexer _lexer;
   Cursor _cursor;
   // The names of the Module's declarations and definitions.
-  std::unordered_set<bts::StringID, handle_hash<bts::StringID>> _symbols;
+  std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> _symbols;
 };
 
 template <typename Item> void Parser::comma_list(Item &&item) {

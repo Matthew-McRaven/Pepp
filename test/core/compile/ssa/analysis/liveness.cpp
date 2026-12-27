@@ -68,7 +68,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
 
   const Liveness liveness(fn, ControlFlowGraph(fn));
   const auto set_of = [&](std::initializer_list<Ref> refs) {
-    pepp::DynamicBitset ret(fn.tmps.size());
+    pepp::bts::DynamicBitset ret(fn.tmps.size());
     for (const Ref ref : refs) ret.set(ref.index);
     return ret;
   };

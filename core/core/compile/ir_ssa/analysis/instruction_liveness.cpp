@@ -28,7 +28,7 @@ InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liv
   for (const Block *block : fn.blocks) {
     _first_positions[block->id] = position_count;
     const auto jump_index = static_cast<u32>(block->ins.size());
-    DynamicBitset live = liveness.live_out(block);
+    bts::DynamicBitset live = liveness.live_out(block);
     const auto record = [&](u32 index) {
       for (const std::size_t tmp : live.set_bits())
         edges.emplace_back(position_count + index, TmpID{static_cast<u32>(tmp)});
@@ -49,7 +49,7 @@ InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liv
     }
     position_count += jump_index + 1;
   }
-  _live_after = VecGraph<TmpID>(position_count, edges);
+  _live_after = bts::VecGraph<TmpID>(position_count, edges);
 }
 
 std::span<const TmpID> InstructionLiveness::live_after(ProgramPoint point) const {

@@ -19,11 +19,11 @@
 #include <algorithm>
 #include <vector>
 
-namespace pepp {
+namespace pepp::bts {
 
 // Inserts into a sorted vector, before any equal value.
 template <typename T> void insert_sorted(std::vector<T> &values, const T &value) {
   values.insert(std::ranges::lower_bound(values, value), value);
 }
 
-} // namespace pepp
+} // namespace pepp::bts

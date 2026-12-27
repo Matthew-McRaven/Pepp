@@ -35,16 +35,17 @@ struct ConflictGraph {
   // Indexed by variable, in increasing order.
   std::vector<ssa::TmpID> tmps;
   // Indexed by InstructionCFG vertex. The variables live after it, read or written by it, in increasing order.
-  VecGraph<u32> alive;
+  bts::VecGraph<u32> alive;
   // An edge joins two variables that cannot share a register.
-  UndirectedGraph graph;
+  bts::UndirectedGraph graph;
 };
 
 // The graph's indices are positions in the list, and an edge joins two temporaries that cannot share storage. An
 // operand that dies at an instruction does not conflict with that instruction's result. Callers must pass each
 // temporary once, and a function in TAC form with its InstructionCFG and liveness.
-UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                         const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps);
+bts::UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
+                                              const ssa::InstructionLiveness &liveness,
+                                              std::span<const ssa::TmpID> tmps);
 
 // Returns the positions of the temporaries each listed one is copied to or from, by decreasing total loop_weight().
 std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa::LoopInfo &loops,

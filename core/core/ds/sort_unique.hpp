@@ -19,11 +19,11 @@
 #include <algorithm>
 #include <vector>
 
-namespace pepp {
+namespace pepp::bts {
 
 template <typename T> void sort_unique(std::vector<T> &values) {
   std::ranges::sort(values);
   values.erase(std::ranges::unique(values).begin(), values.end());
 }
 
-} // namespace pepp
+} // namespace pepp::bts

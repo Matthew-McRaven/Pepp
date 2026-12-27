@@ -25,7 +25,7 @@
 #include "core/ds/hash/splitmix64.hpp"
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 // A trie counting the prefixes of the added sequences. T must be default-constructible, copyable, comparable with
 // ==, and hashable by std::hash.
@@ -123,4 +123,4 @@ private:
   std::unordered_map<Edge, u32, EdgeHash> _children;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

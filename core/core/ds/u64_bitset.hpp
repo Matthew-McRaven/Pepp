@@ -1,6 +1,6 @@
 #pragma once
 #include "core/integers.h"
-namespace pepp {
+namespace pepp::bts {
 // A poor-mans reimplementation of std::bitset.
 // It exists because I want "fast" zero/one counting with popcount, which is not supported by std::bitset.
 // The downside of this bitset is that it cannot store more than 64 elements.
@@ -145,4 +145,4 @@ template <size_t N> FixedBitset<N> operator|(const FixedBitset<N> &lhs, const Fi
 template <size_t N> FixedBitset<N> operator^(const FixedBitset<N> &lhs, FixedBitset<N> &rhs) noexcept {
   return FixedBitset<N>(lhs.to_u64() ^ rhs.to_u64());
 }
-} // namespace pepp
+} // namespace pepp::bts

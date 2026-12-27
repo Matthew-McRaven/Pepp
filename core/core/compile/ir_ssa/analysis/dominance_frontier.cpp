@@ -59,7 +59,7 @@ DominanceFrontier::DominanceFrontier(const Function &fn, const ControlFlowGraph 
         added[runner->id] = block;
       }
     }
-  _frontiers = VecGraph<Block *>(fn.blocks.size(), edges);
+  _frontiers = bts::VecGraph<Block *>(fn.blocks.size(), edges);
 }
 
 std::span<Block *const> DominanceFrontier::find(const Block *block) const { return _frontiers.successors(block->id); }

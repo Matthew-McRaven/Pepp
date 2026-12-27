@@ -25,7 +25,7 @@ namespace pepp::tc::ssa {
 
 void simplify_jumps(Function &fn) {
   // Indexed by Block::id. A set holds the empty blocks leading to one block, which represents it.
-  DisjointSet ends(fn.blocks.size());
+  bts::DisjointSet ends(fn.blocks.size());
   for (const Block *block : fn.blocks)
     if (block->ins.empty() && block->jump.op == JumpOp::Jump)
       ends.unite(block->id, block->jump.targets.front().block->id);

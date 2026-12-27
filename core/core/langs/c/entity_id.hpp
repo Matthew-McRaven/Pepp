@@ -23,6 +23,6 @@ namespace pepp::tc::c {
 
 // The ID of one object or function, shared by its references and by its declarations with linkage (C23 6.2.2p2). Zero
 // means no entity.
-using EntityID = pepp::OpaqueHandle<struct EntityTag, u32>;
+using EntityID = bts::OpaqueHandle<struct EntityTag, u32>;
 
 } // namespace pepp::tc::c

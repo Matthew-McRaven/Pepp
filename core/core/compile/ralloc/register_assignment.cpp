@@ -175,7 +175,7 @@ void drop_worst_assignments(AssignmentList &list, std::size_t max_kept, Spare &s
 void set_bag_variables(std::vector<u32> &variables, const ConflictGraph &conflicts, std::span<const u32> bag) {
   variables.clear();
   for (const u32 vertex : bag) std::ranges::copy(conflicts.alive.successors(vertex), std::back_inserter(variables));
-  sort_unique(variables);
+  bts::sort_unique(variables);
 }
 
 // Turns a child's list into its parent's, whose bag adds a vertex. Takes the vertex's position in the parent's bag.
@@ -204,7 +204,7 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
       }
     }
     list.append_rows(spare.list);
-    insert_sorted(list.variables, variable);
+    bts::insert_sorted(list.variables, variable);
   }
 
   // Compute the cost here, so that later introductions copy only usable candidates. The cost must depend only on the

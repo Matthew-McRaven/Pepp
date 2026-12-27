@@ -22,7 +22,7 @@
 #include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 // Returns a graph from each strongly connected component to its nodes (Tarjan 1972). Component numbers follow reverse
 // topological order, so an input edge between two components goes from the higher number to the lower. Throws
@@ -76,4 +76,4 @@ inline VecGraph<u32> strongly_connected_components(const VecGraph<u32> &graph) {
   return VecGraph<u32>(component_count, members);
 }
 
-} // namespace pepp
+} // namespace pepp::bts

@@ -99,10 +99,10 @@ public:
   void define_tag(IdentID name, const TagDecl &tag);
 
 private:
-  pepp::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
-  pepp::ScopedMap<IdentID, TagDecl> _tags;
+  bts::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
+  bts::ScopedMap<IdentID, TagDecl> _tags;
   // Each name's latest declaration with linkage, kept after the scope closes.
-  std::unordered_map<IdentID, OrdinaryIdentifier, pepp::handle_hash<IdentID>> _external_scope;
+  std::unordered_map<IdentID, OrdinaryIdentifier, bts::handle_hash<IdentID>> _external_scope;
   std::vector<InlineStatic> _inline_statics;
   // Hiding scopes open now, excluded from the depth that at_file_scope reads.
   std::size_t _open_hiding_scopes = 0;
@@ -139,7 +139,7 @@ struct SwitchInfo {
 
 // The label names of one function body (C23 6.2.3p1).
 struct LabelNames {
-  std::unordered_set<IdentID, pepp::handle_hash<IdentID>> defined = {};
+  std::unordered_set<IdentID, bts::handle_hash<IdentID>> defined = {};
   // The label token of each 'goto', in source order.
   std::vector<Token> goto_labels = {};
 };

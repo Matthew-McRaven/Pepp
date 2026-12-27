@@ -26,7 +26,7 @@
 #include "core/ds/sort_unique.hpp"
 
 TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
-  pepp::UndirectedGraph graph(4);
+  pepp::bts::UndirectedGraph graph(4);
   CHECK(graph.size() == 4);
   // Neighbors come back in increasing order, so add node 1's edges out of order, one with node 1 second.
   graph.add_edge(1, 3);
@@ -45,24 +45,24 @@ TEST_CASE("UndirectedGraph", "[scope:core][scope:core.ds][kind:unit][arch:*][!th
   CHECK(std::ranges::equal(graph.neighbors(0), std::array{1u}));
 
   std::vector<u32> values{5, 2, 9, 5, 2};
-  pepp::sort_unique(values);
+  pepp::bts::sort_unique(values);
   CHECK(values == std::vector<u32>{2, 5, 9});
-  pepp::insert_sorted(values, 1u);
-  pepp::insert_sorted(values, 7u);
-  pepp::insert_sorted(values, 11u);
+  pepp::bts::insert_sorted(values, 1u);
+  pepp::bts::insert_sorted(values, 7u);
+  pepp::bts::insert_sorted(values, 11u);
   CHECK(values == std::vector<u32>{1, 2, 5, 7, 9, 11});
 }
 
 TEST_CASE("chaitin_coloring", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   // A path 0-2-3-1. Coloring the nodes in numeric order would give 3 a third color.
-  pepp::UndirectedGraph path(4);
+  pepp::bts::UndirectedGraph path(4);
   path.add_edge(0, 2);
   path.add_edge(2, 3);
   path.add_edge(3, 1);
-  CHECK(pepp::chaitin_coloring(path, std::vector<std::vector<u32>>(4)) == std::vector<u32>{0, 1, 1, 0});
+  CHECK(pepp::bts::chaitin_coloring(path, std::vector<std::vector<u32>>(4)) == std::vector<u32>{0, 1, 1, 0});
 
   // Node 0 can't take the color of its neighbor despite the hint. Without a hint, node 2 would take color 0.
-  pepp::UndirectedGraph edge(3);
+  pepp::bts::UndirectedGraph edge(3);
   edge.add_edge(0, 1);
-  CHECK(pepp::chaitin_coloring(edge, std::vector<std::vector<u32>>{{1}, {}, {0, 1}}) == std::vector<u32>{1, 0, 1});
+  CHECK(pepp::bts::chaitin_coloring(edge, std::vector<std::vector<u32>>{{1}, {}, {0, 1}}) == std::vector<u32>{1, 0, 1});
 }

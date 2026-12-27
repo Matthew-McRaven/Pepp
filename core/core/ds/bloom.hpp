@@ -22,7 +22,7 @@
 #include "core/integers.h"
 #include "core/macros.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
 // While multiplicative hashes tend to yield poor results, using 2^64/phi as a multiplicand is suprisingly effective for
 // mapping for a large range to a smaller range. In particular, it will distribute consecutive keys very effective. A
@@ -137,4 +137,4 @@ private:
   }
   std::array<u64, NBLOCKS> _blocks = {};
 };
-} // namespace pepp
+} // namespace pepp::bts
