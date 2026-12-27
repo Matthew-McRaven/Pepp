@@ -91,69 +91,69 @@ public:
 
 private:
   // The rest of a target, after target.
-  void target();
+  void read_target();
   // The rest of a form, after form.
-  void form();
+  void read_form();
   // The rest of a declaration, after declare.
-  void declare();
+  void read_declare();
   // <type-alias> = { <field> (, <field>)* } <dictionary-attribute>?
-  void type_definition();
+  void read_type_def();
   // <element-type> | '[' <decimal-literal> x <element-type> ']'
-  Field field();
+  Field read_field();
   // An i or f <data-type>, or a <type-alias>.
-  std::variant<DataType, TypeID> element_type();
+  std::variant<DataType, TypeID> read_element_type();
   // Reads a <type-alias>. Rejects an undefined alias.
-  TypeID type_alias();
+  TypeID read_type_alias();
   // <data-type> <dictionary-attribute>?. Accepts only the key byval.
-  AbiParam abi_param();
+  AbiParam read_abi_param();
   // <data-type> | <type-alias>
-  AbiParam result_type();
+  AbiParam read_result_type();
   // Reads <decimal-literal> x after the '[' of an array.
-  Token array_length();
+  Token read_array_length();
   // Returns the null TypeID for an unknown name.
   TypeID find_type(bts::StringID name) const;
   // <symbol-ref-id> = <linkage>? (global | constant) <{ <data-item> (, <data-item>)* }> <dictionary-attribute>?
   // If verify() finds errors, reports them and omits the definition from the Module.
-  void data_definition();
+  void read_data_def();
   // <data-type> <constant> | '[' <decimal-literal> x i8 ']' (zeroinitializer | c <string-literal>)
-  DataItem data_item();
+  DataItem read_data_item();
   // Reads a constant. Rejects an integer literal that does not fit the data type.
-  Con data_value(DataType type, ValueClass cls);
+  Con read_constant(DataType type, ValueClass cls);
   // Reads a symbol. Rejects one already declared or defined in the Module.
-  bts::StringID new_symbol();
+  bts::StringID read_new_symbol();
   // The rest of a definition, after define.
   // <linkage>? <symbol-ref-id> <signature> { <entry-block> <block>* }
   // If finish() or verification fails, reports each error and returns nullptr.
-  std::unique_ptr<Function> function();
+  std::unique_ptr<Function> read_function();
   // (internal | common | available_externally)?
-  Linkage linkage();
+  Linkage read_linkage();
   // ( <param-list>? ) (-> <result-type>)? (attributes <dictionary-attribute>)?
-  std::vector<Parameter> signature(Function &fn);
+  std::vector<Parameter> read_signature(Function &fn);
   // Returns false for a key other than section or section_flags.
-  bool section_attribute(AttributeKey key, Section &section);
+  bool read_section_attribute(AttributeKey key, Section &section);
   // Throws if the section fails is_valid().
   void check_section(const Section &section, const support::SourceLocation &location) const;
   // (-> <result-type>)?. Without an arrow, the result type has zero bits.
-  AbiParam signature_result();
+  AbiParam read_signature_result();
   // <caret-id> : <instruction>* <terminator>
-  void entry_block(Body &body, std::span<const Parameter> params);
+  void read_entry_block(Body &body, std::span<const Parameter> params);
   // <caret-id> <block-arg-list>? : <instruction>* <terminator>
-  void block(Body &body);
+  void read_block(Body &body);
   // <instruction>* <terminator>
-  void block_body(Body &body, Block *block, const support::SourceLocation &label_location);
+  void read_block_body(Body &body, Block *block, const support::SourceLocation &label_location);
   // (<value-id> =)? <operation> <operand-list>? <dictionary-attribute>? : <trailing-type>
   // (<value-id> =)? call <operand> '(' <operand-list>? ')' <dictionary-attribute>? : <function-type>
-  void instruction(Body &body);
+  void read_instruction(Body &body);
   // The rest of the call form, after call.
-  void call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
+  void read_call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
   // The rest of the other form, after the operation.
-  void operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
+  void read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
   // Reads <operation> <operand-list> : '(' <value-class> (, <value-class>)* ')' after brif.
-  void comparison(Body &body, Jump &jump, Op op);
+  void read_comparison(Body &body, Jump &jump, Op op);
   // Reads <operand-list>, or nothing for an operation without operands.
-  std::vector<Operand> operand_list(Op op);
+  std::vector<Operand> read_operand_list(Op op);
   // : '(' (<value-class> (, <value-class>)*)? ')'
-  std::vector<ValueClass> operand_classes();
+  std::vector<ValueClass> read_operand_classes();
   // Rejects a wrong number of operands or classes, a constant of the wrong class, a missing attribute and a wrong
   // suffix. Callers must pass the class of the result.
   std::pair<Operation, std::array<Ref, 2>> bind_operands(Body &body, const Token &name, Op op,
@@ -164,24 +164,24 @@ private:
   void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
              std::array<Ref, 2> args, const support::SourceLocation &location);
   // Accepts align only on alloc, size only on blit, and volatile only on a load or store.
-  Attributes instruction_attributes(Op op);
-  u32 alignment();
+  Attributes read_instruction_attributes(Op op);
+  u32 read_alignment();
   // Reads a byte count below 2^24.
-  u32 size();
+  u32 read_size();
   // '[' <string-literal> , <integer-literal> , <integer-literal> ']'
-  support::SourceLocation source_location();
+  support::SourceLocation read_source_location();
   // Reads a one-based line or column.
-  u32 line_or_column();
+  u32 read_line_or_column();
   // <value-class> | '(' ')'. Returns nullopt for '(' ')'.
-  std::optional<ValueClass> result_class();
+  std::optional<ValueClass> read_result_class();
   // <function-type>. The result has zero bits for '(' ')'.
-  std::pair<std::vector<AbiParam>, AbiParam> function_type();
+  std::pair<std::vector<AbiParam>, AbiParam> read_function_type();
   // Reads and places the jump that ends the block.
-  void terminator(Body &body, Block *block);
+  void read_terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
-  void successor(Body &body, Block *from, std::size_t target, BlockCall &call);
+  void read_successor(Body &body, Block *from, std::size_t target, BlockCall &call);
   // Reads ',' and a bracketed list of <integer-literal> ':' <successor> cases.
-  void cases(Body &body, Block *block, Jump &jump);
+  void read_switch_cases(Body &body, Block *block, Jump &jump);
   // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
   Operand read_operand();
   // Converts a literal in the class, if any, but gives no class to a value.
@@ -189,7 +189,7 @@ private:
   // The operand must be a symbol, undef or a literal.
   Con operand_con(const Operand &operand, std::optional<ValueClass> cls);
   // Returns the offset attached to the symbol just read (e.g., @a-4), or 0 if there is none.
-  i64 offset();
+  i64 read_offset();
   // Reports undefined values and blocks, or else fills in the literal jump arguments. Returns false after any error.
   bool finish(Body &body);
 
@@ -203,8 +203,8 @@ private:
   Block *define_block(Body &body, const Token &label);
 
   // Returns a data type and its promoted class.
-  std::pair<DataType, ValueClass> data_type();
-  ValueClass value_class_name();
+  std::pair<DataType, ValueClass> read_data_type();
+  ValueClass read_value_class();
 
   bool at_instruction();
   bool at_operand();
@@ -220,17 +220,17 @@ private:
   Token expect(TokenCategory category, NullaryError error);
   Token expect(Category category, NullaryError error) { return expect(lex::category_of(category), error); }
   // <item> (, <item>)*
-  template <typename Item> void comma_list(Item &&item);
+  template <typename Item> void read_comma_list(Item &&item);
   // '(' <item> (, <item>)* ')'
-  template <typename Item> void parenthesized(Item &&item);
+  template <typename Item> void read_parenthesized(Item &&item);
   // '(' (<item> (, <item>)*)? ')'
-  template <typename Item> void parenthesized_or_empty(Item &&item);
+  template <typename Item> void read_parenthesized_or_empty(Item &&item);
   // '[' (<item> (, <item>)*)? ']'
-  template <typename Item> void bracketed_or_empty(Item &&item);
+  template <typename Item> void read_bracketed_or_empty(Item &&item);
   // '(' (<item> (, <item>)* (, ...)? | ...)? ')'. Returns true if the list ends with '...'.
-  template <typename Item> bool param_list(Item &&item);
+  template <typename Item> bool read_param_list(Item &&item);
   // { <attribute-entry> (, <attribute-entry>)* }. The callback reads any value and returns false to reject the key.
-  template <typename Value> void dictionary(Value &&value);
+  template <typename Value> void read_dictionary_attribute(Value &&value);
   ParserError missing(NullaryError error);
   // Skip to the next define, declare, or type or data definition.
   void synchronize();
@@ -245,32 +245,32 @@ private:
   std::unordered_map<bts::StringID, TypeID, bts::handle_hash<bts::StringID>> _types;
 };
 
-template <typename Item> void Parser::comma_list(Item &&item) {
+template <typename Item> void Parser::read_comma_list(Item &&item) {
   do item();
   while (match_punct(Punct::Comma));
 }
 
-template <typename Item> void Parser::parenthesized(Item &&item) {
+template <typename Item> void Parser::read_parenthesized(Item &&item) {
   expect_punct(Punct::LParen);
-  comma_list(item);
+  read_comma_list(item);
   expect_punct(Punct::RParen);
 }
 
-template <typename Item> void Parser::parenthesized_or_empty(Item &&item) {
+template <typename Item> void Parser::read_parenthesized_or_empty(Item &&item) {
   expect_punct(Punct::LParen);
   if (match_punct(Punct::RParen)) return;
-  comma_list(item);
+  read_comma_list(item);
   expect_punct(Punct::RParen);
 }
 
-template <typename Item> void Parser::bracketed_or_empty(Item &&item) {
+template <typename Item> void Parser::read_bracketed_or_empty(Item &&item) {
   expect_punct(Punct::LBrack);
   if (match_punct(Punct::RBrack)) return;
-  comma_list(item);
+  read_comma_list(item);
   expect_punct(Punct::RBrack);
 }
 
-template <typename Item> bool Parser::param_list(Item &&item) {
+template <typename Item> bool Parser::read_param_list(Item &&item) {
   expect_punct(Punct::LParen);
   if (match_punct(Punct::RParen)) return false;
   bool variadic = false;
@@ -282,7 +282,7 @@ template <typename Item> bool Parser::param_list(Item &&item) {
   return variadic;
 }
 
-template <typename Value> void Parser::dictionary(Value &&value) {
+template <typename Value> void Parser::read_dictionary_attribute(Value &&value) {
   expect_punct(Punct::LBrace);
   std::vector<std::string_view> keys;
   do {

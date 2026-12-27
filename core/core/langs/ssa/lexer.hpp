@@ -87,14 +87,14 @@ private:
   // Lexes the token at the cursor. next_token() stores it.
   Token read_token();
   Token take(lex::TokenCategory category, std::size_t length);
-  Token take_punct(Punct kind, std::size_t length);
-  // Consume an identifier or a keyword.
-  Token take_word(std::size_t length);
-  Token take_int(std::size_t length);
-  // Consume a string, or a quoted name after a sigil of the given length.
-  Token take_string(std::size_t sigil_length);
-  // Consume a sigil and the name after it, or return nullopt if no name follows.
-  std::optional<Token> take_name(Category category, bool (*predicate)(char) noexcept);
+  Token read_punct(Punct kind, std::size_t length);
+  // Read an identifier or a keyword.
+  Token read_word(std::size_t length);
+  Token read_int(std::size_t length);
+  // Read a string, or a quoted name after a sigil of the given length.
+  Token read_string(std::size_t sigil_length);
+  // Read a sigil and the name after it, or return nullopt if no name follows.
+  std::optional<Token> read_name(Category category, bool (*predicate)(char) noexcept);
 };
 
 } // namespace pepp::tc::ssa
