@@ -30,6 +30,7 @@ struct CodegenError {
     Expression_Invalid,
     Section_FlagsChanged, // The argument is the section's name.
     Symbol_MultiplyDefined,
+    Port_LocalLabel, // The argument is the port's name.
   };
 
   static std::string to_string(NullaryError err);

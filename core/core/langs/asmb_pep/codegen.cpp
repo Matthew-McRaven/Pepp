@@ -169,10 +169,15 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     }
     case DotAnnotate::TYPE: {
       auto *as_annotate = static_cast<pepp::tc::DotAnnotate *>(line);
-      if (as_annotate->which == DotAnnotate::Which::END) break;
+      if (as_annotate->which == DotAnnotate::Which::END || as_annotate->which == DotAnnotate::Which::EXPORT) break;
       auto arg_str = as_annotate->argument.string();
+      const auto &symbol = *std::get<SymbolReference>(as_annotate->argument.operand).target.symbol;
       if (as_annotate->which == DotAnnotate::Which::SCALL) ret.system_calls.emplace_back(arg_str);
-      else if (as_annotate->which == DotAnnotate::Which::INPUT)
+      // A port's ELF note needs a symbol, and .symtab omits local labels.
+      else if (!symbol.is_undefined() && is_local_label(symbol)) {
+        const auto message = CodegenError::to_string(CodegenError::UnaryError::Port_LocalLabel, arg_str);
+        diag.add_message(line->location, message, Severity::Error);
+      } else if (as_annotate->which == DotAnnotate::Which::INPUT)
         ret.mmios.emplace_back(IO{.name = arg_str, .type = IO::Type::kInput});
       else if (as_annotate->which == DotAnnotate::Which::OUTPUT)
         ret.mmios.emplace_back(IO{.name = arg_str, .type = IO::Type::kOutput});

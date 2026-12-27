@@ -72,6 +72,11 @@ TEST_CASE("Pep/10 arguments are validated at codegen", "[scope:core][scope:core.
     CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, bits));
     CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);
   }
+
+  CHECK(assemble(".INPUT port").ok()); // Another file can define the port.
+  const auto local_port = assemble(".INPUT .Lport\n.Lport: .BLOCK 1");
+  REQUIRE(local_port.diagnostics.count() == 1);
+  CHECK(local_port.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Port_LocalLabel, ".Lport"));
 }
 
 TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {

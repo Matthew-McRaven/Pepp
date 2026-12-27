@@ -33,6 +33,7 @@ std::string pepp::tc::CodegenError::to_string(UnaryError err, std::string_view a
   case UnaryError::Expression_Invalid: return fmt::format("Invalid expression: {}", arg);
   case UnaryError::Section_FlagsChanged: return fmt::format("Modifying flags for existing section {}", arg);
   case UnaryError::Symbol_MultiplyDefined: return fmt::format("Multiply defined symbol {}", arg);
+  case UnaryError::Port_LocalLabel: return fmt::format("Port {} cannot be a local label", arg);
   }
   PEPP_UNREACHABLE();
 }
