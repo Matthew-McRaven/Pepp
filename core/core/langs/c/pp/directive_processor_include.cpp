@@ -72,8 +72,7 @@ void start_line(std::span<Token> tokens) {
 
 std::optional<HeaderName> DirectiveProcessor::read_header_operand(SpanCursor &cursor) {
   if (auto header = read_header_name(cursor)) return header;
-  auto operands = _ctx.short_arena().copy_array(std::span<const Token>(cursor.rest()));
-  const auto expanded = _expand(operands, ExpansionMode::Ordinary);
+  const auto expanded = _expand(cursor.rest(), ExpansionMode::Ordinary);
   SpanCursor expanded_cursor(_ctx.short_arena().copy_array(std::span<const Token>(expanded)), cursor.location());
   auto header = read_header_name(expanded_cursor);
   if (header) cursor = expanded_cursor;
@@ -124,8 +123,7 @@ std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<To
 
 std::vector<Token> DirectiveProcessor::expand_clause(std::optional<std::span<Token>> clause) {
   if (!clause) return {};
-  const auto operands = _ctx.short_arena().copy_array(std::span<const Token>(between_parentheses(*clause)));
-  return _expand(operands, ExpansionMode::Ordinary);
+  return _expand(between_parentheses(*clause), ExpansionMode::Ordinary);
 }
 
 std::vector<Token> DirectiveProcessor::expand_embed(const Token &hash, std::string_view path, std::string_view bytes,

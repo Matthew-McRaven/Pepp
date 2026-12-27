@@ -90,10 +90,10 @@ public:
 private:
   // Read one input token. Returns null if the preprocessor consumes it (e.g., to expand a macro).
   Token *try_read_token();
-  // Expand the span without reading from the sources below it.
-  std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
+  // Expand the tokens in isolation from the rest of the input.
+  std::vector<Token> expand_until_eof(std::span<const Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.
-  std::span<Token> expand_tokens(std::span<Token> tokens);
+  std::span<Token> expand_tokens(std::span<const Token> tokens);
   // Return true when a macro expansion replaces the token, even if the replacement is empty.
   bool try_expand(Token *tok);
   // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.

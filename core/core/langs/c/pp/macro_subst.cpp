@@ -303,7 +303,7 @@ std::optional<std::size_t> Substitution::substitute_argument(const Replacement &
 }
 
 std::span<Token> Substitution::prescan_argument(MacroArg &arg) {
-  if (!arg.expanded) arg.expanded = _expand(_ctx.short_arena().copy_array(arg.unexpanded));
+  if (!arg.expanded) arg.expanded = _expand(arg.unexpanded);
   return *arg.expanded;
 }
 

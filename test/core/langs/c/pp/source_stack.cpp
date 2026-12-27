@@ -20,6 +20,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/macro.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
@@ -35,7 +36,8 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   Macro *original = macros.find(tokens.front());
   REQUIRE(original);
 
-  sources.begin_bounded({});
+  Token eof = eof_token();
+  sources.push_tokens(std::span(&eof, 1));
   sources.push_expansion(tokens, *original);
   const auto skipped = sources.read();
   CHECK(original->disabled);
@@ -46,10 +48,9 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   REQUIRE(replacement);
   REQUIRE(replacement != original);
   CHECK_FALSE(replacement->disabled);
-  REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
+  REQUIRE(sources.read().tok == &eof);
   CHECK_FALSE(original->disabled);
   CHECK(skipped.tok->dont_expand());
-  sources.finish_bounded();
 }
 
 TEST_CASE("C source stack keeps the position of tokens put back or replayed",
@@ -88,17 +89,17 @@ TEST_CASE("C source stack keeps the position of tokens put back or replayed",
     CHECK(sources.read_file_token()->text == "second");
   }
 
-  SECTION("bounded EOF stays pending until its frame finishes") {
+  SECTION("put_back keeps the final Eof of a list pending") {
     auto outer = lex_text(ctx, "tail", ctx.short_arena());
     sources.push_tokens(outer);
-    sources.begin_bounded({});
+    Token stored = eof_token();
+    sources.push_tokens(std::span(&stored, 1));
     const auto eof = sources.read();
-    REQUIRE(eof.origin == SourceStack::TokenOrigin::BoundedEof);
-    REQUIRE(eof.tok->is_eof());
+    REQUIRE(eof.tok == &stored);
     sources.put_back(eof);
     CHECK(sources.peek() == eof.tok);
     CHECK(sources.read().tok == eof.tok);
-    sources.finish_bounded();
+    sources.pop_tokens();
     CHECK(sources.read().tok->text == "tail");
   }
 }

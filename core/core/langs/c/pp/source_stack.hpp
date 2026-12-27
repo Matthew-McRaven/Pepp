@@ -63,12 +63,10 @@ public:
   enum class TokenOrigin {
     // A file token or EOF. Only file tokens may start directives.
     File,
-    // A stored token from an ordinary or bounded list.
+    // A stored token.
     List,
     // A list token that bypasses directive handling and expansion.
     Verbatim,
-    // A synthetic EOF with no list position to rewind.
-    BoundedEof,
   };
   struct InputToken {
     Token *tok;
@@ -92,11 +90,10 @@ public:
   void push_tokens(std::span<Token> tokens);
   void push_expansion(std::span<Token> tokens, Macro &macro);
   void push_verbatim(std::span<Token> list);
-  void begin_bounded(std::span<Token> list);
-  // Finish the current bounded list after reading its EOF.
-  void finish_bounded();
+  // Pop the list at the top of the stack. Callers must have read its last token.
+  void pop_tokens();
 
-  // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
+  // Pops exhausted lists first.
   InputToken read();
   // The result is valid until the next read or push.
   Token *peek();
@@ -125,23 +122,18 @@ private:
     enum class Mode {
       // Rescan the tokens, then resume the source below.
       Ordinary,
-      // Rescan the tokens, then yield EOF until the caller pops the list.
-      Bounded,
       // Return the tokens directly to the caller, then resume the source below.
       Verbatim,
     };
     Mode mode;
     std::span<Token> tokens;
     std::size_t index = 0;
-    // Cache EOF on the first read past the end of a bounded list.
-    Token *eof = nullptr;
     // Re-enable this definition when the list leaves the stack, even after redefinition.
     Macro *macro = nullptr;
 
-    Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
+    bool is_exhausted() const noexcept { return index == tokens.size(); }
   };
 
-  // Pop the exhausted lists at the top of the stack. A bounded list stays, to yield EOF.
   void pop_exhausted_lists();
   void push_file(support::SourceFileID file);
   void push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro = nullptr);

@@ -30,7 +30,7 @@ TEST_CASE("C directive processor dispatches supplied lines without an open file"
   SourceStack sources(ctx, macros);
   const auto file = ctx.sources().find_or_add("directives.c");
   int expansions = 0;
-  DirectiveProcessor directives(ctx, macros, sources, [&](std::span<Token> tokens, ExpansionMode mode) {
+  DirectiveProcessor directives(ctx, macros, sources, [&](std::span<const Token> tokens, ExpansionMode mode) {
     ++expansions;
     CHECK(mode == ExpansionMode::Ordinary);
     REQUIRE_FALSE(tokens.empty());

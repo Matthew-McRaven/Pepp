@@ -56,7 +56,7 @@ namespace pepp::tc::c {
 class Substitution {
 public:
   // Expands macros in a list of tokens, as needed to prescan an argument.
-  using Expander = std::function<std::span<Token>(std::span<Token>)>;
+  using Expander = std::function<std::span<Token>(std::span<const Token>)>;
   Substitution(CompileContext &ctx, Expander expand);
 
   // Returns the replacement list with arguments substituted. Must be passed a macro's whole replacement list or a

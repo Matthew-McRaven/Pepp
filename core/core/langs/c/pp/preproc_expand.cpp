@@ -40,6 +40,7 @@
 #include <utility>
 #include "core/langs/c/pp/invocation.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 
 namespace pepp::tc::c {
@@ -67,13 +68,15 @@ Token *read_defined(CompileContext &ctx, SourceStack &sources, const MacroTable 
 
 } // namespace
 
-std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
-  const auto expanded = expand_bounded(tokens, ExpansionMode::Ordinary);
+std::span<Token> Preprocessor::expand_tokens(std::span<const Token> tokens) {
+  const auto expanded = expand_until_eof(tokens, ExpansionMode::Ordinary);
   return _ctx.short_arena().copy_array(std::span<const Token>(expanded));
 }
 
-std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
-  _sources.begin_bounded(tokens);
+std::vector<Token> Preprocessor::expand_until_eof(std::span<const Token> tokens, ExpansionMode mode) {
+  std::vector<Token> list(tokens.begin(), tokens.end());
+  list.push_back(eof_token());
+  _sources.push_tokens(_ctx.short_arena().copy_array(std::span<const Token>(list)));
   std::vector<Token> out;
   for (Token *tok = _sources.read().tok; !tok->is_eof(); tok = _sources.read().tok) {
     if (mode == ExpansionMode::Conditional && tok->is_ident(PPIdent::Defined))
@@ -81,7 +84,7 @@ std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, Expansi
     else if (try_expand(tok)) continue;
     out.push_back(*tok);
   }
-  _sources.finish_bounded();
+  _sources.pop_tokens();
   return out;
 }
 

@@ -92,12 +92,11 @@ std::string destringize(const Token &str) {
 } // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
-    : _ctx(ctx),
-      _macros(ctx.long_arena(), ctx.idents()),
-      _sources(ctx, _macros),
-      _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }),
-      _directives(ctx, _macros, _sources,
-                  [this](std::span<Token> tokens, ExpansionMode mode) { return expand_bounded(tokens, mode); }) {
+    : _ctx(ctx), _macros(ctx.long_arena(), ctx.idents()), _sources(ctx, _macros),
+      _subst(ctx, [this](std::span<const Token> tokens) { return expand_tokens(tokens); }),
+      _directives(ctx, _macros, _sources, [this](std::span<const Token> tokens, ExpansionMode mode) {
+        return expand_until_eof(tokens, mode);
+      }) {
   install_predefined_macros(ctx, _macros);
 }
 
@@ -140,8 +139,7 @@ Token *Preprocessor::try_read_token() {
   const auto input = _sources.read();
   Token *tok = input.tok;
   if (tok->is_eof()) {
-    if (input.origin != SourceStack::TokenOrigin::File) return tok;
-    else if (_sources.include_depth() > 0) {
+    if (_sources.include_depth() > 0) {
       _sources.leave_include();
       return nullptr;
     }

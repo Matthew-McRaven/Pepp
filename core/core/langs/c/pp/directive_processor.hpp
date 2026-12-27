@@ -69,7 +69,7 @@ enum class ExpansionMode {
 
 class DirectiveProcessor {
 public:
-  using Expander = std::function<std::vector<Token>(std::span<Token>, ExpansionMode)>;
+  using Expander = std::function<std::vector<Token>(std::span<const Token>, ExpansionMode)>;
   DirectiveProcessor(CompileContext &ctx, MacroTable &macros, SourceStack &sources, Expander expand);
 
   // Clear conditional state and dependencies on a successful open.
