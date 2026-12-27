@@ -17,7 +17,7 @@
 
 // Compares compiler-rt's Pep/10 assembly with its C versions. main returns 0 if all results match, and otherwise 1000
 // times the number of the first failing check plus the index of its first pair of operands with differing results, both
-// counted from 1. Run it with mutate.py, whose --help explains how to read the result.
+// counted from 1. Run it with `python3 test/corpus mutate`, whose --help explains how to read the result.
 
 // Rename the C versions, since a C definition under the original name replaces the assembly.
 #define __divhi3 c_divhi3

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 #
 # Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
 #
@@ -15,9 +14,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Print the counters that differ between two files written by `corpus.py count --save`.
+"""Print the counters that differ between two files written by `count --save`.
 
-  compare_counts.py before.json after.json
+  python3 test/corpus compare before.json after.json
 
 Compares the last pass of each program in both files, and prints a table for each counter that differs, or one line for
 a counter found in only one file. A ratio is before / after, so it exceeds 1 if the counter fell. The harmonic mean of
@@ -29,9 +28,9 @@ levels or cc flags. Needs no pepp-term.
 import argparse
 import json
 import pathlib
-import sys
 
-from corpus import MANIFEST, harmonic_mean, print_rows, read_manifest
+from manifest import MANIFEST, benchmark_names, read_manifest
+from tables import harmonic_mean, print_rows
 
 
 def make_row(name, before, after):
@@ -84,15 +83,15 @@ def compare_counters(before, after, benchmarks):
         if any(old != new for old, new in counts.values()): print_table(counter, counts, benchmarks)
 
 
-def main(argv):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("before", type=pathlib.Path, help="the counters saved before the change")
-    parser.add_argument("after", type=pathlib.Path, help="the counters saved after the change")
-    arguments = parser.parse_args(argv)
+def run_compare(arguments):
     compare_counters(json.loads(arguments.before.read_text()), json.loads(arguments.after.read_text()),
-                     {program.name for program in read_manifest(MANIFEST) if program.benchmark})
+                     benchmark_names(read_manifest(MANIFEST)))
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+def add_parser(commands):
+    parser = commands.add_parser("compare", help="print the counters that differ between two saved files",
+                                 description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("before", type=pathlib.Path, help="the counters saved before the change")
+    parser.add_argument("after", type=pathlib.Path, help="the counters saved after the change")
+    parser.set_defaults(run=run_compare)

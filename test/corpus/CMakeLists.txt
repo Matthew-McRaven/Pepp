@@ -48,8 +48,8 @@ foreach(_index RANGE ${_last})
     # semicolon, or debug builds pass an empty argument.
     add_test(
       NAME "corpus/${_name}"
-      COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py"
-              check "${_name}$<$<NOT:$<CONFIG:Debug>>:;--emu>"
+      COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check
+              "${_name}$<$<NOT:$<CONFIG:Debug>>:;--emu>"
       COMMAND_EXPAND_LISTS)
     set_tests_properties(
       "corpus/${_name}" PROPERTIES ENVIRONMENT
@@ -57,20 +57,19 @@ foreach(_index RANGE ${_last})
   endif()
 endforeach()
 # Checks -O2 on one of the few programs that it compiles differently from -O1.
-add_test(NAME corpus/g723_enc_O2 COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" check -O 2
-                                         g723_enc --emu)
+add_test(NAME corpus/g723_enc_O2 COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check -O 2 g723_enc
+                                         --emu)
 set_tests_properties(corpus/g723_enc_O2 PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 # Compares compiler-rt's Pep/10 assembly with its C versions.
-add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/mutate.py")
+add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" mutate)
 set_tests_properties(corpus/compiler_rt PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 # count exits with 0 even if a command fails, so require il's instructions row, ilemu's steps row and the rows of --emu.
-add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" count -O 1
-                                    collatz --emu)
+add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" count -O 1 collatz --emu)
 set_tests_properties(
   corpus/count PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
                           PASS_REGULAR_EXPRESSION "\n  instructions +[0-9].*\n  steps +[0-9].*\n  text_bytes +[1-9].*\
 \n  emu_steps +[1-9]")
 # Run each --pass-limit of one program through the backend, which only --emu reaches.
-add_test(NAME corpus/each-pass COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/corpus.py" check collatz
-                                        -O 1 --each-pass --emu)
+add_test(NAME corpus/each-pass COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check collatz -O 1
+                                        --each-pass --emu)
 set_tests_properties(corpus/each-pass PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
