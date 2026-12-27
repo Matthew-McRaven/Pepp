@@ -636,7 +636,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::mnemonic(DiagnosticTable &di
       if (const auto why = mismatch(candidate->mn, ops)) problem = why;
       else if (fit = true; auto built = match_alternative(*candidate, ops)) return built;
     }
-    // A pattern fit but could not be built, allow other grammar rules to try and parse the line.
+    // A pattern fit but could not be built, so report the name as an unrecognized token.
     if (fit) return cp.rollback(), nullptr;
     mismatch_error.emplace(*problem, matched_interval(cursor));
     // If the mnemonic is not also a macro name, this is an unambiguous failure.
@@ -654,13 +654,12 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::mnemonic(DiagnosticTable &di
   // Definitely not an instruction so it must be a macro. Only reason find can fail is due to arity mismatch.
   else if (!definition) throw RVPE(RVPE::UnaryError::Macro_WrongArgumentCount, text, matched_interval(cursor));
 
-  // Parse the macro by pushing a new lexer onto the stack. If the nested parse fails, propagate the instruction's error
-  // instead of the macro's. Since we prefer instruction errors to macro errors, we need to avoid reporting a macro's
-  // error into the main table if the instruction's error might be taken.
+  // Collect the expansion's diagnostics apart, so that the instruction's error can replace them.
   DiagnosticTable expansion;
   auto ret = expand(mismatch_error ? expansion : diag, definition.get(), args);
-  // True when macro expansion failed AND instruction parsing failed, in which case we should prefer instruction error.
-  if (expansion.count() > 0) throw *mismatch_error;
+  // Both parses failed, so report the instruction's error.
+  if (expansion.count(Severity::Error) > 0) throw *mismatch_error;
+  diag.merge(std::move(expansion));
   return ret;
 }
 
@@ -706,9 +705,8 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::line(DiagnosticTable &diag, 
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
   pepp::tc::MachineIR *ret = nullptr;
-  // Try both macros and instructions at the same time to avoid complex backtracking.
-  if (auto instruction = mnemonic(diag); instruction) ret = instruction;
-  else if (auto dot = pseudo(symbol); dot) ret = dot;
+  if (auto dot = pseudo(symbol); dot) ret = dot;
+  else if (auto instruction = mnemonic(diag); instruction) ret = instruction;
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)

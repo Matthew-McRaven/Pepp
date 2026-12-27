@@ -192,6 +192,9 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, 
   ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
   _conditional_floor = floor;
   _instantiation_location = enclosing;
+  if (!definition->list_conditionals)
+    for (const auto &line : ret->lines)
+      if (line->type() == DotConditional::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
   _lexer_stack.pop();
   return ret;
 }
@@ -320,11 +323,10 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag
   else if (!definition)
     throw PepParserError(PepParserError::UnaryError::Macro_WrongArgumentCount, text, matched_interval(cursor));
 
-  // Since we prefer instruction errors to macro errors, keep the expansion's errors out of the main table while the
-  // instruction's error might still be taken.
+  // Collect the expansion's diagnostics apart, so that the instruction's error can replace them.
   DiagnosticTable expansion;
   auto ret = expand(mismatch_error ? expansion : diag, definition.get(), args);
-  // True when macro expansion failed AND instruction parsing failed, in which case we should prefer instruction error.
+  // Both parses failed, so report the instruction's error.
   if (expansion.count(Severity::Error) > 0) throw *mismatch_error;
   diag.merge(std::move(expansion));
   return ret;
@@ -544,7 +546,6 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, Op
   pepp::tc::MachineIR *ret = nullptr;
   if (auto dot = pseudo(symbol); dot) ret = dot;
   else if (auto instruction = mnemonic(diag); instruction) ret = instruction;
-
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
@@ -578,9 +579,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
       auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
       line->location = comment->location;
       ret = line;
-    }
-    // Avoid line() if no input remains (e.g., due to unterminated macro or conditional).
-    else if (input_remains(cursor, lexer)) {
+    } else {
       auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
       // The limit counts characters, so skip the continuation bytes of UTF-8.
       if (symbol && std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)) > 8)
