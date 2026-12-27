@@ -43,6 +43,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
@@ -243,6 +244,20 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
   }
   return ret;
 }
+
+// Returns an error for each symbol declared or defined more than once.
+std::vector<VerifierError> symbol_errors(const Module &module) {
+  std::vector<VerifierError> ret;
+  std::unordered_map<bts::StringID, std::size_t, bts::handle_hash<bts::StringID>> counts;
+  const auto add = [&](bts::StringID symbol) {
+    if (++counts[symbol] == 2)
+      ret.push_back({.code = VerifierErrorCode::Symbol_Redefined, .argument = std::string(module.names.text(symbol))});
+  };
+  for (const Declaration &declaration : module.declarations) add(declaration.name);
+  for (const DataDefinition &data : module.data) add(data.name);
+  for (const auto &fn : module.functions) add(fn->name);
+  return ret;
+}
 } // namespace
 
 const Block *block_of(const VerifierErrorSubject &subject) {
@@ -419,6 +434,21 @@ std::vector<VerifierError> verify_form(const Function &fn, const Module &module)
   return {};
 }
 
+std::vector<VerifierError> verify(const Module &module) {
+  std::vector<VerifierError> ret;
+  const auto append = [&](const std::vector<VerifierError> &errors) {
+    ret.insert(ret.end(), errors.begin(), errors.end());
+  };
+  for (u32 i = 1; i < module.types.size(); ++i) append(verify(TypeID{i}, module));
+  for (const DataDefinition &data : module.data) append(verify(data, module));
+  for (const auto &fn : module.functions) {
+    const auto errors = verify(*fn, module);
+    append(errors.empty() ? verify_form(*fn, module) : errors);
+  }
+  append(symbol_errors(module));
+  return ret;
+}
+
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A block is null, or a jump target is not a block of the function";
@@ -477,6 +507,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Alloc_Dynamic:
     return "In three-address code, an alloc must be in the start block and have a non-negative constant size";
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
+  case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

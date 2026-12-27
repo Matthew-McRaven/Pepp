@@ -23,7 +23,6 @@
 #include <variant>
 #include <vector>
 #include "core/compile/ir_ssa/aggregate_type.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -127,9 +126,6 @@ std::expected<ssa::TypeID, Unimplemented> get_or_create_record_type(ModuleState 
   type.layout = *layout;
   const ssa::TypeID id{static_cast<u32>(module.types.size())};
   module.types.push_back(type);
-  if (const auto errors = ssa::verify(id, module); !errors.empty())
-    throw std::logic_error("get_or_create_record_type: " +
-                           ssa::to_string(errors.front().code, errors.front().argument));
   state.record_types.emplace(&record, id);
   return id;
 }

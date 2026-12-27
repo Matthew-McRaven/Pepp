@@ -26,7 +26,7 @@
 
 namespace pepp::tc::ssa {
 
-// A rule broken by a function or data definition.
+// A rule broken by a Module or one of its definitions.
 enum class VerifierErrorCode : u8 {
   Block_Invalid,
   BlockID_Invalid,
@@ -94,6 +94,8 @@ enum class VerifierErrorCode : u8 {
   Alloc_Dynamic,
   // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
   Value_Uninitialized,
+  // A Module declares or defines a symbol more than once. Argument is the symbol without its sigil.
+  Symbol_Redefined,
 };
 
 struct DataItemSite {
@@ -106,10 +108,10 @@ struct FieldSite {
   u32 index = 0;
 };
 
-// What breaks a rule. A Block stands for its parameters, and std::monostate for the function or its signature.
+// What breaks a rule. A Block stands for its parameters, and std::monostate for a function, signature or symbol.
 using VerifierErrorSubject = std::variant<std::monostate, const Block *, ProgramPoint, DataItemSite, FieldSite>;
 
-// Where a function or data definition breaks a rule.
+// Where a Module or one of its definitions breaks a rule.
 struct VerifierError {
   VerifierErrorCode code;
   VerifierErrorSubject subject = {};
@@ -134,6 +136,9 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module);
 // Returns the function's errors under Module::form. The function must pass verify().
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module);
+// Returns the errors of each type, data definition and function, then of repeated symbols. To learn which definition
+// an error is in, call the overload for that definition.
+std::vector<VerifierError> verify(const Module &module);
 std::string to_string(VerifierErrorCode code, std::string_view argument = {});
 
 } // namespace pepp::tc::ssa

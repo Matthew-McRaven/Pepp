@@ -34,6 +34,8 @@ std::vector<VerifierErrorCode> error_codes(const Function &function, const Modul
 } // namespace
 
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using enum VerifierErrorCode;
+
   // The reader rejects an undefined block, so only a Builder can make a jump to a block never placed.
   Module module;
   Function fn;
@@ -44,7 +46,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   builder.place_jump({JumpOp::Jump, {}, {BlockCall{unplaced}}});
   const auto errors = verify(fn, module);
   REQUIRE(errors.size() == 1);
-  CHECK(errors[0].code == VerifierErrorCode::Block_Invalid);
+  CHECK(errors[0].code == Block_Invalid);
   const auto &jump_point = std::get<ProgramPoint>(errors[0].subject);
   CHECK(jump_point.block == start);
   CHECK(jump_point.index == 0);
@@ -58,9 +60,19 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   data.items = items;
   const auto data_errors = verify(data, module);
   REQUIRE(data_errors.size() == 1);
-  CHECK(data_errors[0].code == VerifierErrorCode::DataType_Invalid);
+  CHECK(data_errors[0].code == DataType_Invalid);
 
-  using enum VerifierErrorCode;
+  // The parser rejects a redefined symbol, so only a Module built by hand can hold one.
+  Module redefined;
+  const auto symbol = redefined.names.intern("x");
+  redefined.declarations.push_back({.name = symbol});
+  redefined.data.push_back({.name = symbol, .items = items});
+  const auto module_errors = verify(redefined);
+  REQUIRE(module_errors.size() == 2);
+  CHECK(module_errors[0].code == DataType_Invalid);
+  CHECK(module_errors[1].code == Symbol_Redefined);
+  CHECK(module_errors[1].argument == "x");
+
   // The reader requires a block and a jump and creates the start block's parameters from the signature, so only a
   // Builder can break these rules.
   Function malformed;

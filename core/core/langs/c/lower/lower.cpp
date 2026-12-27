@@ -19,9 +19,11 @@
 #include <expected>
 #include <initializer_list>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <utility>
+#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/function.hpp"
@@ -71,6 +73,8 @@ void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module 
         report_diagnostic(ctx, lowered.error().site, Severity::Error,
                           "sorry, unimplemented: lowering " + std::string(lowered.error().construct));
   declare_undefined_functions(module_state);
+  if (const auto errors = ssa::verify(module); !errors.empty())
+    throw std::logic_error("lower_to_ssa: " + ssa::to_string(errors.front().code, errors.front().argument));
 }
 
 } // namespace pepp::tc::c

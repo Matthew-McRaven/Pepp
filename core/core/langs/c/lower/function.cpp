@@ -16,9 +16,7 @@
  */
 
 #include "core/langs/c/lower/function.hpp"
-#include <stdexcept>
 #include <string_view>
-#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"
@@ -57,9 +55,6 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
   else if (state.builder.current())
     state.builder.place_jump({ssa::JumpOp::Ret, end_value(module.names.text(fn->name), type.result)});
 
-  // A verifier error means lowering built a malformed function.
-  if (const auto errors = ssa::verify(*fn, module); !errors.empty())
-    throw std::logic_error("lower_function: " + ssa::to_string(errors.front().code, errors.front().argument));
   return fn;
 }
 
