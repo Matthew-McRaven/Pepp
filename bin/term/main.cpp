@@ -86,6 +86,8 @@ int main(int argc, char **argv) {
   const bool is_pepp_term = lower_name.ends_with("term");
   CLI::App app{"Pepp", "pepp"};
   app.set_help_flag("-h,--help", "Display this help message and exit.");
+  // Match one command, so that later arguments can be file names such as il.
+  app.require_subcommand(0, 1);
 
   auto shared_flags = detail::SharedFlags{.kind = detail::SharedFlags::Kind::DEFAULT};
   auto ed = app.add_option("-e,--edition", shared_flags.edValue,
