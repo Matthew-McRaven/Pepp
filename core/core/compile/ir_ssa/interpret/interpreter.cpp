@@ -18,6 +18,7 @@
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
 #include <algorithm>
 #include <array>
+#include <deque>
 #include <fmt/format.h>
 #include <span>
 #include <stdexcept>
@@ -70,7 +71,12 @@ struct Frame {
   std::vector<u64> tmps;
   // After a ret, the block that ran it.
   const Block *block;
-  u32 depth;
+  // The index in the block of the next instruction to execute. While a callee runs, the call is the one before it.
+  std::size_t next_ins = 0;
+  // Where the caller reads an aggregate result.
+  u64 result_address = 0;
+  // Returning releases the memory allocated after this mark.
+  u64 mark = 0;
   std::optional<u64> result;
 };
 
@@ -90,8 +96,7 @@ public:
 
   // Allocate the globals and one address per function, then write the data items.
   std::expected<void, RunError> place_symbols();
-  std::expected<std::optional<u64>, RunError> call(const Module &module, const Function &fn, std::span<const u64> args,
-                                                   u32 depth);
+  std::expected<std::optional<u64>, RunError> run(const Module &module, const Function &fn);
   u64 steps() const noexcept { return _steps; }
 
 private:
@@ -114,8 +119,13 @@ private:
   std::expected<std::array<u64, 2>, RunError> operands(const Frame &frame, const Ins &ins) const;
   void assign(Frame &frame, Ref to, u64 value) const;
   std::expected<void, RunError> step(const Frame &frame);
+  // Each byval argument is the address of the aggregate to copy.
+  std::expected<void, RunError> push_frame(const Module &module, const Function &fn, std::span<const u64> args);
+  // Must follow a ret. Returns the result, and assigns it in the caller if the call has a destination.
+  std::expected<std::optional<u64>, RunError> pop_frame();
   std::expected<void, RunError> execute(Frame &frame, const Ins &ins);
   std::expected<void, RunError> load(Frame &frame, const Ins &ins);
+  // Pushes a frame for a defined callee, so the caller has no result until pop_frame().
   std::expected<void, RunError> execute_call(Frame &frame, const Ins &ins);
   // Returns the address of new zeroed bytes with the size and alignment of the type.
   std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
@@ -140,6 +150,8 @@ private:
   Memory _memory;
   u64 _pointer_mask;
   u64 _steps = 0;
+  // The running function's frame is last. A deque keeps the caller's frame in place when a call pushes another.
+  std::deque<Frame> _frames;
   // For each module, the address of every symbol it can refer to, keyed by StringID::value.
   std::unordered_map<const Module *, std::unordered_map<u32, u64>> _addresses;
   // Keyed by address.
@@ -270,17 +282,41 @@ std::expected<void, RunError> Interpreter::step(const Frame &frame) {
   return {};
 }
 
-std::expected<std::optional<u64>, RunError> Interpreter::call(const Module &module, const Function &fn,
-                                                              std::span<const u64> args, u32 depth) {
-  Frame frame{
-      .module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start(), .depth = depth};
-  if (depth > _limits.call_depth) return std::unexpected(fail(RunErrorCode::CallDepth, frame));
+std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &module, const Function &fn) {
+  if (const auto pushed = push_frame(module, fn, {}); !pushed) return std::unexpected(pushed.error());
+  std::optional<u64> result;
+  while (!_frames.empty()) {
+    Frame &frame = _frames.back();
+    const auto &ins = frame.block->ins;
+    if (frame.next_ins < ins.size()) {
+      if (const auto executed = execute(frame, ins[frame.next_ins++]); !executed)
+        return std::unexpected(executed.error());
+    } else if (const auto next = jump(frame); !next) return std::unexpected(next.error());
+    else if (*next) {
+      frame.block = *next;
+      frame.next_ins = 0;
+    } else {
+      const auto returned = pop_frame();
+      if (!returned) return std::unexpected(returned.error());
+      result = *returned;
+    }
+  }
+  return result;
+}
+
+std::expected<void, RunError> Interpreter::push_frame(const Module &module, const Function &fn,
+                                                      std::span<const u64> args) {
+  Frame &frame = _frames.emplace_back(
+      Frame{.module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start()});
+  if (_frames.size() - 1 > _limits.call_depth) return std::unexpected(fail(RunErrorCode::CallDepth, frame));
   // Allocate an aggregate result before taking the mark, because the caller reads it after release(). It lasts until
   // the caller returns, as an alloc does.
-  const TypeID result_type = fn.signature.result.aggregate;
-  const auto result_address = result_type ? allocate_aggregate(frame, result_type) : std::expected<u64, RunError>{0};
-  if (!result_address) return std::unexpected(result_address.error());
-  const u64 mark = _memory.mark();
+  if (const TypeID result_type = fn.signature.result.aggregate) {
+    const auto address = allocate_aggregate(frame, result_type);
+    if (!address) return std::unexpected(address.error());
+    frame.result_address = *address;
+  }
+  frame.mark = _memory.mark();
   const auto &params = frame.block->params;
   for (std::size_t i = 0; i < params.size() && i < args.size(); ++i) {
     const AbiParam &param = fn.signature.params[i];
@@ -289,23 +325,31 @@ std::expected<std::optional<u64>, RunError> Interpreter::call(const Module &modu
     if (!arg) return std::unexpected(arg.error());
     assign(frame, Ref::tmp(params[i]), *arg);
   }
-  const Block *next = frame.block;
-  do {
-    frame.block = next;
-    for (const Ins &ins : frame.block->ins)
-      if (const auto executed = execute(frame, ins); !executed) return std::unexpected(executed.error());
-    const auto jumped = jump(frame);
-    if (!jumped) return std::unexpected(jumped.error());
-    next = *jumped;
-  } while (next);
-  if (result_type) {
-    const u64 size = module.types[result_type.value].layout.size;
-    const auto copied = _memory.copy(frame.result.value_or(0), *result_address, size);
-    if (!copied) return std::unexpected(fail(copied.error(), frame));
-    frame.result = *result_address;
+  return {};
+}
+
+std::expected<std::optional<u64>, RunError> Interpreter::pop_frame() {
+  const Frame callee = std::move(_frames.back());
+  _frames.pop_back();
+  std::optional<u64> result = callee.result;
+  if (const TypeID result_type = callee.fn.signature.result.aggregate) {
+    const u64 size = callee.module.types[result_type.value].layout.size;
+    const auto copied = _memory.copy(callee.result.value_or(0), callee.result_address, size);
+    if (!copied) return std::unexpected(fail(copied.error(), callee));
+    result = callee.result_address;
   }
-  _memory.release(mark);
-  return frame.result;
+  _memory.release(callee.mark);
+  if (_frames.empty()) return result;
+
+  Frame &caller = _frames.back();
+  const Ins &call = caller.block->ins[caller.next_ins - 1];
+  if (!call.to) return result;
+  const u64 value = result.value_or(0);
+  // jump() checks the result against the callee's type, which may differ from the call site's.
+  if (!is_extended(call_site(caller.fn, call).signature.result.type, value, _layout))
+    return std::unexpected(fail(RunErrorCode::UnextendedValue, caller, callee.module, callee.fn.name));
+  assign(caller, call.to, value);
+  return result;
 }
 
 std::expected<u64, RunError> Interpreter::allocate_aggregate(const Frame &frame, TypeID type) {
@@ -377,15 +421,7 @@ std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins 
   }
   if (!callee->second.fn) return call_runtime(frame, ins, callee->second, args);
   else if (const auto checked = check_call(frame, site, ins, args, callee->second); !checked) return checked;
-  const auto result = call(*callee->second.module, *callee->second.fn, args, frame.depth + 1);
-  if (!result) return std::unexpected(result.error());
-  if (!ins.to) return {};
-  const u64 value = result->value_or(0);
-  // jump() checks the result against the callee's type, which may differ from the call site's.
-  if (!is_extended(site.signature.result.type, value, _layout))
-    return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, *callee->second.module, callee->second.name));
-  assign(frame, ins.to, value);
-  return {};
+  return push_frame(*callee->second.module, *callee->second.fn, args);
 }
 
 std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
@@ -518,7 +554,7 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
   Interpreter interpreter(modules, limits);
   if (const auto placed = interpreter.place_symbols(); !placed) return std::unexpected(placed.error());
   const auto cls = promoted_class(fn.signature.result.type, module.layout);
-  return interpreter.call(module, fn, {}, 0).transform([&](std::optional<u64> result) {
+  return interpreter.run(module, fn).transform([&](std::optional<u64> result) {
     RunResult ret{.value = std::nullopt, .steps = interpreter.steps()};
     if (result && cls) ret.value = sign_extend(*result, *cls);
     return ret;

@@ -47,7 +47,7 @@ std::string to_string(const RunError &error);
 struct RunLimits {
   // The most instructions and jumps a run may execute, excluding nops.
   u64 steps = 10'000'000;
-  // The most nested calls. Each one recurses on the host's stack.
+  // The most nested calls.
   u32 call_depth = 1000;
 };
 
