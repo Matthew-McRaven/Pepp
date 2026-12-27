@@ -492,6 +492,26 @@
       "name": "accumulate",
       "source": "programs/accumulate.c",
       "result": 22240
+    },
+    {
+      "name": "disjoint_arrays",
+      "source": "programs/disjoint_arrays.c",
+      "result": 16256
+    },
+    {
+      "name": "wide_switch",
+      "source": "programs/wide_switch.c",
+      "result": 19945
+    },
+    {
+      "name": "wide_records",
+      "source": "programs/wide_records.c",
+      "result": 3331
+    },
+    {
+      "name": "dispatch",
+      "source": "programs/dispatch.c",
+      "result": 868
     }
   ]
 }
