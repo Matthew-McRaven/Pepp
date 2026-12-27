@@ -55,7 +55,7 @@ public:
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
-  Token read_token();
+  Token lex_token();
   Token make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept;
   Token make_punct(lex::Punct kind, support::Location start, std::string_view text) const noexcept;
 };

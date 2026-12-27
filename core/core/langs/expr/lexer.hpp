@@ -58,7 +58,7 @@ public:
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
-  Token read_token();
+  Token lex_token();
   // Skip whitespace and closed block comments.
   void skip_blanks();
   // Create tokens that span from start to _cursor.

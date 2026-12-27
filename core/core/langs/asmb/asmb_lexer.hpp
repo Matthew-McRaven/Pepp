@@ -45,7 +45,7 @@ public:
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
-  AsmbToken read_token();
+  AsmbToken lex_token();
 
   AsmbOptions _opts;
 };

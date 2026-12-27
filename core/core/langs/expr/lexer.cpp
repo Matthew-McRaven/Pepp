@@ -176,9 +176,9 @@ void Lexer::skip_blanks() {
   }
 }
 
-Token *Lexer::next_token() { return token_arena().make<Token>(read_token()); }
+Token *Lexer::next_token() { return token_arena().make<Token>(lex_token()); }
 
-Token Lexer::read_token() {
+Token Lexer::lex_token() {
   using lex::TokenCategory;
   skip_blanks();
   const auto start = _cursor.location();

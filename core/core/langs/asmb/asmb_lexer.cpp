@@ -73,9 +73,9 @@ bool is_symbol_name(std::string_view text) noexcept {
 AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options, support::SourceFileID file)
     : LexerWithArena(std::move(data), file), _opts(std::move(options)) {}
 
-AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(read_token()); }
+AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(lex_token()); }
 
-AsmbToken AsmbLexer::read_token() {
+AsmbToken AsmbLexer::lex_token() {
   while (input_remains() && _cursor.peek() != '\n' && bits::is_ascii_space(_cursor.peek())) _cursor.skip(1);
   const auto start = _cursor.location();
   const auto rest = _cursor.rest();
