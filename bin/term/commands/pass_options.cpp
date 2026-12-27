@@ -247,7 +247,7 @@ struct VerifyFlag {
 const std::array verify_flags{
     VerifyFlag{"--verify-determinism", &PassOptions::verify_determinism,
                "Run the passes on two parses of the input, and fail if the results differ"},
-    VerifyFlag{"--verify-round-trip", &PassOptions::verify_round_trip,
+    VerifyFlag{"--verify-roundtrip", &PassOptions::verify_round_trip,
                "Reparse the IL after each pass, and fail if it prints differently"},
 };
 
@@ -345,7 +345,7 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
   using ssa::PassCaptureMode;
   auto *passes = add_pass_list_option(command, "--passes", options.passes, "Run the listed IL passes in order");
   add_pipeline_options(command, options)->excludes(passes);
-  add_pass_list_option(command, "--remarks", options.remarks, "Print remarks from the listed passes");
+  add_pass_list_option(command, "--pass-remarks", options.remarks, "Print remarks from the listed passes");
   auto *print_after = command
       .add_option_function<std::vector<std::string>>(
           "--print-after", [&options](const auto &names) {
@@ -361,7 +361,7 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
                          "Print IL after each pass")
       ->excludes(print_after);
   command
-      .add_option("--filter-functions", options.functions,
+      .add_option("--filter-print-funcs", options.functions,
                   "Select functions for IL dumps, diffs, statistics and remarks")
       ->delimiter(',')
       ->allow_extra_args(false)

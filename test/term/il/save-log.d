@@ -1,6 +1,6 @@
 #name: il saves the pass log as JSON and reports pass timings
-#run: il --passes=remove_unreachable_blocks --print-changed --filter-functions=main --save-log=pass.json -o out.ssa observability.ssa
-#run: il --passes=remove_unreachable_blocks --print-changed --filter-functions=main --time-passes --save-log=- observability.ssa
+#run: il --passes=remove_unreachable_blocks --print-changed --filter-print-funcs=main --save-log=pass.json -o out.ssa observability.ssa
+#run: il --passes=remove_unreachable_blocks --print-changed --filter-print-funcs=main --time-passes --save-log=- observability.ssa
 
 #...
 \{

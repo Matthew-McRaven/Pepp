@@ -33,7 +33,7 @@ class Option;
 
 namespace term {
 
-// The output format of a diff of two IL texts, named as in GNU diff.
+// The output format of a diff of two IL texts.
 struct DiffFormat {
   bool side_by_side = false;
   int column_width = pepp::bts::LineDiff::default_column_width;
