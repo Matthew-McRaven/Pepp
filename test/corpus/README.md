@@ -81,7 +81,6 @@ one program reaches every counter and routine. The table omits passes with no co
 
 | Counter or routine | Programs |
 |---|---|
-| `jumps_replaced` of `simplcfg` | `equal_arms` |
 | `__divdi3`, `__moddi3` | `av_reduce`, `divide` |
 | `__udivhi3` | `divide`, `isqrt` |
 | `__umodhi3` | `divide`, `parse_ubx` |

@@ -50,8 +50,6 @@ struct BlockCall {
   Block *block = nullptr;
   // Arguments for the parameters of the block, in the order of Block::params.
   std::vector<Ref> args;
-
-  bool operator==(const BlockCall &) const = default;
 };
 
 struct Jump {
@@ -74,7 +72,6 @@ struct Jump {
   Ins comparison_ins() const noexcept { return {comparison, ValueClass::I16, {}, {arg, rhs}}; }
   std::span<const BlockCall> successors() const noexcept;
   std::span<BlockCall> successors() noexcept;
-  bool operator==(const Jump &) const = default;
 };
 
 // Compares the value in the width of the class. Throws std::logic_error unless the jump is a brif or switch.

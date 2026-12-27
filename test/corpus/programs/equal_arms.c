@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// Adds the same two values in both arms of an `if`. `gvn` merges the additions, so `simplcfg` can remove the branch.
+// Adds the same two values in both arms of an `if`. `gvn` merges the additions, so `simpljmp` can remove the branch.
 struct pair {
   int a;
   int b;
