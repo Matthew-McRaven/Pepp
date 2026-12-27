@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
@@ -57,12 +58,8 @@ std::map<std::string, std::string> source_paths(const Files &files, const std::s
 
 std::string first_error(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
                         const std::string &path) {
-  for (const auto &[where, diagnostic] : diagnostics) {
-    if (diagnostic.severity < Severity::Error) continue;
-    else if (!where.file) return fmt::format("{}: {}", path, diagnostic.message);
-    return fmt::format("{}:{}: {}", sources.name(where.file), where.physical_line(), diagnostic.message);
-  }
-  return "unknown error";
+  const auto text = format_diagnostics(diagnostics, sources, path, Severity::Error);
+  return text.substr(0, text.find('\n'));
 }
 
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {

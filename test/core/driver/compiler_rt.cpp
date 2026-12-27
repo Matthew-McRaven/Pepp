@@ -83,7 +83,7 @@ main:    SUBSP   10,i
     const auto files = tar_files({{"compiler-rt/value.c", "\nint value(void) { return x; }\n"}});
     const auto undeclared = tc::build_pep10_compiler_rt(*files);
     REQUIRE(!undeclared);
-    CHECK(undeclared.error().starts_with("compiler-rt/value.c:2: "));
+    CHECK(undeclared.error().starts_with("compiler-rt/value.c:2:26: error: "));
     CHECK(!tc::build_pep10_compiler_rt(TarFilesystemProvider(nullptr)));
   }
 }
