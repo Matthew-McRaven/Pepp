@@ -42,8 +42,6 @@
 namespace {
 namespace expr = pepp::tc::expr;
 
-using Arguments = std::span<const expr::Argument>;
-using Types = std::span<const expr::Type>;
 using Category = expr::Function::Category;
 constexpr std::array value_parameter{expr::Function::Parameter::Value};
 constexpr std::array symbol_parameter{expr::Function::Parameter::Symbol};
@@ -53,42 +51,47 @@ constexpr std::array value_if_constant_parameter{expr::Function::Parameter::Valu
 // e.g., 0x12345FFF. Without addition, lo=0xFFF, hi=x012345000
 // lo is sign extend to 0xFFFF'FFFF, so a lui/addi pair would compute 12344FFF
 // So we need to round hi up when lo is negative (bit 11 / 0x800)is set.
-std::expected<expr::Value, expr::NullaryError> hi20(Arguments arguments, expr::Type) {
+std::expected<expr::Value, expr::NullaryError> hi20(std::span<const expr::Argument> arguments, expr::Type) {
   const auto x = std::get<expr::Value>(arguments[0]);
   return expr::Value{(((x.bits & 0xFFFF'FFFF) + 0x800) >> 12) & 0xF'FFFF, {32, expr::Signedness::Unsigned}};
 }
-expr::Type hi_type(Types, expr::Type) { return {32, expr::Signedness::Unsigned}; }
+expr::Type hi_type(std::span<const expr::Type>, expr::Type) { return {32, expr::Signedness::Unsigned}; }
 
 // Sign-extended lower 12 bits.
-std::expected<expr::Value, expr::NullaryError> lo12(Arguments arguments, expr::Type) {
+std::expected<expr::Value, expr::NullaryError> lo12(std::span<const expr::Argument> arguments, expr::Type) {
   const auto x = std::get<expr::Value>(arguments[0]);
   // branch-free sign extension of 12-bit quantity to 32-bits.
   const auto sign_extended = (((x.bits & 0xFFF) ^ 0x800) - 0x800);
   return expr::Value{sign_extended & 0xFFFF'FFFF, {32, expr::Signedness::Signed}};
 }
-expr::Type lo_type(Types, expr::Type) { return {32, expr::Signedness::Signed}; }
+expr::Type lo_type(std::span<const expr::Type>, expr::Type) { return {32, expr::Signedness::Signed}; }
 
 // 1 if the symbol has been defined before this point, else 0.
-std::expected<expr::Value, expr::NullaryError> defined(Arguments arguments, expr::Type default_type) {
+std::expected<expr::Value, expr::NullaryError> defined(std::span<const expr::Argument> arguments,
+                                                       expr::Type default_type) {
   const auto &symbol = std::get<expr::EvaluatedSymbol>(arguments[0]);
   const bool is_defined = symbol.state != pepp::core::symbol::DefinitionState::Undefined;
   return expr::Value{is_defined, {default_type.bits, expr::Signedness::Signed}};
 }
 
 // 1 if the expression is constant right now, else 0.
-std::expected<expr::Value, expr::NullaryError> constant(Arguments arguments, expr::Type default_type) {
+std::expected<expr::Value, expr::NullaryError> constant(std::span<const expr::Argument> arguments,
+                                                        expr::Type default_type) {
   const bool is_constant = std::get<std::optional<expr::Value>>(arguments[0]).has_value();
   return expr::Value{is_constant, {default_type.bits, expr::Signedness::Signed}};
 }
 
 // Bits needed to hold the value, counting a sign bit only if it is negative. e.g., 0xFFFFFFFF and -0x80000000 need 32.
-std::expected<expr::Value, expr::NullaryError> bitwidth(Arguments arguments, expr::Type default_type) {
+std::expected<expr::Value, expr::NullaryError> bitwidth(std::span<const expr::Argument> arguments,
+                                                        expr::Type default_type) {
   const auto x = std::get<expr::Value>(arguments[0]);
   const bool negative = x.type.sign == expr::Signedness::Signed && x.as_signed() < 0;
   const u64 width = negative ? bits::signed_bitcount(x.as_signed()) : bits::unsigned_bitcount(x.bits);
   return expr::Value{width, {default_type.bits, expr::Signedness::Signed}};
 }
-expr::Type bitwidth_type(Types, expr::Type default_type) { return {default_type.bits, expr::Signedness::Signed}; }
+expr::Type bitwidth_type(std::span<const expr::Type>, expr::Type default_type) {
+  return {default_type.bits, expr::Signedness::Signed};
+}
 
 const std::array<expr::Function, 8> functions{{
     // Relocation modifiers

@@ -182,7 +182,6 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
   using Parser = pepp::tc::parser::RISCVParser;
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
-  using Symbols = std::map<std::string, pepp::core::symbol::Entry *>;
   // Assemble, assign addresses, and convert to object code, returning all symbol declarations.
   auto assemble = [](pepp::tc::AsmbContext &ctx, const char *source, u32 &total_size) {
     pepp::tc::DiagnosticTable diag;
@@ -196,13 +195,14 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
     total_size = 0;
     for (const auto &pair : addresses.container) total_size += pair.second.size;
     (void)pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
-    Symbols ret;
+    std::map<std::string, pepp::core::symbol::Entry *> ret;
     for (const auto &line : results)
       if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) ret[std::string(sym->entry->name)] = sym->entry;
     return ret;
   };
 
-  const auto check = [](const Symbols &symbols, const std::vector<Expect> &expected) {
+  const auto check = [](const std::map<std::string, pepp::core::symbol::Entry *> &symbols,
+                        const std::vector<Expect> &expected) {
     REQUIRE(symbols.size() == expected.size());
     for (const auto &e : expected) {
       CAPTURE(e.name);

@@ -35,62 +35,75 @@ std::vector<std::string> reprs(std::string text, pepp::tc::expr::Options options
 } // namespace
 
 TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using V = std::vector<std::string>;
   SECTION("full-stop/. depends on the lexer's options") {
     using Identifiers = pepp::tc::expr::Options::Identifiers;
     // Disabled
-    CHECK(reprs("a.b .") == V{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "EoF()"});
+    CHECK(reprs("a.b .") ==
+          std::vector<std::string>{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "EoF()"});
     // Only leading, so a lone . is the location counter and .Lx a GNU local label.
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
-          V{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)", "Identifier(%hi)", "EoF()"});
+          std::vector<std::string>{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)",
+                                   "Identifier(%hi)", "EoF()"});
     // main.0 is a static local in GCC's output.
     CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2", {.identifiers = Identifiers::Gas}) ==
-          V{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)", "Literal(+)", "Integer(1)",
-            "Identifier(x$)", "Identifier($x)", "Identifier(é2)", "EoF()"});
+          std::vector<std::string>{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)",
+                                   "Literal(+)", "Integer(1)", "Identifier(x$)", "Identifier($x)", "Identifier(é2)",
+                                   "EoF()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
-          V{"Identifier(%hi)", "Identifier(a)", "Identifier(%b)", "EoF()"});
+          std::vector<std::string>{"Identifier(%hi)", "Identifier(a)", "Identifier(%b)", "EoF()"});
     // When free standing or percent is not in identifiers, % is a literal
-    CHECK(reprs("%hi a % b") ==
-          V{"Literal(%)", "Identifier(hi)", "Identifier(a)", "Literal(%)", "Identifier(b)", "EoF()"});
+    CHECK(reprs("%hi a % b") == std::vector<std::string>{"Literal(%)", "Identifier(hi)", "Identifier(a)", "Literal(%)",
+                                                         "Identifier(b)", "EoF()"});
   }
   SECTION("Various integers") {
-    CHECK(reprs("0 42 0x1F 0XfF") == V{"Integer(0)", "Integer(42)", "Integer(0x1F)", "Integer(0xFF)", "EoF()"});
+    CHECK(reprs("0 42 0x1F 0XfF") ==
+          std::vector<std::string>{"Integer(0)", "Integer(42)", "Integer(0x1F)", "Integer(0xFF)", "EoF()"});
     CHECK(reprs("18446744073709551615 0xFFFFFFFFFFFFFFFF") ==
-          V{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
+          std::vector<std::string>{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
     // Signs are operators, not part of the integer.
-    CHECK(reprs("-5 +5") == V{"Literal(-)", "Integer(5)", "Literal(+)", "Integer(5)", "EoF()"});
+    CHECK(reprs("-5 +5") == std::vector<std::string>{"Literal(-)", "Integer(5)", "Literal(+)", "Integer(5)", "EoF()"});
     // Like the assembler's lexer, a digit run ends at the first non-digit.
-    CHECK(reprs("12ab") == V{"Integer(12)", "Identifier(ab)", "EoF()"});
+    CHECK(reprs("12ab") == std::vector<std::string>{"Integer(12)", "Identifier(ab)", "EoF()"});
   }
   SECTION("All operators") {
     CHECK(reprs("<< >> <= >= == != && || + - * / % < > & ^ | ~ ! ( ) ,") ==
-          V{"Literal(<<)", "Literal(>>)", "Literal(<=)", "Literal(>=)", "Literal(==)", "Literal(!=)", "Literal(&&)", "Literal(||)", "Literal(+)", "Literal(-)", "Literal(*)", "Literal(/)",
-            "Literal(%)", "Literal(<)", "Literal(>)", "Literal(&)", "Literal(^)", "Literal(|)", "Literal(~)", "Literal(!)", "Literal(()", "Literal())", "Literal(,)", "EoF()"});
-    CHECK(reprs("a<<<b") == V{"Identifier(a)", "Literal(<<)", "Literal(<)", "Identifier(b)", "EoF()"});
-    CHECK(reprs("a&&&b") == V{"Identifier(a)", "Literal(&&)", "Literal(&)", "Identifier(b)", "EoF()"});
+          std::vector<std::string>{"Literal(<<)", "Literal(>>)", "Literal(<=)", "Literal(>=)", "Literal(==)",
+                                   "Literal(!=)", "Literal(&&)", "Literal(||)", "Literal(+)",  "Literal(-)",
+                                   "Literal(*)",  "Literal(/)",  "Literal(%)",  "Literal(<)",  "Literal(>)",
+                                   "Literal(&)",  "Literal(^)",  "Literal(|)",  "Literal(~)",  "Literal(!)",
+                                   "Literal(()",  "Literal())",  "Literal(,)",  "EoF()"});
+    CHECK(reprs("a<<<b") ==
+          std::vector<std::string>{"Identifier(a)", "Literal(<<)", "Literal(<)", "Identifier(b)", "EoF()"});
+    CHECK(reprs("a&&&b") ==
+          std::vector<std::string>{"Identifier(a)", "Literal(&&)", "Literal(&)", "Identifier(b)", "EoF()"});
   }
   SECTION("Identifiers and character constants") {
-    CHECK(reprs("foo _bar x2") == V{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "EoF()"});
+    CHECK(reprs("foo _bar x2") ==
+          std::vector<std::string>{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "EoF()"});
     // The token holds the text between the quotes; escapes are decoded by bits::escaped_to_byte().
-    CHECK(reprs(R"('a' '\n' '\x41' '\'')") == V{"CharacterConstant(a)", R"(CharacterConstant(\n))", R"(CharacterConstant(\x41))", R"(CharacterConstant(\'))", "EoF()"});
-    CHECK(reprs(R"('\"' '\f')") == V{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "EoF()"});
+    CHECK(reprs(R"('a' '\n' '\x41' '\'')") ==
+          std::vector<std::string>{"CharacterConstant(a)", R"(CharacterConstant(\n))", R"(CharacterConstant(\x41))",
+                                   R"(CharacterConstant(\'))", "EoF()"});
+    CHECK(reprs(R"('\"' '\f')") ==
+          std::vector<std::string>{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "EoF()"});
   }
   SECTION("An assortment of invalid tokens") {
     CHECK(reprs(R"(; " = $ #)") ==
-          V{"Invalid(;)", "Invalid(\")", "Invalid(=)", "Invalid($)", "Invalid(#)", "EoF()"});
-    CHECK(reprs("0x") == V{"Invalid(0x)", "EoF()"});
-    CHECK(reprs("18446744073709551616") == V{"Invalid(18446744073709551616)", "EoF()"}); // Exceeds 64 bits.
-    CHECK(reprs("'ab'") == V{"Invalid(')", "Identifier(ab)", "Invalid(')", "EoF()"});
+          std::vector<std::string>{"Invalid(;)", "Invalid(\")", "Invalid(=)", "Invalid($)", "Invalid(#)", "EoF()"});
+    CHECK(reprs("0x") == std::vector<std::string>{"Invalid(0x)", "EoF()"});
+    CHECK(reprs("18446744073709551616") ==
+          std::vector<std::string>{"Invalid(18446744073709551616)", "EoF()"}); // Exceeds 64 bits.
+    CHECK(reprs("'ab'") == std::vector<std::string>{"Invalid(')", "Identifier(ab)", "Invalid(')", "EoF()"});
     // No name may contain a no-break space, a curly quote, or a truncated UTF-8 sequence, so each byte becomes Invalid.
     CHECK(reprs("\xC2\xA0 \xE2\x80\x99 \xC3", {.identifiers = pepp::tc::expr::Options::Identifiers::Gas}) ==
-          V{"Invalid(\xC2)", "Invalid(\xA0)", "Invalid(\xE2)", "Invalid(\x80)", "Invalid(\x99)", "Invalid(\xC3)",
-            "EoF()"});
+          std::vector<std::string>{"Invalid(\xC2)", "Invalid(\xA0)", "Invalid(\xE2)", "Invalid(\x80)", "Invalid(\x99)",
+                                   "Invalid(\xC3)", "EoF()"});
   }
   SECTION("Whitespace and newlines") {
-    CHECK(reprs("") == V{"EoF()"});
-    CHECK(reprs(" \t a \r\n b ") == V{"Identifier(a)", "Newline()", "Identifier(b)", "EoF()"});
+    CHECK(reprs("") == std::vector<std::string>{"EoF()"});
+    CHECK(reprs(" \t a \r\n b ") == std::vector<std::string>{"Identifier(a)", "Newline()", "Identifier(b)", "EoF()"});
   }
   SECTION("Locations are relative to the start of the input") {
     Lexer lexer(SeekableData("  ab+0x10", Location(2, 5)));

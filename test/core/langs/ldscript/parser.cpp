@@ -77,16 +77,17 @@ std::vector<std::string> reprs(std::string text) {
 } // namespace
 
 TEST_CASE("ld script expressions", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using V = std::vector<std::string>;
   SECTION("Words") {
     // Each word is lexed whole, as a number, or as a name unless it starts with a digit.
-    CHECK(reprs("$10K 1bh 12b") == V{"Integer(0x4000)", "Integer(0x1B)", "Invalid(12b)", "EoF()"});
+    CHECK(reprs("$10K 1bh 12b") ==
+          std::vector<std::string>{"Integer(0x4000)", "Integer(0x1B)", "Invalid(12b)", "EoF()"});
     CHECK(reprs("bad fade . .text a.b __global_pointer$ _start-2") ==
-          V{"Identifier(bad)", "Identifier(fade)", "Literal(.)", "Identifier(.text)", "Identifier(a.b)",
-            "Identifier(__global_pointer$)", "Identifier(_start)", "Literal(-)", "Integer(2)", "EoF()"});
-    CHECK(reprs("'a'") == V{"Invalid(')", "Identifier(a)", "Invalid(')", "EoF()"});
+          std::vector<std::string>{"Identifier(bad)", "Identifier(fade)", "Literal(.)", "Identifier(.text)",
+                                   "Identifier(a.b)", "Identifier(__global_pointer$)", "Identifier(_start)",
+                                   "Literal(-)", "Integer(2)", "EoF()"});
+    CHECK(reprs("'a'") == std::vector<std::string>{"Invalid(')", "Identifier(a)", "Invalid(')", "EoF()"});
     // An unclosed comment is invalid.
-    CHECK(reprs("a /* x") == V{"Identifier(a)", "Invalid(/* x)", "EoF()"});
+    CHECK(reprs("a /* x") == std::vector<std::string>{"Identifier(a)", "Invalid(/* x)", "EoF()"});
   }
   SECTION("Expressions span lines and comments") {
     const auto options = expression_options();

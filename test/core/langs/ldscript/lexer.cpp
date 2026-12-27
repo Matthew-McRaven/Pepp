@@ -39,14 +39,13 @@ std::vector<std::string> reprs(std::string text) {
 } // namespace
 
 TEST_CASE("ld script lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using V = std::vector<std::string>;
   CHECK(reprs("x=1 *(.text.*) -lc # c\n/* d\n */ \"a b\" {}") ==
-        V{"Identifier(x)", "Literal(=)", "Identifier(1)", "Identifier(*)", "Literal(()", "Identifier(.text.*)",
-          "Literal())", "Identifier(-lc)", "InlineComment( c)", "BlockComment( d\n )", "StringConstant(a b)",
-          "Literal({)", "Literal(})", "EoF()"});
+        std::vector<std::string>{"Identifier(x)", "Literal(=)", "Identifier(1)", "Identifier(*)", "Literal(()",
+                                 "Identifier(.text.*)", "Literal())", "Identifier(-lc)", "InlineComment( c)",
+                                 "BlockComment( d\n )", "StringConstant(a b)", "Literal({)", "Literal(})", "EoF()"});
   // An unclosed string or comment consumes the rest of the input.
-  CHECK(reprs("a \"b c") == V{"Identifier(a)", "Invalid(\"b c)", "EoF()"});
-  CHECK(reprs("a /* b") == V{"Identifier(a)", "Invalid(/* b)", "EoF()"});
+  CHECK(reprs("a \"b c") == std::vector<std::string>{"Identifier(a)", "Invalid(\"b c)", "EoF()"});
+  CHECK(reprs("a /* b") == std::vector<std::string>{"Identifier(a)", "Invalid(/* b)", "EoF()"});
   CHECK(pepp::tc::ldscript::is_unquoted_identifier(".text.*"));
   CHECK(!pepp::tc::ldscript::is_unquoted_identifier("a b"));
 }

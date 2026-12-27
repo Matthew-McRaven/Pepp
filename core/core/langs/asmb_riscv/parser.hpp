@@ -117,8 +117,8 @@ private:
   std::deque<std::string> _expansion_text;
   // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
   std::optional<support::SourceLocation> _instantiation_location;
-  // The expressions read by the statements being parsed, one scope per nested statement.
-  ExpressionCache _expressions;
+  // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
+  std::vector<ExpressionResult> _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
   AsmbContext &_ctx;
   StreamerBase _streamer;
