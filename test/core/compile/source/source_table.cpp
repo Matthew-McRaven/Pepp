@@ -17,6 +17,7 @@
 
 #include "core/compile/source/source_table.hpp"
 #include <catch/catch.hpp>
+#include <memory>
 #include <string>
 
 TEST_CASE("Missing source location has physical line zero", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -50,9 +51,11 @@ TEST_CASE("Source file table", "[scope:core][scope:core.compile][kind:unit][arch
   SECTION("setting contents twice keeps the first text") {
     SourceFileTable table;
     auto id = table.find_or_add("a.h");
-    CHECK(table.set_contents(id, "one"));
+    const auto text = std::make_shared<const std::string>("one");
+    CHECK(table.set_contents(id, text));
     CHECK(!table.set_contents(id, "two"));
     CHECK(table.contents(id) == "one");
+    CHECK(table.contents(id).data() == text->data());
   }
   SECTION("find_or_add adds return the same ID") {
     SourceFileTable table;

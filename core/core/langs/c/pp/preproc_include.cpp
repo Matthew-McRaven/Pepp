@@ -40,11 +40,11 @@
 
 #include <algorithm>
 #include <iterator>
+#include "core/io/vfs.hpp"
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/header_search.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/pp/token_util.hpp"
-#include "core/langs/c/vfs.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::c {
@@ -52,9 +52,10 @@ namespace {
 
 constexpr u32 MAX_INCLUDE_DEPTH = 200;
 
-support::SourceFileID register_file(support::SourceFileTable &sources, const std::string &path, std::string_view text) {
+support::SourceFileID register_file(support::SourceFileTable &sources, const std::string &path,
+                                    std::shared_ptr<const std::string> text) {
   const auto id = sources.find_or_add(path);
-  sources.set_contents(id, text);
+  sources.set_contents(id, std::move(text));
   return id;
 }
 
@@ -83,7 +84,7 @@ support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
   if (auto id = sources.find(normalized); id && sources.has_contents(id)) return id;
   const auto contents = _ctx.vfs().read(normalized);
   if (!contents) return {};
-  return register_file(sources, normalized, *contents);
+  return register_file(sources, normalized, contents);
 }
 
 std::optional<HeaderName> DirectiveProcessor::read_header_operand(SpanCursor &cursor) {
@@ -103,7 +104,7 @@ std::optional<ResolvedHeader> DirectiveProcessor::resolve_directive_header(const
 }
 
 support::SourceFileID DirectiveProcessor::add_dependency(const Token &hash, const ResolvedHeader &header) {
-  const auto id = register_file(_ctx.sources(), header.path, *header.contents);
+  const auto id = register_file(_ctx.sources(), header.path, header.contents);
   const bool in_system_dir = header.search_index && _ctx.options().include_dirs[*header.search_index].is_system;
   _dependencies.add(id, in_system_dir || _dependencies.is_system(hash.location.file));
   return id;

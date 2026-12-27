@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/vfs.hpp"
+#include "core/io/vfs.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <utility>
 
-namespace pepp::tc::c {
+namespace pepp::bts {
 
 void VirtualFS::add_file(std::string_view path, std::string contents) {
   add_file(path, std::make_shared<const std::string>(std::move(contents)));
@@ -49,4 +49,4 @@ std::string VirtualFS::normalize_path(std::string_view path) {
   return std::filesystem::path(std::move(posix)).lexically_normal().generic_string();
 }
 
-} // namespace pepp::tc::c
+} // namespace pepp::bts

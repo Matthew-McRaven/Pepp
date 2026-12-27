@@ -17,7 +17,7 @@
 #pragma once
 
 #include <deque>
-#include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -54,6 +54,8 @@ public:
   SourceFileID find_or_add(std::string name);
   // Copy text into the file and return true. If the file already has contents, do not modify them and return false.
   bool set_contents(SourceFileID id, std::string_view text);
+  // As above, but share the text. Callers must not pass a null pointer.
+  bool set_contents(SourceFileID id, std::shared_ptr<const std::string> text);
   // True once set_contents has been called for a given file.
   bool has_contents(SourceFileID id) const;
   // Returns an invalid ID if the table does not contain the named file.
@@ -67,13 +69,12 @@ public:
 private:
   struct File {
     std::string name;
-    std::optional<std::string> contents;
+    std::shared_ptr<const std::string> contents;
   };
   const File &at(SourceFileID id) const;
   File &at(SourceFileID id);
 
-  // A deque keeps File addresses stable. Due to short-string optimization, small names are stored within the File
-  // object. Since contents() is a view over a subrange of _files, a vector would invalidate it when growing.
+  // Must be a deque, since name() may return a view of characters stored inside a File.
   std::deque<File> _files;
   std::unordered_map<std::string, SourceFileID, bts::cs_hash, bts::cs_eq> _by_name;
 };

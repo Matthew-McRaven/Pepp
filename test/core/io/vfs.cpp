@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/vfs.hpp"
+#include "core/io/vfs.hpp"
 #include <catch/catch.hpp>
 
-TEST_CASE("C VirtualFS", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::c::VirtualFS;
+TEST_CASE("VirtualFS", "[scope:core][scope:core.io][kind:unit][arch:*]") {
+  using pepp::bts::VirtualFS;
 
   SECTION("Normalization collapses dots, slashes, and backslashes") {
     CHECK(VirtualFS::normalize_path("/sys//include/./stdint.h") == "/sys/include/stdint.h");

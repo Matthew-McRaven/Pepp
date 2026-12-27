@@ -25,11 +25,11 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
+#include "core/io/vfs.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/source_manager.hpp"
-#include "core/langs/c/vfs.hpp"
 
 namespace pepp::tc::c {
 
@@ -57,8 +57,8 @@ public:
   bts::ObjectArena &short_arena() noexcept;
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
-  VirtualFS &vfs() noexcept;
-  const VirtualFS &vfs() const noexcept;
+  bts::VirtualFS &vfs() noexcept;
+  const bts::VirtualFS &vfs() const noexcept;
   // Interns each distinct identifier under one ID.
   bts::HashedStringPool &idents() noexcept;
   const bts::HashedStringPool &idents() const noexcept;
@@ -97,7 +97,7 @@ private:
   TypeInfo *_types = nullptr;
   bts::ObjectArena _short_arena;
   support::SourceFileTable _sources;
-  VirtualFS _vfs;
+  bts::VirtualFS _vfs;
   SourceManager _locations;
   bts::HashedStringPool _idents{_long_arena};
   KeywordTable _keywords{_idents};

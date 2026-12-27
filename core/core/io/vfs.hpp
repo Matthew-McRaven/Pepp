@@ -24,9 +24,9 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace pepp::tc::c {
+namespace pepp::bts {
 
-// An in-memory file store, so the compiler can read files that are not on disk (e.g., from Qt's resource system).
+// An in-memory file store (e.g., for Qt resources).
 class VirtualFS {
 public:
   using FallbackFn = std::function<std::optional<std::string>(std::string_view)>;
@@ -48,4 +48,4 @@ private:
   FallbackFn _fallback;
 };
 
-} // namespace pepp::tc::c
+} // namespace pepp::bts
