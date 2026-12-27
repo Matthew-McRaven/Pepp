@@ -26,13 +26,13 @@
 #include <vector>
 #include "core/formats/tar/packed_tar.hpp"
 #include "core/integers.h"
+#include "core/io/filesystem_provider.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp {
 
-// BuiltinRegistry filesystem backed by a POSIX ustar/PAX TAR archive in memory or on disk.
-class TarFilesystemProvider : public BuiltinRegistry::FilesystemProvider {
+// A POSIX ustar or PAX TAR archive read as a filesystem.
+class TarFilesystemProvider : public bts::FilesystemProvider {
 public:
   // Shared indexed view over a TAR archive's entries, keeping the backing bytes alive.
   struct ArchiveIndex {
@@ -66,7 +66,6 @@ private:
 };
 
 // Open the compiled-in books archive, or an external directory / .tar / .tar.zst when a path is given.
-std::unique_ptr<BuiltinRegistry::FilesystemProvider>
-make_figure_filesystem(const std::filesystem::path &external_path = {});
+std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path = {});
 
 } // namespace pepp

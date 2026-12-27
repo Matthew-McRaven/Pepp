@@ -82,7 +82,7 @@ void start_line(std::span<Token> tokens) {
 support::SourceFileID Preprocessor::load_file(const std::string &normalized) {
   auto &sources = _ctx.sources();
   if (auto id = sources.find(normalized); id && sources.has_contents(id)) return id;
-  const auto contents = _ctx.vfs().read(normalized);
+  const auto contents = _ctx.vfs().read_file(normalized);
   if (!contents) return {};
   return register_file(sources, normalized, contents);
 }

@@ -22,7 +22,7 @@
 #include <random>
 #include <string_view>
 #include <system_error>
-#include "core/resources/disk_filesystem_provider.hpp"
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
@@ -105,7 +105,7 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     CHECK(!fs->read_file((dir.path / "outer.txt").string()).has_value());
     CHECK(fs->enumerate_files("..").empty());
     CHECK(fs->dir_of("..").empty());
-    const pepp::DiskFilesystemProvider disk({});
+    const pepp::bts::DiskFilesystemProvider disk({});
     CHECK(disk.read_file((dir.path / "outer.txt").string()) == "outer\r\n");
     const auto children = disk.enumerate_files(dir.path.string());
     REQUIRE(children.size() == 2);

@@ -17,35 +17,32 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include "core/io/filesystem_provider.hpp"
 
 namespace pepp::bts {
 
 // An in-memory file store (e.g., for Qt resources).
 class VirtualFS {
 public:
-  using FallbackFn = std::function<std::optional<std::string>(std::string_view)>;
-
   void add_file(std::string_view path, std::string contents);
   void add_file(std::string_view path, std::shared_ptr<const std::string> contents);
-  // Set the reader for paths missing from memory. A path it supplies is read once, then cached.
-  void set_fallback(FallbackFn fn);
+  // A path is read from the provider once, then cached. The provider must outlive the VirtualFS.
+  void set_fallback(const FilesystemProvider &provider);
 
   bool exists(std::string_view path) const;
-  // Returns nullptr if neither memory nor the fallback reader has the path.
-  std::shared_ptr<const std::string> read(std::string_view path) const;
+  // Returns nullptr if neither memory nor the fallback provider has the path.
+  std::shared_ptr<const std::string> read_file(std::string_view path) const;
 
   // Collapse '.', '..', backslashes, and duplicate slashes into a canonical POSIX path.
   static std::string normalize_path(std::string_view path);
 
 private:
   mutable std::unordered_map<std::string, std::shared_ptr<const std::string>> _files;
-  FallbackFn _fallback;
+  const FilesystemProvider *_fallback = nullptr;
 };
 
 } // namespace pepp::bts

@@ -44,7 +44,7 @@
 namespace pepp::tc {
 namespace {
 
-using Files = BuiltinRegistry::FilesystemProvider;
+using Files = bts::FilesystemProvider;
 
 // Returns the path of the source file for each stem.
 std::map<std::string, std::string> source_paths(const Files &files) {
@@ -72,7 +72,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
   const auto layout = pep10();
   c::CompileContext ctx(layout);
-  ctx.vfs().set_fallback([&](std::string_view file) { return files.read_file(std::string(file)); });
+  ctx.vfs().set_fallback(files);
 
   c::Preprocessor pp(ctx);
   ssa::Module module;

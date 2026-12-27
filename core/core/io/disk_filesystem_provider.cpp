@@ -15,13 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/resources/disk_filesystem_provider.hpp"
+#include "core/io/disk_filesystem_provider.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <utility>
 
-namespace pepp {
+namespace pepp::bts {
 
 DiskFilesystemProvider::DiskFilesystemProvider(std::filesystem::path base_path) : _base(std::move(base_path)) {}
 
@@ -76,4 +77,4 @@ std::vector<std::string> DiskFilesystemProvider::enumerate_files(const std::stri
   return children;
 }
 
-} // namespace pepp
+} // namespace pepp::bts

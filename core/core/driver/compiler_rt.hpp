@@ -19,20 +19,19 @@
 #include <expected>
 #include <string>
 #include "core/formats/ar/packed_archive.hpp"
+#include "core/io/filesystem_provider.hpp"
 #include "core/link/link_config.hpp"
-#include "core/resources/figures/builtin_registry.hpp"
 
 namespace pepp::tc {
 
 // Returns the archive of Pep/10 objects built from the files of compiler-rt, which must be laid out like core/crt. An
 // assembly file in compiler-rt/pep10 replaces the C file with the same stem. Returns an error if a source does not
 // compile or assemble, or if there are no sources.
-std::expected<bts::PackedInputArchive, std::string>
-build_pep10_compiler_rt(const BuiltinRegistry::FilesystemProvider &files);
+std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const bts::FilesystemProvider &files);
 // Returns the archive for the compiled-in sources. The first call builds it, and throws std::logic_error if a source
 // has an error.
 const bts::PackedInputArchive &pep10_compiler_rt();
 // Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
-std::expected<link::LinkInput, std::string> build_pep10_crt1(const BuiltinRegistry::FilesystemProvider &files);
+std::expected<link::LinkInput, std::string> build_pep10_crt1(const bts::FilesystemProvider &files);
 
 } // namespace pepp::tc

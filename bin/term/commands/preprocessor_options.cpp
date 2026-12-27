@@ -22,6 +22,7 @@
 #include <string_view>
 #include <utility>
 #include "core/compile/diagnostic/format.hpp"
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -151,7 +152,8 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options) {
 
 std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, const PreprocessorOptions &options,
                                          const std::string &input_file) {
-  ctx.vfs().set_fallback(read_text);
+  static const pepp::bts::DiskFilesystemProvider disk({});
+  ctx.vfs().set_fallback(disk);
   for (const auto &macro : options.macros)
     if (macro.undefines) pp.undef(macro.text);
     else pp.define_cli(macro.text);

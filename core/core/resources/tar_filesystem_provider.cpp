@@ -25,8 +25,8 @@
 #include <spdlog/spdlog.h>
 #include <system_error>
 #include <zstd.h>
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/disk_filesystem_provider.hpp"
 #include "core/resources/figures/embedded_books.hpp"
 
 namespace pepp {
@@ -259,11 +259,11 @@ std::vector<std::string> TarFilesystemProvider::enumerate_files(const std::strin
   return it->second;
 }
 
-std::unique_ptr<BuiltinRegistry::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
+std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
   if (external_path.empty()) return TarFilesystemProvider::embedded();
   std::error_code ec;
   if (std::filesystem::is_regular_file(external_path, ec)) return TarFilesystemProvider::from_file(external_path);
-  return std::make_unique<DiskFilesystemProvider>(external_path);
+  return std::make_unique<bts::DiskFilesystemProvider>(external_path);
 }
 
 } // namespace pepp

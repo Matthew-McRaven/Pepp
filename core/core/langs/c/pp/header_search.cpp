@@ -80,7 +80,7 @@ std::optional<ResolvedHeader> resolve_header(const CompileContext &ctx, const He
   const auto find_header = [&vfs](const std::filesystem::path &candidate,
                                   std::optional<std::size_t> directory_index) -> std::optional<ResolvedHeader> {
     auto path = candidate.lexically_normal().generic_string();
-    auto contents = vfs.read(path);
+    auto contents = vfs.read_file(path);
     if (!contents) return std::nullopt;
     return ResolvedHeader{std::move(path), directory_index, std::move(contents)};
   };

@@ -17,8 +17,11 @@
 
 #include "core/io/vfs.hpp"
 #include <catch/catch.hpp>
+#include <fstream>
+#include "core/io/disk_filesystem_provider.hpp"
 
 TEST_CASE("VirtualFS", "[scope:core][scope:core.io][kind:unit][arch:*]") {
+  using pepp::bts::DiskFilesystemProvider;
   using pepp::bts::VirtualFS;
 
   SECTION("Normalization collapses dots, slashes, and backslashes") {
@@ -30,23 +33,19 @@ TEST_CASE("VirtualFS", "[scope:core][scope:core.io][kind:unit][arch:*]") {
     CHECK(VirtualFS::normalize_path(".") == ".");
   }
 
-  SECTION("fallback reader supplies files absent from memory") {
+  SECTION("fallback provider supplies files absent from memory") {
+    std::ofstream("vfs_fallback.h", std::ios::binary) << "disk";
+    const DiskFilesystemProvider disk({});
     VirtualFS vfs;
     vfs.add_file("/mem/a.h", "mem");
-    int reads = 0;
-    vfs.set_fallback([&reads](std::string_view path) -> std::optional<std::string> {
-      if (path == "/disk/b.h") {
-        ++reads;
-        return std::string("disk");
-      }
-      return std::nullopt;
-    });
+    vfs.set_fallback(disk);
 
-    CHECK(*vfs.read("/mem/a.h") == "mem");
-    CHECK(*vfs.read("/disk/b.h") == "disk");
-    CHECK(vfs.read("/disk/missing.h") == nullptr);
-    // exists() reuses the contents that read() cached.
-    CHECK(vfs.exists("/disk/b.h"));
-    CHECK(reads == 1);
+    CHECK(*vfs.read_file("/mem/a.h") == "mem");
+    const auto disk_contents = vfs.read_file("vfs_fallback.h");
+    REQUIRE(disk_contents != nullptr);
+    CHECK(*disk_contents == "disk");
+    CHECK(vfs.read_file("vfs_missing.h") == nullptr);
+    CHECK(vfs.exists("vfs_fallback.h"));
+    CHECK(vfs.read_file("vfs_fallback.h") == disk_contents);
   }
 }

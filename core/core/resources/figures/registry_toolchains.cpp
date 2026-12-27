@@ -82,8 +82,7 @@ struct PepObjectCodeFormatter : public pepp::BuiltinRegistry::Formatter {
 };
 } // namespace
 
-std::shared_ptr<pepp::BuiltinRegistry>
-pepp::registry_with_toolchains(std::unique_ptr<BuiltinRegistry::FilesystemProvider> fs) {
+std::shared_ptr<pepp::BuiltinRegistry> pepp::registry_with_toolchains(std::unique_ptr<bts::FilesystemProvider> fs) {
   auto ret = std::make_shared<BuiltinRegistry>(std::move(fs));
   using tc::ListingKind;
   for (const auto arch : {Architecture::PEP9, Architecture::PEP10}) {

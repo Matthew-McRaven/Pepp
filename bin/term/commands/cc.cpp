@@ -249,8 +249,7 @@ std::optional<DriverResult> assemble_file(const std::string &file) {
 }
 
 // Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
-std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spdlog::logger &log,
-                                                                             const std::string &path) {
+std::unique_ptr<pepp::bts::FilesystemProvider> open_resource_dir(spdlog::logger &log, const std::string &path) {
   std::error_code error;
   if (std::filesystem::exists(path, error)) return pepp::make_figure_filesystem(path);
   log.error("cannot find the resource directory '{}'", path);
@@ -260,7 +259,7 @@ std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spd
 // Adds compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false if one fails.
 bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
                             std::vector<pepp::link::LinkInput> &inputs) {
-  std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> external;
+  std::unique_ptr<pepp::bts::FilesystemProvider> external;
   if (!opts.resource_dir.empty()) {
     external = open_resource_dir(log, opts.resource_dir);
     if (!external) return false;

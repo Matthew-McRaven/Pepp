@@ -21,12 +21,11 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "core/resources/figures/builtin_registry.hpp"
+#include "core/io/filesystem_provider.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
-// BuiltinRegistry filesystem backed by a directory on disk.
-class DiskFilesystemProvider : public BuiltinRegistry::FilesystemProvider {
+class DiskFilesystemProvider : public FilesystemProvider {
 public:
   // An empty base allows any file and resolves relative paths against the working directory.
   explicit DiskFilesystemProvider(std::filesystem::path base_path);
@@ -43,4 +42,4 @@ private:
   std::filesystem::path _base;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

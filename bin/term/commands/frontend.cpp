@@ -24,8 +24,8 @@
 #include <utility>
 #include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/io/disk_filesystem_provider.hpp"
 #include "core/langs/ssa/parser.hpp"
-#include "core/resources/disk_filesystem_provider.hpp"
 
 using namespace pepp::tc;
 
@@ -59,7 +59,7 @@ bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std:
 }
 
 std::optional<std::string> term::read_text(std::string_view path) {
-  return pepp::DiskFilesystemProvider({}).read_file(std::string(path));
+  return pepp::bts::DiskFilesystemProvider({}).read_file(std::string(path));
 }
 
 std::string term::display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }

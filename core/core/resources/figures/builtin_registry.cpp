@@ -112,15 +112,14 @@ int int_at(const nlohmann::json &lines, std::size_t i, int fallback) {
 };
 
 // Returns the file's text without '\r', since a checkout may convert line endings to CRLF.
-std::optional<std::string> read_text(const pepp::BuiltinRegistry::FilesystemProvider &fs, const std::string &path) {
+std::optional<std::string> read_text(const pepp::bts::FilesystemProvider &fs, const std::string &path) {
   auto text = fs.read_file(path);
   if (!text) SPDLOG_WARN("Failed to read {}", path);
   else std::erase(*text, '\r');
   return text;
 }
 
-std::unique_ptr<pepp::Test> load_test(const std::string &test_dir,
-                                      const pepp::BuiltinRegistry::FilesystemProvider *fs) {
+std::unique_ptr<pepp::Test> load_test(const std::string &test_dir, const pepp::bts::FilesystemProvider *fs) {
   auto test = std::make_unique<pepp::Test>();
   // Explore the figure's subdirs, looking for inputs/outputs
   std::deque<std::string> to_visit;
@@ -143,8 +142,7 @@ std::unique_ptr<pepp::Test> load_test(const std::string &test_dir,
 }
 
 std::unique_ptr<pepp::Fragment> load_fragment(const nlohmann::json &item, const std::string &manifest_dir,
-                                              pepp::Figure *parent,
-                                              const pepp::BuiltinRegistry::FilesystemProvider *fs,
+                                              pepp::Figure *parent, const pepp::bts::FilesystemProvider *fs,
                                               pepp::BuiltinRegistry *registry) {
   // Use smart pointer to avoid cleanup on error paths.
   auto fragment = std::make_unique<pepp::Fragment>();
@@ -212,7 +210,7 @@ std::unique_ptr<pepp::Fragment> load_fragment(const nlohmann::json &item, const 
 }
 
 std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &manifest, const std::string &path,
-                                                          const pepp::BuiltinRegistry::FilesystemProvider *fs,
+                                                          const pepp::bts::FilesystemProvider *fs,
                                                           pepp::BuiltinRegistry *registry) {
   const auto manifest_dir = fs->dir_of(path);
   const auto type = str_of(manifest, "type");
@@ -284,7 +282,7 @@ std::variant<std::monostate, _Figure, _Macro> load_figure(const nlohmann::json &
 }
 
 std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &manifest, const std::string &path,
-                                                         const pepp::BuiltinRegistry::FilesystemProvider *fs) {
+                                                         const pepp::bts::FilesystemProvider *fs) {
   _Macro ret;
   auto manifest_dir = fs->dir_of(path);
   if (!manifest.contains("fragments") || !manifest["fragments"].is_object()) {
@@ -320,7 +318,7 @@ std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &m
 }
 
 std::variant<std::monostate, _Figure, _Macro> load_manifest(const nlohmann::json &manifest, const std::string &path,
-                                                            const pepp::BuiltinRegistry::FilesystemProvider *fs,
+                                                            const pepp::bts::FilesystemProvider *fs,
                                                             pepp::BuiltinRegistry *registry) {
   const auto type = str_of(manifest, "type");
   if (type == "figure" || type == "problem") return load_figure(manifest, path, fs, registry);
@@ -329,7 +327,7 @@ std::variant<std::monostate, _Figure, _Macro> load_manifest(const nlohmann::json
 }
 
 } // namespace
-pepp::BuiltinRegistry::BuiltinRegistry(std::unique_ptr<FilesystemProvider> fs) : _fs(std::move(fs)) {
+pepp::BuiltinRegistry::BuiltinRegistry(std::unique_ptr<bts::FilesystemProvider> fs) : _fs(std::move(fs)) {
   for (const auto &book_path : _fs->enumerate_files("")) {
     auto book = load_book(book_path);
     if (book == nullptr) spdlog::warn("Failed to load book at {}", book_path);
