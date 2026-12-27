@@ -5,9 +5,13 @@
 
 namespace pepp::tc {
 struct SectionFlags : public AAttribute {
+  // Lets callers write designated initializers, which SectionFlags cannot take since it has virtual functions.
+  struct Flags {
+    bool r = false, w = false, x = false, z = false;
+  };
   static constexpr int TYPE = static_cast<int>(Type::SectionFlags);
   int type() const override;
-  SectionFlags(bool r, bool w, bool x, bool z);
+  SectionFlags(Flags flags);
   // Must update == if flags changes. Cannot use default due to abstract base class.
   bool r = false, w = false, x = false, z = false;
   bool operator==(const SectionFlags &rhs) const;

@@ -49,7 +49,8 @@ struct SectionDescriptor {
   u16 section_index = section_base_index;
 };
 
-inline const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
+inline const SectionDescriptor default_descriptor = {.name = ".text",
+                                                     .flags = SectionFlags({.r = true, .w = true, .x = true})};
 
 // Create one context per assembly.
 class AsmbContext {

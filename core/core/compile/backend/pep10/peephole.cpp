@@ -39,7 +39,7 @@ consteval u8 immediate_opcode(pep::SharedOpBehavior behavior, pep::Register targ
 }
 constexpr u8 add_sp = immediate_opcode(ADDSP), sub_sp = immediate_opcode(SUBSP), br = immediate_opcode(BR);
 
-// Combines two stack adjustments into one, or deletes both if they cancel.
+// Combines two stack adjustments into one, or deletes both if they cancel, after GCC's csa pass (combine-stack-adj.cc).
 std::vector<PeepholeEdit<Pep10Target>> combine_stack_adjustments(const PeepholeMatch<Pep10Target> &match,
                                                                  AsmbContext &ctx) {
   const PepInstruction &first = match.lines[0]->instruction, &second = match.lines[1]->instruction;
@@ -72,7 +72,8 @@ std::vector<std::vector<u8>> redundant_compare_sequences() {
   return ret;
 }
 
-// The first line already sets the N and Z of a compare with 0, so removing the compare changes only V and C.
+// Deletes a compare with 0, after GCC's cmpelim pass (compare-elim.cc). The first line already sets the compare's N and
+// Z, so only V and C change.
 std::vector<PeepholeEdit<Pep10Target>> remove_redundant_compare(const PeepholeMatch<Pep10Target> &match,
                                                                 AsmbContext &) {
   constexpr u8 vc_bits = pep::mask_of(pep::StatusBit::V) | pep::mask_of(pep::StatusBit::C);

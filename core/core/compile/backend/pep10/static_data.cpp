@@ -36,10 +36,10 @@ namespace {
 // Returns .rodata for a constant, .bss if every item is a run of zeros, and otherwise .data.
 SectionDescriptor section_for(const ssa::DataDefinition &data) {
   const auto is_zeros = [](const ssa::DataItem &item) { return std::holds_alternative<ssa::DataZeros>(item); };
-  if (data.constant) return {.name = ".rodata", .flags = SectionFlags(true, false, false, false)};
+  if (data.constant) return {.name = ".rodata", .flags = SectionFlags({.r = true})};
   else if (std::ranges::all_of(data.items, is_zeros))
-    return {.name = ".bss", .flags = SectionFlags(true, true, false, true)};
-  return {.name = ".data", .flags = SectionFlags(true, true, false, false)};
+    return {.name = ".bss", .flags = SectionFlags({.r = true, .w = true, .z = true})};
+  return {.name = ".data", .flags = SectionFlags({.r = true, .w = true})};
 }
 
 void place_zeros(StreamerBase &streamer, u64 count) {

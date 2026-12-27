@@ -41,7 +41,6 @@ struct ValueLocation {
   std::optional<Operand> slot_address;
 };
 
-// A selector of Pep/10 instructions for one TAC function.
 class InstructionSelector {
 public:
   // Callers must pass a streamer on a define_symbols() context. Arguments must outlive the selector.

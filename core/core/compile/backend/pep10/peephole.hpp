@@ -21,7 +21,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Assumes selected code, where each label has a line of its own. Callers must pass the context that made the function.
+// Replaces short sequences of instructions with cheaper ones, after GCC's -fpeephole2. Assumes selected code, where
+// each label has a line of its own. Callers must pass the context that made the function.
 void run_peephole(MachineFunction &function, AsmbContext &ctx);
 
 } // namespace pepp::tc::backend::pep10

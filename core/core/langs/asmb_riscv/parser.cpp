@@ -577,27 +577,27 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
       using bits::contains;
       bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
       return _ctx.make_line<DotSection>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
-                                        SectionFlags(r, w, x, z));
+                                        SectionFlags({.r = r, .w = w, .x = x, .z = z}));
     }
   }
   case (int)LDC::SECTION_TEXT: {
     static const std::string name = ".text";
-    SectionFlags flags(true, false, true, false);
+    SectionFlags flags({.r = true, .x = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
   case (int)LDC::SECTION_BSS: {
     static const std::string name = ".bss";
-    SectionFlags flags(true, true, false, true);
+    SectionFlags flags({.r = true, .w = true, .z = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
   case (int)LDC::SECTION_RODATA: {
     static const std::string name = ".rodata";
-    SectionFlags flags(true, false, false, false);
+    SectionFlags flags({.r = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
   case (int)LDC::SECTION_DATA: {
     static const std::string name = ".data";
-    SectionFlags flags(true, true, false, false);
+    SectionFlags flags({.r = true, .w = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
   default: throw std::logic_error("Unreachable");

@@ -462,7 +462,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
       using bits::contains;
       bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
       return _ctx.make_line<DotSection>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
-                                        SectionFlags(r, w, x, z));
+                                        SectionFlags({.r = r, .w = w, .x = x, .z = z}));
     }
   }
   case D::WORD: {

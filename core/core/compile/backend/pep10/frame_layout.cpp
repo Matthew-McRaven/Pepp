@@ -17,8 +17,8 @@
 
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include <algorithm>
-#include <map>
 #include <stdexcept>
+#include <utility>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/ds/graph/chaitin_coloring.hpp"
@@ -74,13 +74,17 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
     if (!locations.arguments[i].reg)
       stack_offsets[fn.start()->params.at(i).value] = locations.arguments[i].stack_offset;
 
-  // Maps a size in bytes to its temporaries needing a slot.
-  std::map<u32, std::vector<ssa::TmpID>> in_memory;
+  // The temporaries needing a slot, grouped by size in bytes from the smallest.
+  std::vector<std::pair<u32, std::vector<ssa::TmpID>>> in_memory;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
     if (!stack_offsets[tmp] && !info.use_defs.uses(id).empty() && !assignment.registers[tmp] &&
-        !info.base_offsets.find(id) && !info.equivalent_memory[tmp])
-      in_memory[ssa::size_of(fn.tmps[tmp].cls)].push_back(id);
+        !info.base_offsets.find(id) && !info.equivalent_memory[tmp]) {
+      const u32 size = ssa::size_of(fn.tmps[tmp].cls);
+      auto group = std::ranges::lower_bound(in_memory, size, {}, [](const auto &entry) { return entry.first; });
+      if (group == in_memory.end() || group->first != size) group = in_memory.insert(group, {size, {}});
+      group->second.push_back(id);
+    }
   }
   // Give each color one slot, as LLVM's StackSlotColoring does. Temporaries of different sizes never share one, since
   // selection may store one word of a result before it reads the next word of an operand. Equal slots pack without

@@ -3,7 +3,7 @@
 
 int pepp::tc::SectionFlags::type() const { return TYPE; }
 
-pepp::tc::SectionFlags::SectionFlags(bool r, bool w, bool x, bool z) : r(r), w(w), x(x), z(z) {}
+pepp::tc::SectionFlags::SectionFlags(Flags flags) : r(flags.r), w(flags.w), x(flags.x), z(flags.z) {}
 
 bool pepp::tc::SectionFlags::operator==(const SectionFlags &rhs) const {
   return r == rhs.r && w == rhs.w && x == rhs.x && z == rhs.z;
