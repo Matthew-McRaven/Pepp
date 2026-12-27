@@ -39,6 +39,7 @@
 
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/arithmetic.hpp"
+#include "core/math/bitmanip/arithmetic.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -60,12 +61,6 @@ std::optional<bts::StringID> result_symbol(Op op, bts::StringID lhs, bts::String
   return std::nullopt;
 }
 
-// True for a signed division or remainder of the minimum value by -1, which may trap although evaluate() wraps it.
-bool divides_minimum_by_minus_one(Op op, ValueClass cls, u64 lhs, u64 rhs) {
-  const u64 minimum = u64{1} << (width_of(cls) - 1);
-  return (op == Op::Div || op == Op::Rem) && (lhs & mask_of(cls)) == minimum && sign_extend(rhs, cls) == -1;
-}
-
 } // namespace
 
 std::optional<Con> fold_constants(const Operation &operation, ValueClass cls, const Con &lhs, const Con &rhs) {
@@ -73,7 +68,11 @@ std::optional<Con> fold_constants(const Operation &operation, ValueClass cls, co
   if (!left || !right || is_floating(cls)) return std::nullopt;
   const std::optional<bts::StringID> symbol = result_symbol(operation.op, left->symbol, right->symbol);
   const u64 left_offset = static_cast<u64>(left->offset), right_offset = static_cast<u64>(right->offset);
-  if (!symbol || divides_minimum_by_minus_one(operation.op, cls, left_offset, right_offset)) return std::nullopt;
+  if (!symbol) return std::nullopt;
+  // A signed Div or Rem of the minimum value by -1 may trap, although evaluate() wraps it.
+  else if ((operation.op == Op::Div || operation.op == Op::Rem) &&
+           !bits::checked_sdiv(left_offset, right_offset, width_of(cls)))
+    return std::nullopt;
   const auto result = evaluate(operation, cls, left_offset, right_offset);
   if (!result) return std::nullopt;
   const i64 offset = sign_extend(*result, cls);

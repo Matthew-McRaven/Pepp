@@ -38,6 +38,8 @@
  */
 
 #include "core/compile/ir_ssa/arithmetic.hpp"
+#include <stdexcept>
+#include "core/math/bitmanip/arithmetic.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::ssa {
@@ -46,23 +48,10 @@ namespace {
 i64 as_signed(u64 value, u8 width) noexcept { return static_cast<i64>(bits::sign_extend_bits(value, width)); }
 u64 zero_extend(u64 value, u8 width) noexcept { return value & bits::mask_bits(width); }
 
-// Returns the quotient or remainder, failing for a zero divisor. The most negative value divided by -1 wraps.
-std::expected<u64, RunErrorCode> divide(Op op, u64 lhs, u64 rhs, u8 width) {
-  if (zero_extend(rhs, width) == 0) return std::unexpected(RunErrorCode::DivisionByZero);
-  else if (op == Op::Udiv) return zero_extend(lhs, width) / zero_extend(rhs, width);
-  else if (op == Op::Urem) return zero_extend(lhs, width) % zero_extend(rhs, width);
-  const i64 dividend = as_signed(lhs, width), divisor = as_signed(rhs, width);
-  // C++ leaves INT64_MIN / -1 undefined, so negate in unsigned arithmetic.
-  if (divisor == -1) return op == Op::Div ? 0 - static_cast<u64>(dividend) : 0;
-  return static_cast<u64>(op == Op::Div ? dividend / divisor : dividend % divisor);
-}
-
-// Returns the shifted value. Fails for a count of at least the width, which the IL leaves undefined.
-std::expected<u64, RunErrorCode> shift(Op op, u64 lhs, u64 rhs, u8 width) {
-  if (rhs >= width) return std::unexpected(RunErrorCode::ShiftOutOfRange);
-  else if (op == Op::Shl) return lhs << rhs;
-  else if (op == Op::Shr) return zero_extend(lhs, width) >> rhs;
-  return static_cast<u64>(as_signed(lhs, width) >> rhs);
+RunErrorCode code_of(bits::IntegerError error) {
+  if (error == bits::IntegerError::DivisionByZero) return RunErrorCode::DivisionByZero;
+  else if (error == bits::IntegerError::ShiftOutOfRange) return RunErrorCode::ShiftOutOfRange;
+  throw std::logic_error("evaluate: an operation that wraps reported an overflow");
 }
 
 // Returns 1 if the integer operands, read at the width of the data type, satisfy the predicate, otherwise 0.
@@ -91,7 +80,7 @@ std::expected<u64, RunErrorCode> extend(const Operation &operation, u64 lhs) {
   return std::unexpected(RunErrorCode::Unsupported);
 }
 
-// Returns the unmasked result of the operation.
+// Returns the result, which may have bits set above the width of the class.
 std::expected<u64, RunErrorCode> unmasked_result(const Operation &operation, ValueClass cls, u64 lhs, u64 rhs) {
   const u8 width = width_of(cls);
   // Copy and bitcast only move bits, so they work on floating-point classes.
@@ -105,13 +94,13 @@ std::expected<u64, RunErrorCode> unmasked_result(const Operation &operation, Val
   case Op::And: return lhs & rhs;
   case Op::Or: return lhs | rhs;
   case Op::Xor: return lhs ^ rhs;
-  case Op::Div: [[fallthrough]];
-  case Op::Rem: [[fallthrough]];
-  case Op::Udiv: [[fallthrough]];
-  case Op::Urem: return divide(operation.op, lhs, rhs, width);
-  case Op::Sar: [[fallthrough]];
-  case Op::Shr: [[fallthrough]];
-  case Op::Shl: return shift(operation.op, lhs, rhs, width);
+  case Op::Div: return bits::sdiv(lhs, rhs, width).transform_error(code_of);
+  case Op::Rem: return bits::srem(lhs, rhs, width).transform_error(code_of);
+  case Op::Udiv: return bits::udiv(lhs, rhs, width).transform_error(code_of);
+  case Op::Urem: return bits::urem(lhs, rhs, width).transform_error(code_of);
+  case Op::Sar: return bits::ashr(lhs, rhs, width).transform_error(code_of);
+  case Op::Shr: return bits::lshr(lhs, rhs, width).transform_error(code_of);
+  case Op::Shl: return bits::shl(lhs, rhs, width).transform_error(code_of);
   case Op::Cmp: return compare(operation, lhs, rhs);
   case Op::Ext: return extend(operation, lhs);
   case Op::Trunc: return lhs;
