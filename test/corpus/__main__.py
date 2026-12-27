@@ -20,6 +20,7 @@
   python3 test/corpus check matrix -O 0               check one program at one level
   python3 test/corpus count -O 1 --emu                print the programs' counters
   python3 test/corpus compare before.json after.json  print the counters that differ between two saved files
+  python3 test/corpus pass-summary counts.json        print how each pass changes the counters
   python3 test/corpus mutate muldi3                   mutation-test compiler-rt's Pep/10 assembly
 
 `python3 test/corpus SUBCOMMAND --help` explains one subcommand.
@@ -33,6 +34,7 @@ import compare
 import count
 import manifest
 import mutate
+import pass_summary
 import term
 
 CHECK_AND_COUNT_HELP = """\
@@ -56,6 +58,7 @@ def main(argv):
     check.add_parser(commands, common)
     count.add_parser(commands, common)
     compare.add_parser(commands)
+    pass_summary.add_parser(commands)
     mutate.add_parser(commands)
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]

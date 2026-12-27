@@ -30,12 +30,12 @@ import json
 import pathlib
 
 from manifest import MANIFEST, benchmark_names, read_manifest
-from tables import harmonic_mean, print_rows
+from tables import format_delta, harmonic_mean, print_rows
 
 
 def make_row(name, before, after):
-    """Returns the table row of two counts. Leaves out the change from zero, and the ratio to zero."""
-    return [name, str(before), str(after), f"{after / before - 1:+.1%}" if before else "",
+    """Returns the table row of two counts. Leaves out the delta from zero, and the ratio to zero."""
+    return [name, str(before), str(after), format_delta(before, after),
             f"{before / after:.3f}x" if before and after else ""]
 
 
@@ -54,7 +54,7 @@ def print_table(counter, counts, benchmarks):
     harmonic means. Takes the pair of counts before and after for each program, and the names of the benchmarks, which
     get a separate mean."""
     changed = {name: pair for name, pair in counts.items() if pair[0] != pair[1]}
-    rows = [["", "before", "after", "change", "ratio"],
+    rows = [["", "before", "after", "delta", "ratio"],
             *(make_row(name, *pair) for name, pair in changed.items()),
             *([[f"{len(counts) - len(changed)} unchanged", "", "", "", ""]] if len(changed) < len(counts) else []),
             make_row("total", *map(sum, zip(*counts.values()))),

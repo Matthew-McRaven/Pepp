@@ -60,7 +60,7 @@ import sys
 import tempfile
 
 from manifest import benchmark_names, find_programs
-from tables import harmonic_mean, print_rows
+from tables import counts_by_run, each_pass_pairs, harmonic_mean, left_out_pairs, print_rows
 from term import LEVELS, CommandFailed, build_libc, optional_passes, run_executable, run_il, run_pepp
 
 
@@ -133,42 +133,34 @@ def print_table(title, runs):
                        *([name, *(str(run["counters"].get(name, "")) for run in runs)] for name in names)])
 
 
-def format_mean(counts):
-    """Returns the harmonic mean as a table cell, or an empty cell if it is undefined."""
-    ratio = harmonic_mean(counts)
+def mean_cell(pairs, benchmarks, is_benchmark):
+    """Returns the harmonic mean over the benchmarks, or over the other programs, or an empty cell if undefined."""
+    ratio = harmonic_mean([pair for program, pair in pairs.items() if (program in benchmarks) == is_benchmark])
     return f"{ratio:.3f}x" if ratio else ""
 
 
 def print_pass_means(counter, passes, tables, benchmarks):
     """Prints the harmonic means of the counter's before / after ratios at each pass. Takes the pass names of the first
     runs in each table, starting with "input", and the names of the benchmarks."""
-    def mean(before, after, is_benchmark):
-        return format_mean([(before[name], after[name]) for name in after if (name in benchmarks) == is_benchmark])
-
-    counts = [{program: runs[index]["counters"][counter] for program, runs in tables.items()
-               if counter in runs[index]["counters"] and counter in runs[0]["counters"]}
-              for index in range(len(passes))]
+    counts = counts_by_run(counter, len(passes), tables)
     rows = [["", "vs previous", "vs no pass", "vs previous (benchmarks)", "vs no pass (benchmarks)"]]
-    previous = counts[0]
-    for name, after in zip(passes[1:], counts[1:]):
-        if len(after) < len(counts[0]): rows.append([name, "", "", "", ""])
+    for name, pairs in zip(passes[1:], each_pass_pairs(counts)):
+        if pairs is None: rows.append([name, "", "", "", ""])
         else:
-            rows.append([name, *(mean(before, after, is_benchmark) for is_benchmark in (False, True)
-                                 for before in (previous, counts[0]))])
-            previous = after
+            vs_no_pass = {program: (counts[0][program], after) for program, (_, after) in pairs.items()}
+            rows.append([name, *(mean_cell(versus, benchmarks, is_benchmark) for is_benchmark in (False, True)
+                                 for versus in (pairs, vs_no_pass))])
     print_rows(f"{counter}: harmonic mean of before / after", rows)
 
 
 def print_left_out_means(counter, passes, tables, benchmarks):
-    """Prints each left out pass's mean without / with ratios. Each table's last run must be the full build."""
+    """Prints each left out pass's mean without / with ratios."""
     rows = [["", "without / with", "without / with (benchmarks)", "changed"]]
     for index, name in enumerate(passes):
-        counts = {program: (runs[index]["counters"].get(counter), runs[-1]["counters"][counter])
-                  for program, runs in tables.items() if counter in runs[-1]["counters"]}
-        if any(without is None for without, _ in counts.values()): rows.append([name, "", "", ""])
+        counts = left_out_pairs(counter, index, tables)
+        if counts is None: rows.append([name, "", "", ""])
         else:
-            means = [format_mean([pair for program, pair in counts.items() if (program in benchmarks) == is_benchmark])
-                     for is_benchmark in (False, True)]
+            means = [mean_cell(counts, benchmarks, is_benchmark) for is_benchmark in (False, True)]
             rows.append([name, *means, str(sum(without != full for without, full in counts.values()))])
     print_rows(f"{counter}: harmonic mean of without / with", rows)
 
