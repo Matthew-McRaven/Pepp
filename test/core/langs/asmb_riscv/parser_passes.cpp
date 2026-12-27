@@ -700,6 +700,14 @@ TEST_CASE("RISCV ASM parser dot commands",
       REQUIRE(diag.count() == 1);
       CHECK((diag.cbegin()->first.file == file && diag.cbegin()->first.physical_line() == 7));
     }
+    {
+      // Locate an unrecognized token that starts a line.
+      DiagnosticTable diag;
+      pepp::tc::AsmbContext local_ctx;
+      (void)Parser(local_ctx, data("nop\n  foo x1")).parse(diag);
+      REQUIRE(diag.count() == 1);
+      CHECK(diag.cbegin()->first.span.lower() == support::Location{1, 2});
+    }
   }
 }
 

@@ -715,8 +715,10 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::statement(DiagnosticTable &d
       } else ret = line(diag, symbol_decl);
 
       if (!ret) {
+        // The matched interval is invalid if the unrecognized token starts the line.
+        const auto matched = matched_interval(cursor);
         throw RISCVParserError(RISCVParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
-                               matched_interval(cursor));
+                               matched.valid() ? matched : cursor.peek().location.span);
       } else {
         ret->location = {lexer.file(), matched_interval(cursor)};
       }
