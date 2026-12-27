@@ -84,7 +84,7 @@ const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
 const bits::span<const pepp::bts::Abbreviation> pepp::tc::detail::unit_abbreviations = abbreviations;
 
 std::vector<pepp::tc::detail::DefinedSymbol>
-pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                   DebugFileTable &file_table) {
   using pepp::core::symbol::Binding;
   using pepp::core::symbol::Type;

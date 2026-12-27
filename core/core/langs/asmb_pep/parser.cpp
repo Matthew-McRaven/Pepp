@@ -660,8 +660,9 @@ void pepp::tc::parser::PepParser::synchronize() {
   }
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
-                                                     bool macro_comments, bool definitions) {
+std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_macros(AsmbContext &ctx,
+                                                                    std::span<MachineIR *const> program,
+                                                                    bool macro_comments, bool definitions) {
   const auto comments =
       macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
   return flatten_macros(ctx, program, comments);

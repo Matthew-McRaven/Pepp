@@ -44,7 +44,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
   // Only create sections as-needed.
   decltype(&grouped_ir[0]) active = nullptr;
   // Blank / comment lines should not force a section to exist but should still be emitted in source order.
-  pepp::tc::IRProgram pending;
+  std::vector<pepp::tc::MachineIR *> pending;
   const auto contributes_nothing = [](const auto &line) {
     return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
            line->type() == static_cast<int>(MachineIR::Type::Comment);
@@ -128,7 +128,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
 namespace {
 // Mark each conditional branch far whose symbol is undefined or in another section, since its distance is unknown
 // until link time. The linker reports a near branch which cannot reach its symbol.
-void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::tc::IRProgram>> &prog,
+void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
                        const pepp::core::symbol::LeafTable &symtab) {
   for (auto &[desc, ir] : prog)
     for (auto &line : ir) {
@@ -143,7 +143,8 @@ void mark_far_branches(std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::
 } // namespace
 
 pepp::tc::IRMemoryAddressTable<pepp::tc::RISCVAddress>
-pepp::tc::riscv_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+pepp::tc::riscv_assign_addresses(DiagnosticTable &diag,
+                                 std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                  const pepp::core::symbol::LeafTable &symtab) {
   static const auto f = [](const pepp::tc::MachineIR *line) -> pepp::core::symbol::Type {
     auto isCode = dynamic_cast<const IntegerInstruction *>(&*line);
@@ -525,12 +526,12 @@ std::optional<pepp::tc::ArgumentConstraint> pepp::tc::riscv_argument_constraint(
 
 pepp::tc::ProgramObjectCodeResult
 pepp::tc::riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &addresses,
-                               std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                               std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                const pepp::core::symbol::LeafTable &symtab) {
   return to_object_code<RISCVAddress, RISCVObjectVistitor>(diag, addresses, prog, symtab);
 }
 
-pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+pepp::tc::ElfResult pepp::tc::riscv_to_elf(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                            const IRMemoryAddressTable<RISCVAddress> &addrs,
                                            const ProgramObjectCodeResult &object_code,
                                            const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files,

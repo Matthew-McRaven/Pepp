@@ -76,9 +76,9 @@ pepp::bts::LineProgramHeader debug_line_header(u8 address_size, std::string_view
 
 // Returns the source line table of prog, in section order.
 template <typename Address>
-std::vector<pepp::bts::LineRange> source_line_rows(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                                   const IRMemoryAddressTable<Address> &addrs,
-                                                   DebugFileTable &file_table) {
+std::vector<pepp::bts::LineRange>
+source_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                 const IRMemoryAddressTable<Address> &addrs, DebugFileTable &file_table) {
   std::vector<pepp::bts::LineRange> ret;
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {

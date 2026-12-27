@@ -60,8 +60,9 @@ struct DefinedSymbol {
   bool external;
 };
 // Returns the defined symbols of prog, ordered by physical line. Omits local ".L" symbols.
-std::vector<DefinedSymbol> defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                           DebugFileTable &file_table);
+std::vector<DefinedSymbol>
+defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                DebugFileTable &file_table);
 // Returns all undefined symbols of a table.
 std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::LeafTable &table);
 
@@ -98,7 +99,8 @@ void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<
 
 // Write a range list into .debug_rnglists with one range per section in prog, and return the list's offset.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-size_t write_range_list(DwarfOutput<B, E> &out, const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
+size_t write_range_list(DwarfOutput<B, E> &out,
+                        const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog) {
   pepp::bts::RangeListWriter<E> ranges(out.rnglists.data, out.address_size);
   const auto list = ranges.list_offset();
   for (const auto &[desc, lines] : prog) {
@@ -147,12 +149,12 @@ void write_listing_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::strin
 // each line program. Each listing gets a line program and a compile unit without DW_AT_ranges. Returns the source's
 // line table, in section offsets.
 template <typename Address>
-std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
-                      const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                      const IRMemoryAddressTable<Address> &addrs, const pepp::core::symbol::LeafTable &table,
-                      bits::span<const Listing> listings,
-                      const DebugLineFiles &files = {},
-                      const std::vector<const InlineMacroDefinition *> &macros = {}) {
+std::vector<pepp::bts::LineRange>
+write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
+                 const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                 const IRMemoryAddressTable<Address> &addrs, const pepp::core::symbol::LeafTable &table,
+                 bits::span<const Listing> listings, const DebugLineFiles &files = {},
+                 const std::vector<const InlineMacroDefinition *> &macros = {}) {
   const auto source_name = source_unit_name(files);
   const auto directory = detail::name_or(files.directory, ".");
   // Map every row, symbol and macro before writing the line program's header, which lists the files.

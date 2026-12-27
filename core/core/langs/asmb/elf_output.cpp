@@ -79,8 +79,6 @@ struct WrittenSymbols {
   std::vector<u32> section; // Section symbol index in symtab for each section header index or 0 if non-existent.
 };
 
-using Program = std::vector<std::pair<pepp::tc::SectionDescriptor, pepp::tc::IRProgram>>;
-
 // True if a relocation type must not be re-written as section-relative offset.
 // An R_RISCV_PCREL_LO12's symbol must be its auipc's label, because linkers find the paired R_RISCV_PCREL_HI20 at the
 // label's address.
@@ -160,9 +158,10 @@ WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core:
 
 // Must follow write_symbols, since relocations name their symbol by index.
 template <ElfBits B, ElfEndian E>
-void write_relocations(PackedGrowableElfFile<B, E> &elf, const Program &prog,
-                       const pepp::tc::ProgramObjectCodeResult &object_code, const WrittenSymbols &symbols,
-                       ElfMachineType machine) {
+void write_relocations(
+    PackedGrowableElfFile<B, E> &elf,
+    const std::vector<std::pair<pepp::tc::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+    const pepp::tc::ProgramObjectCodeResult &object_code, const WrittenSymbols &symbols, ElfMachineType machine) {
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &relocs = object_code.relocations[it];
     if (relocs.empty()) continue;
@@ -188,9 +187,10 @@ void write_relocations(PackedGrowableElfFile<B, E> &elf, const Program &prog,
 }
 
 template <ElfBits B, ElfEndian E>
-pepp::tc::ElfResult build(ElfMachineType machine, const Program &prog,
-                          const pepp::tc::ProgramObjectCodeResult &object_code,
-                          const pepp::core::symbol::LeafTable &symbols) {
+pepp::tc::ElfResult
+build(ElfMachineType machine,
+      const std::vector<std::pair<pepp::tc::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+      const pepp::tc::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols) {
   pepp::tc::ElfResult ret;
   using File = PackedGrowableElfFile<B, E>;
   using enum ElfFileType;
@@ -230,10 +230,10 @@ pepp::tc::ElfResult build(ElfMachineType machine, const Program &prog,
 }
 } // namespace
 
-pepp::tc::ElfResult pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
-                                              const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                              const ProgramObjectCodeResult &object_code,
-                                              const pepp::core::symbol::LeafTable &symbols) {
+pepp::tc::ElfResult
+pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
+                          const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols) {
   using enum ElfBits;
   using enum ElfEndian;
   if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols);

@@ -101,7 +101,7 @@ private:
   std::shared_ptr<MacroRegistry> _macros = std::make_shared<MacroRegistry>();
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
-  IRProgram _lines;
+  std::vector<MachineIR *> _lines;
 };
 
 // Returns true if the symbol has Local binding and a ".L" prefix.

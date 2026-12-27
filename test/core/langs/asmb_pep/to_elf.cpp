@@ -141,7 +141,7 @@ struct Assembled {
   // Owns the context that the lines and tables point into, so it must outlive them. Null unless assemble() sets it.
   std::unique_ptr<pepp::tc::AsmbContext> context;
   std::shared_ptr<pepp::core::symbol::LeafTable> symbols;
-  pepp::tc::IRProgram code; // Flattened, in source order.
+  std::vector<pepp::tc::MachineIR *> code; // Flattened, in source order.
   pepp::tc::PeppSectionAnalysisResults split;
   pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress> addresses;
   pepp::tc::ProgramObjectCodeResult object_code;
@@ -153,8 +153,8 @@ struct Options {
 };
 
 // Assemble macro-flattened lines into an ELF.
-Assembled assemble_lines(pepp::tc::AsmbContext &ctx, pepp::tc::DiagnosticTable &diag, pepp::tc::IRProgram code,
-                         Options options) {
+Assembled assemble_lines(pepp::tc::AsmbContext &ctx, pepp::tc::DiagnosticTable &diag,
+                         std::vector<pepp::tc::MachineIR *> code, Options options) {
   using namespace pepp::tc;
   using namespace pepp::bts;
   Assembled ret{.symbols = ctx.symbol_table(), .code = std::move(code)};
@@ -536,7 +536,7 @@ TEST_CASE("Grouping lines into a function", "[scope:core][scope:core.langs][kind
   writer.append_instruction(ret);
   writer.set_current_location(location_of(3));
   writer.append_instruction(ret);
-  const IRProgram ungrouped(ctx.lines().begin(), ctx.lines().end());
+  const std::vector<MachineIR *> ungrouped(ctx.lines().begin(), ctx.lines().end());
   const auto text = format_source(pep::pep10::dialect(), ctx.lines());
 
   ctx.make_function(1);

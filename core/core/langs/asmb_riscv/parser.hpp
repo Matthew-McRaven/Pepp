@@ -87,7 +87,7 @@ private:
   struct Expansion {
     // Where errors in the expansion are reported.
     support::SourceLocation root;
-    IRProgram lines;
+    std::vector<MachineIR *> lines;
   };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   Operand argument();

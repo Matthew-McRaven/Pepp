@@ -39,7 +39,7 @@ namespace pepp::tc {
 class DiagnosticTable;
 
 struct RISCVSectionAnalysisResults {
-  std::vector<std::pair<SectionDescriptor, IRProgram>> grouped_ir;
+  std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
 };
 
 // The returned vector points to the same underlying IR as the (linear) input program.
@@ -51,19 +51,19 @@ RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, std::
                                                     SectionDescriptor initial_section = default_descriptor);
 
 // Lay out sections using assign_addresses.
-IRMemoryAddressTable<RISCVAddress> riscv_assign_addresses(DiagnosticTable &diag,
-                                                          std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                                          const pepp::core::symbol::LeafTable &symtab);
+IRMemoryAddressTable<RISCVAddress>
+riscv_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                       const pepp::core::symbol::LeafTable &symtab);
 
 // The constraint for a line's argument.
 std::optional<ArgumentConstraint> riscv_argument_constraint(const MachineIR &line);
 
 ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &,
-                                             std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                             std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                              const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
-ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                        const IRMemoryAddressTable<RISCVAddress> &addrs, const ProgramObjectCodeResult &object_code,
                        const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},
