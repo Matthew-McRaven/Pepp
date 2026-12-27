@@ -98,25 +98,28 @@ public:
 
   // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
   InputToken read();
+  // The result is valid until the next read or push.
   Token *peek();
-  // Call immediately after the read. The token stays in its original storage.
+  // Call immediately after the read. A file stores a copy, which misses any flag set on the token later.
   void put_back(const InputToken &input);
   // Read from the file at the top of the stack and leave its EOF pending.
   Token *read_file_token();
   // Returns the current file's tokens after a # up to the end of the line.
   std::span<Token> read_line();
+  // Reset the short arena unless a source still holds one of its tokens. Callers must hold no pointer into the arena.
+  void release_tokens();
   // Copy tokens into the short arena for replay ahead of the current input.
   void replay(std::span<const Token> tokens);
 
 private:
   struct FileSource {
     std::unique_ptr<Lexer> lexer;
-    // One-token pushback, also used to save the first token after a directive line.
-    Token *pushback = nullptr;
+    // Stored by value, since release_tokens() can free the short arena while an included file is read.
+    std::optional<Token> pushback;
     // The includer's search directory, restored when the file ends.
     std::optional<std::size_t> saved_search_index;
 
-    Token *read();
+    Token *read(bts::ObjectArena &arena);
   };
   struct ListSource {
     enum class Mode {
@@ -138,6 +141,8 @@ private:
     Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
   };
 
+  // Pop the exhausted lists at the top of the stack. A bounded list stays, to yield EOF.
+  void pop_exhausted_lists();
   void push_file(support::SourceFileID file);
   void push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro = nullptr);
   void pop();

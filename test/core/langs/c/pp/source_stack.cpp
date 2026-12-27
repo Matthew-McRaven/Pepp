@@ -80,13 +80,12 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     sources.push_tokens(tokens);
 
     REQUIRE(sources.read().tok->text == "replacement");
-    const Token *first = sources.peek();
-    REQUIRE(first->text == "first");
+    REQUIRE(sources.peek()->text == "first");
     const auto input = sources.read();
     REQUIRE(input.origin == SourceStack::TokenOrigin::File);
-    CHECK(input.tok == first);
+    CHECK(input.tok->text == "first");
     sources.put_back(input);
-    CHECK(sources.read().tok == first);
+    CHECK(sources.read().tok->text == "first");
     CHECK(sources.read_file_token()->text == "second");
   }
 

@@ -79,8 +79,8 @@ public:
   // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
   Token *next_token();
   bts::ObjectArena &token_arena() noexcept { return _ctx.short_arena(); }
-  // Keeps the short arena, since the source stack may still reference expansion lists stored in it.
-  void release_tokens() noexcept {}
+  // The returned tokens, and the text of any copy, may dangle afterward.
+  void release_tokens() { _sources.release_tokens(); }
 
   // Start preprocessing a file by path, or a string with a name. On failure, return why the source cannot be read.
   std::expected<void, PPError> open_file(std::string_view path);

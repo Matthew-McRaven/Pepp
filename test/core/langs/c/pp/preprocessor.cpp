@@ -806,6 +806,32 @@ TEST_CASE("C Preprocessor feeds TokenBuffer and writes optional line markers",
   CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::HeaderNotFound, "missing.h"));
 }
 
+TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  constexpr int count = 500;
+  std::string header = "#define DECLS int a[] = {1, 2, 3, 4}; int b;\n";
+  for (int i = 0; i < count; ++i) header += "DECLS\n";
+  CompileContext ctx(rv32_data_layout());
+  Preprocessor pp(ctx);
+  ctx.vfs().add_file("/a.h", header);
+  ctx.vfs().add_file("/main.c", "#include \"a.h\"\nint b;\n");
+  REQUIRE(pp.open_file("/main.c"));
+
+  using Tokens = lex::TokenBuffer<Token, Preprocessor>;
+  Tokens tokens(pp);
+  int matching = 0;
+  while (!tokens.peek().is_eof()) {
+    Tokens::Checkpoint checkpoint(tokens);
+    std::string text;
+    do text += tokens.advance().text;
+    while (!text.ends_with(';'));
+    // The second declaration of an expansion is read after a release that must free nothing.
+    if (text == "inta[]={1,2,3,4};" || text == "intb;") ++matching;
+  }
+  CHECK(matching == 2 * count + 1);
+  CHECK(ctx.short_arena().capacity() == pepp::bts::ObjectArena::DEFAULT_CHUNK_SIZE);
+}
+
 TEST_CASE("C Preprocessor feature probes leave the next token pending",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n") ==

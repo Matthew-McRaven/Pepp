@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/source_stack.hpp"
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include "core/langs/c/context.hpp"
@@ -70,8 +71,8 @@ void SourceStack::leave_include() {
   pop();
 }
 
-Token *SourceStack::FileSource::read() {
-  if (Token *tok = std::exchange(pushback, nullptr)) return tok;
+Token *SourceStack::FileSource::read(bts::ObjectArena &arena) {
+  if (const auto tok = std::exchange(pushback, std::nullopt)) return arena.make<Token>(*tok);
   return lexer->next_token();
 }
 
@@ -126,41 +127,53 @@ void SourceStack::pop() {
   _sources.pop_back();
 }
 
+void SourceStack::pop_exhausted_lists() {
+  const auto is_exhausted = [](const auto &source) {
+    const auto *list = std::get_if<ListSource>(&source);
+    return list && list->mode != ListSource::Mode::Bounded && list->index == list->tokens.size();
+  };
+  while (!_sources.empty() && is_exhausted(_sources.back())) pop();
+}
+
 SourceStack::InputToken SourceStack::read() {
-  for (;;) {
-    if (auto *file = std::get_if<FileSource>(&_sources.back())) return {file->read(), TokenOrigin::File};
-    auto &list = std::get<ListSource>(_sources.back());
-    if (Token *tok = list.read()) {
-      // An occurrence of a disabled macro stays ineligible after the replacement list ends.
-      if (_disabled_macro_count != 0 && tok->category == TokenCategory::Ident) {
-        const Macro *macro = _macros.find(*tok);
-        if (macro && macro->disabled) tok->set_dont_expand();
-      }
-      return {tok, list.mode == ListSource::Mode::Verbatim ? TokenOrigin::Verbatim : TokenOrigin::List};
+  pop_exhausted_lists();
+  if (auto *file = std::get_if<FileSource>(&_sources.back()))
+    return {file->read(_ctx.short_arena()), TokenOrigin::File};
+  auto &list = std::get<ListSource>(_sources.back());
+  if (Token *tok = list.read()) {
+    // An occurrence of a disabled macro stays ineligible after the replacement list ends.
+    if (_disabled_macro_count != 0 && tok->category == TokenCategory::Ident) {
+      const Macro *macro = _macros.find(*tok);
+      if (macro && macro->disabled) tok->set_dont_expand();
     }
-    if (list.mode == ListSource::Mode::Bounded) {
-      if (!list.eof) list.eof = _ctx.short_arena().make<Token>(eof_token());
-      return {list.eof, TokenOrigin::BoundedEof};
-    }
-    pop();
+    return {tok, list.mode == ListSource::Mode::Verbatim ? TokenOrigin::Verbatim : TokenOrigin::List};
   }
+  if (!list.eof) list.eof = _ctx.short_arena().make<Token>(eof_token());
+  return {list.eof, TokenOrigin::BoundedEof};
+}
+
+void SourceStack::release_tokens() {
+  pop_exhausted_lists();
+  const auto is_file = [](const auto &source) { return std::holds_alternative<FileSource>(source); };
+  if (std::ranges::all_of(_sources, is_file)) _ctx.reset_short();
 }
 
 Token *SourceStack::peek() {
   const InputToken input = read();
   put_back(input);
-  return input.tok;
+  // Callers set flags on the pending token, so return the stored copy.
+  return input.origin == TokenOrigin::File ? &*top_file().pushback : input.tok;
 }
 
 void SourceStack::put_back(const InputToken &input) {
-  if (input.origin == TokenOrigin::File) top_file().pushback = input.tok;
+  if (input.origin == TokenOrigin::File) top_file().pushback = *input.tok;
   else if (input.origin != TokenOrigin::BoundedEof) --std::get<ListSource>(_sources.back()).index;
 }
 
 Token *SourceStack::read_file_token() {
   auto &file = top_file();
-  Token *tok = file.read();
-  if (tok->is_eof()) file.pushback = tok;
+  Token *tok = file.read(_ctx.short_arena());
+  if (tok->is_eof()) file.pushback = *tok;
   return tok;
 }
 
@@ -173,10 +186,10 @@ std::span<Token> SourceStack::read_line() {
   FileSource &file = top_file();
   std::vector<Token> line;
   for (;;) {
-    Token *tok = file.read();
+    Token *tok = file.read(_ctx.short_arena());
     // Eof also starts a line.
     if (tok->at_bol()) {
-      file.pushback = tok;
+      file.pushback = *tok;
       return _ctx.short_arena().copy_array(std::span<const Token>(line));
     }
     line.push_back(*tok);

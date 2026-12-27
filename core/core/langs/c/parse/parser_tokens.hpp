@@ -50,7 +50,7 @@ public:
     return token;
   }
   bts::ObjectArena &token_arena() noexcept { return _preprocessor.token_arena(); }
-  void release_tokens() noexcept { _preprocessor.release_tokens(); }
+  void release_tokens() { _preprocessor.release_tokens(); }
 
 private:
   Preprocessor &_preprocessor;
