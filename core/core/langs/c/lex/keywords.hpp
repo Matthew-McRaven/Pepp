@@ -17,7 +17,7 @@
 #pragma once
 
 #include <optional>
-#include <string_view>
+#include <vector>
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -26,19 +26,19 @@ namespace pepp::tc::c {
 
 struct CompileOptions;
 
-// Return the keyword if the active dialect reserves the identifier name.
-std::optional<Keyword> classify_keyword(std::string_view name, const CompileOptions &options) noexcept;
-
 class KeywordTable {
 public:
   explicit KeywordTable(bts::HashedStringPool &idents) noexcept : _idents(idents) {}
 
+  // Returns the keyword if the active dialect reserves the identifier.
   std::optional<Keyword> classify(IdentID id, const CompileOptions &options) const;
   // Intern keywords after assigning the preprocessor's fixed IDs.
   void seed_identifiers();
 
 private:
   bts::HashedStringPool &_idents;
+  // Indexed by identifier ID. 0 marks a non-keyword, and N selects entry N - 1 of the keyword table.
+  std::vector<u8> _keyword_indices;
 };
 
 } // namespace pepp::tc::c
