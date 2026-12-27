@@ -72,9 +72,8 @@ inline bool is_static_alloc(const Function &fn, const Block &block, const Ins &i
 
 inline bool has_only_static_allocs(const Function &fn) {
   return std::ranges::all_of(fn.blocks, [&](const Block *block) {
-    return std::ranges::all_of(block->ins, [&](const Ins &ins) {
-      return ins.op.op != Op::Alloc || is_static_alloc(fn, *block, ins);
-    });
+    return std::ranges::all_of(
+        block->ins, [&](const Ins &ins) { return ins.op.opcode != Opcode::Alloc || is_static_alloc(fn, *block, ins); });
   });
 }
 

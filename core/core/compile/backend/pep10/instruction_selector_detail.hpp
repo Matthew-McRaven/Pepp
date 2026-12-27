@@ -31,14 +31,14 @@ using enum pep::SharedOpBehavior;
 
 inline constexpr u32 word_bits = 8 * word_bytes;
 
-inline pep::SharedOpBehavior arithmetic_behavior(ssa::Op op) {
-  switch (op) {
-  case ssa::Op::Add: return ADD;
-  case ssa::Op::Sub: return SUB;
-  case ssa::Op::And: return AND;
-  case ssa::Op::Or: return OR;
-  case ssa::Op::Xor: return XOR;
-  default: unsupported(fmt::format("the operation {}", ssa::op_info(op).name));
+inline pep::SharedOpBehavior arithmetic_behavior(ssa::Opcode opcode) {
+  switch (opcode) {
+  case ssa::Opcode::Add: return ADD;
+  case ssa::Opcode::Sub: return SUB;
+  case ssa::Opcode::And: return AND;
+  case ssa::Opcode::Or: return OR;
+  case ssa::Opcode::Xor: return XOR;
+  default: unsupported(fmt::format("the operation {}", ssa::opcode_info(opcode).name));
   }
 }
 
@@ -78,8 +78,8 @@ ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &build
 ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref,
                                    ssa::ProgramPoint point);
 // Callers must pass shl, shr or sar, a count from 0 to 15, and a word in memory or in an immediate.
-void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, regalloc::RegisterID reg,
-                         u32 count);
+void append_shifted_word(MachineIRBuilder &builder, ssa::Opcode opcode, const ValueLocation &from,
+                         regalloc::RegisterID reg, u32 count);
 // Sets every bit of the register to its sign bit.
 void append_sign_copies(MachineIRBuilder &builder, regalloc::RegisterID reg);
 

@@ -104,11 +104,11 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref result = caller.new_tmp(ValueClass::I16);
   const Ref site = caller.new_call_site({{}, {params, {}}});
   caller_builder.switch_to_block(body);
-  caller_builder.place({Op::Call, ValueClass::I16, {}, {undef}});
-  caller_builder.place({Op::Call, ValueClass::I16, result, {undef, site}});
-  caller_builder.place({Op::Add, ValueClass::I32, result, {undef}});
-  caller_builder.place({{Op::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
-  caller_builder.place({Op::Add, ValueClass::I16, result, {site, undef}});
+  caller_builder.place({Opcode::Call, ValueClass::I16, {}, {undef}});
+  caller_builder.place({Opcode::Call, ValueClass::I16, result, {undef, site}});
+  caller_builder.place({Opcode::Add, ValueClass::I32, result, {undef}});
+  caller_builder.place({{Opcode::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
+  caller_builder.place({Opcode::Add, ValueClass::I16, result, {site, undef}});
   // The verifier rejects a blit of size 0 and a blit with a non-pointer operand.
   const Ref i32_tmp = caller.new_tmp(ValueClass::I32);
   caller_builder.place({Operation::blit(0), ValueClass::None, {}, {undef, undef}});
@@ -116,7 +116,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   // Only a Builder can place a load without a data type, which the verifier accepts.
   const auto x = module.names.intern("x");
   const Ref address = caller.new_tmp(ValueClass::I16, x), loaded = caller.new_tmp(ValueClass::I16, x);
-  caller_builder.place({Op::Load, ValueClass::I16, loaded, {address}});
+  caller_builder.place({Opcode::Load, ValueClass::I16, loaded, {address}});
   caller_builder.place_terminator({TerminatorOp::Trap});
   CHECK(error_codes(caller, module) ==
         std::vector{Result_Count, CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
@@ -137,11 +137,11 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   // The second argument names the call site that lists it, which gets CallID 1.
   std::array missing_args{missing, Ref::call(CallID{1})};
   const Ref dangling_site = dangling.new_call_site({missing_args, {params, {}}});
-  Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
+  Ins copy{Opcode::Copy, ValueClass::I16, undef, {undef}};
   copy.set_location(SourceLocationID{9});
   // Location 1 has an invalid file ID, which no table contains.
   dangling.locations.push_back({});
-  Ins call{Op::Call, ValueClass::None, {}, {undef, dangling_site}};
+  Ins call{Opcode::Call, ValueClass::None, {}, {undef, dangling_site}};
   call.set_location(SourceLocationID{1});
   dangling_builder.switch_to_block(first);
   dangling_builder.place(copy);
@@ -298,7 +298,7 @@ TEST_CASE("IL verifier rejects unused terminator fields", "[scope:core][scope:co
   CHECK(text().contains("  ret <<NULL VALUE>>, undef\n"));
   source->terminator = {.op = TerminatorOp::Brif, .arg = undef, .successors = {{target}}};
   CHECK(text().contains("  brif undef, ^bb1, <<UNLINKED BLOCK>>\n"));
-  source->terminator = {.op = TerminatorOp::Brif, .comparison = Op::Cmp};
+  source->terminator = {.op = TerminatorOp::Brif, .comparison = Opcode::Cmp};
   CHECK(text().contains("  brif cmp.<<NULL VALUE>> : (), <<UNLINKED BLOCK>>, <<UNLINKED BLOCK>>\n"));
   source->terminator = {};
   CHECK(text().contains("  <<NULL VALUE>>\n"));

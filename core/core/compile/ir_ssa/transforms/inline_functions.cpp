@@ -89,13 +89,13 @@ u32 inline_cost(const Function &fn) {
   const auto is_slot = [&](Ref address) {
     if (!address.is_tmp() || lists.def_count(address.tmp_id()) != 1) return false;
     const Ins *definition = lists.def_ins(address.tmp_id());
-    return definition && definition->op.op == Op::Alloc;
+    return definition && definition->op.opcode == Opcode::Alloc;
   };
   const auto counts = [&](const Ins &ins) {
-    const Op op = ins.op.op;
-    if (op == Op::Nop || op == Op::Alloc || op == Op::Copy) return false;
-    else if (op == Op::Load) return !is_slot(ins.args[0]);
-    else if (op == Op::Store) return !is_slot(ins.args[1]);
+    const Opcode opcode = ins.op.opcode;
+    if (opcode == Opcode::Nop || opcode == Opcode::Alloc || opcode == Opcode::Copy) return false;
+    else if (opcode == Opcode::Load) return !is_slot(ins.args[0]);
+    else if (opcode == Opcode::Store) return !is_slot(ins.args[1]);
     return true;
   };
   u32 cost = 0;
@@ -205,7 +205,7 @@ Ref define_result(InlineFunctionInfo &info, Builder &builder, const Ins &call, T
     return {};
   }
   const Ref slot = add_slot(info, builder, aggregate, info.caller.tmps[call.to.index].name);
-  Ins copy{{Op::Copy}, call.cls, call.to, {slot}};
+  Ins copy{{Opcode::Copy}, call.cls, call.to, {slot}};
   copy.set_location(call.location());
   rest.ins.insert(rest.ins.begin(), copy);
   return slot;
@@ -251,7 +251,7 @@ void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &val
       builder.place_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
     }
     // General IL may reassign a parameter, so give each one its own temporary.
-    builder.place(Ins{{Op::Copy}, callee.tmps[param.value].cls, values.map_value(Ref::tmp(param)), {value}});
+    builder.place(Ins{{Opcode::Copy}, callee.tmps[param.value].cls, values.map_value(Ref::tmp(param)), {value}});
   }
 }
 
@@ -289,7 +289,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
     builder.switch_to_block(copies[i]);
     for (const Ins &ins : callee.blocks[i]->ins) {
       place_copy(builder, values, callee, ins);
-      if (ins.op.op == Op::Alloc) {
+      if (ins.op.opcode == Opcode::Alloc) {
         info.allocs.push_back(copies[i]->ins.back());
         copies[i]->ins.pop_back();
       }

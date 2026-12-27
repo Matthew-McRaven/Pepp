@@ -85,7 +85,7 @@ MotionCounts move_instructions(Function &fn, const GlobalSchedule &schedule) {
   for (Block *block : fn.blocks) {
     std::vector<Ins> kept;
     for (Ins ins : block->ins) {
-      if (ins.op.op == Op::Nop) continue;
+      if (ins.op.opcode == Opcode::Nop) continue;
       // An instruction without a result is absent from the schedule, so it keeps its block.
       const Block *chosen = ins.to ? schedule.block_of(ins.to.tmp_id()) : block;
       if (!chosen) ++ret.removed;

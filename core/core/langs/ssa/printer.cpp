@@ -113,7 +113,7 @@ std::string to_string(const Printer &printer, Ref ref) {
 
 // Returns text such as cmp.slt or load.s8.
 std::string to_string(const Operation &operation) {
-  const auto &info = op_info(operation.op);
+  const auto &info = opcode_info(operation.opcode);
   std::string ret{info.name};
   if (info.format == OperationFormat::Compare) {
     const Predicate predicate = operation.predicate();
@@ -131,7 +131,7 @@ std::string dictionary(std::span<const std::string> entries) {
 // Includes a leading space. Returns an empty string if there are no attributes.
 std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
-  if (const auto format = op_info(ins.op.op).format; format == OperationFormat::Alignment)
+  if (const auto format = opcode_info(ins.op.opcode).format; format == OperationFormat::Alignment)
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
   else if (format == OperationFormat::Size) entries.push_back(fmt::format("size = {}", ins.op.size()));
   if (is_volatile(ins.op)) entries.push_back("volatile");
@@ -183,7 +183,7 @@ std::vector<std::string> param_types(const Signature &signature, const Module &m
 }
 
 std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
-  const auto constraints = op_info(ins.op.op).operand_constraints();
+  const auto constraints = opcode_info(ins.op.opcode).operand_constraints();
   std::vector<std::string> ret;
   for (std::size_t i = 0; i < ins.args.size(); ++i)
     if (ins.args[i]) ret.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));
@@ -193,7 +193,7 @@ std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
 // Returns " : (operand types) -> type". For a call, uses the callee's signature, which keeps the data types (e.g., s8)
 // lost in value classes. If the second operand is not a call site, returns a marker as the operand types.
 std::string trailing_type(const Printer &printer, const Ins &ins) {
-  const auto &info = op_info(ins.op.op);
+  const auto &info = opcode_info(ins.op.opcode);
   std::vector<std::string> operands;
   std::string result = to_string(ins.cls);
   if (info.second_operand == OperandConstraint::CallSite) {

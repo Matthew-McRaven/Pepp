@@ -26,7 +26,7 @@ namespace {
 constexpr auto fixed_names = std::to_array<std::string_view>({
     "instructions", "blocks", "block_params", "tmps", "slot_bytes", "runtime_calls", "missing_locations",
 });
-static_assert(fixed_names.size() == std::to_underlying(IlCounter::FirstOp), "il_counters: name every IlCounter");
+static_assert(fixed_names.size() == std::to_underlying(IlCounter::FirstOpcode), "il_counters: name every IlCounter");
 
 // Returns true if the call's callee is a compiler-rt function.
 bool calls_runtime(const Function &fn, const Module &module, const Ins &call) {
@@ -39,7 +39,7 @@ bool calls_runtime(const Function &fn, const Module &module, const Ins &call) {
 std::string_view il_counter_name(u32 index) noexcept {
   if (index < fixed_names.size()) return fixed_names[index];
   else if (index < std::to_underlying(IlCounter::FirstTerminator))
-    return op_info(static_cast<Op>(index - std::to_underlying(IlCounter::FirstOp))).name;
+    return opcode_info(static_cast<Opcode>(index - std::to_underlying(IlCounter::FirstOpcode))).name;
   else if (index < std::to_underlying(IlCounter::Count)) {
     const u32 terminator =
         index - std::to_underlying(IlCounter::FirstTerminator) + std::to_underlying(TerminatorOp::Ret);
@@ -63,14 +63,14 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
     for (const TmpID param : block->params) defined[param.value] = true;
     for (const Ins &ins : block->ins) {
       if (ins.to) defined[ins.to.index] = true;
-      ++counters[op_counter(ins.op.op)];
-      if (ins.op.op == Op::Nop) continue;
+      ++counters[opcode_counter(ins.op.opcode)];
+      if (ins.op.opcode == Opcode::Nop) continue;
       ++counter(IlCounter::Instructions);
       if (!ins.location()) ++counter(IlCounter::MissingLocations);
-      if (ins.op.op == Op::Alloc) {
+      if (ins.op.opcode == Opcode::Alloc) {
         const i64 size = integer_constant(fn, ins.args[0]).value_or(0);
         counter(IlCounter::SlotBytes) += static_cast<u64>(std::max<i64>(size, 0));
-      } else if (ins.op.op == Op::Call && calls_runtime(fn, module, ins)) {
+      } else if (ins.op.opcode == Opcode::Call && calls_runtime(fn, module, ins)) {
         ++counter(IlCounter::RuntimeCalls);
       }
     }

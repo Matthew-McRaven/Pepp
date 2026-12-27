@@ -84,26 +84,26 @@ std::expected<u64, RunErrorCode> extend(const Operation &operation, u64 lhs) {
 std::expected<u64, RunErrorCode> unmasked_result(const Operation &operation, ValueClass cls, u64 lhs, u64 rhs) {
   const u8 width = width_of(cls);
   // Copy and bitcast only move bits, so they work on floating-point classes.
-  if (operation.op == Op::Copy || operation.op == Op::Bitcast) return lhs;
+  if (operation.opcode == Opcode::Copy || operation.opcode == Opcode::Bitcast) return lhs;
   else if (is_floating(cls)) return std::unexpected(RunErrorCode::Unsupported);
-  switch (operation.op) {
-  case Op::Add: return lhs + rhs;
-  case Op::Sub: return lhs - rhs;
-  case Op::Neg: return 0 - lhs;
-  case Op::Mul: return lhs * rhs;
-  case Op::And: return lhs & rhs;
-  case Op::Or: return lhs | rhs;
-  case Op::Xor: return lhs ^ rhs;
-  case Op::Div: return bits::sdiv(lhs, rhs, width).transform_error(code_of);
-  case Op::Rem: return bits::srem(lhs, rhs, width).transform_error(code_of);
-  case Op::Udiv: return bits::udiv(lhs, rhs, width).transform_error(code_of);
-  case Op::Urem: return bits::urem(lhs, rhs, width).transform_error(code_of);
-  case Op::Sar: return bits::ashr(lhs, rhs, width).transform_error(code_of);
-  case Op::Shr: return bits::lshr(lhs, rhs, width).transform_error(code_of);
-  case Op::Shl: return bits::shl(lhs, rhs, width).transform_error(code_of);
-  case Op::Cmp: return compare(operation, lhs, rhs);
-  case Op::Ext: return extend(operation, lhs);
-  case Op::Trunc: return lhs;
+  switch (operation.opcode) {
+  case Opcode::Add: return lhs + rhs;
+  case Opcode::Sub: return lhs - rhs;
+  case Opcode::Neg: return 0 - lhs;
+  case Opcode::Mul: return lhs * rhs;
+  case Opcode::And: return lhs & rhs;
+  case Opcode::Or: return lhs | rhs;
+  case Opcode::Xor: return lhs ^ rhs;
+  case Opcode::Div: return bits::sdiv(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Rem: return bits::srem(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Udiv: return bits::udiv(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Urem: return bits::urem(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Sar: return bits::ashr(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Shr: return bits::lshr(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Shl: return bits::shl(lhs, rhs, width).transform_error(code_of);
+  case Opcode::Cmp: return compare(operation, lhs, rhs);
+  case Opcode::Ext: return extend(operation, lhs);
+  case Opcode::Trunc: return lhs;
   default: return std::unexpected(RunErrorCode::Unsupported);
   }
 }

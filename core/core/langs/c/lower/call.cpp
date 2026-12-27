@@ -42,7 +42,7 @@ std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Ex
     arguments.push_back(*value);
   }
   const ssa::Ref call_site = state.fn.new_call_site({arguments, {info->params, info->result}});
-  const ssa::Operation call_operation{ssa::Op::Call};
+  const ssa::Operation call_operation{ssa::Opcode::Call};
   const auto cls = ssa::promoted_class(info->result.type, state.layout());
   if (cls) return state.builder.place(call_operation, *cls, {*target, call_site});
   state.builder.place({call_operation, ssa::ValueClass::None, {}, {*target, call_site}});

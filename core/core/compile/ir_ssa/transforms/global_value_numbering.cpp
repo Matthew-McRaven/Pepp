@@ -160,7 +160,7 @@ Ref one_con(Function &fn) { return fn.get_con(Con{i64{1}}); }
 // Records the facts implied in the block by a zero or nonzero condition.
 void record_condition(ValueNumbering &numbering, const Block &block, Ref condition, bool is_nonzero) {
   const Ins *cmp = numbering.definitions[condition.index];
-  if (cmp && cmp->op.op != Op::Cmp) cmp = nullptr;
+  if (cmp && cmp->op.opcode != Opcode::Cmp) cmp = nullptr;
   Ref constant = zero_con;
   // A cmp yields 0 or 1.
   if (is_nonzero) constant = cmp ? one_con(numbering.fn) : Ref{};
@@ -239,7 +239,8 @@ bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, cons
 // Reassociates (y op c1) op c2 as y op (c1 op c2), a two-constant case of LLVM's Reassociate.
 void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
   const Ref lhs = ins.args[0], rhs = ins.args[1];
-  if (!is_integer(ins.cls) || !op_info(ins.op.op).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con) return;
+  if (!is_integer(ins.cls) || !opcode_info(ins.op.opcode).associative || !lhs.is_tmp() || rhs.kind != RefKind::Con)
+    return;
   const Ins *inner = numbering.definitions[lhs.index];
   // Two reads of undef may differ, so never move undef out of the inner instruction.
   if (!inner || inner->op != ins.op || inner->args[0] == undef || inner->args[1].kind != RefKind::Con) return;
@@ -254,7 +255,7 @@ void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
 
 // Folds an eq or ne between 0 and a value known nonzero in the block. Returns null for other instructions.
 Ref fold_nonzero_compare(ValueNumbering &numbering, const Ins &ins, const Block &block) {
-  if (ins.op.op != Op::Cmp || integer_constant(numbering.fn, ins.args[1]) != 0) return {};
+  if (ins.op.opcode != Opcode::Cmp || integer_constant(numbering.fn, ins.args[1]) != 0) return {};
   const Predicate predicate = ins.op.predicate();
   if (!is_equality(predicate) || !is_known_nonzero(numbering, ins.args[0], block)) return {};
   return predicate == Predicate::Ne ? one_con(numbering.fn) : zero_con;
@@ -281,7 +282,7 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
   if (!ins.to) return;
   if (is_commutative(ins.op) && is_out_of_order(ins.args[0], ins.args[1])) std::swap(ins.args[0], ins.args[1]);
   // Keeps a copy of undef, since two reads of undef may differ.
-  if (ins.op.op == Op::Copy && ins.args[0] != undef) {
+  if (ins.op.opcode == Opcode::Copy && ins.args[0] != undef) {
     numbering.replacements[ins.to.index] = ins.args[0];
     ++numbering.copies_replaced;
   } else if (const std::optional<Con> constant = fold_instruction(fn, ins)) {

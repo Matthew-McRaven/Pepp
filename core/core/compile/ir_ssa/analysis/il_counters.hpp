@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/terminator.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
@@ -45,10 +45,10 @@ enum class IlCounter : u32 {
   RuntimeCalls,
   // Instructions without a source location, excluding nops.
   MissingLocations,
-  // One counter per Op follows, in the order of Op.
-  FirstOp,
+  // One counter per Opcode follows, in the order of Opcode.
+  FirstOpcode,
   // One counter per TerminatorOp other than None follows, in the order of TerminatorOp.
-  FirstTerminator = FirstOp + std::to_underlying(Op::Nop) + 1,
+  FirstTerminator = FirstOpcode + std::to_underlying(Opcode::Nop) + 1,
   Count = FirstTerminator + std::to_underlying(TerminatorOp::Trap) - std::to_underlying(TerminatorOp::Ret) + 1,
 };
 
@@ -65,8 +65,10 @@ template <typename Counter, typename... Names> consteval auto pass_counter_names
   return std::array<std::string_view, sizeof...(names)>{names...};
 }
 
-// Returns the index of the counter for an operation.
-constexpr u32 op_counter(Op op) noexcept { return std::to_underlying(IlCounter::FirstOp) + std::to_underlying(op); }
+// Returns the index of the counter for an opcode.
+constexpr u32 opcode_counter(Opcode opcode) noexcept {
+  return std::to_underlying(IlCounter::FirstOpcode) + std::to_underlying(opcode);
+}
 // Returns the index of the counter for a terminator. Callers must not pass TerminatorOp::None.
 constexpr u32 terminator_counter(TerminatorOp op) noexcept {
   return std::to_underlying(IlCounter::FirstTerminator) + std::to_underlying(op) -

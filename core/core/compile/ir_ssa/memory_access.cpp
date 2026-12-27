@@ -20,28 +20,28 @@
 namespace pepp::tc::ssa {
 
 std::optional<MemoryAccess> read_access(const Ins &ins) {
-  if (ins.op.op == Op::Load) return MemoryAccess{ins.args[0], load_store_size(ins)};
-  else if (ins.op.op == Op::Blit) return MemoryAccess{ins.args[0], ins.op.size()};
+  if (ins.op.opcode == Opcode::Load) return MemoryAccess{ins.args[0], load_store_size(ins)};
+  else if (ins.op.opcode == Opcode::Blit) return MemoryAccess{ins.args[0], ins.op.size()};
   return std::nullopt;
 }
 
 std::optional<MemoryAccess> write_access(const Ins &ins) {
-  if (ins.op.op == Op::Store) return MemoryAccess{ins.args[1], load_store_size(ins)};
-  else if (ins.op.op == Op::Blit) return MemoryAccess{ins.args[1], ins.op.size()};
+  if (ins.op.opcode == Opcode::Store) return MemoryAccess{ins.args[1], load_store_size(ins)};
+  else if (ins.op.opcode == Opcode::Blit) return MemoryAccess{ins.args[1], ins.op.size()};
   return std::nullopt;
 }
 
 bool is_load_or_store_at(const Ins &ins, TmpID address) {
-  if (ins.op.op != Op::Load && ins.op.op != Op::Store) return false;
-  const std::size_t operand = address_operand(ins.op.op);
+  if (ins.op.opcode != Opcode::Load && ins.op.opcode != Opcode::Store) return false;
+  const std::size_t operand = address_operand(ins.op.opcode);
   return ins.args[operand] == Ref::tmp(address) && ins.args[1 - operand] != Ref::tmp(address);
 }
 
 bool is_extending(const Ins &load) { return load.op.type().bits != 0; }
 
 Operation load_replacement(const Ins &load, ValueClass cls) {
-  if (is_extending(load)) return {Op::Ext, load.op.type()};
-  return is_integer(load.cls) == is_integer(cls) ? Op::Copy : Op::Bitcast;
+  if (is_extending(load)) return {Opcode::Ext, load.op.type()};
+  return is_integer(load.cls) == is_integer(cls) ? Opcode::Copy : Opcode::Bitcast;
 }
 
 } // namespace pepp::tc::ssa

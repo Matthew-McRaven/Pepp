@@ -39,7 +39,7 @@
 
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
-#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
@@ -48,7 +48,7 @@ namespace {
 
 // Sign-extends each integer constant, since gvn compares constants by index, and -1 and 65535 are one i16 value.
 void sign_extend_constants(Function &fn, Ins &ins, const DataLayout &layout) {
-  const auto constraints = op_info(ins.op.op).operand_constraints();
+  const auto constraints = opcode_info(ins.op.opcode).operand_constraints();
   for (std::size_t i = 0; i < constraints.size(); ++i) {
     const std::optional<i64> value = integer_constant(fn, ins.args[i]);
     const auto cls = operand_class(constraints[i], ins.cls, layout, ins.op.unchecked_type());
@@ -60,10 +60,10 @@ void sign_extend_constants(Function &fn, Ins &ins, const DataLayout &layout) {
 // Rewrites x - c as x + -c, so that x - 1 merges with x + -1 and only add needs reassociating.
 void rewrite_sub_as_add(Function &fn, Ins &ins) {
   const Ref rhs = ins.args[1];
-  if (ins.op.op != Op::Sub || rhs.kind != RefKind::Con) return;
-  const auto negation = fold_constants(Op::Sub, ins.cls, fn.cons[zero_con.index], fn.cons[rhs.index]);
+  if (ins.op.opcode != Opcode::Sub || rhs.kind != RefKind::Con) return;
+  const auto negation = fold_constants(Opcode::Sub, ins.cls, fn.cons[zero_con.index], fn.cons[rhs.index]);
   if (!negation) return;
-  ins.op = Op::Add;
+  ins.op = Opcode::Add;
   ins.args[1] = fn.get_con(*negation);
 }
 
@@ -88,7 +88,7 @@ bool is_redundant_mask(const Function &fn, const Ins &ins, const KnownWidths &wi
 std::optional<Con> fold_instruction(const Function &fn, const Ins &ins) {
   Ref lhs = ins.args[0], rhs = ins.args[1] ? ins.args[1] : zero_con;
   // x compares with itself as 0 does with 0. fold_constants() rejects a float cmp, whose result may differ for a NaN.
-  if (ins.op.op == Op::Cmp && lhs.is_tmp() && lhs == rhs) lhs = rhs = zero_con;
+  if (ins.op.opcode == Opcode::Cmp && lhs.is_tmp() && lhs == rhs) lhs = rhs = zero_con;
   if (lhs.kind != RefKind::Con || rhs.kind != RefKind::Con) return std::nullopt;
   return fold_constants(ins.op, ins.cls, fn.cons[lhs.index], fn.cons[rhs.index]);
 }
@@ -102,12 +102,12 @@ Ref simplify_instruction(const Function &fn, const Ins &ins, const KnownWidths &
   const Ref lhs = ins.args[0], rhs = ins.args[1];
   // Skip floats, since -0.0 + 0.0 is +0.0, and undef, since two reads of it may differ.
   if (!is_integer(ins.cls) || lhs == undef) return {};
-  const OpInfo &info = op_info(ins.op.op);
+  const OpcodeInfo &info = opcode_info(ins.op.opcode);
   const bool rhs_is_identity = info.identity && integer_constant(fn, rhs) == info.identity;
   if (rhs_is_identity || (info.idempotent && lhs == rhs)) return lhs;
-  else if ((ins.op.op == Op::Mul || ins.op.op == Op::And) && integer_constant(fn, rhs) == 0) return rhs;
-  else if (ins.op.op == Op::Ext && is_redundant_extension(fn, ins, widths)) return lhs;
-  else if (ins.op.op == Op::And && is_redundant_mask(fn, ins, widths)) return lhs;
+  else if ((ins.op.opcode == Opcode::Mul || ins.op.opcode == Opcode::And) && integer_constant(fn, rhs) == 0) return rhs;
+  else if (ins.op.opcode == Opcode::Ext && is_redundant_extension(fn, ins, widths)) return lhs;
+  else if (ins.op.opcode == Opcode::And && is_redundant_mask(fn, ins, widths)) return lhs;
   return {};
 }
 

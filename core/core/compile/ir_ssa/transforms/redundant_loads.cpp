@@ -85,7 +85,7 @@ struct Replacement {
 // Returns nullopt if no single operation converts every value to the load's result.
 std::optional<Replacement> choose_replacement(const Function &fn, const DataLayout &layout, const Ins &load,
                                               std::span<const AvailableValue> values) {
-  if (values.empty()) return Replacement{Op::Copy, load.cls, load.op};
+  if (values.empty()) return Replacement{Opcode::Copy, load.cls, load.op};
   const auto integer_operand_class =
       is_extending(load) ? promoted_class(load.op.type(), layout) : integer_class(size_of(load.cls));
   ValueClass cls = integer_operand_class.value();
@@ -99,10 +99,10 @@ std::optional<Replacement> choose_replacement(const Function &fn, const DataLayo
   // A load with this operation and class produced each value, so a copy keeps the extension.
   else if (cls == load.cls &&
            std::ranges::all_of(values, [&](const AvailableValue &available) { return available.load_op == load.op; }))
-    return Replacement{Op::Copy, cls, load.op};
+    return Replacement{Opcode::Copy, cls, load.op};
   else if (is_extending(load) ? cls != integer_operand_class : size_of(cls) != size_of(load.cls)) return std::nullopt;
   // An untyped load reads as many bytes as its class holds, so a wider class needs the load's data type.
-  const Operation load_op = size_of(cls) == load_store_size(load) ? Operation{Op::Load} : load.op;
+  const Operation load_op = size_of(cls) == load_store_size(load) ? Operation{Opcode::Load} : load.op;
   return Replacement{load_replacement(load, cls), cls, load_op};
 }
 
@@ -191,7 +191,7 @@ void replace_function_loads(Function &fn, const DataLayout &layout, const Global
   for (Block *block : cfg.rpo)
     for (std::size_t i = 0; i < block->ins.size(); ++i) {
       const Ins &ins = block->ins[i];
-      if (ins.op.op != Op::Load || is_volatile(ins.op)) continue;
+      if (ins.op.opcode != Opcode::Load || is_volatile(ins.op)) continue;
       if (const auto location = location_of(state.search, *read_access(ins)))
         replace_load(fn, state, layout, {block, i, *location});
     }

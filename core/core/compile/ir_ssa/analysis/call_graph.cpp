@@ -25,7 +25,7 @@
 namespace pepp::tc::ssa {
 
 bts::StringID callee_symbol(const Function &fn, const Ins &ins) {
-  if (ins.op.op != Op::Call) return {};
+  if (ins.op.opcode != Opcode::Call) return {};
   const SymbolAddress *address = symbol_address(fn, ins.args[0]);
   return address && address->offset == 0 ? address->symbol : bts::StringID{};
 }

@@ -62,11 +62,11 @@ struct Terminator {
   // The case values of a Switch. Each is compared in the width of the class of arg.
   std::vector<i64> case_values;
   // A Brif's cmp, allowed only in TAC. Nop for a terminator without one.
-  Operation comparison = Op::Nop;
+  Operation comparison = Opcode::Nop;
   // Null without a comparison.
   Ref rhs;
 
-  bool has_comparison() const noexcept { return comparison.op != Op::Nop; }
+  bool has_comparison() const noexcept { return comparison.opcode != Opcode::Nop; }
   // Returns the comparison as an Ins with a null `to`. Its class is I16, not None, as the terminator reads the value.
   Ins comparison_ins() const noexcept { return {comparison, ValueClass::I16, {}, {arg, rhs}}; }
 };

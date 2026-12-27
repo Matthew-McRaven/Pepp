@@ -147,16 +147,16 @@ private:
   // The rest of the call form, after call.
   void read_call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
   // The rest of the other form, after the operation.
-  void read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
+  void read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Opcode opcode);
   // Reads <operation> <operand-list> : '(' <value-class> (, <value-class>)* ')' after brif.
-  void read_comparison(Body &body, Terminator &terminator, Op op);
+  void read_comparison(Body &body, Terminator &terminator, Opcode opcode);
   // Reads <operand-list>, or nothing for an operation without operands.
-  std::vector<Operand> read_operand_list(Op op);
+  std::vector<Operand> read_operand_list(Opcode opcode);
   // : '(' (<value-class> (, <value-class>)*)? ')'
   std::vector<ValueClass> read_operand_classes();
   // Rejects a wrong number of operands or classes, a constant of the wrong class, a missing attribute and a wrong
   // suffix. Callers must pass the class of the result.
-  std::pair<Operation, std::array<Ref, 2>> bind_operands(Body &body, const Token &name, Op op,
+  std::pair<Operation, std::array<Ref, 2>> bind_operands(Body &body, const Token &name, Opcode opcode,
                                                          std::span<const Operand> operands,
                                                          std::span<const ValueClass> classes, ValueClass cls,
                                                          const Attributes &attributes);
@@ -164,7 +164,7 @@ private:
   void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
              std::array<Ref, 2> args, const support::SourceLocation &location);
   // Accepts align only on alloc, size only on blit, and volatile only on a load or store.
-  Attributes read_instruction_attributes(Op op);
+  Attributes read_instruction_attributes(Opcode opcode);
   u32 read_alignment();
   // Reads a byte count below 2^24.
   u32 read_size();

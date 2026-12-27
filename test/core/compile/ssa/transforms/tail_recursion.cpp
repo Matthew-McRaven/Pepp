@@ -68,7 +68,7 @@ TEST_CASE("IL tail recursion elimination selects tail calls", "[scope:core][scop
        .eliminated = 1},
       {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
                "%s = add %r, %r : (i16, i16) -> i16 ret %s }"},
-      // `sub` is not commutative, and OpInfo lists no identity for `and`.
+      // `sub` is not commutative, and OpcodeInfo lists no identity for `and`.
       {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
                "%s = sub %r, %n : (i16, i16) -> i16 ret %s }"},
       {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "

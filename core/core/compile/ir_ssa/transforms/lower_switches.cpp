@@ -92,7 +92,7 @@ void lower_to_chain(Function &fn, Block &block) {
     block.terminator = {TerminatorOp::Jump, {}, {BlockCall{default_block}}};
     return;
   }
-  const Operation equal{Op::Cmp, Predicate::Eq, data_type_of(cls)};
+  const Operation equal{Opcode::Cmp, Predicate::Eq, data_type_of(cls)};
   Builder builder(fn);
   Block *current = &block;
   for (std::size_t i = 0; i < tests.size(); ++i) {

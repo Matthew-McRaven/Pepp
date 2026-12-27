@@ -77,16 +77,15 @@ struct Parameter {
 };
 
 namespace {
-// Returns nullopt if the suffix is wrong or a required one is missing. Without a data type in the suffix, uses the
-// class of the first operand. Uses only the attributes that the op takes. The alignment must be a power of two.
-std::optional<Operation> make_operation(Op op, std::optional<std::string_view> suffix, ValueClass first,
+// Returns nullopt for a wrong or missing suffix. Without a data type in the suffix, uses the first operand's class.
+std::optional<Operation> make_operation(Opcode opcode, std::optional<std::string_view> suffix, ValueClass first,
                                         const Attributes &attributes) {
-  const OpInfo &info = op_info(op);
+  const OpcodeInfo &info = opcode_info(opcode);
   if (info.format == OperationFormat::Compare) {
     const auto predicate = suffix ? find_predicate(*suffix) : std::nullopt;
-    const DataType type = unsuffixed_type(op, first);
+    const DataType type = unsuffixed_type(opcode, first);
     if (!predicate || !applies_to(*predicate, type)) return std::nullopt;
-    return Operation{op, *predicate, type};
+    return Operation{opcode, *predicate, type};
   } else if (info.format == OperationFormat::Alignment) {
     if (suffix) return std::nullopt;
     return Operation::alloc(attributes.alignment.value_or(1));
@@ -94,13 +93,13 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
     if (suffix) return std::nullopt;
     return Operation::blit(attributes.size.value_or(0));
   }
-  const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(op, first);
-  if (!type || !accepts_type({op, *type})) return std::nullopt;
-  else if (info.format == OperationFormat::Memory) return Operation::memory(op, *type, attributes.memory_flags);
-  return Operation{op, *type};
+  const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(opcode, first);
+  if (!type || !accepts_type({opcode, *type})) return std::nullopt;
+  else if (info.format == OperationFormat::Memory) return Operation::memory(opcode, *type, attributes.memory_flags);
+  return Operation{opcode, *type};
 }
 // Ignores the suffix (e.g., returns cmp for cmp.slt).
-std::optional<Op> find_op_name(std::string_view text) { return find_op(text.substr(0, text.find('.'))); }
+std::optional<Opcode> find_opcode_name(std::string_view text) { return find_opcode(text.substr(0, text.find('.'))); }
 } // namespace
 
 std::unique_ptr<Function> Parser::read_function() {
@@ -199,11 +198,11 @@ void Parser::read_instruction(Body &body) {
   // Leave a bad token unread, so that synchronize() can stop at it if it is define or declare.
   const Token &next = _cursor.peek();
   if (!is_bare_id(next)) throw missing(NullaryError::Operation_Expected);
-  const auto op = find_op_name(next.text);
-  if (!op) throw ParserError(UnaryError::Operation_Unknown, next.location, next.text);
+  const auto opcode = find_opcode_name(next.text);
+  if (!opcode) throw ParserError(UnaryError::Operation_Unknown, next.location, next.text);
   const Token name = _cursor.advance();
-  if (*op != Op::Call) read_operation_instruction(body, result, name, *op);
-  else if (name.text == op_info(*op).name) read_call_instruction(body, result, name);
+  if (*opcode != Opcode::Call) read_operation_instruction(body, result, name, *opcode);
+  else if (name.text == opcode_info(*opcode).name) read_call_instruction(body, result, name);
   else throw ParserError(UnaryError::Suffix_Invalid, name.location, name.text);
 }
 
@@ -211,7 +210,7 @@ void Parser::read_call_instruction(Body &body, const std::optional<Token> &resul
   const Operand callee = read_operand();
   std::vector<Operand> args;
   read_parenthesized_or_empty([&] { args.push_back(read_operand()); });
-  const Attributes attributes = read_instruction_attributes(Op::Call);
+  const Attributes attributes = read_instruction_attributes(Opcode::Call);
   expect_punct(Punct::Colon);
   auto [params, returned] = read_function_type();
   if (result && !returned.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
@@ -224,35 +223,37 @@ void Parser::read_call_instruction(Body &body, const std::optional<Token> &resul
   const Ref site = body.fn.new_call_site({refs, {params, returned, false}});
   // A call may discard a result listed in its function type.
   const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::None;
-  place(body, result, Op::Call, cls, {target, site}, attributes.location);
+  place(body, result, Opcode::Call, cls, {target, site}, attributes.location);
 }
 
-void Parser::read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op) {
-  const std::vector<Operand> operands = read_operand_list(op);
-  const Attributes attributes = read_instruction_attributes(op);
+void Parser::read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name,
+                                        Opcode opcode) {
+  const std::vector<Operand> operands = read_operand_list(opcode);
+  const Attributes attributes = read_instruction_attributes(opcode);
   const std::vector<ValueClass> classes = read_operand_classes();
   expect_punct(Punct::Arrow);
   const auto where = _cursor.peek().location;
   const auto returned = read_result_class();
   if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::None);
-  const auto [operation, args] = bind_operands(body, name, op, operands, classes, cls, attributes);
+  const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, cls, attributes);
   place(body, result, operation, cls, args, attributes.location);
 }
 
-void Parser::read_comparison(Body &body, Terminator &terminator, Op op) {
+void Parser::read_comparison(Body &body, Terminator &terminator, Opcode opcode) {
   const Token name = _cursor.advance();
-  const std::vector<Operand> operands = read_operand_list(op);
+  const std::vector<Operand> operands = read_operand_list(opcode);
   const std::vector<ValueClass> classes = read_operand_classes();
-  const auto [operation, args] = bind_operands(body, name, op, operands, classes, ValueClass::I16, {});
+  const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, ValueClass::I16, {});
   terminator.comparison = operation;
   terminator.arg = args[0];
   terminator.rhs = args[1];
 }
 
-std::vector<Operand> Parser::read_operand_list(Op op) {
+std::vector<Operand> Parser::read_operand_list(Opcode opcode) {
   std::vector<Operand> ret;
-  if (op_info(op).first_operand != OperandConstraint::None) read_comma_list([&] { ret.push_back(read_operand()); });
+  if (opcode_info(opcode).first_operand != OperandConstraint::None)
+    read_comma_list([&] { ret.push_back(read_operand()); });
   return ret;
 }
 
@@ -263,11 +264,11 @@ std::vector<ValueClass> Parser::read_operand_classes() {
   return ret;
 }
 
-std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const Token &name, Op op,
+std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const Token &name, Opcode opcode,
                                                                std::span<const Operand> operands,
                                                                std::span<const ValueClass> classes, ValueClass cls,
                                                                const Attributes &attributes) {
-  const OpInfo &info = op_info(op);
+  const OpcodeInfo &info = opcode_info(opcode);
   const std::size_t arity =
       (info.first_operand != OperandConstraint::None) + (info.second_operand != OperandConstraint::None);
   const auto constraints = info.operand_constraints();
@@ -280,7 +281,8 @@ std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const
   std::optional<std::string_view> suffix;
   // Skip the period.
   if (name.text.size() > info.name.size()) suffix = name.text.substr(info.name.size() + 1);
-  const auto operation = make_operation(op, suffix, classes.empty() ? ValueClass::I16 : classes.front(), attributes);
+  const auto operation =
+      make_operation(opcode, suffix, classes.empty() ? ValueClass::I16 : classes.front(), attributes);
   if (!operation) throw ParserError(UnaryError::Suffix_Invalid, name.location, name.text);
 
   std::array<Ref, 2> args;
@@ -301,15 +303,15 @@ void Parser::place(Body &body, const std::optional<Token> &result, Operation ope
   body.builder.place({operation, cls, to, args});
 }
 
-Attributes Parser::read_instruction_attributes(Op op) {
+Attributes Parser::read_instruction_attributes(Opcode opcode) {
   using namespace bits;
   Attributes ret;
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
   read_dictionary_attribute([&](AttributeKey key) {
-    if (key == AttributeKey::Align && op_info(op).format == OperationFormat::Alignment)
+    if (key == AttributeKey::Align && opcode_info(opcode).format == OperationFormat::Alignment)
       ret.alignment = read_alignment();
-    else if (key == AttributeKey::Size && op_info(op).format == OperationFormat::Size) ret.size = read_size();
-    else if (key == AttributeKey::Volatile && op_info(op).format == OperationFormat::Memory)
+    else if (key == AttributeKey::Size && opcode_info(opcode).format == OperationFormat::Size) ret.size = read_size();
+    else if (key == AttributeKey::Volatile && opcode_info(opcode).format == OperationFormat::Memory)
       ret.memory_flags |= MemFlags::Volatile;
     else if (key == AttributeKey::Loc) ret.location = read_source_location();
     else return false;
@@ -379,7 +381,7 @@ void Parser::read_terminator(Body &body, Block *block) {
   if (*op == TerminatorOp::Brif || info.has_cases) {
     const Token &condition = _cursor.peek();
     const auto compare =
-        *op == TerminatorOp::Brif && is_bare_id(condition) ? find_op_name(condition.text) : std::nullopt;
+        *op == TerminatorOp::Brif && is_bare_id(condition) ? find_opcode_name(condition.text) : std::nullopt;
     if (compare) read_comparison(body, terminator, *compare);
     else terminator.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);

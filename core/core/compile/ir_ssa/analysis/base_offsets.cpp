@@ -33,20 +33,20 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
   // Returns nullopt unless the result is a base plus offset. Offsets are untruncated u64 sums, since signed overflow is
   // undefined.
   const auto evaluate = [&](const Ins &ins, const auto &operand) -> std::optional<BaseOffset> {
-    switch (ins.op.op) {
-    case Op::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
+    switch (ins.op.opcode) {
+    case Opcode::Alloc: return BaseOffset{ins.to.tmp_id(), 0};
     // The result of a call returning an aggregate is an address in the caller's frame, like an Alloc's.
-    case Op::Call:
+    case Opcode::Call:
       if (call_site(fn, ins).signature.result.aggregate) return BaseOffset{ins.to.tmp_id(), 0};
       else return std::nullopt;
-    case Op::Copy: return operand(ins.args[0]);
-    case Op::Add: {
+    case Opcode::Copy: return operand(ins.args[0]);
+    case Opcode::Add: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
       if (!left || !right || (left->has_base() && right->has_base())) return std::nullopt;
       const u64 sum = static_cast<u64>(left->offset) + static_cast<u64>(right->offset);
       return BaseOffset{left->has_base() ? left->base : right->base, static_cast<i64>(sum)};
     }
-    case Op::Sub: {
+    case Opcode::Sub: {
       const auto left = operand(ins.args[0]), right = operand(ins.args[1]);
       if (!left || !right || right->has_base()) return std::nullopt;
       const u64 difference = static_cast<u64>(left->offset) - static_cast<u64>(right->offset);
@@ -98,7 +98,7 @@ std::optional<BaseOffset> BaseOffsets::resolve(Ref ref) const {
 }
 
 std::optional<IndexedAddress> indexed_address(const Ins &ins, const BaseOffsets &base_offsets) {
-  if (ins.op.op != Op::Add) return std::nullopt;
+  if (ins.op.opcode != Opcode::Add) return std::nullopt;
   const auto left = base_offsets.find(ins.args[0]), right = base_offsets.find(ins.args[1]);
   if (left && !right && ins.args[1].is_tmp()) return IndexedAddress{*left, ins.args[1].tmp_id()};
   else if (right && !left && ins.args[0].is_tmp()) return IndexedAddress{*right, ins.args[0].tmp_id()};

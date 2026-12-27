@@ -124,7 +124,7 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
   std::vector<std::map<u32, float>> weights(tmps.size());
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins) {
-      if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) continue;
+      if (ins.op.opcode != ssa::Opcode::Copy || !ins.args[0].is_tmp()) continue;
       const std::optional<u32> from = positions[ins.args[0].tmp_id().value], to = positions[ins.to.tmp_id().value];
       if (!from || !to) continue;
       const auto weight = static_cast<float>(loops.loop_weight(block));

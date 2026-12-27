@@ -372,20 +372,20 @@ std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, Typ
 }
 
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {
-  if (ins.op.op == Op::Nop) return {};
+  if (ins.op.opcode == Opcode::Nop) return {};
   else if (const auto stepped = step(frame); !stepped) return stepped;
-  else if (ins.op.op == Op::Call) return execute_call(frame, ins);
-  else if (ins.op.op == Op::Load) return load(frame, ins);
-  else if (ins.op.op == Op::Vaarg || ins.op.op == Op::Vastart)
-    return std::unexpected(fail(RunErrorCode::Unsupported, frame, std::string(op_info(ins.op.op).name)));
+  else if (ins.op.opcode == Opcode::Call) return execute_call(frame, ins);
+  else if (ins.op.opcode == Opcode::Load) return load(frame, ins);
+  else if (ins.op.opcode == Opcode::Vaarg || ins.op.opcode == Opcode::Vastart)
+    return std::unexpected(fail(RunErrorCode::Unsupported, frame, std::string(opcode_info(ins.op.opcode).name)));
   const auto args = operands(frame, ins);
   if (!args) return std::unexpected(args.error());
   const auto [lhs, rhs] = *args;
   const auto memory_error = [&](RunErrorCode code) { return fail(code, frame); };
-  switch (ins.op.op) {
-  case Op::Store: return _memory.write(rhs, load_store_size(ins), lhs).transform_error(memory_error);
-  case Op::Blit: return _memory.copy(lhs, rhs, ins.op.size()).transform_error(memory_error);
-  case Op::Alloc:
+  switch (ins.op.opcode) {
+  case Opcode::Store: return _memory.write(rhs, load_store_size(ins), lhs).transform_error(memory_error);
+  case Opcode::Blit: return _memory.copy(lhs, rhs, ins.op.size()).transform_error(memory_error);
+  case Opcode::Alloc:
     return _memory.allocate(lhs, ins.op.alignment())
         .transform([&](u64 address) { assign(frame, ins.to, address); })
         .transform_error(memory_error);
@@ -394,7 +394,7 @@ std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins)
         .transform([&](u64 result) { assign(frame, ins.to, result); })
         .transform_error([&](RunErrorCode code) {
           if (code != RunErrorCode::Unsupported) return fail(code, frame);
-          return fail(code, frame, fmt::format("floating-point {}", op_info(ins.op.op).name));
+          return fail(code, frame, fmt::format("floating-point {}", opcode_info(ins.op.opcode).name));
         });
   }
 }
@@ -434,7 +434,7 @@ std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins 
   const auto operation = find_libcall_operation(name);
   if (!operation) return std::unexpected(fail(RunErrorCode::UndefinedSymbol, frame, name));
   else if (args.size() != 2) return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
-  const auto result = evaluate(Operation{operation->op}, operation->cls, args[0], args[1]);
+  const auto result = evaluate(Operation{operation->opcode}, operation->cls, args[0], args[1]);
   if (!result) return std::unexpected(fail(result.error(), frame));
   if (ins.to) assign(frame, ins.to, *result);
   return {};
@@ -480,7 +480,7 @@ std::expected<const Block *, RunError> Interpreter::execute_terminator(Frame &fr
       const auto holds = evaluate(compare.op, compare.cls, (*args)[0], (*args)[1]);
       if (!holds)
         return std::unexpected(
-            fail(holds.error(), frame, fmt::format("floating-point {}", op_info(compare.op.op).name)));
+            fail(holds.error(), frame, fmt::format("floating-point {}", opcode_info(compare.op.opcode).name)));
       return enter(frame, terminator.successors[*holds ? 0 : 1]);
     }
     [[fallthrough]];

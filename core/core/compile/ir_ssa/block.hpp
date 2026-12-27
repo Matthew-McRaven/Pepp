@@ -37,7 +37,7 @@ struct Block {
 };
 
 inline bool has_only_nops(const Block &block) {
-  return std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
+  return std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.opcode == Opcode::Nop; });
 }
 
 // The point where an instruction or terminator starts. Inserting or erasing an earlier instruction of the block

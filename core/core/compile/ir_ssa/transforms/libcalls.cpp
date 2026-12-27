@@ -25,8 +25,9 @@ namespace pepp::tc::ssa {
 namespace {
 // The backend expands a constant shift inline.
 bool is_constant_shift(const Function &fn, const Ins &ins) {
-  const Op op = ins.op.op;
-  return (op == Op::Shl || op == Op::Sar || op == Op::Shr) && integer_constant(fn, ins.args[1]).has_value();
+  const Opcode opcode = ins.op.opcode;
+  return (opcode == Opcode::Shl || opcode == Opcode::Sar || opcode == Opcode::Shr) &&
+         integer_constant(fn, ins.args[1]).has_value();
 }
 
 // Declares the function unless the module already has it.
@@ -40,7 +41,7 @@ void declare(Module &module, bts::StringID name, const Signature &signature) {
 void expand(Module &module, Function &fn) {
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
-      const Libcall *libcall = find_libcall(ins.op.op);
+      const Libcall *libcall = find_libcall(ins.op.opcode);
       if (!libcall || !is_integer(ins.cls) || is_constant_shift(fn, ins)) continue;
       const bts::StringID symbol = module.names.intern(libcall_name(*libcall, ins.cls));
       const AbiParam param{.type = data_type_of(ins.cls)};
@@ -51,7 +52,7 @@ void expand(Module &module, Function &fn) {
 
       std::array<Ref, 2> arguments = ins.args;
       const Ref site = fn.new_call_site({arguments, signature});
-      ins.op = Operation{Op::Call};
+      ins.op = Operation{Opcode::Call};
       ins.args = {fn.get_con(Con{SymbolAddress{symbol, 0}}), site};
     }
 }

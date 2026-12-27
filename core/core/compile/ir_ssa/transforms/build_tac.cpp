@@ -52,7 +52,7 @@ void move_comparison(Block &block, const UseDefLists &lists) {
   Terminator &terminator = block.terminator;
   if (terminator.op != TerminatorOp::Brif) return;
   const auto cmp = std::ranges::find(block.ins, terminator.arg, &Ins::to);
-  if (cmp == block.ins.end() || cmp->op.op != Op::Cmp || cmp->op.type().encoding == Encoding::Float) return;
+  if (cmp == block.ins.end() || cmp->op.opcode != Opcode::Cmp || cmp->op.type().encoding == Encoding::Float) return;
   if (lists.uses(cmp->to.tmp_id()).size() != 1) return;
   terminator.comparison = cmp->op;
   terminator.arg = cmp->args[0];
@@ -73,7 +73,7 @@ void build_tac(Function &fn) {
   // Clear parameters only after placing every copy, since each incoming edge needs its successor's parameters.
   for (Block *block : blocks) {
     if (block != fn.entry()) block->params.clear();
-    std::erase_if(block->ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
+    std::erase_if(block->ins, [](const Ins &ins) { return ins.op.opcode == Opcode::Nop; });
   }
   const UseDefLists lists(fn);
   for (Block *block : fn.blocks) move_comparison(*block, lists);

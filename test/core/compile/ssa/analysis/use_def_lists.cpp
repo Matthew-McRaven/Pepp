@@ -36,14 +36,14 @@ TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:
 
   // Break SSA form on purpose to count two definitions of x.
   builder.switch_to_block(entry);
-  builder.place({Op::Copy, ValueClass::I16, x, {zero_con}});
+  builder.place({Opcode::Copy, ValueClass::I16, x, {zero_con}});
   builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{loop, {x}}}});
   builder.switch_to_block(loop);
-  builder.place({Op::Add, ValueClass::I16, x, {x, x}});
+  builder.place({Opcode::Add, ValueClass::I16, x, {x, x}});
   std::array passed{p, x};
   std::array params{AbiParam{{Encoding::Bits, 16}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref site = fn.new_call_site({.args = passed, .signature = {.params = params}});
-  builder.place({Op::Call, ValueClass::None, {}, {zero_con, site}});
+  builder.place({Opcode::Call, ValueClass::None, {}, {zero_con, site}});
   builder.place_terminator({TerminatorOp::Brif, p, {BlockCall{loop, {x}}, BlockCall{done}}});
   builder.switch_to_block(done);
   builder.place_terminator({TerminatorOp::Ret, p});

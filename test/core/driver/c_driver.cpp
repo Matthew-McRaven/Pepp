@@ -19,7 +19,7 @@
 #include <catch/catch.hpp>
 #include <string>
 #include <utility>
-#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
@@ -41,7 +41,7 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
 
   auto unoptimized = compile_string(source, options);
   CHECK(unoptimized.elf() != nullptr);
-  CHECK(il.contains(ssa::op_info(ssa::Op::Alloc).name));
+  CHECK(il.contains(ssa::opcode_info(ssa::Opcode::Alloc).name));
 
   observe::PassLog log;
   options.opt_bisect.intervals->insert(1, 3);

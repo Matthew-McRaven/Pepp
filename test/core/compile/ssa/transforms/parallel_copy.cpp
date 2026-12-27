@@ -63,7 +63,7 @@ TEST_CASE("IL parallel copy sequencing", "[scope:core][scope:core.compile][kind:
     std::vector<i64> expected;
     for (const Ref arg : args) expected.push_back(read(arg));
     for (const Ins &copy : copies) {
-      CHECK(copy.op.op == Op::Copy);
+      CHECK(copy.op.opcode == Opcode::Copy);
       CHECK(copy.cls == fn.tmps[copy.to.index].cls);
       if (copy.args[0].is_tmp()) CHECK(copy.cls == fn.tmps[copy.args[0].index].cls);
       values[copy.to.index] = read(copy.args[0]);

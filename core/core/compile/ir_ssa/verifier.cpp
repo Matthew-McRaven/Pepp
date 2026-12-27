@@ -85,7 +85,7 @@ bool is_call_site(const Function &fn, Ref ref) {
 // constraint requires.
 bool has_valid_refs(const Function &fn, const Ins &ins) {
   if (ins.to && (ins.to.kind != RefKind::Tmp || !fn.is_valid(ins.to))) return false;
-  const auto constraints = op_info(ins.op.op).operand_constraints();
+  const auto constraints = opcode_info(ins.op.opcode).operand_constraints();
   for (std::size_t i = 0; i < ins.args.size(); ++i) {
     const Ref arg = ins.args[i];
     const bool wants_site = constraints[i] == OperandConstraint::CallSite;
@@ -147,7 +147,7 @@ VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
 // Skips the result, since a terminator's comparison has none. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_operands(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
-  const OpInfo &info = op_info(ins.op.op);
+  const OpcodeInfo &info = opcode_info(ins.op.opcode);
   // operand_class() relies on accepts_class() to check the instruction's class.
   if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
       (info.format == OperationFormat::Compare && !applies_to(ins.op.predicate(), ins.op.type())) ||
@@ -172,7 +172,7 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
 // Stops at a wrong result count. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
-  const OpInfo &info = op_info(ins.op.op);
+  const OpcodeInfo &info = opcode_info(ins.op.opcode);
   if (static_cast<bool>(ins.to) != (ins.cls != ValueClass::None) ||
       (info.result_count == ResultCount::ZeroResults && ins.to) ||
       (info.result_count == ResultCount::OneResult && !ins.to))
@@ -312,7 +312,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       if (!has_valid_refs(fn, block->ins[i])) report_ins(VerifierErrorCode::Value_Invalid);
       else {
         verify_ins(fn, module, names, block->ins[i], report_ins);
-        if (block->ins[i].op.op == Op::Call) verify_call(fn, module, names, block->ins[i], report_ins);
+        if (block->ins[i].op.opcode == Opcode::Call) verify_call(fn, module, names, block->ins[i], report_ins);
       }
     }
 
@@ -337,8 +337,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       const auto report_terminator = [&](VerifierErrorCode code, std::string_view argument = {}) {
         report(code, terminator_index, argument);
       };
-      if (terminator.comparison.op != Op::Cmp)
-        report_terminator(VerifierErrorCode::Operation_Invalid, op_info(terminator.comparison.op).name);
+      if (terminator.comparison.opcode != Opcode::Cmp)
+        report_terminator(VerifierErrorCode::Operation_Invalid, opcode_info(terminator.comparison.opcode).name);
       else verify_operands(fn, module, names, terminator.comparison_ins(), report_terminator);
     } else if (const auto code = case_error(fn, terminator)) report(*code, terminator_index);
     for (const BlockCall &successor : terminator.successors) {
@@ -432,7 +432,7 @@ std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) 
                        .subject = block,
                        .argument = std::string(names.tmp(param))});
     for (u32 i = 0; i < block->ins.size(); ++i)
-      if (block->ins[i].op.op == Op::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
+      if (block->ins[i].op.opcode == Opcode::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
         ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = ProgramPoint{block, i}});
   }
   return ret;

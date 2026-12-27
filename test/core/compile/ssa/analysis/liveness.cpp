@@ -45,7 +45,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref cond = fn.new_tmp(ValueClass::I16);
   const Ref next = fn.new_tmp(ValueClass::I16);
   const auto add = [&](Ref to, Ref lhs, Ref rhs) {
-    builder.place({Op::Add, fn.tmps[to.index].cls, to, {lhs, rhs}});
+    builder.place({Opcode::Add, fn.tmps[to.index].cls, to, {lhs, rhs}});
   };
 
   builder.switch_to_block(entry);
@@ -63,7 +63,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   std::array params{AbiParam{{Encoding::Float, 64}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref call = fn.new_call_site({.args = passed, .signature = {.params = params}});
   builder.switch_to_block(done);
-  builder.place({Op::Call, ValueClass::None, {}, {zero_con, call}});
+  builder.place({Opcode::Call, ValueClass::None, {}, {zero_con, call}});
   builder.place_terminator({TerminatorOp::Ret});
 
   const Liveness liveness(fn, ControlFlowGraph(fn));

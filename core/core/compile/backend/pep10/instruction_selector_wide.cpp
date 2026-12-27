@@ -76,7 +76,7 @@ void append_sub_with_borrow(MachineIRBuilder &builder, regalloc::RegisterID scra
 void append_word_moves(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
                        regalloc::RegisterID scratch, const ValueLocation &memory) {
   const u32 size = ssa::load_store_size(ins);
-  if (ins.op.op == ssa::Op::Store) return append_word_stores(vrm, builder, ins.args[0], size, memory, scratch);
+  if (ins.op.opcode == ssa::Opcode::Store) return append_word_stores(vrm, builder, ins.args[0], size, memory, scratch);
 
   for (u32 word = 0; word < size / word_bytes; ++word) {
     const ValueLocation piece = with_offset(memory, word_offset(size, word));
@@ -90,10 +90,10 @@ void append_word_moves(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
 // Shifts two adjacent words of the value. For shl, returns the register holding the high word, and for shr and sar, the
 // low word. Up to a count of 8, the other register holds the other word. For shr, callers must clear the sign copies in
 // it. Overwrites A and X. Callers must pass the lower word's index and a count from 1 to 15.
-regalloc::RegisterID append_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Op op, ssa::Ref value,
-                                       u32 low_word, u32 count) {
+regalloc::RegisterID append_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Opcode opcode,
+                                       ssa::Ref value, u32 low_word, u32 count) {
   const bool is_reversed = reverses_wide_shift(count);
-  const bool goes_left = (op == ssa::Op::Shl) != is_reversed;
+  const bool goes_left = (opcode == ssa::Opcode::Shl) != is_reversed;
   builder.append_instruction(LDW, register_a, vrm.word_location(value, low_word + 1));
   builder.append_instruction(LDW, register_x, vrm.word_location(value, low_word));
   const regalloc::RegisterID result = goes_left ? register_a : register_x, other = goes_left ? register_x : register_a;
@@ -107,8 +107,8 @@ regalloc::RegisterID append_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &
 
 void select_wide_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
                             ssa::ProgramPoint point) {
-  const bool is_neg = ins.op.op == ssa::Op::Neg;
-  const ssa::Op op = is_neg ? ssa::Op::Sub : ins.op.op;
+  const bool is_neg = ins.op.opcode == ssa::Opcode::Neg;
+  const ssa::Opcode opcode = is_neg ? ssa::Opcode::Sub : ins.op.opcode;
   const ssa::Ref left = is_neg ? ssa::zero_con : ins.args[0], right = is_neg ? ins.args[0] : ins.args[1];
 
   // Every operand is in a slot or is an immediate, so one register is enough.
@@ -119,13 +119,15 @@ void select_wide_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, co
   for (u32 word = 0; word < words; ++word) {
     const ValueLocation from_left = vrm.word_location(left, word), from_right = vrm.word_location(right, word);
     const bool is_last = word + 1 == words;
-    if (word != 0 && op == ssa::Op::Add) append_add_with_carry(builder, scratch.reg, from_left, from_right, is_last);
-    else if (word != 0 && op == ssa::Op::Sub)
+    if (word != 0 && opcode == ssa::Opcode::Add)
+      append_add_with_carry(builder, scratch.reg, from_left, from_right, is_last);
+    else if (word != 0 && opcode == ssa::Opcode::Sub)
       append_sub_with_borrow(builder, scratch.reg, from_left, from_right, is_last);
-    else if (op == ssa::Op::And && is_zero(from_right)) builder.append_instruction(LDW, scratch.reg, from_right);
+    else if (opcode == ssa::Opcode::And && is_zero(from_right))
+      builder.append_instruction(LDW, scratch.reg, from_right);
     else {
       builder.append_instruction(LDW, scratch.reg, from_left);
-      builder.append_instruction(arithmetic_behavior(op), scratch.reg, from_right);
+      builder.append_instruction(arithmetic_behavior(opcode), scratch.reg, from_right);
     }
     builder.append_instruction(STW, scratch.reg, vrm.word_location(ins.to, word));
   }
@@ -134,7 +136,7 @@ void select_wide_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, co
 
 void select_wide_access(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
                         ssa::ProgramPoint point) {
-  const ssa::Ref pointer = ins.args[ssa::address_operand(ins.op.op)];
+  const ssa::Ref pointer = ins.args[ssa::address_operand(ins.op.opcode)];
   const ValueLocation address = vrm.location_of(pointer);
   if (is_known_address(address)) {
     const ScratchRegister scratch = scavenge_register(vrm, builder, point);
@@ -181,7 +183,7 @@ void select_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
   const u32 word_shift = count / word_bits, bit_shift = count % word_bits;
   // Result words that receive no operand bits are 0 or copies of the sign.
   const u32 source_words = words - word_shift;
-  const bool is_left = ins.op.op == ssa::Op::Shl;
+  const bool is_left = ins.op.opcode == ssa::Opcode::Shl;
   const bool needs_wide_shift = bit_shift != 0 && source_words > 1;
 
   ScratchRegister scratch{register_a};
@@ -199,21 +201,22 @@ void select_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
   for (u32 i = 0; i < source_words; ++i) {
     const u32 word = result_word(i), source = is_left ? word - word_shift : word + word_shift;
     if (needs_wide_shift && i + 1 < source_words)
-      scratch.reg = append_wide_shift(vrm, builder, ins.op.op, operand, is_left ? source - 1 : source, bit_shift);
+      scratch.reg = append_wide_shift(vrm, builder, ins.op.opcode, operand, is_left ? source - 1 : source, bit_shift);
     else if (needs_wide_shift && !reverses_wide_shift(bit_shift)) {
       // The previous iteration already computed this word in the other register.
       scratch.reg = scratch.reg == register_a ? register_x : register_a;
-      if (ins.op.op == ssa::Op::Shr) {
+      if (ins.op.opcode == ssa::Opcode::Shr) {
         const u64 kept = bits::mask(word_bytes) >> bit_shift;
         builder.append_instruction(AND, scratch.reg, pep::AddrMode::I, word_immediate(kept, Radix::Hexadecimal));
       }
-    } else append_shifted_word(builder, ins.op.op, vrm.word_location(operand, source), scratch.reg, bit_shift);
+    } else append_shifted_word(builder, ins.op.opcode, vrm.word_location(operand, source), scratch.reg, bit_shift);
     builder.append_instruction(STW, scratch.reg, vrm.word_location(ins.to, word));
   }
 
   // The remaining words of a sar are copies of the last word's sign, and the register still holds that word.
   if (word_shift != 0) {
-    if (ins.op.op != ssa::Op::Sar) builder.append_instruction(LDW, scratch.reg, pep::AddrMode::I, word_immediate(0));
+    if (ins.op.opcode != ssa::Opcode::Sar)
+      builder.append_instruction(LDW, scratch.reg, pep::AddrMode::I, word_immediate(0));
     // After a shift by 15, every bit of the word is already a copy of the sign.
     else if (bit_shift != word_bits - 1) append_sign_copies(builder, scratch.reg);
     for (u32 i = source_words; i < words; ++i)

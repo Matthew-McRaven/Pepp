@@ -48,8 +48,8 @@ ssa::Ref lower_integer_constant(FunctionState &state, const Expression &expressi
 // for each signedness.
 struct BinaryOperation {
   expr::BinaryOp op;
-  ssa::Op signed_op;
-  ssa::Op unsigned_op;
+  ssa::Opcode signed_opcode;
+  ssa::Opcode unsigned_opcode;
   ssa::Predicate signed_predicate = ssa::Predicate::None;
   ssa::Predicate unsigned_predicate = ssa::Predicate::None;
 };
@@ -57,39 +57,42 @@ struct BinaryOperation {
 // The operators of C23 6.5.5 to 6.5.12. Signed '>>' of a negative value is implementation-defined (C23 6.5.7p5), so we
 // select Sar, which keeps the sign.
 constexpr std::array binary_operations{
-    BinaryOperation{expr::BinaryOp::Multiply, ssa::Op::Mul, ssa::Op::Mul},
-    BinaryOperation{expr::BinaryOp::Divide, ssa::Op::Div, ssa::Op::Udiv},
-    BinaryOperation{expr::BinaryOp::Modulo, ssa::Op::Rem, ssa::Op::Urem},
-    BinaryOperation{expr::BinaryOp::Add, ssa::Op::Add, ssa::Op::Add},
-    BinaryOperation{expr::BinaryOp::Subtract, ssa::Op::Sub, ssa::Op::Sub},
-    BinaryOperation{expr::BinaryOp::ShiftLeft, ssa::Op::Shl, ssa::Op::Shl},
-    BinaryOperation{expr::BinaryOp::ShiftRight, ssa::Op::Sar, ssa::Op::Shr},
-    BinaryOperation{expr::BinaryOp::Less, ssa::Op::Cmp, ssa::Op::Cmp, ssa::Predicate::Slt, ssa::Predicate::Ult},
-    BinaryOperation{expr::BinaryOp::LessEqual, ssa::Op::Cmp, ssa::Op::Cmp, ssa::Predicate::Sle, ssa::Predicate::Ule},
-    BinaryOperation{expr::BinaryOp::Greater, ssa::Op::Cmp, ssa::Op::Cmp, ssa::Predicate::Sgt, ssa::Predicate::Ugt},
-    BinaryOperation{
-        expr::BinaryOp::GreaterEqual, ssa::Op::Cmp, ssa::Op::Cmp, ssa::Predicate::Sge, ssa::Predicate::Uge},
-    BinaryOperation{expr::BinaryOp::Equal, ssa::Op::Cmp, ssa::Op::Cmp, ssa::Predicate::Eq, ssa::Predicate::Eq},
-    BinaryOperation{expr::BinaryOp::NotEqual, ssa::Op::Cmp, ssa::Op::Cmp, ssa::Predicate::Ne, ssa::Predicate::Ne},
-    BinaryOperation{expr::BinaryOp::BitAnd, ssa::Op::And, ssa::Op::And},
-    BinaryOperation{expr::BinaryOp::BitXor, ssa::Op::Xor, ssa::Op::Xor},
-    BinaryOperation{expr::BinaryOp::BitOr, ssa::Op::Or, ssa::Op::Or},
+    BinaryOperation{expr::BinaryOp::Multiply, ssa::Opcode::Mul, ssa::Opcode::Mul},
+    BinaryOperation{expr::BinaryOp::Divide, ssa::Opcode::Div, ssa::Opcode::Udiv},
+    BinaryOperation{expr::BinaryOp::Modulo, ssa::Opcode::Rem, ssa::Opcode::Urem},
+    BinaryOperation{expr::BinaryOp::Add, ssa::Opcode::Add, ssa::Opcode::Add},
+    BinaryOperation{expr::BinaryOp::Subtract, ssa::Opcode::Sub, ssa::Opcode::Sub},
+    BinaryOperation{expr::BinaryOp::ShiftLeft, ssa::Opcode::Shl, ssa::Opcode::Shl},
+    BinaryOperation{expr::BinaryOp::ShiftRight, ssa::Opcode::Sar, ssa::Opcode::Shr},
+    BinaryOperation{expr::BinaryOp::Less, ssa::Opcode::Cmp, ssa::Opcode::Cmp, ssa::Predicate::Slt, ssa::Predicate::Ult},
+    BinaryOperation{expr::BinaryOp::LessEqual, ssa::Opcode::Cmp, ssa::Opcode::Cmp, ssa::Predicate::Sle,
+                    ssa::Predicate::Ule},
+    BinaryOperation{expr::BinaryOp::Greater, ssa::Opcode::Cmp, ssa::Opcode::Cmp, ssa::Predicate::Sgt,
+                    ssa::Predicate::Ugt},
+    BinaryOperation{expr::BinaryOp::GreaterEqual, ssa::Opcode::Cmp, ssa::Opcode::Cmp, ssa::Predicate::Sge,
+                    ssa::Predicate::Uge},
+    BinaryOperation{expr::BinaryOp::Equal, ssa::Opcode::Cmp, ssa::Opcode::Cmp, ssa::Predicate::Eq, ssa::Predicate::Eq},
+    BinaryOperation{expr::BinaryOp::NotEqual, ssa::Opcode::Cmp, ssa::Opcode::Cmp, ssa::Predicate::Ne,
+                    ssa::Predicate::Ne},
+    BinaryOperation{expr::BinaryOp::BitAnd, ssa::Opcode::And, ssa::Opcode::And},
+    BinaryOperation{expr::BinaryOp::BitXor, ssa::Opcode::Xor, ssa::Opcode::Xor},
+    BinaryOperation{expr::BinaryOp::BitOr, ssa::Opcode::Or, ssa::Opcode::Or},
 };
 
 // Returns the Ref of a value truncated to a narrower class.
 ssa::Ref place_truncation(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to) {
-  return state.builder.place(ssa::Operation{ssa::Op::Trunc, ssa::data_type_of(from)}, to, {value});
+  return state.builder.place(ssa::Operation{ssa::Opcode::Trunc, ssa::data_type_of(from)}, to, {value});
 }
 
 // Returns the Ref of a value extended from the width of a data type to a wider class.
 ssa::Ref place_extension(FunctionState &state, ssa::Ref value, ssa::DataType type, ssa::ValueClass to) {
-  return state.builder.place(ssa::Operation{ssa::Op::Ext, type}, to, {value});
+  return state.builder.place(ssa::Operation{ssa::Opcode::Ext, type}, to, {value});
 }
 
 // Returns the Ref of the 0 or 1 produced by comparing a value with zero under a predicate, in the result class.
 ssa::Ref compare_with_zero(FunctionState &state, ssa::Predicate predicate, ssa::Ref value, ssa::ValueClass from,
                            ssa::ValueClass to) {
-  const ssa::Operation compare{ssa::Op::Cmp, predicate, ssa::data_type_of(from)};
+  const ssa::Operation compare{ssa::Opcode::Cmp, predicate, ssa::data_type_of(from)};
   return state.builder.place(compare, to, {value, ssa::zero_con});
 }
 
@@ -168,7 +171,7 @@ ssa::Ref place_scaled_index(FunctionState &state, ssa::Ref index, u64 element_si
   }
   if (element_size == 1) return index;
   const ssa::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
-  return state.builder.place(ssa::Op::Mul, pointer_class, {index, size});
+  return state.builder.place(ssa::Opcode::Mul, pointer_class, {index, size});
 }
 
 // Returns the Ref of 'P + I', 'I + P' or 'P - I' (C23 6.5.6p9).
@@ -185,8 +188,8 @@ std::expected<ssa::Ref, Unimplemented> place_pointer_offset(FunctionState &state
   const auto converted = convert_index(state, expression, index, index_type, *cls);
   if (!converted) return converted;
   const ssa::Ref offset = place_scaled_index(state, *converted, *element_size, *cls);
-  const ssa::Op op = info.op == expr::BinaryOp::Add ? ssa::Op::Add : ssa::Op::Sub;
-  return state.builder.place(op, *cls, {pointer, offset});
+  const ssa::Opcode opcode = info.op == expr::BinaryOp::Add ? ssa::Opcode::Add : ssa::Opcode::Sub;
+  return state.builder.place(opcode, *cls, {pointer, offset});
 }
 
 // Returns the Ref of 'P - Q', the number of elements between two pointers, in the class of ptrdiff_t (C23 6.5.6p10).
@@ -200,10 +203,10 @@ std::expected<ssa::Ref, Unimplemented> place_pointer_difference(FunctionState &s
   // A pointer extends as an unsigned value.
   const ssa::Ref lhs = change_class(state, info.lhs, *pointer_class, *cls, false);
   const ssa::Ref rhs = change_class(state, info.rhs, *pointer_class, *cls, false);
-  const ssa::Ref bytes = state.builder.place(ssa::Op::Sub, *cls, {lhs, rhs});
+  const ssa::Ref bytes = state.builder.place(ssa::Opcode::Sub, *cls, {lhs, rhs});
   if (*element_size == 1) return bytes;
   const ssa::Ref size = state.fn.get_con({static_cast<i64>(*element_size)});
-  return state.builder.place(ssa::Op::Div, *cls, {bytes, size});
+  return state.builder.place(ssa::Opcode::Div, *cls, {bytes, size});
 }
 
 // Returns the Ref of '+' or '-' with a pointer operand (C23 6.5.6p2, p3).
@@ -225,12 +228,12 @@ std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &sta
   else if (is_additive && (is_pointer(info.lhs_type) || is_pointer(info.rhs_type)))
     return place_pointer_arithmetic(state, expression, info);
   // Besides '+' and '-', only a comparison accepts a pointer.
-  else if (row->signed_op != ssa::Op::Cmp && (is_pointer(info.lhs_type) || is_pointer(info.result_type)))
+  else if (row->signed_opcode != ssa::Opcode::Cmp && (is_pointer(info.lhs_type) || is_pointer(info.result_type)))
     return unimplemented(expression);
-  const ssa::Op op = traits->is_signed ? row->signed_op : row->unsigned_op;
+  const ssa::Opcode opcode = traits->is_signed ? row->signed_opcode : row->unsigned_opcode;
   const ssa::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
-  const ssa::DataType data_type = op == ssa::Op::Cmp ? ssa::data_type_of(*operand_class) : ssa::DataType{};
-  return state.builder.place(ssa::Operation{op, predicate, data_type}, *cls, {info.lhs, info.rhs});
+  const ssa::DataType data_type = opcode == ssa::Opcode::Cmp ? ssa::data_type_of(*operand_class) : ssa::DataType{};
+  return state.builder.place(ssa::Operation{opcode, predicate, data_type}, *cls, {info.lhs, info.rhs});
 }
 
 // Returns the Ref of applying a binary operator to integers, or of comparing pointers. An arithmetic or bitwise
@@ -272,8 +275,8 @@ std::expected<ssa::Ref, Unimplemented> lower_unary(FunctionState &state, const E
   if (!cls || !is_integer(expression.type.type)) return unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand || unary.op == expr::UnaryOp::Plus) return operand;
-  if (unary.op == expr::UnaryOp::Minus) return state.builder.place(ssa::Op::Neg, *cls, {*operand});
-  else return state.builder.place(ssa::Op::Xor, *cls, {*operand, state.fn.get_con({i64{-1}})});
+  if (unary.op == expr::UnaryOp::Minus) return state.builder.place(ssa::Opcode::Neg, *cls, {*operand});
+  else return state.builder.place(ssa::Opcode::Xor, *cls, {*operand, state.fn.get_con({i64{-1}})});
 }
 
 // Returns true if the destination type represents every value of the source type, so a conversion leaves each one
@@ -345,8 +348,8 @@ std::expected<ssa::Ref, Unimplemented> lower_address_of(FunctionState &state, co
 
 // Returns the Ref of a load from the object designated by an lvalue.
 ssa::Ref place_load(FunctionState &state, const LValue &lvalue) {
-  const auto load = ssa::Operation::memory(ssa::Op::Load, sub_word_type(lvalue.access).value_or(ssa::DataType{}),
-                                           lvalue.flags);
+  const auto load =
+      ssa::Operation::memory(ssa::Opcode::Load, sub_word_type(lvalue.access).value_or(ssa::DataType{}), lvalue.flags);
   return state.builder.place(load, lvalue.access.cls, {lvalue.address});
 }
 
@@ -581,8 +584,10 @@ std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state
 
 void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {
   const ssa::DataType type{ssa::Encoding::Bits, target.access.load.bits};
-  state.builder.place(
-      {ssa::Operation::memory(ssa::Op::Store, type, target.flags), ssa::ValueClass::None, {}, {value, target.address}});
+  state.builder.place({ssa::Operation::memory(ssa::Opcode::Store, type, target.flags),
+                       ssa::ValueClass::None,
+                       {},
+                       {value, target.address}});
 }
 
 } // namespace pepp::tc::c
