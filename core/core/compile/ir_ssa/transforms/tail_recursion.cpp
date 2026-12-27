@@ -48,7 +48,7 @@ bool has_escaping_local(const Function &fn, const DataLayout &layout) {
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);
   return std::ranges::any_of(
-      fn.start()->ins, [&](const Ins &ins) { return ins.op.op == Op::Alloc && aliases.escapes({ins.to.tmp_id(), 0}); });
+      fn.entry()->ins, [&](const Ins &ins) { return ins.op.op == Op::Alloc && aliases.escapes({ins.to.tmp_id(), 0}); });
 }
 
 // Returns the last instruction other than a nop, or null if there is none.
@@ -64,19 +64,19 @@ Instruction *previous_instruction(std::span<Instruction> instructions, Instructi
   return last_instruction(instructions.first(later - instructions.data()));
 }
 
-// Returns true if the block's jump returns the value, directly or through jumps to empty blocks.
+// Returns true if the block's terminator returns the value, directly or through jumps to empty blocks.
 bool returns_value(const Function &fn, const Block &block, Ref value) {
-  const Jump *jump = &block.jump;
+  const Terminator *terminator = &block.terminator;
   // Empty blocks can form a cycle, so follow no more jumps than the function has blocks.
-  for (std::size_t followed = 0; followed < fn.blocks.size() && jump->op == JumpOp::Jump; ++followed) {
-    const BlockCall &target = jump->targets.front();
-    if (!has_only_nops(*target.block)) return false;
-    // Inside the target, its parameter replaces a value passed as an argument.
-    const auto passed = std::ranges::find(target.args, value);
-    if (passed != target.args.end()) value = Ref::tmp(target.block->params[passed - target.args.begin()]);
-    jump = &target.block->jump;
+  for (std::size_t followed = 0; followed < fn.blocks.size() && terminator->op == TerminatorOp::Jump; ++followed) {
+    const BlockCall &successor = terminator->successors.front();
+    if (!has_only_nops(*successor.block)) return false;
+    // Inside the successor, its parameter replaces a value passed as an argument.
+    const auto passed = std::ranges::find(successor.args, value);
+    if (passed != successor.args.end()) value = Ref::tmp(successor.block->params[passed - successor.args.begin()]);
+    terminator = &successor.block->terminator;
   }
-  return jump->op == JumpOp::Ret && jump->arg == value;
+  return terminator->op == TerminatorOp::Ret && terminator->arg == value;
 }
 
 // Returns true for a recursive call whose signature matches the function's.
@@ -130,24 +130,24 @@ RecursiveCallBlocks find_recursive_call_blocks(const Function &fn, const DataLay
   return ret;
 }
 
-// Moves the start block's parameters, jump and non-alloc instructions into a new second block, and returns it. The
-// start block takes fresh parameters and jumps there with them.
+// Moves the entry block's parameters, terminator and non-alloc instructions into a new second block, and returns it.
+// The entry block takes fresh parameters and jumps there with them.
 Block *insert_header(Function &fn) {
   Builder builder(fn);
-  Block &start = *fn.start();
-  Block *header = fn.new_block(start.name);
-  header->params = std::exchange(start.params, {});
+  Block &entry = *fn.entry();
+  Block *header = fn.new_block(entry.name);
+  header->params = std::exchange(entry.params, {});
   std::vector<Ref> args;
   for (const TmpID param : header->params) {
     const Tmp tmp = fn.tmps[param.value];
-    args.push_back(builder.append_block_param(&start, tmp.cls, tmp.name));
+    args.push_back(builder.append_block_param(&entry, tmp.cls, tmp.name));
   }
   const auto non_allocs =
-      std::ranges::stable_partition(start.ins, [](const Ins &ins) { return ins.op.op == Op::Alloc; });
+      std::ranges::stable_partition(entry.ins, [](const Ins &ins) { return ins.op.op == Op::Alloc; });
   header->ins.assign(non_allocs.begin(), non_allocs.end());
-  start.ins.erase(non_allocs.begin(), non_allocs.end());
-  header->jump =
-      std::exchange(start.jump, {.op = JumpOp::Jump, .targets = {{.block = header, .args = std::move(args)}}});
+  entry.ins.erase(non_allocs.begin(), non_allocs.end());
+  header->terminator = std::exchange(
+      entry.terminator, {.op = TerminatorOp::Jump, .successors = {{.block = header, .args = std::move(args)}}});
   fn.blocks.insert(fn.blocks.begin() + 1, header);
   renumber_blocks(fn);
   return header;
@@ -166,7 +166,7 @@ void jump_to_header(const Function &fn, Block &block, Op op, Block *header, Ref 
   const std::span<const Ref> args = call_site(fn, *call).args;
   std::vector<Ref> jump_args(args.begin(), args.end());
   if (next_accumulator) jump_args.push_back(next_accumulator);
-  block.jump = {.op = JumpOp::Jump, .targets = {{.block = header, .args = std::move(jump_args)}}};
+  block.terminator = {.op = TerminatorOp::Jump, .successors = {{.block = header, .args = std::move(jump_args)}}};
   *call = nop;
 }
 
@@ -175,9 +175,9 @@ void accumulate_returns(Function &fn, Op op, Ref accumulator) {
   Builder builder(fn);
   const ValueClass cls = class_of(fn, accumulator);
   for (Block *block : fn.blocks)
-    if (block->jump.op == JumpOp::Ret) {
+    if (block->terminator.op == TerminatorOp::Ret) {
       builder.switch_to_block(block);
-      block->jump.arg = builder.place(Operation{op}, cls, {accumulator, block->jump.arg});
+      block->terminator.arg = builder.place(Operation{op}, cls, {accumulator, block->terminator.arg});
     }
 }
 
@@ -186,17 +186,17 @@ void accumulate_returns(Function &fn, Op op, Ref accumulator) {
 void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context) {
   const auto [blocks, accumulator_op] = find_recursive_call_blocks(fn, module.layout);
   if (!blocks.empty()) {
-    Block *start = fn.start();
+    Block *entry = fn.entry();
     Block *header = insert_header(fn);
     Ref accumulator;
     if (accumulator_op != Op::Nop) {
       Builder builder(fn);
       accumulator = builder.append_block_param(header, *promoted_class(fn.signature.result.type, module.layout));
-      builder.append_argument(start, 0, fn.get_con(Con{*op_info(accumulator_op).identity}));
+      builder.append_argument(entry, 0, fn.get_con(Con{*op_info(accumulator_op).identity}));
     }
-    // insert_header() moved any recursive call in the start block into the header.
+    // insert_header() moved any recursive call in the entry block into the header.
     for (const auto &[block, op] : blocks)
-      jump_to_header(fn, block == start ? *header : *block, op, header, accumulator);
+      jump_to_header(fn, block == entry ? *header : *block, op, header, accumulator);
     remove_unreachable_blocks(fn);
     if (accumulator_op != Op::Nop) accumulate_returns(fn, accumulator_op, accumulator);
   }

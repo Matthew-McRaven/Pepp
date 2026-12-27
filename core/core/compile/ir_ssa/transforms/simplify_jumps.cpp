@@ -27,14 +27,14 @@ void simplify_jumps(Function &fn) {
   // Indexed by Block::id. A set holds the empty blocks leading to one block, which represents it.
   bts::DisjointSet ends(fn.blocks.size());
   for (const Block *block : fn.blocks)
-    if (block->ins.empty() && block->jump.op == JumpOp::Jump)
-      ends.unite(block->id, block->jump.targets.front().block->id);
+    if (block->ins.empty() && block->terminator.op == TerminatorOp::Jump)
+      ends.unite(block->id, block->terminator.successors.front().block->id);
   for (Block *block : fn.blocks) {
-    const std::span<BlockCall> targets = block->jump.successors();
-    for (BlockCall &target : targets) target.block = fn.blocks[ends.find(target.block->id)];
-    Block *const first = targets.empty() ? nullptr : targets.front().block;
-    if (first && std::ranges::all_of(targets, [&](const BlockCall &target) { return target.block == first; }))
-      block->jump = {JumpOp::Jump, {}, {BlockCall{first}}};
+    const std::span<BlockCall> successors = block->terminator.successors;
+    for (BlockCall &successor : successors) successor.block = fn.blocks[ends.find(successor.block->id)];
+    Block *const first = successors.empty() ? nullptr : successors.front().block;
+    if (first && std::ranges::all_of(successors, [&](const BlockCall &successor) { return successor.block == first; }))
+      block->terminator = {TerminatorOp::Jump, {}, {BlockCall{first}}};
   }
   remove_unreachable_blocks(fn);
 }

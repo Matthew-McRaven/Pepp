@@ -40,9 +40,9 @@ std::string switch_and_brif_lines(std::string_view text) {
 TEST_CASE("IL switch lowering", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  // The switch in ^start fills 4 of 11 values after losing the case that targets its default, so it becomes a chain.
+  // The switch in ^start fills 4 of 11 values after losing the case that jumps to its default, so it becomes a chain.
   // The switch in ^dense fills 4 of 10, since 65534 is -2 as an i16, and stays a switch. The switch in ^wide becomes a
-  // chain only because it is wide. Both cases of the switch in ^none target its default, so it becomes a jump.
+  // chain only because it is wide. Both cases of the switch in ^none jump to its default, so it becomes a jump.
   Module module;
   pepp::tc::support::SourceFileTable sources;
   parse_module(R"(define @f(%x: i16, %w: i32) -> i16 {

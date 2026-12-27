@@ -38,16 +38,16 @@ public:
                       std::span<core::symbol::Entry *const> labels, Streamer<PepInstruction> &streamer);
 
   // Appends the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
-  // non-default section or an unsupported instruction, jump or operand.
+  // non-default section or an unsupported instruction, terminator or operand.
   void select_function(std::span<const regalloc::RegisterID> registers);
-  // Returns the maximum code size of an instruction or jump, and appends nothing. Throws as select_function() does.
+  // Returns the maximum code size of an instruction or terminator. Appends nothing. Throws as select_function() does.
   u32 size_in_bytes(ssa::ProgramPoint point, std::span<const regalloc::RegisterID> registers);
   u32 prologue_size_in_bytes(std::span<const regalloc::RegisterID> registers);
 
 private:
   // Reserves the frame and moves each argument to its parameter's register or slot.
   void append_prologue(const VirtRegMap &vrm);
-  // Appends the code of an instruction or jump. Preserves the registers live after it.
+  // Appends the code of an instruction or terminator. Preserves the registers live after it.
   void select(const VirtRegMap &vrm, ssa::ProgramPoint point);
 
   const FunctionLoweringInfo &_info;

@@ -311,7 +311,7 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
   // 'continue' in a switch jumps to the header block of the enclosing loop.
   CHECK(function_text(module, 3).contains("^sw.bb:\n  jump ^bb1\n"));
 
-  // x gets an alloc in the start block although the switch jumps past its declaration.
+  // x gets an alloc in the entry block although the switch jumps past its declaration.
   CHECK(function_text(module, 4).contains(R"(^bb0:
   %n.addr = alloc 2 {align = 2} : (i16) -> i16
   %x = alloc 2 {align = 2} : (i16) -> i16

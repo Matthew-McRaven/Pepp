@@ -27,13 +27,13 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the start block,
+// Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the entry block,
 // where promote looks for allocs.
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
   const ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
-  auto &ins = state.start->ins;
+  auto &ins = state.entry->ins;
   ins.insert(ins.begin() + state.allocations, alloc);
   ++state.allocations;
   state.slots.emplace(entity, alloc.to);
@@ -95,12 +95,12 @@ std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, cons
   return lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
 }
 
-// Appends a temporary holding the address of the record to the start block. If the parameter is named, the temporary is
+// Appends a temporary holding the address of the record to the entry block. If the parameter is named, the temporary is
 // its slot, with no alloc or store.
 void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
   const ssa::Ref address =
-      state.builder.append_block_param(state.start, pointer, state.module_state.intern_name(parameter.name));
+      state.builder.append_block_param(state.entry, pointer, state.module_state.intern_name(parameter.name));
   if (parameter.entity) state.slots.emplace(parameter.entity, address);
 }
 } // namespace
@@ -110,7 +110,7 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
   const ssa::Ref value =
-      state.builder.append_block_param(state.start, access->cls, state.module_state.intern_name(parameter.name));
+      state.builder.append_block_param(state.entry, access->cls, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
     const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, access->layout, 0);

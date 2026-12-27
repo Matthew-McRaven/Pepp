@@ -20,7 +20,7 @@
 
 namespace pepp::tc::ssa {
 
-// Points jump targets past empty blocks, turns each `brif` or `switch` with one distinct target into a `jump`, and
+// Points successors past empty blocks, turns each `brif` or `switch` with one distinct successor into a `jump`, and
 // removes unreachable blocks. Makes one pass, so a block that becomes empty only when its `brif` or `switch` turns into
 // a `jump` stays.
 void simplify_jumps(Function &fn);

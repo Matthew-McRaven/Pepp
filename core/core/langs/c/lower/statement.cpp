@@ -33,12 +33,12 @@ namespace {
 // (C23 6.8.6.4p1).
 std::expected<void, Unimplemented> lower_return(FunctionState &state, const ReturnStatement &returned) {
   if (!returned.value) {
-    state.builder.place_jump({ssa::JumpOp::Ret});
+    state.builder.place_terminator({ssa::TerminatorOp::Ret});
     return {};
   }
   const auto value = lower_any_expression(state, *returned.value);
   if (!value) return std::unexpected(value.error());
-  state.builder.place_jump({ssa::JumpOp::Ret, *value});
+  state.builder.place_terminator({ssa::TerminatorOp::Ret, *value});
   return {};
 }
 
@@ -65,7 +65,7 @@ std::expected<void, Unimplemented> lower_expression_statement(FunctionState &sta
 
 // Jump from the current block to a block. Does nothing if no block is current.
 void branch_to(FunctionState &state, ssa::Block *block) {
-  if (state.builder.current()) state.builder.place_jump({ssa::JumpOp::Jump, {}, {ssa::BlockCall{block}}});
+  if (state.builder.current()) state.builder.place_terminator({ssa::TerminatorOp::Jump, {}, {ssa::BlockCall{block}}});
 }
 
 // Jump from the current block, if any, to a block, then make that block current.
@@ -80,7 +80,7 @@ std::expected<void, Unimplemented> branch_on(FunctionState &state, const Express
   return lower_condition(state, condition, ssa::BlockCall{on_true}, ssa::BlockCall{on_false});
 }
 
-// Without an 'else', the false target is the end block (C23 6.8.4.1p2).
+// Without an 'else', a false condition branches to the end block (C23 6.8.4.1p2).
 std::expected<void, Unimplemented> lower_if(FunctionState &state, const IfStatement &statement) {
   ssa::Block *then_block = state.fn.new_block({});
   ssa::Block *end_block = state.fn.new_block({});
@@ -171,20 +171,19 @@ ssa::Block *label_block(FunctionState &state, IdentID label) {
   return entry->second;
 }
 
-// Adds a case or default label to the jump of the enclosing switch, and returns the new block the label enters (C23
-// 6.8.4.2p4).
+// Adds a successor for a case or default label to the enclosing switch, and returns its new block (C23 6.8.4.2p4).
 ssa::Block *switch_label_block(FunctionState &state, const Label &label) {
   if (!state.switch_block) throw std::logic_error("lower_statement: a case or default label outside a switch");
-  ssa::Jump &jump = state.switch_block->jump;
+  ssa::Terminator &terminator = state.switch_block->terminator;
   auto &names = state.module_state.module.names;
   if (const auto *case_label = std::get_if<CaseLabel>(&label)) {
     ssa::Block *block = state.fn.new_block(names.intern("sw.bb"));
-    jump.case_values.push_back(as_signed(case_label->value));
-    jump.targets.push_back(ssa::BlockCall{block});
+    terminator.case_values.push_back(as_signed(case_label->value));
+    terminator.successors.push_back(ssa::BlockCall{block});
     return block;
   } else {
     ssa::Block *block = state.fn.new_block(names.intern("sw.default"));
-    jump.targets[0].block = block;
+    terminator.successors[0].block = block;
     return block;
   }
 }
@@ -198,11 +197,11 @@ std::expected<void, Unimplemented> lower_labeled_statement(FunctionState &state,
   return lower_statement(state, *labeled.substatement);
 }
 
-// Replace the switch ending a block with a jump to the target selected by a constant value (C23 6.8.4.2p5).
+// Replace the switch ending a block with a jump to the successor selected by a constant value (C23 6.8.4.2p5).
 void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::Ref value, ssa::ValueClass cls) {
   const auto *constant = std::get_if<i64>(&state.builder.con_of(value).value);
   if (!constant) throw std::logic_error("lower_switch: a constant switch value is not an integer");
-  ssa::fold_jump(switch_block->jump, static_cast<u64>(*constant), cls);
+  ssa::fold_terminator(switch_block->terminator, static_cast<u64>(*constant), cls);
 }
 
 // Place a switch on the controlling expression, then lower the body. Each case and default label adds its block to the
@@ -215,14 +214,14 @@ std::expected<void, Unimplemented> lower_switch(FunctionState &state, const Swit
   if (!value) return std::unexpected(value.error());
   ssa::Block *switch_block = state.builder.current();
   ssa::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
-  state.builder.place_jump({ssa::JumpOp::Switch, *value, {ssa::BlockCall{}}});
+  state.builder.place_terminator({ssa::TerminatorOp::Switch, *value, {ssa::BlockCall{}}});
   ssa::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
   ssa::Block *const outer_continue =
       state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
   const auto lowered = lower_break_continue_body(state, *statement.body, {end_block, outer_continue});
   state.switch_block = enclosing_switch_block;
   if (!lowered) return lowered;
-  if (!switch_block->jump.targets[0].block) switch_block->jump.targets[0].block = end_block;
+  if (!switch_block->terminator.successors[0].block) switch_block->terminator.successors[0].block = end_block;
   if (value->kind == ssa::RefKind::Con) fold_constant_switch(state, switch_block, *value, *cls);
   enter_block(state, end_block);
   return {};

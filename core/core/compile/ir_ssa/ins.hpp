@@ -34,7 +34,7 @@ using SourceLocationID = bts::OpaqueHandle<struct SourceLocationTag, u32>;
 // A three-address instruction.
 struct Ins {
   Operation op;
-  // The class of the result. None without a result, except in Jump::comparison_ins().
+  // The class of the result. None without a result, except in Terminator::comparison_ins().
   ValueClass cls;
   // A 24-bit SourceLocationID, in padding before the result. Use location() and set_location().
   std::array<u8, 3> location_bytes{};

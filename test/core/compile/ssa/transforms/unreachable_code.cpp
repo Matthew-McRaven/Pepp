@@ -25,17 +25,17 @@ TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind
 
   Function fn;
   Builder builder(fn);
-  Block *start = fn.new_block({});
+  Block *entry = fn.new_block({});
   Block *dead = fn.new_block({});
   Block *done = fn.new_block({});
-  builder.switch_to_block(start);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{done}}});
+  builder.switch_to_block(entry);
+  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{done}}});
   builder.switch_to_block(dead);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{done}}});
+  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{done}}});
   builder.switch_to_block(done);
-  builder.place_jump({JumpOp::Ret});
+  builder.place_terminator({TerminatorOp::Ret});
 
   remove_unreachable_blocks(fn);
-  CHECK(fn.blocks == std::vector{start, done});
+  CHECK(fn.blocks == std::vector{entry, done});
   CHECK(done->id == 1);
 }

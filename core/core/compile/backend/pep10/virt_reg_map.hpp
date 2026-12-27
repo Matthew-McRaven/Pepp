@@ -138,7 +138,7 @@ public:
   // Returns null for a temporary in memory.
   regalloc::RegisterID assigned_register(ssa::TmpID tmp) const { return _registers[tmp.value]; }
   bool has_slot_label(ssa::TmpID tmp) const { return _labels[tmp.value]; }
-  // Returns true if the register holds a value live after the instruction or jump. Ignores the instruction's result.
+  // Returns true if the register holds a value live after the point, other than the instruction's result.
   bool is_register_used(regalloc::RegisterID reg, ssa::ProgramPoint point) const;
   bool is_read(ssa::TmpID tmp) const;
   // Callers must assign the final frame layout first.

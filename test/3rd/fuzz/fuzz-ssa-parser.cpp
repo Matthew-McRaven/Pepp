@@ -20,8 +20,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_ssa/jump.hpp"
 #include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/terminator.hpp"
 #include "core/langs/ssa/lexer.hpp"
 #include "core/langs/ssa/parser.hpp"
 #include "core/langs/ssa/printer.hpp"
@@ -99,8 +99,8 @@ std::vector<std::string> fragments() {
     out.emplace_back(ssa::to_string(ssa::Keyword{i}));
   for (auto i = to_underlying(ssa::Op::Add); i <= to_underlying(ssa::Op::Nop); ++i)
     out.emplace_back(ssa::op_info(ssa::Op{i}).name);
-  for (auto i = to_underlying(ssa::JumpOp::Ret); i <= to_underlying(ssa::JumpOp::Trap); ++i)
-    out.emplace_back(ssa::jump_info(ssa::JumpOp{i}).name);
+  for (auto i = to_underlying(ssa::TerminatorOp::Ret); i <= to_underlying(ssa::TerminatorOp::Trap); ++i)
+    out.emplace_back(ssa::terminator_info(ssa::TerminatorOp{i}).name);
   // Make a third of the fragments spaces to separate tokens.
   out.insert(out.end(), out.size() / 2, " ");
   return out;

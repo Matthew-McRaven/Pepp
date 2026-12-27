@@ -83,8 +83,8 @@ bool is_out_of_order(Ref first, Ref second) {
 
 std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, const Block &block) {
   std::vector<const BlockCall *> ret;
-  for (const auto &[pred, target] : cfg.incoming_edges(&block))
-    if (cfg.is_reachable(pred)) ret.push_back(&pred->jump.successors()[target]);
+  for (const auto &[pred, successor_index] : cfg.incoming_edges(&block))
+    if (cfg.is_reachable(pred)) ret.push_back(&pred->terminator.successors[successor_index]);
   return ret;
 }
 
@@ -174,22 +174,22 @@ void record_condition(ValueNumbering &numbering, const Block &block, Ref conditi
   else if (is_equal) numbering.facts[lhs.index].push_back({&block, cmp->args[1]});
 }
 
-// Records facts from the `brif` or `switch` ending the block. Only a target with one reachable incoming edge gets
+// Records facts from the `brif` or `switch` ending the block. Only a successor with one reachable incoming edge gets
 // facts, since another edge may bring a different value.
 void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
-  const Jump &jump = block.jump;
-  const Ref value = value_in(numbering, jump.arg, block);
+  const Terminator &terminator = block.terminator;
+  const Ref value = value_in(numbering, terminator.arg, block);
   if (!value.is_tmp()) return;
-  const auto targets = jump.successors();
-  for (std::size_t i = 0; i < targets.size(); ++i) {
-    const Block &target = *targets[i].block;
-    if (reachable_edges(cfg, target).size() != 1) continue;
-    else if (jump.op == JumpOp::Brif) record_condition(numbering, target, value, i == 0);
-    // Skips targets[0], the default, which many values reach.
-    else if (jump.op == JumpOp::Switch && i > 0) {
+  const auto &successors = terminator.successors;
+  for (std::size_t i = 0; i < successors.size(); ++i) {
+    const Block &successor = *successors[i].block;
+    if (reachable_edges(cfg, successor).size() != 1) continue;
+    else if (terminator.op == TerminatorOp::Brif) record_condition(numbering, successor, value, i == 0);
+    // Skips successors[0], the default, which many values reach.
+    else if (terminator.op == TerminatorOp::Switch && i > 0) {
       const ValueClass cls = class_of(numbering.fn, value);
-      const Con constant{sign_extend(static_cast<u64>(jump.case_values[i - 1]), cls)};
-      numbering.facts[value.index].push_back({&target, numbering.fn.get_con(constant)});
+      const Con constant{sign_extend(static_cast<u64>(terminator.case_values[i - 1]), cls)};
+      numbering.facts[value.index].push_back({&successor, numbering.fn.get_con(constant)});
     }
   }
 }
@@ -301,32 +301,32 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
 }
 
 // Folds a `brif` or `switch` on a known value. A `switch` tests only a temporary, so never give it a constant.
-void rewrite_jump(ValueNumbering &numbering, Block &block) {
-  Jump &jump = block.jump;
-  Ref value = jump.arg;
+void rewrite_terminator(ValueNumbering &numbering, Block &block) {
+  Terminator &terminator = block.terminator;
+  Ref value = terminator.arg;
   rewrite_operand(numbering, value, block);
   std::optional<i64> constant = integer_constant(numbering.fn, value);
   // brif tests only for zero, so fold a known-nonzero condition as 1.
-  if (jump.op == JumpOp::Brif && is_known_nonzero(numbering, value, block)) constant = 1;
-  if (constant && (jump.op == JumpOp::Brif || jump.op == JumpOp::Switch)) {
+  if (terminator.op == TerminatorOp::Brif && is_known_nonzero(numbering, value, block)) constant = 1;
+  if (constant && (terminator.op == TerminatorOp::Brif || terminator.op == TerminatorOp::Switch)) {
     // A constant has no class, so take the class of the unresolved operand.
-    fold_jump(jump, static_cast<u64>(*constant), class_of(numbering.fn, jump.arg));
+    fold_terminator(terminator, static_cast<u64>(*constant), class_of(numbering.fn, terminator.arg));
     ++numbering.jumps_folded;
-  } else if (jump.op != JumpOp::Switch || value.kind != RefKind::Con) jump.arg = value;
+  } else if (terminator.op != TerminatorOp::Switch || value.kind != RefKind::Con) terminator.arg = value;
 }
 
-// Rewrites every operand and jump, since the walk skips unreachable blocks and reaches a loop's parameters before
+// Rewrites every operand and terminator, since the walk skips unreachable blocks and reaches a loop's parameters before
 // numbering back-edge arguments.
 void rewrite_uses(ValueNumbering &numbering) {
   for (Block *block : numbering.fn.blocks) {
     const auto rewrite = [&](Ref &arg) { rewrite_operand(numbering, arg, *block); };
     for (Ins &ins : block->ins) for_each_operand(numbering.fn, ins, rewrite);
-    rewrite_jump(numbering, *block);
-    for (BlockCall &target : block->jump.successors()) std::ranges::for_each(target.args, rewrite);
+    rewrite_terminator(numbering, *block);
+    for (BlockCall &successor : block->terminator.successors) std::ranges::for_each(successor.args, rewrite);
   }
 }
 
-// Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the start block. Callers
+// Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the entry block. Callers
 // must pass the reverse postorder from before the folds.
 void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
   const ControlFlowGraph folded(fn);
@@ -348,7 +348,7 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
       block->ins.erase(block->ins.begin() + static_cast<std::ptrdiff_t>(i));
     }
   }
-  fn.start()->ins.insert(fn.start()->ins.end(), moved.rbegin(), moved.rend());
+  fn.entry()->ins.insert(fn.entry()->ins.end(), moved.rbegin(), moved.rend());
 }
 
 } // namespace
@@ -360,7 +360,7 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
   ValueNumbering numbering{fn, module.layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
-    if (block != fn.start()) replace_params(numbering, cfg, *block);
+    if (block != fn.entry()) replace_params(numbering, cfg, *block);
     for (Ins &ins : block->ins) number(numbering, ins, *block);
     record_facts(numbering, cfg, *block);
   }
@@ -369,7 +369,7 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
   do {
     replaced = false;
     for (Block *block : cfg.rpo)
-      if (block != fn.start()) replaced |= replace_params(numbering, cfg, *block);
+      if (block != fn.entry()) replaced |= replace_params(numbering, cfg, *block);
   } while (replaced);
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.

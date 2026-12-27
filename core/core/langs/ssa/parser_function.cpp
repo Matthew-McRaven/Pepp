@@ -41,11 +41,11 @@ template <typename T> struct NameEntry {
   support::SourceLocation first_location;
 };
 
-// A literal argument of a jump, converted once the class of its parameter is known.
+// A literal argument of a successor, converted once the class of its parameter is known.
 struct LiteralArgument {
   Block *from;
-  // Indexes into Jump::targets and BlockCall::args.
-  std::size_t target, index;
+  // Indexes into Terminator::successors and BlockCall::args.
+  std::size_t successor_index, arg_index;
   Token literal;
 };
 
@@ -56,7 +56,7 @@ struct Body {
   std::unordered_map<bts::StringID, NameEntry<Ref>, bts::handle_hash<bts::StringID>> values{};
   std::unordered_map<bts::StringID, NameEntry<Block *>, bts::handle_hash<bts::StringID>> blocks{};
   std::vector<LiteralArgument> literals{};
-  // Indexed by Block::id. Each entry locates the block's label, instructions and jump, in that order.
+  // Indexed by Block::id. Each entry locates the block's label, instructions and terminator, in that order.
   std::vector<std::vector<support::SourceLocation>> locations{};
 };
 
@@ -70,7 +70,7 @@ struct Attributes {
   support::SourceLocation location;
 };
 
-// A parameter of the function and of its start block.
+// A parameter of the function and of its entry block.
 struct Parameter {
   Token name;
   ValueClass cls;
@@ -157,9 +157,9 @@ std::vector<Parameter> Parser::read_signature(Function &fn) {
 void Parser::read_entry_block(Body &body, std::span<const Parameter> params) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   expect_punct(Punct::Colon);
-  Block *start = define_block(body, label);
-  for (const auto &[name, cls] : params) body.builder.append_block_param(start, define_value(body, name, cls));
-  read_block_body(body, start, label.location);
+  Block *entry = define_block(body, label);
+  for (const auto &[name, cls] : params) body.builder.append_block_param(entry, define_value(body, name, cls));
+  read_block_body(body, entry, label.location);
 }
 
 void Parser::read_block(Body &body) {
@@ -240,14 +240,14 @@ void Parser::read_operation_instruction(Body &body, const std::optional<Token> &
   place(body, result, operation, cls, args, attributes.location);
 }
 
-void Parser::read_comparison(Body &body, Jump &jump, Op op) {
+void Parser::read_comparison(Body &body, Terminator &terminator, Op op) {
   const Token name = _cursor.advance();
   const std::vector<Operand> operands = read_operand_list(op);
   const std::vector<ValueClass> classes = read_operand_classes();
   const auto [operation, args] = bind_operands(body, name, op, operands, classes, ValueClass::I16, {});
-  jump.comparison = operation;
-  jump.arg = args[0];
-  jump.rhs = args[1];
+  terminator.comparison = operation;
+  terminator.arg = args[0];
+  terminator.rhs = args[1];
 }
 
 std::vector<Operand> Parser::read_operand_list(Op op) {
@@ -371,48 +371,49 @@ std::pair<std::vector<AbiParam>, AbiParam> Parser::read_function_type() {
 
 void Parser::read_terminator(Body &body, Block *block) {
   const Token &next = _cursor.peek();
-  const auto op = next.category == TokenCategory::Ident ? find_jump_op(next.text) : std::nullopt;
+  const auto op = next.category == TokenCategory::Ident ? find_terminator_op(next.text) : std::nullopt;
   if (!op) throw missing(NullaryError::Terminator_Expected);
   _cursor.advance();
-  Jump jump{*op};
-  const JumpInfo &info = jump_info(*op);
-  if (*op == JumpOp::Brif || info.has_cases) {
+  Terminator terminator{*op};
+  const TerminatorInfo &info = terminator_info(*op);
+  if (*op == TerminatorOp::Brif || info.has_cases) {
     const Token &condition = _cursor.peek();
-    const auto compare = *op == JumpOp::Brif && is_bare_id(condition) ? find_op_name(condition.text) : std::nullopt;
-    if (compare) read_comparison(body, jump, *compare);
-    else jump.arg = operand_ref(body, read_operand(), std::nullopt);
+    const auto compare =
+        *op == TerminatorOp::Brif && is_bare_id(condition) ? find_op_name(condition.text) : std::nullopt;
+    if (compare) read_comparison(body, terminator, *compare);
+    else terminator.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);
-  } else if (*op == JumpOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
+  } else if (*op == TerminatorOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
              !_cursor.peek().is_category(Category::CaretId)) {
     // Only the closing brace or a block can follow a ret without an operand.
-    jump.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
+    terminator.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
   }
-  for (std::size_t i = 0; i < info.target_count; ++i) {
+  for (std::size_t i = 0; i < info.successor_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);
-    read_successor(body, block, i, jump.targets.emplace_back());
+    read_successor(body, block, i, terminator.successors.emplace_back());
   }
-  if (info.has_cases) read_switch_cases(body, block, jump);
-  body.builder.place_jump(jump);
+  if (info.has_cases) read_switch_cases(body, block, terminator);
+  body.builder.place_terminator(terminator);
 }
 
-void Parser::read_switch_cases(Body &body, Block *block, Jump &jump) {
+void Parser::read_switch_cases(Body &body, Block *block, Terminator &terminator) {
   expect_punct(Punct::Comma);
   read_bracketed_or_empty([&] {
     const Token value = expect(TokenCategory::Int, NullaryError::Constant_Expected);
-    jump.case_values.push_back(static_cast<i64>(value.value));
+    terminator.case_values.push_back(static_cast<i64>(value.value));
     expect_punct(Punct::Colon);
-    const std::size_t index = jump.targets.size();
-    read_successor(body, block, index, jump.targets.emplace_back());
+    const std::size_t index = terminator.successors.size();
+    read_successor(body, block, index, terminator.successors.emplace_back());
   });
 }
 
-void Parser::read_successor(Body &body, Block *from, std::size_t target, BlockCall &call) {
+void Parser::read_successor(Body &body, Block *from, std::size_t successor_index, BlockCall &call) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   call.block = block_entry(body, label).target;
   if (!_cursor.peek().is_punct(Punct::LParen)) return;
   read_parenthesized([&] {
     if (at_literal()) {
-      body.literals.push_back({from, target, call.args.size(), _cursor.advance()});
+      body.literals.push_back({from, successor_index, call.args.size(), _cursor.advance()});
       call.args.push_back(Ref{});
     } else call.args.push_back(operand_ref(body, read_operand(), std::nullopt));
   });
@@ -466,14 +467,14 @@ bool Parser::finish(Body &body) {
   for (const auto &[name, block] : body.blocks)
     if (!block.defined) report(UnaryError::Block_Undefined, name, block.first_location);
   if (!complete) return false;
-  for (const auto &[from, target, index, literal] : body.literals) {
-    BlockCall &call = from->jump.targets[target];
+  for (const auto &[from, successor_index, arg_index, literal] : body.literals) {
+    BlockCall &call = from->terminator.successors[successor_index];
     const auto &params = call.block->params;
     std::optional<ValueClass> cls;
-    if (index < params.size()) cls = body.fn.tmps[params[index].value].cls;
+    if (arg_index < params.size()) cls = body.fn.tmps[params[arg_index].value].cls;
     // Catch here, because synchronize() would pass over text after this function.
     try {
-      call.args[index] = body.fn.get_con(literal_con(literal, cls));
+      call.args[arg_index] = body.fn.get_con(literal_con(literal, cls));
     } catch (const ParserError &e) {
       _diag.add_message(e.location, e.what(), Severity::Error);
       complete = false;
@@ -519,7 +520,7 @@ Block *Parser::define_block(Body &body, const Token &label) {
 
 bool Parser::at_instruction() {
   const Token &next = _cursor.peek();
-  if (is_bare_id(next)) return !find_jump_op(next.text) && !starts_item(next);
+  if (is_bare_id(next)) return !find_terminator_op(next.text) && !starts_item(next);
   return next.is_category(Category::ValueId);
 }
 

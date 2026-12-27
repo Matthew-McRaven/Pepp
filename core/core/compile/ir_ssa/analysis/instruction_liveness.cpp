@@ -27,18 +27,18 @@ InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liv
   std::vector<std::pair<u32, TmpID>> edges;
   for (const Block *block : fn.blocks) {
     _first_positions[block->id] = position_count;
-    const auto jump_index = static_cast<u32>(block->ins.size());
+    const auto terminator_index = static_cast<u32>(block->ins.size());
     bts::DynamicBitset live = liveness.live_out(block);
     const auto record = [&](u32 index) {
       for (const std::size_t tmp : live.set_bits())
         edges.emplace_back(position_count + index, TmpID{static_cast<u32>(tmp)});
     };
 
-    record(jump_index);
-    for_each_operand(block->jump, [&](Ref arg) {
+    record(terminator_index);
+    for_each_operand(block->terminator, [&](Ref arg) {
       if (arg.is_tmp()) live.set(arg.index);
     });
-    for (u32 index = jump_index; index-- > 0;) {
+    for (u32 index = terminator_index; index-- > 0;) {
       const Ins &ins = block->ins[index];
       record(index);
       // Reset the result before setting the operands, since an instruction may read the temporary it writes.
@@ -47,7 +47,7 @@ InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liv
         if (arg.is_tmp()) live.set(arg.index);
       });
     }
-    position_count += jump_index + 1;
+    position_count += terminator_index + 1;
   }
   _live_after = bts::VecGraph<TmpID>(position_count, edges);
 }

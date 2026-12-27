@@ -57,15 +57,15 @@ UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
     };
 
     for (const TmpID param : block->params) define(param.value, nullptr);
-    const auto jump_index = static_cast<u32>(block->ins.size());
-    for (u32 i = 0; i < jump_index; ++i) {
+    const auto terminator_index = static_cast<u32>(block->ins.size());
+    for (u32 i = 0; i < terminator_index; ++i) {
       const Ins &ins = block->ins[i];
       if (ins.to) define(ins.to.index, &ins);
       for_each_operand(fn, ins, [&](Ref arg) { add_use(arg, UseKind::Ins, i); });
     }
-    for_each_operand(block->jump, [&](Ref arg) { add_use(arg, UseKind::Jump, jump_index); });
-    for (const BlockCall &target : block->jump.successors())
-      for (const Ref arg : target.args) add_use(arg, UseKind::JumpArgument, jump_index);
+    for_each_operand(block->terminator, [&](Ref arg) { add_use(arg, UseKind::Terminator, terminator_index); });
+    for (const BlockCall &successor : block->terminator.successors)
+      for (const Ref arg : successor.args) add_use(arg, UseKind::SuccessorArgument, terminator_index);
   }
   _uses = bts::VecGraph<Use>(fn.tmps.size(), edges);
 }

@@ -70,7 +70,7 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
   std::vector<std::optional<u32>> stack_offsets(fn.tmps.size());
   for (std::size_t i = 0; i < locations.arguments.size(); ++i)
     if (!locations.arguments[i].reg)
-      stack_offsets[fn.start()->params.at(i).value] = locations.arguments[i].stack_offset;
+      stack_offsets[fn.entry()->params.at(i).value] = locations.arguments[i].stack_offset;
 
   std::vector<ssa::TmpID> in_memory;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {

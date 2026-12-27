@@ -28,9 +28,9 @@ void place_blocks(Function &fn) {
   if (fn.blocks.empty()) return;
   const ControlFlowGraph cfg(fn);
   const LoopInfo loops(fn, cfg);
-  // The successor visited last tends to follow its block, and the first target should win a tie.
+  // The successor visited last tends to follow its block, and the first successor should win a tie.
   std::vector<Block *> order = post_order(fn, [&](const Block &block) {
-    std::vector<Block *> ret = successor_blocks(fn, block.jump);
+    std::vector<Block *> ret = successor_blocks(fn, block.terminator);
     std::ranges::reverse(ret);
     loops.sort_by_weight(ret);
     return ret;

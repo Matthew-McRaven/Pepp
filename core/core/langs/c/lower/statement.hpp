@@ -23,7 +23,7 @@
 
 namespace pepp::tc::c {
 
-// Places the instructions of the statement, and a jump if it ends the current block. Returns Unimplemented for a
+// Places the instructions of the statement, and a terminator if it ends the current block. Returns Unimplemented for a
 // statement not lowered yet.
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement);
 

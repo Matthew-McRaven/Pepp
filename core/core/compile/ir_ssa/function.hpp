@@ -38,9 +38,9 @@ struct Function {
   bts::StringID name;
   Linkage linkage = Linkage::External;
   Section section;
-  // The start block's parameters (in the same order) and each Ret's value have these types.
+  // The entry block's parameters (in the same order) and each Ret's value have these types.
   Signature signature;
-  // In layout order, the start block first.
+  // In layout order, the entry block first.
   std::vector<Block *> blocks;
   // Indexed by TmpID. Index 0 is unused.
   std::vector<Tmp> tmps{Tmp{}};
@@ -61,7 +61,7 @@ struct Function {
   // Returns the ID of the location, appending to locations only if no entry equals it.
   SourceLocationID get_location(const support::SourceLocation &location);
 
-  Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
+  Block *entry() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
   // Returns true if the Ref indexes an entry of the table for its kind, excluding the unused entry 0 of tmps and calls.
   bool is_valid(Ref ref) const noexcept {
     switch (ref.kind) {
@@ -106,7 +106,7 @@ inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
 // Callers must pass a call. Changing Function::calls invalidates the reference.
 inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }
 
-// Callers must not pass the point of a jump. Adding or erasing an instruction in the block invalidates the reference.
+// Callers must not pass a terminator's point. Adding or erasing an instruction in the block invalidates the reference.
 inline Ins &ins_at(Function &fn, const ProgramPoint &point) { return fn.blocks[point.block->id]->ins[point.index]; }
 
 } // namespace pepp::tc::ssa

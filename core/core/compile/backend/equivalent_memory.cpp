@@ -25,9 +25,9 @@ namespace {
 bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::TmpID tmp, u32 register_size_in_bytes) {
   const ssa::Ref ref = ssa::Ref::tmp(tmp);
   const ssa::Ins *user = use.point.ins();
-  if (use.kind == ssa::UseKind::JumpArgument) return false;
+  if (use.kind == ssa::UseKind::SuccessorArgument) return false;
   // For an aggregate result, the operand of a Ret is an address.
-  else if (!user) return use.point.block->jump.op != ssa::JumpOp::Ret || !fn.signature.result.aggregate;
+  else if (!user) return use.point.block->terminator.op != ssa::TerminatorOp::Ret || !fn.signature.result.aggregate;
   switch (user->op.op) {
   // A target may have no mode that reads through a pointer in memory.
   case ssa::Op::Load: [[fallthrough]];
@@ -62,7 +62,7 @@ std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Fu
                                                                    u32 register_size_in_bytes) {
   std::vector<std::optional<ssa::BaseOffset>> ret(fn.tmps.size());
   for (const ssa::Block *block : fn.blocks) {
-    // The index of the first later instruction that may write memory, or of the jump if there is none.
+    // The index of the first later instruction that may write memory, or of the terminator if there is none.
     u32 next_write = static_cast<u32>(block->ins.size());
     for (u32 i = next_write; i-- > 0;) {
       const ssa::Ins &ins = block->ins[i];

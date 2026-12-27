@@ -149,7 +149,7 @@ private:
   // The rest of the other form, after the operation.
   void read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op);
   // Reads <operation> <operand-list> : '(' <value-class> (, <value-class>)* ')' after brif.
-  void read_comparison(Body &body, Jump &jump, Op op);
+  void read_comparison(Body &body, Terminator &terminator, Op op);
   // Reads <operand-list>, or nothing for an operation without operands.
   std::vector<Operand> read_operand_list(Op op);
   // : '(' (<value-class> (, <value-class>)*)? ')'
@@ -176,12 +176,12 @@ private:
   std::optional<ValueClass> read_result_class();
   // <function-type>. The result has zero bits for '(' ')'.
   std::pair<std::vector<AbiParam>, AbiParam> read_function_type();
-  // Reads and places the jump that ends the block.
+  // Also places the terminator.
   void read_terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
-  void read_successor(Body &body, Block *from, std::size_t target, BlockCall &call);
+  void read_successor(Body &body, Block *from, std::size_t successor_index, BlockCall &call);
   // Reads ',' and a bracketed list of <integer-literal> ':' <successor> cases.
-  void read_switch_cases(Body &body, Block *block, Jump &jump);
+  void read_switch_cases(Body &body, Block *block, Terminator &terminator);
   // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
   Operand read_operand();
   // Converts a literal in the class, if any, but gives no class to a value.
@@ -190,7 +190,7 @@ private:
   Con operand_con(const Operand &operand, std::optional<ValueClass> cls);
   // Returns the offset attached to the symbol just read (e.g., @a-4), or 0 if there is none.
   i64 read_offset();
-  // Reports undefined values and blocks, or else fills in the literal jump arguments. Returns false after any error.
+  // Reports undefined values and blocks, or else fills in literal successor arguments. Returns false after any error.
   bool finish(Body &body);
 
   // Returns the entry for the name, creating it on first sight.

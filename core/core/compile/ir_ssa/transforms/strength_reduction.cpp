@@ -171,7 +171,8 @@ std::size_t other_operand(const Ins &cmp, Ref value) { return cmp.args[0] == val
 bool is_only_used_in_equality_comparison(const Function &fn, const UseDefLists &lists, Ref value, DataType type) {
   const auto uses = lists.uses(value.tmp_id());
   return !uses.empty() && std::ranges::all_of(uses, [&](const Use &use) {
-    if (use.kind != UseKind::Ins) return use.kind == UseKind::Jump && use.point.block->jump.op == JumpOp::Brif;
+    if (use.kind != UseKind::Ins)
+      return use.kind == UseKind::Terminator && use.point.block->terminator.op == TerminatorOp::Brif;
     const Ins &cmp = *use.point.ins();
     if (cmp.op.op != Op::Cmp || !is_equality(cmp.op.predicate())) return false;
     const auto constant = integer_constant(fn, cmp.args[other_operand(cmp, value)]);

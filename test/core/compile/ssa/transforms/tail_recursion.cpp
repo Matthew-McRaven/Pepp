@@ -85,7 +85,7 @@ TEST_CASE("IL tail recursion elimination selects tail calls", "[scope:core][scop
 }
 
 TEST_CASE("IL tail recursion elimination adds a loop header", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // An alloc is static only in the start block, so %s stays there.
+  // An alloc is static only in the entry block, so %s stays there.
   const auto record = rewrite(R"(define @f(%n: i16, %m: i16) -> i16 {
 ^start:
   %s = alloc 2 {align = 2} : (i16) -> i16  store %n, %s : (i16, i16) -> ()

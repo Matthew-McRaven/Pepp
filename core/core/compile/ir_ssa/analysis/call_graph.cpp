@@ -43,7 +43,7 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
         for (const Ref arg : call_site(fn, ins).args) visit(arg);
       } else for_each_operand(fn, ins, visit);
     }
-    for_each_use(block->jump, visit);
+    for_each_use(block->terminator, visit);
   }
 }
 } // namespace

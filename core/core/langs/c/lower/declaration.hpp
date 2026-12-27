@@ -22,7 +22,7 @@
 
 namespace pepp::tc::c {
 
-// Appends a temporary for the parameter to the start block, which must be the current block. If the parameter is named,
+// Appends a temporary for the parameter to the entry block, which must be the current block. If the parameter is named,
 // gives it a slot: the temporary itself for a record, otherwise a new alloc holding a store of the temporary. Throws
 // std::logic_error if the type is neither a record nor of a value class.
 void lower_parameter(FunctionState &state, const Parameter &parameter);

@@ -26,35 +26,35 @@ TEST_CASE("IL blocks and functions", "[scope:core][scope:core.compile][kind:unit
   Function fn;
   const pepp::tc::support::SourceLocation where{pepp::tc::support::SourceFileID{1}, pepp::tc::support::Location{2, 4}};
   Builder builder(fn);
-  auto *start = fn.new_block({});
+  auto *entry = fn.new_block({});
   auto *done = fn.new_block({});
   const Ref x = fn.new_tmp(ValueClass::I16);
   CHECK_THROWS_AS(builder.place({Op::Copy, ValueClass::I16}), std::logic_error);
-  CHECK_THROWS_AS(builder.place_jump({}), std::logic_error);
+  CHECK_THROWS_AS(builder.place_terminator({}), std::logic_error);
   CHECK_THROWS_AS(builder.switch_to_block(nullptr), std::logic_error);
-  builder.switch_to_block(start);
-  CHECK(builder.current() == start);
+  builder.switch_to_block(entry);
+  CHECK(builder.current() == entry);
   builder.set_current_location(where);
   builder.place({Op::Copy, ValueClass::I16, x, {fn.get_con({i64{5}})}});
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{done, {x}}}});
+  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{done, {x}}}});
   CHECK(builder.current() == nullptr);
   const Ref y = builder.append_block_param(done, ValueClass::I16);
   builder.switch_to_block(done);
-  builder.place_jump({JumpOp::Ret, y});
+  builder.place_terminator({TerminatorOp::Ret, y});
 
-  CHECK(fn.start() == fn.blocks[0]);
-  CHECK(fn.start()->jump.successors().size() == 1);
-  CHECK(fn.start()->jump.successors()[0].block == fn.blocks[1]);
-  CHECK(fn.blocks[1]->jump.successors().empty());
+  CHECK(fn.entry() == fn.blocks[0]);
+  CHECK(fn.entry()->terminator.successors.size() == 1);
+  CHECK(fn.entry()->terminator.successors[0].block == fn.blocks[1]);
+  CHECK(fn.blocks[1]->terminator.successors.empty());
 
   CHECK(fn.tmps.size() == 3);
-  CHECK(fn.start()->ins[0].to == x);
-  CHECK(fn.locations[fn.start()->ins[0].location().value] == where);
+  CHECK(fn.entry()->ins[0].to == x);
+  CHECK(fn.locations[fn.entry()->ins[0].location().value] == where);
   CHECK(fn.blocks[1]->id == 1);
-  CHECK(fn.start()->jump.targets[0].args[0] == x);
+  CHECK(fn.entry()->terminator.successors[0].args[0] == x);
 
   CHECK(fn.get_con({i64{0}}) == zero_con);
-  CHECK(fn.get_con({i64{5}}) == fn.start()->ins[0].args[0]);
+  CHECK(fn.get_con({i64{5}}) == fn.entry()->ins[0].args[0]);
   CHECK(fn.get_con({-0.0}) != fn.get_con({0.0}));
 
   // Re-entering a placed block appends to it without adding it to the layout again.
@@ -68,10 +68,10 @@ TEST_CASE("IL blocks and functions", "[scope:core][scope:core.compile][kind:unit
   CHECK(fn.blocks[1]->ins.back().to == sum);
   CHECK(fn.tmps[sum.index].cls == ValueClass::I32);
 
-  // Appending must succeed after place_jump() ends a block.
+  // Appending must succeed after place_terminator() ends a block.
   const Ref z = builder.append_block_param(fn.blocks[1], ValueClass::I16);
-  builder.append_argument(fn.start(), 0, x);
+  builder.append_argument(fn.entry(), 0, x);
   CHECK(fn.blocks[1]->params == std::vector{y.tmp_id(), z.tmp_id()});
-  CHECK(fn.start()->jump.targets[0].args == std::vector{x, x});
-  CHECK_THROWS_AS(builder.append_argument(fn.start(), 1, x), std::logic_error);
+  CHECK(fn.entry()->terminator.successors[0].args == std::vector{x, x});
+  CHECK_THROWS_AS(builder.append_argument(fn.entry(), 1, x), std::logic_error);
 }

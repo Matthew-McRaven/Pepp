@@ -71,7 +71,7 @@ struct InlineFunctionInfo {
   const std::unordered_map<const Function *, u32> &costs;
   PassContext &context;
   Function &caller;
-  // inline_calls() inserts these at the top of the caller's start block after inlining every call.
+  // inline_calls() inserts these at the top of the caller's entry block after inlining every call.
   std::vector<Ins> allocs = {};
 };
 
@@ -178,13 +178,13 @@ private:
   std::vector<Ref> _tmps;
 };
 
-// Removes a call, and returns a new block holding everything after it, jump included.
+// Removes a call, and returns a new block holding everything after it, terminator included.
 Block *split_after_call(Function &caller, Block &block, std::size_t ins_index) {
   Block *rest = caller.new_block(block.name);
   const auto call = std::next(block.ins.begin(), ins_index);
   rest->ins.assign(std::next(call), block.ins.end());
   block.ins.erase(call, block.ins.end());
-  rest->jump = std::exchange(block.jump, {});
+  rest->terminator = std::exchange(block.terminator, {});
   return rest;
 }
 
@@ -220,19 +220,20 @@ void place_copy(Builder &builder, ValueMapper &values, const Function &callee, c
   builder.place(copy);
 }
 
-// Finds targets in the copies by the callee's Block::id. A ret jumps to the block after the call.
-Jump copy_jump(ValueMapper &values, const Jump &jump, std::span<Block *const> copies, Block *rest) {
-  if (jump.op == JumpOp::Ret) {
-    Jump to_rest{.op = JumpOp::Jump, .targets = {{.block = rest}}};
+// Finds successors in the copies by the callee's Block::id. A ret jumps to the block after the call.
+Terminator copy_terminator(ValueMapper &values, const Terminator &terminator, std::span<Block *const> copies,
+                           Block *rest) {
+  if (terminator.op == TerminatorOp::Ret) {
+    Terminator to_rest{.op = TerminatorOp::Jump, .successors = {{.block = rest}}};
     // Only a scalar result gives the block after the call a parameter.
-    if (!rest->params.empty()) to_rest.targets[0].args = {values.map_value(jump.arg)};
+    if (!rest->params.empty()) to_rest.successors[0].args = {values.map_value(terminator.arg)};
     return to_rest;
   }
-  Jump copy = jump;
-  copy.arg = values.map_value(jump.arg);
-  for (BlockCall &target : copy.successors()) {
-    target.block = copies[target.block->id];
-    for (Ref &arg : target.args) arg = values.map_value(arg);
+  Terminator copy = terminator;
+  copy.arg = values.map_value(terminator.arg);
+  for (BlockCall &successor : copy.successors) {
+    successor.block = copies[successor.block->id];
+    for (Ref &arg : successor.args) arg = values.map_value(arg);
   }
   return copy;
 }
@@ -241,7 +242,7 @@ Jump copy_jump(ValueMapper &values, const Jump &jump, std::span<Block *const> co
 void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &values, const Function &callee,
                     std::span<const Ref> args) {
   for (std::size_t i = 0; i < args.size(); ++i) {
-    const TmpID param = callee.start()->params[i];
+    const TmpID param = callee.entry()->params[i];
     const AbiParam &abi = callee.signature.params[i];
     Ref value = args[i];
     // The callee may write to its byval parameter, so pass it a copy of the argument.
@@ -268,7 +269,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   const Ref result_slot = define_result(info, builder, call, result_aggregate, *rest);
 
   ValueMapper values(caller, callee);
-  // Indexed by the callee's Block::id. Entry 0, the copy of the callee's start, is the block holding the call.
+  // Indexed by the callee's Block::id. Index 0, the copy of the callee's entry block, is the block holding the call.
   std::vector<Block *> copies{&block};
   for (const Block *from : callee.blocks | std::views::drop(1)) {
     Block *copy = copies.emplace_back(caller.new_block(from->name));
@@ -293,18 +294,18 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
         copies[i]->ins.pop_back();
       }
     }
-    const Jump &jump = callee.blocks[i]->jump;
-    if (result_slot && jump.op == JumpOp::Ret) {
+    const Terminator &terminator = callee.blocks[i]->terminator;
+    if (result_slot && terminator.op == TerminatorOp::Ret) {
       builder.set_current_location(location);
       const u32 size = info.module.types[result_aggregate.value].layout.size;
-      builder.place_blit(size, values.map_value(jump.arg), result_slot);
+      builder.place_blit(size, values.map_value(terminator.arg), result_slot);
     }
-    builder.place_jump(copy_jump(values, jump, copies, rest));
+    builder.place_terminator(copy_terminator(values, terminator, copies, rest));
   }
   return block_index + copies.size();
 }
 
-// Places the new allocs in the start block, and returns the callee of each inlined call.
+// Places the new allocs in the entry block, and returns the callee of each inlined call.
 std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
   std::vector<const Function *> inlined;
   Function &caller = info.caller;
@@ -322,8 +323,8 @@ std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
       block_index = inline_call(info, block_index, ins_index, callee);
     }
   }
-  std::vector<Ins> &start = caller.start()->ins;
-  start.insert(start.begin(), info.allocs.begin(), info.allocs.end());
+  std::vector<Ins> &entry_ins = caller.entry()->ins;
+  entry_ins.insert(entry_ins.begin(), info.allocs.begin(), info.allocs.end());
   return inlined;
 }
 } // namespace

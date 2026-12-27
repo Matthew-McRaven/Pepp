@@ -132,8 +132,8 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   };
   for (const Block *to : result.inherited)
     if (params[to->id])
-      for (const auto &[pred, target] : state.search.cfg.incoming_edges(to))
-        builder.append_argument(pred, target, value_at_end(pred));
+      for (const auto &[pred, successor_index] : state.search.cfg.incoming_edges(to))
+        builder.append_argument(pred, successor_index, value_at_end(pred));
   return params[block.id] ? params[block.id] : value_at_end(state.search.cfg.preds(&block).front());
 }
 

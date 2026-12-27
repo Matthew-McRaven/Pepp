@@ -235,58 +235,60 @@ std::string block_label(const Printer &printer, const Block *block) {
 }
 
 // Returns text such as ^loop(%x).
-std::string to_string(const Printer &printer, const BlockCall &target) {
-  const auto args = target.args.empty() ? "" : ref_list(printer, target.args);
-  return block_label(printer, target.block) + args;
+std::string to_string(const Printer &printer, const BlockCall &successor) {
+  const auto args = successor.args.empty() ? "" : ref_list(printer, successor.args);
+  return block_label(printer, successor.block) + args;
 }
 
-// Returns text such as [1: ^a, -5: ^b(%y)], with a marker in place of a missing case value or target.
-std::string case_list(const Printer &printer, const Jump &jump) {
-  const std::size_t first_case = std::min<std::size_t>(jump_info(jump.op).target_count, jump.targets.size());
-  const std::span<const BlockCall> cases = std::span{jump.targets}.subspan(first_case);
+// Returns text such as [1: ^a, -5: ^b(%y)], with a marker in place of a missing case value or successor.
+std::string case_list(const Printer &printer, const Terminator &terminator) {
+  const std::size_t first_case =
+      std::min<std::size_t>(terminator_info(terminator.op).successor_count, terminator.successors.size());
+  const std::span<const BlockCall> cases = std::span{terminator.successors}.subspan(first_case);
   std::vector<std::string> items;
-  for (std::size_t i = 0; i < std::max(cases.size(), jump.case_values.size()); ++i) {
-    const auto value = i < jump.case_values.size() ? std::to_string(jump.case_values[i]) : null_value;
+  for (std::size_t i = 0; i < std::max(cases.size(), terminator.case_values.size()); ++i) {
+    const auto value = i < terminator.case_values.size() ? std::to_string(terminator.case_values[i]) : null_value;
     items.push_back(fmt::format("{}: {}", value, i < cases.size() ? to_string(printer, cases[i]) : unlinked_block));
   }
   return fmt::format("[{}]", fmt::join(items, ", "));
 }
 
 // Returns text such as cmp.slt %a, %b : (i16, i16).
-std::string comparison_text(const Printer &printer, const Jump &jump) {
-  const Ins compare = jump.comparison_ins();
+std::string comparison_text(const Printer &printer, const Terminator &terminator) {
+  const Ins compare = terminator.comparison_ins();
   return fmt::format("{}{} : ({})", to_string(compare.op), operand_list(operand_texts(printer, compare)),
                      fmt::join(operand_types(printer, compare), ", "));
 }
 
-// If a field of the jump is missing or unused, the parser must reject the returned text.
-std::string to_string(const Printer &printer, const Jump &jump) {
-  const JumpInfo &info = jump_info(jump.op);
+// The parser must reject the text of a terminator with a missing or unused field.
+std::string to_string(const Printer &printer, const Terminator &terminator) {
+  const TerminatorInfo &info = terminator_info(terminator.op);
   std::vector<std::string> operands;
-  if (jump.has_comparison()) operands.push_back(comparison_text(printer, jump));
-  else if (jump.arg || jump.rhs) {
-    operands.push_back(jump.arg ? to_string(printer, jump.arg) : null_value);
-    if (jump.rhs) operands.push_back(to_string(printer, jump.rhs));
+  if (terminator.has_comparison()) operands.push_back(comparison_text(printer, terminator));
+  else if (terminator.arg || terminator.rhs) {
+    operands.push_back(terminator.arg ? to_string(printer, terminator.arg) : null_value);
+    if (terminator.rhs) operands.push_back(to_string(printer, terminator.rhs));
   }
-  for (std::size_t i = 0; i < info.target_count; ++i)
-    operands.push_back(i < jump.targets.size() ? to_string(printer, jump.targets[i]) : unlinked_block);
-  if (info.has_cases || jump.targets.size() > info.target_count || !jump.case_values.empty())
-    operands.push_back(case_list(printer, jump));
-  return fmt::format("  {}{}\n", jump.op == JumpOp::None ? null_value : info.name, operand_list(operands));
+  for (std::size_t i = 0; i < info.successor_count; ++i)
+    operands.push_back(i < terminator.successors.size() ? to_string(printer, terminator.successors[i])
+                                                        : unlinked_block);
+  if (info.has_cases || terminator.successors.size() > info.successor_count || !terminator.case_values.empty())
+    operands.push_back(case_list(printer, terminator));
+  return fmt::format("  {}{}\n", terminator.op == TerminatorOp::None ? null_value : info.name, operand_list(operands));
 }
 
 std::string typed_param(std::string_view name, std::string_view type) { return fmt::format("{}: {}", name, type); }
 
 std::string to_string(const Printer &printer, const Block &block) {
   std::vector<std::string> params;
-  // Omit the start block's parameters, since the define line lists them.
-  if (&block != printer.fn.start())
+  // Omit the entry block's parameters, since the define line lists them.
+  if (&block != printer.fn.entry())
     for (const TmpID param : block.params)
       params.push_back(typed_param(to_string(printer, Ref::tmp(param)), tmp_type(printer, Ref::tmp(param))));
   const auto list = params.empty() ? "" : fmt::format("({})", fmt::join(params, ", "));
   auto ret = fmt::format("{}{}:\n", block_label(printer, &block), list);
   for (const Ins &ins : block.ins) ret += to_string(printer, ins);
-  return ret + to_string(printer, block.jump);
+  return ret + to_string(printer, block.terminator);
 }
 
 // Returns the keyword and a space, or nothing for External.
@@ -367,12 +369,12 @@ std::string data_line(const DataDefinition &data, const Module &module) {
 std::string define_line(const Printer &printer) {
   const Function &fn = printer.fn;
   std::vector<std::string> params;
-  const Block *start = fn.start();
-  const std::size_t block_param_count = start ? start->params.size() : 0;
+  const Block *entry = fn.entry();
+  const std::size_t block_param_count = entry ? entry->params.size() : 0;
   const std::size_t signature_param_count = fn.signature.params.size();
-  // Only a malformed function has different numbers of start block and signature parameters.
+  // In a malformed function, the entry block and the signature may have different numbers of parameters.
   for (std::size_t i = 0; i < std::max(block_param_count, signature_param_count); ++i) {
-    const std::string param_name = i < block_param_count ? to_string(printer, Ref::tmp(start->params[i])) : null_value;
+    const std::string param_name = i < block_param_count ? to_string(printer, Ref::tmp(entry->params[i])) : null_value;
     const std::string param_type =
         i < signature_param_count ? to_string(fn.signature.params[i], printer.module) : null_type;
     params.push_back(typed_param(param_name, param_type));

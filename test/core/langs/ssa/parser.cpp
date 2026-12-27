@@ -91,10 +91,10 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   REQUIRE(numbers.diag.count() == 0);
   const Function &g = *numbers.module.functions.at(0);
   const auto con = [&](Ref ref) { return g.cons[ref.index].value; };
-  const auto args = g.blocks[0]->jump.targets[0].args;
+  const auto args = g.blocks[0]->terminator.successors[0].args;
   CHECK(std::bit_cast<u32>(std::get<float>(con(args[0]))) == 1u);
   CHECK(std::bit_cast<u64>(std::get<double>(con(args[1]))) == 1u);
-  CHECK(std::get<double>(con(g.blocks[1]->jump.arg)) == 2.0);
+  CHECK(std::get<double>(con(g.blocks[1]->terminator.arg)) == 2.0);
 
   // After an error, reading resumes at the next define or declare.
   const Parsed resumed("define @bad() {\n^a:\n  nope\n}\ndefine common @good() {\n^a:\n  ret\n}\n");
@@ -268,7 +268,7 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},
-      // The parser reports each verifier error at its label, instruction, jump or data item.
+      // The parser reports each verifier error at its label, instruction, terminator or data item.
       {"form ssa_dominance_broken\ndefine @f() {\n^a:\n"
        "  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
        to_string(VerifierErrorCode::Definition_Duplicate, "x"), 4, 2},
@@ -296,7 +296,7 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
        to_string(VerifierErrorCode::Parameter_Duplicate, "x"), 3, 0},
       {"define @f() {\n^a:\n  %x = copy 1 : (i32) -> i32\n  call @g(%x) : (i16) -> ()\n  ret\n}",
        to_string(VerifierErrorCode::CallArgument_Mismatch, "x"), 3, 2},
-      {"define @f() {\n^a:\n  jump ^a\n}", to_string(VerifierErrorCode::Start_Targeted, "a"), 2, 2},
+      {"define @f() {\n^a:\n  jump ^a\n}", to_string(VerifierErrorCode::EntrySuccessor_Unexpected, "a"), 2, 2},
       {"define @f() -> i16 {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Return_Mismatch), 2, 2},
       {"define @f() {\n^a:\n  jump ^b(1)\n^b:\n  trap\n}", to_string(VerifierErrorCode::Argument_Count, "b"), 2, 2},
       {"define @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  ret %x\n}", to_string(VerifierErrorCode::Return_Mismatch),

@@ -70,7 +70,7 @@ public:
   // Computes the address of an s mode operand in A.
   void append_stack_address(const Operand &operand);
 
-  // Returns null for the start block.
+  // Returns null for the entry block.
   core::symbol::Entry *block_label(const ssa::Block &block) const { return _block_labels[block.id]; }
   // Returns a label for branches within the code of one IL instruction, or null in a dry run.
   core::symbol::Entry *next_local_label();

@@ -33,7 +33,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
 
   Function fn;
   Builder builder(fn);
-  Block *start = fn.new_block({});
+  Block *entry = fn.new_block({});
   Block *header = fn.new_block({});
   Block *body = fn.new_block({});
   Block *done = fn.new_block({});
@@ -48,23 +48,23 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     builder.place({Op::Add, fn.tmps[to.index].cls, to, {lhs, rhs}});
   };
 
-  builder.switch_to_block(start);
+  builder.switch_to_block(entry);
   add(killed, zero_con, zero_con);
   add(limit, zero_con, zero_con);
   add(scale, undef, undef);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{header, {killed}}}});
+  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{header, {killed}}}});
   builder.switch_to_block(header);
   add(cond, i, limit);
-  builder.place_jump({JumpOp::Brif, cond, {BlockCall{body}, BlockCall{done}}});
+  builder.place_terminator({TerminatorOp::Brif, cond, {BlockCall{body}, BlockCall{done}}});
   builder.switch_to_block(body);
   add(next, i, i);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{header, {next}}}});
+  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{header, {next}}}});
   std::array<Ref, 2> passed{scale, i};
   std::array params{AbiParam{{Encoding::Float, 64}}, AbiParam{{Encoding::Bits, 16}}};
   const Ref call = fn.new_call_site({.args = passed, .signature = {.params = params}});
   builder.switch_to_block(done);
   builder.place({Op::Call, ValueClass::None, {}, {zero_con, call}});
-  builder.place_jump({JumpOp::Ret});
+  builder.place_terminator({TerminatorOp::Ret});
 
   const Liveness liveness(fn, ControlFlowGraph(fn));
   const auto set_of = [&](std::initializer_list<Ref> refs) {
@@ -72,8 +72,8 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
     for (const Ref ref : refs) ret.set(ref.index);
     return ret;
   };
-  CHECK(liveness.live_in(start) == set_of({}));
-  CHECK(liveness.live_out(start) == set_of({killed, limit, scale}));
+  CHECK(liveness.live_in(entry) == set_of({}));
+  CHECK(liveness.live_out(entry) == set_of({killed, limit, scale}));
   CHECK(liveness.live_in(header) == set_of({limit, scale, i}));
   CHECK(liveness.live_out(header) == set_of({limit, scale, i}));
   CHECK(liveness.live_in(body) == set_of({limit, scale, i}));
@@ -85,9 +85,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(liveness.max_pressure(header).floating == 1);
   CHECK(liveness.max_pressure(done).integer == 1);
 
-  // Check the live temporaries after each instruction and jump of a loop in TAC. One instruction reads and writes %i,
-  // nothing reads %unused, %more dies at the brif, and the ret after the loop reads %k. `%i = add %i, 1` comes second
-  // in ^loop, so the set after the first instruction shows that %i is live before the write.
+  // `%i = add %i, 1` comes second in ^loop, so the set after the first instruction shows %i live before the write.
   Module module;
   pepp::tc::support::SourceFileTable sources;
   const Function &loop_fn = parse_function(R"(define @f(%n: i32) -> i32 {

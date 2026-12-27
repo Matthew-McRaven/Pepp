@@ -23,7 +23,7 @@ namespace pepp::tc::regalloc {
 
 InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
   std::vector<ssa::ProgramPoint> points;
-  // Indexed by Block::id. A jump may target a later block, so record each first vertex before adding edges.
+  // Indexed by Block::id. A successor may be a later block, so record each first vertex before adding edges.
   std::vector<u32> first_vertices(fn.blocks.size());
   for (const ssa::Block *block : fn.blocks) {
     first_vertices[block->id] = static_cast<u32>(points.size());
@@ -32,10 +32,11 @@ InstructionCFG build_instruction_cfg(const ssa::Function &fn) {
 
   std::vector<std::pair<u32, u32>> edges;
   for (const ssa::Block *block : fn.blocks) {
-    const u32 jump_vertex = first_vertices[block->id] + static_cast<u32>(block->ins.size());
-    for (u32 vertex = first_vertices[block->id]; vertex < jump_vertex; ++vertex) edges.emplace_back(vertex, vertex + 1);
-    for (const ssa::Block *target : ssa::successor_blocks(fn, block->jump))
-      edges.emplace_back(jump_vertex, first_vertices[target->id]);
+    const u32 terminator_vertex = first_vertices[block->id] + static_cast<u32>(block->ins.size());
+    for (u32 vertex = first_vertices[block->id]; vertex < terminator_vertex; ++vertex)
+      edges.emplace_back(vertex, vertex + 1);
+    for (const ssa::Block *successor : ssa::successor_blocks(fn, block->terminator))
+      edges.emplace_back(terminator_vertex, first_vertices[successor->id]);
   }
   bts::VecGraph<u32> graph(points.size(), edges);
   return {std::move(points), std::move(graph)};

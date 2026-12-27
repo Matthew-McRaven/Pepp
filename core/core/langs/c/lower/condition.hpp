@@ -18,16 +18,15 @@
 #pragma once
 
 #include <expected>
-#include "core/compile/ir_ssa/jump.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/ir_ssa/terminator.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 
 namespace pepp::tc::c {
 
-// Ends the current block with a jump to the first target if the integer or pointer expression compares unequal to 0,
-// otherwise to the second. Branches on '!', '&&', '||' and '?:' without computing a 0 or 1. Returns Unimplemented for a
-// construct not lowered yet.
+// Ends the current block with branches to the first block if the integer or pointer expression compares unequal to 0,
+// otherwise to the second. Computes no 0 or 1 for '!', '&&', '||' and '?:'.
 std::expected<void, Unimplemented> lower_condition(FunctionState &state, const Expression &condition,
                                                    const ssa::BlockCall &on_true, const ssa::BlockCall &on_false);
 

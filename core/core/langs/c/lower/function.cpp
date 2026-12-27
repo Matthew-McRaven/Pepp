@@ -53,7 +53,7 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
     return std::unexpected(lowered.error());
   // Control reaches the closing brace if a block is still current.
   else if (state.builder.current())
-    state.builder.place_jump({ssa::JumpOp::Ret, end_value(module.names.text(fn->name), type.result)});
+    state.builder.place_terminator({ssa::TerminatorOp::Ret, end_value(module.names.text(fn->name), type.result)});
 
   return fn;
 }

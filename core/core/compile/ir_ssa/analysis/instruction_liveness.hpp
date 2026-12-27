@@ -25,19 +25,19 @@
 
 namespace pepp::tc::ssa {
 
-// The temporaries live after each instruction and jump. A temporary dies at an instruction or jump that reads or writes
-// it, if live_after() omits it. For example, at `%b = copy %a`, %a dies if nothing reads its value afterwards, and %b
-// dies at once if nothing reads its value. Any change to the function invalidates the liveness.
+// The temporaries live after each instruction and terminator. A temporary dies at an instruction or terminator that
+// reads or writes it, if live_after() omits it. For example, at `%b = copy %a`, %a dies if nothing reads its value
+// afterwards, and %b dies at once if nothing reads its value. Any change to the function invalidates the liveness.
 class InstructionLiveness {
 public:
   InstructionLiveness(const Function &fn, const Liveness &liveness);
-  // Returns temporaries in increasing TmpID order. After a jump, they are those of Liveness::live_out(), which include
-  // the jump's arguments.
+  // Returns temporaries in increasing TmpID order. After a terminator, they are those of Liveness::live_out(), which
+  // include the terminator's arguments.
   std::span<const TmpID> live_after(ProgramPoint point) const;
 
 private:
-  // Indexed by Block::id. The position of the block's first instruction or jump, counting instructions and jumps in
-  // layout order.
+  // Indexed by Block::id. The position of the block's first instruction or terminator, counting instructions and
+  // terminators in layout order.
   std::vector<u32> _first_positions;
   // Indexed by position.
   bts::VecGraph<TmpID> _live_after;

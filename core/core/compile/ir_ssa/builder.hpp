@@ -26,26 +26,26 @@ class Builder {
 public:
   explicit Builder(Function &fn) : _fn(fn) {}
 
-  // Appends a new temporary to the block's parameters and returns its Ref. The block may already have a jump.
+  // Appends a new temporary to the block's parameters and returns its Ref. The block may already have a terminator.
   Ref append_block_param(Block *block, ValueClass cls, bts::StringID name = {});
   // Appends an existing temporary to the block's parameters (e.g., one used before its definition).
   void append_block_param(Block *block, Ref param);
-  // The index is into Jump::successors(). Throws std::logic_error if the jump has no successor there.
-  void append_argument(Block *block, std::size_t target, Ref arg);
+  // The index is into Terminator::successors. Throws std::logic_error if the terminator has no successor there.
+  void append_argument(Block *block, std::size_t successor_index, Ref arg);
   // Replaces the placeholder class of a temporary used before its definition.
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
   const Con &con_of(Ref con) const { return _fn.cons[con.index]; }
-  // Returns an unplaced alloc for the caller to insert into the start block. Throws std::logic_error if the alignment
+  // Returns an unplaced alloc for the caller to insert into the entry block. Throws std::logic_error if the alignment
   // is not a power of two.
   Ins new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name = {});
 
   // Adds a new location to Function::locations. A default SourceLocation clears the current location.
   void set_current_location(const support::SourceLocation &location);
-  // On first entry, appends the block to Function::blocks and sets its id, so the first one entered is the start block.
-  // Throws std::logic_error if the block is null.
+  // The first call for a block appends it to Function::blocks and sets its id. The first block appended is the entry
+  // block. Throws std::logic_error if the block is null.
   void switch_to_block(Block *block);
-  // Returns the block receiving instructions, or null before the first switch_to_block() and after place_jump().
+  // Returns the block receiving instructions, or null before the first switch_to_block() and after place_terminator().
   Block *current() const noexcept { return _current; }
   // Appends an instruction writing a new temporary, and returns the temporary. Throws std::logic_error if no block is
   // current.
@@ -56,8 +56,8 @@ public:
   void place_blit(u32 size, Ref source, Ref destination);
   // Returns the address a number of bytes past another. Places an add only if that number is nonzero.
   Ref place_offset_address(ValueClass pointer, Ref base, i64 offset);
-  // Ends the current block with the jump, leaving no block current. Throws std::logic_error if no block is current.
-  void place_jump(const Jump &jump);
+  // Ends the current block with the terminator. Throws std::logic_error if no block is current.
+  void place_terminator(const Terminator &terminator);
 
 private:
   Function &_fn;

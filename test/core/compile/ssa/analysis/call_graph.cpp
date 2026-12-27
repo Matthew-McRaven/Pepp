@@ -126,7 +126,7 @@ define @shifted() { ^start: ret }
   }
   // The calls of %pointer, @ext and @shifted+2 have no direct callee in the Module.
   const Function &caller = *module.functions[0];
-  const std::vector<Ins> &ins = caller.start()->ins;
+  const std::vector<Ins> &ins = caller.entry()->ins;
   CHECK(graph.direct_callee(caller, ins[6]) == module.functions[1].get());
   for (const u32 i : {3u, 4u, 5u}) CHECK(graph.direct_callee(caller, ins[i]) == nullptr);
   // A default Function has no name in the Module.

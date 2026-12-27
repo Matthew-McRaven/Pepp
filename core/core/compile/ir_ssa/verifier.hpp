@@ -32,17 +32,17 @@ enum class VerifierErrorCode : u8 {
   BlockID_Invalid,
   // An operand, result, argument or parameter is out of range or of the wrong kind.
   Value_Invalid,
-  // For the next two, the argument is the target's name without its sigil.
-  Start_Targeted,
+  // For the next two, the argument is the successor's name without its sigil.
+  EntrySuccessor_Unexpected,
   Argument_Count,
   Return_Mismatch,
   Block_Expected,
-  Jump_Expected, // Argument is the block's name without its sigil.
-  // Only for the start block, whose parameter count must match the signature's. Argument is the block's name without
+  Terminator_Expected, // Argument is the block's name without its sigil.
+  // Only for the entry block, whose parameter count must match the signature's. Argument is the block's name without
   // its sigil.
   Parameter_Count,
-  // A start block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's name
-  // without its sigil.
+  // An entry block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's
+  // name without its sigil.
   Parameter_Mismatch,
   Parameter_Duplicate, // Argument is the parameter's name without its sigil.
   // Only for a missing second operand, since any other invalid one is Value_Invalid.

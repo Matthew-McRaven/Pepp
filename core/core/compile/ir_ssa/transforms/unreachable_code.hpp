@@ -20,7 +20,7 @@
 
 namespace pepp::tc::ssa {
 
-// Renumbers Block::id. Throws std::logic_error if a reachable block jumps outside the function.
+// Renumbers Block::id. Throws std::logic_error if a reachable block has a successor outside the function.
 void remove_unreachable_blocks(Function &fn);
 
 } // namespace pepp::tc::ssa

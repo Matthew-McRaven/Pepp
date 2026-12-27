@@ -117,11 +117,11 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 } // namespace
 
 void promote(Function &fn, const Module &module, PassContext &context) {
-  Block *start = fn.start();
+  Block *entry = fn.entry();
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
   NameState names(fn, module);
-  for (Ins &ins : start->ins) {
+  for (Ins &ins : entry->ins) {
     if (ins.op.op != Op::Alloc) continue;
     const TmpID slot = ins.to.tmp_id();
     const auto info = analyze_slot(lists, module.layout, slot);
@@ -155,10 +155,10 @@ void promote(Function &fn, const Module &module, PassContext &context) {
     // Liveness must not see the alloc as a definition.
     alloc->to = {};
   }
-  // If a temporary is live into the start block, some path loads the slot before storing to it.
+  // If a temporary is live into the entry block, some path loads the slot before storing to it.
   const Liveness liveness(fn, ControlFlowGraph(fn));
   for (const auto &[alloc, info] : slots)
-    if (liveness.live_in(start).test(info.address.index)) {
+    if (liveness.live_in(entry).test(info.address.index)) {
       alloc->to = info.address;
       alloc->op = Op::Copy;
       alloc->cls = *info.cls;

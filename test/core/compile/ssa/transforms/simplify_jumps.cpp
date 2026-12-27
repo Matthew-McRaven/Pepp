@@ -65,7 +65,7 @@ TEST_CASE("IL jump simplification", "[scope:core][scope:core.compile][kind:unit]
 }
 )");
 
-  // Covers a brif and a switch whose targets all lead to one block.
+  // The successors of the brif all lead to one block, as do those of the switch.
   CHECK(rewrite(R"(define @g(%c: i32) -> i32 {
 ^start:
   brif %c, ^a, ^body

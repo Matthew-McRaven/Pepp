@@ -28,9 +28,10 @@ Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name
 
 void Builder::append_block_param(Block *block, Ref param) { block->params.push_back(param.tmp_id()); }
 
-void Builder::append_argument(Block *block, std::size_t target, Ref arg) {
-  if (target >= block->jump.successors().size()) throw std::logic_error("append_argument: the jump has no such target");
-  block->jump.targets[target].args.push_back(arg);
+void Builder::append_argument(Block *block, std::size_t successor_index, Ref arg) {
+  if (successor_index >= block->terminator.successors.size())
+    throw std::logic_error("append_argument: the terminator has no such successor");
+  block->terminator.successors[successor_index].args.push_back(arg);
 }
 
 void Builder::set_tmp_class(Ref tmp, ValueClass cls) { _fn.tmps[tmp.index].cls = cls; }
@@ -77,9 +78,9 @@ Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {
   return place(Op::Add, pointer, {base, _fn.get_con(Con{offset})});
 }
 
-void Builder::place_jump(const Jump &jump) {
-  if (!_current) throw std::logic_error("place_jump: no current block");
-  _current->jump = jump;
+void Builder::place_terminator(const Terminator &terminator) {
+  if (!_current) throw std::logic_error("place_terminator: no current block");
+  _current->terminator = terminator;
   _current = nullptr;
 }
 

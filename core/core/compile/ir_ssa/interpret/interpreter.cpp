@@ -139,9 +139,9 @@ private:
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                            std::span<const u64> args, const Callee &callee) const;
   // Returns the next block, or null after a ret.
-  std::expected<const Block *, RunError> jump(Frame &frame);
-  // Assigns the arguments of a jump to its target's parameters, and returns the target.
-  std::expected<const Block *, RunError> enter(Frame &frame, const BlockCall &target);
+  std::expected<const Block *, RunError> execute_terminator(Frame &frame);
+  // Assigns a successor's arguments to its block's parameters, and returns the block.
+  std::expected<const Block *, RunError> enter(Frame &frame, const BlockCall &successor);
 
   std::span<const Module *const> _modules;
   // The layout of every module.
@@ -295,7 +295,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &modul
     if (frame.next_ins < ins.size()) {
       if (const auto executed = execute(frame, ins[frame.next_ins++]); !executed)
         return std::unexpected(executed.error());
-    } else if (const auto next = jump(frame); !next) return std::unexpected(next.error());
+    } else if (const auto next = execute_terminator(frame); !next) return std::unexpected(next.error());
     else if (*next) {
       frame.block = *next;
       frame.next_ins = 0;
@@ -311,7 +311,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &modul
 std::expected<void, RunError> Interpreter::push_frame(const Module &module, const Function &fn,
                                                       std::span<const u64> args) {
   Frame &frame = _frames.emplace_back(
-      Frame{.module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start()});
+      Frame{.module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.entry()});
   if (_frames.size() - 1 > _limits.call_depth) return std::unexpected(fail(RunErrorCode::CallDepth, frame));
   // Allocate an aggregate result before taking the mark, because the caller reads it after release(). It lasts until
   // the caller returns, as an alloc does.
@@ -349,7 +349,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::pop_frame() {
   const Ins &call = caller.block->ins[caller.next_ins - 1];
   if (!call.to) return result;
   const u64 value = result.value_or(0);
-  // jump() checks the result against the callee's type, which may differ from the call site's.
+  // execute_terminator() checks the result against the callee's type, which may differ from the call site's.
   if (!is_extended(call_site(caller.fn, call).signature.result.type, value, _layout))
     return std::unexpected(fail(RunErrorCode::UnextendedValue, caller, callee.module, callee.fn.name));
   assign(caller, call.to, value);
@@ -457,13 +457,13 @@ std::expected<void, RunError> Interpreter::check_call(const Frame &frame, const 
   return {};
 }
 
-std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
+std::expected<const Block *, RunError> Interpreter::execute_terminator(Frame &frame) {
   if (const auto stepped = step(frame); !stepped) return std::unexpected(stepped.error());
-  const Jump &terminator = frame.block->jump;
+  const Terminator &terminator = frame.block->terminator;
   const auto arg = terminator.arg ? value(frame, terminator.arg) : std::expected<u64, RunError>{0};
   if (!arg) return std::unexpected(arg.error());
   switch (terminator.op) {
-  case JumpOp::Ret:
+  case TerminatorOp::Ret:
     if (terminator.arg) {
       const DataType type = frame.fn.signature.result.type;
       frame.result = *arg & mask_of(promoted_class(type, _layout).value());
@@ -471,8 +471,8 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
         return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, frame.module, frame.fn.name));
     }
     return nullptr;
-  case JumpOp::Jump: return enter(frame, terminator.targets[0]);
-  case JumpOp::Brif:
+  case TerminatorOp::Jump: return enter(frame, terminator.successors[0]);
+  case TerminatorOp::Brif:
     if (terminator.has_comparison()) {
       const Ins compare = terminator.comparison_ins();
       const auto args = operands(frame, compare);
@@ -481,27 +481,27 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
       if (!holds)
         return std::unexpected(
             fail(holds.error(), frame, fmt::format("floating-point {}", op_info(compare.op.op).name)));
-      return enter(frame, terminator.targets[*holds ? 0 : 1]);
+      return enter(frame, terminator.successors[*holds ? 0 : 1]);
     }
     [[fallthrough]];
-  case JumpOp::Switch: return enter(frame, taken_target(terminator, *arg, class_of(frame.fn, terminator.arg)));
-  case JumpOp::Trap: return std::unexpected(fail(RunErrorCode::Trap, frame));
-  case JumpOp::None: break;
+  case TerminatorOp::Switch: return enter(frame, taken_successor(terminator, *arg, class_of(frame.fn, terminator.arg)));
+  case TerminatorOp::Trap: return std::unexpected(fail(RunErrorCode::Trap, frame));
+  case TerminatorOp::None: break;
   }
-  throw std::logic_error("Interpreter: a block has no jump");
+  throw std::logic_error("Interpreter: a block has no terminator");
 }
 
-std::expected<const Block *, RunError> Interpreter::enter(Frame &frame, const BlockCall &target) {
-  // Read every argument before assigning any, since an argument may read a parameter of the target.
+std::expected<const Block *, RunError> Interpreter::enter(Frame &frame, const BlockCall &successor) {
+  // Read every argument before assigning any, since an argument may read a parameter of the successor.
   std::vector<u64> args;
-  args.reserve(target.args.size());
-  for (const Ref arg : target.args) {
+  args.reserve(successor.args.size());
+  for (const Ref arg : successor.args) {
     const auto read = value(frame, arg);
     if (!read) return std::unexpected(read.error());
     args.push_back(*read);
   }
-  for (std::size_t i = 0; i < args.size(); ++i) assign(frame, Ref::tmp(target.block->params[i]), args[i]);
-  return target.block;
+  for (std::size_t i = 0; i < args.size(); ++i) assign(frame, Ref::tmp(successor.block->params[i]), args[i]);
+  return successor.block;
 }
 
 std::string message(const RunError &error) {

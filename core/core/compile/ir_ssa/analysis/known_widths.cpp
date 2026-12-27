@@ -140,9 +140,9 @@ Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &in
 } // namespace
 
 KnownWidths::KnownWidths(const Function &fn, const ControlFlowGraph &cfg) : _fn(fn), _widths(fn.tmps.size()) {
-  if (const Block *start = fn.start())
-    for (std::size_t i = 0; i < start->params.size(); ++i) {
-      const TmpID param = start->params[i];
+  if (const Block *entry = fn.entry())
+    for (std::size_t i = 0; i < entry->params.size(); ++i) {
+      const TmpID param = entry->params[i];
       _widths[param.value] = extended_widths(fn.signature.params[i].type, fn.tmps[param.value].cls);
     }
   bool changed = false;
@@ -159,10 +159,10 @@ KnownWidths::KnownWidths(const Function &fn, const ControlFlowGraph &cfg) : _fn(
     for (const Block *block : cfg.rpo) {
       for (const Ins &ins : block->ins)
         if (ins.to && is_integer(ins.cls)) join(TmpID{ins.to.index}, result_widths(fn, *this, ins));
-      for (const BlockCall &target : block->jump.successors())
-        for (std::size_t i = 0; i < target.args.size(); ++i) {
-          const TmpID param = target.block->params[i];
-          join(param, resolve(target.args[i], fn.tmps[param.value].cls));
+      for (const BlockCall &successor : block->terminator.successors)
+        for (std::size_t i = 0; i < successor.args.size(); ++i) {
+          const TmpID param = successor.block->params[i];
+          join(param, resolve(successor.args[i], fn.tmps[param.value].cls));
         }
     }
   } while (changed);

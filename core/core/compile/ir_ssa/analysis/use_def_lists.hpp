@@ -28,16 +28,16 @@ namespace pepp::tc::ssa {
 enum class UseKind : u8 {
   // An operand of an instruction, or an argument of its call site.
   Ins,
-  // An argument passed by a jump to a target.
-  JumpArgument,
+  // An argument passed by a terminator to a successor.
+  SuccessorArgument,
   // The condition or compared operands of a Brif, or the value of a Ret or Switch.
-  Jump,
+  Terminator,
 };
 
 // One read of a temporary.
 struct Use {
   UseKind kind = UseKind::Ins;
-  // For a jump argument, the predecessor's jump.
+  // For a successor argument, the predecessor's terminator.
   ProgramPoint point;
 
   bool operator==(const Use &) const = default;

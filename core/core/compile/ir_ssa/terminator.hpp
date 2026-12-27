@@ -17,7 +17,6 @@
 #pragma once
 
 #include <optional>
-#include <span>
 #include <string_view>
 #include <vector>
 #include "core/compile/ir_ssa/ins.hpp"
@@ -29,55 +28,53 @@ namespace pepp::tc::ssa {
 
 struct Block;
 
-// How a block ends. None marks a block with no jump yet.
-enum class JumpOp : u8 { None, Ret, Jump, Brif, Switch, Trap };
+// How a block ends. None marks a block with no terminator yet.
+enum class TerminatorOp : u8 { None, Ret, Jump, Brif, Switch, Trap };
 
-struct JumpInfo {
-  JumpOp op;
+struct TerminatorInfo {
+  TerminatorOp op;
   std::string_view name;
-  // How many leading entries of Jump::targets the jump uses.
-  u8 target_count;
-  // True if the jump has a case value for each target after the first target_count.
+  // The number of successors, excluding those with a case value.
+  u8 successor_count;
+  // True if the terminator has a case value for each successor after the first successor_count.
   bool has_cases = false;
 };
 
-const JumpInfo &jump_info(JumpOp op) noexcept;
-// Returns the jump with the given name, or nullopt if there is none.
-std::optional<JumpOp> find_jump_op(std::string_view name) noexcept;
+const TerminatorInfo &terminator_info(TerminatorOp op) noexcept;
+// Returns the TerminatorOp with the given name, or nullopt if there is none.
+std::optional<TerminatorOp> find_terminator_op(std::string_view name) noexcept;
 
-// One target of a jump.
+// One successor of a terminator.
 struct BlockCall {
   Block *block = nullptr;
   // Arguments for the parameters of the block, in the order of Block::params.
   std::vector<Ref> args;
 };
 
-struct Jump {
-  JumpOp op = JumpOp::None;
+struct Terminator {
+  TerminatorOp op = TerminatorOp::None;
   // A Brif's condition or left compared operand, a Ret's returned value, or a Switch's tested value.
   Ref arg;
-  // JumpOp::Jump goes to the first target. JumpOp::Brif goes to the first if arg is nonzero, otherwise to the second.
-  // With a comparison, its result replaces the nonzero test. JumpOp::Switch goes to targets[i + 1] if arg equals
-  // case_values[i], otherwise to the first target.
-  std::vector<BlockCall> targets;
+  // A Jump goes to the first successor. A Brif goes to the first if arg is nonzero, otherwise to the second. With a
+  // comparison, its result replaces the nonzero test. A Switch goes to successors[i + 1] if arg equals case_values[i],
+  // otherwise to the first successor.
+  std::vector<BlockCall> successors;
   // The case values of a Switch. Each is compared in the width of the class of arg.
   std::vector<i64> case_values;
-  // A Brif's cmp, allowed only in TAC. Nop for a jump without one.
+  // A Brif's cmp, allowed only in TAC. Nop for a terminator without one.
   Operation comparison = Op::Nop;
   // Null without a comparison.
   Ref rhs;
 
   bool has_comparison() const noexcept { return comparison.op != Op::Nop; }
-  // Returns the comparison as an Ins with a null `to`. Its class is I16, not None, since the jump reads the value.
+  // Returns the comparison as an Ins with a null `to`. Its class is I16, not None, as the terminator reads the value.
   Ins comparison_ins() const noexcept { return {comparison, ValueClass::I16, {}, {arg, rhs}}; }
-  std::span<const BlockCall> successors() const noexcept;
-  std::span<BlockCall> successors() noexcept;
 };
 
-// Compares the value in the width of the class. Throws std::logic_error unless the jump is a brif or switch.
-const BlockCall &taken_target(const Jump &jump, u64 value, ValueClass cls);
+// Compares the value in the width of the class. Throws std::logic_error unless the terminator is a brif or switch.
+const BlockCall &taken_successor(const Terminator &terminator, u64 value, ValueClass cls);
 
-// Replaces a brif or switch by a jump to the target taken on the value.
-void fold_jump(Jump &jump, u64 value, ValueClass cls);
+// Replaces a brif or switch by a jump to the successor taken on the value.
+void fold_terminator(Terminator &terminator, u64 value, ValueClass cls);
 
 } // namespace pepp::tc::ssa

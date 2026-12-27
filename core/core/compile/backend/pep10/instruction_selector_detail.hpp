@@ -67,8 +67,7 @@ struct ScratchRegister {
 };
 
 void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regalloc::RegisterID reg);
-// Pops the register if live after the instruction or jump, or else drops its word. Callers must restore in reverse
-// order of pushes.
+// Pops the register if live after the point, or else drops its word. Callers must restore in reverse order of pushes.
 void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, regalloc::RegisterID reg, ssa::ProgramPoint point);
 // Returns the result's register, or else a dying operand's, or else a scavenged one.
 ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
@@ -84,7 +83,7 @@ void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocat
 // Sets every bit of the register to its sign bit.
 void append_sign_copies(MachineIRBuilder &builder, regalloc::RegisterID reg);
 
-// Each select_*() preserves the registers live after its instruction or jump.
+// Each select_*() preserves the registers live after its instruction or terminator.
 
 // Computes an i32 or i64 result a word at a time from word 0.
 void select_wide_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
@@ -110,7 +109,7 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
 void append_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value);
 void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
 // Omits any BR to the next block. Callers must pass the block placed next, or null after the last one.
-void select_jump(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump, ssa::ProgramPoint point,
-                 const ssa::Block *next);
+void select_terminator(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
+                       ssa::ProgramPoint point, const ssa::Block *next);
 
 } // namespace pepp::tc::backend::pep10::detail

@@ -38,11 +38,12 @@ bool calls_runtime(const Function &fn, const Module &module, const Ins &call) {
 
 std::string_view il_counter_name(u32 index) noexcept {
   if (index < fixed_names.size()) return fixed_names[index];
-  else if (index < std::to_underlying(IlCounter::FirstJump))
+  else if (index < std::to_underlying(IlCounter::FirstTerminator))
     return op_info(static_cast<Op>(index - std::to_underlying(IlCounter::FirstOp))).name;
   else if (index < std::to_underlying(IlCounter::Count)) {
-    const u32 jump = index - std::to_underlying(IlCounter::FirstJump) + std::to_underlying(JumpOp::Ret);
-    return jump_info(static_cast<JumpOp>(jump)).name;
+    const u32 terminator =
+        index - std::to_underlying(IlCounter::FirstTerminator) + std::to_underlying(TerminatorOp::Ret);
+    return terminator_info(static_cast<TerminatorOp>(terminator)).name;
   }
   return {};
 }
@@ -73,7 +74,7 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
         ++counter(IlCounter::RuntimeCalls);
       }
     }
-    if (block->jump.op != JumpOp::None) ++counters[jump_counter(block->jump.op)];
+    if (block->terminator.op != TerminatorOp::None) ++counters[terminator_counter(block->terminator.op)];
   }
   counter(IlCounter::Tmps) = std::ranges::count(defined, true);
   return counters;

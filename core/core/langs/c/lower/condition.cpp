@@ -42,12 +42,12 @@ std::expected<void, Unimplemented> branch_on_value(FunctionState &state, const E
     return std::unexpected(cls.error());
   const auto value = lower_operand(state, condition);
   if (!value) return std::unexpected(value.error());
-  state.builder.place_jump({ssa::JumpOp::Brif, *value, {on_true, on_false}});
+  state.builder.place_terminator({ssa::TerminatorOp::Brif, *value, {on_true, on_false}});
   return {};
 }
 
-// Branches on the first operand of '&&' or '||'. One target is a new block that branches on the second operand. The
-// other is the target for the result the first operand decides (C23 6.5.13p4, 6.5.14p4).
+// Branches on the first operand of '&&' or '||'. If the second operand decides the result, a new block branches on it
+// (C23 6.5.13p4, 6.5.14p4).
 std::expected<void, Unimplemented> branch_on_logical_operator(FunctionState &state, const BinaryExpression &binary,
                                                               const ssa::BlockCall &on_true,
                                                               const ssa::BlockCall &on_false) {
@@ -79,7 +79,7 @@ std::expected<std::array<OperandBlock, 2>, Unimplemented> branch_to_operands(Fun
   return operands;
 }
 
-// Branches on the first operand of a '?:' to new blocks, each of which branches on its operand to the same targets.
+// Branches on the first operand of a '?:' to new blocks, each of which branches on its operand to the two given blocks.
 std::expected<void, Unimplemented> branch_on_conditional_operator(FunctionState &state,
                                                                   const ConditionalExpression &conditional,
                                                                   const ssa::BlockCall &on_true,
@@ -100,7 +100,7 @@ std::expected<void, Unimplemented> lower_condition(FunctionState &state, const E
   const auto *unary = std::get_if<UnaryExpression>(&inner.node);
   const auto *binary = std::get_if<BinaryExpression>(&inner.node);
   const auto *conditional = std::get_if<ConditionalExpression>(&inner.node);
-  // Swap the targets for '!E', which is equivalent to '0 == E' (C23 6.5.3.3p5).
+  // Swap the true and false blocks for '!E', which is equivalent to '0 == E' (C23 6.5.3.3p5).
   if (unary && unary->op == expr::UnaryOp::LogicalNot)
     return lower_condition(state, *unary->operand, on_false, on_true);
   else if (binary && (binary->op == expr::BinaryOp::LogicalAnd || binary->op == expr::BinaryOp::LogicalOr))
@@ -134,7 +134,7 @@ std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState 
     state.builder.switch_to_block(block);
     const auto value = lower_operand(state, *operand);
     if (!value) return value;
-    state.builder.place_jump({ssa::JumpOp::Jump, {}, {ssa::BlockCall{join, {*value}}}});
+    state.builder.place_terminator({ssa::TerminatorOp::Jump, {}, {ssa::BlockCall{join, {*value}}}});
   }
   state.builder.switch_to_block(join);
   return result;

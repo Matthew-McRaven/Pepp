@@ -60,8 +60,7 @@ TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][ar
 }
 )");
 
-  // The two brif targets are separate edges into ^join, and the two switch cases are separate edges into ^other. A
-  // switch with only a default gets no copy ahead of it.
+  // The brif has two edges into ^join and the switch two into ^other, and each edge needs its own copy.
   CHECK(rewrite(R"(define @g(%c: i32) -> i32 {
 ^start:
   brif %c, ^join(1), ^join(2)

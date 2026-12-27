@@ -59,12 +59,12 @@ GlobalSchedule schedule_function(const Function &fn) {
 u64 remove_unused_params(Function &fn, const GlobalSchedule &schedule) {
   // Compact the arguments before erasing any parameter, since argument i belongs to parameter i.
   for (Block *block : fn.blocks)
-    for (BlockCall &target : block->jump.successors()) {
-      const std::vector<TmpID> &params = target.block->params;
+    for (BlockCall &successor : block->terminator.successors) {
+      const std::vector<TmpID> &params = successor.block->params;
       std::size_t kept = 0;
       for (std::size_t i = 0; i < params.size(); ++i)
-        if (schedule.block_of(params[i])) target.args[kept++] = target.args[i];
-      target.args.resize(kept);
+        if (schedule.block_of(params[i])) successor.args[kept++] = successor.args[i];
+      successor.args.resize(kept);
     }
   u64 ret = 0;
   for (Block *block : fn.blocks)

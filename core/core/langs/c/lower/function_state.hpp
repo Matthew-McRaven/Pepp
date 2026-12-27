@@ -48,8 +48,8 @@ struct BreakContinue {
 
 struct FunctionState {
   FunctionState(ModuleState &module_state, ssa::Function &fn)
-      : module_state(module_state), fn(fn), builder(fn), start(fn.new_block({})) {
-    builder.switch_to_block(start);
+      : module_state(module_state), fn(fn), builder(fn), entry(fn.new_block({})) {
+    builder.switch_to_block(entry);
   }
 
   const DataLayout &layout() const { return module_state.module.layout; }
@@ -58,16 +58,16 @@ struct FunctionState {
   ssa::Function &fn;
   ssa::Builder builder;
   // Receives the alloc of every slot.
-  ssa::Block *start;
+  ssa::Block *entry;
   // The address of the stack slot of each automatic object, by entity.
   std::unordered_map<EntityID, ssa::Ref, bts::handle_hash<EntityID>> slots;
-  // The number of allocs at the front of the start block, where promote looks for them.
+  // The number of allocs at the front of the entry block, where promote looks for them.
   u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.
   std::unordered_map<IdentID, ssa::Block *, bts::handle_hash<IdentID>> labels;
   // The jump targets of the loops and switches enclosing the statement being lowered. The innermost is last.
   std::vector<BreakContinue> break_continue_stack;
-  // The block ending in the switch being lowered. Case and default labels append to its jump. Null outside a switch.
+  // The block ending in the switch being lowered, where case and default labels add successors. Null outside a switch.
   ssa::Block *switch_block = nullptr;
 };
 

@@ -163,7 +163,7 @@ std::vector<Blit> collect_fields(const Function &fn, Candidates &candidates) {
           if (call.signature.params[i].is_byval()) keep_whole(call.args[i]);
       }
     }
-    if (block->jump.op == JumpOp::Ret && fn.signature.result.aggregate) keep_whole(block->jump.arg);
+    if (block->terminator.op == TerminatorOp::Ret && fn.signature.result.aggregate) keep_whole(block->terminator.arg);
   }
   return ret;
 }

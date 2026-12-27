@@ -66,11 +66,11 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
     for (const Block *block : cfg.rpo | std::views::reverse) {
       LivenessBlockInfo &info = _blocks[block->id];
       const bts::DynamicBitset previous = info.out;
-      // A jump reads its arguments, and the target block defines its parameters.
-      for (const BlockCall &target : block->jump.successors()) {
-        bts::DynamicBitset edge = _blocks[target.block->id].in;
-        for (const TmpID param : target.block->params) edge.reset(param.value);
-        for (const Ref arg : target.args)
+      // A terminator reads its arguments, and the successor defines its parameters.
+      for (const BlockCall &successor : block->terminator.successors) {
+        bts::DynamicBitset edge = _blocks[successor.block->id].in;
+        for (const TmpID param : successor.block->params) edge.reset(param.value);
+        for (const Ref arg : successor.args)
           if (arg.is_tmp()) edge.set(arg.index);
         info.out |= edge;
       }
@@ -79,7 +79,7 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
       bts::DynamicBitset live = info.out;
       RegisterPressure pressure;
       for (const std::size_t tmp : live.set_bits()) ++count_of(fn, tmp, pressure);
-      for_each_operand(block->jump, [&](Ref arg) { add_use(fn, arg, live, pressure); });
+      for_each_operand(block->terminator, [&](Ref arg) { add_use(fn, arg, live, pressure); });
       RegisterPressure max = pressure;
       for (const Ins &ins : block->ins | std::views::reverse) {
         if (ins.to && live.test(ins.to.index)) {

@@ -47,7 +47,7 @@ bool is_word_in_memory(const ValueLocation &location) {
   return location.mode == pep::AddrMode::D || location.mode == pep::AddrMode::S;
 }
 
-// Preserves the registers live after the instruction or jump.
+// Preserves the registers live after the instruction or terminator.
 void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref from, ssa::TmpID to, ssa::ProgramPoint point) {
   if (from == ssa::Ref::tmp(to)) return;
   else if (const regalloc::RegisterID reg = vrm.assigned_register(to)) return load(vrm, builder, from, reg);
@@ -381,7 +381,7 @@ void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
   for (std::size_t i = 0; i < locations.arguments.size(); ++i) {
-    const ssa::TmpID param = _info.fn.start()->params.at(i);
+    const ssa::TmpID param = _info.fn.entry()->params.at(i);
     // A byval parameter needs no move, since we recompute its address at each use.
     if (_info.base_offsets.find(param)) continue;
     const regalloc::RegisterID argument_reg = locations.arguments[i].reg, param_reg = vrm.assigned_register(param);
@@ -395,7 +395,8 @@ void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
 
 void InstructionSelector::select(const VirtRegMap &vrm, ssa::ProgramPoint point) {
   _builder.set_volatile(point.ins() && ssa::is_volatile(point.ins()->op));
-  if (!point.ins()) return select_jump(vrm, _builder, point.block->jump, point, _next_blocks[point.block->id]);
+  if (!point.ins())
+    return select_terminator(vrm, _builder, point.block->terminator, point, _next_blocks[point.block->id]);
   const ssa::Ins &ins = *point.ins();
   const auto select_result = [&](const auto &select_operation) {
     check_class(ins);

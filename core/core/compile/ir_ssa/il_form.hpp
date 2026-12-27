@@ -28,7 +28,7 @@ enum class IlForm {
   SSA,
   // Each used temporary has one definition, which need not dominate every use.
   SSADominanceBroken,
-  // Three-address code. A temporary may have several definitions. Only the start block has parameters and allocs, and
+  // Three-address code. A temporary may have several definitions. Only the entry block has parameters and allocs, and
   // each alloc has a non-negative constant size.
   TAC,
   Count,

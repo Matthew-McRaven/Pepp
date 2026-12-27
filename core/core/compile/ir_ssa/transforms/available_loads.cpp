@@ -160,15 +160,15 @@ SearchStep search_block(const SearchState &state, const SearchPoint &point) {
   return ret;
 }
 
-// Returns the predecessors eligible for an inserted load. Each has a lower loop weight than the block, and jumps only
-// to a join from which execution always reaches the block.
+// Returns the predecessors eligible for an inserted load. Each has a lower loop weight than the block, and its one
+// successor is a join from which execution always reaches the block.
 std::vector<Block *> find_load_preds(const SearchState &state, const Block &block) {
   const Block *join = &block;
-  while (state.incoming_edge_counts[join->id] == 1 && state.cfg.preds(join).front()->jump.successors().size() == 1)
+  while (state.incoming_edge_counts[join->id] == 1 && state.cfg.preds(join).front()->terminator.successors.size() == 1)
     join = state.cfg.preds(join).front();
   std::vector<Block *> ret;
   for (Block *pred : state.cfg.preds(join))
-    if (pred->jump.successors().size() == 1 && state.loops.loop_weight(pred) < state.loops.loop_weight(&block))
+    if (pred->terminator.successors.size() == 1 && state.loops.loop_weight(pred) < state.loops.loop_weight(&block))
       ret.push_back(pred);
   return ret;
 }

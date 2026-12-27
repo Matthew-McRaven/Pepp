@@ -22,7 +22,7 @@
 
 namespace pepp::tc::ssa {
 
-// Returns copies that, run one at a time, have the effect of a jump passing these arguments. May add temporaries.
+// Returns copies that, run one at a time, have the effect of passing these arguments. May add temporaries.
 std::vector<Ins> sequence_copies(Function &fn, std::span<const TmpID> params, std::span<const Ref> args);
 
 } // namespace pepp::tc::ssa

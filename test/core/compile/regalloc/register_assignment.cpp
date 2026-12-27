@@ -87,7 +87,7 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
       if (ins->args[1].is_tmp() && registers[ins->args[1].index] == RegisterID{2})
         return std::numeric_limits<float>::infinity();
       for (const ssa::Ref ref : {ins->to, ins->args[0], ins->args[1]}) count(ref);
-    } else count(point.block->jump.arg);
+    } else count(point.block->terminator.arg);
     return ret;
   };
 

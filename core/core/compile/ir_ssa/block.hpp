@@ -19,8 +19,8 @@
 #include <algorithm>
 #include <vector>
 #include "core/compile/ir_ssa/ins.hpp"
-#include "core/compile/ir_ssa/jump.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/ir_ssa/terminator.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 
@@ -30,24 +30,24 @@ struct Block {
   bts::StringID name;
   // Index in Function::blocks.
   u32 id = 0;
-  // A jump to the block assigns its arguments to these temporaries, in order.
+  // Each predecessor's terminator assigns its arguments to these temporaries, in order.
   std::vector<TmpID> params;
   std::vector<Ins> ins;
-  Jump jump;
+  Terminator terminator;
 };
 
 inline bool has_only_nops(const Block &block) {
   return std::ranges::all_of(block.ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
 }
 
-// The point where an instruction or jump starts. Inserting or erasing an earlier instruction of the block invalidates
-// it, but overwriting one with nop does not.
+// The point where an instruction or terminator starts. Inserting or erasing an earlier instruction of the block
+// invalidates it, but overwriting one with nop does not.
 struct ProgramPoint {
   const Block *block = nullptr;
-  // An index into block->ins. The jump has the index block->ins.size().
+  // An index into block->ins. The terminator has the index block->ins.size().
   u32 index = 0;
 
-  // Returns null for a jump.
+  // Returns null for a terminator.
   const Ins *ins() const { return index < block->ins.size() ? &block->ins[index] : nullptr; }
   bool operator==(const ProgramPoint &) const = default;
 };

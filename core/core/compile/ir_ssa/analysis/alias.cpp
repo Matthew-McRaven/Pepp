@@ -68,11 +68,11 @@ template <typename F> void for_each_escaping_operand(const Function &fn, const I
   }
 }
 
-template <typename F> void for_each_escaping_operand(const Function &fn, const Jump &jump, F &&f) {
+template <typename F> void for_each_escaping_operand(const Function &fn, const Terminator &terminator, F &&f) {
   // Returning an aggregate copies the bytes, so the operand of that Ret does not escape.
-  if (jump.op != JumpOp::Ret || !fn.signature.result.aggregate) f(jump.arg);
-  for (const BlockCall &target : jump.successors())
-    for (const Ref arg : target.args) f(arg);
+  if (terminator.op != TerminatorOp::Ret || !fn.signature.result.aggregate) f(terminator.arg);
+  for (const BlockCall &successor : terminator.successors)
+    for (const Ref arg : successor.args) f(arg);
 }
 
 // Compares two locations with a common base, wrapping their distance at the pointer's width.
@@ -111,7 +111,7 @@ void for_each_escaping_address(const Function &fn, const BaseOffsets &offsets,
       // escapes.
       if (ins.op.op == Op::Call || !ins.to || !offsets.find(ins.to.tmp_id()))
         for_each_escaping_operand(fn, ins, escape);
-    for_each_escaping_operand(fn, block->jump, escape);
+    for_each_escaping_operand(fn, block->terminator, escape);
   }
 }
 
@@ -166,7 +166,7 @@ std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOff
                                                const AliasAnalysis &aliases) {
   const std::vector<bool> volatile_bases = find_volatile_bases(fn, offsets);
   std::vector<const Ins *> ret;
-  for (const Ins &ins : fn.start()->ins)
+  for (const Ins &ins : fn.entry()->ins)
     if (ins.op.op == Op::Alloc && integer_constant(fn, ins.args[0]) && !aliases.escapes({ins.to.tmp_id(), 0}) &&
         !volatile_bases[ins.to.index])
       ret.push_back(&ins);

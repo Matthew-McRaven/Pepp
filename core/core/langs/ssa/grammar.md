@@ -52,8 +52,8 @@ string-literal  ::= `"` ([^"\\\x00-\x1f\x7f] | escape)* `"`
 hex-byte        ::= hex_digit hex_digit
 escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` hex-byte hex-byte hex-byte hex-byte)
 
-// Below, each quoted word is a keyword, except a data type (e.g., i8), `call` and the jumps (e.g., ret). A bare-id may
-// be a keyword.
+// Below, each quoted word is a keyword, except a data type (e.g., i8), `call` and the terminators (e.g., ret). A
+// bare-id may be a keyword.
 
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
 // Give form `ssa`, `ssa_dominance_broken` or `tac`, or omit the line for general IL. In both SSA forms, each used
@@ -132,12 +132,12 @@ constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-liter
 trailing-type   ::= `(` (value-class (`,` value-class)*)? `)` `->` (value-class | `(` `)`)
 function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
-// Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block, and a ret
-// has one if and only if the function has a result. A temporary in either place has the class of the parameter or
-// result it fills. A brif condition is an operand of an integer class, a constant other than a float, or, only in
-// three-address code, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp`
-// instruction. A switch value is a temporary of an integer class, and its case values are distinct and fit that class as
-// a signed or unsigned integer. The first successor of a switch is its default.
+// Terminators. The entry block is never a successor. A successor has one operand for each parameter of its block, and a
+// ret has one if and only if the function has a result. A temporary in either place has the class of the parameter or
+// result it fills. A brif condition is an operand of an integer class, a constant other than a float, or, in `tac`
+// form, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp` instruction. A
+// switch value is a temporary of an integer class, and its case values are distinct and fit that class as a signed or
+// unsigned integer. The first successor of a switch is its default.
 terminator      ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
                   | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
 condition       ::= operand | operation operand-list `:` `(` value-class (`,` value-class)* `)`
