@@ -30,7 +30,7 @@
 
 namespace pepp::tc::ralloc {
 
-// A variable is a temporary that the allocator may keep in a register. It holds at most 2 bytes, some instruction or
+// A variable is a temporary that the allocator may keep in a register. It fits in a register, some instruction or
 // jump reads it, and it has no BaseOffsets entry, since selection recomputes a temporary with an entry at each use.
 struct ConflictGraph {
   // Indexed by variable, in increasing order.
@@ -56,6 +56,6 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
 // variable is alive are not connected.
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
                                    const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
-                                   const ssa::UseDefLists &use_defs);
+                                   const ssa::UseDefLists &use_defs, u32 register_size_in_bytes);
 
 } // namespace pepp::tc::ralloc

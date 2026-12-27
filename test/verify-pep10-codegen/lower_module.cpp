@@ -84,7 +84,7 @@ define @twice(%x: i32) -> i32 {
   ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
 
   // Lowers and checks the module, and returns the assembly.
-  const auto lower = [&](const backend::pep10::CodeGenOptions &options) {
+  const auto lower = [&](const backend::CodeGenOptions &options) {
     AsmbContext ctx;
     Streamer<PepInstruction> streamer{ctx};
     DiagnosticTable diagnostics;
@@ -97,7 +97,7 @@ define @twice(%x: i32) -> i32 {
     return text;
   };
   using namespace bits;
-  using enum backend::pep10::CodeGenOptimizations;
+  using enum backend::CodeGenOptimizations;
   CHECK(lower({.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole}).size() < lower({}).size());
 }
 

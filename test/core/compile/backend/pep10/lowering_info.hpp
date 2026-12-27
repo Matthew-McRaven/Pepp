@@ -16,16 +16,16 @@
  */
 #pragma once
 
-#include <optional>
-#include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/backend/function_lowering_info.hpp"
+#include "core/compile/backend/pep10/calling_convention.hpp"
+#include "core/compile/backend/pep10/target.hpp"
 
-namespace pepp::tc::backend::pep10 {
-
-// Indexed by TmpID. Set for a pointer that may hold only its index, since loads and stores can add the rest.
-std::vector<std::optional<ssa::IndexedAddress>>
-find_indexed_addresses(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets, const ssa::UseDefLists &use_defs);
-
-} // namespace pepp::tc::backend::pep10
+inline pepp::tc::backend::FunctionLoweringInfo
+lowering_info(const pepp::tc::ssa::Function &fn, const pepp::tc::ssa::Module &module, bool reorder_blocks = false) {
+  using namespace pepp::tc::backend;
+  return {.fn = fn,
+          .module = module,
+          .register_size_in_bytes = pep10::word_bytes,
+          .is_predicate_legal = pep10::is_predicate_legal,
+          .reorder_blocks = reorder_blocks};
+}

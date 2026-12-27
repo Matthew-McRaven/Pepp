@@ -22,10 +22,10 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
-// Indexed by TmpID. The source address of each loaded value whose uses can all read the source instead of a copy.
-std::vector<std::optional<ssa::BaseOffset>>
-find_equivalent_memory(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets, const ssa::UseDefLists &use_defs);
+// Indexed by TmpID. Set for a pointer that may hold only its index, since loads and stores can add the rest.
+std::vector<std::optional<ssa::IndexedAddress>>
+find_indexed_addresses(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets, const ssa::UseDefLists &use_defs);
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

@@ -14,19 +14,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#pragma once
 
-#include "core/compile/backend/pep10/codegen_options.hpp"
+#include <functional>
+#include <vector>
+#include "core/compile/ir_ssa/analysis/loops.hpp"
+#include "core/compile/ir_ssa/function.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
-CodeGenOptions default_codegen_options(ssa::OptimizationLevel level) {
-  using namespace bits;
-  using enum CodeGenOptimizations;
-  // A lower assignment limit compiles faster to larger code.
-  if (level == ssa::OptimizationLevel::O0) return {.max_assignments = 100};
-  CodeGenOptions ret{.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole};
-  if (level == ssa::OptimizationLevel::O1) ret.max_assignments = 1000;
-  return ret;
-}
+// Returns the order to place the blocks. Moves a loop's test from its top to its bottom if that may save an
+// unconditional branch in each iteration, as LLVM's MachineBlockPlacement does. A predicate is legal if the target can
+// branch when it holds.
+std::vector<const ssa::Block *> rotate_loops(const ssa::Function &fn, const ssa::LoopInfo &loops,
+                                             const std::function<bool(ssa::Predicate)> &is_predicate_legal);
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

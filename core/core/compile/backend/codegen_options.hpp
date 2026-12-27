@@ -22,7 +22,7 @@
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
 enum class CodeGenOptimizations : u8 {
   None = 0,
@@ -40,4 +40,4 @@ struct CodeGenOptions {
 
 CodeGenOptions default_codegen_options(ssa::OptimizationLevel level);
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

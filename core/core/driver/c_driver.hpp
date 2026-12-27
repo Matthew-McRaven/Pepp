@@ -18,7 +18,7 @@
 #pragma once
 #include <expected>
 #include <string>
-#include "core/compile/backend/pep10/codegen_options.hpp"
+#include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_ssa/module.hpp"
@@ -37,7 +37,7 @@ class Preprocessor;
 struct CDriverOptions {
   ssa::OptimizationLevel level = ssa::OptimizationLevel::O0;
   // Assigning `level` later does not update this member.
-  backend::pep10::CodeGenOptions codegen_options = backend::pep10::default_codegen_options(level);
+  backend::CodeGenOptions codegen_options = backend::default_codegen_options(level);
   ssa::OptBisect opt_bisect;
   DebugLineFiles debug_files;
   FormattingConfig formatting;
@@ -62,7 +62,7 @@ void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<v
 std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
                                                              const DebugLineFiles &debug_files,
                                                              const FormattingConfig &,
-                                                             const backend::pep10::CodeGenOptions &options = {});
+                                                             const backend::CodeGenOptions &options = {});
 
 // Runs the passes on a module in general or SSA form, then lowers it to a Pep/10 object. Throws on unsupported input.
 DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,

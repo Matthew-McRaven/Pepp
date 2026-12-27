@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/peephole/machine_liveness.hpp"
+#include "core/compile/ir_machine/machine_liveness.hpp"
 #include <catch/catch.hpp>
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"

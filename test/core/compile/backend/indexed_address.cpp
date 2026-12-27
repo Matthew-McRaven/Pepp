@@ -15,14 +15,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/indexed_address.hpp"
+#include "core/compile/backend/indexed_address.hpp"
 #include <catch/catch.hpp>
 #include <optional>
 #include <vector>
-#include "../../ssa/parse_function.hpp"
-#include "core/compile/backend/pep10/function_lowering_info.hpp"
+#include "../ssa/parse_function.hpp"
+#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 
-TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Indexed addresses", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using ssa::IndexedAddress;
 
@@ -57,7 +59,9 @@ TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:uni
 }
 )",
                                            module, sources);
-  const backend::pep10::FunctionLoweringInfo info{.fn = fn, .module = module};
+  const ssa::ControlFlowGraph cfg(fn);
+  const ssa::UseDefLists use_defs(fn);
+  const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
   const ssa::TmpID array = find_tmp(fn, module, "array"), i = find_tmp(fn, module, "i");
   std::vector<std::optional<IndexedAddress>> expected(fn.tmps.size());
   expected[find_tmp(fn, module, "loaded").value] = IndexedAddress{{array, 2}, i};
@@ -65,5 +69,5 @@ TEST_CASE("Pep/10 indexed addresses", "[scope:core][scope:core.compile][kind:uni
   expected[find_tmp(fn, module, "global").value] = IndexedAddress{{module.names.find("g"), 0}, i};
   expected[find_tmp(fn, module, "member").value] = IndexedAddress{{{}, 4}, i};
   // Each other pointer has a constant offset, is stored, or points into %array with two uses or a use in another block.
-  CHECK(backend::pep10::find_indexed_addresses(fn, info.base_offsets, info.use_defs) == expected);
+  CHECK(backend::find_indexed_addresses(fn, base_offsets, use_defs) == expected);
 }

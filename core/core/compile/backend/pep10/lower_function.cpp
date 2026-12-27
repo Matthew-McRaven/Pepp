@@ -24,6 +24,7 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
+#include "core/compile/backend/pep10/target.hpp"
 #include "core/compile/ralloc/conflict_graph.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -42,7 +43,11 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
                                           Streamer<PepInstruction> &streamer, const CodeGenOptions &options) {
   using namespace bits;
   const bool reorder_blocks = any(options.optimizations & CodeGenOptimizations::ReorderBlocks);
-  const FunctionLoweringInfo info{.fn = fn, .module = module, .reorder_blocks = reorder_blocks};
+  const FunctionLoweringInfo info{.fn = fn,
+                                  .module = module,
+                                  .register_size_in_bytes = word_bytes,
+                                  .is_predicate_legal = is_predicate_legal,
+                                  .reorder_blocks = reorder_blocks};
 
   // Start with every value in memory, so that each temporary that may spill has a slot and a label.
   const ralloc::RegisterAssignment all_in_memory{std::vector<ralloc::RegisterID>(fn.tmps.size())};
@@ -50,8 +55,8 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   const std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
   InstructionSelector selector(info, frame, labels, streamer);
 
-  const ralloc::ConflictGraph conflicts =
-      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs);
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(
+      fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs, word_bytes);
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {

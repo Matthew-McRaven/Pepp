@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include "core/compile/backend/pep10/codegen_options.hpp"
+#include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"

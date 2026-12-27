@@ -25,7 +25,7 @@
 #include <vector>
 #include "../shared.hpp"
 #include "../task.hpp"
-#include "core/compile/backend/pep10/codegen_options.hpp"
+#include "core/compile/backend/codegen_options.hpp"
 #include "pass_options.hpp"
 #include "preprocessor_options.hpp"
 
@@ -63,8 +63,8 @@ public:
     // Set by --max-allocs-per-node. If unset, the optimization level chooses the limit.
     std::optional<std::size_t> max_assignments;
     // Set by -f<name> and -fno-<name>. A flag in neither set takes the optimization level's default.
-    pepp::tc::backend::pep10::CodeGenOptimizations enabled_optimizations{};
-    pepp::tc::backend::pep10::CodeGenOptimizations disabled_optimizations{};
+    pepp::tc::backend::CodeGenOptimizations enabled_optimizations{};
+    pepp::tc::backend::CodeGenOptimizations disabled_optimizations{};
     term::PipelineOptions pipeline;
   };
 

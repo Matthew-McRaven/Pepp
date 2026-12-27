@@ -14,16 +14,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include <vector>
-#include "core/compile/ir_ssa/analysis/loops.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/backend/codegen_options.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
-// Returns the order to place the blocks. Moves a loop's test from its top to its bottom if that may save a BR in each
-// iteration, as LLVM's MachineBlockPlacement does.
-std::vector<const ssa::Block *> rotate_loops(const ssa::Function &fn, const ssa::LoopInfo &loops);
+CodeGenOptions default_codegen_options(ssa::OptimizationLevel level) {
+  using namespace bits;
+  using enum CodeGenOptimizations;
+  // A lower assignment limit compiles faster to larger code.
+  if (level == ssa::OptimizationLevel::O0) return {.max_assignments = 100};
+  CodeGenOptions ret{.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole};
+  if (level == ssa::OptimizationLevel::O1) ret.max_assignments = 1000;
+  return ret;
+}
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

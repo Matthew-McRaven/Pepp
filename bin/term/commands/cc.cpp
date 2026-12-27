@@ -131,12 +131,11 @@ constexpr std::string_view ignored_f_options[] = {
 // A GCC -f option turning a pass on. Its "no-" form turns the pass off.
 struct PassFOption {
   std::string_view name;
-  backend::pep10::CodeGenOptimizations flag;
+  backend::CodeGenOptimizations flag;
 };
-constexpr PassFOption pass_f_options[] = {
-    {"gcse-after-reload", backend::pep10::CodeGenOptimizations::RemoveRedundantLoads},
-    {"peephole2", backend::pep10::CodeGenOptimizations::Peephole},
-    {"reorder-blocks", backend::pep10::CodeGenOptimizations::ReorderBlocks}};
+constexpr PassFOption pass_f_options[] = {{"gcse-after-reload", backend::CodeGenOptimizations::RemoveRedundantLoads},
+                                          {"peephole2", backend::CodeGenOptimizations::Peephole},
+                                          {"reorder-blocks", backend::CodeGenOptimizations::ReorderBlocks}};
 
 void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
@@ -497,9 +496,9 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
                   fmt::format("Limit the register assignments kept at each node of the tree decomposition (default: "
                               "{} at -O0, {} at -O1, {} at -O2)",
-                              backend::pep10::default_codegen_options(ssa::OptimizationLevel::O0).max_assignments,
-                              backend::pep10::default_codegen_options(ssa::OptimizationLevel::O1).max_assignments,
-                              backend::pep10::default_codegen_options(ssa::OptimizationLevel::O2).max_assignments))
+                              backend::default_codegen_options(ssa::OptimizationLevel::O0).max_assignments,
+                              backend::default_codegen_options(ssa::OptimizationLevel::O1).max_assignments,
+                              backend::default_codegen_options(ssa::OptimizationLevel::O2).max_assignments))
       ->option_text("<count>");
   term::add_pipeline_options(*cmd, opts.pipeline);
   add_gcc_options(*cmd, opts);

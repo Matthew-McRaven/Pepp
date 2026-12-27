@@ -23,6 +23,7 @@
 #include <vector>
 #include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "lowering_info.hpp"
 
 namespace {
 using namespace pepp::tc;
@@ -65,8 +66,7 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
   ralloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
   assignment.registers[find_tmp(fn, module, "b").value] = backend::pep10::register_x;
   assignment.registers[find_tmp(fn, module, "reg").value] = backend::pep10::register_a;
-  const backend::pep10::FrameLayout frame =
-      backend::pep10::compute_frame_layout({.fn = fn, .module = module}, assignment);
+  const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment);
   // The stack arguments %b and %s lie above the frame and the return address. The call result %rec has memory after the
   // allocs, although nothing reads it. %late shares %a's slot. %big is an i32, so it shares %wide's slot rather than
   // %a's.
@@ -101,6 +101,6 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 )",
                                                 copy_module, sources);
   const backend::pep10::FrameLayout copy_frame = backend::pep10::compute_frame_layout(
-      {.fn = copy_fn, .module = copy_module}, {std::vector<RegisterID>(copy_fn.tmps.size())});
+      lowering_info(copy_fn, copy_module), {std::vector<RegisterID>(copy_fn.tmps.size())});
   check_offsets(copy_fn, copy_module, copy_frame, {{"w", 4}, {"x", 2}, {"y", 0}, {"copy", 2}});
 }

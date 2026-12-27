@@ -15,26 +15,25 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/equivalent_memory.hpp"
+#include "core/compile/backend/equivalent_memory.hpp"
 #include <algorithm>
-#include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
 namespace {
-bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::TmpID tmp) {
+bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::TmpID tmp, u32 register_size_in_bytes) {
   const ssa::Ref ref = ssa::Ref::tmp(tmp);
   const ssa::Ins *user = use.point.ins();
   if (use.kind == ssa::UseKind::JumpArgument) return false;
   // For an aggregate result, the operand of a Ret is an address.
   else if (!user) return use.point.block->jump.op != ssa::JumpOp::Ret || !fn.signature.result.aggregate;
   switch (user->op.op) {
-  // No mode reads through a pointer stored outside the stack.
+  // A target may have no mode that reads through a pointer in memory.
   case ssa::Op::Load: [[fallthrough]];
   case ssa::Op::Blit: return false;
-  // A wide store copies one word at a time, so it may overwrite a word of the source before reading that word.
-  case ssa::Op::Store: return user->args[1] != ref && ssa::size_of(fn.tmps[tmp.value].cls) <= word_bytes;
+  // A wider store copies one register at a time, so it may overwrite source bytes before reading them.
+  case ssa::Op::Store: return user->args[1] != ref && ssa::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
   case ssa::Op::Call: {
     const ssa::CallSite &call = ssa::call_site(fn, *user);
     for (std::size_t i = 0; i < call.args.size(); ++i)
@@ -59,7 +58,8 @@ bool may_write_memory(const ssa::Ins &ins) {
 
 std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Function &fn,
                                                                    const ssa::BaseOffsets &base_offsets,
-                                                                   const ssa::UseDefLists &use_defs) {
+                                                                   const ssa::UseDefLists &use_defs,
+                                                                   u32 register_size_in_bytes) {
   std::vector<std::optional<ssa::BaseOffset>> ret(fn.tmps.size());
   for (const ssa::Block *block : fn.blocks) {
     // The index of the first later instruction that may write memory, or of the jump if there is none.
@@ -71,7 +71,7 @@ std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Fu
         // The instruction at next_write may use the value, since it reads its operands before writing.
         const auto can_read_source = [&](const ssa::Use &use) {
           return use.point.block == block && use.point.index > i && use.point.index <= next_write &&
-                 can_read_from_memory(fn, use, ins.to.tmp_id());
+                 can_read_from_memory(fn, use, ins.to.tmp_id(), register_size_in_bytes);
         };
         if (std::ranges::all_of(use_defs.uses(ins.to.tmp_id()), can_read_source))
           ret[ins.to.index] = base_offsets.find(ins.args[0]);
@@ -82,4 +82,4 @@ std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Fu
   return ret;
 }
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

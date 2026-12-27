@@ -71,7 +71,7 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, flow));
   const ssa::UseDefLists use_defs(fn);
   const ssa::BaseOffsets base_offsets(fn, flow, use_defs);
-  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness, base_offsets, use_defs);
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(fn, cfg, liveness, base_offsets, use_defs, 2);
   REQUIRE(conflicts.tmps.size() == 6);
 
   // Costs 1 for each operand or result in memory. Rejects a second operand in register 2, to imitate operand rules like

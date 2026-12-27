@@ -14,14 +14,16 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/backend/pep10/block_placement.hpp"
+#include "core/compile/backend/block_placement.hpp"
 #include <algorithm>
+#include <optional>
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
 namespace {
-// Returns true if placing the header after the last block of its loop may save a BR in each iteration.
-bool can_rotate(const ssa::Block *header, const ssa::LoopInfo &loops) {
+// Returns true if placing the header after the last block of its loop may save an unconditional branch per iteration.
+bool can_rotate(const ssa::Block *header, const ssa::LoopInfo &loops,
+                const std::function<bool(ssa::Predicate)> &is_predicate_legal) {
   const auto blocks = loops.blocks(header);
   if (blocks.empty() || header->jump.op != ssa::JumpOp::Brif) return false;
   const ssa::Jump &last_jump = blocks.back()->jump;
@@ -30,25 +32,27 @@ bool can_rotate(const ssa::Block *header, const ssa::LoopInfo &loops) {
   const bool continues_if_true = std::ranges::contains(blocks, header->jump.targets[0].block);
   const bool continues_if_false = std::ranges::contains(blocks, header->jump.targets[1].block);
   if (continues_if_true == continues_if_false) return false;
-  // BRC branches only on uge, so a loop continuing on ult needs a BR in either order. This is an estimate, since
-  // selection may swap the operands of a comparison.
-  const ssa::Predicate needs_br = continues_if_true ? ssa::Predicate::Ult : ssa::Predicate::Uge;
-  return !header->jump.has_comparison() || header->jump.comparison.predicate() != needs_br;
+  else if (!header->jump.has_comparison()) return true;
+  // A loop continuing on an illegal predicate needs an unconditional branch in either order.
+  const ssa::Predicate predicate = header->jump.comparison.predicate();
+  const std::optional<ssa::Predicate> continues_on = continues_if_true ? predicate : ssa::inverse_predicate(predicate);
+  return !continues_on || is_predicate_legal(*continues_on);
 }
 } // namespace
 
-std::vector<const ssa::Block *> rotate_loops(const ssa::Function &fn, const ssa::LoopInfo &loops) {
+std::vector<const ssa::Block *> rotate_loops(const ssa::Function &fn, const ssa::LoopInfo &loops,
+                                             const std::function<bool(ssa::Predicate)> &is_predicate_legal) {
   std::vector<const ssa::Block *> ret;
   ret.reserve(fn.blocks.size());
   for (const ssa::Block *block : fn.blocks) {
     // The loop's last block places this header.
-    if (can_rotate(block, loops)) continue;
+    if (can_rotate(block, loops, is_predicate_legal)) continue;
     ret.push_back(block);
     if (block->jump.op != ssa::JumpOp::Jump) continue;
     const ssa::Block *header = block->jump.targets[0].block;
-    if (can_rotate(header, loops) && loops.blocks(header).back() == block) ret.push_back(header);
+    if (can_rotate(header, loops, is_predicate_legal) && loops.blocks(header).back() == block) ret.push_back(header);
   }
   return ret;
 }
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

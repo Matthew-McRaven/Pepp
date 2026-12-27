@@ -34,12 +34,13 @@ namespace pepp::tc::ralloc {
 namespace {
 // Returns the temporaries that have a variable, in increasing order.
 std::vector<ssa::TmpID> find_variables(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets,
-                                       const ssa::UseDefLists &use_defs) {
+                                       const ssa::UseDefLists &use_defs, u32 register_size_in_bytes) {
   std::vector<ssa::TmpID> ret;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
-    // The A and X registers hold 2 bytes each, so wider temporaries stay in memory.
-    if (!use_defs.uses(id).empty() && ssa::size_of(fn.tmps[tmp].cls) <= 2 && !base_offsets.find(id)) ret.push_back(id);
+    if (!use_defs.uses(id).empty() && ssa::size_of(fn.tmps[tmp].cls) <= register_size_in_bytes &&
+        !base_offsets.find(id))
+      ret.push_back(id);
   }
   return ret;
 }
@@ -141,8 +142,8 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
 
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
                                    const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
-                                   const ssa::UseDefLists &use_defs) {
-  std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets, use_defs);
+                                   const ssa::UseDefLists &use_defs, u32 register_size_in_bytes) {
+  std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets, use_defs, register_size_in_bytes);
   const std::vector<std::optional<u32>> variable_of = tmp_positions(fn, tmps);
   bts::UndirectedGraph graph = build_tmp_conflict_graph(fn, cfg, liveness, tmps);
 

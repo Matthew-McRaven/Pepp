@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/indexed_address.hpp"
+#include "core/compile/backend/indexed_address.hpp"
 #include <algorithm>
 #include <span>
 #include "core/compile/ir_ssa/memory_access.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
 std::vector<std::optional<ssa::IndexedAddress>> find_indexed_addresses(const ssa::Function &fn,
                                                                        const ssa::BaseOffsets &base_offsets,
@@ -44,4 +44,4 @@ std::vector<std::optional<ssa::IndexedAddress>> find_indexed_addresses(const ssa
   return ret;
 }
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

@@ -28,9 +28,11 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "../core/compile/backend/pep10/lowering_info.hpp"
 #include "../core/compile/backend/pep10/run_main.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
+#include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "core/compile/backend/pep10/lower_function.hpp"
@@ -50,13 +52,12 @@ inline ralloc::RegisterAssignment in_memory(const ssa::Function &fn) {
 
 // The selection state of one function.
 struct SelectorFixture {
-  SelectorFixture(const ssa::Function &fn, const ssa::Module &module)
-      : info{.fn = fn, .module = module, .reorder_blocks = true} {
+  SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : info(lowering_info(fn, module, true)) {
     backend::pep10::define_symbols(*ctx, module);
     labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), *ctx);
   }
 
-  const backend::pep10::FunctionLoweringInfo info;
+  const backend::FunctionLoweringInfo info;
   // A pointer, since the assembler takes ownership of the context.
   std::unique_ptr<AsmbContext> ctx = std::make_unique<AsmbContext>();
   Streamer<PepInstruction> streamer{*ctx};
@@ -147,9 +148,9 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   // The assembly defines the other functions.
   for (const auto &other : module.functions | std::views::drop(1)) other->linkage = ssa::Linkage::AvailableExternally;
   const ssa::Function &fn = *module.functions[0];
-  const backend::pep10::FunctionLoweringInfo info{.fn = fn, .module = module};
-  const ralloc::ConflictGraph conflicts =
-      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs);
+  const backend::FunctionLoweringInfo info = lowering_info(fn, module);
+  const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(
+      fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs, backend::pep10::word_bytes);
   // 50 seeds reach all 13 assignments of three values that live throughout @f, if they are its first variables.
   for (u32 seed = 0; seed < seed_count; ++seed) {
     CAPTURE(seed);

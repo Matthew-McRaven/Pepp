@@ -80,7 +80,7 @@ void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<v
 std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
                                                              const DebugLineFiles &debug_files,
                                                              const FormattingConfig &fmtcfg,
-                                                             const backend::pep10::CodeGenOptions &options) {
+                                                             const backend::CodeGenOptions &options) {
   auto context = std::make_unique<AsmbContext>();
   Streamer<PepInstruction> streamer{*context};
   DiagnosticTable diagnostics;

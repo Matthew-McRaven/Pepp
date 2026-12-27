@@ -15,17 +15,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/backend/pep10/block_placement.hpp"
+#include "core/compile/backend/block_placement.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
 #include <vector>
-#include "../../ssa/parse_function.hpp"
+#include "../ssa/parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
+#include "core/compile/ir_ssa/predicate.hpp"
 
-TEST_CASE("Pep/10 loop rotation", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Loop rotation", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
 
   // Only ^outer and ^inner rotate, since ^unsigned continues on ult, and ^bottom already tests at its end.
+  const auto is_predicate_legal = [](ssa::Predicate predicate) { return predicate != ssa::Predicate::Ult; };
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(R"(form tac
@@ -52,7 +54,8 @@ define @f(%n: i16) {
 )",
                                            module, sources);
   std::vector<std::string_view> names;
-  for (const ssa::Block *block : backend::pep10::rotate_loops(fn, ssa::LoopInfo(fn, ssa::ControlFlowGraph(fn))))
+  for (const ssa::Block *block :
+       backend::rotate_loops(fn, ssa::LoopInfo(fn, ssa::ControlFlowGraph(fn)), is_predicate_legal))
     names.push_back(module.names.text(block->name));
   CHECK(names == std::vector<std::string_view>{"start", "body", "inner", "latch", "outer", "unsigned", "count",
                                                "bottom", "done"});

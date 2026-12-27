@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include "core/compile/backend/pep10/codegen_options.hpp"
+#include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/asmb/streamer.hpp"

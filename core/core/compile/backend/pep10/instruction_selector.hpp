@@ -19,8 +19,8 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/backend/pep10/frame_layout.hpp"
-#include "core/compile/backend/pep10/function_lowering_info.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"

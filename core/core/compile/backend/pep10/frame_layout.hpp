@@ -18,7 +18,7 @@
 
 #include <optional>
 #include <vector>
-#include "core/compile/backend/pep10/function_lowering_info.hpp"
+#include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
 #include "core/integers.h"
 
