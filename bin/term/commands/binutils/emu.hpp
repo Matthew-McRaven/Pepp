@@ -46,6 +46,8 @@ public:
     bool echo_instructions = false;
     // Print the number of executed instructions to stderr.
     bool print_steps = false;
+    // Print the user program's maximum stack usage in bytes to stderr.
+    bool print_stack_usage = false;
     // Record the run into a trace buffer and report its footprint afterwards.
     bool trace_stats = false;
     // The length of the longest opcode sequence to count. 0 means no histogram.
@@ -121,6 +123,8 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   pemu->add_flag("--echo-instructions", opts.echo_instructions,
                  "Print each instruction to stdout as a listing line before it executes.");
   pemu->add_flag("--print-steps", opts.print_steps, "Print the number of executed instructions to stderr.");
+  pemu->add_flag("--print-stack-usage", opts.print_stack_usage,
+                 "Print the user program's maximum stack usage in bytes to stderr.");
   auto *trace_stats =
       pemu->add_flag("--trace-stats", opts.trace_stats,
                      "Record the program into a trace buffer while it runs, then report the trace's size per "
