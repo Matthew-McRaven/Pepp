@@ -24,8 +24,7 @@ namespace pepp::tc::backend::pep10 {
 bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout) {
   // A function with no result has no class.
   const auto cls = ssa::promoted_class(signature.result.type, layout);
-  // A and X together hold 4 bytes.
-  return signature.result.aggregate || (cls && ssa::size_of(*cls) > 4);
+  return signature.result.aggregate || (cls && ssa::size_of(*cls) > register_count * word_bytes);
 }
 
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module) {
@@ -38,11 +37,11 @@ ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::M
     const bool by_value = param.is_byval();
     const u32 size = by_value ? module.types.at(param.aggregate.value).layout.size
                               : ssa::size_of(ssa::promoted_class(param.type, layout).value());
-    if (i == 0 && !signature.variadic && !by_value && size <= 2) ret.arguments.push_back({register_a});
+    if (i == 0 && !signature.variadic && !by_value && size <= word_bytes) ret.arguments.push_back({register_a});
     else {
       ret.arguments.push_back({{}, ret.stack_bytes});
       // Give every argument whole words, since a char argument is an i16 temporary moved by word instructions.
-      ret.stack_bytes += bits::align_up(size, layout.max_align);
+      ret.stack_bytes += bits::align_up(size, word_bytes);
     }
   }
   return ret;

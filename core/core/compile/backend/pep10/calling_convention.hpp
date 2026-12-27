@@ -50,13 +50,15 @@ struct ArgumentLocations {
   u32 stack_bytes = 0;
 };
 
-// Returns true for an aggregate result or one wider than 4 bytes, for which the caller passes a hidden pointer to
-// memory. Otherwise the result is in A, and a 4-byte one has its high word in X, so truncation to int reads A alone.
+// Returns true for an aggregate result or one wider than A and X together.
 bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout);
 
-// A first argument of at most 2 bytes goes in A, unless it is byval or the function is variadic. The rest go on the
-// stack, after any hidden pointer at offset 0, most significant word first as in memory. Callers must pass the module
-// holding the signature's aggregate types.
+// Returns where the caller leaves each argument under the Pep/10 calling convention. The first argument goes in A if it
+// fits a word, is not byval and the function is not variadic. The others go on the stack in order from the lowest
+// address, each in whole words with the most significant word first, as in memory. If the result is returned in memory,
+// a hidden pointer to that memory comes before the stack arguments, at offset 0. Otherwise the result is in A, and a
+// 4-byte one has its high word in X, so truncation to int reads A alone. Callers must pass the module holding the
+// signature's aggregate types.
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module);
 
 } // namespace pepp::tc::backend::pep10
