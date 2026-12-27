@@ -47,6 +47,8 @@
 
 namespace pepp::tc::c {
 
+// Append the text, adding a \ before each \ and ".
+void append_escaped(std::string &out, std::string_view text);
 // Quote a string as a C string literal, escaping \ and ".
 std::string quote_string(std::string_view text);
 

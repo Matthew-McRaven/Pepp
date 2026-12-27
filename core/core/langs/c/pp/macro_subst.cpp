@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
@@ -62,11 +63,8 @@ std::string stringize_text(std::span<const Token> tokens) {
   for (std::size_t i = 0; i < tokens.size(); ++i) {
     const Token &t = tokens[i];
     if (i != 0 && t.has_space()) out.push_back(' ');
-    const bool escape = is_literal(t);
-    for (char c : t.text) {
-      if (escape && (c == '\\' || c == '"')) out.push_back('\\');
-      out.push_back(c);
-    }
+    if (is_literal(t)) append_escaped(out, t.text);
+    else out += t.text;
   }
   out.push_back('"');
   return out;

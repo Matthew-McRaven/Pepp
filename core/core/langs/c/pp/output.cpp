@@ -87,14 +87,16 @@ void append_embed_list(std::string &out, std::string_view bytes) {
 
 } // namespace
 
-std::string quote_string(std::string_view text) {
-  std::string out;
-  out.reserve(text.size() + 2);
-  out.push_back('"');
-  for (char c : text) {
+void append_escaped(std::string &out, std::string_view text) {
+  for (const char c : text) {
     if (c == '\\' || c == '"') out.push_back('\\');
     out.push_back(c);
   }
+}
+
+std::string quote_string(std::string_view text) {
+  std::string out = "\"";
+  append_escaped(out, text);
   out.push_back('"');
   return out;
 }
