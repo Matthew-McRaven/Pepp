@@ -22,7 +22,7 @@
 #include "../task.hpp"
 #include "pass_options.hpp"
 
-// Command that reprints an SSA IL file in the printer's form.
+// Command that runs passes over an SSA IL file and prints the result.
 class IlTask : public Task {
 public:
   struct Options {

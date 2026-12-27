@@ -33,19 +33,13 @@ int IlTask::run() {
     term::print_pass_list(passes());
     return 0;
   }
-  const auto text = term::read_text(_opts.input_file);
-  if (!text) {
-    std::cerr << "error: cannot open input file '" << _opts.input_file << "'\n";
-    return 1;
-  }
-
   const auto &pass_options = _opts.pass_options;
   const std::string output_file = _opts.output_file.empty() && pass_options.log_file != "-" ? "-" : _opts.output_file;
   if (!term::check_log_destination(pass_options.log_file, output_file)) return 1;
 
   ssa::Module module;
   support::SourceFileTable sources;
-  if (!term::parse_il(module, sources, *text, _opts.input_file, _opts.march)) return 1;
+  if (!term::parse_il(module, sources, _opts.input_file, _opts.march)) return 1;
 
   const auto snapshots = pass_options.snapshots();
   ssa::PassContext context(sources, pass_options.remarks);
@@ -74,7 +68,7 @@ std::vector<pepp::tc::Pass> IlTask::passes() const {
 
 void registerIl(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
   static IlTask::Options opts;
-  static auto *cmd = app.add_subcommand("il", "Parse and reprint an SSA IL file");
+  static auto *cmd = app.add_subcommand("il", "Run passes over an SSA IL file and print the result");
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "SSA IL source file")->required();
