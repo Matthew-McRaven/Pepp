@@ -68,7 +68,9 @@ enum class BuiltinMacro : u8 {
   HasInclude,
   HasIncludeNext,
   HasEmbed,
-  HasFeature,
+  HasAttribute,
+  HasStdAttribute,
+  HasBuiltin,
 };
 
 struct Macro {

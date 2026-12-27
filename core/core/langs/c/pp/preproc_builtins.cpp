@@ -97,7 +97,9 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
     auto call = collect_operand(_sources, *tok);
     return has_embed(tok, call);
   }
-  case BuiltinMacro::HasFeature:
+  case BuiltinMacro::HasAttribute: [[fallthrough]];
+  case BuiltinMacro::HasStdAttribute: [[fallthrough]];
+  case BuiltinMacro::HasBuiltin:
     collect_operand(_sources, *tok);
     // These macros give 0 until the compiler supports attributes and built-in functions.
     return make_synthetic_int(_ctx.short_arena(), *tok, 0);

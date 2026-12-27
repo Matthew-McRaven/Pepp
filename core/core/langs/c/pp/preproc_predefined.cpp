@@ -131,9 +131,9 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
       {"__has_include", BuiltinMacro::HasInclude},
       {"__has_include_next", BuiltinMacro::HasIncludeNext},
       {"__has_embed", BuiltinMacro::HasEmbed},
-      {"__has_attribute", BuiltinMacro::HasFeature},
-      {"__has_c_attribute", BuiltinMacro::HasFeature},
-      {"__has_builtin", BuiltinMacro::HasFeature},
+      {"__has_attribute", BuiltinMacro::HasAttribute},
+      {"__has_c_attribute", BuiltinMacro::HasStdAttribute},
+      {"__has_builtin", BuiltinMacro::HasBuiltin},
   };
   for (const auto &[name, builtin] : builtins) macros.add(name, {.builtin = builtin});
 }
