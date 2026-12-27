@@ -552,6 +552,16 @@
       "name": "union_views",
       "source": "programs/union_views.c",
       "result": 2686
+    },
+    {
+      "name": "branch_facts",
+      "source": "programs/branch_facts.c",
+      "result": 1003
+    },
+    {
+      "name": "load_pre",
+      "source": "programs/load_pre.c",
+      "result": 4956
     }
   ]
 }
