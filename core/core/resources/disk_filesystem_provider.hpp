@@ -28,6 +28,7 @@ namespace pepp {
 // BuiltinRegistry filesystem backed by a directory on disk.
 class DiskFilesystemProvider : public BuiltinRegistry::FilesystemProvider {
 public:
+  // An empty base allows any file and resolves relative paths against the working directory.
   explicit DiskFilesystemProvider(std::filesystem::path base_path);
 
   std::string join(const std::string &path, const std::string &parent) const override;
@@ -36,7 +37,7 @@ public:
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
 
 private:
-  // Returns nullopt for a path outside _base after following symbolic links.
+  // Returns nullopt if the canonical path falls outside a nonempty _base.
   std::optional<std::filesystem::path> resolve(const std::string &path) const;
 
   std::filesystem::path _base;

@@ -61,7 +61,11 @@ bits::span<const u8> embedded_about_tar_zst() noexcept {
   return {pepp_about_tar_zst_data, pepp_about_tar_zst_size};
 }
 
-std::optional<std::string> read_resource(std::string_view path) { return about_fs().read_file(archive_path(path)); }
+std::optional<std::string> read_resource(std::string_view path) {
+  auto text = about_fs().read_file(archive_path(path));
+  if (!text) SPDLOG_WARN("Failed to read about resource {}", path);
+  return text;
+}
 
 std::vector<Dependency> dependencies() {
   const auto dep_text = read_resource("dependencies.csv");

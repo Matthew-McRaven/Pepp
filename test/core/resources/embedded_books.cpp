@@ -53,7 +53,7 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
                                      R"("fragments":[{"name":"pep","format":"pep","isDefault":true,)"
                                      R"("from":{"file":"{ch}{fig}.pep"}}]})"))
               .has_value());
-  REQUIRE(writer.add_file("csde/ch05/fig0503/0503.pep", make_storage("LDBA 'H',i\n.END\n")).has_value());
+  REQUIRE(writer.add_file("csde/ch05/fig0503/0503.pep", make_storage("LDBA 'H',i\r\n.END\r\n")).has_value());
   REQUIRE(writer.add_file("csde/ch05/fig0503/io0/input.txt", make_storage("in\n")).has_value());
   REQUIRE(writer.add_file("csde/ch05/fig0503/io0/output.txt", make_storage("Hi\n")).has_value());
   REQUIRE(writer.add_file("csde/empty.txt", make_storage("")).has_value());

@@ -111,6 +111,14 @@ int int_at(const nlohmann::json &lines, std::size_t i, int fallback) {
   return (i < lines.size() && lines[i].is_number_integer()) ? lines[i].get<int>() : fallback;
 };
 
+// Returns the file's text without '\r', since a checkout may convert line endings to CRLF.
+std::optional<std::string> read_text(const pepp::BuiltinRegistry::FilesystemProvider &fs, const std::string &path) {
+  auto text = fs.read_file(path);
+  if (!text) SPDLOG_WARN("Failed to read {}", path);
+  else std::erase(*text, '\r');
+  return text;
+}
+
 std::unique_ptr<pepp::Test> load_test(const std::string &test_dir,
                                       const pepp::BuiltinRegistry::FilesystemProvider *fs) {
   auto test = std::make_unique<pepp::Test>();
@@ -126,10 +134,8 @@ std::unique_ptr<pepp::Test> load_test(const std::string &test_dir,
       for (auto &child : children) to_visit.push_back(child);
       continue;
     } else if (!current_path.ends_with(".txt")) continue;
-    auto data = fs->read_file(current_path);
+    auto data = read_text(*fs, current_path);
     if (!data) continue;
-    // replace all \r with nothing, normalizing line endings to \n
-    std::erase(*data, '\r');
     if (current_path.ends_with("input.txt")) test->input = *data;
     else if (current_path.ends_with("output.txt")) test->output = *data;
   }
@@ -168,7 +174,7 @@ std::unique_ptr<pepp::Fragment> load_fragment(const nlohmann::json &item, const 
     if (from.contains("file") && from["file"].is_string()) {
       auto rel_path = str_of(from, "file");
       auto abs_path = fs->join(rel_path, manifest_dir);
-      fragment->contents_fn = [fs, abs_path]() { return fs->read_file(abs_path).value_or(""); };
+      fragment->contents_fn = [fs, abs_path]() { return read_text(*fs, abs_path).value_or(""); };
     } else if (from.contains("element") && from["element"].is_string()) {
       auto key = str_of(from, "element");
       auto dependee = parent->find_fragment(key);
@@ -299,7 +305,7 @@ std::variant<std::monostate, _Figure, _Macro> load_macro(const nlohmann::json &m
 
     // Load the macro
     const auto macro_file_path = fs->join(path, manifest_dir);
-    const auto macro_text = fs->read_file(macro_file_path);
+    const auto macro_text = read_text(*fs, macro_file_path);
     if (!macro_text) continue;
     const bool is_hidden = bool_of(manifest, "isHidden", false);
     const auto family = str_of(manifest, "family");
@@ -426,7 +432,7 @@ std::shared_ptr<pepp::Book> pepp::BuiltinRegistry::load_book(const std::string &
   static const auto bookNameKey = "bookName";
   // Read ToC to get book name
   const auto toc_path = _fs->join("toc.json", book_dir);
-  auto toc_bytes = _fs->read_file(toc_path);
+  auto toc_bytes = read_text(*_fs, toc_path);
   if (!toc_bytes) return nullptr;
   nlohmann::json toc;
   try {
@@ -454,7 +460,7 @@ std::shared_ptr<pepp::Book> pepp::BuiltinRegistry::load_book(const std::string &
     if (auto children = _fs->enumerate_files(next); !children.empty()) {
       for (const auto &child : children) to_visit.push_back(child);
     } else if (next.ends_with("manifest.json")) {
-      auto manifest_bytes = _fs->read_file(next);
+      auto manifest_bytes = read_text(*_fs, next);
       if (!manifest_bytes) continue;
       nlohmann::json manifest;
       try {
@@ -493,7 +499,7 @@ std::shared_ptr<pepp::Book> pepp::BuiltinRegistry::load_book(const std::string &
 void pepp::BuiltinRegistry::link_figure_to_OS(const std::string &manifest_path, std::shared_ptr<pepp::Figure> figure,
                                               std::shared_ptr<const pepp::Book> book) {
   // Read figure manifest to determine if figure is an OS, or if it links against an existing figure.
-  auto manifest_bytes = _fs->read_file(manifest_path);
+  auto manifest_bytes = read_text(*_fs, manifest_path);
   if (!manifest_bytes) return;
   nlohmann::json manifest;
   try {
