@@ -40,6 +40,7 @@
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
+#include "core/version.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
 
@@ -63,6 +64,11 @@ InputLanguage language_of(const std::string &file) {
   else if (file == "-" || extension == ".c") return InputLanguage::C;
   else if (extension == ".s" || extension == ".pep") return InputLanguage::Assembly;
   return InputLanguage::None;
+}
+
+// Returns GCC's name for a target without an operating system.
+std::string_view target_machine(const DataLayout &layout) {
+  return layout.arch == pepp::Architecture::RISCV ? "riscv32-elf" : "pep10-elf";
 }
 
 enum class LastStep : u8 { Preprocess, Compile, Assemble, Link };
@@ -282,6 +288,23 @@ int CcTask::run() try {
   const auto layout = term::parse_march(_opts.march);
   if (!layout) return 1;
 
+  const std::string version =
+      fmt::format("{}.{}.{}", about::g_MAJOR_VERSION(), about::g_MINOR_VERSION(), about::g_PATCH_VERSION());
+  std::string answer;
+  if (_opts.dump_version) answer = version;
+  else if (_opts.dump_machine) answer = target_machine(*layout);
+  else if (_opts.print_version) answer = "cc (Pepp) " + version;
+  if (!answer.empty()) {
+    std::cout << answer << '\n';
+    return 0;
+  }
+  if (_opts.verbose) std::cerr << fmt::format("Target: {}\nPepp version {}\n", target_machine(*layout), version);
+  if (_opts.input_files.empty()) {
+    if (_opts.verbose) return 0;
+    std::cerr << "fatal error: no input files\ncompilation terminated.\n";
+    return 1;
+  }
+
   const auto compile_options = _opts.preprocessor.compile_options();
   if (!compile_options) return 1;
 
@@ -386,7 +409,6 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option_function<std::vector<std::string>>(
          "files", append_inputs(""),
          "C (.c or '-' for stdin) and assembly (.s or .pep) sources. Other files go to the linker")
-      ->required()
       ->option_text("<file>...")
       ->trigger_on_parse();
   cmd->add_flag("-E,--preprocess", opts.stop_after_preprocessing, "Preprocess, but do not compile");
@@ -427,6 +449,10 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
       ->option_text("<count>");
   term::add_pipeline_options(*cmd, opts.pipeline);
   add_gcc_options(*cmd, opts);
+  cmd->add_flag("--version", opts.print_version, "Print the version and exit");
+  cmd->add_flag("-dumpversion", opts.dump_version, "Print the version number and exit");
+  cmd->add_flag("-dumpmachine", opts.dump_machine, "Print the target machine and exit");
+  cmd->add_flag("-v", opts.verbose, "Print the target and version to stderr");
 
   cmd->callback([&]() {
     flags.kind = ::detail::SharedFlags::Kind::TERM;
