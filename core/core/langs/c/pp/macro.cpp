@@ -110,39 +110,29 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
 
 } // namespace
 
-BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas) {
-  std::size_t depth = 0;
-  for (std::size_t i = 0; i < tokens.size(); ++i) {
-    const Token &tok = tokens[i];
-    if (tok.is_punct(Punct::LParen)) ++depth;
-    else if (tok.is_punct(Punct::RParen)) {
-      if (depth == 0) return {tokens.first(i), BalancedStop::RParen};
-      --depth;
-    } else if (depth == 0 && commas == CommaHandling::Stop && tok.is_punct(Punct::Comma)) {
-      return {tokens.first(i), BalancedStop::Comma};
-    }
+std::size_t skip_until(std::span<const Token> tokens, Punct punct) {
+  std::size_t depth = 0, i = 0;
+  for (; i < tokens.size() && (depth != 0 || !tokens[i].is_punct(punct)); ++i) {
+    if (tokens[i].is_punct(Punct::LParen)) ++depth;
+    else if (depth != 0 && tokens[i].is_punct(Punct::RParen)) --depth;
   }
-  return {tokens, BalancedStop::Exhausted};
+  return i;
 }
 
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
                                       std::span<const Token> remaining) {
   std::vector<MacroArg> args;
-  auto stop = BalancedStop::Exhausted;
-
   for (const IdentID parameter : macro.parameters) {
-    if (!args.empty()) {
-      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
-      else report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
-    }
-    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
-    args.push_back({parameter, arg.tokens});
-    remaining = remaining.subspan(arg.tokens.size());
-    stop = arg.stop;
+    // Unless arguments are missing, a comma starts the remaining tokens.
+    if (!args.empty() && remaining.empty()) report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
+    else if (!args.empty()) remaining = remaining.subspan(1);
+    const auto size = skip_until(remaining, Punct::Comma);
+    args.push_back({parameter, remaining.first(size)});
+    remaining = remaining.subspan(size);
   }
 
   if (macro.is_variadic()) {
-    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
+    if (!args.empty() && !remaining.empty()) remaining = remaining.subspan(1);
     args.push_back({macro.va_args_id, remaining, std::nullopt, true});
   } else if (!remaining.empty()) {
     report_error(ctx, {call, PPUnaryError::TooManyArguments, call.text});

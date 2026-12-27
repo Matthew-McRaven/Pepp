@@ -95,16 +95,8 @@ struct MacroArg {
   bool is_va_args = false;
 };
 
-enum class CommaHandling { Keep, Stop };
-enum class BalancedStop { Comma, RParen, Exhausted };
-
-struct BalancedPrefix {
-  std::span<const Token> tokens;
-  BalancedStop stop;
-};
-
-// Returns the prefix before the first top-level ')' or, when requested, ','.
-BalancedPrefix scan_balanced_prefix(std::span<const Token> tokens, CommaHandling commas);
+// Returns the index of the first matching punctuator outside parentheses, or the number of tokens if none matches.
+std::size_t skip_until(std::span<const Token> tokens, Punct punct);
 
 // Return spans into the tokens supplied between the invocation's parentheses.
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,

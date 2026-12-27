@@ -69,9 +69,9 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
     report_error(_ctx, {*name, PPUnaryError::ExpectedLParenAfter, name->text});
     return make_synthetic_int(_ctx.short_arena(), *name, 0);
   }
-  const auto prefix = scan_balanced_prefix(cursor.rest(), CommaHandling::Keep);
-  SpanCursor operands(cursor.rest().first(prefix.tokens.size()), name->location);
-  cursor.skip(prefix.tokens.size());
+  const auto size = skip_until(cursor.rest(), Punct::RParen);
+  SpanCursor operands(cursor.rest().first(size), name->location);
+  cursor.skip(size);
   const auto header = _directives.read_header_operand(operands);
   if (!operands.at_end() || !match(cursor, Punct::RParen))
     report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
@@ -109,9 +109,9 @@ Token *Preprocessor::has_embed(Token *name, std::span<Token> call) {
     report_error(_ctx, {*name, PPUnaryError::ExpectedLParenAfter, name->text});
     return make_synthetic_int(_ctx.short_arena(), *name, bits::to_underlying(EmbedResult::NotFound));
   }
-  const auto prefix = scan_balanced_prefix(cursor.rest(), CommaHandling::Keep);
-  const auto result = bits::to_underlying(evaluate_has_embed(*name, cursor.rest().first(prefix.tokens.size())));
-  cursor.skip(prefix.tokens.size());
+  const auto size = skip_until(cursor.rest(), Punct::RParen);
+  const auto result = bits::to_underlying(evaluate_has_embed(*name, cursor.rest().first(size)));
+  cursor.skip(size);
   if (!match(cursor, Punct::RParen))
     report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
   return make_synthetic_int(_ctx.short_arena(), *name, result);
