@@ -71,7 +71,7 @@ std::expected<StringRun, ParseError> join_string_literals(std::span<Token *const
     else bytes += *units;
   }
   bytes.append(code_unit_size(*encoding, ctx.layout()), '\0');
-  return StringRun{copy_to_arena(ctx.long_arena(), bytes), *encoding, *literals.front()};
+  return StringRun{ctx.long_arena().copy_text(bytes), *encoding, *literals.front()};
 }
 
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx) {
@@ -80,7 +80,7 @@ std::string_view joined_source_text(std::span<Token *const> literals, CompileCon
     if (!joined.empty()) joined += ' ';
     joined += literal->text;
   }
-  return copy_to_arena(ctx.long_arena(), joined);
+  return ctx.long_arena().copy_text(joined);
 }
 
 } // namespace pepp::tc::c

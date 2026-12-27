@@ -46,11 +46,6 @@ namespace pepp::tc::c {
 
 using lex::TokenCategory;
 
-std::string_view copy_to_arena(bts::ObjectArena &arena, std::string_view text) {
-  const auto copy = arena.copy_array(std::span(text.data(), text.size()));
-  return {copy.data(), copy.size()};
-}
-
 const Token &eof_token() {
   static const Token eof = [] {
     Token tok;
@@ -90,7 +85,7 @@ void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansi
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value) {
   auto *tok = arena.make<Token>();
   tok->category = lex::category_of(CCategory::PPNum);
-  tok->text = copy_to_arena(arena, fmt::to_string(value));
+  tok->text = arena.copy_text(fmt::to_string(value));
   set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;
 }
@@ -108,8 +103,8 @@ Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std
   auto *tok = arena.make<Token>();
   tok->category = TokenCategory::String;
   tok->set_subcategory(LiteralEncoding::None);
-  tok->text = copy_to_arena(arena, quote_string(text));
-  tok->decoded_str = copy_to_arena(arena, text);
+  tok->text = arena.copy_text(quote_string(text));
+  tok->decoded_str = arena.copy_text(text);
   set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;
 }
