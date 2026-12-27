@@ -23,6 +23,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -180,6 +181,10 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   std::optional<std::string> exception_message;
   try {
     result.emplace(compile(ctx, pp, opened, driver_options));
+  } catch (const std::logic_error &) {
+    // Like GCC, print the diagnostics before run() reports the internal compiler error.
+    term::print_diagnostics(ctx, ctx.diagnostics(), source_name);
+    throw;
   } catch (const std::exception &error) {
     exception_message = error.what();
   }
@@ -264,7 +269,7 @@ bool link_program(spdlog::logger &log, std::vector<pepp::link::LinkInput> inputs
 
 CcTask::CcTask(Options opts) : _opts(std::move(opts)) {}
 
-int CcTask::run() {
+int CcTask::run() try {
   const auto layout = term::parse_march(_opts.march);
   if (!layout) return 1;
 
@@ -291,7 +296,7 @@ int CcTask::run() {
     passes = driver_options.needs_object ? ssa::default_passes(level, *layout, driver_options.opt_bisect)
                                          : ssa::build_module_optimization_pipeline(level, driver_options.opt_bisect);
     ssa::check_pass_pipeline(passes);
-  } catch (const std::exception &error) {
+  } catch (const std::invalid_argument &error) {
     std::cerr << fmt::format("error: {}\n", error.what());
     return 1;
   }
@@ -341,6 +346,9 @@ int CcTask::run() {
   auto logger = term::stderr_logger("cc");
   if (!_opts.no_standard_libraries && !add_standard_libraries(logger, _opts, inputs)) return 1;
   return link_program(logger, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
+} catch (const std::logic_error &error) {
+  std::cerr << fmt::format("internal compiler error: {}\n", error.what());
+  return 4; // GCC's ICE_EXIT_CODE.
 }
 
 void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flags) {

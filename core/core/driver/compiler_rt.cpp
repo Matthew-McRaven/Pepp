@@ -16,7 +16,6 @@
  */
 
 #include "core/driver/compiler_rt.hpp"
-#include <exception>
 #include <filesystem>
 #include <fmt/format.h>
 #include <map>
@@ -71,11 +70,11 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   ctx.vfs().set_fallback(files);
 
   c::Preprocessor pp(ctx);
-  // compile() throws on unsupported input or a broken invariant.
+  // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
     return c::compile(ctx, pp, pp.open_file(path),
                       {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
-  } catch (const std::exception &error) {
+  } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
 }
