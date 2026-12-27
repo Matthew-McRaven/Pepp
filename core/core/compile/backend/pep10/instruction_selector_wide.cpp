@@ -72,9 +72,9 @@ void InstructionSelector::place_add_with_carry(ralloc::RegisterID work, const Va
     place_branch(BRC, carried);
     place(ADD, work, right);
     place_branch(BR, done);
-    _streamer.append_label(carried);
+    append_label(carried);
     place(LDW, work, right);
-    _streamer.append_label(done);
+    append_label(done);
   }
 }
 
@@ -94,9 +94,9 @@ void InstructionSelector::place_sub_with_borrow(ralloc::RegisterID work, const V
     place(NOT, work);
     place_branch(BR, done);
   }
-  _streamer.append_label(subtract);
+  append_label(subtract);
   place(SUB, work, right);
-  if (done) _streamer.append_label(done);
+  if (done) append_label(done);
 }
 
 void InstructionSelector::select_wide_access(const ssa::Ins &ins, ssa::ProgramPoint point) {

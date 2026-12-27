@@ -170,9 +170,9 @@ void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::ProgramPoint
     place_jump_table_header(jump.arg, low, size, outside);
     place(LDW, register_x, entry);
     place_branch(BR, chosen);
-    _streamer.append_label(outside);
+    append_label(outside);
     place(LDW, register_x, label_location(default_label));
-    _streamer.append_label(chosen);
+    append_label(chosen);
     place(STW, register_x, stack_location(word_bytes));
     pop(register_x);
     place(RET);
@@ -195,10 +195,14 @@ void InstructionSelector::place_jump_table_header(ssa::Ref value, i16 low, u32 s
 }
 
 void InstructionSelector::place_jump_table(const ssa::Jump &jump, core::symbol::Entry *table, i16 low, u32 size) {
+  if (_dry_run) {
+    _dry_run_bytes += size * word_bytes;
+    return;
+  }
   std::vector<core::symbol::Entry *> entries(size, _block_labels[jump.targets[0].block->id]);
   for (std::size_t i = 0; i < jump.case_values.size(); ++i)
     entries[case_word(jump.case_values[i]) - low] = _block_labels[jump.targets[i + 1].block->id];
-  _streamer.append_label(table);
+  append_label(table);
   for (core::symbol::Entry *entry : entries)
     _streamer.append_data(DotLiteral::Which::Byte2, label_location(entry).operand);
 }
@@ -271,11 +275,11 @@ ssa::Predicate InstructionSelector::select_wide_comparison(ssa::ValueClass cls, 
     }
     if (is_signed) {
       // C is clear after a borrow, so rotate it into bit 15 and invert it into N.
-      _streamer.append_label(lower_differs);
+      append_label(lower_differs);
       place(ROR, work.reg);
       place(NOT, work.reg);
     }
-    _streamer.append_label(done);
+    append_label(done);
   }
   return pop_after_comparison(predicate, work);
 }

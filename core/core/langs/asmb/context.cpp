@@ -58,15 +58,6 @@ core::symbol::Entry *AsmbContext::local_symbol() {
 std::span<MachineIR *const> AsmbContext::lines() const noexcept { return _lines; }
 void AsmbContext::append_line(MachineIR *line) { _lines.push_back(line); }
 
-AsmbContext::Mark AsmbContext::mark() const noexcept { return {.arena = _arena.mark(), .line_count = _lines.size()}; }
-
-void AsmbContext::release(const Mark &mark) {
-  if (_arena.mark() < mark.arena || _lines.size() < mark.line_count)
-    throw std::logic_error("AsmbContext::release: the mark was already freed");
-  _lines.erase(_lines.begin() + static_cast<std::ptrdiff_t>(mark.line_count), _lines.end());
-  _arena.release(mark.arena);
-}
-
 bool is_local_label(const core::symbol::Entry &entry) noexcept {
   return entry.binding == core::symbol::Binding::Local && entry.name.starts_with(".L");
 }

@@ -17,7 +17,6 @@
 
 #include "core/langs/asmb/streamer.hpp"
 #include <stdexcept>
-#include <utility>
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
@@ -58,37 +57,8 @@ CommentLine *StreamerBase::append_comment(std::string_view text) {
 
 MachineIR *StreamerBase::append_line(MachineIR *line) {
   if (!line) throw std::logic_error("Streamer::append_line: null line");
-  if (in_trial()) {
-    if (const auto *sym = line->typed_attribute<SymbolDeclaration>();
-        sym && (!sym->entry || !is_local_label(*sym->entry)))
-      throw std::logic_error("Streamer::append_line: symbol is not a local label during trial");
-  }
   _ctx.append_line(line);
   return line;
 }
-
-StreamerBase::Checkpoint::Checkpoint(StreamerBase &streamer)
-    : _streamer(&streamer), _mark(streamer._ctx.mark()), _location(streamer._current_location) {
-  if (streamer._in_trial) throw std::logic_error("Streamer::Checkpoint: trial already active");
-  streamer._in_trial = true;
-}
-
-StreamerBase::Checkpoint::~Checkpoint() noexcept {
-  if (_streamer) _streamer->_in_trial = false;
-}
-
-void StreamerBase::Checkpoint::commit() {
-  if (!_streamer) throw std::logic_error("Streamer::Checkpoint::commit: checkpoint already closed");
-  std::exchange(_streamer, nullptr)->_in_trial = false;
-}
-
-void StreamerBase::Checkpoint::rollback() {
-  if (!_streamer) throw std::logic_error("Streamer::Checkpoint::rollback: checkpoint already closed");
-  _streamer->_ctx.release(_mark);
-  _streamer->_current_location = _location;
-  std::exchange(_streamer, nullptr)->_in_trial = false;
-}
-
-bool StreamerBase::in_trial() const noexcept { return _in_trial; }
 
 } // namespace pepp::tc

@@ -63,7 +63,7 @@ inline std::string context_source(const AsmbContext &ctx) {
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
 }
 
-// Returns true for a copy within one slot, which final selection drops and a trial counts in full.
+// Returns true for a copy within one slot, which final selection drops and a dry run counts in full.
 inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::FrameLayout &frame,
                                 const ralloc::RegisterAssignment &assignment) {
   if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) return false;
@@ -71,22 +71,22 @@ inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::Frame
   return !assignment.registers[from] && !assignment.registers[to] && frame.offsets[from] == frame.offsets[to];
 }
 
-// Returns Pep/10 source for the function, using the assignment's registers. Checks the trial sizes against the code.
+// Returns Pep/10 source for the function, using the assignment's registers. Checks the dry-run sizes against the code.
 inline std::string select_source(const ssa::Function &fn, const ssa::Module &module,
                                  const ralloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
-  u32 trial_size = selector.prologue_size_in_bytes(assignment.registers);
+  u32 dry_run_size = selector.prologue_size_in_bytes(assignment.registers);
   for (const ssa::Block *block : fn.blocks)
     for (u32 i = 0; i <= block->ins.size(); ++i)
       if (i == block->ins.size() || !is_copy_within_slot(block->ins[i], frame, assignment))
-        trial_size += selector.size_in_bytes({block, i}, assignment.registers);
+        dry_run_size += selector.size_in_bytes({block, i}, assignment.registers);
   CHECK(fixture.ctx.lines().empty());
   selector.select_function(assignment.registers);
   u32 code_size = 0;
   for (const MachineIR *line : fixture.ctx.lines()) code_size += static_cast<u32>(line->object_size(0).value_or(0));
-  CHECK(trial_size == code_size);
+  CHECK(dry_run_size == code_size);
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
   return context_source(fixture.ctx);
 }

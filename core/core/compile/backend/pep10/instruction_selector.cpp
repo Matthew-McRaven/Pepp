@@ -95,31 +95,25 @@ void InstructionSelector::select_function(std::span<const ralloc::RegisterID> re
 }
 
 u32 InstructionSelector::size_in_bytes(ssa::ProgramPoint point, std::span<const ralloc::RegisterID> registers) {
-  return trial_size_in_bytes(registers, [&] { select(point); });
+  return dry_run_size_in_bytes(registers, [&] { select(point); });
 }
 
 u32 InstructionSelector::prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers) {
-  return trial_size_in_bytes(registers, [&] { place_prologue(); });
+  return dry_run_size_in_bytes(registers, [&] { place_prologue(); });
 }
 
-u32 InstructionSelector::trial_size_in_bytes(std::span<const ralloc::RegisterID> registers,
-                                             const std::function<void()> &place_code) {
+u32 InstructionSelector::dry_run_size_in_bytes(std::span<const ralloc::RegisterID> registers, const auto &place_code) {
   _registers = registers;
-  const AsmbContext &ctx = _streamer.context();
-  StreamerBase::Checkpoint trial(_streamer);
-  const std::size_t first = ctx.lines().size(), first_label = _next_local_label;
+  _dry_run = true;
+  _dry_run_bytes = 0;
   place_code();
-  u32 ret = 0;
-  // A label line has no size.
-  for (const MachineIR *line : ctx.lines().subspan(first)) ret += static_cast<u32>(line->object_size(0).value_or(0));
-  trial.rollback();
-  _next_local_label = first_label;
-  return ret;
+  _dry_run = false;
+  // Clear the flag left by a volatile access, since place_prologue() never sets it.
+  _is_volatile = false;
+  return _dry_run_bytes;
 }
 
 void InstructionSelector::place_prologue() {
-  // A trial may have ended at a volatile access.
-  _is_volatile = false;
   if (_frame.size != 0) place(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
@@ -380,8 +374,11 @@ void InstructionSelector::place_sign_copies(ralloc::RegisterID reg) {
 }
 
 core::symbol::Entry *InstructionSelector::next_local_label() {
-  if (_next_local_label == _local_labels.size()) _local_labels.push_back(_streamer.context().local_symbol());
-  return _local_labels[_next_local_label++];
+  return _dry_run ? nullptr : _streamer.context().local_symbol();
+}
+
+void InstructionSelector::append_label(core::symbol::Entry *label) {
+  if (!_dry_run) _streamer.append_label(label);
 }
 
 ValueLocation InstructionSelector::location_of(ssa::Ref ref) const {
@@ -499,7 +496,7 @@ bool InstructionSelector::is_register_used(ralloc::RegisterID reg, ssa::ProgramP
 bool InstructionSelector::is_read(ssa::TmpID tmp) const { return !_info.use_defs.uses(tmp).empty(); }
 
 bool InstructionSelector::shares_slot(ssa::Ref ref, ssa::TmpID tmp) const {
-  if (_streamer.in_trial() || !ref.is_tmp()) return false;
+  if (_dry_run || !ref.is_tmp()) return false;
   const ssa::TmpID source = ref.tmp_id();
   return !_registers[source.value] && !_registers[tmp.value] && !_info.base_offsets.find(source) &&
          _frame.offsets[source.value] == _frame.offsets[tmp.value];
@@ -592,7 +589,8 @@ void InstructionSelector::place(pep::SharedOpBehavior behavior, ralloc::Register
   const pep::InstructionDefinition *row = instruction_rows[std::to_underlying(behavior)][reg.value];
   if (!row) throw std::logic_error("InstructionSelector: no instruction has the behavior and target register");
   if (mode == S || mode == SF || mode == SX || mode == SFX) operand = with_offset(operand, _pushed);
-  _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
+  if (_dry_run) _dry_run_bytes += pep::size_in_bytes(*row);
+  else _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
 }
 
 void InstructionSelector::place(pep::SharedOpBehavior behavior, pep::AddrMode mode, Operand operand) {

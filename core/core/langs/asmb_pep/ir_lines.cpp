@@ -21,9 +21,7 @@
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/macros.hpp"
 
-std::optional<u64> pepp::tc::PepInstructionLine::object_size(u64) const {
-  return pep::is_unary(*instruction.row) ? 1 : 3;
-}
+std::optional<u64> pepp::tc::PepInstructionLine::object_size(u64) const { return pep::size_in_bytes(*instruction.row); }
 
 int pepp::tc::PepInstructionLine::type() const { return TYPE; }
 

@@ -93,7 +93,7 @@ define @main() -> i16 {
   for (const MachineIR *line : fixture.ctx.lines())
     if (const auto *code = dynamic_cast<const PepInstructionLine *>(line); code && code->instruction.is_volatile)
       volatile_mnemonics.push_back(code->instruction.row->mnemonic);
-  // %x loads one word, and %z loads two. The trial of %z just above must not mark the prologue, which reserves %a.
+  // %x loads one word, and %z loads two. The dry run of %z must not make the prologue volatile, which reserves %a.
   CHECK(volatile_mnemonics == std::vector<std::string_view>{"LDWA", "LDWA", "LDWA"});
 }
 

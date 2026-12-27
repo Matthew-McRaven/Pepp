@@ -81,7 +81,7 @@ void InstructionSelector::place_copy_loop(const ValueLocation &source, const Val
   if (words == 1) place_move(register_a, from, to, word_bytes);
   else if (words > 1) {
     core::symbol::Entry *loop = next_local_label();
-    _streamer.append_label(loop);
+    append_label(loop);
     place_move(register_a, from, to, word_bytes);
     place(SUB, register_x, pep::AddrMode::I, word_immediate(word_bytes));
     place_branch(BRC, loop);

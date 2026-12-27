@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -62,8 +61,8 @@ private:
     bool pushed = false;
   };
 
-  // Rolls back the code placed by the callback and returns its size.
-  u32 trial_size_in_bytes(std::span<const ralloc::RegisterID> registers, const std::function<void()> &place_code);
+  // Runs the callback in a dry run, and returns the size of its code.
+  u32 dry_run_size_in_bytes(std::span<const ralloc::RegisterID> registers, const auto &place_code);
   // Reserves the frame and moves each argument to its parameter's register or slot.
   void place_prologue();
   // Places the code of an instruction or jump. Like each select_*() below, preserves the registers live after it.
@@ -179,7 +178,7 @@ private:
   // Returns true if the register holds a value live after the instruction or jump. Ignores the instruction's result.
   bool is_register_used(ralloc::RegisterID reg, ssa::ProgramPoint point) const;
   bool is_read(ssa::TmpID tmp) const;
-  // Returns false in a trial, since the final frame may give the values two slots.
+  // Returns false in a dry run, since the final frame may give the values two slots.
   bool shares_slot(ssa::Ref ref, ssa::TmpID tmp) const;
   // Returns the value's register, or else a scavenged one. Callers must load the value into the register.
   ScratchRegister register_for_value(ssa::Ref ref, ssa::ProgramPoint point);
@@ -208,8 +207,10 @@ private:
   void place_jump(const ssa::Block &target, const ssa::Block *next);
   void place_branch(pep::SharedOpBehavior behavior, const ssa::Block &target);
   void place_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label);
-  // Returns a label for branches within the code of one IL instruction.
+  // Returns a label for branches within the code of one IL instruction, or null in a dry run.
   core::symbol::Entry *next_local_label();
+  // Appends nothing in a dry run.
+  void append_label(core::symbol::Entry *label);
   // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
   void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode = pep::AddrMode::Unary,
              Operand operand = {});
@@ -219,7 +220,7 @@ private:
   void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
 
   const FunctionLoweringInfo &_info;
-  // Trials read only the size. Callers must assign the final layout before select_function().
+  // A dry run reads only the frame's size. Callers must assign the final layout before select_function().
   const FrameLayout &_frame;
   // Indexed by TmpID. Set by create_slot_labels(), and null for a temporary without memory.
   std::span<core::symbol::Entry *const> _labels;
@@ -230,13 +231,13 @@ private:
   std::vector<core::symbol::Entry *> _block_labels;
   // Indexed by Block::id. The next block to place, or null after the last.
   std::vector<const ssa::Block *> _next_blocks;
-  std::vector<core::symbol::Entry *> _local_labels;
-  // Indexes _local_labels. Each trial rewinds it to reuse the symbols kept by a rollback.
-  std::size_t _next_local_label = 0;
   // Bytes reserved below the frame by reserve_bytes().
   u32 _pushed = 0;
   // True while selecting a volatile load or store.
   bool _is_volatile = false;
+  // True while the selector only counts the bytes of code.
+  bool _dry_run = false;
+  u32 _dry_run_bytes = 0;
 };
 
 } // namespace pepp::tc::backend::pep10
