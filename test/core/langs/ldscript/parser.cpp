@@ -178,9 +178,7 @@ SECTIONS
     CHECK(spans(assignment.source_interval, Location(1, 38), Location(1, 48)));
   }
   SECTION("Failed parsing does not halt parsing") {
-    using NullaryError = ParserError::NullaryError;
-    using UnaryError = ParserError::UnaryError;
-    // Each line is a differnt form of failure. OUTPUT_FORMAT needs a ; because synchronize() looks for a } or ;.
+    // Each line is a different form of failure. OUTPUT_FORMAT needs a ; because synchronize() looks for a } or ;.
     const auto text = R"(OUTPUT_FORMAT(elf32-unknown);
 ENTRY(_start)
 x = (1;
@@ -192,13 +190,13 @@ z = 4)";
     CHECK(to_string(script) == "ENTRY(_start)\ny = 2;\n");
     const auto errors = reported(diag);
     REQUIRE(errors.size() == 4);
-    CHECK(errors[0].message == ParserError::to_string(UnaryError::Format_Unknown, "elf32-unknown"));
+    CHECK(errors[0].message == to_string(UnaryError::Format_Unknown, "elf32-unknown"));
     CHECK(errors[0].at == Location(0, 14));
     CHECK(errors[1].message.starts_with("Invalid expression"));
     CHECK(errors[1].at.row == 2);
-    CHECK(errors[2].message == ParserError::to_string(NullaryError::Name_Expected));
+    CHECK(errors[2].message == to_string(NullaryError::Name_Expected));
     CHECK(errors[2].at.row == 3);
-    CHECK(errors[3].message == ParserError::to_string(UnaryError::Token_Expected, ";"));
+    CHECK(errors[3].message == to_string(UnaryError::Token_Expected, ";"));
     CHECK(errors[3].at == Location(5, 5));
   }
 }
