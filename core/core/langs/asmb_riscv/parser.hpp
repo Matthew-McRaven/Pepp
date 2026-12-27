@@ -84,28 +84,28 @@ struct RISCVParser {
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  Operand argument();
-  Operand numeric_argument();
+  Operand parse_argument();
+  Operand parse_numeric_argument();
   // A number, symbol, character or expression, as .byte, .half and .word accept.
-  Operand literal_argument();
-  Operand hex_argument();
-  Operand identifier_argument();
+  Operand parse_literal_argument();
+  Operand parse_hex_argument();
+  Operand parse_identifier_argument();
   // Every operand written after a mnemonic, each parsed as an expression.
-  std::vector<RISCVOperand> mnemonic_operands();
+  std::vector<RISCVOperand> parse_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.
   pepp::tc::IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const RISCVOperand> ops);
   // The name at the start of a line may be an instruction, a macro, or both (e.g., `lw rd, offset(rs)` is an
   // instruction, while `lw rd, symbol` is a macro). First try to match a valid operand pattern. Failing that, match a
   // macro. If at least one instruction uses the mnemonic, report the instruction's errors. Returns nullptr if the name
   // is neither.
-  pepp::tc::MachineIR *mnemonic(DiagnosticTable &);
+  pepp::tc::MachineIR *parse_instruction(DiagnosticTable &);
   // Recursively parse the body of a macro after replacing arguments.
   pepp::tc::MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  pepp::tc::MachineIR *pseudo(OptionalSymbol symbol);
-  pepp::tc::MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
-  pepp::tc::MachineIR *statement(DiagnosticTable &);
+  pepp::tc::MachineIR *parse_directive(OptionalSymbol symbol);
+  pepp::tc::MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
+  pepp::tc::MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
-  void do_parse(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
 
   void synchronize();
 

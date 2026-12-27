@@ -51,7 +51,7 @@ pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, pepp::tc::support::Seek
 
 std::span<pepp::tc::MachineIR *const> pepp::tc::parser::PepParser::parse(DiagnosticTable &diag) {
   const auto first = _ctx.lines().size();
-  do_parse(diag, nullptr);
+  parse_statements(diag, nullptr);
   return _ctx.lines().subspan(first);
 }
 
@@ -72,7 +72,7 @@ std::string pepp::tc::parser::PepParser::location_counter() {
   return std::string{_location_counter->name};
 }
 
-pepp::tc::Operand pepp::tc::parser::PepParser::argument() {
+pepp::tc::Operand pepp::tc::parser::PepParser::parse_argument() {
   auto &cursor = active_cursor();
   const auto counter = [this] { return location_counter(); };
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
@@ -87,25 +87,25 @@ pepp::tc::Operand pepp::tc::parser::PepParser::argument() {
   else return {};
 }
 
-pepp::tc::Operand pepp::tc::parser::PepParser::numeric_argument() {
-  auto arg = argument();
+pepp::tc::Operand pepp::tc::parser::PepParser::parse_numeric_argument() {
+  auto arg = parse_argument();
   return is_integer(arg) ? arg : Operand{};
 }
 
-pepp::tc::Operand pepp::tc::parser::PepParser::literal_argument() {
-  auto arg = argument();
+pepp::tc::Operand pepp::tc::parser::PepParser::parse_literal_argument() {
+  auto arg = parse_argument();
   return std::holds_alternative<Immediate>(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg)
              ? arg
              : Operand{};
 }
 
-pepp::tc::Operand pepp::tc::parser::PepParser::hex_argument() {
-  auto arg = argument();
+pepp::tc::Operand pepp::tc::parser::PepParser::parse_hex_argument() {
+  auto arg = parse_argument();
   return is_hexadecimal(arg) ? arg : Operand{};
 }
 
-pepp::tc::Operand pepp::tc::parser::PepParser::identifier_argument() {
-  auto arg = argument();
+pepp::tc::Operand pepp::tc::parser::PepParser::parse_identifier_argument() {
+  auto arg = parse_argument();
   return is_symbol(arg) ? arg : Operand{};
 }
 
@@ -149,12 +149,12 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
 constexpr std::size_t max_expansion_depth = 4;
 } // namespace
 
-void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
+void pepp::tc::parser::PepParser::parse_statements(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
   while (input_remains(cursor, lexer)) {
     try {
-      if (auto *line = statement(diag); line && lines) lines->push_back(line);
+      if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
     } catch (PepParserError &e) {
       synchronize();
@@ -188,7 +188,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, 
   if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   std::vector<MachineIR *> lines;
-  do_parse(diag, &lines);
+  parse_statements(diag, &lines);
   ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
   _conditional_floor = floor;
   _instantiation_location = enclosing;
@@ -243,7 +243,7 @@ std::optional<PepParserError> mismatch(const pep::Dialect &dialect, const pep::M
 }
 } // namespace
 
-std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mnemonic_operands() {
+std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::parse_operands() {
   auto &cursor = active_cursor();
   const auto counter = [this] { return location_counter(); };
   std::vector<ExpressionResult> ret;
@@ -278,7 +278,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::match_alternative(const pep::M
   return _ctx.make_line<PepInstructionLine>(instruction);
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   lex::AsmbCursor::Checkpoint cp(cursor);
@@ -299,7 +299,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag
   // alternative with the most operands, since it is the most general.
   std::optional<PepParserError> mismatch_error;
   if (first != last) {
-    const auto ops = mnemonic_operands();
+    const auto ops = parse_operands();
     std::size_t problem_arity = 0;
     for (auto candidate = first; candidate != last; ++candidate) {
       const auto arity = candidate->second.operands().size();
@@ -332,7 +332,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::mnemonic(DiagnosticTable &diag
   return ret;
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   auto dot = match(cursor, lex::AsmbCategory::Directive);
@@ -344,7 +344,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
   using D = pep::Directive;
   switch (*directive) {
   case D::ALIGN: {
-    auto arg = numeric_argument();
+    auto arg = parse_numeric_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     const auto value = value_as<u16>(arg, *_symtab);
@@ -361,18 +361,18 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     }
   }
   case D::BLOCK: {
-    auto arg = numeric_argument();
+    auto arg = parse_numeric_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     return _ctx.make_line<DotBlock>(Argument{arg});
   }
   case D::BYTE: {
-    if (auto arg = literal_argument(); is_empty(arg))
+    if (auto arg = parse_literal_argument(); is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
   case D::EQUATE: {
-    auto arg = argument();
+    auto arg = parse_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else if (!symbol)
@@ -394,7 +394,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::END, Argument{});
   }
   case D::EXPORT: {
-    auto arg = identifier_argument();
+    auto arg = parse_identifier_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
@@ -404,7 +404,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
-    auto arg = identifier_argument();
+    auto arg = parse_identifier_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
@@ -412,7 +412,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
   }
   case D::ORG: {
-    auto arg = hex_argument();
+    auto arg = parse_hex_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
     else if (symbol)
@@ -420,7 +420,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
   case D::OUTPUT: {
-    auto arg = identifier_argument();
+    auto arg = parse_identifier_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
@@ -428,7 +428,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
   }
   case D::SCALL: {
-    auto arg = identifier_argument();
+    auto arg = parse_identifier_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     else if (symbol)
@@ -453,12 +453,12 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     }
   }
   case D::WORD: {
-    if (auto arg = literal_argument(); is_empty(arg))
+    if (auto arg = parse_literal_argument(); is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
   case D::IF: {
-    auto arg = argument();
+    auto arg = parse_argument();
     if (is_empty(arg)) throw PepParserError(PepParserError::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
@@ -466,7 +466,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case D::ELSEIF: {
-    auto arg = argument();
+    auto arg = parse_argument();
     if (is_empty(arg)) throw PepParserError(PepParserError::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol)
       throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
@@ -509,13 +509,13 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
     throw PepParserError(PepParserError::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
   }
   case D::ADDRSS: {
-    auto ident = identifier_argument();
+    auto ident = parse_identifier_argument();
     if (is_empty(ident))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     return _ctx.make_line<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
   }
   case D::BURN: {
-    auto arg = hex_argument();
+    auto arg = parse_hex_argument();
     if (is_empty(arg))
       throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
     else if (symbol)
@@ -539,19 +539,19 @@ struct Restore {
 };
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_line(DiagnosticTable &diag, OptionalSymbol symbol) {
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
   auto &cursor = active_cursor();
   pepp::tc::MachineIR *ret = nullptr;
-  if (auto dot = pseudo(symbol); dot) ret = dot;
-  else if (auto instruction = mnemonic(diag); instruction) ret = instruction;
+  if (auto dot = parse_directive(symbol); dot) ret = dot;
+  else if (auto instruction = parse_instruction(diag); instruction) ret = instruction;
   else return nullptr;
 
   if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
     ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
 
-  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in pseudo).
+  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
   if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol->get());
 
   if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
@@ -561,7 +561,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, Op
   return ret;
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_statement(DiagnosticTable &diag) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
@@ -594,7 +594,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
           symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
         ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
         if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
-      } else ret = line(diag, symbol_decl);
+      } else ret = parse_line(diag, symbol_decl);
       if (!ret) {
         // The matched interval is invalid if the unrecognized token starts the line.
         const auto matched = matched_interval(cursor);

@@ -214,7 +214,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     REQUIRE(results.size() == 8);
-    // statement() sets the location of empty, comment, and other lines in separate branches.
+    // parse_statement() sets the location of empty, comment, and other lines in separate branches.
     for (const auto &line : results) CHECK(line->location.file == file);
     CHECK(dynamic_cast<DotLiteral *>(results[5]));
     auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);

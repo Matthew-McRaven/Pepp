@@ -36,7 +36,7 @@
 #include "core/langs/asmb/streamer.hpp"
 
 /*
- * N= { <argument>, <expr_arg>, <expression>, <instruction>, <line>, <pseudo>, <statement> }
+ * N= { <argument>, <directive>, <expr_arg>, <expression>, <instruction>, <line>, <statement> }
  * T= { HEX, DECICMAL, COMMA, EMPTY, IDENTIFIER, SYMBOL, DOT, PLUS, MINUS}
  * P= the productions
  *   1. <argument> -> <integer> | IDENTIFIER | STRING | CHAR
@@ -44,9 +44,9 @@
  *      <integer> -> HEX | DECIMAL | (PLUS | MINUS) DECIMAL
  *   3. <expression> -> <expr_arg> (PLUS | MINUS) expr_arg
  *   4. <instruction> -> IDENTIFIER [(<expression> | <argument>) [COMMA IDENTIFIER]]
- *   5. <pseudo> -> DOT <argument>
+ *   5. <directive> -> DOT <argument>
  *   6. <macro> - > MACRO <argument> (COMMA ARGUMENT)*
- *   7. <line> -> (<pseudo> | <instruction> | <macro>) [COMMENT]
+ *   7. <line> -> (<directive> | <instruction> | <macro>) [COMMENT]
  *   8. <statement> -> [SYMBOL] [COMMENT | <line>] EMPTY
  * S= <statement>
  */
@@ -70,24 +70,24 @@ struct PepParser {
 
 private:
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  Operand argument();
-  Operand numeric_argument();
+  Operand parse_argument();
+  Operand parse_numeric_argument();
   // A number, symbol, character or expression, as .BYTE and .WORD accept.
-  Operand literal_argument();
-  Operand hex_argument();
-  Operand identifier_argument();
-  std::vector<ExpressionResult> mnemonic_operands();
+  Operand parse_literal_argument();
+  Operand parse_hex_argument();
+  Operand parse_identifier_argument();
+  std::vector<ExpressionResult> parse_operands();
   MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
   // An instruction or a macro instantiation. Names containing @ are always treated as macros.
-  MachineIR *mnemonic(DiagnosticTable &);
+  MachineIR *parse_instruction(DiagnosticTable &);
   // The name of this line's location counter, created on first use.
   std::string location_counter();
   MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  MachineIR *pseudo(OptionalSymbol symbol);
-  MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
-  MachineIR *statement(DiagnosticTable &);
+  MachineIR *parse_directive(OptionalSymbol symbol);
+  MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
+  MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
-  void do_parse(DiagnosticTable &diag, std::vector<MachineIR *> *lines);
+  void parse_statements(DiagnosticTable &diag, std::vector<MachineIR *> *lines);
 
   void synchronize();
 
