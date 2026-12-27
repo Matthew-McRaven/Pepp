@@ -198,11 +198,8 @@ bool write_dependencies(const CompileContext &ctx, const Preprocessor &pp, const
   return write_output(file, to_make_rule(ctx.sources(), pp.dependencies(), output_options));
 }
 
-bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_options,
-                     const PreprocessorOptions &options, const std::string &input_file,
-                     const std::string &output_file) {
-  CompileContext ctx(layout, compile_options);
-  Preprocessor pp(ctx);
+std::optional<std::string> preprocess_source(CompileContext &ctx, Preprocessor &pp, const PreprocessorOptions &options,
+                                             const std::string &input_file) {
   PreprocessedWriter writer(ctx, !options.suppress_line_markers);
   if (const auto opened = open_source(ctx, pp, options, input_file); !opened) {
     report_error(ctx, opened.error());
@@ -211,14 +208,24 @@ bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_opt
   }
 
   print_diagnostics(ctx, ctx.diagnostics());
-  if (ctx.has_errors()) return false;
+  if (ctx.has_errors()) return std::nullopt;
+  return writer.finish();
+}
+
+bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_options,
+                     const PreprocessorOptions &options, const std::string &input_file,
+                     const std::string &output_file) {
+  CompileContext ctx(layout, compile_options);
+  Preprocessor pp(ctx);
+  const auto text = preprocess_source(ctx, pp, options, input_file);
+  if (!text) return false;
   const std::string object_file = default_name(input_file, ".o");
   const auto &dependencies = options.dependencies;
   // If the output is stdout, name the .d file after the object.
   const bool use_object_name = dependencies.writes_file() && output_file == "-";
   if (!write_dependencies(ctx, pp, dependencies, object_file, use_object_name ? object_file : output_file))
     return false;
-  return dependencies.replaces_output() || write_output(output_file, writer.finish());
+  return dependencies.replaces_output() || write_output(output_file, *text);
 }
 
 } // namespace term

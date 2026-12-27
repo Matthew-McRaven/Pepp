@@ -146,7 +146,7 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
   PEPP_UNREACHABLE();
 }
 
-// Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or return false and consume nothing.
+// Consume a line marker (e.g., # 7 "a.c" 1) and renumber later lines of its file, or return false, consuming nothing.
 bool match_line_marker(pepp::tc::lex::AsmbCursor &cursor, pepp::tc::AsmbContext &ctx) {
   using pepp::tc::lex::TokenCategory;
   pepp::tc::lex::AsmbCursor::Checkpoint cp(cursor);
@@ -159,6 +159,8 @@ bool match_line_marker(pepp::tc::lex::AsmbCursor &cursor, pepp::tc::AsmbContext 
   while (match(cursor, TokenCategory::Int)) {
   }
   if (!match_line_end(cursor)) return cp.rollback(), false;
+  // A macro expansion has no file to renumber.
+  if (!hash->location.file) return true;
   const auto presumed_name = pepp::tc::parser::string_operand(ctx.arena(), name->text).bytes;
   const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
   const u32 next_line = hash->location.physical_line() + 1;
@@ -601,13 +603,11 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   pepp::tc::MachineIR *ret = nullptr;
-  // An expansion's lines do not index a file, so read line markers only outside expansions.
-  const auto match_marker = [&] { return !root_loc && match_line_marker(cursor, _ctx); };
 
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
     lex::AsmbCursor::Checkpoint cp(cursor);
-    if (const auto next = cursor.peek(); match_line_end(cursor) || match_marker()) {
+    if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, _ctx)) {
       auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
       return line;
@@ -635,8 +635,10 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
         if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
       if (!ret) {
+        // The matched interval is invalid if the unrecognized token starts the line.
+        const auto matched = matched_interval(cursor);
         throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
-                             matched_interval(cursor));
+                             matched.valid() ? matched : cursor.peek().location.span);
       } else {
         ret->location = {lexer.file(), matched_interval(cursor)};
       }
@@ -658,7 +660,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
   while (_conditionals.skipping() && input_remains(cursor, lexer) &&
          !_conditionals.resumes_at(cursor.peek(), start_depth)) {
-    if (!match_marker()) cursor.advance();
+    if (!match_line_marker(cursor, _ctx)) cursor.advance();
     cursor.release();
   }
 

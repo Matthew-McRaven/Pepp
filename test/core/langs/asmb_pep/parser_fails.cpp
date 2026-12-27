@@ -347,14 +347,11 @@ TEST_CASE("Pepp ASM parser errors",
     auto p = Parser(ctx, data("# 7 \"a.S\" 2\nadda\n.IF 0\n# 40 \"b\\\\c.S\"\n.ENDIF\nadda\n# 3"),
                     pep::pep10::dialect(), root);
     auto results = p.parse(diag);
-    // The last line's error has no position.
-    CHECK(diag.count() == 3);
     std::vector<std::pair<std::string_view, u32>> presumed;
     for (const auto &[where, diagnostic] : diag) {
-      if (!where.span.valid()) continue;
       const auto at = ctx.line_directives().presumed_location(where.file, where.physical_line());
       presumed.emplace_back(ctx.sources().name(at.file), at.line);
     }
-    CHECK(presumed == std::vector<std::pair<std::string_view, u32>>{{"a.S", 7}, {"b\\c.S", 41}});
+    CHECK(presumed == std::vector<std::pair<std::string_view, u32>>{{"a.S", 7}, {"b\\c.S", 41}, {"b\\c.S", 42}});
   }
 }
