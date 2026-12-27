@@ -23,7 +23,7 @@
 #include "core/integers.h"
 
 TEST_CASE("SlidingWindow", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
-  pepp::SlidingWindow<u32> window(3);
+  pepp::bts::SlidingWindow<u32> window(3);
   CHECK(window.size() == 0);
 
   window.push(0x100);
@@ -40,5 +40,5 @@ TEST_CASE("SlidingWindow", "[scope:core][scope:core.ds][kind:unit][arch:*][!thro
   window.push(0x500);
   CHECK(std::ranges::equal(window.newest_first(), std::vector<u32>{0x500}));
 
-  CHECK_THROWS_AS(pepp::SlidingWindow<u32>(0), std::invalid_argument);
+  CHECK_THROWS_AS(pepp::bts::SlidingWindow<u32>(0), std::invalid_argument);
 }

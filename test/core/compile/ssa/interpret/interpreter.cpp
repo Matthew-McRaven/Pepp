@@ -207,6 +207,10 @@ define @null() -> i16 {
   const auto spin = run(module, "spin", RunLimits{.steps = 100});
   REQUIRE_FALSE(spin);
   CHECK(spin.error().code == RunErrorCode::StepLimit);
+  // @main calls @fact(5), which nests 4 more calls.
+  const auto nested = run(module, "main", RunLimits{.call_depth = 4});
+  REQUIRE_FALSE(nested);
+  CHECK(to_string(nested.error()) == "@fact ^start: calls nest deeper than the limit");
   const auto null = run(module, "null");
   REQUIRE_FALSE(null);
   CHECK(to_string(null.error()) == "@null ^start: an access outside the program's memory");

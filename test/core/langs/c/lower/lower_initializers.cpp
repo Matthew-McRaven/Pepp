@@ -25,7 +25,7 @@ using namespace c_lower_test;
 
 TEST_CASE("C lowering copies the constant image of an initializer",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
     // Each data object's name ends with its index in the module. Index 0 is q's literal, 1 is q, and 2, 3 and 4 are the

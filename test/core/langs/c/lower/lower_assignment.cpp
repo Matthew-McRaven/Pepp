@@ -50,7 +50,8 @@ TEST_CASE("C lowering applies compound assignment and increment in the computati
 }
 )";
   // rv32 skips k, since lower_operations.cpp checks sub-word conversions on rv32.
-  for (const auto &[layout, int_class, k] : {Target{pep10(), "i16", pep10_k}, Target{rv32(), "i32", {}}}) {
+  for (const auto &[layout, int_class, k] :
+       {Target{pep10_data_layout(), "i16", pep10_k}, Target{rv32_data_layout(), "i32", {}}}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,

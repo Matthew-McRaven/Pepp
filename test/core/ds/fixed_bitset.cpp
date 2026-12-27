@@ -18,7 +18,7 @@
 #include "core/ds/u64_bitset.hpp"
 
 TEST_CASE("FixedBitset", "[scope:core][kind:unit][arch:*]") {
-  using namespace pepp;
+  using namespace pepp::bts;
   using Bitset = FixedBitset<64>;
   u64 testcase_0 = 0x0123456789abcdef;
   std::bitset<64> bit_vec(testcase_0);
@@ -41,7 +41,7 @@ TEST_CASE("FixedBitset", "[scope:core][kind:unit][arch:*]") {
     CHECK(zeros == (ones & zeros));
   }
   SECTION("31-bit vector. all zeroes/ones") {
-    using namespace pepp;
+    using namespace pepp::bts;
     using Bitset = FixedBitset<31>;
     Bitset ones = Bitset::ones(), zeros = Bitset::zeros();
     CHECK(sizeof(Bitset) == sizeof(u32));

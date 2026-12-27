@@ -26,12 +26,15 @@ struct Module;
 
 enum class TailRecursionCounter : u32 {
   TailCallsEliminated = first_pass_counter,
+  AccumulatorsAdded,
   Count,
 };
 
-inline constexpr auto tail_recursion_counter_names = pass_counter_names<TailRecursionCounter>("tail_calls_eliminated");
+inline constexpr auto tail_recursion_counter_names =
+    pass_counter_names<TailRecursionCounter>("tail_calls_eliminated", "accumulators_added");
 
-// Replaces each self-recursive tail call by a jump to a new loop header, after LLVM's TailRecursionElimination.
+// Replaces each self-recursive tail call by a jump to a new loop header, after LLVM's TailRecursionElimination. Also
+// replaces calls whose results reach a ret through one integer `add`, `or`, `xor` or `mul` per function.
 void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

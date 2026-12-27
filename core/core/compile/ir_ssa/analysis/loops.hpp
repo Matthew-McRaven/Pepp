@@ -40,7 +40,7 @@ public:
 
 private:
   // Indexed by Block::id. Each edge points from a header to a block of its loop.
-  VecGraph<Block *> _blocks;
+  bts::VecGraph<Block *> _blocks;
   // Indexed by Block::id.
   std::vector<u64> _weights;
 };

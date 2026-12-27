@@ -53,12 +53,12 @@ std::vector<std::optional<u32>> tmp_positions(const ssa::Function &fn, std::span
 }
 
 // Adds an edge between every two of the variables.
-void add_clique(UndirectedGraph &graph, std::span<const u32> variables) {
+void add_clique(bts::UndirectedGraph &graph, std::span<const u32> variables) {
   for (std::size_t i = 0; i < variables.size(); ++i)
     for (const u32 other : variables.subspan(i + 1)) graph.add_edge(variables[i], other);
 }
 
-void check_connected(const InstructionCFG &cfg, const VecGraph<u32> &alive, std::size_t variable_count) {
+void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive, std::size_t variable_count) {
   // Indexed by vertex. The position of its first variable, counting the variables of all vertices in order.
   std::vector<u32> first_entries(cfg.graph.size());
   // Indexed by variable. The number of disjoint sets holding its entries.
@@ -71,7 +71,7 @@ void check_connected(const InstructionCFG &cfg, const VecGraph<u32> &alive, std:
     for (const u32 variable : row) ++set_counts[variable];
   }
 
-  DisjointSet sets(entry_count);
+  bts::DisjointSet sets(entry_count);
   for (u32 from = 0; from < cfg.graph.size(); ++from) {
     const std::span<const u32> from_row = alive.successors(from);
     for (const u32 to : cfg.graph.successors(from)) {
@@ -92,8 +92,9 @@ void check_connected(const InstructionCFG &cfg, const VecGraph<u32> &alive, std:
 }
 } // namespace
 
-UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                         const ssa::InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps) {
+bts::UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
+                                              const ssa::InstructionLiveness &liveness,
+                                              std::span<const ssa::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
   // The listed temporaries holding a value at the current vertex, or on entry.
   std::vector<u32> clique;
@@ -101,7 +102,7 @@ UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Instruct
     if (const std::optional<u32> position = positions[tmp.value]) clique.push_back(*position);
   };
 
-  UndirectedGraph ret(tmps.size());
+  bts::UndirectedGraph ret(tmps.size());
   // Every parameter holds a value on entry without an instruction writing it, so add their edges before the walk.
   if (const ssa::Block *start = fn.start()) std::ranges::for_each(start->params, add_tmp);
   add_clique(ret, clique);
@@ -143,7 +144,7 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
                                    const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets) {
   std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets);
   const std::vector<std::optional<u32>> variable_of = tmp_positions(fn, tmps);
-  UndirectedGraph graph = build_tmp_conflict_graph(fn, cfg, liveness, tmps);
+  bts::UndirectedGraph graph = build_tmp_conflict_graph(fn, cfg, liveness, tmps);
 
   // The variables of the current vertex.
   std::vector<u32> point_variables;
@@ -167,11 +168,11 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
     } else {
       ssa::for_each_operand(point.block->jump, add_ref);
     }
-    sort_unique(point_variables);
+    bts::sort_unique(point_variables);
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);
   }
 
-  ConflictGraph ret{std::move(tmps), VecGraph<u32>(cfg.points.size(), alive), std::move(graph)};
+  ConflictGraph ret{std::move(tmps), bts::VecGraph<u32>(cfg.points.size(), alive), std::move(graph)};
   check_connected(cfg, ret.alive, ret.tmps.size());
   return ret;
 }

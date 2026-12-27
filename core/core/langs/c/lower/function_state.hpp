@@ -60,11 +60,11 @@ struct FunctionState {
   ssa::Block *start;
   bts::StringID function_symbol;
   // The address of the stack slot of each automatic object, by entity.
-  std::unordered_map<EntityID, ssa::Ref, pepp::handle_hash<EntityID>> slots;
+  std::unordered_map<EntityID, ssa::Ref, bts::handle_hash<EntityID>> slots;
   // The number of allocs at the front of the start block, where promote looks for them.
   u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.
-  std::unordered_map<IdentID, ssa::Block *, pepp::handle_hash<IdentID>> labels;
+  std::unordered_map<IdentID, ssa::Block *, bts::handle_hash<IdentID>> labels;
   // The jump targets of the loops and switches enclosing the statement being lowered. The innermost is last.
   std::vector<BreakContinue> break_continue_stack;
   // The block ending in the switch being lowered. Case and default labels append to its jump. Null outside a switch.

@@ -10,7 +10,7 @@ using Rectangle = pepp::core::Rectangle<Coord>;
 using Point = pepp::core::Point<Coord>;
 using Size = pepp::core::Size<Coord>;
 
-template <typename T, typename V = u32> using Handle = pepp::OpaqueHandle<T, V>;
+template <typename T, typename V = u32> using Handle = pepp::bts::OpaqueHandle<T, V>;
 using BlueprintID = Handle<struct BlueprintIDTag>;
 using BlueprintGroupID = Handle<struct BlueprintGroupIDTag>;
 using LocalPinID = Handle<struct LocalPinIDTag>;

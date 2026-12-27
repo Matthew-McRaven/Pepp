@@ -27,7 +27,7 @@
 #include "core/integers.h"
 #include "core/math/bitmanip/log2.hpp"
 
-namespace pepp {
+namespace pepp::bts {
 
 // A bit set sized at construction.
 class DynamicBitset {
@@ -166,4 +166,4 @@ template <class BinaryOp> DynamicBitset &DynamicBitset::combine(const DynamicBit
   return *this;
 }
 
-} // namespace pepp
+} // namespace pepp::bts

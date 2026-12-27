@@ -67,7 +67,7 @@ UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
     for (const BlockCall &target : block->jump.successors())
       for (const Ref arg : target.args) add_use(arg, UseKind::JumpArgument, jump_index);
   }
-  _uses = VecGraph<Use>(fn.tmps.size(), edges);
+  _uses = bts::VecGraph<Use>(fn.tmps.size(), edges);
 }
 
 u32 UseDefLists::def_count(TmpID tmp) const { return _defs.at(tmp.value).count; }

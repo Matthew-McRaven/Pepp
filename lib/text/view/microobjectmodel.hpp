@@ -13,10 +13,10 @@ class Microcode : public QObject {
 public:
   // datapath must outlive this object.
   explicit Microcode(const pep::uarch::Description &datapath, std::vector<pep::uarch::ControlWord> mc,
-                     pepp::Line2Address l2a, QObject *parent = nullptr);
+                     pepp::bts::Line2Address l2a, QObject *parent = nullptr);
   const pep::uarch::Description &datapath;
   const std::vector<pep::uarch::ControlWord> microcode;
-  const pepp::Line2Address line2addr;
+  const pepp::bts::Line2Address line2addr;
 };
 
 namespace pepp {

@@ -22,7 +22,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
-  CompileContext ctx(pep10());
+  CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,
                "int w(int c) { while (c) { if (c > 2) continue; if (c < 0) break; c = c - 1; } return c; }\n"
@@ -218,7 +218,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 }
 
 TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
-  CompileContext ctx(pep10());
+  CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,
                "int dense(int x) { int r = 0; switch (x) { case 0: r = 1; case 1: r = 2; break; case 2: r = 3; break;\n"

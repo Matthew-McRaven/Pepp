@@ -26,7 +26,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser derives pointer and array types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *x[3], (*p)[3], grid[2][3], *q, i, open[];\n"
@@ -54,7 +54,7 @@ TEST_CASE("C parser derives pointer and array types", "[scope:core][scope:core.l
 }
 
 TEST_CASE("C parser derives function types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit =
@@ -104,7 +104,7 @@ TEST_CASE("C parser derives function types", "[scope:core][scope:core.langs][kin
 }
 
 TEST_CASE("C parser diagnoses invalid derived types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int f[n]; void v[2]; int z[0]; int h[1.5];\n"
                                       "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
                                       "typedef int F(void); const F k;\n"
@@ -122,7 +122,7 @@ TEST_CASE("C parser diagnoses invalid derived types", "[scope:core][scope:core.l
 }
 
 TEST_CASE("C parser diagnoses invalid parameters", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "void d(int x, int x); void m(int, void); void s(static int);\n"
                                       "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
                                       "void pc(int a[static]);\n");

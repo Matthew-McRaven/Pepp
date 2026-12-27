@@ -3,7 +3,7 @@
 #include <vector>
 #include "core/integers.h"
 #include "flat/flat_map.hpp"
-namespace pepp {
+namespace pepp::bts {
 // Map some concept of line numbers to some concept of an address.
 // Does not distinguish between listing vs src. You would need to provide an abstraction atop this class.
 // Mapping needs to be 1:1 w/o duplicates, else address->line is ambiguous.
@@ -26,4 +26,4 @@ private:
   fc::vector_map<int, u32> _line2addr{};
   fc::vector_map<u32, int> _addr2line{};
 };
-} // namespace pepp
+} // namespace pepp::bts

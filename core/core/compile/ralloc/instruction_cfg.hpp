@@ -30,7 +30,7 @@ struct InstructionCFG {
   // Indexed by vertex. The instruction or jump at the vertex.
   std::vector<ssa::ProgramPoint> points;
   // The successors of each vertex.
-  VecGraph<u32> graph;
+  bts::VecGraph<u32> graph;
 };
 
 // Keeps duplicate edges. Throws std::logic_error if a jump targets a block outside the function.

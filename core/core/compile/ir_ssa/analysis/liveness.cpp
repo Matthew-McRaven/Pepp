@@ -51,7 +51,7 @@ u32 &count_of(const Function &fn, std::size_t tmp, RegisterPressure &pressure) {
 }
 
 // Adds a temporary to the live set and counts it. Ignores constants, call sites and the null Ref.
-void add_use(const Function &fn, Ref ref, DynamicBitset &live, RegisterPressure &pressure) {
+void add_use(const Function &fn, Ref ref, bts::DynamicBitset &live, RegisterPressure &pressure) {
   if (!ref.is_tmp() || live.test(ref.index)) return;
   live.set(ref.index);
   ++count_of(fn, ref.index, pressure);
@@ -59,16 +59,16 @@ void add_use(const Function &fn, Ref ref, DynamicBitset &live, RegisterPressure 
 } // namespace
 
 Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
-    : _blocks(fn.blocks.size(), {DynamicBitset(fn.tmps.size()), DynamicBitset(fn.tmps.size()), {}}) {
+    : _blocks(fn.blocks.size(), {bts::DynamicBitset(fn.tmps.size()), bts::DynamicBitset(fn.tmps.size()), {}}) {
   bool changed;
   do {
     changed = false;
     for (const Block *block : cfg.rpo | std::views::reverse) {
       LivenessBlockInfo &info = _blocks[block->id];
-      const DynamicBitset previous = info.out;
+      const bts::DynamicBitset previous = info.out;
       // A jump reads its arguments, and the target block defines its parameters.
       for (const BlockCall &target : block->jump.successors()) {
-        DynamicBitset edge = _blocks[target.block->id].in;
+        bts::DynamicBitset edge = _blocks[target.block->id].in;
         for (const TmpID param : target.block->params) edge.reset(param.value);
         for (const Ref arg : target.args)
           if (arg.is_tmp()) edge.set(arg.index);
@@ -76,7 +76,7 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
       }
       changed |= info.out != previous;
 
-      DynamicBitset live = info.out;
+      bts::DynamicBitset live = info.out;
       RegisterPressure pressure;
       for (const std::size_t tmp : live.set_bits()) ++count_of(fn, tmp, pressure);
       for_each_operand(block->jump, [&](Ref arg) { add_use(fn, arg, live, pressure); });
@@ -96,9 +96,9 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
   } while (changed);
 }
 
-const DynamicBitset &Liveness::live_in(const Block *block) const { return _blocks.at(block->id).in; }
+const bts::DynamicBitset &Liveness::live_in(const Block *block) const { return _blocks.at(block->id).in; }
 
-const DynamicBitset &Liveness::live_out(const Block *block) const { return _blocks.at(block->id).out; }
+const bts::DynamicBitset &Liveness::live_out(const Block *block) const { return _blocks.at(block->id).out; }
 
 RegisterPressure Liveness::max_pressure(const Block *block) const { return _blocks.at(block->id).pressure; }
 

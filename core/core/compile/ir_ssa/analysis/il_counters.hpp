@@ -23,6 +23,7 @@
 #include <vector>
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
+#include "core/compile/ir_ssa/jump.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/op.hpp"
 #include "core/integers.h"
@@ -46,7 +47,9 @@ enum class IlCounter : u32 {
   MissingLocations,
   // One counter per Op follows, in the order of Op.
   FirstOp,
-  Count = FirstOp + std::to_underlying(Op::Nop) + 1,
+  // One counter per JumpOp other than None follows, in the order of JumpOp.
+  FirstJump = FirstOp + std::to_underlying(Op::Nop) + 1,
+  Count = FirstJump + std::to_underlying(JumpOp::Trap) - std::to_underlying(JumpOp::Ret) + 1,
 };
 
 // Passes reuse the indices from this one upward.
@@ -64,6 +67,10 @@ template <typename Counter, typename... Names> consteval auto pass_counter_names
 
 // Returns the index of the counter for an operation.
 constexpr u32 op_counter(Op op) noexcept { return std::to_underlying(IlCounter::FirstOp) + std::to_underlying(op); }
+// Returns the index of the counter for a jump. Callers must not pass JumpOp::None.
+constexpr u32 jump_counter(JumpOp op) noexcept {
+  return std::to_underlying(IlCounter::FirstJump) + std::to_underlying(op) - std::to_underlying(JumpOp::Ret);
+}
 // Returns the name of a shared counter, or an empty view for a pass's own counter.
 std::string_view il_counter_name(u32 index) noexcept;
 

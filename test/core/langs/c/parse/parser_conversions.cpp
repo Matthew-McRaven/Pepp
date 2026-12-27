@@ -27,7 +27,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser types size queries", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "typedef int *Row[2]; const restrict Row row; int one;\n"
@@ -56,7 +56,7 @@ TEST_CASE("C parser types size queries", "[scope:core][scope:core.langs][kind:in
 }
 
 TEST_CASE("C parser decays arrays and functions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *x[3]; int fn(void), (*pd)(void);\n"
@@ -79,7 +79,7 @@ TEST_CASE("C parser decays arrays and functions", "[scope:core][scope:core.langs
 }
 
 TEST_CASE("C parser types casts", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int one = 42, mat[3]; short sh;\n"
@@ -124,7 +124,7 @@ TEST_CASE("C parser types casts", "[scope:core][scope:core.langs][kind:int][arch
 }
 
 TEST_CASE("C parser types address and indirection operators", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *x[3], mat[3]; int fn(void), one = 42; void *volatile *v;\n"
@@ -171,7 +171,7 @@ TEST_CASE("C parser types address and indirection operators", "[scope:core][scop
 }
 
 TEST_CASE("C parser converts pointer initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int one; int *pn = 0, *pq = &(one), *pw = (&one);\n"
@@ -186,7 +186,7 @@ TEST_CASE("C parser converts pointer initializers", "[scope:core][scope:core.lan
 }
 
 TEST_CASE("C parser recognizes null pointer constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *z1 = 0, *z2 = (void *)0, *z3 = ((void *)(1 - 1)), *z4 = (void *)0L;\n"
@@ -206,7 +206,7 @@ TEST_CASE("C parser recognizes null pointer constants", "[scope:core][scope:core
 }
 
 TEST_CASE("C parser types pointer arithmetic", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *x[3], mat[3], *pa; short sh;\n"
@@ -234,7 +234,7 @@ TEST_CASE("C parser types pointer arithmetic", "[scope:core][scope:core.langs][k
 }
 
 TEST_CASE("C parser types subscripts", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *x[3], mat[3];\n"
@@ -262,7 +262,7 @@ TEST_CASE("C parser types subscripts", "[scope:core][scope:core.langs][kind:int]
 }
 
 TEST_CASE("C parser types function calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "short sh; float fl; int *ip; long lg;\n"
@@ -305,7 +305,7 @@ TEST_CASE("C parser promotes the arguments of an unprototyped call",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileOptions options;
   options.std = CStd::C17;
-  CompileContext ctx(rv32(), options);
+  CompileContext ctx(rv32_data_layout(), options);
   const auto unit = parse_source(ctx, "short sh; float fl; int legacy();\nunsigned ka = sizeof(legacy(sh, fl, 1));\n"
                                       "struct S; struct S *sp; unsigned kb = sizeof(legacy(*sp));\n");
   // An argument without a parameter still needs a complete type.
@@ -318,7 +318,7 @@ TEST_CASE("C parser promotes the arguments of an unprototyped call",
 }
 
 TEST_CASE("C parser compares and tests pointers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int *pa, (*pd)(void), mat[3];\n"
@@ -349,7 +349,7 @@ TEST_CASE("C parser compares and tests pointers", "[scope:core][scope:core.langs
 }
 
 TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
                                       "int sz = alignof 4; int yz = (int)(void)1;\n"
                                       "struct { int f : 3; } s; int sb = sizeof(s.f);\n"
@@ -371,7 +371,7 @@ TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][sco
 }
 
 TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int qa; int *nr; void nothing(void); int take(int, int *);\n"
                         "int ca = qa(); int cb = take(1); int cc = take(1, nr, 2);\n"
@@ -392,7 +392,7 @@ TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][ki
 }
 
 TEST_CASE("C parser diagnoses invalid pointer operands", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int *nr;\n"
                                       "int ph = &1; int pi = *1; int ig = (qa = nr);\n"
                                       "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1; int tz = nr == 1;\n"

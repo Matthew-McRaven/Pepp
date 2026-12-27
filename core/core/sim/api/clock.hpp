@@ -23,7 +23,7 @@
 #include "core/sim/api/device.hpp"
 #include "core/sim/api/event.hpp"
 
-using PulseIndex = pepp::OpaqueHandle<struct ClockPulseTag, u64>;
+using PulseIndex = pepp::bts::OpaqueHandle<struct ClockPulseTag, u64>;
 consteval void allow_opaque_handle_increment(PulseIndex);
 consteval void allow_opaque_handle_add(PulseIndex);
 /*
@@ -97,7 +97,7 @@ inline constexpr i64 PulseSchedule::uniform_jitter(PulseIndex n) const noexcept 
   // Max allowable is [-_jitter, +_jitter], which has 2*_jitter non-zero elements plus the element zero.
   const u64 jitter_span = 2 * jitter + 1;
   // Convert passed index to a random number in [0, 2^64-1]
-  const u64 rnd = pepp::splitmix64(n.value ^ seed);
+  const u64 rnd = pepp::bts::splitmix64(n.value ^ seed);
   // Use Lemire's trick to convert [0,2^64-1] to [0,jitter_span]. See details at:
   // - https://lemire.me/blog/2016/06/27/a-fast-alternative-to-the-modulo-reduction/
   // - https://github.com/lemire/fastrange

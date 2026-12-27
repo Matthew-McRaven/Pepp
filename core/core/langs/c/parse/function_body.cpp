@@ -35,7 +35,7 @@ std::expected<void, ParseError> check_definition_types(const Declaration &functi
 
 // Report each undeclared label once, at its first use in a 'goto' (C23 6.8.6.1p1).
 void report_undeclared_labels(CompileContext &ctx, const LabelNames &labels) {
-  std::unordered_set<IdentID, pepp::handle_hash<IdentID>> reported;
+  std::unordered_set<IdentID, bts::handle_hash<IdentID>> reported;
   for (const Token &label : labels.goto_labels)
     if (!labels.defined.contains(label.ident_id()) && reported.insert(label.ident_id()).second)
       report_parse_error(ctx, error_at(ParseErrorCode::UndeclaredLabel, label), label);

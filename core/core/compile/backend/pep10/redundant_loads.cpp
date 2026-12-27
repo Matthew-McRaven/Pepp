@@ -93,7 +93,7 @@ void transfer_store(const PepInstruction &instruction, std::vector<RegisterValue
       return held.mode == pep::AddrMode::S && (after < size || before < word_bytes);
     });
     if (is_word && !instruction.is_volatile)
-      insert_sorted(values, {.reg = instruction.row->target, .mode = pep::AddrMode::S, .specifier = *offset});
+      bts::insert_sorted(values, {.reg = instruction.row->target, .mode = pep::AddrMode::S, .specifier = *offset});
   } else {
     // A label's address is in static data, outside every slot.
     const bool is_static = instruction.mode == pep::AddrMode::D && parser::is_symbol(instruction.operand) &&
@@ -116,7 +116,7 @@ void transfer(const PepInstructionLine &line, std::vector<RegisterValue> &values
   if (loaded && std::ranges::binary_search(values, *loaded)) return;
   const u8 written = Pep10Target::registers_written(line);
   std::erase_if(values, [&](const RegisterValue &held) { return (written & pep::mask_of(held.reg)) != 0; });
-  if (loaded) insert_sorted(values, *loaded);
+  if (loaded) bts::insert_sorted(values, *loaded);
 }
 
 // Returns the values held by A and X at the start of a block, or nullopt if no predecessor is computed yet.

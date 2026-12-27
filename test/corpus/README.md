@@ -6,14 +6,16 @@ by listing a directory. Run each subcommand below as `python3 test/corpus SUBCOM
 `list` prints the programs, and `check` compiles each one, runs it in `ilemu` and compares the result of `main`. With
 `--emu`, it also runs the program on the Pep/10 simulator. `count` prints the IL counters after each pass. It also runs
 the final IL in `ilemu` and reports the number of executed instructions and jumps as `steps`. With `--emu`, it adds the
-size of the Pep/10 code as `text_bytes`, and the number of Pep/10 instructions executed as `emu_steps`. With
-`--each-pass`, it also measures these after each optional pass, and prints the harmonic mean of each pass's before /
-after ratios. `compare` reads two files written by `count --save`. For each counter that changed, it prints the
-programs' counts and the harmonic means of their before / after ratios, one for the benchmarks and one for the other
-programs. For a counter found in only one file, it prints a single line instead. `pass-summary` reads one file written
-by `count --save` with `--each-pass` or `--without-each-pass`. For each pass, it prints the delta of the programs' total
-and the worst regressions. `python3 test/corpus check --help` and `count --help` show how to select programs, pass flags
-to `cc` and keep the IL and assembly.
+size of the Pep/10 code as `text_bytes`, the number of Pep/10 instructions executed as `emu_steps`, and the maximum
+number of stack bytes used by the user program, without those of the OS, as `stack_usage`. With `--each-pass`, it also
+measures these after each optional pass, and prints the harmonic mean of each pass's before / after ratios. With
+`--codegen-passes`, it prints the counters after every pass run by `cc` for Pep/10, and omits `steps`. `compare` reads
+two files written by `count --save`. For each counter that changed, it prints the programs' counts and the harmonic
+means of their before / after ratios, one for the benchmarks and one for the other programs. For a counter found in only
+one file, it prints a single line instead. `pass-summary` reads one file written by `count --save` with `--each-pass` or
+`--without-each-pass`. For each pass, it prints the delta of the programs' total and the worst regressions.
+`python3 test/corpus check --help` and `count --help` show how to select programs, pass flags to `cc` and keep the IL
+and assembly.
 
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report
@@ -35,3 +37,51 @@ after changing a routine or the values that test it. `mutate --help` explains th
 `compiler_rt.c` the `#define` and `#undef` that rename its C version, an include of the C file, and the values and
 comparison that test it. Add a new check function to the `checks` array in `main`. `compiler_rt.c` is not in
 `manifest.json`, since `count` would add its counters to the means.
+
+## Coverage
+
+A list may omit programs.
+
+| C feature | Programs |
+|---|---|
+| Recursion outside tail position | `factorial`, `fib`, `accumulate`, `tarai` |
+| Tail recursion | `deep_tail`, `tail_calls` |
+| Mutual recursion | `even_odd` (both calls in tail position), `regex`, `ubasic` |
+| Large arrays in disjoint block scopes, or live together | `disjoint_arrays` |
+| `switch` with 4 or more cases covering at least 40% of their value range | `stack_vm`, `picojpeg`, `ubasic`, `wide_switch` |
+| `switch` with fewer than 4 cases | `regex`, `g723_enc`, `nettle_sha256` |
+| `switch` with cases covering under 40% of their value range | `tokens`, `jsmn`, `picojpeg` |
+| `switch` on a `long` or `long long` | `wide_switch`, `umm_malloc` |
+| Records of 4 bytes passed or returned by value | `points`, `wikisort` |
+| Records over 4 bytes passed or returned by value | `wide_records`, `av_reduce`, `f64_div` |
+| `union` | `union_views`, `f64_div`, `bitcount`, `umm_malloc` |
+| 64-bit `+`, `-`, comparisons and bitwise operators | programs using `long long` (e.g., `compare_wide`) |
+| 64-bit `*` | `bit_precise`, `aha_mont64` |
+| 64-bit `/` and `%` | `divide` and `av_reduce` (signed), `divide` and `pcg_variants` (unsigned) |
+| 64-bit shifts | `shifts`, `libfixmath` |
+| 32-bit `*`, `/` and `%` | many programs using `long` (e.g., `divide`) |
+| `_BitInt` of 16, 32 and 64 bits | `bit_precise`, `shifts`, `union_views` |
+| Function pointers | `dispatch`, `wide_records`, `wikisort`, `picojpeg` |
+| `volatile` scalars | `volatile_port`, `lift`, `g723_enc`, `ndes` |
+| `goto` | `jsmn`, `divmnu64`, `parse_ubx`, `umm_malloc` |
+| `do` loops | `load_pre`, `picojpeg`, `regex` |
+| Comma operator | `edn`, `ndes`, `lift` |
+| Variadic functions | none |
+| Bit-fields | none |
+| `volatile` records and arrays | none |
+| Floating point | none |
+| `printf` and `scanf` | none (the manifest skips the book figures calling them) |
+| Several source files in one program | none |
+
+The next table lists the pass counters and `core/crt/compiler-rt` routines reached by fewer than three programs at
+`-O1`. A routine's programs are those calling it from their own code. Only other division routines call
+`__udivmodhi4`, `__udivmodsi4` and `__udivmoddi4`, and at least three programs reach each of them that way. At least
+one program reaches every counter and routine. The table omits passes with no counter of their own
+(e.g., `lowerswitch`).
+
+| Counter or routine | Programs |
+|---|---|
+| `__divdi3`, `__moddi3` | `av_reduce`, `divide` |
+| `__udivhi3` | `divide`, `isqrt` |
+| `__umodhi3` | `divide`, `parse_ubx` |
+| `__umoddi3` | `divide`, `pcg_variants` |

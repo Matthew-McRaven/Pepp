@@ -27,15 +27,13 @@ struct Module;
 enum class SimplifyCFGCounter : u32 {
   BlockParamsRemoved = first_pass_counter,
   BlocksMerged,
-  JumpsReplaced,
   Count,
 };
 
 inline constexpr auto simplify_cfg_counter_names =
-    pass_counter_names<SimplifyCFGCounter>("block_params_removed", "blocks_merged", "jumps_replaced");
+    pass_counter_names<SimplifyCFGCounter>("block_params_removed", "blocks_merged");
 
-// Merges blocks, removes unreachable ones, and replaces a `brif` or `switch` with one jump where possible. Leaves
-// copies in place of the parameters it removes.
+// Merges blocks and removes unreachable ones. Replaces the parameters of a block with one incoming edge by copies.
 void simplify_cfg(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

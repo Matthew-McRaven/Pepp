@@ -143,7 +143,7 @@ private:
   pep::VectorAddresses _vectors = {};
   pep::OpcodePlane _opcodes;
   // Bloom filter used to rule out
-  pepp::SplitBlockBloom<u16, 256> _bp_filter;
+  pepp::bts::SplitBlockBloom<u16, 256> _bp_filter;
   u32 _filter_hits = 0;
   // Override this value once our id is known.
   Operation _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, Device::ID{0});

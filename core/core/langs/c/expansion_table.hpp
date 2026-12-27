@@ -26,7 +26,7 @@
 namespace pepp::tc::c {
 
 // Index of a macro expansion in an ExpansionTable. Zero means no expansion produced the token.
-using ExpansionID = pepp::OpaqueHandle<struct ExpansionTag, u32>;
+using ExpansionID = bts::OpaqueHandle<struct ExpansionTag, u32>;
 
 // A macro invocation.
 struct MacroExpansion {

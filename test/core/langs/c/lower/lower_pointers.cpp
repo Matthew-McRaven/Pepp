@@ -27,7 +27,7 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
   // In l, only pep10 extends the pointer, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %1 = ext.u16 %0 : (i16) -> i32\n  ret %1";
   for (const auto &[layout, pointer_class, long_tail] :
-       {Target{pep10(), "i16", pep10_tail}, Target{rv32(), "i32", "  ret %0"}}) {
+       {Target{pep10_data_layout(), "i16", pep10_tail}, Target{rv32_data_layout(), "i32", "  ret %0"}}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -141,7 +141,7 @@ TEST_CASE("C lowering adds to and subtracts pointers", "[scope:core][scope:core.
   // In d, only pep10 extends the difference, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %4 = ext.s16 %3 : (i16) -> i32\n  ret %4";
   for (const auto &[layout, pointer_class, difference_tail] :
-       {Target{pep10(), "i16", pep10_tail}, Target{rv32(), "i32", "  ret %3"}}) {
+       {Target{pep10_data_layout(), "i16", pep10_tail}, Target{rv32_data_layout(), "i32", "  ret %3"}}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,

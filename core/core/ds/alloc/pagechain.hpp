@@ -10,7 +10,7 @@ class BufferManager;
 class Buffer : public Slab<u8> {
 public:
   using page_offset_t = u16;
-  using ID = pepp::OpaqueHandle<struct BufferID, u16>;
+  using ID = OpaqueHandle<struct BufferID, u16>;
   static constexpr size_t SIZE = 0x1'0000; // 2^16 bytes, or 64KiB.
 
   // An ID is (generation << INDEX_BITS) | index. The index selects a slot in the BufferManager; the generation says

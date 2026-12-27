@@ -41,7 +41,7 @@ struct Module {
   bts::ObjectArena arena;
   bts::HashedStringPool names{arena};
   // Sets the class of a pointer.
-  DataLayout layout = pep10();
+  DataLayout layout = pep10_data_layout();
   // The reader and run_passes() set this form.
   IlForm form = IlForm::General;
   // Indexed by TypeID. Index 0 is unused. Each entry follows the types used by its fields.

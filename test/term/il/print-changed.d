@@ -13,3 +13,4 @@
 -  ret 1
  \}
 remove_unreachable_blocks @main: blocks 2 -> 1 \(-1\)
+remove_unreachable_blocks @main: ret 2 -> 1 \(-1\)

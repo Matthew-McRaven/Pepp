@@ -9,7 +9,7 @@ See <http://creativecommons.org/publicdomain/zero/1.0/>. */
 #pragma once
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 /* This is a fixed-increment version of Java 8's SplittableRandom generator
    See http://dx.doi.org/10.1145/2714064.2660195 and
@@ -24,4 +24,4 @@ constexpr u64 splitmix64(u64 z) {
   z = (z ^ (z >> 27)) * c2;
   return z ^ (z >> 31);
 }
-} // namespace pepp
+} // namespace pepp::bts

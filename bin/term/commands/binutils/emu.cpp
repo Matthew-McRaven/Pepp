@@ -74,6 +74,44 @@ std::optional<RegisterScan::RegisterRef> lookup(RegisterScan &scan, const std::s
   return ref;
 }
 
+// Returns the system's last Pep CPU, or nullptr if it has none.
+const PepISA3CPU *find_pep_cpu(System &system) {
+  const PepISA3CPU *cpu = nullptr;
+  for (auto *dev : *system.root())
+    if (const auto *found = dynamic_cast<const PepISA3CPU *>(dev); found != nullptr) cpu = found;
+  return cpu;
+}
+
+// The maximum stack usage of the user program. The OS calls it at address 0.
+class StackUsage {
+public:
+  StackUsage(RegisterScan &scan, RegisterScan::RegisterRef sp, RegisterScan::RegisterRef pc)
+      : _scan(scan), _sp(sp), _pc(pc) {}
+
+  // Call before every tick.
+  void sample() {
+    const auto sp = _scan.read<u16>(_sp, RegisterScan::Level::Host);
+    if (!_entry_sp) {
+      if (_scan.read<u16>(_pc, RegisterScan::Level::Host) == 0) _entry_sp = _lowest_sp = sp;
+    } else if (sp == static_cast<u16>(*_entry_sp + sizeof(u16))) _returned = true;
+    else if (!_returned) _lowest_sp = std::min(_lowest_sp, sp);
+  }
+
+  // Returns the maximum stack usage in bytes, or nullopt if the PC was never 0.
+  std::optional<u16> bytes() const {
+    if (!_entry_sp) return std::nullopt;
+    return static_cast<u16>(*_entry_sp - _lowest_sp);
+  }
+
+private:
+  RegisterScan &_scan;
+  RegisterScan::RegisterRef _sp, _pc;
+  std::optional<u16> _entry_sp;
+  u16 _lowest_sp = 0;
+  // True after the program returns, since the OS then pushes below the entry SP to report a nonzero result of main.
+  bool _returned = false;
+};
+
 // The most sequences printed by --histogram for each length.
 constexpr int max_printed_sequences = 10;
 
@@ -88,7 +126,7 @@ std::string stringize_opcode(const pep::ISADescription &isa, u8 opcode) {
 
 // Prints the most frequent opcode sequences of each length to stderr.
 void print_histogram(const PepInstructionHistogram &histogram, const pep::ISADescription &isa, u32 max_length) {
-  using Sequence = pepp::PrefixHistogram<u32>::Sequence;
+  using Sequence = pepp::bts::PrefixHistogram<u32>::Sequence;
   const auto &prefixes = histogram.histogram();
   const auto to_name = [&isa](u32 opcode) { return stringize_opcode(isa, static_cast<u8>(opcode)); };
   for (u32 length = 1; length <= max_length; ++length) {
@@ -241,6 +279,13 @@ int PeppEmulator::do_run(System &system) {
       return 1;
     }
   }
+  std::optional<StackUsage> stack_usage;
+  if (_opts.print_stack_usage) {
+    auto *scan = system.register_scan();
+    const auto sp = lookup(*scan, "SP"), pc = lookup(*scan, "PC");
+    if (!sp || !pc) return 1;
+    stack_usage.emplace(*scan, *sp, *pc);
+  }
   try {
     // Runs until every clock is disabled, e.g., by writing pwrOff. Each listing line is captured before its tick so
     // that nothing is printed for an instruction which never runs.
@@ -252,6 +297,7 @@ int PeppEmulator::do_run(System &system) {
         return 1;
       }
       const auto line = echo_from != nullptr ? echo_from->stringize_next_instruction() : std::string{};
+      if (stack_usage) stack_usage->sample();
       running = std::get<0>(system.tick()) != Device::ID{};
       // The last tick finds every clock disabled, and executes nothing.
       if (running) ++steps;
@@ -259,6 +305,14 @@ int PeppEmulator::do_run(System &system) {
       if (running && echo_from != nullptr) std::cout << line << '\n';
     }
     if (_opts.print_steps) std::cerr << "steps: " << steps << '\n';
+    if (stack_usage) {
+      const auto bytes = stack_usage->bytes();
+      if (!bytes) {
+        std::cerr << "Error: The program counter never reached 0, so there is no stack usage to print\n";
+        return 1;
+      }
+      std::cerr << "stack usage: " << *bytes << '\n';
+    }
   } catch (const std::exception &e) {
     std::cerr << "Error: Simulation stopped: " << e.what() << "\n";
     return 1;
@@ -302,7 +356,7 @@ int PeppEmulator::run() {
     trace_buffer = system->make_device<trace::BufferDevice>(cfg);
   }
   system->initialize();
-  const PepISA3CPU *cpu = nullptr;
+  const PepISA3CPU *cpu = find_pep_cpu(*system);
   std::optional<PepInstructionHistogram> histogram;
   // The next record to add to the histogram.
   tvm::Cursor unread;
@@ -316,13 +370,16 @@ int PeppEmulator::run() {
     });
   }
 
+  if (_opts.print_stack_usage && cpu == nullptr) {
+    std::cerr << "Error: --print-stack-usage needs a system with a Pep CPU\n";
+    return 1;
+  }
+
   if (const auto code = do_load(*system); code != 0) return code;
 
   // If tracing is enabled, wait to enable tracing until after initialization + loading.
   if (trace_buffer != nullptr) {
     if (_opts.histogram_max_length != 0) {
-      for (auto *dev : *system->root())
-        if (const auto *found = dynamic_cast<const PepISA3CPU *>(dev); found != nullptr) cpu = found;
       if (cpu == nullptr) {
         std::cerr << "Error: --histogram needs a system with a Pep CPU\n";
         return 1;

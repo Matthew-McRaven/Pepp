@@ -29,7 +29,7 @@
 namespace pepp::tc::ssa {
 
 // The index of a function's source location. Zero means no location.
-using SourceLocationID = pepp::OpaqueHandle<struct SourceLocationTag, u32>;
+using SourceLocationID = bts::OpaqueHandle<struct SourceLocationTag, u32>;
 
 // A three-address instruction.
 struct Ins {

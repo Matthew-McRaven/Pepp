@@ -55,7 +55,7 @@ Block *target_block(const Function &fn, const BlockCall &target) {
 // Returns the blocks targeted by a jump, each once.
 std::vector<Block *> unique_successors(const Function &fn, const Jump &jump) {
   std::vector<Block *> ret = successor_blocks(fn, jump);
-  sort_unique(ret);
+  bts::sort_unique(ret);
   return ret;
 }
 } // namespace
@@ -104,19 +104,14 @@ std::vector<Block *> post_order(const Function &fn,
   return ret;
 }
 
-ControlFlowGraph::ControlFlowGraph(const Function &fn)
-    : ControlFlowGraph(fn, [&](const Block &block) { return successor_blocks(fn, block.jump); }) {}
-
-ControlFlowGraph::ControlFlowGraph(const Function &fn,
-                                   const std::function<std::vector<Block *>(const Block &)> &successors)
-    : rpo(post_order(fn, successors)), _rpo_numbers(fn.blocks.size()) {
+ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)), _rpo_numbers(fn.blocks.size()) {
   std::ranges::reverse(rpo);
   for (u32 number = 0; number < rpo.size(); ++number) _rpo_numbers[rpo[number]->id] = number;
   // preds() returns layout order, so add the edges in it.
   std::vector<std::pair<u32, Block *>> edges;
   for (Block *block : fn.blocks)
     for (const Block *to : unique_successors(fn, block->jump)) edges.emplace_back(to->id, block);
-  _preds = VecGraph<Block *>(fn.blocks.size(), edges);
+  _preds = bts::VecGraph<Block *>(fn.blocks.size(), edges);
 }
 
 std::span<Block *const> ControlFlowGraph::preds(const Block *block) const { return _preds.successors(block->id); }

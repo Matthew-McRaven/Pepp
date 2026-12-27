@@ -30,10 +30,10 @@
 namespace pepp::tc::ldscript {
 
 // Identifies one output section. Numbered from 1 in output section allocation order.
-using OutputSectionID = pepp::OpaqueHandle<struct OutputSectionTag, u32>;
+using OutputSectionID = bts::OpaqueHandle<struct OutputSectionTag, u32>;
 // Identifies one input section match, such as `*(.text)` in a linker script and used to order input sections within an
 // output section.
-using InputSectionDescriptionID = pepp::OpaqueHandle<struct InputSectionDescriptionTag, u32>;
+using InputSectionDescriptionID = bts::OpaqueHandle<struct InputSectionDescriptionTag, u32>;
 
 // Symbol whose address is the program's entry point (e.g., ENTRY(_start)).
 struct Entry {

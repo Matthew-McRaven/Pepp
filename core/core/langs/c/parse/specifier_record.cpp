@@ -45,7 +45,7 @@ struct MemberList {
   std::vector<Member> members = {};
   // Where each name is declared, for a duplicate's note. For a name inside an anonymous member, the site is the
   // member's keyword.
-  std::unordered_map<IdentID, SourceSite, pepp::handle_hash<IdentID>> sites = {};
+  std::unordered_map<IdentID, SourceSite, bts::handle_hash<IdentID>> sites = {};
 };
 
 // Add a member's names to the list, rejecting a duplicate (C23 6.2.3p1, 6.7p3). An anonymous member's names belong to

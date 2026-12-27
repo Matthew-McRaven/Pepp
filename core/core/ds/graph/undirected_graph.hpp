@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 // An undirected graph over nodes numbered from zero. Takes edges one at a time, unlike VecGraph.
 class UndirectedGraph {
@@ -61,4 +61,4 @@ private:
   std::vector<std::vector<u32>> _neighbors;
 };
 
-} // namespace pepp
+} // namespace pepp::bts

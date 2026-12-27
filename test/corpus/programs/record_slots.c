@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// Copies records whose lifetimes do not overlap, so `coalesce` can give them one stack slot and remove the copy.
+// Copies a local record and passes records by value.
 struct record {
   int values[8];
 };

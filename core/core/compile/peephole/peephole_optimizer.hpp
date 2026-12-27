@@ -50,8 +50,8 @@ template <PeepholeTarget Target> struct PeepholeMatch {
   typename Target::RegisterMask live_after;
   // The first instruction after the last line. Null if a line that takes space comes first or none follows.
   const typename Target::Line *next_instruction;
-  // The first instruction at the last line's branch target, or null. Points to the original line, so a rule may rely
-  // only on an instruction that no rule matches.
+  // The first instruction at the last line's branch target, or null. Points to the original line, even if a rule has
+  // rewritten it.
   const typename Target::Line *target_instruction;
   bool is_dead(typename Target::RegisterMask registers) const { return (live_after & registers) == 0; }
 };

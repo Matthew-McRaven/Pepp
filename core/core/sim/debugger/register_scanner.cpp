@@ -89,7 +89,7 @@ std::optional<RegisterScan::RegisterRef> RegisterScan::find(std::string_view nam
     return own.ref;
 
   // The set of all devices below scope. Collected once rather than walking the tree for every register.
-  std::unordered_set<Device::ID, pepp::handle_hash<Device::ID>> in_scope;
+  std::unordered_set<Device::ID, pepp::bts::handle_hash<Device::ID>> in_scope;
   for (const auto dev : *node)
     if (dev->id() != scope) in_scope.insert(dev->id());
   // Otherwise try to find a match amongst the device's children.
@@ -134,7 +134,7 @@ std::size_t RegisterScan::reset(std::initializer_list<Register::Kind> kinds) {
 }
 
 // Initialize the hash with the correct initial value for our FNV-a1 hash algorithm.
-RegisterScan::Selection::Selection(RegisterScan *scan) : _scan(scan), _hash(pepp::fnv_1a_basis()) {}
+RegisterScan::Selection::Selection(RegisterScan *scan) : _scan(scan), _hash(pepp::bts::fnv_1a_basis()) {}
 RegisterScan::Selection::Selection() : Selection(nullptr) {}
 
 bool RegisterScan::Selection::add(RegisterRef ref) {
@@ -151,7 +151,7 @@ bool RegisterScan::Selection::add(RegisterRef ref) {
   else if (reg->byte_width > sizeof(u64)) return false;
   _regs.push_back(ref.reg);
   _widths.push_back(reg->byte_width);
-  _hash = pepp::fnv_1a(ref.reg.value, _hash);
+  _hash = pepp::bts::fnv_1a(ref.reg.value, _hash);
   return true;
 }
 

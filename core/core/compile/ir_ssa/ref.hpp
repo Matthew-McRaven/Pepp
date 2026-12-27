@@ -31,13 +31,13 @@ enum class RefKind : u8 {
 };
 
 // The index of a function's temporary. Zero is null.
-using TmpID = pepp::OpaqueHandle<struct TmpTag, u32>;
+using TmpID = bts::OpaqueHandle<struct TmpTag, u32>;
 // The index of a function's constant.
-using ConID = pepp::OpaqueHandle<struct ConTag, u32>;
+using ConID = bts::OpaqueHandle<struct ConTag, u32>;
 // The index of a call site in a function.
-using CallID = pepp::OpaqueHandle<struct CallTag, u32>;
+using CallID = bts::OpaqueHandle<struct CallTag, u32>;
 // The index of an aggregate type in a module. Zero is null.
-using TypeID = pepp::OpaqueHandle<struct TypeTag, u32>;
+using TypeID = bts::OpaqueHandle<struct TypeTag, u32>;
 
 // An operand of an IL instruction. The default Ref is null.
 struct Ref {

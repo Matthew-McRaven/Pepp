@@ -33,7 +33,7 @@ namespace pepp::bts {
 // A bump allocator that frees objects in bulk and runs non-trivial destructors in reverse creation order.
 class ObjectArena {
 public:
-  using Generation = pepp::OpaqueHandle<struct ObjectArenaGenerationTag, std::uint64_t>;
+  using Generation = OpaqueHandle<struct ObjectArenaGenerationTag, std::uint64_t>;
   static constexpr std::size_t DEFAULT_CHUNK_SIZE = 8192;
   struct Mark {
     std::size_t chunk_count = 0;

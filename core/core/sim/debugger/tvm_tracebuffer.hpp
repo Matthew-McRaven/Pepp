@@ -469,7 +469,7 @@ private:
     // One data chain per initiator writing into this slot, so that concurrent recorders cannot fragment each other's
     // payloads. Created on first write and then kept across reset() -- a cleared chain owns no buffers, so a retained
     // entry costs one map node and saves rebuilding the chain for an initiator that records here again.
-    std::unordered_map<Device::ID, std::unique_ptr<pepp::bts::BufferChain>, pepp::handle_hash<Device::ID>> data;
+    std::unordered_map<Device::ID, std::unique_ptr<pepp::bts::BufferChain>, pepp::bts::handle_hash<Device::ID>> data;
     // Ordinals handed out in this slot, which is also the number of location-buffer entries in use. Decremented by
     // abort() to allowe reuse of that aborted slot. An ordinal whose recording has not committed yet reads back as a
     // tombstone (a program that immediately halts).
@@ -566,7 +566,7 @@ private:
   // recording. Sizing this to the Device::ID space would allocate hundreds of idle std::vectors to serve the one or two
   // are actual initiators. Entries are created on first begin() and then kept, so a device's scratch buffers
   // keep their capacity across programs instead of reallocating on every instruction.
-  std::unordered_map<Device::ID, Recording, pepp::handle_hash<Device::ID>> _recordings;
+  std::unordered_map<Device::ID, Recording, pepp::bts::handle_hash<Device::ID>> _recordings;
   // If non-nullptr, a cached pointer from _recordings for the open recording.
   Recording *_open = nullptr;
 

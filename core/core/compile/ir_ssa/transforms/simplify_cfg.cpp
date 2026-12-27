@@ -38,8 +38,6 @@
  */
 
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
-#include <algorithm>
-#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -84,52 +82,17 @@ u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
   return ret;
 }
 
-bool is_empty(const Block &block) { return block.params.empty() && has_only_nops(block); }
-
-bool is_conditional(const Jump &jump) { return jump.op == JumpOp::Brif || jump.op == JumpOp::Switch; }
-
-// Returns nullopt unless the targets of a `brif` or `switch` are one block with equal arguments, or empty blocks with
-// one jump. We reject a shared `brif` or `switch`, since simplify_cfg() could then loop forever.
-std::optional<Jump> replacement_jump(const Jump &jump) {
-  if (!is_conditional(jump)) return std::nullopt;
-  const std::span<const BlockCall> targets = jump.successors();
-  const BlockCall &first = targets.front();
-  const Jump &next = first.block->jump;
-  if (std::ranges::all_of(targets, [&](const BlockCall &target) { return target == first; }))
-    return Jump{JumpOp::Jump, {}, {first}};
-  else if (!is_conditional(next) && std::ranges::all_of(targets, [&](const BlockCall &target) {
-             return is_empty(*target.block) && target.block->jump == next;
-           }))
-    return next;
-  return std::nullopt;
-}
-
-u64 replace_jumps(Function &fn) {
-  u64 ret = 0;
-  for (Block *block : fn.blocks)
-    if (std::optional<Jump> jump = replacement_jump(block->jump)) {
-      block->jump = std::move(*jump);
-      ++ret;
-    }
-  return ret;
-}
-
 } // namespace
 
 void simplify_cfg(Function &fn, const Module &, PassContext &context) {
-  u64 merged = 0;
-  u64 replaced = 0;
-  do {
-    // Remove unreachable blocks first, since count_incoming_edges() also counts their edges.
-    remove_unreachable_blocks(fn);
-    const std::vector<u32> incoming = count_incoming_edges(fn);
-    const u64 params_removed = replace_params(fn, incoming);
-    merged = merge_blocks(fn, incoming);
-    replaced = replace_jumps(fn);
-    context.count(fn, SimplifyCFGCounter::BlockParamsRemoved, params_removed);
-    context.count(fn, SimplifyCFGCounter::BlocksMerged, merged);
-    context.count(fn, SimplifyCFGCounter::JumpsReplaced, replaced);
-  } while (merged || replaced);
+  // Remove unreachable blocks first, since count_incoming_edges() also counts their edges.
+  remove_unreachable_blocks(fn);
+  const std::vector<u32> incoming = count_incoming_edges(fn);
+  const u64 params_removed = replace_params(fn, incoming);
+  const u64 merged = merge_blocks(fn, incoming);
+  context.count(fn, SimplifyCFGCounter::BlockParamsRemoved, params_removed);
+  context.count(fn, SimplifyCFGCounter::BlocksMerged, merged);
+  remove_unreachable_blocks(fn);
 }
 
 } // namespace pepp::tc::ssa

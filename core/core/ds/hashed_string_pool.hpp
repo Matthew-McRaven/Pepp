@@ -27,7 +27,7 @@
 namespace pepp::bts {
 
 // Zero marks a missing string.
-using StringID = pepp::OpaqueHandle<struct HashedStringTag, u32>;
+using StringID = OpaqueHandle<struct HashedStringTag, u32>;
 
 // A pool of strings interned into a borrowed arena.
 // Call reset() after resetting or releasing the arena.

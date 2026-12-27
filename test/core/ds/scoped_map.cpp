@@ -20,9 +20,9 @@
 
 TEST_CASE("Scoped map restores shadowed entries when the inner scope is popped",
           "[scope:core][scope:core.ds][kind:unit][arch:*]") {
-  using Key = pepp::OpaqueHandle<struct ScopedMapTestTag>;
+  using Key = pepp::bts::OpaqueHandle<struct ScopedMapTestTag>;
   constexpr Key shadowed{1}, outer_only{2};
-  pepp::ScopedMap<Key, int> map;
+  pepp::bts::ScopedMap<Key, int> map;
   map.pop_scope();
   CHECK_FALSE(map.lookup(shadowed));
   CHECK_FALSE(map.lookup_innermost(shadowed));

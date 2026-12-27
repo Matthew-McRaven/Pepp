@@ -30,7 +30,7 @@ namespace pepp::link {
 using tc::Severity;
 
 // Index of a symbol in InputSymbols. 0 is STN_UNDEF.
-using InputSymbolID = pepp::OpaqueHandle<struct InputSymbolTag, u32>;
+using InputSymbolID = bts::OpaqueHandle<struct InputSymbolTag, u32>;
 consteval void allow_opaque_handle_add(InputSymbolID);
 consteval void allow_opaque_handle_increment(InputSymbolID);
 
@@ -105,7 +105,7 @@ using DiagnosticCode =
 std::string_view to_string(const DiagnosticCode &code);
 
 // Index of an input in LinkConfig::inputs, for problems found before the input has a file ID.
-using ConfigInputID = pepp::OpaqueHandle<struct ConfigInputTag, u32>;
+using ConfigInputID = bts::OpaqueHandle<struct ConfigInputTag, u32>;
 // A byte offset within an input file
 struct ConfigInputOffset {
   ConfigInputID input;

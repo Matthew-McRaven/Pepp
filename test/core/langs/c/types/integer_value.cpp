@@ -26,7 +26,7 @@ TEST_CASE("C integer values follow C semantics for each type", "[scope:core][sco
   using namespace pepp::tc::c;
   using namespace pepp::tc::expr;
 
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     auto &builtins = ctx.builtin_types();

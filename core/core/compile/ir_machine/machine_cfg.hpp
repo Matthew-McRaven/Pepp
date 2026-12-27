@@ -89,7 +89,7 @@ private:
   MachineCFG(std::span<MachineIR *const> lines, std::span<const std::optional<LineControlFlow>> flows);
 
   std::vector<MachineBlock> _blocks;
-  VecGraph<u32> _successors, _predecessors;
+  bts::VecGraph<u32> _successors, _predecessors;
   std::unordered_map<const core::symbol::Entry *, u32> _blocks_by_label;
 };
 

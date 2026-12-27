@@ -24,7 +24,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering defines file-scope objects as data", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -48,7 +48,7 @@ TEST_CASE("C lowering defines file-scope objects as data", "[scope:core][scope:c
 
 TEST_CASE("C lowering shares one data object between equal string literals",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -74,7 +74,7 @@ TEST_CASE("C lowering shares one data object between equal string literals",
 
 TEST_CASE("C lowering defines each static local as a data object of its function",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -103,7 +103,7 @@ TEST_CASE("C lowering defines each static local as a data object of its function
 
 TEST_CASE("C lowering takes the linkage of a definition from its declarations",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -130,7 +130,7 @@ TEST_CASE("C lowering takes the linkage of a definition from its declarations",
   // GNU C89 exports a plain inline definition.
   CompileOptions c89;
   c89.std = CStd::C89;
-  CompileContext ctx(pep10(), c89);
+  CompileContext ctx(pep10_data_layout(), c89);
   ssa::Module module;
   lower_source(ctx, "inline int f(void) { return 1; }\n", module);
   CHECK(function_text(module, 0).contains("define @f("));

@@ -23,7 +23,7 @@
 #include "core/ds/sliding_window.hpp"
 #include "core/integers.h"
 
-static_assert(std::forward_iterator<pepp::PrefixHistogram<u32>::ElementsIterator>);
+static_assert(std::forward_iterator<pepp::bts::PrefixHistogram<u32>::ElementsIterator>);
 
 namespace {
 struct SequenceCount {
@@ -32,7 +32,7 @@ struct SequenceCount {
   bool operator==(const SequenceCount &) const = default;
 };
 
-std::vector<SequenceCount> copy_sequences(const pepp::PrefixHistogram<u32> &histogram, u32 length) {
+std::vector<SequenceCount> copy_sequences(const pepp::bts::PrefixHistogram<u32> &histogram, u32 length) {
   std::vector<SequenceCount> ret;
   for (const auto sequence : histogram.sequences(length)) {
     SequenceCount copy{{}, sequence.count()};
@@ -44,7 +44,7 @@ std::vector<SequenceCount> copy_sequences(const pepp::PrefixHistogram<u32> &hist
 } // namespace
 
 TEST_CASE("PrefixHistogram", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
-  pepp::PrefixHistogram<u32> histogram;
+  pepp::bts::PrefixHistogram<u32> histogram;
   histogram.add(std::vector<u32>{0x100, 0x400});
   histogram.add(std::vector<u32>{0x100, 0x400});
   histogram.add(std::vector<u32>{0x100, 0x300});
@@ -60,8 +60,8 @@ TEST_CASE("PrefixHistogram", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
 }
 
 TEST_CASE("PrefixHistogram counts the prefixes of a SlidingWindow", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
-  pepp::SlidingWindow<u32> window(3);
-  pepp::PrefixHistogram<u32> histogram;
+  pepp::bts::SlidingWindow<u32> window(3);
+  pepp::bts::PrefixHistogram<u32> histogram;
   for (const u32 value : {1, 2, 1, 2, 1}) {
     window.push(value);
     histogram.add(window.newest_first());

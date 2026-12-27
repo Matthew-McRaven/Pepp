@@ -34,7 +34,7 @@ public:
 
 private:
   // Maps the name of each internal data definition to whether its address escapes.
-  std::unordered_map<bts::StringID, bool, handle_hash<bts::StringID>> _internal_data;
+  std::unordered_map<bts::StringID, bool, bts::handle_hash<bts::StringID>> _internal_data;
 };
 
 } // namespace pepp::tc::ssa

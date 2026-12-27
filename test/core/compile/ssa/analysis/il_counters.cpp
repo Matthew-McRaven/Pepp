@@ -73,6 +73,10 @@ define @g(%a: i16) -> i16 {
   CHECK(counter(IlCounter::MissingLocations) == 5);
   CHECK(f.counters[op_counter(Op::Call)] == 2);
   CHECK(f.counters[op_counter(Op::Nop)] == 1);
+  CHECK(f.counters[jump_counter(JumpOp::Jump)] == 1);
+  CHECK(f.counters[jump_counter(JumpOp::Ret)] == 1);
+  CHECK(f.counters[jump_counter(JumpOp::Brif)] == 0);
   CHECK(il_counter_name(op_counter(Op::Load)) == "load");
+  CHECK(il_counter_name(jump_counter(JumpOp::Trap)) == "trap");
   CHECK(il_counter_name(std::to_underlying(IlCounter::Count)).empty());
 }

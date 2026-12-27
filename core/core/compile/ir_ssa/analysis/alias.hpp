@@ -107,4 +107,8 @@ private:
   u8 _pointer_bytes;
 };
 
+// Returns unescaped start-block allocs of constant size without volatile access. Editing the block invalidates them.
+std::vector<const Ins *> find_unescaped_allocs(const Function &fn, const BaseOffsets &offsets,
+                                               const AliasAnalysis &aliases);
+
 } // namespace pepp::tc::ssa

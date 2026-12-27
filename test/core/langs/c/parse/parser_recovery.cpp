@@ -28,7 +28,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser resumes after malformed declarators", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int partial, ; int missing\nconst unsigned good;\n"
                                       "int (*p int a[3][] int b[2 int *_Atomic const q;\n"
                                       "int qa, qb qc; unsigned use = sizeof qa; int tail =");
@@ -55,7 +55,7 @@ TEST_CASE("C parser resumes after malformed declarators", "[scope:core][scope:co
 }
 
 TEST_CASE("C parser resumes after a bad member", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   // Recovery skips from a bad member or enumerator through the ';' after the closing '}'.
   const auto unit = parse_source(ctx, "struct S { void v; int x; } const lost; int good;\n"
                                       "struct T { int (y; } t; int kept;\n"
@@ -76,7 +76,7 @@ TEST_CASE("C parser resumes after a bad member", "[scope:core][scope:core.langs]
 }
 
 TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "#define DECL(n) int n\nDECL(value)\n");
   REQUIRE(unit.declarations.size() == 1);
   CHECK(ctx.idents().text(unit.declarations.front().name) == "value");
@@ -95,7 +95,7 @@ TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][
 
 TEST_CASE("C parser reports a malformed declaration once and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   std::string input;
   std::string expected_message;
   std::optional<u32> invocation_row;

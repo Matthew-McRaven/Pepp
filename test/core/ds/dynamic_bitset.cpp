@@ -23,7 +23,7 @@
 #include <vector>
 
 TEST_CASE("DynamicBitset", "[scope:core][scope:core.ds][kind:unit][arch:*][!throws]") {
-  using pepp::DynamicBitset;
+  using pepp::bts::DynamicBitset;
 
   // Bits 63 and 64 straddle a word boundary. Word 2 stays zero to exercise the skip.
   DynamicBitset lhs(200), rhs(200);

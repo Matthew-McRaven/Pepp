@@ -10,6 +10,6 @@ BISECT: running pass \(4\) ssa
 BISECT: running pass \(5\) gvn
 BISECT: NOT running pass \(6\) gcm
 #...
-BISECT: NOT running pass \(12\) gcm
+BISECT: NOT running pass \(11\) gcm
 #...
 error: run 4 \(gvn\): expected ssa, got general

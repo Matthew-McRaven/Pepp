@@ -87,14 +87,14 @@ struct ModuleState {
 
   const CompileContext &ctx;
   ssa::Module &module;
-  std::unordered_map<EntityID, bts::StringID, pepp::handle_hash<EntityID>> symbols;
+  std::unordered_map<EntityID, bts::StringID, bts::handle_hash<EntityID>> symbols;
   // Maps the interned bytes and alignment of a string literal to the symbol of its data object. The alignment is part
   // of the key because equal bytes can come from different code unit types.
   std::map<std::pair<bts::StringID, u32>, bts::StringID> string_symbols;
   // Maps each RecordType to its IL type, so two definitions with one tag get separate types.
   std::unordered_map<const RecordType *, ssa::TypeID> record_types;
   // The first declaration of each file-scope entity, for looking up the base of an address constant.
-  std::unordered_map<EntityID, const Declaration *, pepp::handle_hash<EntityID>> declarations;
+  std::unordered_map<EntityID, const Declaration *, bts::handle_hash<EntityID>> declarations;
   // In order of first use.
   std::vector<UsedFunction> used_functions;
 };

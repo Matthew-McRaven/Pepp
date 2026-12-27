@@ -62,9 +62,9 @@ private:
   const CallGraphNode &node(const Function &fn) const { return _nodes.at(fn.name); }
 
   // Keyed by Function::name.
-  std::unordered_map<bts::StringID, CallGraphNode, handle_hash<bts::StringID>> _nodes;
+  std::unordered_map<bts::StringID, CallGraphNode, bts::handle_hash<bts::StringID>> _nodes;
   // Each edge points from a component to one of its functions.
-  VecGraph<Function *> _components;
+  bts::VecGraph<Function *> _components;
 };
 
 } // namespace pepp::tc::ssa

@@ -67,7 +67,7 @@ DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : 
   std::vector<std::pair<u32, Block *>> edges;
   for (Block *block : fn.blocks)
     if (const Block *parent = node(block).idom) edges.emplace_back(parent->id, block);
-  _children = VecGraph<Block *>(fn.blocks.size(), edges);
+  _children = bts::VecGraph<Block *>(fn.blocks.size(), edges);
 }
 
 Block *DominatorTree::intersect(const ControlFlowGraph &cfg, Block *a, Block *b) const {

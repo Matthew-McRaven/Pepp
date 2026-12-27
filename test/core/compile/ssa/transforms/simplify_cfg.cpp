@@ -49,92 +49,39 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 }
 )");
 
-  // The brif becomes the `jump ^join(%x)` shared by ^a and ^b, and the switch becomes the `ret %p` shared by ^zero and
-  // ^one.
-  const auto record = rewrite(R"(define @g(%c: i32, %x: i32) -> i32 {
+  // Merges a chain of blocks with one incoming edge each, and a latch into its loop header.
+  const auto record = rewrite(R"(define @g(%c: i32) {
 ^start:
-  brif %c, ^a, ^b
+  jump ^a(%c)
 
-^a:
-  jump ^join(%x)
+^a(%p: i32):
+  jump ^b
 
 ^b:
-  jump ^join(%x)
+  brif %p, ^loop, ^done
 
-^join(%p: i32):
-  switch %p, ^zero, [1: ^one]
+^loop:
+  jump ^latch
 
-^zero:
-  ret %p
+^latch:
+  jump ^loop
 
-^one:
-  ret %p
+^done:
+  ret
 }
 )");
-  CHECK(*record.text == R"(define @g(%c: i32, %x: i32) -> i32 {
+  CHECK(*record.text == R"(define @g(%c: i32) {
 ^start:
-  %p = copy %x : (i32) -> i32
-  ret %p
+  %p = copy %c : (i32) -> i32
+  brif %p, ^loop, ^done
+
+^loop:
+  jump ^loop
+
+^done:
+  ret
 }
 )");
   CHECK(counter_value(record, SimplifyCFGCounter::BlockParamsRemoved) == 1);
-  CHECK(counter_value(record, SimplifyCFGCounter::BlocksMerged) == 1);
-  CHECK(counter_value(record, SimplifyCFGCounter::JumpsReplaced) == 2);
-
-  // ^join keeps its parameter, since ^start passes it different arguments. The equal arguments to ^end turn the brif in
-  // ^join into a jump, and ^end merges into ^join.
-  CHECK(*rewrite(R"(define @h(%c: i32, %d: i32) -> i32 {
-^start:
-  brif %c, ^join(1), ^join(0)
-
-^join(%p: i32):
-  brif %d, ^end(%p), ^end(%p)
-
-^end(%q: i32):
-  ret %q
-}
-)")
-             .text == R"(define @h(%c: i32, %d: i32) -> i32 {
-^start:
-  brif %c, ^join(1), ^join(0)
-
-^join(%p: i32):
-  %q = copy %p : (i32) -> i32
-  ret %q
-}
-)");
-
-  // ^a and ^b are empty blocks ending in equal brifs, which stay. The brif in ^d becomes a jump, and ^e then merges
-  // into ^d, which jumps to itself.
-  CHECK(*rewrite(R"(define @loop(%c: i32) {
-^start:
-  brif %c, ^a, ^d
-
-^a:
-  brif %c, ^a, ^b
-
-^b:
-  brif %c, ^a, ^b
-
-^d:
-  brif %c, ^e, ^e
-
-^e:
-  jump ^d
-}
-)")
-             .text == R"(define @loop(%c: i32) {
-^start:
-  brif %c, ^a, ^d
-
-^a:
-  brif %c, ^a, ^b
-
-^b:
-  brif %c, ^a, ^b
-
-^d:
-  jump ^d
-}
-)");
+  CHECK(counter_value(record, SimplifyCFGCounter::BlocksMerged) == 3);
 }

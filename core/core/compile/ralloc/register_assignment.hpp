@@ -29,7 +29,7 @@
 namespace pepp::tc::ralloc {
 
 // A register of the target, numbered from one. Zero means memory.
-using RegisterID = pepp::OpaqueHandle<struct RegisterTag, u8>;
+using RegisterID = bts::OpaqueHandle<struct RegisterTag, u8>;
 
 struct RegisterAssignment {
   // Indexed by TmpID.

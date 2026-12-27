@@ -54,9 +54,9 @@ size:    .EQUATE 2)");
   CHECK(optimize(run_peephole, source, 1) == source);
 }
 
-TEST_CASE("Pep/10 peephole removes a branch to the next instruction and replaces a BR to a RET",
+TEST_CASE("Pep/10 peephole removes and follows branches, and replaces a BR to a RET",
           "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // Data separates BR c from its target, no RET is conditional, and no line declares far.
+  // Data separates BR c from its target, no RET is conditional, no line declares far, and BR loop leads to itself.
   CHECK(optimize(run_peephole, R"(         BREQ    a,i
 a:
 b:
@@ -70,7 +70,18 @@ c:
          NOTA
 done:
          RET
-         BR      far,i)") == R"(a:
+         BR      far,i
+         BRLT    hop,i
+         BR      hop,i
+         BRGE    back,i
+fwd:
+         NOTA
+back:
+         BR      fwd,i
+hop:
+         BR      done,i
+loop:
+         BR      loop,i)") == R"(a:
 b:
          NOTA
          BR      c
@@ -82,7 +93,17 @@ c:
          NOTA
 done:
          RET
-         BR      far)");
+         BR      far
+         BRLT    done
+         RET
+fwd:
+         NOTA
+back:
+         BR      fwd
+hop:
+         RET
+loop:
+         BR      loop)");
 }
 
 TEST_CASE("Pep/10 peephole removes a redundant compare with 0",

@@ -355,7 +355,7 @@ pepp::bts::Buffer::ID TraceBuffer::data_predecessor(pepp::bts::Buffer::ID id) co
 
 // --- Inspection ---
 
-u32 TraceBuffer::hash(bits::span<const u8> data) { return static_cast<u32>(pepp::fnv_1a(data)); }
+u32 TraceBuffer::hash(bits::span<const u8> data) { return static_cast<u32>(pepp::bts::fnv_1a(data)); }
 
 u32 TraceBuffer::stencil_hits(u32 h) const {
   auto it = _stencil_map.find(h);
@@ -377,7 +377,7 @@ const TraceBuffer::StencilEntry *TraceBuffer::resolve_body(bits::span<const u8> 
   // If the program is too short, the overhead of the call would be more than we save by promoting it.
   if (body.size() < PROMOTION_THRESHOLD) return nullptr;
 
-  u32 hash = static_cast<u32>(pepp::fnv_1a(body));
+  u32 hash = static_cast<u32>(pepp::bts::fnv_1a(body));
 
   // Already promoted? A hash match is not proof of a body match -- the hash is a truncated 32-bit FNV, so two distinct
   // bodies can collide. Substituting a CALL on a collision would replay someone else's memory writes in place of this

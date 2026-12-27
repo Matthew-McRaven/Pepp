@@ -37,16 +37,16 @@ public:
   Liveness(const Function &fn, const ControlFlowGraph &cfg);
 
   // Includes the block's parameters, except unused ones.
-  const DynamicBitset &live_in(const Block *block) const;
+  const bts::DynamicBitset &live_in(const Block *block) const;
   // Includes the arguments of the jump. Excludes the jump's other operands unless they are also live into a successor.
-  const DynamicBitset &live_out(const Block *block) const;
+  const bts::DynamicBitset &live_out(const Block *block) const;
   // Takes each class's maximum separately, so the two maxima may come from different points.
   RegisterPressure max_pressure(const Block *block) const;
 
 private:
   struct LivenessBlockInfo {
-    DynamicBitset in;
-    DynamicBitset out;
+    bts::DynamicBitset in;
+    bts::DynamicBitset out;
     RegisterPressure pressure;
   };
 

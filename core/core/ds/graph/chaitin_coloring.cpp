@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace pepp {
+namespace pepp::bts {
 
 namespace {
 // Removes a node with the fewest neighbors left until none remains, taking the lowest node number on a tie. Returns the
@@ -59,4 +59,4 @@ std::vector<u32> chaitin_coloring(const UndirectedGraph &graph, std::span<const 
   return ret;
 }
 
-} // namespace pepp
+} // namespace pepp::bts

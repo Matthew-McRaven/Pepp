@@ -32,7 +32,7 @@
 namespace pepp::link {
 
 // A symbol of the link after merging InputSymbols. 0 remains STN_UNDEF.
-using SymbolID = pepp::OpaqueHandle<struct SymbolTag, u32>;
+using SymbolID = bts::OpaqueHandle<struct SymbolTag, u32>;
 
 // Resolved definition of a single symbol.
 struct Symbol {
@@ -95,7 +95,7 @@ private:
   // Indexed by SymbolID.
   std::vector<Forward> _forward;
   // Sparse since few symbols are common.
-  std::unordered_map<SymbolID, CommonSize, pepp::handle_hash<SymbolID>> _commons;
+  std::unordered_map<SymbolID, CommonSize, bts::handle_hash<SymbolID>> _commons;
 };
 
 // Decide which symbol of the link each entry of table refers to, and which definition owns each symbol. Follows Ian

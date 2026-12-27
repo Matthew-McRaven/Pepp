@@ -94,7 +94,7 @@ Ref make_ssa_name(Renaming &renaming, TmpID original) {
 
 // Returns an error for each temporary read before any definition on some path.
 std::vector<VerifierError> find_uninitialized(const Function &fn, const Module &module, const Liveness &liveness) {
-  DynamicBitset uninitialized = liveness.live_in(fn.start());
+  bts::DynamicBitset uninitialized = liveness.live_in(fn.start());
   // live_in() includes a block's parameters, but entering the function defines those of the start block.
   for (const TmpID param : fn.start()->params) uninitialized.reset(param.value);
   NameState names(fn, module);
@@ -141,9 +141,9 @@ void insert_block_params(Renaming &renaming, const UseDefLists &lists, const Liv
     // find_uninitialized() reported nothing, so a single definition dominates every read.
     if (lists.def_count(tmp) <= 1) continue;
     // Blocks where a definition is live out.
-    DynamicBitset def_blocks(fn.blocks.size());
+    bts::DynamicBitset def_blocks(fn.blocks.size());
     // Blocks that take the temporary as a parameter, and blocks already tested as joins.
-    DynamicBitset visited(fn.blocks.size());
+    bts::DynamicBitset visited(fn.blocks.size());
     std::vector<const Block *> worklist;
     for (Block *block : fn.blocks) {
       // A block that already takes the temporary as a parameter needs no second one.

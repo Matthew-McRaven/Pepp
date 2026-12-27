@@ -30,7 +30,7 @@ class System;
 
 std::string child_name(std::string_view parent_fullname, std::string_view child_basename);
 struct Device {
-  using ID = pepp::OpaqueHandle<struct DeviceIDTag, u8>;
+  using ID = pepp::bts::OpaqueHandle<struct DeviceIDTag, u8>;
   using IDGenerator = std::function<Device::ID()>;
   // Do not parse or serialize: id, fullname, or skip_serialize.
   // They are inferred at device creation time

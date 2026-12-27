@@ -273,8 +273,6 @@ void do_gnuhash(pepp::bts::ElfMachineType t, std::string fname) {
 
 TEST_CASE("Emit .gnu.hash and .hash sections", "[scope:elf][kind:unit][arch:*]") {
   using namespace pepp::bts;
-  using pepp::djb;
-  using pepp::elf_hash;
   using Packed = PackedElfLE32;
 
   SECTION("Emit a working 32-bit, little-endian .hash") {

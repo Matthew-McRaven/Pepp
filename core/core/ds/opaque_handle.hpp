@@ -2,7 +2,7 @@
 
 #include "core/integers.h"
 
-namespace pepp {
+namespace pepp::bts {
 
 // For each opaque handle you want to allow pre/post increment on, define:
 // consteval void allow_opaque_handle_increment(MYTYPE);
@@ -63,4 +63,4 @@ template <class Tag, class Underlying> struct handle_hash<OpaqueHandle<Tag, Unde
     return std::hash<Underlying>{}(v.value);
   }
 };
-} // namespace pepp
+} // namespace pepp::bts

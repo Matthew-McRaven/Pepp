@@ -25,6 +25,6 @@ namespace pepp::tc::ralloc {
 // Returns every node in elimination order. Thorup's heuristic gives small bags for structured code (Mikkel Thorup, "All
 // Structured Programs have Small Tree-Width and Good Register Allocation", Appendix A). Nodes must follow layout order,
 // since the heuristic skips an edge from node i to i + 1 as falling through. Every edge must target a node.
-std::vector<u32> thorup_elimination_ordering(const VecGraph<u32> &cfg);
+std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg);
 
 } // namespace pepp::tc::ralloc

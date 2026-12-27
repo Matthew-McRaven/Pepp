@@ -30,7 +30,7 @@ using Node = pepp::tc::ralloc::TreeDecomposition::Node;
 
 bool holds(const Node &node, u32 vertex) { return std::ranges::binary_search(node.bag, vertex); }
 
-void check_decomposition(const pepp::VecGraph<u32> &cfg, const std::vector<Node> &nodes) {
+void check_decomposition(const pepp::bts::VecGraph<u32> &cfg, const std::vector<Node> &nodes) {
   REQUIRE_FALSE(nodes.empty());
   CHECK(nodes.front().bag.empty());
 
@@ -88,7 +88,8 @@ TEST_CASE("Tree decomposition", "[scope:core][scope:core.compile][kind:unit][arc
   // An if-else inside a loop, and a while inside a do-while.
   const std::array<std::pair<u32, u32>, 8> if_in_loop{{{0, 1}, {1, 2}, {1, 6}, {2, 3}, {2, 4}, {3, 5}, {4, 5}, {5, 1}}};
   const std::array<std::pair<u32, u32>, 7> nested_loops{{{0, 1}, {1, 2}, {1, 4}, {2, 3}, {3, 1}, {4, 0}, {4, 5}}};
-  for (const pepp::VecGraph<u32> &cfg : {pepp::VecGraph<u32>(7, if_in_loop), pepp::VecGraph<u32>(6, nested_loops)}) {
+  for (const pepp::bts::VecGraph<u32> &cfg :
+       {pepp::bts::VecGraph<u32>(7, if_in_loop), pepp::bts::VecGraph<u32>(6, nested_loops)}) {
     const TreeDecomposition tree = build_tree_decomposition(cfg, thorup_elimination_ordering(cfg));
     const TreeDecomposition nice = build_nice_tree_decomposition(tree);
     check_decomposition(cfg, tree.nodes);

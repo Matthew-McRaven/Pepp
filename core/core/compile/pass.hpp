@@ -26,7 +26,6 @@ enum class Pass {
   Input,
   BuildSSA,
   BuildTAC,
-  CoalesceStackSlots,
   EliminateRedundantLoads,
   ExpandLibcalls,
   GlobalCodeMotion,
