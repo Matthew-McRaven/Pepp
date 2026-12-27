@@ -83,16 +83,12 @@ void SourceStack::push_file(support::SourceFileID file) {
   _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = _search_index});
 }
 
-void SourceStack::push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro) {
-  _sources.emplace_back(ListSource{.mode = mode, .tokens = tokens, .macro = macro});
-}
-
-void SourceStack::push_tokens(std::span<Token> tokens) {
-  push_list(ListSource::Mode::Ordinary, tokens);
+void SourceStack::push_tokens(std::span<Token> tokens, PushOptions options) {
+  _sources.emplace_back(ListSource{.tokens = tokens, .disable_macro_expansion = options.disable_macro_expansion});
 }
 
 void SourceStack::push_expansion(std::span<Token> tokens, Macro &macro) {
-  push_list(ListSource::Mode::Ordinary, tokens, &macro);
+  _sources.emplace_back(ListSource{.tokens = tokens, .macro = &macro});
   macro.disabled = true;
   ++_disabled_macro_count;
 }
@@ -101,10 +97,6 @@ void SourceStack::pop_tokens() {
   const auto *list = _sources.empty() ? nullptr : std::get_if<ListSource>(&_sources.back());
   if (!list || !list->is_exhausted()) throw std::logic_error("No exhausted list at the top of the source stack");
   pop();
-}
-
-void SourceStack::push_verbatim(std::span<Token> list) {
-  push_list(ListSource::Mode::Verbatim, list);
 }
 
 void SourceStack::pop() {
@@ -132,7 +124,7 @@ void SourceStack::pop_exhausted_lists() {
 SourceStack::InputToken SourceStack::read() {
   pop_exhausted_lists();
   if (auto *file = std::get_if<FileSource>(&_sources.back()))
-    return {file->read(_ctx.short_arena()), TokenOrigin::File};
+    return {.tok = file->read(_ctx.short_arena()), .is_from_file = true};
   auto &list = std::get<ListSource>(_sources.back());
   Token *tok = &list.tokens[list.index++];
   // An occurrence of a disabled macro stays ineligible after the replacement list ends.
@@ -140,7 +132,7 @@ SourceStack::InputToken SourceStack::read() {
     const Macro *macro = _macros.find(*tok);
     if (macro && macro->disabled) tok->set_dont_expand();
   }
-  return {tok, list.mode == ListSource::Mode::Verbatim ? TokenOrigin::Verbatim : TokenOrigin::List};
+  return {.tok = tok, .is_from_file = false, .disable_macro_expansion = list.disable_macro_expansion};
 }
 
 void SourceStack::release_tokens() {
@@ -153,11 +145,11 @@ Token *SourceStack::peek() {
   const InputToken input = read();
   put_back(input);
   // Callers set flags on the pending token, so return the stored copy.
-  return input.origin == TokenOrigin::File ? &*top_file().pushback : input.tok;
+  return input.is_from_file ? &*top_file().pushback : input.tok;
 }
 
 void SourceStack::put_back(const InputToken &input) {
-  if (input.origin == TokenOrigin::File) top_file().pushback = *input.tok;
+  if (input.is_from_file) top_file().pushback = *input.tok;
   else --std::get<ListSource>(_sources.back()).index;
 }
 
@@ -168,7 +160,7 @@ Token *SourceStack::read_file_token() {
   return tok;
 }
 
-void SourceStack::replay(std::span<const Token> tokens) {
+void SourceStack::reinject(std::span<const Token> tokens) {
   if (tokens.empty()) return;
   push_tokens(_ctx.short_arena().copy_array(tokens));
 }

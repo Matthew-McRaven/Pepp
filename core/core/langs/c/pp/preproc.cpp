@@ -145,9 +145,10 @@ Token *Preprocessor::try_read_token() {
     }
     _directives.finish(_sources.main_file());
     return tok;
-  } else if (input.origin == SourceStack::TokenOrigin::Verbatim) return tok;
+  } else if (input.disable_macro_expansion) return tok;
   else if (input.starts_directive()) {
-    if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
+    if (const auto pragma = _directives.run_directive(*tok))
+      _sources.push_tokens(*pragma, {.disable_macro_expansion = true});
     return nullptr;
   } else if (tok->is_ident(PPIdent::PragmaOperator) && run_pragma_operator(tok)) return nullptr;
   else return try_expand(tok) ? nullptr : tok;
@@ -173,7 +174,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   if (!operand.complete) {
     report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
     tok->set_flag(CTokenFlag::Diagnosed);
-    _sources.replay(operand.tokens);
+    _sources.reinject(operand.tokens);
     return false;
   }
   const std::string text = destringize(operand.tokens[1]);
@@ -187,7 +188,8 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   line[0].set_flag(lex::TokenFlag::AtBol);
   // The pragma ends its line. A # after it did not start a line, so it must not start a directive.
   if (Token *after = _sources.peek(); !after->is_punct(Punct::Hash)) after->set_flag(lex::TokenFlag::AtBol);
-  if (const auto pragma = _directives.run_directive_line(line[0], line.subspan(1))) _sources.push_verbatim(*pragma);
+  if (const auto pragma = _directives.run_directive_line(line[0], line.subspan(1)))
+    _sources.push_tokens(*pragma, {.disable_macro_expansion = true});
   return true;
 }
 

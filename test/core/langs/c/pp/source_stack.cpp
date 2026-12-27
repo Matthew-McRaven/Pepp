@@ -53,26 +53,26 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   CHECK(skipped.tok->dont_expand());
 }
 
-TEST_CASE("C source stack keeps the position of tokens put back or replayed",
+TEST_CASE("C source stack keeps the position of tokens put back or reinjected",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
 
-  SECTION("replay treats a line-start hash as ordinary input") {
+  SECTION("a reinjected hash at the start of a line does not start a directive") {
     const auto file = ctx.sources().find_or_add("main.c");
     REQUIRE(ctx.sources().set_contents(file, "#pragma once\n"));
     sources.open(file);
 
     const auto hash = sources.read();
     REQUIRE(hash.starts_directive());
-    sources.replay(std::span<const Token>(hash.tok, 1));
-    const auto replayed = sources.read();
-    CHECK(replayed.tok->is_hash_at_bol());
-    CHECK_FALSE(replayed.starts_directive());
+    sources.reinject(std::span<const Token>(hash.tok, 1));
+    const auto reinjected = sources.read();
+    CHECK(reinjected.tok->is_hash_at_bol());
+    CHECK_FALSE(reinjected.starts_directive());
   }
 
-  SECTION("lookahead past an ordinary list puts the next token back on the file") {
+  SECTION("lookahead past a list puts the next token back on the file") {
     const auto file = ctx.sources().find_or_add("main.c");
     REQUIRE(ctx.sources().set_contents(file, "first second\n"));
     sources.open(file);
@@ -82,7 +82,7 @@ TEST_CASE("C source stack keeps the position of tokens put back or replayed",
     REQUIRE(sources.read().tok->text == "replacement");
     REQUIRE(sources.peek()->text == "first");
     const auto input = sources.read();
-    REQUIRE(input.origin == SourceStack::TokenOrigin::File);
+    REQUIRE(input.is_from_file);
     CHECK(input.tok->text == "first");
     sources.put_back(input);
     CHECK(sources.read().tok->text == "first");

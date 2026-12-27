@@ -52,7 +52,7 @@ class DirectiveProcessor;
 class SourceStack;
 
 struct CollectedArgs {
-  // Unsplit tokens between parentheses. Recovery queues replay from the opening parenthesis and leaves the span unset.
+  // Unsplit tokens between parentheses. Unset for an unterminated invocation, whose tokens the next reads return again.
   std::optional<std::span<const Token>> argument_tokens;
   // In the order read.
   std::vector<std::span<Token>> pragmas;

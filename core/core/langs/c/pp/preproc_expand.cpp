@@ -127,7 +127,8 @@ bool Preprocessor::try_expand(Token *tok) {
 
 void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
   // The first pragma leaves first, so it goes on top.
-  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) _sources.push_verbatim(*it);
+  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it)
+    _sources.push_tokens(*it, {.disable_macro_expansion = true});
 }
 
 void Preprocessor::queue_replacement(Macro &macro, std::vector<Token> body, Token *call) {

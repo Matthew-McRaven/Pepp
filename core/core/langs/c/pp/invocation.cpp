@@ -48,11 +48,10 @@
 namespace pepp::tc::c {
 namespace {
 
-// Replay the opening parenthesis and collected arguments as ordinary tokens.
-void replay_unterminated(SourceStack &sources, const Token &lparen, std::span<const Token> argument_tokens) {
+void reinject_unterminated(SourceStack &sources, const Token &lparen, std::span<const Token> argument_tokens) {
   std::vector<Token> plain{lparen};
   plain.insert(plain.end(), argument_tokens.begin(), argument_tokens.end());
-  sources.replay(plain);
+  sources.reinject(plain);
 }
 
 } // namespace
@@ -67,13 +66,13 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
   for (auto input = sources.read(); depth != 0 || !input.tok->is_punct(Punct::RParen); input = sources.read()) {
     Token *tok = input.tok;
     if (tok->is_eof()) {
-      if (input.origin == SourceStack::TokenOrigin::File && sources.include_depth() > call_depth) {
+      if (input.is_from_file && sources.include_depth() > call_depth) {
         sources.leave_include();
         continue;
       }
       report_error(ctx, {call, PPUnaryError::UnterminatedInvocation, call.text});
       sources.put_back(input);
-      replay_unterminated(sources, lparen, argument_tokens);
+      reinject_unterminated(sources, lparen, argument_tokens);
       return {std::nullopt, std::move(pragmas)};
     }
     if (input.starts_directive()) {

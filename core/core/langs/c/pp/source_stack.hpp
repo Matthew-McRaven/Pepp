@@ -60,19 +60,17 @@ class MacroTable;
 // The main file and the sources read ahead of it.
 class SourceStack {
 public:
-  enum class TokenOrigin {
-    // A file token or EOF. Only file tokens may start directives.
-    File,
-    // A stored token.
-    List,
-    // A list token that bypasses directive handling and expansion.
-    Verbatim,
-  };
   struct InputToken {
     Token *tok;
-    TokenOrigin origin;
+    bool is_from_file;
+    // Set by the caller of push_tokens().
+    bool disable_macro_expansion = false;
 
-    constexpr bool starts_directive() const noexcept { return origin == TokenOrigin::File && tok->is_hash_at_bol(); }
+    constexpr bool starts_directive() const noexcept { return is_from_file && tok->is_hash_at_bol(); }
+  };
+  struct PushOptions {
+    // Return the tokens without expanding macros or running _Pragma.
+    bool disable_macro_expansion;
   };
 
   SourceStack(CompileContext &ctx, MacroTable &macros);
@@ -87,9 +85,8 @@ public:
   u32 include_depth() const noexcept { return _include_depth; }
   std::optional<std::size_t> search_index() const noexcept { return _search_index; }
 
-  void push_tokens(std::span<Token> tokens);
+  void push_tokens(std::span<Token> tokens, PushOptions options = {.disable_macro_expansion = false});
   void push_expansion(std::span<Token> tokens, Macro &macro);
-  void push_verbatim(std::span<Token> list);
   // Pop the list at the top of the stack. Callers must have read its last token.
   void pop_tokens();
 
@@ -105,8 +102,8 @@ public:
   std::span<Token> read_line();
   // Reset the short arena unless a source still holds one of its tokens. Callers must hold no pointer into the arena.
   void release_tokens();
-  // Copy tokens into the short arena for replay ahead of the current input.
-  void replay(std::span<const Token> tokens);
+  // Copy previously read tokens into the short arena, so that the next reads return them again.
+  void reinject(std::span<const Token> tokens);
 
 private:
   struct FileSource {
@@ -119,14 +116,8 @@ private:
     Token *read(bts::ObjectArena &arena);
   };
   struct ListSource {
-    enum class Mode {
-      // Rescan the tokens, then resume the source below.
-      Ordinary,
-      // Return the tokens directly to the caller, then resume the source below.
-      Verbatim,
-    };
-    Mode mode;
     std::span<Token> tokens;
+    bool disable_macro_expansion = false;
     std::size_t index = 0;
     // Re-enable this definition when the list leaves the stack, even after redefinition.
     Macro *macro = nullptr;
@@ -136,7 +127,6 @@ private:
 
   void pop_exhausted_lists();
   void push_file(support::SourceFileID file);
-  void push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro = nullptr);
   void pop();
   FileSource &top_file();
 
