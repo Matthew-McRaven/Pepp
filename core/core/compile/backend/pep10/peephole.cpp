@@ -126,6 +126,18 @@ std::vector<PeepholeEdit<Pep10Target>> replace_jump_to_return(const PeepholeMatc
   if (!target || target->instruction.row->behavior != pep::SharedOpBehavior::RET) return {};
   else return {{.index = 0, .replacement = ctx.make_line<PepInstructionLine>(target->instruction)}};
 }
+
+// Points a branch to a BR at the BR's own target.
+std::vector<PeepholeEdit<Pep10Target>> follow_jump(const PeepholeMatch<Pep10Target> &match, AsmbContext &ctx) {
+  const PepInstructionLine *target = match.target_instruction;
+  if (!target || target->instruction.row->behavior != pep::SharedOpBehavior::BR) return {};
+  const auto *label = Pep10Target::control_flow(*target).branch_target;
+  // Rewriting a BR to itself would repeat until the depth limit.
+  if (!label || label == Pep10Target::control_flow(*match.lines[0]).branch_target) return {};
+  PepInstruction retargeted = match.lines[0]->instruction;
+  retargeted.operand = target->instruction.operand;
+  return {{.index = 0, .replacement = ctx.make_line<PepInstructionLine>(retargeted)}};
+}
 } // namespace
 
 void run_peephole(MachineFunction &function, AsmbContext &ctx) {
@@ -137,6 +149,7 @@ void run_peephole(MachineFunction &function, AsmbContext &ctx) {
       {"fold-into-addr-mode", indexed_access_sequences(), fold_into_addr_mode},
       {"remove-redundant-jump", branch_sequences(), remove_redundant_jump},
       {"replace-jump-to-return", {{br}}, replace_jump_to_return},
+      {"follow-jump", branch_sequences(), follow_jump},
   });
   optimizer.run(function, ctx);
 }
