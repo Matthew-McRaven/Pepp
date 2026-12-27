@@ -40,7 +40,7 @@ constexpr const char *source_name = "main.c";
 // Writes each result as soon as its stage finishes, because a later stage may throw.
 void compile_module(std::string source, ssa::OptimizationLevel level, observe::PassLog &log,
                     CCompiler::Output &output) {
-  const auto layout = pep10();
+  const auto layout = pep10_data_layout();
   c::CompileContext ctx(layout);
   c::Preprocessor pp(ctx);
   ssa::Module module;

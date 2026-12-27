@@ -26,7 +26,7 @@ TEST_CASE("C built-in types preserve identity and target layout", "[scope:core][
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     const bool is_pep10 = layout.arch == pepp::Architecture::PEP10;
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
@@ -95,7 +95,7 @@ TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:c
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     auto &types = ctx.builtin_types();

@@ -28,7 +28,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   SECTION("warnings promote to errors when warnings_as_errors is enabled") {
     CompileOptions opts;
     opts.warnings_as_errors = true;
-    CompileContext ctx(rv32(), opts);
+    CompileContext ctx(rv32_data_layout(), opts);
 
     ctx.report({}, Severity::Warning, "unused variable");
     CHECK(ctx.has_errors());
@@ -37,7 +37,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   }
 
   SECTION("reset clears per-run state while preserving layout, options, and virtual files") {
-    CompileContext ctx(pep10());
+    CompileContext ctx(pep10_data_layout());
     ctx.vfs().add_file("/sys/stdbool.h", "#define bool _Bool\n");
     ctx.sources().set_contents(ctx.sources().find_or_add("main.c"), "int main(void) { return 0; }");
     CHECK(ctx.idents().intern("user_name"));
@@ -67,7 +67,7 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
 TEST_CASE("C context pre-interns preprocessor names and keywords", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const CompileOptions options;
   const auto defined_id = ctx.idents().find("defined");
   CHECK(defined_id);

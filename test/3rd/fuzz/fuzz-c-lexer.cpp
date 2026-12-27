@@ -37,7 +37,7 @@ const int report_registered = std::atexit([] { std::fprintf(stderr, "CLexer inpu
 void LexText(const std::string &text) {
   fuzz_asm::print_input(text);
   inputs_run++;
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   Lexer lexer(ctx);
   lexer.open(text, ctx.long_arena());
   // One token per input byte, a synthesized final newline, and EOF.

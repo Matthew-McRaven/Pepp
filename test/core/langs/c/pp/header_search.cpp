@@ -28,7 +28,7 @@ TEST_CASE("C header search uses the includer and the directory that supplied it"
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileOptions opts;
   opts.include_dirs = {{"/quote", true}, {"/sys"}, {"/next"}};
-  CompileContext ctx(rv32(), opts);
+  CompileContext ctx(rv32_data_layout(), opts);
   const auto includer = ctx.sources().find_or_add("/proj/main.c");
   for (const std::string_view path :
        {"/proj/local.h", "/quote/local.h", "/quote/both.h", "/sys/both.h", "/next/both.h", "/quote/only.h"})

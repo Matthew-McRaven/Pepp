@@ -28,7 +28,7 @@ TEST_CASE("C make rules list the files read and quote their names",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileOptions opts;
   opts.include_dirs = {{.path = "/inc"}, {.path = "/sys", .is_system = true}};
-  CompileContext ctx(rv32(), opts);
+  CompileContext ctx(rv32_data_layout(), opts);
   ctx.vfs().add_file("forced.h", "forced\n");
   ctx.vfs().add_file("/inc/a b.h", "#pragma once\n#include <s.h>\n");
   ctx.vfs().add_file("/inc/shared.h", "");

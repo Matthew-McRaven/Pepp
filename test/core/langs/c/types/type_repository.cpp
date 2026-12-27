@@ -24,7 +24,7 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto *int_type = ctx.builtin_types().get(IntKind::Int);

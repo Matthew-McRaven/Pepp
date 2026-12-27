@@ -26,8 +26,8 @@ TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][kind:un
   using namespace pepp::tc::c;
   using enum LexError;
   using enum LiteralEncoding;
-  const auto pep = pep10();
-  const auto rv = rv32();
+  const auto pep = pep10_data_layout();
+  const auto rv = rv32_data_layout();
 
   struct Case {
     std::string_view body;
@@ -73,8 +73,8 @@ TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][kind:unit][
   using namespace pepp::tc::c;
   using namespace std::string_view_literals;
   using enum LiteralEncoding;
-  const auto pep = pep10();
-  const auto rv = rv32();
+  const auto pep = pep10_data_layout();
+  const auto rv = rv32_data_layout();
   auto wide = rv;
   wide.wchar_type = IntKind::LLong;
   pepp::bts::ObjectArena arena;

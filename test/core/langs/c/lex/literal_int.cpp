@@ -26,8 +26,8 @@
 TEST_CASE("C integer literal typing across IP16L32 and ILP32", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
-  const auto pep = pep10();
-  const auto rv = rv32();
+  const auto pep = pep10_data_layout();
+  const auto rv = rv32_data_layout();
   const CompileOptions c23;
   CompileOptions c89;
   c89.std = CStd::C89;
@@ -101,7 +101,7 @@ TEST_CASE("C integer literal separators, suffixes, and decimal fallback", "[scop
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  const auto rv = rv32();
+  const auto rv = rv32_data_layout();
   const CompileOptions c23;
   CHECK(!parse_int_literal("1lul", rv, c23));
   CHECK(!parse_int_literal("1LuL", rv, c23));

@@ -26,7 +26,7 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   auto &types = ctx.types();
   auto &builtins = ctx.builtin_types();
   const auto composite = [&](QualifiedType lhs, QualifiedType rhs) {
@@ -96,7 +96,7 @@ TEST_CASE("C record and enum compatibility follows the tag, the members and the 
     CAPTURE(standard);
     CompileOptions options;
     options.std = standard;
-    CompileContext ctx(rv32(), options);
+    CompileContext ctx(rv32_data_layout(), options);
     auto &types = ctx.types();
     auto &builtins = ctx.builtin_types();
     const auto tag = ctx.idents().intern("T"), next = ctx.idents().intern("next");

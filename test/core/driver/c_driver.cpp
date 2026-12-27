@@ -30,7 +30,7 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   using namespace pepp::tc;
 
   const auto compile_string = [](std::string source, const c::CDriverOptions &options) {
-    c::CompileContext ctx(pep10());
+    c::CompileContext ctx(pep10_data_layout());
     c::Preprocessor pp(ctx);
     return c::compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
   };
@@ -49,7 +49,7 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   auto partly_optimized = compile_string(source, options);
   CHECK(partly_optimized.elf() != nullptr);
   // Run 0 holds the input.
-  CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10(), options.opt_bisect).size());
+  CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10_data_layout(), options.opt_bisect).size());
 
   options.needs_object = false;
   options.log = nullptr;

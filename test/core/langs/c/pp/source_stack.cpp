@@ -27,7 +27,7 @@ using namespace pepp::tc::c;
 
 TEST_CASE("C source stack re-enables the original macro after redefinition",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
   auto tokens = lex_text(ctx, "F", ctx.short_arena());
@@ -55,7 +55,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
 
 TEST_CASE("C source stack bounds lookahead and operand recovery",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
 

@@ -56,7 +56,7 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
     };
     for (const auto &[text, value, kind] : cases) {
       CAPTURE(text);
-      const auto literal = parse_float_literal(text, rv32(), c23);
+      const auto literal = parse_float_literal(text, rv32_data_layout(), c23);
       REQUIRE(literal);
       CHECK(literal->value == value);
       CHECK(literal->kind == kind);
@@ -64,7 +64,7 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
   }
 
   SECTION("the layout picks the format") {
-    auto layout = pep10();
+    auto layout = pep10_data_layout();
     layout.double_t = {4, 4};
     CHECK(parse_float_literal("0.1", layout, c23)->value == static_cast<double>(0.1f));
     layout.ldouble_t = {16, 16};
@@ -72,7 +72,7 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
   }
 
   SECTION("malformed text reports where it goes wrong") {
-    const auto layout = pep10();
+    const auto layout = pep10_data_layout();
     const auto error = [&](std::string_view text, const CompileOptions &options) {
       const auto literal = parse_float_literal(text, layout, options);
       REQUIRE_FALSE(literal);

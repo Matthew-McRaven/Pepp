@@ -56,7 +56,7 @@ constexpr std::string_view pep10_target = "pep10";
 constexpr std::string_view rv32_target = "rv32";
 } // namespace
 
-DataLayout pep10() noexcept {
+DataLayout pep10_data_layout() noexcept {
   return DataLayout{
       .name = pep10_target,
       .arch = Architecture::PEP10,
@@ -82,7 +82,7 @@ DataLayout pep10() noexcept {
   };
 }
 
-DataLayout rv32() noexcept {
+DataLayout rv32_data_layout() noexcept {
   return DataLayout{
       .name = rv32_target,
       .arch = Architecture::RISCV,
@@ -109,8 +109,9 @@ DataLayout rv32() noexcept {
 }
 
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept {
-  if (name == pep10_target) return pep10();
-  else if (name.starts_with(rv32_target) && !name.substr(rv32_target.size()).starts_with('e')) return rv32();
+  if (name == pep10_target) return pep10_data_layout();
+  else if (name.starts_with(rv32_target) && !name.substr(rv32_target.size()).starts_with('e'))
+    return rv32_data_layout();
   return std::nullopt;
 }
 

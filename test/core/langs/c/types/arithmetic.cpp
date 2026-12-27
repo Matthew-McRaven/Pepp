@@ -25,7 +25,7 @@ TEST_CASE("C integer promotions use the target int range", "[scope:core][scope:c
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     auto &builtins = ctx.builtin_types();
@@ -72,7 +72,7 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     auto &builtins = ctx.builtin_types();

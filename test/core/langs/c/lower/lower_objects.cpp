@@ -63,7 +63,7 @@ TEST_CASE("C lowering stores each object in a slot",
 }
 )";
   for (const auto &[layout, int_class, f] :
-       {Target{pep10(), "i16", pep10_f}, Target{rv32(), "i32", rv32_f}}) {
+       {Target{pep10_data_layout(), "i16", pep10_f}, Target{rv32_data_layout(), "i32", rv32_f}}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,
@@ -115,7 +115,7 @@ TEST_CASE("C lowering stores each object in a slot",
 
 TEST_CASE("C lowering accesses a file-scope object by its symbol",
           "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
-  CompileContext ctx(pep10());
+  CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,
                "extern int g; extern volatile int out;\n"

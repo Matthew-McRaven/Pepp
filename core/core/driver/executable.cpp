@@ -39,7 +39,7 @@ DriverResult build_object(AssemblySource &file) {
 
 // Returns the Pep/10 object compiled from the source.
 DriverResult build_object(CSource &file) {
-  c::CompileContext ctx(pep10(), std::move(file.options));
+  c::CompileContext ctx(pep10_data_layout(), std::move(file.options));
   ctx.vfs() = std::move(file.vfs);
   c::add_default_include_paths(ctx);
   c::Preprocessor pp(ctx);

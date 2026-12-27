@@ -26,7 +26,7 @@ TEST_CASE("C floating values follow C semantics for their type", "[scope:core][s
   using namespace pepp::tc::c;
   using namespace pepp::tc::expr;
 
-  CompileContext ctx(pep10());
+  CompileContext ctx(pep10_data_layout());
   auto &builtins = ctx.builtin_types();
   const TypeRef int_type = builtins.get(IntKind::Int), llong_type = builtins.get(IntKind::LLong);
   const TypeRef float_type = builtins.get(BuiltinKind::Float), double_type = builtins.get(BuiltinKind::Double);

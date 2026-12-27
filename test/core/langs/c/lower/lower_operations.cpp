@@ -67,7 +67,7 @@ define @t() -> i32 {
 }
 )";
   for (const auto &[layout, int_class, conversions] :
-       {Target{pep10(), "i16", pep10_conversions}, Target{rv32(), "i32", rv32_conversions}}) {
+       {Target{pep10_data_layout(), "i16", pep10_conversions}, Target{rv32_data_layout(), "i32", rv32_conversions}}) {
     CompileContext ctx(layout);
     ssa::Module module;
     lower_source(ctx,

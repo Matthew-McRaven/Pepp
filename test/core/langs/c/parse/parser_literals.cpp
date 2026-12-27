@@ -32,7 +32,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser types floating constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit =
@@ -61,7 +61,7 @@ TEST_CASE("C parser types floating constants", "[scope:core][scope:core.langs][k
 }
 
 TEST_CASE("C parser types character constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int ch = 'a', c8 = u8'b', c16 = u'c', c32 = U'd', cw = L'e';\n");
@@ -85,7 +85,7 @@ TEST_CASE("C parser types character constants", "[scope:core][scope:core.langs][
 }
 
 TEST_CASE("C parser diagnoses invalid numeric constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999;\n");
   // The parser declares each object before reading its initializer, so an invalid initializer keeps its object.
@@ -109,7 +109,7 @@ TEST_CASE("C parser diagnoses invalid numeric constants", "[scope:core][scope:co
 TEST_CASE("C parser joins adjacent string literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   using namespace std::string_literals;
   using namespace std::string_view_literals;
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, R"(#define PRE "x"
@@ -157,7 +157,7 @@ const char *p = "p" "q";
 
 TEST_CASE("C parser rejects mixed string prefixes and unencodable literals",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(pep10());
+  CompileContext ctx(pep10_data_layout());
   parse_source(ctx, "unsigned a = sizeof(u\"a\" U\"b\"); unsigned b = sizeof(\"\xC2\" L\"c\");\n");
   using enum ParseErrorCode;
   const std::array messages{to_string(MixedStringPrefixes), to_string(UnconvertibleString)};

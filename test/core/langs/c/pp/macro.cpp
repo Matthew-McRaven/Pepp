@@ -24,7 +24,7 @@ using namespace pepp::tc::c;
 
 TEST_CASE("C macro arguments borrow the invocation's unexpanded tokens",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto tokens = lex_text(ctx, "F((x, y),, __COUNTER__, z)", ctx.short_arena());
   REQUIRE(tokens.size() == 13);
   const auto run = std::span<const Token>(tokens).subspan(2, tokens.size() - 3);

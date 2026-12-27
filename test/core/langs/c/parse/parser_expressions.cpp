@@ -29,7 +29,7 @@ using namespace c_parser_test;
 
 TEST_CASE("C parser types integer constants and identifier references",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int fn(void);\n"
@@ -69,7 +69,7 @@ TEST_CASE("C parser types integer constants and identifier references",
 }
 
 TEST_CASE("C parser types binary expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit =
@@ -122,7 +122,7 @@ TEST_CASE("C parser types binary expressions", "[scope:core][scope:core.langs][k
 }
 
 TEST_CASE("C parser types unary and parenthesized expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int one = 42; short sh;\n"
@@ -172,7 +172,7 @@ TEST_CASE("C parser types unary and parenthesized expressions", "[scope:core][sc
 }
 
 TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int cd = 1 ? 2 : 3, ce = 0 ? 1 : 2L, cr = 1 ? 2 : 3 ? 4 : 5;\n"
@@ -217,7 +217,7 @@ TEST_CASE("C parser types conditional expressions", "[scope:core][scope:core.lan
 }
 
 TEST_CASE("C parser types predefined constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "typeof(nullptr) n = (nullptr); int *p = nullptr;\n"
@@ -241,7 +241,7 @@ TEST_CASE("C parser types predefined constants", "[scope:core][scope:core.langs]
 }
 
 TEST_CASE("C parser types generic selections", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int n; const int cn = 1; int arr[3]; double d;\n"
@@ -282,7 +282,7 @@ TEST_CASE("C parser types generic selections", "[scope:core][scope:core.langs][k
 }
 
 TEST_CASE("C parser types assignment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit =
@@ -325,7 +325,7 @@ TEST_CASE("C parser types assignment expressions", "[scope:core][scope:core.lang
 }
 
 TEST_CASE("C parser types increment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int one; short sh; int *ip;\n"
@@ -349,7 +349,7 @@ TEST_CASE("C parser types increment expressions", "[scope:core][scope:core.langs
 }
 
 TEST_CASE("C parser types member access", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "struct P { int x; struct { union { char c; long deep; }; }; };\n"
                                       "struct P s, make(void); const struct P *cp;\n"
                                       "unsigned da = sizeof(s.x), db = sizeof(cp->deep), dc = sizeof(make().x);\n");
@@ -376,7 +376,7 @@ TEST_CASE("C parser types member access", "[scope:core][scope:core.langs][kind:i
 }
 
 TEST_CASE("C parser reads compound literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "struct Pt { int x, y; }; int *fp = (int[]){1, 2}; int *fa = &(int){3};\n"
                                       "void f(int n) {\n"
                                       "  int rx = ((struct Pt){.x = 7}).x; unsigned sz = sizeof (int[]){1, 2, 3};\n"
@@ -405,7 +405,7 @@ TEST_CASE("C parser reads compound literals", "[scope:core][scope:core.langs][ki
 }
 
 TEST_CASE("C parser diagnoses invalid compound literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "struct Pt { int x, y; }; int nc;\n"
                     "int fv = ((struct Pt){.x = 7}).x; int *bc = (int[]){nc};\n"
                     "int bi = (void){}; int be = (int){1, 2}; int ba = (_Alignas(1) int){1};\n"
@@ -420,7 +420,7 @@ TEST_CASE("C parser diagnoses invalid compound literals", "[scope:core][scope:co
 }
 
 TEST_CASE("C parser reads compound literal storage classes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "struct Pt { int x, y; };\n"
                         "int *sa = (static int[]){1}; unsigned ts = sizeof (thread_local int[]){2};\n"
@@ -445,7 +445,7 @@ TEST_CASE("C parser reads compound literal storage classes", "[scope:core][scope
 
 TEST_CASE("C parser diagnoses invalid compound literal storage classes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "int fr = (register int){4};\n"
                     "void g(int n) {\n"
                     "  int *ar = &(register int){5}; int tl = (thread_local int){6}; int sn = (static int){n};\n"
@@ -464,7 +464,7 @@ TEST_CASE("C parser diagnoses invalid compound literal storage classes",
 
 TEST_CASE("C parser rejects a tag in a constexpr compound literal",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "void g(void) {\n"
                     "  int ct = (constexpr struct T { int a; }){1};\n"
                     "  int cb = (constexpr int){sizeof(struct U { int b; })};\n"
@@ -475,7 +475,7 @@ TEST_CASE("C parser rejects a tag in a constexpr compound literal",
 
 TEST_CASE("C parser gives a compound literal in an underspecified initializer the duration of its scope",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "auto file_literal = &(int){4};\n"
                                       "constexpr int file_register = (register int){4};\n"
                                       "void f(void) { auto block_literal = &(int){5}; }\n");
@@ -492,7 +492,7 @@ TEST_CASE("C parser gives a compound literal in an underspecified initializer th
 }
 
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10(), rv32()}) {
+  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
     ctx.vfs().add_file("/r.bin", "ABC");
@@ -529,7 +529,7 @@ TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][ki
 
 TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "typedef int T; int re(int); float fv; float fq;\n"
                                       "int ua = nothing; int ub = T;\n"
                                       "int io = re + 1; int fm = fv % 2; int ts = 1 +;\n"
@@ -548,7 +548,7 @@ TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
 
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int re(int); float fv; const int cq = 1;\n"
                                       "int cb = (void)0 ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
                                       "int *rp; long *rl; int cf = 1 ? rp : rl;\n"
@@ -575,7 +575,7 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
 }
 
 TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "const int cq = 1; void *vp;\n"
                                       "int inc_const = ++cq; int dec_const = cq--; int inc_void = vp++;\n"
                                       "struct S; struct S *sp; int inc_incomplete = sizeof((*sp)++);\n"
@@ -589,7 +589,7 @@ TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scop
 }
 
 TEST_CASE("C parser diagnoses invalid generic selections", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int dd = _Generic(1, default: 1, default: 2);\n"
                                       "int cc = _Generic(1, int: 1, signed int: 2);\n"
                                       "int ic = _Generic(1, void: 1, default: 2); int ia = _Generic(1, int[]: 1);\n"
@@ -609,7 +609,7 @@ TEST_CASE("C parser diagnoses invalid generic selections", "[scope:core][scope:c
 }
 
 TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   // Reading n is not constant, although each of its three conversions is valid. No other type converts to nullptr_t,
   // and relational operators reject it.
   const auto unit = parse_source(ctx, "typeof(nullptr) n; int *q = n; _Bool bn = n; typeof(nullptr) o = n;\n"
@@ -626,7 +626,7 @@ TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:c
 
 TEST_CASE("C parser types nullptr_t comparisons, conditionals and casts",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "typeof(nullptr) n; int *p; int c;\n"
                         "unsigned z = sizeof(n == 0);\n"
@@ -648,7 +648,7 @@ TEST_CASE("C parser types nullptr_t comparisons, conditionals and casts",
 
 TEST_CASE("C parser rejects nullptr_t comparisons, conditionals and casts",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "typeof(nullptr) n; int *p; int c;\n"
                     "unsigned a = sizeof(n == p); unsigned b = sizeof(n == 1); unsigned r = sizeof(n < n);\n"
                     "unsigned x = sizeof(c ? nullptr : 0); unsigned y = sizeof(c ? n : 0);\n"

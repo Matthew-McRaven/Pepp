@@ -44,14 +44,14 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   using namespace pepp::tc::c;
 
   SECTION("empty input produces EOF") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     CHECK(tokenize(ctx, lexer, {}).size() == 1);
     CHECK_FALSE(lexer.input_remains());
   }
 
   SECTION("preserves at_bol, has_space, comments, and backslash-newline line numbers") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "int /* c */ x\\\n+1;\n// line\nreturn x;\n");
     REQUIRE(!ctx.has_errors());
@@ -85,7 +85,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("comment trivia preserves leading flags and counts surviving newlines") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "x/**//**/\v\fy/*\n*/#// discard\\\ncontinued\n#");
     REQUIRE(!ctx.has_errors());
@@ -107,7 +107,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("recognizes multi-character punctuators and digraphs") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "<<= >>= ... :: <: :> <% %> %: %:%: .");
     REQUIRE(!ctx.has_errors());
@@ -128,7 +128,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("interns equivalent UTF-8 and UCN identifiers under one ID") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "foo\\u03B1 foo\xCE\xB1\n");
     REQUIRE(!ctx.has_errors());
@@ -142,7 +142,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("keeps the string spelling and decoded bytes on the token") {
-    CompileContext ctx(pep10());
+    CompileContext ctx(pep10_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "u\"\\x41\" next\n");
     REQUIRE(toks.size() == 3);
@@ -175,7 +175,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
         {"L\"x\"", String, Wide},
         {"u8'x'", Char, Utf8},
     };
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     for (const auto &[text, category, encoding, error] : cases) {
       CAPTURE(text);
@@ -192,7 +192,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   SECTION("C17 accepts u8 strings and splits u8 character constants") {
     CompileOptions c17;
     c17.std = CStd::C17;
-    CompileContext old_ctx(rv32(), c17);
+    CompileContext old_ctx(rv32_data_layout(), c17);
     Lexer old_lexer(old_ctx);
     const auto old = tokenize(old_ctx, old_lexer, "u8'x' u8\"x\"\n");
     REQUIRE(old.size() == 4);
@@ -206,7 +206,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("resumes after invalid tokens") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, " u'a\nnext\n");
     REQUIRE(toks.size() == 3);
@@ -233,7 +233,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   }
 
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "x\\\n \t/* open\nend");
     REQUIRE(toks.size() == 2);
@@ -271,7 +271,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   using namespace pepp::tc::c;
 
   SECTION("absorbs a disallowed code point into one invalid identifier") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     // U+2192 is neither XID_Start nor XID_Continue.
     auto leading_invalid = tokenize(ctx, lexer, "\xE2\x86\x92x\n");
@@ -283,7 +283,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 
   SECTION("invalid tokens defer diagnostics to the preprocessor") {
     // The token may sit in a skipped #if group.
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "\"\\x\" '\\x'\n");
     REQUIRE(toks.size() == 3);
@@ -293,7 +293,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("resumes after a preprocessing number") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "1e+2+3\n");
     REQUIRE(toks.size() == 4);
@@ -304,7 +304,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("marks a closed malformed string invalid and resumes after the quote") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "u\"\\x10000\" next\n");
     REQUIRE(toks.size() == 3);
@@ -316,7 +316,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 
   SECTION("a token spanning a splice keeps its spelling and physical endpoints") {
     using pepp::tc::support::Location;
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto file = ctx.sources().find_or_add("spliced.c");
     REQUIRE(ctx.sources().set_contents(file, "\\\nab\\\nc\n"));
@@ -343,7 +343,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("a byte-order mark counts as whitespace") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "\xEF\xBB\xBFint\n");
     REQUIRE(toks.size() == 2);
@@ -352,7 +352,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   }
 
   SECTION("resuming and reopening select only the next token") {
-    CompileContext ctx(rv32());
+    CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     lexer.open("\n a cd e\n", ctx.long_arena());
     const auto *first = lexer.next_token();
@@ -379,7 +379,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
   SECTION("digraphs need C94 and other characters lex as one-character punctuators") {
     CompileOptions c89;
     c89.std = CStd::C89;
-    CompileContext ctx(rv32(), c89);
+    CompileContext ctx(rv32_data_layout(), c89);
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "<: @ \\ \n");
     REQUIRE(toks.size() == 5);
@@ -393,7 +393,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
 TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   Lexer lexer(ctx);
   const auto toks = tokenize(ctx, lexer, "foo bar foo");
   REQUIRE(toks.size() == 4);
@@ -405,7 +405,7 @@ TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.lan
 TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   Lexer lexer(ctx);
   const std::string name(70000, 'a');
   const auto toks = tokenize(ctx, lexer, name);

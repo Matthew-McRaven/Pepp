@@ -25,7 +25,7 @@ using namespace pepp::tc::c;
 
 TEST_CASE("C directive processor dispatches supplied lines without an open file",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
   const auto file = ctx.sources().find_or_add("directives.c");

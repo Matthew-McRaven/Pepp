@@ -67,7 +67,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 }
 
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
-  c::CompileContext ctx(pep10());
+  c::CompileContext ctx(pep10_data_layout());
   ctx.vfs().set_fallback(files);
 
   c::Preprocessor pp(ctx);

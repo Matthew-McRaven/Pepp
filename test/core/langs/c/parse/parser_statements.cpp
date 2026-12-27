@@ -26,7 +26,7 @@ using namespace c_parser_test;
 
 TEST_CASE("C parser reads function definitions with return statements",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "char *x; long f(int, int x) { return x; } void g(void) { return; }\n"
                         "int h(int a[3]) { return sizeof(typeof(a)); } char *x; void l(void) { int x; }\n");
@@ -69,7 +69,7 @@ TEST_CASE("C parser reads function definitions with return statements",
 
 TEST_CASE("C parser rejects invalid function definitions and resumes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "void v(void) { return 1; } int m(void) { return; }\n"
                                       "int *p(int q) { return 1; } int s(void) { goto 1; ) ; }\n"
                                       "int t(void) { { (y } return 0 } typedef int F(void) {} int k = sizeof q;\n"
@@ -96,7 +96,7 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
 
 TEST_CASE("C parser rejects incomplete types in a function definition",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   // A prototype, unlike a definition, may name incomplete types.
   const auto unit = parse_source(ctx, "struct S; struct S d(struct S);\n"
                                       "void a(int i, struct S) {} struct S r(void) {}\n");
@@ -107,7 +107,7 @@ TEST_CASE("C parser rejects incomplete types in a function definition",
 }
 
 TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "typedef char T, U;\n"
                                       "int f(int x) {\n"
                                       "  static_assert(sizeof(T) == 1);\n"
@@ -231,7 +231,7 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
 }
 
 TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(
       ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
            "void b(int x) { static int *p = &x; extern int y = 1; static void g(void); extern long k;\n"
@@ -265,7 +265,7 @@ TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][
 }
 
 TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32());
+  CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "struct S { int i; } s;\n"
                     "void f(int x) {\n"
                     "  else ;\n"
@@ -295,7 +295,7 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
   };
   check_messages(ctx, messages);
 
-  CompileContext labels(rv32());
+  CompileContext labels(rv32_data_layout());
   // Each function has its own label names (C23 6.2.1p3).
   parse_source(labels, "void h(int x) {\n"
                        "  switch (1.0) {}\n"
@@ -313,12 +313,12 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
 
   CompileOptions options;
   options.std = CStd::C89;
-  CompileContext c89(rv32(), options);
+  CompileContext c89(rv32_data_layout(), options);
   parse_source(c89, "void g(void) { for (int i = 0;;) ; }\n");
   check_messages(c89, std::array{to_string(ForDeclarationRequiresC99)});
 
   options.std = CStd::C17;
-  CompileContext c17(rv32(), options);
+  CompileContext c17(rv32_data_layout(), options);
   parse_source(c17, "void h(void) { switch (0) { case 0: int y; case 1: } }\n");
   check_messages(c17, std::array{to_string(LabelFollowedByDeclarationRequiresC23),
                                  to_string(LabelEndOfCompoundStatementRequiresC23)});
