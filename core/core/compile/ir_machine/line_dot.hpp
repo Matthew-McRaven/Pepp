@@ -8,26 +8,6 @@
 #include "core/compile/ir_machine/line_base.hpp"
 
 namespace pepp::tc {
-enum class DotCommands {
-  ALIGN,
-  ASCII,
-  ASCIZ,
-  BLOCK,
-  BYTE,
-  EQUATE,
-  HALF,
-  ORG,
-  SECTION,
-  WORD,
-  IF,
-  ELSEIF,
-  ELSE,
-  ENDIF,
-  INLINE_MACRO,
-  END_MACRO, // Not a real directive in our IR, but used as a marker for unmatched .endm
-  FIRST_USER
-};
-
 struct DotAlign : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotAlign);
   enum class Which { ByteCount, Pow2 } which;

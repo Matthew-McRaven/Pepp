@@ -26,20 +26,6 @@
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
 
 namespace pepp::tc {
-enum class RISCVDotCommands : int {
-  ASCIZ = static_cast<int>(DotCommands::FIRST_USER),
-  ALIGN_P2,
-  ALIGN_BYTE,
-  SYMBOL_GLOBAL,
-  SYMBOL_LOCAL,
-  SYMBOL_WEAK,
-  SYMBOL_HIDDEN,
-  SECTION_TEXT,
-  SECTION_BSS,
-  SECTION_RODATA,
-  SECTION_DATA,
-  USER_ERROR,
-};
 enum class RISCVIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser) };
 
 struct IntegerInstruction : public MachineIR {

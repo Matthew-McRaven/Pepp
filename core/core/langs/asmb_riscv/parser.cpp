@@ -19,6 +19,7 @@
 #include <array>
 #include <expected>
 #include <utility>
+#include "core/arch/riscv/asmb/rv_directives.hpp"
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
@@ -370,49 +371,6 @@ pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(c
   return make_instruction(_ctx, entry.name, entry.mn, values);
 }
 
-namespace {
-using DC = pepp::tc::DotCommands;
-using LDC = pepp::tc::RISCVDotCommands;
-static const auto dot_map = std::map<std::string, int>{
-    {"ASCII", (int)DC::ASCII},
-    {"ASCIZ", (int)LDC::ASCIZ},
-    {"BALIGN", (int)LDC::ALIGN_BYTE},
-    {"BLOCK", (int)DC::BLOCK},
-    {"BYTE", (int)DC::BYTE},
-    {"ELSE", (int)DC::ELSE},
-    {"ELSEIF", (int)DC::ELSEIF},
-    {"ENDIF", (int)DC::ENDIF},
-    {"ENDM", (int)DC::END_MACRO},
-    {"ERROR", (int)LDC::USER_ERROR},
-    {"EQUATE", (int)DC::EQUATE},
-    {"GLOBAL", (int)LDC::SYMBOL_GLOBAL},
-    {"HALF", (int)DC::HALF},
-    {"HIDDEN", (int)LDC::SYMBOL_HIDDEN},
-    {"IF", (int)DC::IF},
-    {"LOCAL", (int)LDC::SYMBOL_LOCAL},
-    {"MACRO", (int)DC::INLINE_MACRO},
-    {"ORG", (int)DC::ORG},
-    {"P2ALIGN", (int)LDC::ALIGN_P2},
-    {"SECTION", (int)DC::SECTION},
-    {"WEAK", (int)LDC::SYMBOL_WEAK},
-    {"WORD", (int)DC::WORD},
-    // Aliases for .SECTION
-    {"TEXT", (int)LDC::SECTION_TEXT},
-    {"BSS", (int)LDC::SECTION_BSS},
-    {"RODATA", (int)LDC::SECTION_RODATA},
-    {"DATA", (int)LDC::SECTION_DATA},
-    // Aliases for previous directives
-    // On RISC-V targets, aligns are treated as powers-of-2 by default.
-    {"ALIGN", {(int)LDC::ALIGN_P2}},
-    {"EQU", (int)DC::EQUATE},
-    {"GLOBL", (int)LDC::SYMBOL_GLOBAL},
-    {"SET", (int)DC::EQUATE},
-    {"SKIP", (int)DC::BLOCK},
-    {"STRING", (int)LDC::ASCIZ},
-    {"ZERO", (int)DC::BLOCK},
-};
-} // namespace
-
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
@@ -420,32 +378,33 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
   auto dot = match(cursor, lex::AsmbCategory::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
-  auto it = dot_map.find(dot_str);
-  if (it == dot_map.cend()) throw RVPE(RVPE::UnaryError::Dot_Invalid, dot_str, matched_interval(cursor));
+  const auto directive = riscv::parse_directive(dot_str);
+  if (!directive) throw RVPE(RVPE::UnaryError::Dot_Invalid, dot_str, matched_interval(cursor));
 
-  switch (it->second) {
-  case (int)LDC::ALIGN_P2: [[fallthrough]];
-  case (int)LDC::ALIGN_BYTE: {
+  using D = riscv::Directive;
+  switch (*directive) {
+  case D::P2ALIGN: [[fallthrough]];
+  case D::BALIGN: {
     auto arg = numeric_argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    DotAlign::Which w = (it->second == (int)LDC::ALIGN_P2) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
+    DotAlign::Which w = (*directive == D::P2ALIGN) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
     return _ctx.make_line<DotAlign>(w, Argument{arg});
   }
-  case (int)LDC::SYMBOL_GLOBAL: [[fallthrough]];
-  case (int)LDC::SYMBOL_HIDDEN: [[fallthrough]];
-  case (int)LDC::SYMBOL_LOCAL: [[fallthrough]];
-  case (int)LDC::SYMBOL_WEAK: {
+  case D::GLOBAL: [[fallthrough]];
+  case D::HIDDEN: [[fallthrough]];
+  case D::LOCAL: [[fallthrough]];
+  case D::WEAK: {
     auto arg = identifier_argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     DotSymbol::Which w;
-    if (it->second == (int)LDC::SYMBOL_GLOBAL) {
+    if (*directive == D::GLOBAL) {
       w = DotSymbol::Which::Global;
       entry->binding = pepp::core::symbol::Binding::Global;
-    } else if (it->second == (int)LDC::SYMBOL_HIDDEN) {
+    } else if (*directive == D::HIDDEN) {
       w = DotSymbol::Which::Hidden;
       entry->visibility = pepp::core::symbol::Visibility::Hidden;
-    } else if (it->second == (int)LDC::SYMBOL_LOCAL) {
+    } else if (*directive == D::LOCAL) {
       w = DotSymbol::Which::Local;
       entry->binding = pepp::core::symbol::Binding::Local;
     } else {
@@ -456,7 +415,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
     return _ctx.make_line<DotSymbol>(w, Argument{arg});
   }
 
-  case (int)DC::ASCII: {
+  case D::ASCII: {
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
       throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else {
@@ -464,7 +423,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
       return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
     }
   }
-  case (int)LDC::ASCIZ: {
+  case D::ASCIZ: {
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
       throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else {
@@ -473,27 +432,27 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
       return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
     }
   }
-  case (int)DC::BLOCK: {
+  case D::BLOCK: {
     auto arg = numeric_argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     return _ctx.make_line<DotBlock>(Argument{arg});
   }
-  case (int)DC::BYTE: {
+  case D::BYTE: {
     if (auto arg = literal_argument(); is_empty(arg))
       throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
-  case (int)DC::HALF: {
+  case D::HALF: {
     if (auto arg = literal_argument(); is_empty(arg))
       throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
-  case (int)DC::WORD: {
+  case D::WORD: {
     if (auto arg = literal_argument(); is_empty(arg))
       throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte4, Argument{arg});
   }
-  case (int)DC::EQUATE: {
+  case D::EQUATE: {
     auto arg = argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
     else if (minimum_size(arg, *_symtab) > 4)
@@ -512,14 +471,14 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
     }
     return _ctx.make_line<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
-  case (int)DC::IF: {
+  case D::IF: {
     auto arg = argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     _conditionals.on_if(condition_holds(arg, *_symtab, matched_interval(cursor)));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
-  case (int)DC::ELSEIF: {
+  case D::ELSEIF: {
     auto arg = argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
@@ -528,25 +487,25 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
       throw conditional_error(ok.error(), matched_interval(cursor));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
   }
-  case (int)DC::ELSE: {
+  case D::ELSE: {
     if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     else if (const auto ok = _conditionals.on_else(); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
   }
-  case (int)DC::ENDIF: {
+  case D::ENDIF: {
     if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     else if (const auto ok = _conditionals.on_endif(); !ok)
       throw conditional_error(ok.error(), matched_interval(cursor));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
   }
-  case (int)LDC::USER_ERROR: {
+  case D::USER_ERROR: {
     // The message is user-provided.
     if (auto message = match(cursor, lex::TokenCategory::String); !message)
       throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
     else throw RVPE(RVPE::UnaryError::Dot_UserError, std::string{message->text}, matched_interval(cursor));
   }
-  case (int)DC::INLINE_MACRO: {
+  case D::MACRO: {
     auto name = match(cursor, lex::TokenCategory::Ident);
     if (!name) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
     // Token index of the start of the macro's arguments.
@@ -560,14 +519,14 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
     _macro_capture.begin(definition);
     return definition;
   }
-  case (int)DC::END_MACRO: throw RVPE(RVPE::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
-  case (int)DC::ORG: {
+  case D::ENDM: throw RVPE(RVPE::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
+  case D::ORG: {
     auto arg = hex_argument();
     if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
     else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
     return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
-  case (int)DC::SECTION: {
+  case D::SECTION: {
     if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
       throw RVPE(RVPE::NullaryError::Section_StringName, matched_interval(cursor));
     else if (!match(cursor, lex::AsmbPunct::Comma))
@@ -583,29 +542,28 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
                                         SectionFlags({.r = r, .w = w, .x = x, .z = z}));
     }
   }
-  case (int)LDC::SECTION_TEXT: {
+  case D::TEXT: {
     static const std::string name = ".text";
     SectionFlags flags({.r = true, .x = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
-  case (int)LDC::SECTION_BSS: {
+  case D::BSS: {
     static const std::string name = ".bss";
     SectionFlags flags({.r = true, .w = true, .z = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
-  case (int)LDC::SECTION_RODATA: {
+  case D::RODATA: {
     static const std::string name = ".rodata";
     SectionFlags flags({.r = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
-  case (int)LDC::SECTION_DATA: {
+  case D::DATA: {
     static const std::string name = ".data";
     SectionFlags flags({.r = true, .w = true});
     return _ctx.make_line<DotSection>(Identifier(name), flags);
   }
-  default: throw std::logic_error("Unreachable");
   }
-  return nullptr;
+  throw std::logic_error("pseudo: unhandled directive");
 }
 
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::mnemonic(DiagnosticTable &diag) {
