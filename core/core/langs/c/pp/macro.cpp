@@ -132,8 +132,10 @@ std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, c
   }
 
   if (macro.is_variadic()) {
-    if (!args.empty() && !remaining.empty()) remaining = remaining.subspan(1);
-    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
+    const bool is_omitted = remaining.empty();
+    if (!args.empty() && !is_omitted) remaining = remaining.subspan(1);
+    args.push_back(
+        {.ident_id = macro.va_args_id, .unexpanded = remaining, .is_va_args = true, .is_omitted = is_omitted});
   } else if (!remaining.empty()) {
     report_error(ctx, {call, PPUnaryError::TooManyArguments, call.text});
   }

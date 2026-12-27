@@ -190,9 +190,11 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"(", "x", ",", "y", ")", "0", ",", "z"});
   }
 
-  SECTION("GNU comma elision supports named variadic arguments") {
+  SECTION("GNU comma elision needs omitted variable arguments") {
     CHECK(pp_tokens("#define GLOG(fmt, args...) g(fmt, ## args)\nGLOG(\"c\") GLOG(\"d\", 3)\n") ==
           std::vector<std::string>{"g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});
+    CHECK(pp_tokens("#define G(f, ...) p(f, ## __VA_ARGS__)\nG(1,) G(1)\n") ==
+          std::vector<std::string>{"p", "(", "1", ",", ")", "p", "(", "1", ")"});
   }
 
   SECTION("expansion preserves which hashes can start directives") {

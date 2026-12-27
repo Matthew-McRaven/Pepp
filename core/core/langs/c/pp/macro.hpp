@@ -93,6 +93,8 @@ struct MacroArg {
   // Unset before prescan. An empty span is a cached result.
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
+  // Set if the invocation omits the variable arguments (e.g., G(1) for G(f, ...)).
+  bool is_omitted = false;
 };
 
 // Returns the index of the first matching punctuator outside parentheses, or the number of tokens if none matches.

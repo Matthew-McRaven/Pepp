@@ -208,7 +208,7 @@ std::optional<std::size_t> Substitution::substitute_va_opt(const Replacement &r,
   return std::min(first + operand.size() + 1, r.body.size());
 }
 
-// For , ## __VA_ARGS__ with empty variadic arguments, GNU drops the comma.
+// As in GNU C, drop the comma of , ## __VA_ARGS__ if the invocation omits the variable arguments.
 std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement &r, std::size_t i,
                                                               ReplacementBuilder &builder) {
   const Token &va_name = token_at(r.body, i + 2);
@@ -216,8 +216,9 @@ std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement 
       !va_name.is_ident(r.macro.va_args_id))
     return std::nullopt;
   const auto *va = find_arg(r.args, r.macro.va_args_id);
+  // Pasting a placemarker (i.e., an empty argument) leaves the comma unchanged (C23 6.10.4.3p3).
+  if (va && !va->is_omitted) builder.append(with_expansion(r.body[i], r.expansion));
   if (va && !va->unexpanded.empty()) {
-    builder.append(with_expansion(r.body[i], r.expansion));
     builder.append_expansion(substitute_argument_tokens(va->unexpanded, va_name, r.expansion), va_name);
   }
   return i + 3;
