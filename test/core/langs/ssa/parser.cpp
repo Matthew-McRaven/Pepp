@@ -26,8 +26,6 @@
 
 namespace {
 using namespace pepp::tc::ssa;
-using NullaryError = ParserError::NullaryError;
-using UnaryError = ParserError::UnaryError;
 
 struct Parsed {
   Module module;
@@ -198,8 +196,8 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
     std::string message;
     u32 row, column;
   };
-  const auto nullary = [](NullaryError err) { return ParserError::to_string(err); };
-  const auto unary = [](UnaryError err, std::string_view arg) { return ParserError::to_string(err, arg); };
+  const auto nullary = [](NullaryError err) { return to_string(err); };
+  const auto unary = [](UnaryError err, std::string_view arg) { return to_string(err, arg); };
   const std::vector<Case> cases{
       {"nope", unary(UnaryError::Token_Invalid, "Identifier(nope)"), 0, 0},
       {"@a = global <{ i8 256 }>", unary(UnaryError::Literal_OutOfRange, "256"), 0, 18},
@@ -210,7 +208,7 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"@a = global <{ i8 %x }>", nullary(NullaryError::Constant_Expected), 0, 18},
       {"!a = { !b }", unary(UnaryError::Type_Unknown, "b"), 0, 7},
       {"declare @f(i16 {byval = !p})", unary(UnaryError::Type_Unknown, "p"), 0, 24},
-      {"!p = { i8 }\ndeclare @f(i32 {byval = !p})", unary(UnaryError::Byval_Type, "i16"), 1, 11},
+      {"!p = { i8 }\ndeclare @f(i32 {byval = !p})", to_string(VerifierErrorCode::Aggregate_Mismatch, "i32"), 1, 11},
       {"declare @f(i16 {align = 2})", unary(UnaryError::Attribute_Unknown, "align"), 0, 16},
       {"declare @f(i16 {byval = 2})", nullary(NullaryError::Aggregate_Expected), 0, 24},
       {"!a = { s8 }", nullary(NullaryError::Field_Type_Expected), 0, 7},
@@ -236,15 +234,16 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  jump ^b(1e+999)\n^b(%x: f64):\n  trap\n}",
        unary(UnaryError::Literal_OutOfRange, "1e+999"), 2, 10},
       {"define @f() {\n^a:\n  jump ^b\n}", unary(UnaryError::Block_Undefined, "b"), 2, 7},
-      {"define @f() {\n^a:\n  ret %x\n}", unary(UnaryError::Value_Undefined, "x"), 2, 6},
+      {"define @f() {\n^a:\n  ret %x\n}", to_string(VerifierErrorCode::Value_Undefined, "x"), 2, 6},
       {"define @f() {\n^a:\n  trap\n^a:\n  trap\n}", unary(UnaryError::Block_Redefined, "a"), 3, 0},
-      {"define @f(%x: i32) {\n^a:\n  trap\n^b(%x: i64):\n  trap\n}", unary(UnaryError::Class_Mismatch, "x"), 3, 3},
+      {"define @f(%x: i32) {\n^a:\n  trap\n^b(%x: i64):\n  trap\n}", to_string(VerifierErrorCode::Class_Mismatch, "x"),
+       3, 3},
       {"define @f() {\n^a:\n  %x = 5\n}", nullary(NullaryError::Operation_Expected), 2, 7},
       {"define @f() {\n^a:\n  frob 1\n}", unary(UnaryError::Operation_Unknown, "frob"), 2, 2},
       {"define @f() {\n^a:\n  %x = add.s8 1, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Suffix_Invalid, "add.s8"), 2,
        7},
       {"define @f() {\n^a:\n  %x = load.s3 1 : (i16) -> i16\n}", unary(UnaryError::Suffix_Invalid, "load.s3"), 2, 7},
-      {"define @f() {\n^a:\n  %x = add 1 : (i16) -> i16\n}", unary(UnaryError::Operand_Count, "add"), 2, 7},
+      {"define @f() {\n^a:\n  %x = add 1 : (i16) -> i16\n}", to_string(VerifierErrorCode::Operand_Count, "add"), 2, 7},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16) -> i16\n}", nullary(NullaryError::Type_Count), 2, 7},
       {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
@@ -255,14 +254,14 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  %x = copy 1 {loc = [\"a.c\", 0, 1]} : (i16) -> i16\n}",
        nullary(NullaryError::LineColumn_Expected), 2, 29},
       {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",
-       unary(UnaryError::Class_Mismatch, "x"), 3, 2},
+       to_string(VerifierErrorCode::Class_Mismatch, "x"), 3, 2},
       {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Constant_Class, "1.5"), 2, 11},
       {"define @f() {\n^a:\n  call -0.0() : () -> ()\n}", unary(UnaryError::Constant_Class, "-0.0"), 2, 7},
       {"define @f() {\n^a:\ntarget rv32", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"target z80", unary(UnaryError::Target_Unknown, "z80"), 0, 7},
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
-      {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
+      {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Symbol_Redefined, "f"), 1, 7},
       {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},

@@ -80,9 +80,9 @@ void Parser::read_module() {
       } else if (const auto form_keyword = match_keyword(Keyword::Form)) {
         if (!form_allowed) throw ParserError(NullaryError::Form_Misplaced, form_keyword->location);
         form();
-      } else throw ParserError(UnaryError::Token_Invalid, token_repr(_cursor.peek()), _cursor.peek().location);
+      } else throw ParserError(UnaryError::Token_Invalid, _cursor.peek().location, token_repr(_cursor.peek()));
     } catch (const ParserError &e) {
-      _diag.add_message(e.loc, e.what(), Severity::Error);
+      _diag.add_message(e.location, e.what(), Severity::Error);
       synchronize();
     }
     _cursor.release();
@@ -92,7 +92,7 @@ void Parser::read_module() {
 void Parser::target() {
   const Token name = expect_bare_id();
   const auto layout = find_data_layout(name.text);
-  if (!layout) throw ParserError(UnaryError::Target_Unknown, name.text, name.location);
+  if (!layout) throw ParserError(UnaryError::Target_Unknown, name.location, name.text);
   _module.layout = *layout;
 }
 
@@ -100,7 +100,7 @@ void Parser::form() {
   const Token name = expect_bare_id();
   const auto il_form = find_il_form(name.text);
   // Only an omitted form line selects general IL.
-  if (!il_form || *il_form == IlForm::General) throw ParserError(UnaryError::Form_Unknown, name.text, name.location);
+  if (!il_form || *il_form == IlForm::General) throw ParserError(UnaryError::Form_Unknown, name.location, name.text);
   _module.form = *il_form;
 }
 
@@ -117,7 +117,7 @@ void Parser::type_definition() {
   const Token name = _cursor.advance();
   AggregateType type;
   type.name = _module.names.intern(name.text);
-  if (find_type(type.name)) throw ParserError(UnaryError::Type_Redefined, name.text, name.location);
+  if (find_type(type.name)) throw ParserError(UnaryError::Type_Redefined, name.location, name.text);
   expect_punct(Punct::Eq);
   std::vector<Field> fields;
   expect_punct(Punct::LBrace);
@@ -142,7 +142,7 @@ Field Parser::field() {
   if (!match_punct(Punct::LBrack)) return {element_type()};
   const Token length = array_length();
   if (length.value > std::numeric_limits<u32>::max())
-    throw ParserError(UnaryError::Literal_OutOfRange, length.text, length.location);
+    throw ParserError(UnaryError::Literal_OutOfRange, length.location, length.text);
   const Field ret{element_type(), static_cast<u32>(length.value)};
   expect_punct(Punct::RBrack);
   return ret;
@@ -161,7 +161,7 @@ std::variant<DataType, TypeID> Parser::element_type() {
 TypeID Parser::type_alias() {
   const Token name = expect(Category::TypeAlias, NullaryError::Aggregate_Expected);
   const TypeID ret = find_type(_module.names.find(name.text));
-  if (!ret) throw ParserError(UnaryError::Type_Unknown, name.text, name.location);
+  if (!ret) throw ParserError(UnaryError::Type_Unknown, name.location, name.text);
   return ret;
 }
 
@@ -220,13 +220,13 @@ DataItem Parser::data_item() {
   // i8 is a data type, not a keyword.
   const Token &element = _cursor.peek();
   if (element.category != TokenCategory::Ident || element.text != "i8")
-    throw ParserError(UnaryError::Token_Expected, "i8", element.location);
+    throw ParserError(UnaryError::Token_Expected, element.location, "i8");
   _cursor.advance();
   expect_punct(Punct::RBrack);
   if (match_keyword(Keyword::Zeroinitializer)) return DataZeros{length.value};
   expect_keyword(Keyword::C);
   const std::string bytes = expect(TokenCategory::String, NullaryError::String_Expected).string_value();
-  if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.text, length.location);
+  if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.location, length.text);
   return DataString{_module.names.intern(bytes)};
 }
 
@@ -236,7 +236,7 @@ Con Parser::data_value(DataType type, ValueClass cls) {
   const Token &tok = operand.token;
   if (tok.category == TokenCategory::Int && is_integer(cls) &&
       !bits::fits_signed_or_unsigned(tok.value, tok.text.starts_with('-'), type.bits))
-    throw ParserError(UnaryError::Literal_OutOfRange, tok.text, tok.location);
+    throw ParserError(UnaryError::Literal_OutOfRange, tok.location, tok.text);
   return operand_con(operand, cls);
 }
 
@@ -252,7 +252,7 @@ bts::StringID Parser::new_symbol() {
   const Token token = expect(Category::SymbolRefId, NullaryError::Symbol_Expected);
   const std::string symbol = token.string_value();
   const bts::StringID ret = _module.names.intern(symbol);
-  if (_symbols.contains(ret)) throw ParserError(UnaryError::Symbol_Redefined, symbol, token.location);
+  if (_symbols.contains(ret)) throw ParserError(VerifierErrorCode::Symbol_Redefined, token.location, symbol);
   return ret;
 }
 
@@ -272,8 +272,8 @@ AbiParam Parser::abi_param() {
     ret.aggregate = type_alias();
     return true;
   });
-  const DataType pointer = pointer_type(_module.layout);
-  if (ret.type != pointer) throw ParserError(UnaryError::Byval_Type, to_string(pointer), location);
+  if (ret.type != pointer_type(_module.layout))
+    throw ParserError(VerifierErrorCode::Aggregate_Mismatch, location, to_string(ret.type));
   return ret;
 }
 
@@ -306,7 +306,7 @@ const Token *Parser::match_keyword(Keyword keyword) {
 }
 
 void Parser::expect_punct(Punct p) {
-  if (!match_punct(p)) throw ParserError(UnaryError::Token_Expected, to_string(p), _cursor.peek().location);
+  if (!match_punct(p)) throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
 }
 
 Token Parser::expect(TokenCategory category, NullaryError error) {
@@ -316,7 +316,7 @@ Token Parser::expect(TokenCategory category, NullaryError error) {
 
 void Parser::expect_keyword(Keyword keyword) {
   if (!match_keyword(keyword))
-    throw ParserError(UnaryError::Token_Expected, to_string(keyword), _cursor.peek().location);
+    throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(keyword));
 }
 
 Token Parser::expect_bare_id() {

@@ -15,74 +15,71 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <stdexcept>
 #include <string>
 #include <string_view>
-#include "core/compile/source/source_table.hpp"
+#include <variant>
+#include "core/compile/diagnostic/parse_error.hpp"
+#include "core/compile/ir_ssa/verifier.hpp"
+#include "core/integers.h"
 
 namespace pepp::tc::ssa {
 
-class ParserError final : public std::logic_error {
-public:
-  enum class NullaryError {
-    Name_Expected,
-    Symbol_Expected,
-    Value_Expected,
-    Block_Expected,
-    Operand_Expected,
-    Terminator_Expected,
-    Type_Expected,
-    Class_Expected,
-    String_Expected,
-    Offset_Expected,
-    Operation_Expected,
-    Type_Count,
-    Result_Mismatch,
-    Alignment_Expected,
-    Size_Expected,
-    LineColumn_Expected,
-    Target_Misplaced,
-    Form_Misplaced,
-    Global_Expected,
-    Length_Expected,
-    Constant_Expected,
-    Type_TooLarge,
-    Field_Type_Expected,
-    Aggregate_Expected,
-  };
-  enum class UnaryError {
-    Token_Expected,   // Argument is the missing token's characters.
-    Token_Invalid,    // Argument is the token's representation.
-    Target_Unknown,   // Argument is the target's name.
-    Form_Unknown,     // Argument is the form's name.
-    Symbol_Redefined, // Argument is the symbol without its sigil.
-    Length_Mismatch,  // Argument is the declared length.
-    // For the next two, the argument is the type's name without its sigil.
-    Type_Unknown,
-    Type_Redefined,
-    Byval_Type, // Argument is the i type as wide as a pointer.
-    // For the next two, the argument is the key.
-    Attribute_Unknown,
-    Attribute_Repeated,
-    // For the next three, the argument is the operation's name with any suffix.
-    Operation_Unknown,
-    Suffix_Invalid,
-    Operand_Count,
-    // For the next four, the argument is a block or value name without its sigil.
-    Block_Redefined,
-    Block_Undefined,
-    Value_Undefined,
-    Class_Mismatch,
-    // For the next two, the argument is the constant's text without any sigil.
-    Literal_OutOfRange,
-    Constant_Class,
-  };
-
-  static std::string to_string(NullaryError err);
-  static std::string to_string(UnaryError err, std::string_view arg);
-  ParserError(NullaryError err, support::SourceLocation loc);
-  ParserError(UnaryError err, std::string_view arg, support::SourceLocation loc);
-  const support::SourceLocation loc;
+enum class NullaryError : u8 {
+  Name_Expected,
+  Symbol_Expected,
+  Value_Expected,
+  Block_Expected,
+  Operand_Expected,
+  Terminator_Expected,
+  Type_Expected,
+  Class_Expected,
+  String_Expected,
+  Offset_Expected,
+  Operation_Expected,
+  Type_Count,
+  Result_Mismatch,
+  Alignment_Expected,
+  Size_Expected,
+  LineColumn_Expected,
+  Target_Misplaced,
+  Form_Misplaced,
+  Global_Expected,
+  Length_Expected,
+  Constant_Expected,
+  Type_TooLarge,
+  Field_Type_Expected,
+  Aggregate_Expected,
 };
+enum class UnaryError : u8 {
+  Token_Expected,  // Argument is the missing token's characters.
+  Token_Invalid,   // Argument is the token's representation.
+  Target_Unknown,  // Argument is the target's name.
+  Form_Unknown,    // Argument is the form's name.
+  Length_Mismatch, // Argument is the declared length.
+  // For the next two, the argument is the type's name without its sigil.
+  Type_Unknown,
+  Type_Redefined,
+  // For the next two, the argument is the key.
+  Attribute_Unknown,
+  Attribute_Repeated,
+  // For the next two, the argument is the operation's name with any suffix.
+  Operation_Unknown,
+  Suffix_Invalid,
+  // For the next two, the argument is the block's name without its sigil.
+  Block_Redefined,
+  Block_Undefined,
+  // For the next two, the argument is the constant's text without any sigil.
+  Literal_OutOfRange,
+  Constant_Class,
+};
+
+// A VerifierErrorCode reports a rule checked by both the parser and verify().
+using ParserErrorCode = std::variant<NullaryError, UnaryError, VerifierErrorCode>;
+
+std::string to_string(NullaryError err);
+std::string to_string(UnaryError err, std::string_view arg);
+std::string to_string(const ParserErrorCode &code, std::string_view arg);
+
+using ParserError = ParseError<ParserErrorCode>;
 
 } // namespace pepp::tc::ssa

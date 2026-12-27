@@ -36,8 +36,6 @@
 // Private to parser*.cpp. Other code calls parse() from parser.hpp.
 namespace pepp::tc::ssa::detail {
 using lex::TokenCategory;
-using NullaryError = ParserError::NullaryError;
-using UnaryError = ParserError::UnaryError;
 using Cursor = lex::TokenBuffer<Token, Lexer>;
 
 // An integer literal yields an i64 and a float literal a double, unless the class is floating-point. Rejects a float
@@ -288,11 +286,11 @@ template <typename Value> void Parser::dictionary(Value &&value) {
   do {
     const Token key = expect_bare_id();
     if (std::ranges::contains(keys, key.text))
-      throw ParserError(UnaryError::Attribute_Repeated, key.text, key.location);
+      throw ParserError(UnaryError::Attribute_Repeated, key.location, key.text);
     keys.push_back(key.text);
     const auto attribute = find_attribute(key.text);
     if (!attribute || attribute->takes_value) expect_punct(Punct::Eq);
-    if (!attribute || !value(attribute->key)) throw ParserError(UnaryError::Attribute_Unknown, key.text, key.location);
+    if (!attribute || !value(attribute->key)) throw ParserError(UnaryError::Attribute_Unknown, key.location, key.text);
   } while (match_punct(Punct::Comma));
   expect_punct(Punct::RBrace);
 }
