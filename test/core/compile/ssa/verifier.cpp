@@ -113,20 +113,27 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const Ref i32_tmp = caller.new_tmp(ValueClass::I32);
   caller_builder.place({Operation::blit(0), ValueClass::None, {}, {undef, undef}});
   caller_builder.place({Operation::blit(4), ValueClass::None, {}, {i32_tmp, undef}});
+  // Only a Builder can place a load without a data type, which the verifier accepts.
+  const auto x = module.names.intern("x");
+  const Ref address = caller.new_tmp(ValueClass::I16, x), loaded = caller.new_tmp(ValueClass::I16, x);
+  caller_builder.place({Op::Load, ValueClass::I16, loaded, {address}});
   caller_builder.place_jump({JumpOp::Trap});
   CHECK(error_codes(caller, module) ==
         std::vector{Result_Count, CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
                     Operand_Count, Operation_Invalid, Value_Invalid, Operation_Invalid, Operand_Mismatch});
   // An unnamed temporary quotes the printer's number, 0.
   CHECK(verify(caller, module)[4].argument == "0");
-  CHECK(to_string(caller, module, sources).contains("call undef : (<<UNKNOWN SSA VALUE>>) -> i16\n"));
+  const auto caller_text = to_string(caller, module, sources);
+  CHECK(caller_text.contains("call undef : (<<UNKNOWN SSA VALUE>>) -> i16\n"));
+  CHECK(caller_text.contains("  %x = load %x.1 : (i16) -> i16\n"));
 
   // The reader creates a temporary for each value name and accepts only a value name as a result, so only a Builder can
   // break these rules. The four errors come from a Con result, a call argument, a parameter and a ret value.
   Function dangling;
   Builder dangling_builder(dangling);
   Block *first = dangling_builder.new_block(module.names.intern("start"));
-  Block *second = dangling_builder.new_block(module.names.intern("next"));
+  // The printer adds a suffix to a repeated name.
+  Block *second = dangling_builder.new_block(module.names.intern("start"));
   const Ref missing = Ref::tmp(TmpID{9});
   // The second argument names the call site that lists it, which gets CallID 1.
   std::array missing_args{missing, Ref::call(CallID{1})};
@@ -146,7 +153,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   dangling_builder.place_jump({JumpOp::Ret, missing});
   CHECK(error_codes(dangling, module) == std::vector{Value_Invalid, Value_Invalid, Value_Invalid, Value_Invalid});
   const auto text = to_string(dangling, module, sources);
-  CHECK(text.contains("^next(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
+  CHECK(text.contains("^start.1(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
   CHECK(text.contains("copy undef {loc = <<NULL VALUE>>} : (i16) -> i16\n"));
   CHECK(
       text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) {loc = <<NULL VALUE>>} : (i16) -> ()\n"));
@@ -231,6 +238,38 @@ define @f(%n: i32) -> i32 {
   CHECK(block_of(tac_errors[0].subject) == loop.blocks[1]);
   CHECK(to_string(tac_errors[0].code, tac_errors[0].argument) == to_string(Parameter_Unexpected, "i"));
   CHECK(tac_errors[1].code == Alloc_Dynamic);
+
+  std::array<Field, 1> leaf{Field{DataType{Encoding::Bits, 8}}};
+  module.types.push_back({.name = module.names.intern("leaf"), .fields = leaf});
+  // A field needs a Bits or Float data type, an earlier type and at least one element.
+  std::array<Field, 4> fields{Field{DataType{Encoding::Bits, 9}}, Field{TypeID{1}},
+                              Field{DataType{Encoding::Bits, 8}, 0}, Field{TypeID{2}}};
+  module.types.push_back({.name = module.names.intern("malformed"), .fields = fields});
+  CHECK(verify(TypeID{1}, module).empty());
+  const auto type_errors = verify(TypeID{2}, module);
+  REQUIRE(type_errors.size() == 3);
+  CHECK(type_errors[0].code == DataType_Invalid);
+  CHECK(type_errors[1].code == FieldCount_Invalid);
+  CHECK(type_errors[2].code == FieldType_Invalid);
+  CHECK(std::get<FieldSite>(type_errors[2].subject).index == 3);
+
+  Function callee;
+  Builder callee_builder(callee);
+  callee_builder.switch_to_block(callee_builder.new_block({}));
+  callee_builder.place_jump({JumpOp::Ret, undef});
+  // A result's aggregate must be a type of the module, and the data type must be as wide as a pointer.
+  const DataType pointer = pointer_type(module.layout);
+  callee.signature.result = AbiParam{pointer, ArgumentPurpose::Normal, TypeID{3}};
+  CHECK(error_codes(callee, module) == std::vector{Aggregate_Invalid});
+  callee.signature.result.aggregate = TypeID{1};
+  CHECK(error_codes(callee, module).empty());
+  callee.signature.result.type = DataType{Encoding::Bits, 8};
+  CHECK(error_codes(callee, module) == std::vector{Aggregate_Mismatch});
+  // A byval parameter must have an aggregate. The start block has no parameter for it, which verify lists second.
+  callee.signature.result = AbiParam{pointer};
+  std::array byval_params{AbiParam{pointer, ArgumentPurpose::StructArgument}};
+  callee.signature.params = byval_params;
+  CHECK(error_codes(callee, module) == std::vector{Aggregate_Expected, Parameter_Count});
 }
 
 TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -307,44 +346,4 @@ TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.c
   jump.arg = Ref::tmp(fn.start()->params[0]);
   jump.case_values.pop_back();
   CHECK(error_codes(fn, module) == std::vector{Operand_Count});
-}
-
-TEST_CASE("IL verifier checks the fields of an aggregate type", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  Module module;
-  std::array<Field, 1> leaf{Field{DataType{Encoding::Bits, 8}}};
-  module.types.push_back({.name = module.names.intern("leaf"), .fields = leaf});
-  // A field needs a Bits or Float data type, an earlier type and at least one element.
-  std::array<Field, 4> fields{Field{DataType{Encoding::Bits, 9}}, Field{TypeID{1}},
-                              Field{DataType{Encoding::Bits, 8}, 0}, Field{TypeID{2}}};
-  module.types.push_back({.name = module.names.intern("malformed"), .fields = fields});
-  CHECK(verify(TypeID{1}, module).empty());
-  const auto errors = verify(TypeID{2}, module);
-  REQUIRE(errors.size() == 3);
-  CHECK(errors[0].code == VerifierErrorCode::DataType_Invalid);
-  CHECK(errors[1].code == VerifierErrorCode::FieldCount_Invalid);
-  CHECK(errors[2].code == VerifierErrorCode::FieldType_Invalid);
-  CHECK(std::get<FieldSite>(errors[2].subject).index == 3);
-}
-
-TEST_CASE("IL verifier checks the aggregate type of a signature",
-          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  Module module;
-  Function fn;
-  Builder builder(fn);
-  builder.switch_to_block(builder.new_block(module.names.intern("start")));
-  builder.place_jump({JumpOp::Ret, undef});
-  // A result's aggregate must be a type of the module, and the data type must be as wide as a pointer.
-  const DataType pointer = pointer_type(module.layout);
-  fn.signature.result = AbiParam{pointer, ArgumentPurpose::Normal, TypeID{1}};
-  CHECK(error_codes(fn, module) == std::vector{VerifierErrorCode::Aggregate_Invalid});
-  module.types.push_back(AggregateType{});
-  CHECK(error_codes(fn, module).empty());
-  fn.signature.result.type = DataType{Encoding::Bits, 8};
-  CHECK(error_codes(fn, module) == std::vector{VerifierErrorCode::Aggregate_Mismatch});
-  // A byval parameter must have an aggregate. The start block has no parameter for it, which verify lists second.
-  fn.signature.result = AbiParam{pointer};
-  std::array<AbiParam, 1> params{AbiParam{pointer, ArgumentPurpose::StructArgument}};
-  fn.signature.params = params;
-  CHECK(error_codes(fn, module) ==
-        std::vector{VerifierErrorCode::Aggregate_Expected, VerifierErrorCode::Parameter_Count});
 }

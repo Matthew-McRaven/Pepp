@@ -46,6 +46,9 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(operand_class(OperandConstraint::Int, ValueClass::I64, pep, {}) == ValueClass::I16);
   CHECK(operand_class(OperandConstraint::Int, ValueClass::I64, rv, {}) == ValueClass::I32);
 
+  CHECK(integer_class(rv, IntKind::LLong) == ValueClass::I64);
+  CHECK(!integer_class(rv, IntKind::SChar));
+
   // A type narrower than int takes the class of int.
   CHECK(promoted_class({Encoding::Signed, 8}, pep) == ValueClass::I16);
   CHECK(promoted_class({Encoding::Signed, 16}, rv) == ValueClass::I32);
