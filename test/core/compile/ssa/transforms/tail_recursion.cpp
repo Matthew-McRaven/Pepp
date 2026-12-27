@@ -27,7 +27,7 @@ pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
   return run_pass(text, pepp::tc::Pass::TailRecursionElimination);
 }
 
-// The count of eliminated tail calls expected from a module defining @f.
+// A module defining @f, and the count of recursive calls eliminated from it.
 struct Row {
   std::string_view text;
   u64 eliminated = 0;
@@ -63,6 +63,20 @@ TEST_CASE("IL tail recursion elimination selects tail calls", "[scope:core][scop
       {.text = "define common @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 ret %r }"},
       {.text = "define @f(%n: i16) -> i16 { ^start: %s = alloc %n {align = 2} : (i16) -> i16 "
                "%r = call @f(%n) : (i16) -> i16 ret %r }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
+               "%s = mul %n, %r : (i16, i16) -> i16 ret %s }",
+       .eliminated = 1},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
+               "%s = add %r, %r : (i16, i16) -> i16 ret %s }"},
+      // `sub` is not commutative, and OpInfo lists no identity for `and`.
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
+               "%s = sub %r, %n : (i16, i16) -> i16 ret %s }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
+               "%s = and %r, %n : (i16, i16) -> i16 ret %s }"},
+      {.text = "define @f(%x: f32) -> f32 { ^start: %r = call @f(%x) : (f32) -> f32 "
+               "%s = add %r, %x : (f32, f32) -> f32 ret %s }"},
+      {.text = "define @f(%n: i16) -> i16 { ^start: %r = call @f(%n) : (i16) -> i16 "
+               "%s = add %r, %n : (i16, i16) -> i16 %t = add %s, %n : (i16, i16) -> i16 ret %t }"},
   };
   for (const auto &[text, eliminated] : rows) {
     INFO(text);
@@ -108,4 +122,55 @@ TEST_CASE("IL tail recursion elimination adds a loop header", "[scope:core][scop
 }
 )");
   CHECK(counter_value(record, TailRecursionCounter::TailCallsEliminated) == 2);
+}
+
+TEST_CASE("IL tail recursion elimination accumulates through one operation",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // The add comes first in block order, so ^mul keeps its call.
+  const auto record = rewrite(R"(define @f(%n: i16, %m: i16) -> i16 {
+^start:
+  switch %n, ^base, [1: ^one, 2: ^tail, 3: ^add, 4: ^mul]
+^base: ret 5
+^one: jump ^join(%m)
+^tail: %t = call @f(%m, 1) : (i16, i16) -> i16  ret %t
+^add: %r = call @f(%m, 2) : (i16, i16) -> i16  %s = add %n, %r : (i16, i16) -> i16  jump ^join(%s)
+^mul: %q = call @f(%m, 3) : (i16, i16) -> i16  %p = mul %q, %n : (i16, i16) -> i16  jump ^join(%p)
+^join(%y: i16): ret %y
+}
+)");
+  CHECK(*record.text == R"(define @f(%n: i16, %m: i16) -> i16 {
+^start:
+  jump ^start.1(%n, %m, 0)
+
+^start.1(%n.1: i16, %m.1: i16, %0: i16):
+  switch %n.1, ^base, [1: ^one, 2: ^tail, 3: ^add, 4: ^mul]
+
+^base:
+  %1 = add %0, 5 : (i16, i16) -> i16
+  ret %1
+
+^one:
+  jump ^join(%m.1)
+
+^tail:
+  nop : () -> ()
+  jump ^start.1(%m.1, 1, %0)
+
+^add:
+  nop : () -> ()
+  %s = add %n.1, %0 : (i16, i16) -> i16
+  jump ^start.1(%m.1, 2, %s)
+
+^mul:
+  %q = call @f(%m.1, 3) : (i16, i16) -> i16
+  %p = mul %q, %n.1 : (i16, i16) -> i16
+  jump ^join(%p)
+
+^join(%y: i16):
+  %2 = add %0, %y : (i16, i16) -> i16
+  ret %2
+}
+)");
+  CHECK(counter_value(record, TailRecursionCounter::TailCallsEliminated) == 2);
+  CHECK(counter_value(record, TailRecursionCounter::AccumulatorsAdded) == 1);
 }

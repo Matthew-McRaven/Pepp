@@ -75,6 +75,39 @@ define @digits(%n: i16, %total: i16) -> i16 {
   ret %y
 }
 
+define @fact(%n: i16) -> i16 {
+^start:
+  %done = cmp.eq %n, 0 : (i16, i16) -> i16
+  brif %done, ^base, ^step
+
+^base:
+  ret 1
+
+^step:
+  %m = sub %n, 1 : (i16, i16) -> i16
+  %r = call @fact(%m) : (i16) -> i16
+  %p = mul %n, %r : (i16, i16) -> i16
+  ret %p
+}
+
+; The add needs the first call's result, so only the second recursive call can become a jump.
+define @fib(%n: i16) -> i16 {
+^start:
+  %small = cmp.ult %n, 2 : (i16, i16) -> i16
+  brif %small, ^base, ^step
+
+^base:
+  ret %n
+
+^step:
+  %a = sub %n, 1 : (i16, i16) -> i16
+  %x = call @fib(%a) : (i16) -> i16
+  %b = sub %n, 2 : (i16, i16) -> i16
+  %y = call @fib(%b) : (i16) -> i16
+  %sum = add %x, %y : (i16, i16) -> i16
+  ret %sum
+}
+
 define @main() -> i16 {
 ^start:
   ; 1071 = 2 * 462 + 147, 462 = 3 * 147 + 21 and 147 = 7 * 21, so the result is 21.
@@ -90,10 +123,18 @@ define @main() -> i16 {
   ; 9 + 8 + 7 + 5 = 29.
   %d = call @digits(9875, 0) : (i16, i16) -> i16
   %bad4 = cmp.ne %d, 29 : (i16, i16) -> i16
+  ; 7 * 6 * 5 * 4 * 3 * 2 * 1 = 5040.
+  %f = call @fact(7) : (i16) -> i16
+  %bad5 = cmp.ne %f, 5040 : (i16, i16) -> i16
+  ; The Fibonacci numbers from fib(0) are 0, 1, 1, 2, 3, 5, 8, 13, 21, 34 and 55, so fib(10) = 55.
+  %h = call @fib(10) : (i16) -> i16
+  %bad6 = cmp.ne %h, 55 : (i16, i16) -> i16
   %any1 = or %bad1, %bad2 : (i16, i16) -> i16
   %any2 = or %any1, %bad3 : (i16, i16) -> i16
   %any3 = or %any2, %bad4 : (i16, i16) -> i16
-  brif %any3, ^wrong, ^right
+  %any4 = or %any3, %bad5 : (i16, i16) -> i16
+  %any5 = or %any4, %bad6 : (i16, i16) -> i16
+  brif %any5, ^wrong, ^right
 
 ^wrong:
   trap

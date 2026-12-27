@@ -17,7 +17,7 @@
 
 #include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
 #include <algorithm>
-#include <iterator>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -28,6 +28,7 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/op.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
@@ -57,6 +58,12 @@ template <typename Instruction> Instruction *last_instruction(std::span<Instruct
   return size != 0 ? &instructions[size - 1] : nullptr;
 }
 
+// Returns the last instruction other than a nop before a later one, or null if there is none.
+template <typename Instruction>
+Instruction *previous_instruction(std::span<Instruction> instructions, Instruction *later) {
+  return last_instruction(instructions.first(later - instructions.data()));
+}
+
 // Returns true if the block's jump returns the value, directly or through jumps to empty blocks.
 bool returns_value(const Function &fn, const Block &block, Ref value) {
   const Jump *jump = &block.jump;
@@ -72,21 +79,54 @@ bool returns_value(const Function &fn, const Block &block, Ref value) {
   return jump->op == JumpOp::Ret && jump->arg == value;
 }
 
-// Returns true if the block ends by calling the function itself and returning the result unchanged.
-bool has_tail_call(const Function &fn, const Block &block) {
-  const Ins *call = last_instruction(std::span{block.ins});
-  return call && callee_symbol(fn, *call) == fn.name && same_signature(call_site(fn, *call).signature, fn.signature) &&
-         returns_value(fn, block, call->to);
+// Returns true for a recursive call whose signature matches the function's.
+bool is_self_call(const Function &fn, const Ins &ins) {
+  return callee_symbol(fn, ins) == fn.name && same_signature(call_site(fn, ins).signature, fn.signature);
 }
 
-// Returns the blocks whose tail calls can become jumps.
-std::vector<Block *> find_tail_call_blocks(const Function &fn, const DataLayout &layout) {
-  std::vector<Block *> ret;
+// Returns true if a loop may combine the operands from the outermost call inward, starting at an identity.
+bool can_accumulate(const Ins &ins) {
+  const OpInfo &info = op_info(ins.op.op);
+  // mul is associative too, but OpInfo leaves its flag unset for gvn.
+  return is_integer(ins.cls) && info.commutative && info.identity && (info.associative || ins.op.op == Op::Mul);
+}
+
+// Returns the op accumulating a recursive call's result, Nop for a tail call, and nullopt for neither.
+std::optional<Op> recursive_call_op(const Function &fn, const Block &block) {
+  const Ins *last = last_instruction(std::span{block.ins});
+  if (!last || !returns_value(fn, block, last->to)) return std::nullopt;
+  else if (is_self_call(fn, *last)) return Op::Nop;
+  else if (!can_accumulate(*last)) return std::nullopt;
+  const Ins *call = previous_instruction(std::span{block.ins}, last);
+  const bool accumulates = call && is_self_call(fn, *call) && std::ranges::count(last->args, call->to) == 1;
+  return accumulates ? std::optional{last->op.op} : std::nullopt;
+}
+
+// A block whose recursive call can become a jump to the header.
+struct RecursiveCallBlock {
+  Block *block = nullptr;
+  // The operation accumulating the call's result, or Nop for a tail call.
+  Op op = Op::Nop;
+};
+
+struct RecursiveCallBlocks {
+  std::vector<RecursiveCallBlock> blocks;
+  // Shared by every accumulating block. Nop if no block accumulates.
+  Op accumulator_op = Op::Nop;
+};
+
+// Returns the blocks whose recursive calls can become jumps. Takes the op from the first accumulating block.
+RecursiveCallBlocks find_recursive_call_blocks(const Function &fn, const DataLayout &layout) {
+  RecursiveCallBlocks ret;
   if (!allows_frame_reuse(fn)) return ret;
-  std::ranges::copy_if(fn.blocks, std::back_inserter(ret),
-                       [&](const Block *block) { return has_tail_call(fn, *block); });
-  // Alias analysis is costly, so run it only after finding a tail call.
-  if (!ret.empty() && has_escaping_local(fn, layout)) ret.clear();
+  for (Block *block : fn.blocks) {
+    const std::optional<Op> op = recursive_call_op(fn, *block);
+    if (!op) continue;
+    else if (ret.accumulator_op == Op::Nop) ret.accumulator_op = *op;
+    if (*op == Op::Nop || *op == ret.accumulator_op) ret.blocks.push_back({block, *op});
+  }
+  // Alias analysis is costly, so run it only after finding a recursive call.
+  if (!ret.blocks.empty() && has_escaping_local(fn, layout)) ret = {};
   return ret;
 }
 
@@ -113,26 +153,55 @@ Block *insert_header(Function &fn) {
   return header;
 }
 
-// Overwrites the tail call with a nop. Callers must pass a block with a tail call.
-void jump_to_header(const Function &fn, Block &block, Block *header) {
-  Ins &call = *last_instruction(std::span{block.ins});
-  const std::span<const Ref> args = call_site(fn, call).args;
-  block.jump = {.op = JumpOp::Jump, .targets = {{.block = header, .args = {args.begin(), args.end()}}}};
-  call = nop;
+// Replaces the block's recursive call by a jump to the header, passing any accumulator's next value.
+void jump_to_header(const Function &fn, Block &block, Op op, Block *header, Ref accumulator) {
+  Ins *call = last_instruction(std::span{block.ins});
+  Ref next_accumulator = accumulator;
+  if (op != Op::Nop) {
+    Ins &accumulating = *call;
+    call = previous_instruction(std::span{block.ins}, call);
+    std::ranges::replace(accumulating.args, call->to, accumulator);
+    next_accumulator = accumulating.to;
+  }
+  const std::span<const Ref> args = call_site(fn, *call).args;
+  std::vector<Ref> jump_args(args.begin(), args.end());
+  if (next_accumulator) jump_args.push_back(next_accumulator);
+  block.jump = {.op = JumpOp::Jump, .targets = {{.block = header, .args = std::move(jump_args)}}};
+  *call = nop;
+}
+
+// Combines the accumulator with the value of every ret.
+void accumulate_returns(Function &fn, Op op, Ref accumulator) {
+  Builder builder(fn);
+  const ValueClass cls = class_of(fn, accumulator);
+  for (Block *block : fn.blocks)
+    if (block->jump.op == JumpOp::Ret) {
+      builder.switch_to_block(block);
+      block->jump.arg = builder.place(Operation{op}, cls, {accumulator, block->jump.arg});
+    }
 }
 
 } // namespace
 
 void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context) {
-  const std::vector<Block *> tail_call_blocks = find_tail_call_blocks(fn, module.layout);
-  if (!tail_call_blocks.empty()) {
-    const Block *start = fn.start();
+  const auto [blocks, accumulator_op] = find_recursive_call_blocks(fn, module.layout);
+  if (!blocks.empty()) {
+    Block *start = fn.start();
     Block *header = insert_header(fn);
-    // A tail call in the start block moved to the header.
-    for (Block *block : tail_call_blocks) jump_to_header(fn, block == start ? *header : *block, header);
+    Ref accumulator;
+    if (accumulator_op != Op::Nop) {
+      Builder builder(fn);
+      accumulator = builder.append_block_param(header, *promoted_class(fn.signature.result.type, module.layout));
+      builder.append_argument(start, 0, builder.get_con(Con{*op_info(accumulator_op).identity}));
+    }
+    // insert_header() moved any recursive call in the start block into the header.
+    for (const auto &[block, op] : blocks)
+      jump_to_header(fn, block == start ? *header : *block, op, header, accumulator);
     remove_unreachable_blocks(fn);
+    if (accumulator_op != Op::Nop) accumulate_returns(fn, accumulator_op, accumulator);
   }
-  context.count(fn, TailRecursionCounter::TailCallsEliminated, tail_call_blocks.size());
+  context.count(fn, TailRecursionCounter::TailCallsEliminated, blocks.size());
+  context.count(fn, TailRecursionCounter::AccumulatorsAdded, accumulator_op != Op::Nop);
 }
 
 } // namespace pepp::tc::ssa
