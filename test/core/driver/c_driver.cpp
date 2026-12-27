@@ -36,19 +36,20 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   };
   const std::string source = "int f(int x) { int y = x; return y; }\n";
   std::string il;
-  c::CDriverOptions options{.level = ssa::OptimizationLevel::O1, .pass_limit = 0, .il = &il};
+  c::CDriverOptions options{
+      .level = ssa::OptimizationLevel::O1, .opt_bisect = {.intervals = pepp::core::IntervalSet<u32>{}}, .il = &il};
 
   auto unoptimized = compile_string(source, options);
   CHECK(unoptimized.elf() != nullptr);
   CHECK(il.contains(ssa::op_info(ssa::Op::Alloc).name));
 
   observe::PassLog log;
-  options.pass_limit = 3;
+  options.opt_bisect.intervals->insert(1, 3);
   options.log = &log;
   auto partly_optimized = compile_string(source, options);
   CHECK(partly_optimized.elf() != nullptr);
   // Run 0 holds the input.
-  CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10(), options.pass_limit).size());
+  CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10(), options.opt_bisect).size());
 
   options.needs_object = false;
   options.log = nullptr;

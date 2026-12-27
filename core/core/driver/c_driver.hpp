@@ -17,7 +17,6 @@
 
 #pragma once
 #include <expected>
-#include <optional>
 #include <string>
 #include "core/compile/backend/pep10/codegen_options.hpp"
 #include "core/compile/backend/pep10/lower_module.hpp"
@@ -39,8 +38,7 @@ struct CDriverOptions {
   ssa::OptimizationLevel level = ssa::OptimizationLevel::O0;
   // Assigning `level` later does not update this member.
   backend::pep10::CodeGenOptions codegen_options = backend::pep10::default_codegen_options(level);
-  // Limits only the optimization passes.
-  std::optional<u32> pass_limit;
+  ssa::OptBisect opt_bisect;
   DebugLineFiles debug_files;
   FormattingConfig formatting;
   // If false, stop before code generation and return a result without an ELF file.

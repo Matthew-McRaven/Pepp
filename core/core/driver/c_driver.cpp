@@ -40,14 +40,14 @@ DriverResult compile_module(const CompileContext &ctx, ssa::Module &module, cons
   observe::PassLog &log = options.log ? *options.log : own_log;
   const ssa::PassRunOptions run_options{.records_il = options.log != nullptr};
   std::vector<Pass> remark_passes;
-  if (options.log) remark_passes = ssa::default_passes(options.level, ctx.layout(), options.pass_limit);
+  if (options.log) remark_passes = ssa::default_passes(options.level, ctx.layout(), options.opt_bisect);
   ssa::PassContext context(ctx.sources(), std::move(remark_passes));
 
-  const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.pass_limit);
+  const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.opt_bisect);
   ssa::run_passes(module, optimizations, log, context, run_options);
   if (options.il) *options.il = ssa::to_string(module, ctx.sources());
   if (!options.needs_object) return {};
-  const auto codegen = ssa::build_codegen_pipeline(options.level, ctx.layout(), options.pass_limit);
+  const auto codegen = ssa::build_codegen_pipeline(options.level, ctx.layout(), options.opt_bisect);
   ssa::run_passes(module, codegen, log, context, run_options);
   auto object = lower_to_object(module, options.debug_files, options.formatting, options.codegen_options);
   if (object) return std::move(*object);

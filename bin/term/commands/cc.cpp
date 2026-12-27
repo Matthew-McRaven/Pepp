@@ -276,7 +276,7 @@ int CcTask::run() {
   const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
   const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
   CDriverOptions driver_options{.level = level,
-                                .pass_limit = _opts.pipeline.pass_limit,
+                                .opt_bisect = _opts.pipeline.opt_bisect,
                                 .formatting = {.source = writes_assembly},
                                 .needs_object =
                                     step > LastStep::Compile || (step == LastStep::Compile && writes_assembly)};
@@ -286,10 +286,18 @@ int CcTask::run() {
   codegen_options.optimizations &= ~_opts.disabled_optimizations;
   codegen_options.optimizations |= _opts.enabled_optimizations;
   if (level >= ssa::OptimizationLevel::O1) term::print_pass_messages(ssa::optimization_passes(level), _opts.pipeline);
+  // --opt-bisect and --opt-disable can leave out a required pass. Fail before compiling any file.
+  std::vector<Pass> passes;
+  try {
+    passes = driver_options.needs_object ? ssa::default_passes(level, *layout, driver_options.opt_bisect)
+                                         : ssa::build_module_optimization_pipeline(level, driver_options.opt_bisect);
+    ssa::check_pass_pipeline(passes);
+  } catch (const std::exception &error) {
+    std::cerr << fmt::format("error: {}\n", error.what());
+    return 1;
+  }
   if (_opts.pipeline.print_pipeline) {
-    term::print_pass_list(driver_options.needs_object
-                              ? ssa::default_passes(level, *layout, driver_options.pass_limit)
-                              : ssa::build_module_optimization_pipeline(level, driver_options.pass_limit));
+    term::print_pass_list(passes);
     return 0;
   } else if (driver_options.needs_object && _opts.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";

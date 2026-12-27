@@ -269,19 +269,34 @@ CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, st
       ->allow_extra_args(false)
       ->option_text("<names>");
 }
+
+// Returns the union of the numbers and ranges (e.g., 1-4,7).
+pepp::core::IntervalSet<u32> parse_intervals(const std::vector<std::string> &intervals) {
+  pepp::core::IntervalSet<u32> ret;
+  for (const std::string_view interval : intervals) {
+    const auto dash = interval.find('-');
+    const auto lower = bits::from_chars_exact<u32>(interval.substr(0, dash));
+    const auto upper = dash == std::string_view::npos ? lower : bits::from_chars_exact<u32>(interval.substr(dash + 1));
+    if (!lower || !upper || *upper < *lower)
+      throw CLI::ValidationError("--opt-bisect", fmt::format("invalid interval '{}'", interval));
+    ret.insert(*lower, *upper);
+  }
+  return ret;
+}
 } // namespace
 
 void print_pass_messages(std::span<const Pass> passes, const PipelineOptions &options) {
-  if (!options.pass_limit) return;
-  for (std::size_t i = 0; i < passes.size(); ++i)
-    std::cerr << fmt::format("BISECT: {} pass ({}) {}\n", i < *options.pass_limit ? "running" : "NOT running", i + 1,
+  const auto &opt_bisect = options.opt_bisect;
+  if (!opt_bisect.intervals && opt_bisect.disabled.empty()) return;
+  for (u32 i = 0; i < passes.size(); ++i)
+    std::cerr << fmt::format("BISECT: {} pass ({}) {}\n",
+                             opt_bisect.should_run_pass(passes[i], i + 1) ? "running" : "NOT running", i + 1,
                              pass_name(passes[i]));
 }
 
 std::vector<Pass> limit_passes(std::span<const Pass> passes, const PipelineOptions &options) {
   print_pass_messages(passes, options);
-  if (options.pass_limit) passes = passes.first(std::min<std::size_t>(*options.pass_limit, passes.size()));
-  return {passes.begin(), passes.end()};
+  return options.opt_bisect.limit_passes(passes);
 }
 
 CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
@@ -309,12 +324,29 @@ void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option 
 
 CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
+  auto *pass_limit =
+      command
+          .add_option_function<u32>(
+              "--pass-limit",
+              [&options](u32 count) {
+                auto &intervals = options.opt_bisect.intervals.emplace();
+                if (count) intervals.insert(1, count);
+              },
+              "Run only the first <count> passes, and print which run or are skipped. cc counts only optimization "
+              "passes, and restores SSA form after those it runs, so a limit ending after gvn tests gvn and gcm "
+              "together")
+          ->option_text("<count>");
   command
-      .add_option_function<u32>(
-          "--pass-limit", [&options](u32 count) { options.pass_limit = count; },
-          "Run only the first <count> passes, and print which run or are skipped. cc counts only optimization passes, "
-          "and restores SSA form after those it runs, so a limit ending after gvn tests gvn and gcm together")
-      ->option_text("<count>");
+      .add_option_function<std::vector<std::string>>(
+          "--opt-bisect",
+          [&options](const auto &intervals) { options.opt_bisect.intervals = parse_intervals(intervals); },
+          "Run only the passes numbered in the list (e.g., 1-4,7), and print which run or are skipped")
+      ->delimiter(',')
+      ->allow_extra_args(false)
+      ->option_text("<intervals>")
+      ->excludes(pass_limit);
+  add_pass_list_option(command, "--opt-disable", options.opt_bisect.disabled,
+                       "Do not run the listed passes, except to restore SSA form");
   return command
       .add_option_function<std::string>(
           "-O",
