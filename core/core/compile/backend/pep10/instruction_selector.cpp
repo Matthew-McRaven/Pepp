@@ -248,7 +248,7 @@ void InstructionSelector::select_load(const ssa::Ins &ins, ssa::ProgramPoint poi
   if (indexed) load(ins.args[0], register_x);
   place(load_behavior(bytes), work.reg,
         indexed ? *indexed : memory_location(pointer_pushed ? stack_location() : address));
-  if (bytes == 1 && ins.op.type().encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
+  if (bytes == 1 && is_signed(ins.op.type())) place_sign_extension(work.reg);
   if (!_registers[to.value] && is_read(to)) {
     place_word(STW, work.reg, ins.to, 0);
     place_high_words(ins, work.reg, 1);
@@ -307,7 +307,7 @@ void InstructionSelector::select_ext(const ssa::Ins &ins, ssa::ProgramPoint poin
   } else {
     if (type.bits == 8) {
       load_low_byte(operand, work.reg);
-      if (type.encoding == ssa::Encoding::Signed) place_sign_extension(work.reg);
+      if (is_signed(type)) place_sign_extension(work.reg);
     } else load(operand, work.reg);
     if (!_registers[to.value]) place_word(STW, work.reg, ins.to, 0);
   }

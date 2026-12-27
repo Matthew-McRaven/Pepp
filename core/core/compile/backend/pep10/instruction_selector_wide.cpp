@@ -215,7 +215,7 @@ ralloc::RegisterID InstructionSelector::place_pair_shift(ssa::Op op, ssa::Ref va
 void InstructionSelector::place_high_words(const ssa::Ins &ins, ralloc::RegisterID work, u32 first_word) {
   const u32 words = ssa::size_of(ins.cls) / word_bytes;
   if (first_word >= words) return;
-  else if (ins.op.type().encoding == ssa::Encoding::Signed) place_sign_copies(work);
+  else if (is_signed(ins.op.type())) place_sign_copies(work);
   else place(LDW, work, pep::AddrMode::I, word_immediate(0));
 
   for (u32 word = first_word; word < words; ++word) place_word(STW, work, ins.to, word);

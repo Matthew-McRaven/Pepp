@@ -64,6 +64,11 @@ inline bool needs_extension(ssa::DataType type, const DataLayout &layout) {
   return has_signedness && type.bits < 8 * promoted_size(type, layout);
 }
 
+inline bool is_signed(ssa::DataType type) {
+  using namespace bits;
+  return any(type.encoding & ssa::Encoding::Signed);
+}
+
 inline Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal) {
   return {.value = value, .size = word_bytes, .radix = radix};
 }
