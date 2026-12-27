@@ -99,7 +99,7 @@ void Lexer::open(support::SourceFileID file, std::string_view text, bts::ObjectA
 Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(read_next()); }
 
 Token Lexer::read_next() {
-  const auto leading = skip_trivia();
+  const auto leading = skip_blanks();
   auto token = input_remains() ? read_token() : make_token(lex::TokenCategory::Eof);
   token.set_flag(lex::TokenFlag::AtBol, leading.at_bol || token.is_eof());
   token.set_flag(lex::TokenFlag::HasSpace, leading.has_space);
@@ -107,7 +107,7 @@ Token Lexer::read_next() {
   return token;
 }
 
-Lexer::Leading Lexer::skip_trivia() {
+Lexer::Leading Lexer::skip_blanks() {
   Leading leading{.at_bol = _cursor.end() == 0, .has_space = false};
   // A cursor passed to resume_at() can carry an earlier selection.
   _cursor.skip(0);

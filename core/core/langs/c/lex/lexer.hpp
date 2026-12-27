@@ -75,7 +75,7 @@ private:
   };
 
   void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
-  Leading skip_trivia();
+  Leading skip_blanks();
   void skip_line_comment();
   void skip_block_comment();
   Token read_token();

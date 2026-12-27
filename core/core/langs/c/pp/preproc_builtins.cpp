@@ -45,21 +45,21 @@
 namespace pepp::tc::c {
 namespace {
 
-Token *eval_simple_builtin(CompileContext &ctx, Builtin builtin, const Token &call, std::string_view base_file,
+Token *eval_simple_builtin(CompileContext &ctx, BuiltinMacro builtin, const Token &call, std::string_view base_file,
                            u32 include_depth) {
   auto &arena = ctx.short_arena();
   switch (builtin) {
-  case Builtin::File: {
+  case BuiltinMacro::File: {
     const auto id = ctx.locations().presumed_file(call);
     return make_synthetic_string(arena, call, id ? ctx.sources().name(id) : "<stdin>");
   }
-  case Builtin::Line: return make_synthetic_int(arena, call, ctx.locations().presumed_line(call));
-  case Builtin::Counter: return make_synthetic_int(arena, call, ctx.next_counter());
-  case Builtin::BaseFile: return make_synthetic_string(arena, call, base_file);
-  case Builtin::IncludeLevel: return make_synthetic_int(arena, call, include_depth);
+  case BuiltinMacro::Line: return make_synthetic_int(arena, call, ctx.locations().presumed_line(call));
+  case BuiltinMacro::Counter: return make_synthetic_int(arena, call, ctx.next_counter());
+  case BuiltinMacro::BaseFile: return make_synthetic_string(arena, call, base_file);
+  case BuiltinMacro::IncludeLevel: return make_synthetic_int(arena, call, include_depth);
   // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
-  case Builtin::Date: return make_synthetic_string(arena, call, "Jan  1 1970");
-  case Builtin::Time: return make_synthetic_string(arena, call, "00:00:00");
+  case BuiltinMacro::Date: return make_synthetic_string(arena, call, "Jan  1 1970");
+  case BuiltinMacro::Time: return make_synthetic_string(arena, call, "00:00:00");
   default: PEPP_UNREACHABLE();
   }
 }
@@ -86,20 +86,20 @@ std::vector<Token> collect_operand(SourceStack &sources, const Token &name) {
 
 } // namespace
 
-Token *Preprocessor::expand_builtin(Builtin builtin, Token *tok) {
+Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
   switch (builtin) {
-  case Builtin::HasInclude:
-  case Builtin::HasIncludeNext: {
+  case BuiltinMacro::HasInclude:
+  case BuiltinMacro::HasIncludeNext: {
     auto call = collect_operand(_sources, *tok);
-    return has_include(tok, call, builtin == Builtin::HasIncludeNext);
+    return has_include(tok, call, builtin == BuiltinMacro::HasIncludeNext);
   }
-  case Builtin::HasEmbed: {
+  case BuiltinMacro::HasEmbed: {
     auto call = collect_operand(_sources, *tok);
     return has_embed(tok, call);
   }
-  case Builtin::HasFeature:
+  case BuiltinMacro::HasFeature:
     collect_operand(_sources, *tok);
-    // Feature probes report zero until the compiler supports attributes or built-in functions.
+    // These macros give 0 until the compiler supports attributes and built-in functions.
     return make_synthetic_int(_ctx.short_arena(), *tok, 0);
   default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
   }

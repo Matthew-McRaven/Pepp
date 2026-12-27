@@ -29,7 +29,7 @@ TEST_CASE("C macro arguments borrow the invocation's unexpanded tokens",
   REQUIRE(tokens.size() == 13);
   const auto run = std::span<const Token>(tokens).subspan(2, tokens.size() - 3);
   const IdentID params[] = {ctx.idents().intern("a"), ctx.idents().intern("b")};
-  Macro macro{.function_like = true, .params = params};
+  Macro macro{.function_like = true, .parameters = params};
 
   SECTION("a nested argument, an empty argument, and an unsplit variadic tail") {
     macro.va_args_id = id_of(PPIdent::VaArgs);

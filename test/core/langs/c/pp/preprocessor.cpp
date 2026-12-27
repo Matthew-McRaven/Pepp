@@ -112,10 +112,10 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     opts.std = CStd::C23;
     CompileContext ctx(rv32_data_layout(), opts);
     Preprocessor pp(ctx);
-    pp.define_cli("FLAG");
-    pp.define_cli("EMPTY=");
-    pp.define_cli("caf\\u00e9=42==42");
-    pp.define_cli("na\u00efve");
+    pp.define("FLAG");
+    pp.define("EMPTY=");
+    pp.define("caf\\u00e9=42==42");
+    pp.define("na\u00efve");
     CHECK(pp.is_defined("EMPTY"));
     CHECK(pp.is_defined("caf\u00e9"));
     CHECK(pp.is_defined("na\\u00efve"));
@@ -585,7 +585,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(token_texts(list) == std::vector<std::string>{"two", "three", "local", "continued", "tail", "done"});
   }
 
-  SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
+  SECTION("#line, invocation-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
     CompileContext ctx(rv32_data_layout());
     ctx.vfs().add_file("/sub.h", "#line 200 \"virt.h\"\n__FILE__ __BASE_FILE__ __LINE__ __INCLUDE_LEVEL__\n");
     ctx.vfs().add_file("/top.c",
@@ -846,7 +846,7 @@ TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
   CHECK(ctx.short_arena().capacity() == pepp::bts::ObjectArena::DEFAULT_CHUNK_SIZE);
 }
 
-TEST_CASE("C Preprocessor feature probes leave the next token pending",
+TEST_CASE("C Preprocessor __has_attribute and __has_builtin leave the next token pending",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n") ==
         std::vector<std::string>{"0", "x", "0", "tail"});
@@ -865,8 +865,8 @@ TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.l
   CHECK(!outer.parent);
   CHECK(ctx.idents().text(inner.macro_name) == "B");
   CHECK(ctx.idents().text(outer.macro_name) == "A");
-  CHECK(outer.call_site.file == ctx.sources().find_or_add("main.c"));
-  CHECK(outer.call_site.physical_line() == 3);
+  CHECK(outer.invocation_site.file == ctx.sources().find_or_add("main.c"));
+  CHECK(outer.invocation_site.physical_line() == 3);
 }
 
 TEST_CASE("C Preprocessor places arguments under their own expansion entries",

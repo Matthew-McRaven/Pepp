@@ -56,7 +56,7 @@
 
 namespace pepp::tc::c {
 
-enum class Builtin : u8 {
+enum class BuiltinMacro : u8 {
   None,
   File,
   Line,
@@ -76,9 +76,9 @@ struct Macro {
   // Unset for a non-variadic macro.
   IdentID va_args_id;
   // The parameter array and body are copied into the long arena. The body has no end-of-file token.
-  std::span<const IdentID> params;
+  std::span<const IdentID> parameters;
   std::span<const Token> body;
-  Builtin builtin = Builtin::None;
+  BuiltinMacro builtin = BuiltinMacro::None;
   // The source stack disables the macro until it removes the replacement list.
   bool disabled = false;
 

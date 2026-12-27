@@ -65,7 +65,7 @@ public:
   Preprocessor &operator=(const Preprocessor &) = delete;
 
   // Define a macro from "NAME" (expands to 1) or "NAME=BODY" (matching CLI -D).
-  void define_cli(std::string_view spec);
+  void define(std::string_view spec);
   // Define an object-like macro, lexing its replacement list from the given text.
   void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
@@ -103,7 +103,7 @@ private:
   bool run_pragma_operator(Token *tok);
 
   // Returns the token replacing a built-in macro and its operand.
-  Token *expand_builtin(Builtin builtin, Token *tok);
+  Token *expand_builtin(BuiltinMacro builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
   Token *has_embed(Token *name, std::span<Token> call);
   // Returns the value of a has_embed expression from the tokens between its parentheses.

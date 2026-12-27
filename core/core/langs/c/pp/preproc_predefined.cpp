@@ -120,20 +120,20 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   default: break;
   }
 
-  constexpr std::pair<std::string_view, Builtin> builtins[] = {
-      {"__FILE__", Builtin::File},
-      {"__LINE__", Builtin::Line},
-      {"__COUNTER__", Builtin::Counter},
-      {"__BASE_FILE__", Builtin::BaseFile},
-      {"__INCLUDE_LEVEL__", Builtin::IncludeLevel},
-      {"__DATE__", Builtin::Date},
-      {"__TIME__", Builtin::Time},
-      {"__has_include", Builtin::HasInclude},
-      {"__has_include_next", Builtin::HasIncludeNext},
-      {"__has_embed", Builtin::HasEmbed},
-      {"__has_attribute", Builtin::HasFeature},
-      {"__has_c_attribute", Builtin::HasFeature},
-      {"__has_builtin", Builtin::HasFeature},
+  constexpr std::pair<std::string_view, BuiltinMacro> builtins[] = {
+      {"__FILE__", BuiltinMacro::File},
+      {"__LINE__", BuiltinMacro::Line},
+      {"__COUNTER__", BuiltinMacro::Counter},
+      {"__BASE_FILE__", BuiltinMacro::BaseFile},
+      {"__INCLUDE_LEVEL__", BuiltinMacro::IncludeLevel},
+      {"__DATE__", BuiltinMacro::Date},
+      {"__TIME__", BuiltinMacro::Time},
+      {"__has_include", BuiltinMacro::HasInclude},
+      {"__has_include_next", BuiltinMacro::HasIncludeNext},
+      {"__has_embed", BuiltinMacro::HasEmbed},
+      {"__has_attribute", BuiltinMacro::HasFeature},
+      {"__has_c_attribute", BuiltinMacro::HasFeature},
+      {"__has_builtin", BuiltinMacro::HasFeature},
   };
   for (const auto &[name, builtin] : builtins) macros.add(name, {.builtin = builtin});
 }

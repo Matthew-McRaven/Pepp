@@ -121,7 +121,7 @@ std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<To
   return static_cast<std::size_t>(limit);
 }
 
-std::vector<Token> DirectiveProcessor::expand_clause(std::optional<std::span<Token>> clause) {
+std::vector<Token> DirectiveProcessor::expand_parameter_clause(std::optional<std::span<Token>> clause) {
   if (!clause) return {};
   return _expand(between_parentheses(*clause), ExpansionMode::Ordinary);
 }
@@ -130,10 +130,10 @@ std::vector<Token> DirectiveProcessor::expand_embed(const Token &hash, std::stri
                                                     const EmbedParameters &parameters) {
   // An empty resource expands to if_empty alone (C23 6.10.3.1p5, 6.10.3.5p1), with prefix and suffix ignored
   // (C23 6.10.3.3p2, 6.10.3.4p3).
-  if (bytes.empty()) return expand_clause(parameters.if_empty);
-  auto tokens = expand_clause(parameters.prefix);
+  if (bytes.empty()) return expand_parameter_clause(parameters.if_empty);
+  auto tokens = expand_parameter_clause(parameters.prefix);
   tokens.push_back(make_embed_token(hash, path, bytes));
-  std::ranges::copy(expand_clause(parameters.suffix), std::back_inserter(tokens));
+  std::ranges::copy(expand_parameter_clause(parameters.suffix), std::back_inserter(tokens));
   return tokens;
 }
 

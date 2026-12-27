@@ -34,7 +34,7 @@ public:
   const Expansion &expansion(ExpansionID id) const;
   // Returns the outermost ancestor of an expansion, or the expansion itself if it has none.
   ExpansionID root_expansion(ExpansionID id) const;
-  // Return the outermost call site for a macro expansion, or the token's location if it has no expansion.
+  // Returns the outermost invocation site of the token's expansion, or its location if it has none.
   support::SourceLocation expansion_location(const Token &tok) const;
   // Apply line control to the token's expansion location.
   support::PresumedLocation presumed_location(const Token &tok) const;

@@ -100,7 +100,7 @@ Preprocessor::Preprocessor(CompileContext &ctx)
   install_predefined_macros(ctx, _macros);
 }
 
-void Preprocessor::define_cli(std::string_view spec) {
+void Preprocessor::define(std::string_view spec) {
   const auto eq = spec.find('=');
   if (eq == std::string_view::npos) define(spec, "1");
   else define(spec.substr(0, eq), spec.substr(eq + 1));

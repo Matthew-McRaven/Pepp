@@ -67,10 +67,10 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     const Token &t = macro.body[i];
     if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
     const Token &operand = token_at(macro.body, i + 1);
-    const bool is_param = operand.category == TokenCategory::Ident &&
-                          (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
-                           (macro.is_variadic() && (operand.is_ident(macro.va_args_id) ||
-                                                    operand.is_ident(PPIdent::VaOpt))));
+    const bool is_param =
+        operand.category == TokenCategory::Ident &&
+        (std::ranges::find(macro.parameters, operand.ident_id()) != macro.parameters.end() ||
+         (macro.is_variadic() && (operand.is_ident(macro.va_args_id) || operand.is_ident(PPIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
   if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
@@ -130,7 +130,7 @@ std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, c
   std::vector<MacroArg> args;
   auto stop = BalancedStop::Exhausted;
 
-  for (const IdentID parameter : macro.params) {
+  for (const IdentID parameter : macro.parameters) {
     if (!args.empty()) {
       if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
       else report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
@@ -192,7 +192,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
 
   Macro macro;
   macro.function_like = params->function_like;
-  macro.params = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
+  macro.parameters = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
   macro.va_args_id = params->va_args_id;
   macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
   if (auto ok = check_macro_body(macro); !ok) return ok;

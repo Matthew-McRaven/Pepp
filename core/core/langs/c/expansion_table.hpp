@@ -30,8 +30,8 @@ using ExpansionID = bts::OpaqueHandle<struct ExpansionTag, u32>;
 
 // A macro invocation.
 struct MacroExpansion {
-  support::SourceLocation call_site;
-  // The expansion producing the call token. Zero marks a call read from source.
+  support::SourceLocation invocation_site;
+  // The expansion producing the macro name. Zero marks an invocation read from source.
   ExpansionID parent;
   IdentID macro_name;
 };

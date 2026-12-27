@@ -106,7 +106,7 @@ private:
   // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.
   i64 evaluate_operands(std::span<Token> operands, const Token &last);
   // Returns the tokens inside a clause after macro replacement, or an empty vector if the parameter is absent.
-  std::vector<Token> expand_clause(std::optional<std::span<Token>> clause);
+  std::vector<Token> expand_parameter_clause(std::optional<std::span<Token>> clause);
   // Returns the tokens expanded from the bytes of a resource under the parameters of its #embed.
   std::vector<Token> expand_embed(const Token &hash, std::string_view path, std::string_view bytes,
                                   const EmbedParameters &parameters);

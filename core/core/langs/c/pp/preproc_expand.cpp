@@ -97,7 +97,7 @@ bool Preprocessor::try_expand(Token *tok) {
     return false;
   }
 
-  if (macro->builtin != Builtin::None) {
+  if (macro->builtin != BuiltinMacro::None) {
     auto *replacement = expand_builtin(macro->builtin, tok);
     if (tok->has_flag(CTokenFlag::Diagnosed)) replacement->set_flag(CTokenFlag::Diagnosed);
     _sources.push_tokens(std::span<Token>(replacement, 1));
@@ -119,7 +119,7 @@ bool Preprocessor::try_expand(Token *tok) {
     pragmas = std::move(collected.pragmas);
   }
   const ExpansionID expansion = _ctx.locations().add_expansion(
-      MacroExpansion{.call_site = tok->location, .parent = tok->expansion, .macro_name = tok->ident_id()});
+      MacroExpansion{.invocation_site = tok->location, .parent = tok->expansion, .macro_name = tok->ident_id()});
   queue_replacement(*macro, _subst.run(*macro, macro->body, args, expansion), tok);
   push_pragmas(pragmas);
   return true;

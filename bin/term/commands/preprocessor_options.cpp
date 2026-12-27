@@ -164,7 +164,7 @@ std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, 
   if (!options.no_standard_includes) add_default_include_paths(ctx, options.resource_dir);
   for (const auto &macro : options.macros)
     if (macro.undefines) pp.undef(macro.text);
-    else pp.define_cli(macro.text);
+    else pp.define(macro.text);
   for (const auto &file : options.includes) pp.include_cli(file);
 
   if (input_file != "-") return pp.open_file(input_file);
