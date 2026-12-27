@@ -22,17 +22,15 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL parallel copy sequencing", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
   Function fn;
-  Builder builder(fn);
-  const Ref a = builder.new_tmp(ValueClass::I16), b = builder.new_tmp(ValueClass::I16);
-  const Ref c = builder.new_tmp(ValueClass::I16), d = builder.new_tmp(ValueClass::I16);
-  const Ref x = builder.new_tmp(ValueClass::I32), y = builder.new_tmp(ValueClass::I32);
-  const Ref constant = builder.get_con(Con{i64{100}});
+  const Ref a = fn.new_tmp(ValueClass::I16), b = fn.new_tmp(ValueClass::I16);
+  const Ref c = fn.new_tmp(ValueClass::I16), d = fn.new_tmp(ValueClass::I16);
+  const Ref x = fn.new_tmp(ValueClass::I32), y = fn.new_tmp(ValueClass::I32);
+  const Ref constant = fn.get_con(Con{i64{100}});
 
   struct Row {
     std::string_view name;

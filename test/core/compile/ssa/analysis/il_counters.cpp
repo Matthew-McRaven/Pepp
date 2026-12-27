@@ -47,7 +47,7 @@ define @g(%a: i16) -> i16 {
                module, sources);
 
   // Tmps excludes a temporary without a definition.
-  Builder(*module.functions[0]).new_tmp(ValueClass::I16);
+  module.functions[0]->new_tmp(ValueClass::I16);
 
   pepp::tc::observe::PassLog log;
   record_run(log, Pass::Input, module);

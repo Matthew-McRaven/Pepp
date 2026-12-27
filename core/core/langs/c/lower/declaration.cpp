@@ -78,7 +78,7 @@ std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state
   else if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile aggregate initializer"});
   const auto image = create_initializer_image(state.module_state, type, initializer, site);
   if (!image) return std::unexpected(image.error());
-  const ssa::Ref image_address = state.builder.get_con({ssa::SymbolAddress{image->symbol}});
+  const ssa::Ref image_address = state.fn.get_con({ssa::SymbolAddress{image->symbol}});
   if (const auto copied = place_aggregate_copy(state, image_address, slot, type, site); !copied) return copied;
   // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
   for (const NonConstantElement &element : image->non_constant_elements)
@@ -123,7 +123,7 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &sta
   if (literal.duration != StorageDuration::Automatic) {
     const auto symbol = get_or_create_compound_literal_symbol(state.module_state, expression);
     if (!symbol) return std::unexpected(symbol.error());
-    return state.builder.get_con({ssa::SymbolAddress{*symbol}});
+    return state.fn.get_con({ssa::SymbolAddress{*symbol}});
   }
   const auto layout = object_layout(expression.type.type, state.layout());
   if (!layout) return std::unexpected(Unimplemented{expression.site, "an object with no size"});
@@ -139,7 +139,7 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
   if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return {};
   else if (declaration.duration != StorageDuration::Automatic)
-    return lower_static_local(state.module_state, state.function_symbol, declaration);
+    return lower_static_local(state.module_state, state.fn.name, declaration);
   else if (is_array(declaration.type.type) || is_record(declaration.type.type))
     return lower_local_alloca(state, declaration);
   const auto access = object_access(declaration.type.type, state.layout());

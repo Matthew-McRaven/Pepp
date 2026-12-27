@@ -47,8 +47,8 @@ bool rewrite(Ins &ins, Op op, Ref lhs, Ref rhs = {}) {
 }
 
 // Returns false unless it rewrites a udiv or urem by a power of two. Callers must pass an integer instruction.
-bool strength_reduce_unsigned(Builder &builder, const Function &fn, Ins &ins) {
-  const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
+bool strength_reduce_unsigned(Function &fn, Ins &ins) {
+  const auto con = [&](i64 value) { return fn.get_con(Con{value}); };
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
   if (!exponent) return false;
   if (ins.op.op == Op::Udiv) return rewrite(ins, Op::Shr, ins.args[0], con(*exponent));
@@ -58,7 +58,7 @@ bool strength_reduce_unsigned(Builder &builder, const Function &fn, Ins &ins) {
 
 // Returns false unless it rewrites a div or rem by a positive power of two. Callers must pass an integer instruction
 // and place it after this call, which places its new operands.
-bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
+bool strength_reduce_signed(Builder &builder, Function &fn, Ins &ins) {
   if (ins.op.op != Op::Div && ins.op.op != Op::Rem) return false;
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
   const i64 sign_bit_index = width_of(ins.cls) - 1;
@@ -67,7 +67,7 @@ bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
 
   const bool is_division = ins.op.op == Op::Div;
   const Ref dividend = ins.args[0];
-  const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
+  const auto con = [&](i64 value) { return fn.get_con(Con{value}); };
   if (*exponent == 0) return rewrite(ins, Op::Copy, is_division ? dividend : con(0));
 
   // C division truncates toward zero (C23 6.5.5p7) and sar rounds down, so bias a negative dividend.
@@ -119,35 +119,35 @@ std::optional<SignedDigits> multiplier_digits(const Function &fn, Ref ref, Value
 }
 
 // Places the shifts, adds and subs computing the product, rewrites the mul as the last one, and returns true.
-bool rewrite_as_shifts(Builder &builder, Ins &ins, Ref x, SignedDigits digits) {
+bool rewrite_as_shifts(Builder &builder, Function &fn, Ins &ins, Ref x, SignedDigits digits) {
   u64 rest = digits.positive | digits.negative;
   // The index of the last digit applied to the product.
   i64 index = std::bit_width(rest) - 1;
   Ref product = x;
   for (rest ^= u64{1} << index; rest != 0; rest ^= u64{1} << index) {
     const i64 next = std::bit_width(rest) - 1;
-    const Ref shifted = builder.place(Operation{Op::Shl}, ins.cls, {product, builder.get_con(Con{index - next})});
+    const Ref shifted = builder.place(Operation{Op::Shl}, ins.cls, {product, fn.get_con(Con{index - next})});
     index = next;
     const Op op = (digits.negative >> index) & 1 ? Op::Sub : Op::Add;
     // No shift follows the digit at index 0.
     if (index == 0) return rewrite(ins, op, shifted, x);
     product = builder.place(Operation{op}, ins.cls, {shifted, x});
   }
-  return rewrite(ins, Op::Shl, product, builder.get_con(Con{index}));
+  return rewrite(ins, Op::Shl, product, fn.get_con(Con{index}));
 }
 
 // Returns false unless it rewrites a mul by a constant as shifts, adds and subs. Callers must pass an integer
 // instruction and place it after this call, which places its new operands.
-bool strength_reduce_mul(Builder &builder, const Function &fn, Ins &ins, Architecture arch) {
+bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, Architecture arch) {
   if (ins.op.op != Op::Mul) return false;
   for (std::size_t i = 0; i < 2; ++i)
     if (const auto digits = multiplier_digits(fn, ins.args[i], ins.cls, max_mul_adds(arch, ins.cls)))
-      return rewrite_as_shifts(builder, ins, ins.args[1 - i], *digits);
+      return rewrite_as_shifts(builder, fn, ins, ins.args[1 - i], *digits);
   return false;
 }
 
 // Returns false unless it rewrites a rem or urem to reuse an earlier quotient. Callers must place it after this call.
-bool decompose_remainder(Builder &builder, const Function &fn, Ins &ins, Architecture arch) {
+bool decompose_remainder(Builder &builder, Function &fn, Ins &ins, Architecture arch) {
   if (ins.op.op != Op::Rem && ins.op.op != Op::Urem) return false;
   const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, max_mul_adds(arch, ins.cls));
   // Skip an undef dividend, since two reads of it may differ.
@@ -158,8 +158,8 @@ bool decompose_remainder(Builder &builder, const Function &fn, Ins &ins, Archite
     return earlier.op.op == division_op && earlier.cls == ins.cls && earlier.args == ins.args;
   });
   if (division == placed.end()) return false;
-  Ins product{Operation{Op::Mul}, ins.cls, builder.new_tmp(ins.cls)};
-  rewrite_as_shifts(builder, product, division->to, *digits);
+  Ins product{Operation{Op::Mul}, ins.cls, fn.new_tmp(ins.cls)};
+  rewrite_as_shifts(builder, fn, product, division->to, *digits);
   builder.place(product);
   return rewrite(ins, Op::Sub, ins.args[0], product.to);
 }
@@ -201,22 +201,22 @@ void rewrite_as_unsigned(Ins &ins) {
 }
 
 // Zero-extends the constants compared with the result of the load or ext.
-void zero_extend_constants(Builder &builder, Function &fn, const UseDefLists &lists, const Ins &ins) {
+void zero_extend_constants(Function &fn, const UseDefLists &lists, const Ins &ins) {
   for (const Use &use : lists.uses(ins.to.tmp_id())) {
     if (use.kind != UseKind::Ins) continue;
     Ins &cmp = ins_at(fn, use.point);
     Ref &constant = cmp.args[other_operand(cmp, ins.to)];
     const u64 extended = *extended_value(ins.op.type(), static_cast<u64>(*integer_constant(fn, constant)));
-    constant = builder.get_con(Con{static_cast<i64>(extended)});
+    constant = fn.get_con(Con{static_cast<i64>(extended)});
   }
 }
 
 // Rewrites a load or ext if no user needs its upper bits, and returns the number of instructions changed.
-u64 rewrite_extension(Builder &builder, Function &fn, const UseDefLists &lists, Ins &ins) {
+u64 rewrite_extension(Function &fn, const UseDefLists &lists, Ins &ins) {
   const bool is_signed = ins.op.type().encoding == Encoding::Signed;
   if (is_signed && is_only_used_in_equality_comparison(fn, lists, ins.to, ins.op.type())) {
     rewrite_as_unsigned(ins);
-    zero_extend_constants(builder, fn, lists, ins);
+    zero_extend_constants(fn, lists, ins);
     return 1;
   } else if (!has_all_n_bit_users(lists, ins.to, ins.op.type().bits)) return 0;
   else if (ins.op.op == Op::Load && is_signed) {
@@ -237,15 +237,14 @@ u64 rewrite_extension(Builder &builder, Function &fn, const UseDefLists &lists, 
 }
 
 // Rewrites loads and exts whose upper bits no user needs, and returns the rewrite count.
-u64 rewrite_extensions(Builder &builder, Function &fn) {
+u64 rewrite_extensions(Function &fn) {
   const UseDefLists lists(fn);
   u64 ret = 0;
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
       if (ins.op.op != Op::Load && ins.op.op != Op::Ext) continue;
       const Encoding encoding = ins.op.type().encoding;
-      if (encoding == Encoding::Signed || encoding == Encoding::Unsigned)
-        ret += rewrite_extension(builder, fn, lists, ins);
+      if (encoding == Encoding::Signed || encoding == Encoding::Unsigned) ret += rewrite_extension(fn, lists, ins);
     }
   return ret;
 }
@@ -255,12 +254,11 @@ u64 rewrite_extensions(Builder &builder, Function &fn) {
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
   Builder builder(fn);
   // The walk below empties the blocks, so rewrite the extensions first.
-  u64 strength_reductions = rewrite_extensions(builder, fn);
+  u64 strength_reductions = rewrite_extensions(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
-    if (is_integer(ins.cls) &&
-        (strength_reduce_unsigned(builder, fn, ins) || strength_reduce_signed(builder, fn, ins) ||
-         strength_reduce_mul(builder, fn, ins, module.layout.arch) ||
-         decompose_remainder(builder, fn, ins, module.layout.arch)))
+    if (is_integer(ins.cls) && (strength_reduce_unsigned(fn, ins) || strength_reduce_signed(builder, fn, ins) ||
+                                strength_reduce_mul(builder, fn, ins, module.layout.arch) ||
+                                decompose_remainder(builder, fn, ins, module.layout.arch)))
       ++strength_reductions;
     builder.place(ins);
   });

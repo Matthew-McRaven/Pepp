@@ -38,7 +38,6 @@
  */
 
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
-#include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/op.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
@@ -54,7 +53,7 @@ void sign_extend_constants(Function &fn, Ins &ins, const DataLayout &layout) {
     const std::optional<i64> value = integer_constant(fn, ins.args[i]);
     const auto cls = operand_class(constraints[i], ins.cls, layout, ins.op.unchecked_type());
     if (!value || !cls || is_floating(*cls)) continue;
-    ins.args[i] = Builder(fn).get_con(Con{sign_extend(static_cast<u64>(*value), *cls)});
+    ins.args[i] = fn.get_con(Con{sign_extend(static_cast<u64>(*value), *cls)});
   }
 }
 
@@ -65,7 +64,7 @@ void rewrite_sub_as_add(Function &fn, Ins &ins) {
   const auto negation = fold_constants(Op::Sub, ins.cls, fn.cons[zero_con.index], fn.cons[rhs.index]);
   if (!negation) return;
   ins.op = Op::Add;
-  ins.args[1] = Builder(fn).get_con(*negation);
+  ins.args[1] = fn.get_con(*negation);
 }
 
 // Returns false for an operand whose class differs from the result's, since it cannot replace the result.

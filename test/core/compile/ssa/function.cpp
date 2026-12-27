@@ -31,14 +31,14 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     Builder builder(fn);
     auto *start = builder.new_block(unit.names.intern("start"));
     auto *done = builder.new_block(unit.names.intern("done"));
-    x = builder.new_tmp(ValueClass::I16);
+    x = fn.new_tmp(ValueClass::I16);
     CHECK_THROWS_AS(builder.place({Op::Copy, ValueClass::I16}), std::logic_error);
     CHECK_THROWS_AS(builder.place_jump({}), std::logic_error);
     CHECK_THROWS_AS(builder.switch_to_block(nullptr), std::logic_error);
     builder.switch_to_block(start);
     CHECK(builder.current() == start);
     builder.set_current_location(where);
-    builder.place({Op::Copy, ValueClass::I16, x, {builder.get_con({i64{5}})}});
+    builder.place({Op::Copy, ValueClass::I16, x, {fn.get_con({i64{5}})}});
     builder.place_jump({JumpOp::Jump, {}, {BlockCall{done, {x}}}});
     CHECK(builder.current() == nullptr);
     y = builder.append_block_param(done, ValueClass::I16);
@@ -63,9 +63,9 @@ TEST_CASE("IL blocks, functions and modules", "[scope:core][scope:core.compile][
     CHECK(fn.start()->jump.targets[0].args[0] == x);
 
     Builder builder(fn);
-    CHECK(builder.get_con({i64{0}}) == zero_con);
-    CHECK(builder.get_con({i64{5}}) == fn.start()->ins[0].args[0]);
-    CHECK(builder.get_con({-0.0}) != builder.get_con({0.0}));
+    CHECK(fn.get_con({i64{0}}) == zero_con);
+    CHECK(fn.get_con({i64{5}}) == fn.start()->ins[0].args[0]);
+    CHECK(fn.get_con({-0.0}) != fn.get_con({0.0}));
 
     // Re-entering a placed block appends to it without adding it to the layout again.
     builder.switch_to_block(fn.blocks[1]);

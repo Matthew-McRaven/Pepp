@@ -38,12 +38,12 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Block *body = builder.new_block({});
   Block *done = builder.new_block({});
   // The loop carries i and reads limit. Only done reads scale, and killed dies at the jump into the loop.
-  const Ref killed = builder.new_tmp(ValueClass::I16);
-  const Ref limit = builder.new_tmp(ValueClass::I16);
-  const Ref scale = builder.new_tmp(ValueClass::F64);
+  const Ref killed = fn.new_tmp(ValueClass::I16);
+  const Ref limit = fn.new_tmp(ValueClass::I16);
+  const Ref scale = fn.new_tmp(ValueClass::F64);
   const Ref i = builder.append_block_param(header, ValueClass::I16);
-  const Ref cond = builder.new_tmp(ValueClass::I16);
-  const Ref next = builder.new_tmp(ValueClass::I16);
+  const Ref cond = fn.new_tmp(ValueClass::I16);
+  const Ref next = fn.new_tmp(ValueClass::I16);
   const auto add = [&](Ref to, Ref lhs, Ref rhs) {
     builder.place({Op::Add, fn.tmps[to.index].cls, to, {lhs, rhs}});
   };

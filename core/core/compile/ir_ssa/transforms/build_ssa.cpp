@@ -89,7 +89,7 @@ struct Renaming {
 
 Ref make_ssa_name(Renaming &renaming, TmpID original) {
   const Tmp tmp = renaming.fn.tmps[original.value];
-  return renaming.builder.new_tmp(tmp.cls, tmp.name);
+  return renaming.fn.new_tmp(tmp.cls, tmp.name);
 }
 
 // Returns an error for each temporary read before any definition on some path.

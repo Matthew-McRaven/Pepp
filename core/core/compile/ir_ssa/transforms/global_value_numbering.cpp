@@ -50,7 +50,6 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominators.hpp"
 #include "core/compile/ir_ssa/analysis/known_widths.hpp"
-#include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/module.hpp"
@@ -156,7 +155,7 @@ bool is_known_nonzero(const ValueNumbering &numbering, Ref ref, const Block &blo
   return fact && !fact->constant;
 }
 
-Ref one_con(Function &fn) { return Builder(fn).get_con(Con{i64{1}}); }
+Ref one_con(Function &fn) { return fn.get_con(Con{i64{1}}); }
 
 // Records the facts implied in the block by a zero or nonzero condition.
 void record_condition(ValueNumbering &numbering, const Block &block, Ref condition, bool is_nonzero) {
@@ -190,7 +189,7 @@ void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const 
     else if (jump.op == JumpOp::Switch && i > 0) {
       const ValueClass cls = class_of(numbering.fn, value);
       const Con constant{sign_extend(static_cast<u64>(jump.case_values[i - 1]), cls)};
-      numbering.facts[value.index].push_back({&target, Builder(numbering.fn).get_con(constant)});
+      numbering.facts[value.index].push_back({&target, numbering.fn.get_con(constant)});
     }
   }
 }
@@ -249,7 +248,7 @@ void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
   const auto constant =
       fold_constants(ins.op, ins.cls, numbering.fn.cons[inner->args[1].index], numbering.fn.cons[rhs.index]);
   if (!constant) return;
-  ins.args = {inner->args[0], Builder(numbering.fn).get_con(*constant)};
+  ins.args = {inner->args[0], numbering.fn.get_con(*constant)};
   ++numbering.instructions_reassociated;
 }
 
@@ -286,7 +285,7 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
     numbering.replacements[ins.to.index] = ins.args[0];
     ++numbering.copies_replaced;
   } else if (const std::optional<Con> constant = fold_instruction(fn, ins)) {
-    numbering.replacements[ins.to.index] = Builder(fn).get_con(*constant);
+    numbering.replacements[ins.to.index] = fn.get_con(*constant);
     ++numbering.instructions_folded;
   } else if (!is_pinned(fn, ins)) {
     canonicalize_constants(fn, ins, numbering.layout);

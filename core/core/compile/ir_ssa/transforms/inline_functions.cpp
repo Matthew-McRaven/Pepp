@@ -157,15 +157,15 @@ std::size_t find_call_to_inline(const InlineFunctionInfo &info, const Block &blo
 // Maps the values of one inlined copy of a callee.
 class ValueMapper {
 public:
-  ValueMapper(Builder &builder, const Function &callee)
-      : _builder(builder), _callee(callee), _tmps(callee.tmps.size()) {
-    for (u32 i = 1; i < callee.tmps.size(); ++i) _tmps[i] = builder.new_tmp(callee.tmps[i].cls, callee.tmps[i].name);
+  ValueMapper(Builder &builder, Function &caller, const Function &callee)
+      : _builder(builder), _caller(caller), _callee(callee), _tmps(callee.tmps.size()) {
+    for (u32 i = 1; i < callee.tmps.size(); ++i) _tmps[i] = caller.new_tmp(callee.tmps[i].cls, callee.tmps[i].name);
   }
 
   // Copies a constant or call site into the caller.
   Ref map_value(Ref ref) {
     if (ref.kind == RefKind::Tmp) return _tmps[ref.index];
-    else if (ref.kind == RefKind::Con) return _builder.get_con(_callee.cons[ref.index]);
+    else if (ref.kind == RefKind::Con) return _caller.get_con(_callee.cons[ref.index]);
     const CallSite &site = _callee.calls[ref.index];
     std::vector<Ref> args;
     for (const Ref arg : site.args) args.push_back(map_value(arg));
@@ -174,6 +174,7 @@ public:
 
 private:
   Builder &_builder;
+  Function &_caller;
   const Function &_callee;
   // Indexed by the callee's TmpID. Index 0 is the null Ref.
   std::vector<Ref> _tmps;
@@ -268,7 +269,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   const TypeID result_aggregate = callee.signature.result.aggregate;
   const Ref result_slot = define_result(info, builder, call, result_aggregate, *rest);
 
-  ValueMapper values(builder, callee);
+  ValueMapper values(builder, caller, callee);
   // Indexed by the callee's Block::id. Entry 0, the copy of the callee's start, is the block holding the call.
   std::vector<Block *> copies{&block};
   for (const Block *from : callee.blocks | std::views::drop(1)) {

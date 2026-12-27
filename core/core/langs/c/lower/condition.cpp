@@ -114,7 +114,7 @@ std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &sta
   if (!cls) return std::unexpected(cls.error());
   ssa::Block *join = state.builder.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);
-  const ssa::BlockCall one{join, {state.builder.get_con({i64{1}})}};
+  const ssa::BlockCall one{join, {state.fn.get_con({i64{1}})}};
   const ssa::BlockCall zero{join, {ssa::zero_con}};
   if (const auto lowered = lower_condition(state, expression, one, zero); !lowered)
     return std::unexpected(lowered.error());

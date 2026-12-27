@@ -192,7 +192,7 @@ void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &c
     if (accumulator_op != Op::Nop) {
       Builder builder(fn);
       accumulator = builder.append_block_param(header, *promoted_class(fn.signature.result.type, module.layout));
-      builder.append_argument(start, 0, builder.get_con(Con{*op_info(accumulator_op).identity}));
+      builder.append_argument(start, 0, fn.get_con(Con{*op_info(accumulator_op).identity}));
     }
     // insert_header() moved any recursive call in the start block into the header.
     for (const auto &[block, op] : blocks)

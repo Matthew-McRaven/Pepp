@@ -48,17 +48,17 @@ struct BreakContinue {
 
 struct FunctionState {
   FunctionState(ModuleState &module_state, ssa::Function &fn)
-      : module_state(module_state), builder(fn), start(builder.new_block({})), function_symbol(fn.name) {
+      : module_state(module_state), fn(fn), builder(fn), start(builder.new_block({})) {
     builder.switch_to_block(start);
   }
 
   const DataLayout &layout() const { return module_state.module.layout; }
 
   ModuleState &module_state;
+  ssa::Function &fn;
   ssa::Builder builder;
   // Receives the alloc of every slot.
   ssa::Block *start;
-  bts::StringID function_symbol;
   // The address of the stack slot of each automatic object, by entity.
   std::unordered_map<EntityID, ssa::Ref, bts::handle_hash<EntityID>> slots;
   // The number of allocs at the front of the start block, where promote looks for them.

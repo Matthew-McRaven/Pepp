@@ -27,7 +27,6 @@ public:
   explicit Builder(Function &fn) : _fn(fn) {}
 
   Block *new_block(bts::StringID name);
-  Ref new_tmp(ValueClass cls, bts::StringID name = {});
   // Appends a new temporary to the block's parameters and returns its Ref. The block may already have a jump.
   Ref append_block_param(Block *block, ValueClass cls, bts::StringID name = {});
   // Appends an existing temporary to the block's parameters (e.g., one used before its definition).
@@ -36,8 +35,6 @@ public:
   void append_argument(Block *block, std::size_t target, Ref arg);
   // Replaces the placeholder class of a temporary used before its definition.
   void set_tmp_class(Ref tmp, ValueClass cls);
-  // Returns a Ref to the constant, appending to Function::cons only if no entry equals it.
-  Ref get_con(const Con &con);
   // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
   const Con &con_of(Ref con) const { return _fn.cons[con.index]; }
   // Copies the arguments and parameter types into the arena. The returned Ref is a Call's second operand.

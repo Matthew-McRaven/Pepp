@@ -51,6 +51,12 @@ struct Function {
   // Indexed by SourceLocationID. Entry 0 means no location.
   std::vector<support::SourceLocation> locations{support::SourceLocation{}};
 
+  Ref new_tmp(ValueClass cls, bts::StringID name = {});
+  // Returns a Ref to the constant, appending to cons only if no entry equals it.
+  Ref get_con(const Con &con);
+  // Returns the ID of the location, appending to locations only if no entry equals it.
+  SourceLocationID get_location(const support::SourceLocation &location);
+
   Block *start() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
   // Returns true if the Ref indexes an entry of the table for its kind, excluding the unused entry 0 of tmps and calls.
   bool is_valid(Ref ref) const noexcept {

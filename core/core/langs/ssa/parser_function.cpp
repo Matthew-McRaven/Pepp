@@ -380,7 +380,7 @@ Ref Parser::operand_ref(Body &body, const Operand &operand, std::optional<ValueC
   const Token &tok = operand.token;
   if (tok.is_category(Category::ValueId)) return value_entry(body, tok).target;
   else if (tok.is_keyword(Keyword::Undef)) return undef;
-  return body.builder.get_con(operand_con(operand, cls));
+  return body.fn.get_con(operand_con(operand, cls));
 }
 
 Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
@@ -424,7 +424,7 @@ bool Parser::finish(Body &body) {
     if (index < params.size()) cls = body.fn.tmps[params[index].value].cls;
     // Catch here, because synchronize() would pass over text after this function.
     try {
-      call.args[index] = body.builder.get_con(literal_con(literal, cls));
+      call.args[index] = body.fn.get_con(literal_con(literal, cls));
     } catch (const ParserError &e) {
       _diag.add_message(e.loc, e.what(), Severity::Error);
       complete = false;
@@ -437,7 +437,7 @@ NameEntry<Ref> &Parser::value_entry(Body &body, const Token &name) {
   const auto [it, added] = body.values.try_emplace(name.text);
   // I16 is a placeholder until typed_entry() sets the class.
   if (added)
-    it->second = {.target = body.builder.new_tmp(ValueClass::I16, _module.names.intern(name.text)),
+    it->second = {.target = body.fn.new_tmp(ValueClass::I16, _module.names.intern(name.text)),
                   .first_location = name.location};
   return it->second;
 }

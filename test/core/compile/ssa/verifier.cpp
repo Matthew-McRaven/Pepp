@@ -101,7 +101,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Function caller;
   Builder caller_builder(caller);
   Block *body = caller_builder.new_block(module.names.intern("start"));
-  const Ref result = caller_builder.new_tmp(ValueClass::I16);
+  const Ref result = caller.new_tmp(ValueClass::I16);
   const Ref site = caller_builder.new_call_site({{}, {params, {}}});
   caller_builder.switch_to_block(body);
   caller_builder.place({Op::Call, ValueClass::I16, {}, {undef}});
@@ -110,7 +110,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   caller_builder.place({{Op::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
   caller_builder.place({Op::Add, ValueClass::I16, result, {site, undef}});
   // The verifier rejects a blit of size 0 and a blit with a non-pointer operand.
-  const Ref i32_tmp = caller_builder.new_tmp(ValueClass::I32);
+  const Ref i32_tmp = caller.new_tmp(ValueClass::I32);
   caller_builder.place({Operation::blit(0), ValueClass::None, {}, {undef, undef}});
   caller_builder.place({Operation::blit(4), ValueClass::None, {}, {i32_tmp, undef}});
   caller_builder.place_jump({JumpOp::Trap});
@@ -189,7 +189,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Builder use_builder(undefined_use);
   Block *use_start = use_builder.new_block(module.names.intern("start"));
   use_builder.switch_to_block(use_start);
-  use_builder.place_jump({JumpOp::Ret, use_builder.new_tmp(ValueClass::I16)});
+  use_builder.place_jump({JumpOp::Ret, undefined_use.new_tmp(ValueClass::I16)});
   const auto use_errors = verify_ssa(undefined_use, module);
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);

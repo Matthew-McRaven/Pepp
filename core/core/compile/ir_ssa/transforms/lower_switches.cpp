@@ -104,7 +104,7 @@ void lower_to_chain(Function &fn, Block &block) {
                           .arg = jump.arg,
                           .targets = {jump.targets[first + 1], BlockCall{next}},
                           .comparison = equal,
-                          .rhs = builder.get_con(Con{jump.case_values[first]})});
+                          .rhs = fn.get_con(Con{jump.case_values[first]})});
     } else {
       Jump table{.op = JumpOp::Switch, .arg = jump.arg, .targets = {BlockCall{next}}};
       for (const std::size_t index : tests[i]) {

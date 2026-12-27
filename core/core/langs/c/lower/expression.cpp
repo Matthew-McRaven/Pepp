@@ -41,7 +41,7 @@ std::unexpected<Unimplemented> unimplemented(const Expression &expression) {
 // Returns the Ref of the value extended by the signedness of the expression's type. The class of the instruction using
 // the Ref sets its width.
 ssa::Ref lower_integer_constant(FunctionState &state, const Expression &expression, u64 value) {
-  return state.builder.get_con({as_signed({value, expression.type.type})});
+  return state.fn.get_con({as_signed({value, expression.type.type})});
 }
 
 // The IL operations for a C binary operator, chosen by the signedness of the left operand. A Cmp also has a predicate
@@ -152,7 +152,7 @@ std::expected<ssa::Ref, Unimplemented> convert_index(FunctionState &state, const
   if (index.kind == ssa::RefKind::Con) {
     const auto *value = std::get_if<i64>(&state.builder.con_of(index).value);
     if (!value || !traits || traits->is_signed) return index;
-    return state.builder.get_con({static_cast<i64>(static_cast<u64>(*value) & bits::mask_bits(traits->width))});
+    return state.fn.get_con({static_cast<i64>(static_cast<u64>(*value) & bits::mask_bits(traits->width))});
   }
   const auto from = value_class_of(index_type, state.layout());
   if (!from || !traits) return unimplemented(expression);
@@ -164,10 +164,10 @@ std::expected<ssa::Ref, Unimplemented> convert_index(FunctionState &state, const
 ssa::Ref place_scaled_index(FunctionState &state, ssa::Ref index, u64 element_size, ssa::ValueClass pointer_class) {
   if (index.kind == ssa::RefKind::Con) {
     if (const auto *value = std::get_if<i64>(&state.builder.con_of(index).value))
-      return state.builder.get_con({static_cast<i64>(static_cast<u64>(*value) * element_size)});
+      return state.fn.get_con({static_cast<i64>(static_cast<u64>(*value) * element_size)});
   }
   if (element_size == 1) return index;
-  const ssa::Ref size = state.builder.get_con({static_cast<i64>(element_size)});
+  const ssa::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
   return state.builder.place(ssa::Op::Mul, pointer_class, {index, size});
 }
 
@@ -202,7 +202,7 @@ std::expected<ssa::Ref, Unimplemented> place_pointer_difference(FunctionState &s
   const ssa::Ref rhs = change_class(state, info.rhs, *pointer_class, *cls, false);
   const ssa::Ref bytes = state.builder.place(ssa::Op::Sub, *cls, {lhs, rhs});
   if (*element_size == 1) return bytes;
-  const ssa::Ref size = state.builder.get_con({static_cast<i64>(*element_size)});
+  const ssa::Ref size = state.fn.get_con({static_cast<i64>(*element_size)});
   return state.builder.place(ssa::Op::Div, *cls, {bytes, size});
 }
 
@@ -273,7 +273,7 @@ std::expected<ssa::Ref, Unimplemented> lower_unary(FunctionState &state, const E
   const auto operand = lower_expression(state, *unary.operand);
   if (!operand || unary.op == expr::UnaryOp::Plus) return operand;
   if (unary.op == expr::UnaryOp::Minus) return state.builder.place(ssa::Op::Neg, *cls, {*operand});
-  else return state.builder.place(ssa::Op::Xor, *cls, {*operand, state.builder.get_con({i64{-1}})});
+  else return state.builder.place(ssa::Op::Xor, *cls, {*operand, state.fn.get_con({i64{-1}})});
 }
 
 // Returns true if the destination type represents every value of the source type, so a conversion leaves each one
@@ -285,7 +285,7 @@ bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
 
 // Returns the Ref of the address of a symbol.
 ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol) {
-  return state.builder.get_con({ssa::SymbolAddress{symbol}});
+  return state.fn.get_con({ssa::SymbolAddress{symbol}});
 }
 
 // Returns the address of an lvalue of any object type, or of the function designated by '*'. Returns Unimplemented
@@ -472,7 +472,7 @@ std::expected<ssa::Ref, Unimplemented> lower_assignment(FunctionState &state, co
 // p3, 6.5.3.1p2, p3).
 std::expected<ssa::Ref, Unimplemented> lower_increment(FunctionState &state, const Expression &expression,
                                                        const IncrementExpression &increment) {
-  const ssa::Ref one = state.builder.get_con({i64{1}});
+  const ssa::Ref one = state.fn.get_con({i64{1}});
   // The constant 1 has no type to convert, so the right operand type is empty.
   const auto update = lower_update(state, expression, *increment.operand, binary_op(increment.op), one, {},
                                    increment.computation_lhs, increment.computation_result);

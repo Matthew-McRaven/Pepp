@@ -30,9 +30,9 @@ TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:
   Block *start = builder.new_block({});
   Block *loop = builder.new_block({});
   Block *done = builder.new_block({});
-  const Ref x = builder.new_tmp(ValueClass::I16);
+  const Ref x = fn.new_tmp(ValueClass::I16);
   const Ref p = builder.append_block_param(loop, ValueClass::I16);
-  const Ref unused = builder.new_tmp(ValueClass::I16);
+  const Ref unused = fn.new_tmp(ValueClass::I16);
 
   // Break SSA form on purpose to count two definitions of x.
   builder.switch_to_block(start);

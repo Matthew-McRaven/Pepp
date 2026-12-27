@@ -53,7 +53,7 @@ void expand(Module &module, Function &fn) {
       std::array<Ref, 2> arguments = ins.args;
       const Ref site = builder.new_call_site({arguments, signature});
       ins.op = Operation{Op::Call};
-      ins.args = {builder.get_con(Con{SymbolAddress{symbol, 0}}), site};
+      ins.args = {fn.get_con(Con{SymbolAddress{symbol, 0}}), site};
     }
 }
 } // namespace

@@ -16,28 +16,9 @@
  */
 
 #include "core/compile/ir_ssa/builder.hpp"
-#include <algorithm>
-#include <functional>
 #include <stdexcept>
 
 namespace pepp::tc::ssa {
-
-namespace {
-// Compares floats and doubles by their bits, so -0.0 differs from 0.0.
-bool same_con(const Con &lhs, const Con &rhs) {
-  if (lhs.value.index() != rhs.value.index()) return false;
-  else if (const auto bits = float_bits(lhs)) return bits == float_bits(rhs);
-  return lhs.value == rhs.value;
-}
-
-// Returns the index of an entry equal to the value, appending the value if there is none.
-template <typename T, typename Equal = std::ranges::equal_to>
-u32 find_or_add(std::vector<T> &entries, const T &value, Equal equal = {}) {
-  auto it = std::ranges::find_if(entries, [&](const T &entry) { return equal(value, entry); });
-  if (it == entries.end()) it = entries.insert(it, value);
-  return static_cast<u32>(it - entries.begin());
-}
-} // namespace
 
 Block *Builder::new_block(bts::StringID name) {
   auto *block = _fn.arena.make<Block>();
@@ -45,17 +26,8 @@ Block *Builder::new_block(bts::StringID name) {
   return block;
 }
 
-Ref Builder::new_tmp(ValueClass cls, bts::StringID name) {
-  _fn.tmps.push_back({name, cls});
-  return Ref::tmp(TmpID{static_cast<u32>(_fn.tmps.size() - 1)});
-}
-
-Ref Builder::get_con(const Con &con) {
-  return Ref::con(ConID{find_or_add(_fn.cons, con, same_con)});
-}
-
 Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name) {
-  const Ref param = new_tmp(cls, name);
+  const Ref param = _fn.new_tmp(cls, name);
   append_block_param(block, param);
   return param;
 }
@@ -77,15 +49,15 @@ Ref Builder::new_call_site(const CallSite &site) {
 }
 
 Ins Builder::new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name) {
-  const Ref slot = new_tmp(pointer, name);
-  const Ref bytes = get_con({static_cast<i64>(size)});
+  const Ref slot = _fn.new_tmp(pointer, name);
+  const Ref bytes = _fn.get_con({static_cast<i64>(size)});
   return Ins{Operation::alloc(alignment), pointer, slot, {bytes}};
 }
 
 void Builder::set_current_location(const support::SourceLocation &location) {
   // Consecutive instructions often share a location.
   if (location == _fn.locations[_current_location.value]) return;
-  _current_location = SourceLocationID{find_or_add(_fn.locations, location)};
+  _current_location = _fn.get_location(location);
 }
 
 void Builder::switch_to_block(Block *block) {
@@ -104,7 +76,7 @@ void Builder::place(const Ins &ins) {
 }
 
 Ref Builder::place(Operation op, ValueClass cls, std::array<Ref, 2> args) {
-  const Ref result = new_tmp(cls);
+  const Ref result = _fn.new_tmp(cls);
   place(Ins{op, cls, result, args});
   return result;
 }
@@ -115,7 +87,7 @@ void Builder::place_blit(u32 size, Ref source, Ref destination) {
 
 Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {
   if (offset == 0) return base;
-  return place(Op::Add, pointer, {base, get_con(Con{offset})});
+  return place(Op::Add, pointer, {base, _fn.get_con(Con{offset})});
 }
 
 void Builder::place_jump(const Jump &jump) {

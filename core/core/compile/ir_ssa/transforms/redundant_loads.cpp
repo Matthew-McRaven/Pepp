@@ -138,13 +138,13 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
 }
 
 // A temporary base must dominate the builder's block.
-Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
+Ref place_address(Function &fn, PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
                   const DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
   else if (const bts::StringID symbol = base_symbol(resolved))
-    return builder.get_con(Con{SymbolAddress{symbol, resolved.offset}});
+    return fn.get_con(Con{SymbolAddress{symbol, resolved.offset}});
   const TmpID base = base_tmp(resolved);
-  if (!base) return builder.get_con(Con{resolved.offset});
+  if (!base) return fn.get_con(Con{resolved.offset});
   else if (resolved.offset == 0) return Ref::tmp(base);
   const Ref ret = builder.place_offset_address(pointer_class(layout).value(), Ref::tmp(base), resolved.offset);
   state.search.inserted_addresses.emplace(ret.tmp_id(), resolved);
@@ -164,7 +164,7 @@ void replace_load(Function &fn, PassState &state, const DataLayout &layout, cons
   std::vector<SearchPoint> inserted;
   for (Block *pred : result->load_preds) {
     builder.switch_to_block(pred);
-    const Ref operand = place_address(state, builder, address, location.address, layout);
+    const Ref operand = place_address(fn, state, builder, address, location.address, layout);
     const Ref value = builder.place(replacement->load_op, replacement->cls, {operand});
     result->end_values.emplace(pred->id, AvailableValue{value, replacement->load_op});
     inserted.push_back({pred, pred->ins.size() - 1, location});
