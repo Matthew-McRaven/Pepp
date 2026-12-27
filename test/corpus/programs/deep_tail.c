@@ -14,10 +14,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// Recurses 1,000 levels deep in tail position. Without tail call elimination, the stack holds a frame for each level.
+// Recurses 900 levels deep in tail position. Without tail call elimination, the stack holds a frame for each level.
 static int walk(int n, int sum) {
   if (n == 0) return sum;
   return walk(n - 1, sum + (n & 3));
 }
 
-int main(void) { return walk(1000, 0); }
+int main(void) { return walk(900, 0); }

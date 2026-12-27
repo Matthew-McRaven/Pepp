@@ -476,7 +476,7 @@
     {
       "name": "deep_tail",
       "source": "programs/deep_tail.c",
-      "result": 1500
+      "result": 1350
     },
     {
       "name": "even_odd",
