@@ -20,6 +20,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -101,7 +102,8 @@ DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingC
                             std::unique_ptr<AsmbContext> context);
 DriverResult assemble_pep9(const Pep9DriverConfig &config, const FormattingConfig &, std::string source);
 
-// A helper to copy command-line / external symbol definitions into a symtab as weak constants.
-void inject_symdefs(std::vector<std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab, u8 byte_width);
+// Defines each external symbol (e.g., from the command line) as a weak constant.
+void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,
+                    u8 byte_width);
 
 } // namespace pepp::tc

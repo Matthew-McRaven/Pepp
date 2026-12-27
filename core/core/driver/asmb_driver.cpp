@@ -46,7 +46,8 @@ std::expected<std::vector<std::string>, std::string> DriverResult::listing(Listi
   return format_listing(to_input_elf(*_elf), it->second);
 }
 
-void inject_symdefs(std::vector<std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab, u8 byte_width) {
+void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,
+                    u8 byte_width) {
   for (const auto &[name, value] : symdefs) {
     auto s = symtab.define(name);
     auto _bits = bits::MaskedBits{.byteCount = byte_width, .bitPattern = value, .mask = bits::mask(byte_width)};
