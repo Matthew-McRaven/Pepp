@@ -64,6 +64,18 @@ TEST_CASE("C spliced source maps physical intervals", "[scope:core][scope:core.l
     CHECK(source.interval(3, 4).lower() == Location(0, 3));
   }
 
+  SECTION("borrows a text that needs no change") {
+    constexpr std::string_view text = "a\\b\nc\n";
+    const auto source = SplicedSource::borrow(text, arena);
+    CHECK(static_cast<const void *>(source.text().data()) == text.data());
+    const SplicedSource copy(text, arena);
+    for (std::size_t i = 0; i <= text.size(); ++i) CHECK(source.interval(i, i).lower() == copy.interval(i, i).lower());
+    for (const std::string_view changed : {"x", "x\\\ny\n", "x\r\n", "\xEF\xBB\xBFx\n"}) {
+      CAPTURE(changed);
+      CHECK(SplicedSource::borrow(changed, arena).text() == SplicedSource(changed, arena).text());
+    }
+  }
+
   SECTION("a final splice preserves the row before the supplied newline") {
     const SplicedSource source("x\\\n", arena);
     CHECK(source.text() == "x\n");

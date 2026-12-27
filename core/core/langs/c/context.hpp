@@ -51,7 +51,7 @@ public:
   TypeInfo &types();
   const CompileOptions &options() const noexcept;
   CompileOptions &options() noexcept;
-  // Memory that lives until reset(), such as macro definitions and source text.
+  // Memory that lives until reset(), such as macro definitions and spliced source text.
   bts::ObjectArena &long_arena() noexcept;
   // Memory for tokens and expansions. Nothing in long_arena() may point into it.
   bts::ObjectArena &short_arena() noexcept;

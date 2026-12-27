@@ -46,6 +46,8 @@
 namespace pepp::tc::c {
 namespace {
 
+constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
+
 // Return true after consuming LF, CRLF, or CR.
 bool take_newline(std::string_view &raw) noexcept {
   if (!raw.starts_with('\n') && !raw.starts_with('\r')) return false;
@@ -61,7 +63,22 @@ char read_source_byte(std::string_view &raw) noexcept {
   return c;
 }
 
+// Returns true if the copying constructor would leave the text unchanged.
+bool is_prepared(std::string_view raw) noexcept {
+  return raw.ends_with('\n') && !raw.starts_with(byte_order_mark) && raw.find('\r') == raw.npos &&
+         raw.find("\\\n") == raw.npos;
+}
+
 } // namespace
+
+SplicedSource SplicedSource::borrow(std::string_view raw, bts::ObjectArena &text_arena) {
+  if (!is_prepared(raw)) return SplicedSource(raw, text_arena);
+  SplicedSource ret;
+  ret._text = raw;
+  for (auto newline = raw.find('\n'); newline != raw.npos; newline = raw.find('\n', newline + 1))
+    ret._row_starts.push_back(newline + 1);
+  return ret;
+}
 
 SplicedSource::SplicedSource(std::string_view raw, bts::ObjectArena &text_arena) {
   // Splicing and CRLF folding never grow the buffer, so +1 covers a synthesized trailing '\n'.
@@ -69,10 +86,10 @@ SplicedSource::SplicedSource(std::string_view raw, bts::ObjectArena &text_arena)
   std::size_t len = 0;
 
   // Replace byte-order-mark with spaces while retaining the offset of the first non-BOM character.
-  if (constexpr std::string_view bom = "\xEF\xBB\xBF"; raw.starts_with(bom)) {
-    std::memset(out, ' ', bom.size());
-    len = bom.size();
-    raw.remove_prefix(bom.size());
+  if (raw.starts_with(byte_order_mark)) {
+    std::memset(out, ' ', byte_order_mark.size());
+    len = byte_order_mark.size();
+    raw.remove_prefix(byte_order_mark.size());
   }
   // Record the start of each physical row in the spliced text.
   while (!raw.empty()) {

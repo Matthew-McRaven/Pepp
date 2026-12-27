@@ -40,6 +40,7 @@
 
 #include "core/langs/c/lex/lexer.hpp"
 #include <optional>
+#include <utility>
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
@@ -85,12 +86,16 @@ constexpr bool is_blank(char c) noexcept { return c == ' ' || c == '\t' || c == 
 Lexer::Lexer(CompileContext &ctx)
     : lex::LexerBase(support::SeekableData(std::string_view{})), _ctx(ctx), _text_arena(&ctx.long_arena()) {}
 
-void Lexer::open(support::SourceFileID file) { open(file, _ctx.sources().contents(file), _ctx.long_arena()); }
+void Lexer::open(support::SourceFileID file) {
+  open(file, SplicedSource::borrow(_ctx.sources().contents(file), _ctx.long_arena()), _ctx.long_arena());
+}
 
-void Lexer::open(std::string_view text, bts::ObjectArena &text_arena) { open({}, text, text_arena); }
+void Lexer::open(std::string_view text, bts::ObjectArena &text_arena) {
+  open({}, SplicedSource(text, text_arena), text_arena);
+}
 
-void Lexer::open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena) {
-  _source = SplicedSource(text, text_arena);
+void Lexer::open(support::SourceFileID file, SplicedSource source, bts::ObjectArena &text_arena) {
+  _source = std::move(source);
   _file = file;
   _text_arena = &text_arena;
   resume_at(support::SeekableData(_source.text()));

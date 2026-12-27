@@ -74,7 +74,7 @@ private:
     bool has_space;
   };
 
-  void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
+  void open(support::SourceFileID file, SplicedSource source, bts::ObjectArena &text_arena);
   Leading skip_blanks();
   void skip_line_comment();
   void skip_block_comment();
@@ -96,7 +96,7 @@ private:
   Token read_char(std::size_t prefix_size, LiteralEncoding enc);
 
   CompileContext &_ctx;
-  // Must outlive the tokens, which point into it.
+  // Must outlive the tokens, whose decoded strings and spliced text point into it.
   bts::ObjectArena *_text_arena;
   SplicedSource _source;
 };
