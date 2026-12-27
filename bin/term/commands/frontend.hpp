@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/diagnostic/format.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/target/data_layout.hpp"
@@ -46,8 +47,8 @@ std::string default_name(const std::string &input_file, const char *extension);
 std::optional<std::string> current_directory();
 // Prints the diagnostics of at least the severity to stderr. One without a file gets the default file and no position.
 void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp::tc::support::SourceFileTable &sources,
-                       std::string_view default_file = {},
-                       pepp::tc::Severity least_severity = pepp::tc::Severity::Note);
+                       std::string_view default_file = {}, pepp::tc::Severity least_severity = pepp::tc::Severity::Note,
+                       const pepp::tc::PresumedLocationOf &presumed_location = {});
 // Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
 bool write_output(const std::string &path, std::string_view text);
 // Rewrites arguments of cc, cpp and il that CLI11 misreads (e.g., -MD as -M -D, or a bare -O taking the next argument).

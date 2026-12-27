@@ -14,13 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/line_table.hpp"
+#include "core/compile/source/line_table.hpp"
 #include <algorithm>
 
-namespace pepp::tc::c {
+namespace pepp::tc::support {
 void LineTable::clear() { _entries.clear(); }
 
-void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file) {
+void LineTable::add(SourceFileID file, u32 first_line, i64 delta, SourceFileID presumed_file) {
   if (const Entry *previous = presumed_file ? nullptr : find(file, first_line)) presumed_file = previous->presumed_file;
   auto &entries = _entries[file];
   const auto at = std::ranges::lower_bound(entries, first_line, {}, &Entry::first_line);
@@ -29,17 +29,17 @@ void LineTable::add(support::SourceFileID file, u32 first_line, i64 delta, suppo
   else entries.insert(at, entry);
 }
 
-const LineTable::Entry *LineTable::find(support::SourceFileID file, u32 line) const {
+const LineTable::Entry *LineTable::find(SourceFileID file, u32 line) const {
   const auto it = _entries.find(file);
   if (it == _entries.end()) return nullptr;
   const auto after = std::ranges::upper_bound(it->second, line, {}, &Entry::first_line);
   return after == it->second.begin() ? nullptr : &*(after - 1);
 }
 
-support::PresumedLocation LineTable::presumed_location(support::SourceFileID file, u32 line) const {
+PresumedLocation LineTable::presumed_location(SourceFileID file, u32 line) const {
   const Entry *entry = find(file, line);
   if (!entry) return {file, line};
   return {entry->presumed_file ? entry->presumed_file : file, static_cast<u32>(line + entry->delta)};
 }
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc::support

@@ -231,8 +231,11 @@ std::optional<DriverResult> assemble_file(const CompileOptions &compile_options,
   const Pep10DriverConfig config{.macros = std::move(*macros),
                                  .debug_files = {.source = file, .directory = term::current_directory()}};
   auto result = assemble_pep10(config, {}, std::move(*text));
+  const auto presumed_location = [&result](const support::SourceLocation &where) {
+    return result.context->line_directives().presumed_location(where.file, where.physical_line());
+  };
   term::print_diagnostics(result.diagnostics, result.context->sources(), term::display_name(file),
-                          term::least_severity(compile_options));
+                          term::least_severity(compile_options), presumed_location);
   return result;
 }
 

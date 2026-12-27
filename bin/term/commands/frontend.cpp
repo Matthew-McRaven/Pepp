@@ -81,8 +81,9 @@ std::optional<std::string> term::current_directory() {
 }
 
 void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
-                             std::string_view default_file, Severity least_severity) {
-  std::cerr << format_diagnostics(diagnostics, sources, default_file, least_severity);
+                             std::string_view default_file, Severity least_severity,
+                             const PresumedLocationOf &presumed_location) {
+  std::cerr << format_diagnostics(diagnostics, sources, default_file, least_severity, presumed_location);
 }
 
 bool term::write_output(const std::string &path, std::string_view text) {

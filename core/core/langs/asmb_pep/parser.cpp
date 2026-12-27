@@ -145,6 +145,26 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
   }
   PEPP_UNREACHABLE();
 }
+
+// Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or return false and consume nothing.
+bool match_line_marker(pepp::tc::lex::AsmbCursor &cursor, pepp::tc::AsmbContext &ctx) {
+  using pepp::tc::lex::TokenCategory;
+  pepp::tc::lex::AsmbCursor::Checkpoint cp(cursor);
+  const auto hash = match(cursor, TokenCategory::Invalid);
+  if (!hash || hash->text != "#" || hash->location.span.lower().column != 0) return cp.rollback(), false;
+  const auto number = match(cursor, TokenCategory::Int);
+  if (!number) return cp.rollback(), false;
+  const auto name = match(cursor, TokenCategory::String);
+  if (!name) return cp.rollback(), false;
+  while (match(cursor, TokenCategory::Int)) {
+  }
+  if (!match_line_end(cursor)) return cp.rollback(), false;
+  const auto presumed_name = pepp::tc::parser::string_operand(ctx.arena(), name->text).bytes;
+  const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
+  const u32 next_line = hash->location.physical_line() + 1;
+  ctx.line_directives().add(hash->location.file, next_line, static_cast<i64>(number->value) - next_line, presumed_file);
+  return true;
+}
 } // namespace
 
 static const u8 MAX_PARSE_DEPTH = 4;
@@ -581,11 +601,13 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   pepp::tc::MachineIR *ret = nullptr;
+  // An expansion's lines do not index a file, so read line markers only outside expansions.
+  const auto match_marker = [&] { return !root_loc && match_line_marker(cursor, _ctx); };
 
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
     lex::AsmbCursor::Checkpoint cp(cursor);
-    if (const auto next = cursor.peek(); match_line_end(cursor)) {
+    if (const auto next = cursor.peek(); match_line_end(cursor) || match_marker()) {
       auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
       return line;
@@ -636,7 +658,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
   while (_conditionals.skipping() && input_remains(cursor, lexer) &&
          !_conditionals.resumes_at(cursor.peek(), start_depth)) {
-    cursor.advance();
+    if (!match_marker()) cursor.advance();
     cursor.release();
   }
 
