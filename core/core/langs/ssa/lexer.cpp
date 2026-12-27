@@ -115,17 +115,11 @@ std::size_t string_length(std::string_view text) noexcept {
   return length < text.size() ? length + 1 : 0;
 }
 
-struct PunctText {
-  std::string_view text;
-  Punct kind;
-};
-
 // The first match wins, so each punctuator must precede its prefixes (e.g., -> before -).
-constexpr PunctText puncts[] = {
-    {"...", Punct::Dot3}, {"->", Punct::Arrow}, {"<{", Punct::LAngleBrace}, {"}>", Punct::RAngleBrace},
-    {"{", Punct::LBrace}, {"}", Punct::RBrace}, {"(", Punct::LParen},       {")", Punct::RParen},
-    {"[", Punct::LBrack}, {"]", Punct::RBrack}, {":", Punct::Colon},        {",", Punct::Comma},
-    {"=", Punct::Eq},     {"+", Punct::Plus},   {"-", Punct::Minus},
+constexpr Punct puncts[] = {
+    Punct::Dot3,   Punct::Arrow,  Punct::LAngleBrace, Punct::RAngleBrace, Punct::LBrace,
+    Punct::RBrace, Punct::LParen, Punct::RParen,      Punct::LBrack,      Punct::RBrack,
+    Punct::Colon,  Punct::Comma,  Punct::Eq,          Punct::Plus,        Punct::Minus,
 };
 
 struct KeywordText {
@@ -166,12 +160,6 @@ std::string Token::string_value() const {
     }
   }
   return ret;
-}
-
-std::string_view to_string(Punct p) noexcept {
-  for (const auto &punct : puncts)
-    if (punct.kind == p) return punct.text;
-  return {};
 }
 
 std::string_view to_string(Keyword k) noexcept {
@@ -221,9 +209,7 @@ void Lexer::skip_blanks() {
 Token Lexer::take(lex::TokenCategory category, std::size_t length) {
   const auto start = _cursor.location();
   _cursor.advance(length);
-  Token ret;
-  static_cast<lex::TokenHeader &>(ret) = make_header(category, start, _cursor.select());
-  return ret;
+  return make_token(category, start, _cursor.select());
 }
 
 Token Lexer::take_punct(Punct kind, std::size_t length) {
@@ -296,8 +282,8 @@ Token Lexer::read_token() {
   } else if (first == '!') {
     if (const auto name = take_name(Category::TypeAlias, is_suffix_char)) return *name;
   } else {
-    for (const auto &punct : puncts)
-      if (rest.starts_with(punct.text)) return take_punct(punct.kind, punct.text.size());
+    for (const Punct punct : puncts)
+      if (const auto text = to_string(punct); rest.starts_with(text)) return take_punct(punct, text.size());
   }
   // A character that starts no token takes its whole UTF-8 sequence.
   const auto decoded = bts::decode_utf8(rest);

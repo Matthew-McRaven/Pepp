@@ -90,14 +90,13 @@ void ParsesAnyText(const std::string &text) {
 
 std::vector<std::string> fragments() {
   using std::to_underlying;
-  std::vector<std::string> out = {"%a",  "%b",   "^a",   "^b",  "@f",    "@g",      "!t",           "i8",  "i16",
-                                  "i32", "i64",  "s8",   "u8",  "f32",   "f64",     ".slt",         "0",   "1",
-                                  "-1",  "0.1",  "Inf",  "loc", "align", "byval",   "NaN:0x1",      "ssa", "tac",
-                                  "\n",  "rv32", "pep10", "\"a\\x00\""};
+  std::vector<std::string> out = {
+      "%a",      "%b",  "^a",  "^b",   "@f",   "@g",    "!t",         "i8",  "i16", "i32", "i64",   "s8",
+      "u8",      "f32", "f64", ".slt", "0",    "1",     "-1",         "0.1", "Inf", "loc", "align", "byval",
+      "NaN:0x1", "ssa", "tac", "\n",   "rv32", "pep10", "\"a\\x00\"", "{",   "}",   "(",   ")",     "[",
+      "]",       ":",   ",",   "=",    "+",    "-",     "->",         "...", "<{",  "}>"};
   for (auto i = to_underlying(ssa::Keyword::Target); i <= to_underlying(ssa::Keyword::Undef); ++i)
     out.emplace_back(ssa::to_string(ssa::Keyword{i}));
-  for (auto i = to_underlying(ssa::Punct::LBrace); i <= to_underlying(ssa::Punct::RAngleBrace); ++i)
-    out.emplace_back(ssa::to_string(ssa::Punct{i}));
   for (auto i = to_underlying(ssa::Op::Add); i <= to_underlying(ssa::Op::Nop); ++i)
     out.emplace_back(ssa::op_info(ssa::Op{i}).name);
   for (auto i = to_underlying(ssa::JumpOp::Ret); i <= to_underlying(ssa::JumpOp::Trap); ++i)

@@ -183,7 +183,7 @@ void Parser::data_definition() {
   data.name = new_symbol();
   expect_punct(Punct::Eq);
   data.linkage = linkage();
-  data.constant = match_keyword(Keyword::Constant).has_value();
+  data.constant = match_keyword(Keyword::Constant) != nullptr;
   if (!data.constant && !match_keyword(Keyword::Global)) throw missing(NullaryError::Global_Expected);
   std::vector<DataItem> items;
   std::vector<support::SourceLocation> locations;
@@ -299,14 +299,10 @@ ValueClass Parser::value_class_name() {
   return *cls;
 }
 
-std::optional<Token> Parser::match_punct(Punct p) {
-  if (_cursor.peek().is_punct(p)) return _cursor.advance();
-  return std::nullopt;
-}
+const Token *Parser::match_punct(Punct p) { return lex::match_punct(_cursor, p); }
 
-std::optional<Token> Parser::match_keyword(Keyword keyword) {
-  if (_cursor.peek().is_keyword(keyword)) return _cursor.advance();
-  return std::nullopt;
+const Token *Parser::match_keyword(Keyword keyword) {
+  return _cursor.peek().is_keyword(keyword) ? &_cursor.advance() : nullptr;
 }
 
 void Parser::expect_punct(Punct p) {

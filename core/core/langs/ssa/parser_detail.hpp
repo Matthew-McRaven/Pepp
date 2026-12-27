@@ -211,8 +211,9 @@ private:
   bool at_literal();
   // Only a definition starts with a symbol or type alias followed by '='.
   bool at_definition();
-  std::optional<Token> match_punct(Punct p);
-  std::optional<Token> match_keyword(Keyword keyword);
+  // Each returns null and consumes nothing if the next token differs.
+  const Token *match_punct(Punct p);
+  const Token *match_keyword(Keyword keyword);
   void expect_punct(Punct p);
   void expect_keyword(Keyword keyword);
   Token expect_bare_id();
@@ -274,7 +275,7 @@ template <typename Item> bool Parser::param_list(Item &&item) {
   if (match_punct(Punct::RParen)) return false;
   bool variadic = false;
   do {
-    variadic = match_punct(Punct::Dot3).has_value();
+    variadic = match_punct(Punct::Dot3) != nullptr;
     if (!variadic) item();
   } while (!variadic && match_punct(Punct::Comma));
   expect_punct(Punct::RParen);
