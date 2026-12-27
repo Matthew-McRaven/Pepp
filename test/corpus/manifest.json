@@ -512,6 +512,26 @@
       "name": "dispatch",
       "source": "programs/dispatch.c",
       "result": 868
+    },
+    {
+      "name": "volatile_port",
+      "source": "programs/volatile_port.c",
+      "result": 127
+    },
+    {
+      "name": "bit_precise",
+      "source": "programs/bit_precise.c",
+      "result": 30210
+    },
+    {
+      "name": "declarations",
+      "source": "programs/declarations.c",
+      "result": 8191
+    },
+    {
+      "name": "packed",
+      "source": "programs/packed.c",
+      "result": 6785
     }
   ]
 }
