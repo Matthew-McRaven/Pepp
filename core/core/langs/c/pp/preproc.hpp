@@ -70,11 +70,9 @@ public:
   void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
   bool is_defined(std::string_view name) const;
-  // Include the header ahead of each opened file (matching CLI -include). Callers must do so before the first open().
-  void include_cli(std::string_view path);
 
-  // Start preprocessing a file. Replaces any file being preprocessed.
-  void open(support::SourceFileID file_id);
+  // Preprocess each header (e.g., from -include), then the file. Every call must pass the same headers.
+  void open(support::SourceFileID file_id, std::span<const std::string> includes = {});
   // Returns the files read since the last open.
   std::span<const Dependency> dependencies() const noexcept { return _directives.dependencies().files(); }
   // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
@@ -84,8 +82,9 @@ public:
   void release_tokens() { _sources.release_tokens(); }
 
   // Start preprocessing a file by path, or a string with a name. On failure, return why the source cannot be read.
-  std::expected<void, PPError> open_file(std::string_view path);
-  std::expected<void, PPError> open_string(std::string name, std::string contents);
+  std::expected<void, PPError> open_file(std::string_view path, std::span<const std::string> includes = {});
+  std::expected<void, PPError> open_string(std::string name, std::string contents,
+                                           std::span<const std::string> includes = {});
 
 private:
   // Read one input token. Returns null if the preprocessor consumes it (e.g., to expand a macro).
@@ -119,8 +118,6 @@ private:
   SourceStack _sources;
   Substitution _subst;
   DirectiveProcessor _directives;
-  // The contents of the <command-line> source.
-  std::string _command_line_includes;
 };
 
 } // namespace pepp::tc::c

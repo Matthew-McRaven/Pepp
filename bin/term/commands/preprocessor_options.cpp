@@ -165,11 +165,10 @@ std::expected<void, PPError> open_source(CompileContext &ctx, Preprocessor &pp, 
   for (const auto &macro : options.macros)
     if (macro.undefines) pp.undef(macro.text);
     else pp.define(macro.text);
-  for (const auto &file : options.includes) pp.include_cli(file);
 
-  if (input_file != "-") return pp.open_file(input_file);
+  if (input_file != "-") return pp.open_file(input_file, options.includes);
   std::string stdin_text{std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>()};
-  return pp.open_string(display_name(input_file), std::move(stdin_text));
+  return pp.open_string(display_name(input_file), std::move(stdin_text), options.includes);
 }
 
 Severity least_severity(const CompileOptions &options) {

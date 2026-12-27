@@ -114,17 +114,15 @@ void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
-void Preprocessor::include_cli(std::string_view path) {
-  _command_line_includes.append(fmt::format("#include \"{}\"\n", path));
-}
-
-void Preprocessor::open(support::SourceFileID file_id) {
+void Preprocessor::open(support::SourceFileID file_id, std::span<const std::string> includes) {
   _sources.open(file_id);
   _directives.reset(file_id);
-  if (_command_line_includes.empty()) return;
+  if (includes.empty()) return;
+  std::string text;
+  for (const auto &path : includes) text += fmt::format("#include \"{}\"\n", path);
   // <command-line> has no directory, so its includes search the working directory first, as in GCC.
   const auto id = _ctx.sources().find_or_add("<command-line>");
-  _ctx.sources().set_contents(id, _command_line_includes);
+  _ctx.sources().set_contents(id, text);
   _sources.enter_include(id, std::nullopt);
 }
 
@@ -154,18 +152,19 @@ Token *Preprocessor::try_read_token() {
   else return try_expand(tok) ? nullptr : tok;
 }
 
-std::expected<void, PPError> Preprocessor::open_file(std::string_view path) {
+std::expected<void, PPError> Preprocessor::open_file(std::string_view path, std::span<const std::string> includes) {
   const auto id = load_file(bts::VirtualFS::normalize_path(path));
   if (!id) return std::unexpected(PPError({}, PPUnaryError::CannotOpenSource, path));
-  open(id);
+  open(id, includes);
   return {};
 }
 
-std::expected<void, PPError> Preprocessor::open_string(std::string name, std::string contents) {
+std::expected<void, PPError> Preprocessor::open_string(std::string name, std::string contents,
+                                                       std::span<const std::string> includes) {
   const auto id = _ctx.sources().find_or_add(std::move(name));
   if (!_ctx.sources().set_contents(id, contents))
     return std::unexpected(PPError({}, PPUnaryError::SourceAlreadyRead, _ctx.sources().name(id)));
-  open(id);
+  open(id, includes);
   return {};
 }
 
