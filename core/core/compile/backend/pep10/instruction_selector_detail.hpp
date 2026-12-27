@@ -17,12 +17,11 @@
 #pragma once
 
 #include <fmt/format.h>
-#include <stdexcept>
-#include <variant>
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/backend/pep10/instruction_selector.hpp"
+#include "core/compile/backend/pep10/machine_ir_builder.hpp"
 #include "core/compile/backend/pep10/unsupported.hpp"
+#include "core/compile/backend/pep10/virt_reg_map.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -31,10 +30,6 @@ namespace pepp::tc::backend::pep10::detail {
 using enum pep::SharedOpBehavior;
 
 inline constexpr u32 word_bits = 8 * word_bytes;
-
-inline pep::SharedOpBehavior load_behavior(u8 bytes) { return bytes == 1 ? LDB : LDW; }
-
-inline pep::SharedOpBehavior store_behavior(u8 bytes) { return bytes == 1 ? STB : STW; }
 
 inline pep::SharedOpBehavior arithmetic_behavior(ssa::Op op) {
   switch (op) {
@@ -65,65 +60,57 @@ inline bool is_signed(ssa::DataType type) {
   return any(type.encoding & ssa::Encoding::Signed);
 }
 
-inline Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal) {
-  return {.value = value, .size = word_bytes, .radix = radix};
-}
+struct ScratchRegister {
+  ralloc::RegisterID reg;
+  // True if the caller must pop the register afterward.
+  bool pushed = false;
+};
 
-// Words count from 0 at the least significant, but memory holds the most significant word first.
-inline u32 word_offset(u32 size, u32 word) { return size - word_bytes - word * word_bytes; }
+void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc::RegisterID reg);
+// Pops the register if live after the instruction or jump, or else drops its word. Callers must restore in reverse
+// order of pushes.
+void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, ralloc::RegisterID reg, ssa::ProgramPoint point);
+// Returns the result's register, or else a dying operand's, or else a scavenged one.
+ScratchRegister work_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
+                              ssa::ProgramPoint point);
+// Returns the first unused of A and X, or else pushes and returns A.
+ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::ProgramPoint point);
+// Returns the value's register, or else a scavenged one. Callers must load the value into the register.
+ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref,
+                                   ssa::ProgramPoint point);
+// Callers must pass shl, shr or sar, a count from 0 to 15, and a word in memory or in an immediate.
+void place_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg,
+                        u32 count);
+// Sets every bit of the register to its sign bit.
+void place_sign_copies(MachineIRBuilder &builder, ralloc::RegisterID reg);
 
-// Keeps the integer's low 16 bits.
-inline ValueLocation immediate_location(i64 integer) {
-  // Immediate::value takes a sign-extended bit pattern.
-  const u64 result_bits = bits::sign_extend(static_cast<u64>(integer), word_bytes);
-  return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
-}
+// Each select_*() preserves the registers live after its instruction or jump.
 
-// Returns true only for an immediate 0.
-inline bool is_zero(const ValueLocation &location) {
-  return location.mode == pep::AddrMode::I && is_zero(location.operand);
-}
-
-// No mode addresses memory through A, so callers must first push an address held there.
-inline ValueLocation memory_location(const ValueLocation &address) {
-  if (address.slot_address) return {{}, pep::AddrMode::S, *address.slot_address};
-  else if (address.reg == register_x) return {{}, pep::AddrMode::X, word_immediate(0)};
-  const pep::AddrMode mode = pep::memory_modes[static_cast<u8>(address.mode)];
-  if (mode == pep::AddrMode::INVALID) throw std::logic_error("InstructionSelector: no mode addresses memory through A");
-  return {{}, mode, address.operand};
-}
-
-// Returns the location of the memory X bytes past an address. Callers must first push an address held in a register.
-inline ValueLocation indexed_memory_location(const ValueLocation &address) {
-  if (address.slot_address) return {{}, pep::AddrMode::SX, *address.slot_address};
-  const pep::AddrMode mode = pep::indexed_memory_modes[static_cast<u8>(address.mode)];
-  if (mode == pep::AddrMode::INVALID)
-    throw std::logic_error("InstructionSelector: no mode indexes an address held in a register");
-  return {{}, mode, address.operand};
-}
-
-// Returns true for a slot address, symbol or integer.
-inline bool is_known_address(const ValueLocation &address) {
-  return address.slot_address || address.mode == pep::AddrMode::I;
-}
-
-inline Operand with_offset(Operand operand, u32 offset) {
-  if (auto *integer = std::get_if<Immediate>(&operand)) integer->value += offset;
-  else std::get<SymbolReference>(operand).target.addend += offset;
-  return operand;
-}
-
-// Adds a byte offset to a known address or a memory operand. An integer wraps to 16 bits, except in a stack location,
-// where it may be negative until place() adds _pushed.
-inline ValueLocation with_offset(ValueLocation address, u32 offset) {
-  if (address.slot_address) {
-    address.slot_address = with_offset(*address.slot_address, offset);
-    return address;
-  }
-  address.operand = with_offset(address.operand, offset);
-  if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
-    integer->value = bits::sign_extend(integer->value, word_bytes);
-  return address;
-}
+// Computes an i32 or i64 result a word at a time from word 0.
+void select_wide_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
+                            ssa::ProgramPoint point);
+void select_wide_access(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
+// For a trunc, copies only the low words that fit the result.
+void select_wide_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
+// Callers must pass a count below the width.
+void select_wide_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point,
+                       u32 count);
+// Overwrites the register. Callers must pass the memory operand of the first byte.
+void place_word_stores(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value, u32 size,
+                       const ValueLocation &memory, ralloc::RegisterID work);
+// Stores sign copies for a signed data type, and 0 otherwise, from the given word up. Overwrites the register.
+// Callers must load the word below the given one into the register.
+void place_high_words(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ralloc::RegisterID work,
+                      u32 first_word);
+// Passes must leave every blit whole, so that we can later also call a runtime helper from here.
+void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
+// An aggregate or 8-byte result goes to the memory of the call's temporary, or above the arguments if there is none.
+void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
+// Overwrites A and X.
+void place_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value);
+void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point);
+// Omits any BR to the next block. Callers must pass the block placed next, or null after the last one.
+void select_jump(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump, ssa::ProgramPoint point,
+                 const ssa::Block *next);
 
 } // namespace pepp::tc::backend::pep10::detail
