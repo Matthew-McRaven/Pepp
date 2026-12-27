@@ -21,7 +21,7 @@
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "../../basic_lazy_sink.hpp"
 #include "../../shared.hpp"
 #include "../frontend.hpp"

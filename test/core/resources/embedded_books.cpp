@@ -30,7 +30,7 @@
 #include "core/resources/figures/embedded_books.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:core.io][kind:unit][arch:*]") {
   CHECK(pepp::TarFilesystemProvider::normalize_path("") == "");

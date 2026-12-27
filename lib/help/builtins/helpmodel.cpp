@@ -17,7 +17,7 @@
 #include <deque>
 #include "helpdata.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "figure_wrappers.hpp"
 #include "settings/settings.hpp"
 

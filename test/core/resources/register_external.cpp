@@ -24,7 +24,7 @@
 #include <system_error>
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 namespace {
 constexpr std::string_view toc = R"({"bookName" : "Test","dbVersion" : "2"})";

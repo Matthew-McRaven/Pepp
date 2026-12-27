@@ -20,7 +20,7 @@
 #include <fstream>
 #include <iostream>
 #include <system_error>
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 DumpBooksTask::DumpBooksTask(std::string dir) : _dir(std::move(dir)) {}
 

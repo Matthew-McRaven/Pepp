@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/resources/figures/disk_filesystem_provider.hpp"
+#include "core/resources/disk_filesystem_provider.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iterator>

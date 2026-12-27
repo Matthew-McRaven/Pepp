@@ -24,7 +24,7 @@
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "fmt/ranges.h"
 
 ListTask::ListTask(int ed) : ed(ed) {}

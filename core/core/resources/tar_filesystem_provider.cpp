@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
@@ -26,7 +26,7 @@
 #include <system_error>
 #include <zstd.h>
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/figures/disk_filesystem_provider.hpp"
+#include "core/resources/disk_filesystem_provider.hpp"
 #include "core/resources/figures/embedded_books.hpp"
 
 namespace pepp {

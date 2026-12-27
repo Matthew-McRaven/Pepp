@@ -24,7 +24,7 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
 #include "sim3/cores/pep/traced_helpers.hpp"

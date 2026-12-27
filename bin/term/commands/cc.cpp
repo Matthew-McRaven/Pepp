@@ -47,7 +47,7 @@
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/crt/crt.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
 

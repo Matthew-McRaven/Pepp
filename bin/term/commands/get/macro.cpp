@@ -20,7 +20,7 @@
 #include "core/driver/figure_build.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/tar_filesystem_provider.hpp"
+#include "core/resources/tar_filesystem_provider.hpp"
 
 GetMacroTask::GetMacroTask(int ed, std::string name) : ed(ed), name(name) {}
 
