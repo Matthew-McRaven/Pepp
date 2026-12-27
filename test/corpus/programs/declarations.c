@@ -41,7 +41,8 @@ static int translate(struct point *p) {
   return p->x;
 }
 
-static int translate_static(void) { return translate(&(static struct point){3, 4}); }
+// Clang rejects `static` in a compound literal, but one at file scope has static storage without it.
+static struct point *const static_point = &(struct point){3, 4};
 
 int main(void) {
   int sum = 0;
@@ -54,8 +55,8 @@ int main(void) {
   alignas(2) char aligned[3] = {letter};
   const struct point zero = {};
   const enum color wrapped = (enum color)(table[1] + 256);
-  const int first = translate_static();
-  const int second = translate_static();
+  const int first = translate(static_point);
+  const int second = translate(static_point);
 
   const bool checks[] = {
       sum == 64,
