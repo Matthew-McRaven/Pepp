@@ -83,12 +83,6 @@ struct RISCVParser {
   std::span<MachineIR *const> parse(DiagnosticTable &);
 
 private:
-  // One macro instantiation being parsed.
-  struct Expansion {
-    // Where errors in the expansion are reported.
-    support::SourceLocation root;
-    std::vector<MachineIR *> lines;
-  };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   Operand argument();
   Operand numeric_argument();
@@ -110,9 +104,8 @@ private:
   pepp::tc::MachineIR *pseudo(OptionalSymbol symbol);
   pepp::tc::MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
   pepp::tc::MachineIR *statement(DiagnosticTable &);
-  // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
-  // errors at its instantiation. Otherwise, append the lines to the streamer.
-  void do_parse(DiagnosticTable &, Expansion *expansion);
+  // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
+  void do_parse(DiagnosticTable &, std::vector<MachineIR *> *lines);
 
   void synchronize();
 
@@ -122,6 +115,8 @@ private:
   std::stack<std::pair<std::shared_ptr<pepp::langs::RISCVLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
+  // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
+  std::optional<support::SourceLocation> _instantiation_location;
   // The expressions read by the statements being parsed, one scope per nested statement.
   ExpressionCache _expressions;
   std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;

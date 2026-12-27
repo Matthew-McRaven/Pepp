@@ -689,6 +689,15 @@ TEST_CASE("RISCV ASM parser dot commands",
       REQUIRE(diag.count() == 1);
       CHECK(diag.cbegin()->second.message == RVPE::to_string(error));
     }
+    {
+      // Report an error in a nested expansion at the outermost instantiation.
+      DiagnosticTable diag;
+      pepp::tc::AsmbContext local_ctx;
+      const auto file = local_ctx.sources().find_or_add("nested.s");
+      (void)Parser(local_ctx, data(".macro in\nadd x1\n.endm\n.macro out\nin\n.endm\nout"), file).parse(diag);
+      REQUIRE(diag.count() == 1);
+      CHECK((diag.cbegin()->first.file == file && diag.cbegin()->first.physical_line() == 7));
+    }
   }
 }
 

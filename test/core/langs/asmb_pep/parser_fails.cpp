@@ -340,6 +340,14 @@ TEST_CASE("Pepp ASM parser errors",
     CHECK(start != diag.cend());
     CHECK(start->second.message == PE::to_string(NullaryError::Macro_ExcessiveRecursion));
   }
+  SECTION("Error in a nested expansion") {
+    pepp::tc::DiagnosticTable diag;
+    const auto file = ctx.sources().find_or_add("nested.pep");
+    auto p = Parser(ctx, data(".macro @IN\nADDA\n.endm\n.macro @OUT\n@IN\n.endm\n@OUT"), pep::pep10::dialect(), file);
+    (void)p.parse(diag);
+    REQUIRE(diag.count() == 1);
+    CHECK((diag.cbegin()->first.file == file && diag.cbegin()->first.physical_line() == 7));
+  }
   SECTION("Line markers renumber later diagnostics") {
     pepp::tc::DiagnosticTable diag;
     const auto root = ctx.sources().find_or_add("root.s");

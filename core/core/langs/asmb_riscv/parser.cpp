@@ -176,17 +176,17 @@ std::span<pepp::tc::MachineIR *const> pepp::tc::parser::RISCVParser::parse(Diagn
   return _ctx.lines().subspan(first);
 }
 
-void pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &diag, Expansion *expansion) {
+void pepp::tc::parser::RISCVParser::do_parse(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
   while (input_remains(cursor, lexer)) {
     try {
-      if (auto *line = statement(diag); line && expansion) expansion->lines.push_back(line);
+      if (auto *line = statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
     } catch (RISCVParserError &e) {
       synchronize();
-      const auto where = expansion ? expansion->root : support::SourceLocation{lexer.file(), e.loc};
-      diag.add_message(where, e.what(), Severity::Fatal);
+      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(),
+                       Severity::Fatal);
     }
   }
 }
@@ -668,9 +668,10 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag
                                                           std::span<const std::string> args) {
   using RVPE = RISCVParserError;
   auto &cursor = active_cursor();
-  const auto file = active_lexer().file();
   if (_lexer_stack.size() > max_expansion_depth)
     throw RVPE(RVPE::NullaryError::Macro_ExcessiveRecursion, matched_interval(cursor));
+  const auto enclosing = _instantiation_location;
+  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
 
   auto replacements = _counters.counters_for(definition->name);
   for (std::size_t it = 0; it < definition->arguments.size(); it++) {
@@ -688,10 +689,11 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag
   using namespace bits;
   if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
-  Expansion expansion{.root = {file, matched_interval(cursor)}};
-  do_parse(diag, &expansion);
-  ret->lines = _ctx.arena().copy_array<MachineIR *>(expansion.lines);
+  std::vector<MachineIR *> lines;
+  do_parse(diag, &lines);
+  ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
   _conditional_floor = floor;
+  _instantiation_location = enclosing;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
       if (line->type() == DotConditional::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;

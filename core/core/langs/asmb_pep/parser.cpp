@@ -148,26 +148,26 @@ pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error
 } // namespace
 
 static const u8 MAX_PARSE_DEPTH = 4;
-void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, Expansion *expansion) {
-  const auto root_loc = expansion ? std::optional(expansion->root) : std::nullopt;
+void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
   // Prevent infinite recursion of macro expansions by arbitrarily bounding parse depth.
   if (_lexer_stack.size() > MAX_PARSE_DEPTH) {
     // We've only entered the loop n-1 times, but we need to pop n lexers.
     // Pop an extra one here for that sake.
     _lexer_stack.pop();
-    throw PepRecursionError(root_loc ? root_loc->span : support::LocationInterval());
+    throw PepRecursionError(_instantiation_location->span);
   }
   auto &cursor = active_cursor();
   const auto &lexer = active_lexer();
   while (input_remains(cursor, lexer)) {
     try {
-      if (auto *line = statement(diag, root_loc); line && expansion) expansion->lines.push_back(line);
+      if (auto *line = statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
     } catch (PepRecursionError &e) {
       if (_lexer_stack.size() == 2) {
         // About to re-enter the root context, convert to a normal parser error so we can use the normal logging
         _lexer_stack.pop();
-        throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, root_loc ? root_loc->span : e.loc);
+        _instantiation_location.reset();
+        throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, e.loc);
       } else {
         // Bubble up error until we reach the root context.
         _lexer_stack.pop();
@@ -175,7 +175,8 @@ void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, Expansion *exp
       }
     } catch (PepParserError &e) {
       synchronize();
-      diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(), Severity::Fatal);
+      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(),
+                       Severity::Fatal);
     }
   }
   // Pop the lexer for this context before returning to caller.
@@ -186,7 +187,8 @@ void pepp::tc::parser::PepParser::do_parse(DiagnosticTable &diag, Expansion *exp
 pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                         std::span<const std::string> args) {
   auto &cursor = active_cursor();
-  const auto file = active_lexer().file();
+  const auto enclosing = _instantiation_location;
+  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
   auto replacements = _counters.counters_for(definition->name);
   for (std::size_t it = 0; it < definition->arguments.size(); it++) {
     const auto &argument = definition->arguments[it];
@@ -204,10 +206,11 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, 
   if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
   const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
   // do_parse pops the expansion's lexer.
-  Expansion expansion{.root = {file, matched_interval(cursor)}};
-  do_parse(diag, &expansion);
-  ret->lines = _ctx.arena().copy_array<MachineIR *>(expansion.lines);
+  std::vector<MachineIR *> lines;
+  do_parse(diag, &lines);
+  ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
   _conditional_floor = floor;
+  _instantiation_location = enclosing;
   return ret;
 }
 
@@ -575,8 +578,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::line(DiagnosticTable &diag, Op
   return ret;
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &diag,
-                                                           std::optional<support::SourceLocation> root_loc) {
+pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &diag) {
   const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
@@ -600,9 +602,9 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
       auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
       // The limit counts characters, so skip the continuation bytes of UTF-8.
       if (symbol && std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)) > 8)
-        diag.add_message(root_loc.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
-                         PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong),
-                         Severity::Warning);
+        diag.add_message(
+            _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
+            PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
 
       auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
       // Lookahead for a comment or newline, which would indicate that this is a symbol-only line.
