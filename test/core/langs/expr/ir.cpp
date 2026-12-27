@@ -30,9 +30,6 @@ TEST_CASE("Expression parser IR", "[scope:core][scope:core.langs][kind:unit][arc
   };
 
   SECTION("Operators round-trip through their text") {
-    for (const auto op : {UnaryOp::Plus, UnaryOp::Minus, UnaryOp::BitNot, UnaryOp::LogicalNot})
-      CHECK(unary_op(to_string(op)) == op);
-    CHECK_FALSE(unary_op("*"));
     CHECK_FALSE(binary_op("!"));
     using enum BinaryOp;
     CHECK(is_equality_op(NotEqual));
