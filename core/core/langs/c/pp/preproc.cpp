@@ -86,27 +86,29 @@ void Preprocessor::open(support::SourceFileID file_id) {
 }
 
 Token *Preprocessor::next_token() {
-  for (;;) {
-    const auto input = _sources.read();
-    Token *tok = input.tok;
-    if (tok->is_eof()) {
-      if (input.origin != SourceStack::TokenOrigin::File) return tok;
-      if (_sources.include_depth() > 0) {
-        _sources.leave_include();
-        continue;
-      }
-      _directives.finish(_sources.main_file());
-      return tok;
+  Token *tok = nullptr;
+  do tok = try_read_token();
+  while (!tok);
+  return tok;
+}
+
+Token *Preprocessor::try_read_token() {
+  const auto input = _sources.read();
+  Token *tok = input.tok;
+  if (tok->is_eof()) {
+    if (input.origin != SourceStack::TokenOrigin::File) return tok;
+    else if (_sources.include_depth() > 0) {
+      _sources.leave_include();
+      return nullptr;
     }
-    if (input.origin == SourceStack::TokenOrigin::Verbatim) return tok;
-    if (input.starts_directive()) {
-      if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
-      continue;
-    }
-    if (tok->is_ident(PPIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
-    if (try_expand(tok)) continue;
+    _directives.finish(_sources.main_file());
     return tok;
-  }
+  } else if (input.origin == SourceStack::TokenOrigin::Verbatim) return tok;
+  else if (input.starts_directive()) {
+    if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
+    return nullptr;
+  } else if (tok->is_ident(PPIdent::PragmaOperator) && run_pragma_operator(tok)) return nullptr;
+  else return try_expand(tok) ? nullptr : tok;
 }
 
 std::expected<void, PPError> Preprocessor::open_file(std::string_view path) {

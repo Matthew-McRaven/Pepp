@@ -64,8 +64,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
   int depth = 0;
   // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
   const u32 call_depth = sources.include_depth();
-  for (;;) {
-    const auto input = sources.read();
+  for (auto input = sources.read(); depth != 0 || !input.tok->is_punct(Punct::RParen); input = sources.read()) {
     Token *tok = input.tok;
     if (tok->is_eof()) {
       if (input.origin == SourceStack::TokenOrigin::File && sources.include_depth() > call_depth) {
@@ -81,8 +80,6 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
       if (const auto pragma = directives.run_directive(*tok)) pragmas.push_back(*pragma);
       continue;
     }
-    if (depth == 0 && tok->is_punct(Punct::RParen))
-      return {ctx.short_arena().copy_array(std::span<const Token>(argument_tokens)), std::move(pragmas)};
     if (tok->at_bol()) {
       tok->set_flag(lex::TokenFlag::AtBol, false);
       tok->set_flag(lex::TokenFlag::HasSpace);
@@ -91,6 +88,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
     if (tok->is_punct(Punct::LParen)) ++depth;
     else if (tok->is_punct(Punct::RParen)) --depth;
   }
+  return {ctx.short_arena().copy_array(std::span<const Token>(argument_tokens)), std::move(pragmas)};
 }
 
 } // namespace pepp::tc::c

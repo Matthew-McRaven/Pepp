@@ -87,6 +87,8 @@ public:
   std::expected<void, PPError> open_string(std::string name, std::string contents);
 
 private:
+  // Read one input token. Returns null if the preprocessor consumes it (e.g., to expand a macro).
+  Token *try_read_token();
   // Expand the span without reading from the sources below it.
   std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.

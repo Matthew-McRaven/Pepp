@@ -93,29 +93,19 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
   cursor.advance();
   params.function_like = true;
   if (match(cursor, Punct::RParen)) return params;
-  for (;;) {
-    if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = id_of(PPIdent::VaArgs);
-      break;
-    }
+  do {
     const Token *param = match(cursor, TokenCategory::Ident);
-    if (!param) return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
-    if (std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
+    if (!param && !cursor.peek().is_punct(Punct::Dot3))
+      return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
+    else if (param && std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
       return std::unexpected(PPError(param->location, PPUnaryError::DuplicateParameter, param->text));
-    if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = param->ident_id();
-      break;
-    }
-    params.param_ids.push_back(param->ident_id());
-    if (match(cursor, Punct::Comma)) continue;
-    if (cursor.peek().is_punct(Punct::RParen)) break;
-    const auto err =
-        cursor.at_end() ? PPNullaryError::UnterminatedParameterList : PPNullaryError::ExpectedParameterComma;
-    return std::unexpected(PPError(cursor.location(), err));
-  }
-  if (!match(cursor, Punct::RParen))
-    return std::unexpected(PPError(cursor.location(), PPNullaryError::UnterminatedParameterList));
-  return params;
+    if (match(cursor, Punct::Dot3)) params.va_args_id = param ? param->ident_id() : id_of(PPIdent::VaArgs);
+    else params.param_ids.push_back(param->ident_id());
+  } while (!params.va_args_id && match(cursor, Punct::Comma));
+  if (match(cursor, Punct::RParen)) return params;
+  const bool missing_comma = !params.va_args_id && !cursor.at_end();
+  return std::unexpected(PPError(cursor.location(), missing_comma ? PPNullaryError::ExpectedParameterComma
+                                                                  : PPNullaryError::UnterminatedParameterList));
 }
 
 } // namespace
