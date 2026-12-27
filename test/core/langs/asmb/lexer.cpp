@@ -14,12 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb_pep/lexer.hpp"
 #include <catch.hpp>
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/langs/asmb_pep/lexer.hpp"
+#include "../../compile/lex/lex_all.hpp"
+#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
 
@@ -31,10 +32,8 @@ using pepp::tc::lex::AsmbOptions;
 std::vector<std::string> reprs(std::string text, AsmbOptions options) {
   AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
   std::vector<std::string> ret;
-  do {
-    ret.push_back(pepp::tc::lex::token_repr(*lexer.next_token()));
-    REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
-  } while (ret.back() != "EoF()");
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(pepp::tc::lex::token_repr(token));
+  REQUIRE(ret.size() < 100); // The lexer must advance past an invalid token.
   return ret;
 }
 } // namespace

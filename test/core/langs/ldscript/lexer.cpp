@@ -18,6 +18,7 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include "../../compile/lex/lex_all.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/expr/parser.hpp"
 
@@ -30,10 +31,7 @@ using pepp::tc::support::SeekableData;
 std::vector<std::string> reprs(std::string text) {
   Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
-  do {
-    ret.push_back(token_repr(*lexer.next_token()));
-    REQUIRE(ret.size() < 100); // Fail instead of looping forever if the lexer stops advancing.
-  } while (ret.back() != "EoF()");
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(token_repr(token));
   return ret;
 }
 } // namespace
