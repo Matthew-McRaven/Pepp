@@ -42,7 +42,8 @@ G:.EQUATE 0xFFFC
 .EXPORT G
 )";
   ExecutableSpec spec;
-  spec.sources.push_back({"symbols.pep", Pep10DriverConfig{.macros = std::make_shared<MacroRegistry>()}, {}, source});
+  spec.sources.push_back(
+      AssemblySource{"symbols.pep", Pep10DriverConfig{.macros = std::make_shared<MacroRegistry>()}, {}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());

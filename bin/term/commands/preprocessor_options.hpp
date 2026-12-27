@@ -20,6 +20,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/context.hpp"
@@ -73,6 +74,10 @@ struct PreprocessorOptions {
   std::vector<MacroOption> macros;
   // The -include files.
   std::vector<std::string> includes;
+  // Set by -nostdinc.
+  bool no_standard_includes = false;
+  // The -resource-dir path, laid out like core/crt. If empty, use the compiled-in runtime and headers.
+  std::string resource_dir;
   DependencyOptions dependencies;
   bool suppress_line_markers = false;
   bool suppress_warnings = false;
@@ -83,12 +88,15 @@ struct PreprocessorOptions {
 };
 
 void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options);
-// Applies the -D, -U and -include options, then opens a C file, or stdin for '-'.
+// Applies the -nostdinc, -resource-dir, -D, -U and -include options, then opens a C file, or stdin for '-'.
 std::expected<void, pepp::tc::c::PPError> open_source(pepp::tc::c::CompileContext &ctx, pepp::tc::c::Preprocessor &pp,
                                                       const PreprocessorOptions &options,
                                                       const std::string &input_file);
+// Returns the lowest severity to print, which -w raises to Error.
+pepp::tc::Severity least_severity(const pepp::tc::c::CompileOptions &options);
 // Prints the diagnostics to stderr at their presumed locations.
-void print_diagnostics(const pepp::tc::c::CompileContext &ctx);
+void print_diagnostics(const pepp::tc::c::CompileContext &ctx, const pepp::tc::DiagnosticTable &diagnostics,
+                       std::string_view default_file = {});
 // Writes the make rule if requested, naming the file of -MD after the output. Returns false after printing an error.
 bool write_dependencies(const pepp::tc::c::CompileContext &ctx, const pepp::tc::c::Preprocessor &pp,
                         const DependencyOptions &options, const std::string &default_target,

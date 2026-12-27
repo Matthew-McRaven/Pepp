@@ -28,6 +28,8 @@ namespace pepp::tc::backend::pep10 {
 
 void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
                   const CodeGenOptions &options) {
+  using namespace bits;
+  using enum CodeGenOptimizations;
   define_symbols(streamer.context(), module);
   // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
   for (const auto &fn : module.functions) {
@@ -36,8 +38,8 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
       const auto first = streamer.context().lines().size();
       lower_function(*fn, module, streamer, options);
       auto *function = streamer.context().make_function(first);
-      if (options.remove_redundant_loads) remove_redundant_loads(*function, streamer.context());
-      if (options.peephole) run_peephole(*function, streamer.context());
+      if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
+      if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
     } catch (const std::runtime_error &error) {
       diagnostics.add_message(support::SourceLocation{},
                               fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),

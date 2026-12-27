@@ -27,13 +27,10 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
+#include "core/driver/figure_build.hpp"
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
@@ -47,15 +44,15 @@ namespace {
 using Files = BuiltinRegistry::FilesystemProvider;
 
 // Returns the path of the source file for each stem.
-std::map<std::string, std::string> source_paths(const Files &files) {
+std::map<std::string, std::string> source_paths(const Files &files, const std::string &library) {
   std::map<std::string, std::string> ret;
   const auto add = [&](const std::string &directory, std::string_view extension) {
     for (const auto &path : files.enumerate_files(directory))
       if (const std::filesystem::path file(path); file.extension() == extension)
         ret.insert_or_assign(file.stem().string(), path);
   };
-  add("compiler-rt", ".c");
-  add("compiler-rt/pep10", ".pep");
+  add(library, ".c");
+  add(library + "/pep10", ".pep");
   return ret;
 }
 
@@ -70,8 +67,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 }
 
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
-  const auto layout = pep10();
-  c::CompileContext ctx(layout);
+  c::CompileContext ctx(pep10());
   ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
     auto text = files.read_file(std::string(file));
     if (text.empty()) return std::nullopt;
@@ -79,19 +75,10 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   });
 
   c::Preprocessor pp(ctx);
-  ssa::Module module;
-  constexpr auto level = ssa::OptimizationLevel::O2;
-  const auto passes = ssa::default_passes(level, layout);
-  observe::PassLog log;
-  ssa::PassContext context(ctx.sources());
-  // The passes throw on unsupported input, and every stage on a broken invariant.
+  // compile() throws on unsupported input or a broken invariant.
   try {
-    c::compile_to_ssa(ctx, pp, pp.open_file(path), module);
-    if (ctx.has_errors()) return std::unexpected(first_error(ctx.diagnostics(), ctx.sources(), path));
-    ssa::run_passes(module, passes, log, context, {.records_il = false});
-    auto object = c::lower_to_object(module, {.source = path}, {}, backend::pep10::default_codegen_options(level));
-    if (!object) return std::unexpected(first_error(object.error(), ctx.sources(), path));
-    return std::move(*object);
+    return c::compile(ctx, pp, pp.open_file(path),
+                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
   } catch (const std::exception &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
@@ -112,11 +99,10 @@ std::expected<ElfResult, std::string> build_object(const Files &files, const std
   return std::unexpected(first_error(result->diagnostics, result->context->sources(), path));
 }
 
-} // namespace
-
-std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const Files &files) {
-  const auto paths = source_paths(files);
-  if (paths.empty()) return std::unexpected("compiler-rt has no source files");
+// Returns an archive of Pep/10 objects built from a library's sources.
+std::expected<bts::PackedInputArchive, std::string> build_archive(const Files &files, const std::string &library) {
+  const auto paths = source_paths(files, library);
+  if (paths.empty()) return std::unexpected(fmt::format("{} has no source files", library));
   const auto describe = [](const bts::ArchiveError &error) {
     return std::string(bts::ArchiveError::to_string(error.code));
   };
@@ -135,18 +121,58 @@ std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(cons
   return bts::to_input_archive(archive).transform_error(describe);
 }
 
+// Returns the archive of a library's compiled-in sources.
+bts::PackedInputArchive build_archive(const std::string &library) {
+  auto ret = build_archive(crt::sources(), library);
+  if (!ret) throw std::logic_error(fmt::format("{}: {}", library, ret.error()));
+  return std::move(*ret);
+}
+
+} // namespace
+
+std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const Files &files) {
+  return build_archive(files, "compiler-rt");
+}
+
+std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const Files &files) {
+  return build_archive(files, "libc");
+}
+
 std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files) {
   auto object = build_object(files, "pep10/crt1.pep");
   if (!object) return std::unexpected(object.error());
   return link::LinkInput{link::LinkInput::Opened{"crt1.o", bts::OpenedInput{to_input_elf(*object)}}};
 }
 
+std::expected<std::vector<link::LinkInput>, std::string>
+add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files, bool start_files) {
+  if (!files) {
+    inputs.push_back({pep10_libc()});
+    inputs.push_back({pep10_compiler_rt()});
+  } else {
+    auto compiler_rt = build_pep10_compiler_rt(*files);
+    if (!compiler_rt) return std::unexpected(fmt::format("cannot build compiler-rt: {}", compiler_rt.error()));
+    auto libc = build_pep10_libc(*files);
+    if (!libc) return std::unexpected(fmt::format("cannot build libc: {}", libc.error()));
+    inputs.push_back({std::move(*libc)});
+    inputs.push_back({std::move(*compiler_rt)});
+  }
+  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
+  if (!start_files) return inputs;
+  auto crt1 = build_pep10_crt1(files ? *files : crt::sources());
+  if (!crt1) return std::unexpected(fmt::format("cannot build crt1: {}", crt1.error()));
+  // Link crt1.o first, since the OS calls address 0.
+  inputs.insert(inputs.begin(), std::move(*crt1));
+  return inputs;
+}
+
 const bts::PackedInputArchive &pep10_compiler_rt() {
-  static const auto instance = [] {
-    auto ret = build_pep10_compiler_rt(crt::sources());
-    if (!ret) throw std::logic_error(fmt::format("pep10_compiler_rt: {}", ret.error()));
-    return std::move(*ret);
-  }();
+  static const auto instance = build_archive("compiler-rt");
+  return instance;
+}
+
+const bts::PackedInputArchive &pep10_libc() {
+  static const auto instance = build_archive("libc");
   return instance;
 }
 

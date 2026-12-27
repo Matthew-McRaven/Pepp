@@ -28,25 +28,16 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "core/compile/diagnostic/severity.hpp"
-#include "core/compile/observe/pass_log.hpp"
-#include "core/compile/pass.hpp"
-#include "core/compile/ir_ssa/il_form.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/compiler_rt.hpp"
 #include "core/driver/figure_build.hpp"
-#include "core/formats/ar/packed_archive.hpp"
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
-#include "core/langs/ssa/printer.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/math/bitmanip/strings.hpp"
-#include "core/resources/crt/crt.hpp"
 #include "core/resources/figures/tar_filesystem_provider.hpp"
 #include "frontend.hpp"
 #include "link_os.hpp"
@@ -113,10 +104,6 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   return true;
 }
 
-Severity least_severity(const CompileOptions &options) {
-  return options.suppress_warnings ? Severity::Error : Severity::Note;
-}
-
 // GCC's -f options matching how cc already compiles, or leaving a program's behavior unchanged.
 constexpr std::string_view ignored_f_options[] = {
     "data-sections", "diagnostics-color", "freestanding", "function-sections", "no-asynchronous-unwind-tables",
@@ -126,11 +113,12 @@ constexpr std::string_view ignored_f_options[] = {
 // A GCC -f option turning a pass on. Its "no-" form turns the pass off.
 struct PassFOption {
   std::string_view name;
-  std::optional<bool> CcTask::Options::*member;
+  backend::pep10::CodeGenOptimizations flag;
 };
-constexpr PassFOption pass_f_options[] = {{"gcse-after-reload", &CcTask::Options::remove_redundant_loads},
-                                          {"peephole2", &CcTask::Options::peephole},
-                                          {"reorder-blocks", &CcTask::Options::reorder_blocks}};
+constexpr PassFOption pass_f_options[] = {
+    {"gcse-after-reload", backend::pep10::CodeGenOptimizations::RemoveRedundantLoads},
+    {"peephole2", backend::pep10::CodeGenOptimizations::Peephole},
+    {"reorder-blocks", backend::pep10::CodeGenOptimizations::ReorderBlocks}};
 
 void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
@@ -142,8 +130,14 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
               const bool enable = !positive_name.starts_with("no-");
               if (!enable) positive_name.remove_prefix(3);
               const auto option = std::ranges::find(pass_f_options, positive_name, &PassFOption::name);
-              if (option != std::end(pass_f_options)) opts.*(option->member) = enable;
-              else if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
+              if (option != std::end(pass_f_options)) {
+                using namespace bits;
+                // A later -f<name> or -fno-<name> overrides an earlier one.
+                opts.enabled_optimizations &= ~option->flag;
+                opts.disabled_optimizations &= ~option->flag;
+                if (enable) opts.enabled_optimizations |= option->flag;
+                else opts.disabled_optimizations |= option->flag;
+              } else if (!std::ranges::contains(ignored_f_options, std::string_view(name).substr(0, name.find('='))))
                 throw CLI::ValidationError("-f" + name, "not supported");
             }
           },
@@ -159,21 +153,6 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command.add_flag_callback("-pipe", [] {}, "Ignored");
 }
 
-// The settings for compiling each C file.
-struct CompileSettings {
-  DataLayout layout;
-  CompileOptions options;
-  std::vector<Pass> optimization_passes;
-  // Run after saving the --emit-il text, and only if needs_object is true.
-  std::vector<Pass> codegen_passes;
-  backend::pep10::CodeGenOptions codegen_options;
-  bool needs_object = false;
-};
-
-void append(std::vector<Pass> &passes, const std::vector<Pass> &more) {
-  passes.insert(passes.end(), more.begin(), more.end());
-}
-
 // Writes the make rule of -MD or -MMD for a compiled file. Returns false after printing an error.
 bool write_compile_dependencies(const CcTask::Options &opts, const CompileContext &ctx, const Preprocessor &pp,
                                 const std::string &input_file) {
@@ -187,51 +166,43 @@ bool write_compile_dependencies(const CcTask::Options &opts, const CompileContex
 }
 
 // Returns nullopt after printing an error. Also writes every IL and assembly file.
-std::optional<DriverResult> compile_file(const CcTask::Options &opts, const CompileSettings &settings,
+std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
+                                         const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
-  CompileContext ctx(settings.layout, settings.options);
+  CompileContext ctx(layout, compile_options);
   Preprocessor pp(ctx);
   const auto opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
   const std::string source_name = term::display_name(input_file);
-  const ssa::PassRunOptions run_options{.records_il = false};
-  ssa::PassContext context(ctx.sources());
-  observe::PassLog log;
+  driver_options.debug_files = {.source = source_name, .directory = term::current_directory()};
   std::string il;
-  DriverResult result;
+  if (!opts.il_file.empty()) driver_options.il = &il;
+  std::optional<DriverResult> result;
+  std::optional<std::string> exception_message;
   try {
-    ssa::Module module;
-    compile_to_ssa(ctx, pp, opened, module);
-    term::print_diagnostics(ctx);
-    if (ctx.has_errors() || !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
-    ssa::run_passes(module, settings.optimization_passes, log, context, run_options);
-    if (!opts.il_file.empty()) il = ssa::to_string(module, ctx.sources());
-    if (settings.needs_object) {
-      ssa::run_passes(module, settings.codegen_passes, log, context, run_options);
-      auto object =
-          lower_to_object(module, {.source = source_name, .directory = term::current_directory()},
-                          {.source = opts.stop_after_compiling || !opts.asm_file.empty()}, settings.codegen_options);
-      if (!object) {
-        term::print_diagnostics(object.error(), ctx.sources(), source_name, least_severity(settings.options));
-        return std::nullopt;
-      }
-      result = std::move(*object);
-    }
+    result.emplace(compile(ctx, pp, opened, driver_options));
   } catch (const std::exception &error) {
-    std::cerr << "error: " << error.what() << '\n';
-    return std::nullopt;
+    exception_message = error.what();
   }
+  // Like GCC, report no assembler messages if cc does not assemble.
+  const bool front_end_only = !result || (last_step(opts) == LastStep::Compile && result->formatted_source);
+  term::print_diagnostics(ctx, front_end_only ? ctx.diagnostics() : result->diagnostics, source_name);
+  if (!ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
+  else if (exception_message) {
+    std::cerr << "error: " << *exception_message << '\n';
+    return std::nullopt;
+  } else if (ctx.has_errors()) return std::nullopt;
 
   if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
-  if (result.formatted_source) {
-    const std::string assembly = fmt::format("{}\n", fmt::join(*result.formatted_source, "\n"));
+  if (result->formatted_source) {
+    const std::string assembly = fmt::format("{}\n", fmt::join(*result->formatted_source, "\n"));
     if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
     if (opts.stop_after_compiling && !term::write_output(output_file, assembly)) return std::nullopt;
-  }
+  } else if (!result->ok()) return std::nullopt;
   return result;
 }
 
-// Returns nullopt after printing an error if the source or the book's macros cannot be read.
-std::optional<DriverResult> assemble_file(const std::string &file) {
+// Assembles a file and prints its messages. Returns nullopt if the source or the book's macros cannot be read.
+std::optional<DriverResult> assemble_file(const CompileOptions &compile_options, const std::string &file) {
   auto text = term::read_text(file);
   if (!text) {
     std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
@@ -245,7 +216,10 @@ std::optional<DriverResult> assemble_file(const std::string &file) {
   }
   const Pep10DriverConfig config{.macros = std::move(*macros),
                                  .debug_files = {.source = file, .directory = term::current_directory()}};
-  return assemble_pep10(config, {}, std::move(*text));
+  auto result = assemble_pep10(config, {}, std::move(*text));
+  term::print_diagnostics(result.diagnostics, result.context->sources(), term::display_name(file),
+                          term::least_severity(compile_options));
+  return result;
 }
 
 // Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
@@ -257,32 +231,24 @@ std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> open_resource_dir(spd
   return nullptr;
 }
 
-// Adds compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false if one fails.
+// Adds libc, compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false on failure.
 bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
                             std::vector<pepp::link::LinkInput> &inputs) {
   std::unique_ptr<pepp::BuiltinRegistry::FilesystemProvider> external;
-  if (!opts.resource_dir.empty()) {
-    external = open_resource_dir(log, opts.resource_dir);
+  const std::string &resource_dir = opts.preprocessor.resource_dir;
+  if (!resource_dir.empty()) {
+    external = open_resource_dir(log, resource_dir);
     if (!external) return false;
-  }
-  if (!external) inputs.push_back({pep10_compiler_rt()});
-  else if (auto archive = build_pep10_compiler_rt(*external)) inputs.push_back({std::move(*archive)});
-  else {
-    log.error("cannot build compiler-rt from '{}': {}", opts.resource_dir, archive.error());
-    return false;
   }
   const auto os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
   if (!os.executable) return false;
-  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
-  if (opts.no_start_files) return true;
-  const auto *files = external ? external.get() : &pepp::crt::sources();
-  auto crt1 = build_pep10_crt1(*files);
-  if (!crt1) {
-    log.error("cannot build crt1: {}", crt1.error());
+  auto result = pepp::tc::add_standard_libraries(std::move(inputs), os, external.get(), !opts.no_start_files);
+  if (!result) {
+    const std::string prefix = resource_dir.empty() ? "" : resource_dir + ": ";
+    log.error("{}{}", prefix, result.error());
     return false;
   }
-  // Link crt1.o first, since the OS calls address 0.
-  inputs.insert(inputs.begin(), std::move(*crt1));
+  inputs = std::move(*result);
   return true;
 }
 
@@ -307,37 +273,33 @@ int CcTask::run() {
   if (!compile_options) return 1;
 
   const LastStep step = last_step(_opts);
-  CompileSettings settings{.layout = *layout, .options = *compile_options};
   const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
-  settings.needs_object = step > LastStep::Compile || (step == LastStep::Compile && writes_assembly);
-
   const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
-  const bool optimizes = level >= ssa::OptimizationLevel::O1;
-  const auto defaults = backend::pep10::default_codegen_options(level);
-  settings.codegen_options = {
-      .max_assignments = _opts.max_assignments.value_or(defaults.max_assignments),
-      .reorder_blocks = _opts.reorder_blocks.value_or(defaults.reorder_blocks),
-      .remove_redundant_loads = _opts.remove_redundant_loads.value_or(defaults.remove_redundant_loads),
-      .peephole = _opts.peephole.value_or(defaults.peephole)};
-  auto &optimizations = settings.optimization_passes;
-  if (optimizes) optimizations = term::limit_passes(ssa::optimization_passes(level), _opts.pipeline);
-  // Restore SSA form, since --pass-limit can end the list outside it.
-  if (!optimizations.empty()) {
-    const auto forms = ssa::check_pass_pipeline(optimizations);
-    append(optimizations, ssa::ssa_repair_passes(forms.back()));
-  }
-  if (settings.needs_object) {
-    // Legalization needs SSA form, which the front end's IL lacks.
-    if (optimizations.empty()) append(settings.codegen_passes, ssa::ssa_repair_passes(ssa::IlForm::General));
-    append(settings.codegen_passes, ssa::legalization_passes(*layout));
-    append(settings.codegen_passes, ssa::codegen_prepare_passes(level, *layout));
+  CDriverOptions driver_options{.level = level,
+                                .opt_bisect = _opts.pipeline.opt_bisect,
+                                .formatting = {.source = writes_assembly},
+                                .needs_object =
+                                    step > LastStep::Compile || (step == LastStep::Compile && writes_assembly)};
+  using namespace bits;
+  auto &codegen_options = driver_options.codegen_options;
+  codegen_options.max_assignments = _opts.max_assignments.value_or(codegen_options.max_assignments);
+  codegen_options.optimizations &= ~_opts.disabled_optimizations;
+  codegen_options.optimizations |= _opts.enabled_optimizations;
+  if (level >= ssa::OptimizationLevel::O1) term::print_pass_messages(ssa::optimization_passes(level), _opts.pipeline);
+  // --opt-bisect and --opt-disable can leave out a required pass. Fail before compiling any file.
+  std::vector<Pass> passes;
+  try {
+    passes = driver_options.needs_object ? ssa::default_passes(level, *layout, driver_options.opt_bisect)
+                                         : ssa::build_module_optimization_pipeline(level, driver_options.opt_bisect);
+    ssa::check_pass_pipeline(passes);
+  } catch (const std::exception &error) {
+    std::cerr << fmt::format("error: {}\n", error.what());
+    return 1;
   }
   if (_opts.pipeline.print_pipeline) {
-    std::vector<Pass> passes = optimizations;
-    append(passes, settings.codegen_passes);
     term::print_pass_list(passes);
     return 0;
-  } else if (settings.needs_object && _opts.march != "pep10") {
+  } else if (driver_options.needs_object && _opts.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
   } else if (!check_single_outputs(_opts, step)) return 1;
@@ -355,17 +317,17 @@ int CcTask::run() {
 
     const std::string output_file = output_name(_opts, step, file);
     if (step == LastStep::Preprocess) {
-      ok = term::preprocess_file(settings.layout, settings.options, _opts.preprocessor, file, output_file) && ok;
+      ok = term::preprocess_file(*layout, *compile_options, _opts.preprocessor, file, output_file) && ok;
       continue;
     }
-    auto result = language == InputLanguage::C ? compile_file(_opts, settings, file, output_file) : assemble_file(file);
+    auto result = language == InputLanguage::C
+                      ? compile_file(_opts, *layout, *compile_options, driver_options, file, output_file)
+                      : assemble_file(*compile_options, file);
     if (!result) {
       ok = false;
       continue;
     } else if (step == LastStep::Compile) continue;
 
-    term::print_diagnostics(result->diagnostics, result->context->sources(), term::display_name(file),
-                            least_severity(settings.options));
     auto *elf = result->elf();
     if (!elf) ok = false;
     else if (step == LastStep::Assemble)
@@ -398,11 +360,8 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout with -E, -S or -c)")
       ->option_text("<file>");
   cmd->add_flag("-nostdlib", opts.no_standard_libraries,
-                "Do not link the startup file, compiler-rt or the symbols of the OS");
+                "Do not link the startup file, libc, compiler-rt or the symbols of the OS");
   cmd->add_flag("-nostartfiles", opts.no_start_files, "Do not link the startup file");
-  cmd->add_option("-resource-dir", opts.resource_dir,
-                  "Build the runtime from a directory, .tar or .tar.zst with the layout of Pepp's core/crt")
-      ->option_text("<path>");
   cmd->add_option("--emit-il", opts.il_file,
                   "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
                   "write IL at -O0 and run them with il")

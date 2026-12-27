@@ -40,7 +40,7 @@ twice 5
 outer
 )";
   ExecutableSpec spec;
-  spec.sources.push_back({"macros.pep", Pep10DriverConfig{.macros = registry}, {}, source});
+  spec.sources.push_back(AssemblySource{"macros.pep", Pep10DriverConfig{.macros = registry}, {}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());

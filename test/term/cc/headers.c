@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include <iso646.h>
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdnoreturn.h>
+
+#if __STDC_VERSION__ >= 202311L
+_Static_assert(sizeof(nullptr_t) == sizeof(char *), "nullptr_t");
+#endif
+_Static_assert(alignof(max_align_t) >= alignof(char), "max_align_t");
+
+char letter;
+noreturn void halt(void) {
+  for (;;) {
+  }
+}
+
+int main(void) {
+  bool declared = __bool_true_false_are_defined == 1;
+  size_t size = sizeof letter;
+  wchar_t wide = L'a';
+  ptrdiff_t difference = &letter - &letter;
+  if (not declared) halt();
+  return NULL == 0 and wide != size and difference == 0;
+}

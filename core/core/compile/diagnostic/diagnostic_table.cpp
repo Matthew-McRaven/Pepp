@@ -32,6 +32,8 @@ void pepp::tc::DiagnosticTable::add_message(support::LocationInterval where, std
   add_message(support::SourceLocation{{}, where}, std::move(message), severity);
 }
 
+void pepp::tc::DiagnosticTable::merge(DiagnosticTable other) { _raw.merge(other._raw); }
+
 size_t pepp::tc::DiagnosticTable::count() const { return _raw.size(); }
 
 size_t pepp::tc::DiagnosticTable::count(Severity minimum) const {

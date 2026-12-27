@@ -165,7 +165,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
   using namespace pepp::tc;
   const auto source = ".macro inc reg\naddi \\reg, \\reg, 1\n.endm\ninc x5\n";
   ExecutableSpec spec;
-  spec.sources.push_back({"macros.s", RISCVDriverConfig{}, {}, source});
+  spec.sources.push_back(AssemblySource{"macros.s", RISCVDriverConfig{}, {}, source});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   const auto input = result.open();

@@ -112,7 +112,8 @@ TEST_CASE("C lowering takes the linkage of a definition from its declarations",
                  "static int s; extern int s; int h(void) { return f() + s; }\n"
                  "inline int g(void); inline int g(void) { return 2; }\n"
                  "inline int k(void) { return 3; } extern int k(void);\n"
-                 "static inline int m(void) { return 4; }\n",
+                 "static inline int m(void) { return 4; }\n"
+                 "constexpr int c = 6; static constexpr int d = 7;\n",
                  module);
     REQUIRE(module.functions.size() == 5);
     for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
@@ -124,6 +125,8 @@ TEST_CASE("C lowering takes the linkage of a definition from its declarations",
     // The 'extern' declaration after the definition of k makes the definition external.
     CHECK(function_text(module, 3).contains("define @k("));
     CHECK(function_text(module, 4).contains("define internal @m("));
+    CHECK(module_text(module).contains("@c = internal constant"));
+    CHECK(module_text(module).contains("@d = internal constant"));
   }
   // GNU C89 exports a plain inline definition.
   CompileOptions c89;

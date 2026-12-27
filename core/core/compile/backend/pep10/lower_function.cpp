@@ -40,7 +40,9 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 
 ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
                                           Streamer<PepInstruction> &streamer, const CodeGenOptions &options) {
-  const FunctionLoweringInfo info{.fn = fn, .module = module, .reorder_blocks = options.reorder_blocks};
+  using namespace bits;
+  const bool reorder_blocks = any(options.optimizations & CodeGenOptimizations::ReorderBlocks);
+  const FunctionLoweringInfo info{.fn = fn, .module = module, .reorder_blocks = reorder_blocks};
 
   // Start with every value in memory, so that each temporary that may spill has a slot and a label.
   const ralloc::RegisterAssignment all_in_memory{std::vector<ralloc::RegisterID>(fn.tmps.size())};

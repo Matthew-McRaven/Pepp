@@ -10,12 +10,12 @@
 
    SPDX-License-Identifier: GPL-3.0-or-later */
 
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/nettle-sha256/nettle-sha256.c of
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/nettle-sha256/nettle-sha256.c of
    https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
    is the unmodified original.
 
-   - Replaced the #include directives with definitions of memcpy and memset, included from core/crt/libc, and of the
-     types uint8_t, uint32_t and uint64_t.
+   - Removed the #include directives of stddef.h, stdint.h, stdlib.h, assert.h, stdbool.h and support.h, and added
+     definitions of the types uint8_t, uint32_t and uint64_t.
    - Removed the assertions and an unreachable call of abort.
    - Removed struct nettle_hash, its table and its three function types. The harness called each hash function through
      a pointer to an incompatible type, which C leaves undefined.
@@ -27,8 +27,7 @@
 
 // Hashes two messages with SHA-256, using rotations, logic operations and additions on 32-bit values.
 
-#include "../../../core/crt/libc/memcpy.c"
-#include "../../../core/crt/libc/memset.c"
+#include <string.h>
 
 typedef unsigned char uint8_t;
 // No standard type has exactly 32 bits on both Pep/10 and an LP64 host.

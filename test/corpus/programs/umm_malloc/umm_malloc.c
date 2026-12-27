@@ -38,11 +38,13 @@
  * ----------------------------------------------------------------------------
  */
 
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/umm_malloc.c of https://github.com/rhempel/umm_malloc
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/umm_malloc.c of https://github.com/rhempel/umm_malloc
    at commit 6c78f70b6ee3, under the MIT license in data/about/dep/umm-malloc.txt. The first version of this file in
    Pepp's git history is the unmodified original.
 
-   - Removed the #include directives of stdio.h, stdint.h, stddef.h and string.h. */
+   - Removed the #include directives of stdio.h, stdint.h and stddef.h. */
+
+#include <string.h>
 
 #include "umm_malloc_cfg.h"   // Override with umm_malloc_cfg_xxx.h
 #include "umm_malloc.h"

@@ -40,6 +40,9 @@ struct Parameter {
   EntityID entity{};
 };
 
+// The linkage of an identifier (C23 6.2.2p1).
+enum class Linkage : u8 { None, Internal, External };
+
 // The definition made by a declaration (C23 6.7p6, 6.9.2p2). Redeclarations keep the greatest enumerator.
 enum class DefinitionKind : u8 { DeclarationOnly, TentativeDefinition, Definition };
 
@@ -48,6 +51,8 @@ struct Declaration {
   IdentID name;
   QualifiedType type;
   StorageClass storage;
+  // Depends on earlier declarations and 'constexpr' as well as the storage class.
+  Linkage linkage = Linkage::None;
   SourceSite type_site;
   SourceSite name_site;
   // Empty for an object, and for a function declared through a typedef name.

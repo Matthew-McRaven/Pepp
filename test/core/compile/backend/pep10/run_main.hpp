@@ -34,7 +34,7 @@
 inline pepp::tc::ExecutableResult assemble_user(std::string source,
                                                 std::optional<pepp::bts::PackedInputArchive> library = {}) {
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back({"user.pep", pepp::tc::Pep10DriverConfig{}, {}, std::move(source)});
+  spec.sources.push_back(pepp::tc::AssemblySource{"user.pep", pepp::tc::Pep10DriverConfig{}, {}, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   if (library) spec.link.inputs.push_back({std::move(*library)});
   return pepp::tc::assemble_and_link(std::move(spec));

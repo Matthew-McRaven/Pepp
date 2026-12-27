@@ -76,11 +76,11 @@ std::vector<Declaration> Parser::tentative_definitions() {
     const auto *object = std::get_if<ObjectName>(&identifier);
     if (!object || object->definition != DefinitionKind::TentativeDefinition) continue;
     const auto type = completed_array(object->type, _ctx);
-    const bool is_internal = object->linkage == Linkage::Internal;
     if (is_complete_object(type.type))
       definitions.push_back({.name = name,
                              .type = type,
-                             .storage = is_internal ? StorageClass::Static : StorageClass::None,
+                             .storage = StorageClass::None,
+                             .linkage = object->linkage,
                              .type_site = object->site,
                              .name_site = object->site,
                              .entity = object->entity,
@@ -88,7 +88,7 @@ std::vector<Declaration> Parser::tentative_definitions() {
                              .duration = object->duration,
                              .alignment = object->alignment});
     // declare_declarator already reported an incomplete type with internal linkage.
-    else if (!is_internal)
+    else if (object->linkage != Linkage::Internal)
       report_parse_error(
           _ctx,
           {.code = ParseErrorCode::UnknownStorageSize, .site = object->site, .quoted_text = _ctx.idents().text(name)},

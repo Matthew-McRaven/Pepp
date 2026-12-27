@@ -45,6 +45,9 @@ bts::StringID unique_symbol(ssa::Module &module, const std::string &base, IsTake
   return name;
 }
 
+// Returns the IL linkage of a file-scope definition. Callers must give an inline definition AvailableExternally.
+ssa::Linkage definition_linkage(const Declaration &declaration);
+
 // A function defined or used in the unit.
 struct UsedFunction {
   bts::StringID symbol;
@@ -82,13 +85,6 @@ struct ModuleState {
     return get_or_create_symbol(entity, name).first;
   }
 
-  // Returns the linkage of a file-scope entity's definition, ignoring 'inline'. The entity's first file-scope
-  // declaration decides the linkage: internal if that declaration has 'static' (C23 6.2.2p3), otherwise external (C23
-  // 6.2.2p4 and p5). A later declaration with the other linkage makes the behavior undefined (C23 6.2.2p7). Does not
-  // detect 'constexpr' (C23 6.2.2p3), since the parser records no such storage class. Throws std::logic_error if no
-  // declaration of the entity was recorded.
-  ssa::Linkage definition_linkage(EntityID entity) const;
-
   const CompileContext &ctx;
   ssa::Module &module;
   std::unordered_map<EntityID, bts::StringID, pepp::handle_hash<EntityID>> symbols;
@@ -97,8 +93,7 @@ struct ModuleState {
   std::map<std::pair<bts::StringID, u32>, bts::StringID> string_symbols;
   // Maps each RecordType to its IL type, so two definitions with one tag get separate types.
   std::unordered_map<const RecordType *, ssa::TypeID> record_types;
-  // The first declaration of each file-scope entity. An initializer refers only to an earlier entity, so the base of an
-  // address constant is found here. Also decides whether the entity's definition is internal.
+  // The first declaration of each file-scope entity, for looking up the base of an address constant.
   std::unordered_map<EntityID, const Declaration *, pepp::handle_hash<EntityID>> declarations;
   // In order of first use.
   std::vector<UsedFunction> used_functions;

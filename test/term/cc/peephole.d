@@ -4,6 +4,7 @@
 #run: cc -O1 -fno-peephole2 -fno-gcse-after-reload -S -o - peephole.c
 #run: cc -fno-peephole2 -fpeephole2 -S -o - peephole.c
 #run: cc -fno-gcse-after-reload -fgcse-after-reload -S -o - peephole.c
+#run: cc -fpeephole2 -fno-peephole2 -O1 -S -o - peephole.c
 
 #...
 clear:
@@ -61,4 +62,19 @@ clear:
          STWA    first,d
          STWA    second,d
          RET
+#...
+clear:
+         LDWA    0,i
+         STWA    first,d
+         STWA    second,d
+         RET
+#...
+next_is_zero:
+#...
+         ADDA    1,i
+         CPWA    0,i
+         BREQ    \.L4
+#...
+         BR      \.L5
+\.L4:
 #...

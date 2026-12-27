@@ -662,7 +662,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   const auto implied = block_unit.tentative_definitions;
   REQUIRE(implied.size() == 4);
   CHECK(implied[0].entity == w.entity);
-  CHECK(implied[0].storage == StorageClass::Static);
+  CHECK(implied[0].linkage == Linkage::Internal);
   CHECK(implied[0].alignment == 8);
   CHECK(find_declaration(block_ctx, block_unit, "ad").alignment == block_ctx.layout().double_t.align);
   CHECK(find_declaration(block_ctx, block_unit, "am").alignment == 8);

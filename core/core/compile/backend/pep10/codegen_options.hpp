@@ -19,16 +19,23 @@
 #include <cstddef>
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/compile/ralloc/register_assignment.hpp"
+#include "core/integers.h"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
+enum class CodeGenOptimizations : u8 {
+  None = 0,
+  ReorderBlocks = 1 << 0,
+  RemoveRedundantLoads = 1 << 1,
+  Peephole = 1 << 2,
+};
+consteval void is_bitflags(CodeGenOptimizations);
+
 struct CodeGenOptions {
   std::size_t max_assignments = ralloc::default_max_assignments;
-  // True to rotate loops.
-  bool reorder_blocks = false;
-  // lower_function() ignores the options below.
-  bool remove_redundant_loads = false;
-  bool peephole = false;
+  // ReorderBlocks rotates loops. lower_function() ignores the other flags.
+  CodeGenOptimizations optimizations = CodeGenOptimizations::None;
 };
 
 CodeGenOptions default_codegen_options(ssa::OptimizationLevel level);

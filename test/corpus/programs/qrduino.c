@@ -13,13 +13,12 @@
 
    Original code from: https://github.com/tz1/qrduino */
 
-/* Modified for Pepp by Matthew McRaven on 2026-12-22, from src/qrduino/qrencode.c of
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/qrduino/qrencode.c of
    https://github.com/embench/embench-iot at commit 09c2ed8c3b70.
 
    Copyright 2010, tz@execpc.com. Embench dropped this line, taken from the README of https://github.com/tz1/qrduino,
    which releases qrduino under GPL v3.
 
-   - Replaced `#include <string.h>` with definitions of memset and memmove, included from core/crt/libc.
    - Removed `#include "qrencode.h"`, the extern declarations with their USEPRECALC conditional, and the editor settings
      at the end.
    - Removed every function after appendrs (stringtoqr, ismasked, fillframe, applymask, badruns, badcheck, addfmt and
@@ -42,8 +41,7 @@
 
 // Computes a string's Reed-Solomon error correction bytes, multiplying in GF(256) with logarithm and exponent tables.
 
-#include "../../../core/crt/libc/memmove.c"
-#include "../../../core/crt/libc/memset.c"
+#include <string.h>
 
 //========================================================================
 // Reed Solomon error correction

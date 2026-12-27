@@ -17,15 +17,41 @@
 
 #pragma once
 #include <expected>
+#include <string>
+#include "core/compile/backend/pep10/codegen_options.hpp"
 #include "core/compile/backend/pep10/lower_module.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
 
+namespace pepp::tc::observe {
+struct PassLog;
+}
+
 namespace pepp::tc::c {
 class Preprocessor;
+
+struct CDriverOptions {
+  ssa::OptimizationLevel level = ssa::OptimizationLevel::O0;
+  // Assigning `level` later does not update this member.
+  backend::pep10::CodeGenOptions codegen_options = backend::pep10::default_codegen_options(level);
+  ssa::OptBisect opt_bisect;
+  DebugLineFiles debug_files;
+  FormattingConfig formatting;
+  // If false, stop before code generation and return a result without an ELF file.
+  bool needs_object = true;
+  // If set, receives the IL before code generation.
+  std::string *il = nullptr;
+  // If set, compile() records IL counts and remarks here. The log must be empty.
+  observe::PassLog *log = nullptr;
+};
+
+// Appends the directory of the standard headers to the include search path. Call before opening the source. A resource
+// directory needs a VirtualFS fallback which reads the disk.
+void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir = {});
 
 // Parses the preprocessor's source and appends its IL to the module. Reports errors, including a failure to open the
 // source, in the context's diagnostics. If the context has errors, do not use the module.
@@ -37,5 +63,9 @@ std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &
                                                              const DebugLineFiles &debug_files,
                                                              const FormattingConfig &,
                                                              const backend::pep10::CodeGenOptions &options = {});
+
+// Targets Pep/10 and throws on unsupported input. The result's context->sources() holds the files of the diagnostics.
+DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
+                     const CDriverOptions &options);
 
 } // namespace pepp::tc::c

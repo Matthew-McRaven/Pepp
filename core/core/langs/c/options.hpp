@@ -18,6 +18,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 #include <vector>
 #include "core/integers.h"
 
@@ -40,8 +41,12 @@ struct IncludeDir {
   bool is_system = false;
 };
 
+// A VirtualFS directory with no copy on disk.
+inline constexpr std::string_view builtin_include_dir = "<built-in>";
+
 struct CompileOptions {
   CStd std = CStd::C23;
+  // Set by -w. report() still records warnings, so a printer must drop them.
   bool suppress_warnings = false;
   bool warnings_as_errors = false;
   bool gnu_keywords = true;

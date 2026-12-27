@@ -341,7 +341,7 @@ std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbo
 std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
   return define_object(module_state, declaration,
                        module_state.get_or_create_object_symbol(declaration.entity, declaration.name),
-                       module_state.definition_linkage(declaration.entity));
+                       definition_linkage(declaration));
 }
 
 std::expected<void, Unimplemented> lower_static_local(ModuleState &module_state, bts::StringID function,

@@ -1,0 +1,5 @@
+define @twice(%x: i16) -> i16 {
+^start:
+  %r = add %x, %x : (i16, i16) -> i16
+  ret %r
+}

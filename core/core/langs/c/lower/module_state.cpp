@@ -16,16 +16,12 @@
  */
 
 #include "core/langs/c/lower/module_state.hpp"
-#include <stdexcept>
 #include "core/langs/c/ast/translation_unit.hpp"
 
 namespace pepp::tc::c {
 
-ssa::Linkage ModuleState::definition_linkage(EntityID entity) const {
-  const auto found = declarations.find(entity);
-  if (found == declarations.end())
-    throw std::logic_error("definition_linkage: the entity has no file-scope declaration");
-  return found->second->storage == StorageClass::Static ? ssa::Linkage::Internal : ssa::Linkage::External;
+ssa::Linkage definition_linkage(const Declaration &declaration) {
+  return declaration.linkage == Linkage::Internal ? ssa::Linkage::Internal : ssa::Linkage::External;
 }
 
 } // namespace pepp::tc::c
