@@ -14,10 +14,11 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/ldscript/parser.hpp"
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 #include <stdexcept>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
@@ -225,7 +226,7 @@ std::optional<pepp::tc::ldscript::Token> Parser::match_ident() {
 std::optional<pepp::tc::ldscript::Script::Command> Parser::command() {
   using Rule = Script::Command (Parser::*)(const Token &);
   // Rather than an if-else chain, dispatch directly to the handler for each keyword.
-  static const std::unordered_map<std::string_view, Rule> rules{
+  static constexpr auto rules = std::to_array<std::pair<std::string_view, Rule>>({
       {"ENTRY", &Parser::as_command<&Parser::entry>},
       {"INPUT", &Parser::as_command<&Parser::input_files>},
       {"GROUP", &Parser::as_command<&Parser::input_files>},
@@ -235,10 +236,11 @@ std::optional<pepp::tc::ldscript::Script::Command> Parser::command() {
       {"PROVIDE", &Parser::as_command<&Parser::provide>},
       {"PROVIDE_HIDDEN", &Parser::as_command<&Parser::provide>},
       {"HIDDEN", &Parser::as_command<&Parser::provide>},
-  };
+  });
   const Token &keyword = _cursor.peek();
   if (keyword.category == TokenCategory::Ident) {
-    if (const auto rule = rules.find(keyword.text); rule != rules.end()) {
+    if (const auto rule = std::ranges::find(rules, keyword.text, &std::pair<std::string_view, Rule>::first);
+        rule != rules.end()) {
       const Token command_keyword = _cursor.advance();
       return (this->*rule->second)(command_keyword);
     }
