@@ -152,6 +152,12 @@ define @wide_switch(%x: i32) {
 ^done:
   ret
 }
+define @large_switch(%x: i16) {
+^start:
+  switch %x, ^done, [-1: ^done, 32767: ^done]
+^done:
+  ret
+}
 )";
   ssa::Module module;
   support::SourceFileTable sources;
@@ -168,6 +174,7 @@ define @wide_switch(%x: i32) {
                         "in function 'multiply': the operation mul is not supported",
                         "in function 'call_stack': a call to a stack address is not supported",
                         "in function 'wide_switch': a switch on a wide value is not supported",
+                        "in function 'large_switch': a jump table of over 32768 entries is not supported",
                         "thread storage of 'local' is not supported",
                     });
 }

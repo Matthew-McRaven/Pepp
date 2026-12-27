@@ -279,6 +279,8 @@ void InstructionSelector::select_store(const ssa::Ins &ins, ssa::ProgramPoint po
 
 void InstructionSelector::select_indexed_store(const ssa::Ins &ins, ssa::ProgramPoint point,
                                                const ValueLocation &memory) {
+  // find_indexed_addresses() skips a pointer that is also the stored value.
+  if (ins.args[0] == ins.args[1]) throw std::logic_error("InstructionSelector: an indexed store of its own pointer");
   const ValueLocation value = location_of(ins.args[0]), index = location_of(ins.args[1]);
   // Only X can index, so store the value from A.
   const bool a_pushed = value.reg != register_a && (index.reg == register_a || is_register_used(register_a, point));

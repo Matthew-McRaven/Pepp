@@ -150,10 +150,14 @@ void InstructionSelector::select(const ssa::Jump &jump, ssa::ProgramPoint point)
 }
 
 void InstructionSelector::select_switch(const ssa::Jump &jump, ssa::ProgramPoint point) {
-  if (ssa::is_wide(_info.fn.tmps[jump.arg.index].cls)) unsupported("a switch on a wide value");
+  // The verifier accepts only a temporary as the operand of a switch.
+  if (!jump.arg.is_tmp()) throw std::logic_error("InstructionSelector: a switch on an operand other than a temporary");
+  else if (ssa::is_wide(_info.fn.tmps[jump.arg.index].cls)) unsupported("a switch on a wide value");
   else if (jump.case_values.empty()) unsupported("a switch without cases");
   const auto [low, high] = std::ranges::minmax(jump.case_values | std::views::transform(case_word));
   const u32 size = high - low + 1;
+  // X holds twice the index.
+  if (size > u32{1} << (word_bits - 1)) unsupported("a jump table of over 32768 entries");
   core::symbol::Entry *table = next_local_label(), *default_label = _block_labels[jump.targets[0].block->id];
   const ValueLocation entry = indexed_memory_location(label_location(table));
 
