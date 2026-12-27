@@ -91,7 +91,8 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   };
   const auto c_files = count(InputLanguage::C);
   if (step != LastStep::Link && !opts.output_file.empty() && c_files + count(InputLanguage::Assembly) > 1) {
-    std::cerr << "error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files\n";
+    std::cerr << "fatal error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files\n"
+                 "compilation terminated.\n";
     return false;
   } else if (c_files == 1) return true;
 

@@ -7,4 +7,5 @@ FIRST 2
 FIRST 2
 strict
 FIRST SECOND
-error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files
+fatal error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files
+compilation terminated\.
