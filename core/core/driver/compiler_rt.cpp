@@ -136,20 +136,20 @@ std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files)
 }
 
 std::expected<std::vector<link::LinkInput>, std::string>
-add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files, bool start_files) {
-  if (!files) {
-    inputs.push_back({pep10_libc()});
-    inputs.push_back({pep10_compiler_rt()});
-  } else {
-    auto compiler_rt = build_pep10_compiler_rt(*files);
-    if (!compiler_rt) return std::unexpected(fmt::format("cannot build compiler-rt: {}", compiler_rt.error()));
-    auto libc = build_pep10_libc(*files);
-    if (!libc) return std::unexpected(fmt::format("cannot build libc: {}", libc.error()));
-    inputs.push_back({std::move(*libc)});
-    inputs.push_back({std::move(*compiler_rt)});
+add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files,
+                       StandardLibraries libraries) {
+  if (libraries.compiler_rt) {
+    if (!files) inputs.push_back({pep10_compiler_rt()});
+    else if (auto built = build_pep10_compiler_rt(*files)) inputs.push_back({std::move(*built)});
+    else return std::unexpected(fmt::format("cannot build compiler-rt: {}", built.error()));
   }
-  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
-  if (!start_files) return inputs;
+  if (libraries.libc) {
+    if (!files) inputs.push_back({pep10_libc()});
+    else if (auto built = build_pep10_libc(*files)) inputs.push_back({std::move(*built)});
+    else return std::unexpected(fmt::format("cannot build libc: {}", built.error()));
+  }
+  if (libraries.os_symbols) inputs.push_back({.source = os.executable->open(), .just_symbols = true});
+  if (!libraries.start_files) return inputs;
   auto crt1 = build_pep10_crt1(files ? *files : crt::sources());
   if (!crt1) return std::unexpected(fmt::format("cannot build crt1: {}", crt1.error()));
   // Link crt1.o first, since the OS calls address 0.

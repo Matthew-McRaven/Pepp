@@ -52,13 +52,15 @@ using namespace pepp::tc::c;
 enum class InputLanguage : u8 {
   C,
   Assembly,
-  // Any other file (e.g., an object, archive or linker script). The linker reads it unchanged.
+  // Any other input (e.g., an object, archive, linker script or -l<name> library).
   None,
 };
 
 InputLanguage language_of(const std::string &file) {
   const auto extension = std::filesystem::path(file).extension();
-  if (file == "-" || extension == ".c") return InputLanguage::C;
+  // Even a -l input ending like a source file (e.g., -l:start.c) goes to the linker.
+  if (file.starts_with("-l")) return InputLanguage::None;
+  else if (file == "-" || extension == ".c") return InputLanguage::C;
   else if (extension == ".s" || extension == ".pep") return InputLanguage::Assembly;
   return InputLanguage::None;
 }
@@ -236,8 +238,8 @@ std::unique_ptr<pepp::bts::FilesystemProvider> open_resource_dir(spdlog::logger 
   return nullptr;
 }
 
-// Adds libc, compiler-rt, the OS's symbols and, without -nostartfiles, crt1.o to the inputs. Returns false on failure.
-bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
+// Returns false after logging an error.
+bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts, StandardLibraries libraries,
                             std::vector<pepp::link::LinkInput> &inputs) {
   std::unique_ptr<pepp::bts::FilesystemProvider> external;
   const std::string &resource_dir = opts.preprocessor.resource_dir;
@@ -245,9 +247,12 @@ bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
     external = open_resource_dir(log, resource_dir);
     if (!external) return false;
   }
-  const auto os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
-  if (!os.executable) return false;
-  auto result = pepp::tc::add_standard_libraries(std::move(inputs), os, external.get(), !opts.no_start_files);
+  LinkedOS os;
+  if (libraries.os_symbols) {
+    os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
+    if (!os.executable) return false;
+  }
+  auto result = pepp::tc::add_standard_libraries(std::move(inputs), os, external.get(), libraries);
   if (!result) {
     const std::string prefix = resource_dir.empty() ? "" : resource_dir + ": ";
     log.error("{}{}", prefix, result.error());
@@ -257,11 +262,14 @@ bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts,
   return true;
 }
 
-// Links the inputs with the user linker script into a program at the path. Logs the linker's messages, and returns
-// false if the link has an error.
-bool link_program(spdlog::logger &log, std::vector<pepp::link::LinkInput> inputs, const std::string &path) {
-  inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
-  const auto context = pepp::link::do_link({.inputs = std::move(inputs), .output = path});
+// Links the inputs into a program at the path. Logs the linker's messages and returns false if the link has an error.
+bool link_program(spdlog::logger &log, const CcTask::Options &opts, std::vector<pepp::link::LinkInput> inputs,
+                  const std::string &path) {
+  using Script = pepp::link::LinkInput::Script;
+  inputs.push_back({opts.linker_script.empty() ? Script{pepp::link::pep_user_script()}
+                                               : Script{std::filesystem::path(opts.linker_script)}});
+  const auto context =
+      pepp::link::do_link({.inputs = std::move(inputs), .library_path = opts.library_path, .output = path});
   term::log_link_diagnostics(log, context);
   return context.ok();
 }
@@ -312,11 +320,22 @@ int CcTask::run() try {
   // Like GCC, process the remaining files after one fails, but do not link.
   bool ok = true;
   std::vector<pepp::link::LinkInput> inputs;
+  const bool default_libraries = !_opts.no_standard_libraries && !_opts.no_default_libraries;
+  StandardLibraries libraries{.libc = default_libraries,
+                              .compiler_rt = default_libraries,
+                              .os_symbols = default_libraries,
+                              .start_files = !_opts.no_standard_libraries && !_opts.no_start_files};
   for (const auto &file : _opts.input_files) {
     const auto language = language_of(file);
     if (language == InputLanguage::None) {
-      if (step == LastStep::Link) inputs.push_back({std::filesystem::path(file)});
-      else std::cerr << fmt::format("warning: {}: linker input file unused because linking not done\n", file);
+      if (step != LastStep::Link) {
+        // Like GCC, warn only about unused files.
+        if (!file.starts_with("-l"))
+          std::cerr << fmt::format("warning: {}: linker input file unused because linking not done\n", file);
+      } else if (file == "-lc") libraries.libc = true;
+      else if (file == "-lgcc" || file == "-lpepp") libraries.compiler_rt = true;
+      // Pepp has no math library, so -lm adds nothing.
+      else if (file != "-lm") inputs.push_back({std::filesystem::path(file)});
       continue;
     } else if (language == InputLanguage::Assembly && step <= LastStep::Compile) continue;
 
@@ -345,8 +364,8 @@ int CcTask::run() try {
   else if (step != LastStep::Link) return 0;
 
   auto logger = term::stderr_logger("cc");
-  if (!_opts.no_standard_libraries && !add_standard_libraries(logger, _opts, inputs)) return 1;
-  return link_program(logger, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
+  if (!add_standard_libraries(logger, _opts, libraries, inputs)) return 1;
+  return link_program(logger, _opts, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
 } catch (const std::logic_error &error) {
   std::cerr << fmt::format("internal compiler error: {}\n", error.what());
   return 4; // GCC's ICE_EXIT_CODE.
@@ -358,10 +377,18 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->alias("pcc");
   cmd->allow_non_standard_option_names();
 
-  cmd->add_option("files", opts.input_files,
-                  "C (.c or '-' for stdin) and assembly (.s or .pep) sources. Other files go to the linker")
+  // cc links files and -l libraries in command-line order, so run both callbacks during parsing.
+  const auto append_inputs = [](std::string prefix) {
+    return [prefix](const std::vector<std::string> &names) {
+      for (const auto &name : names) opts.input_files.push_back(prefix + name);
+    };
+  };
+  cmd->add_option_function<std::vector<std::string>>(
+         "files", append_inputs(""),
+         "C (.c or '-' for stdin) and assembly (.s or .pep) sources. Other files go to the linker")
       ->required()
-      ->option_text("<file>...");
+      ->option_text("<file>...")
+      ->trigger_on_parse();
   cmd->add_flag("-E,--preprocess", opts.stop_after_preprocessing, "Preprocess, but do not compile");
   cmd->add_flag("-c,--compile", opts.stop_after_assembling, "Compile and assemble, but do not link");
   cmd->add_flag("-S,--assemble", opts.stop_after_compiling, "Compile to assembly, but do not assemble or link");
@@ -370,6 +397,18 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_flag("-nostdlib", opts.no_standard_libraries,
                 "Do not link the startup file, libc, compiler-rt or the symbols of the OS");
   cmd->add_flag("-nostartfiles", opts.no_start_files, "Do not link the startup file");
+  cmd->add_flag("-nodefaultlibs", opts.no_default_libraries, "Do not link libc, compiler-rt or the symbols of the OS");
+  cmd->add_option("-L", opts.library_path, "Add directory to library search path")
+      ->option_text("<dir>")
+      ->allow_extra_args(false);
+  cmd->add_option_function<std::vector<std::string>>("-l", append_inputs("-l"),
+                                                     "Link lib<name>.a from the -L directories. Link Pepp's libc for c "
+                                                     "and its compiler-rt for gcc or pepp. Ignore m")
+      ->option_text("<name>")
+      ->allow_extra_args(false)
+      ->trigger_on_parse();
+  cmd->add_option("-T", opts.linker_script, "Link with this linker script instead of the default one")
+      ->option_text("<file>");
   cmd->add_option("--emit-il", opts.il_file,
                   "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
                   "write IL at -O0 and run them with il")

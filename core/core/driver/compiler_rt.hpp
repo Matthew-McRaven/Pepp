@@ -37,10 +37,14 @@ const bts::PackedInputArchive &pep10_compiler_rt();
 const bts::PackedInputArchive &pep10_libc();
 // Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
 std::expected<link::LinkInput, std::string> build_pep10_crt1(const bts::FilesystemProvider &files);
-// Returns the link inputs with libc, compiler-rt, the OS's symbols and, if requested, crt1.o added. A null file
-// provider selects the compiled-in runtime. The OS's executable must be ok().
+// The runtime parts added by add_standard_libraries. The startup file is crt1.o.
+struct StandardLibraries {
+  bool libc = false, compiler_rt = false, os_symbols = false, start_files = false;
+};
+// Returns the link inputs with the selected parts of the runtime added. A null file provider selects the compiled-in
+// runtime. Adding the OS's symbols requires an ok() executable.
 std::expected<std::vector<link::LinkInput>, std::string>
 add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const bts::FilesystemProvider *files,
-                       bool start_files);
+                       StandardLibraries libraries);
 
 } // namespace pepp::tc
