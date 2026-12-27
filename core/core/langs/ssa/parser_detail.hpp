@@ -131,6 +131,8 @@ private:
   std::vector<Parameter> signature(Function &fn);
   // Returns false for a key other than section or section_flags.
   bool section_attribute(AttributeKey key, Section &section);
+  // Throws if the section fails is_valid().
+  void check_section(const Section &section, const support::SourceLocation &location) const;
   // (-> <result-type>)?. Without an arrow, the result type has zero bits.
   AbiParam signature_result();
   // <caret-id> : <instruction>* <terminator>

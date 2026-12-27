@@ -194,12 +194,14 @@ void Parser::data_definition() {
   });
   expect_punct(Punct::RAngleBrace);
   if (_cursor.peek().is_punct(Punct::LBrace)) {
+    const auto location = _cursor.peek().location;
     dictionary([&](AttributeKey key) {
       if (key == AttributeKey::Align) data.alignment = alignment();
       else if (key == AttributeKey::ThreadLocal) data.duration = StorageDuration::Thread;
       else return section_attribute(key, data.section);
       return true;
     });
+    check_section(data.section, location);
   }
   data.items = _module.arena.copy_array<DataItem>(items);
   const auto errors = verify(data, _module);
@@ -246,6 +248,11 @@ bool Parser::section_attribute(AttributeKey key, Section &section) {
   auto &field = key == AttributeKey::Section ? section.name : section.flags;
   field = _module.names.intern(value.string_value());
   return true;
+}
+
+void Parser::check_section(const Section &section, const support::SourceLocation &location) const {
+  if (!is_valid(section, _module.names))
+    throw ParserError(VerifierErrorCode::Section_Invalid, location, _module.names.text(section.flags));
 }
 
 bts::StringID Parser::new_symbol() {

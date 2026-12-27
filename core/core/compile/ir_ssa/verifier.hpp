@@ -96,6 +96,8 @@ enum class VerifierErrorCode : u8 {
   Value_Uninitialized,
   // A Module declares or defines a symbol more than once. Argument is the symbol without its sigil.
   Symbol_Redefined,
+  // The Section of a function or data definition fails is_valid(). Argument is its flags.
+  Section_Invalid,
 };
 
 struct DataItemSite {
@@ -108,7 +110,8 @@ struct FieldSite {
   u32 index = 0;
 };
 
-// What breaks a rule. A Block stands for its parameters, and std::monostate for a function, signature or symbol.
+// What breaks a rule. A Block stands for its parameters. std::monostate stands for a function, signature, section or
+// symbol.
 using VerifierErrorSubject = std::variant<std::monostate, const Block *, ProgramPoint, DataItemSite, FieldSite>;
 
 // Where a Module or one of its definitions breaks a rule.
@@ -122,9 +125,9 @@ struct VerifierError {
 // Returns the block of a ProgramPoint or Block subject, or null for other subjects.
 const Block *block_of(const VerifierErrorSubject &subject);
 
-// The Module must hold the function's names. Errors come in block order, after the signature's.
+// The Module must hold the function's names. Errors of the signature and section come before those of the blocks.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
-// Returns the definition's errors in item order. The Module must hold the definition's names.
+// Returns the errors of the section, then of each item in order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
 // Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
 std::vector<VerifierError> verify(TypeID type, const Module &module);

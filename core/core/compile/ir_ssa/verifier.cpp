@@ -245,6 +245,10 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
   return ret;
 }
 
+VerifierError section_error(const Section &section, const Module &module) {
+  return {.code = VerifierErrorCode::Section_Invalid, .argument = std::string(module.names.text(section.flags))};
+}
+
 // Returns an error for each symbol declared or defined more than once.
 std::vector<VerifierError> symbol_errors(const Module &module) {
   std::vector<VerifierError> ret;
@@ -279,6 +283,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   verify_signature(fn.signature, module, [&](VerifierErrorCode code, std::string_view argument) {
     ret.push_back({.code = code, .argument = std::string(argument)});
   });
+  if (!is_valid(fn.section, module.names)) ret.push_back(section_error(fn.section, module));
   for (const Block *block : fn.blocks) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
       ret.push_back({.code = code, .subject = subject_at(block, ins), .argument = std::string(argument)});
@@ -351,6 +356,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
 
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module) {
   std::vector<VerifierError> ret;
+  if (!is_valid(data.section, module.names)) ret.push_back(section_error(data.section, module));
   const DataType pointer = pointer_type(module.layout);
   for (u32 i = 0; i < data.items.size(); ++i) {
     const auto *item = std::get_if<DataValue>(&data.items[i]);
@@ -508,6 +514,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return "In three-address code, an alloc must be in the start block and have a non-negative constant size";
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
   case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
+  case VerifierErrorCode::Section_Invalid:
+    return fmt::format("The section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

@@ -3,7 +3,7 @@
 ## Example
 
 ```
-define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "rx"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %x.1 = load.s8 %x : (i16) -> i16
@@ -94,7 +94,8 @@ data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data
 data-item       ::= data-type constant
                   | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
 
-// Attributes. Only thread_local and volatile have no value.
+// Attributes. Only thread_local and volatile have no value. section_flags takes only the letters r, w, x and z, and
+// requires section in the same dictionary.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <string_view>
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
 
@@ -39,8 +40,15 @@ constexpr bool is_declaration_for_linker(Linkage linkage) noexcept { return link
 struct Section {
   // Zero for the default section.
   bts::StringID name;
-  // The flags of a .section directive (e.g., "aw").
+  // The flags of a .section directive (e.g., "rw"). Zero if the definition gives none.
   bts::StringID flags;
 };
+
+// Returns true unless the flags lack a section name or hold a letter unknown to the assembler's .section directive.
+inline bool is_valid(const Section &section, const bts::HashedStringPool &names) {
+  const auto flags = names.text(section.flags);
+  return flags.empty() ||
+         (!names.text(section.name).empty() && flags.find_first_not_of("rwxz") == std::string_view::npos);
+}
 
 } // namespace pepp::tc::ssa

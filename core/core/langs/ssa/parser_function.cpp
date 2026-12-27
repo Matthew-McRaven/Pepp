@@ -116,8 +116,7 @@ std::unique_ptr<Function> Parser::function() {
   auto errors = verify(*ret, _module);
   if (errors.empty()) errors = verify_form(*ret, _module);
   for (const VerifierError &error : errors) {
-    // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or
-    // ProgramPoint.
+    // The parser already rejected any other subject (e.g., an invalid section), so each has a block.
     const auto *point = std::get_if<ProgramPoint>(&error.subject);
     const Block *block = block_of(error.subject);
     if (!block) throw std::logic_error("Parser::function: the error's subject has no block");
@@ -147,8 +146,11 @@ std::vector<Parameter> Parser::signature(Function &fn) {
   });
   const AbiParam result = signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
-  if (match_keyword(Keyword::Attributes))
+  if (match_keyword(Keyword::Attributes)) {
+    const auto location = _cursor.peek().location;
     dictionary([&](AttributeKey key) { return section_attribute(key, fn.section); });
+    check_section(fn.section, location);
+  }
   return ret;
 }
 

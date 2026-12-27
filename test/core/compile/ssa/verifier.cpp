@@ -54,13 +54,15 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const pepp::tc::support::SourceFileTable sources;
   CHECK(to_string(fn, module, sources).contains("jump <<UNLINKED BLOCK>>\n"));
 
-  // The parser rejects a data type that fails is_valid(), so only a DataDefinition built by hand can hold one.
+  // The parser rejects an invalid data type or section, so only a DataDefinition built by hand can hold one.
   std::array items{DataItem{DataValue{{Encoding::Bits, 9}, Con{i64{0}}}}};
   DataDefinition data;
   data.items = items;
   const auto data_errors = verify(data, module);
   REQUIRE(data_errors.size() == 1);
   CHECK(data_errors[0].code == DataType_Invalid);
+  data.section.flags = module.names.intern("r");
+  CHECK(verify(data, module)[0].code == Section_Invalid);
 
   // The parser rejects a redefined symbol, so only a Module built by hand can hold one.
   Module redefined;
@@ -92,7 +94,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(error_codes(malformed, module) == std::vector{Parameter_Count, Jump_Expected});
   std::array odd_params{AbiParam{{Encoding::Bits, 9}}};
   malformed.signature.params = odd_params;
-  CHECK(error_codes(malformed, module) == std::vector{DataType_Invalid, Parameter_Mismatch, Jump_Expected});
+  malformed.section.flags = module.names.intern("r");
+  CHECK(error_codes(malformed, module) ==
+        std::vector{DataType_Invalid, Section_Invalid, Parameter_Mismatch, Jump_Expected});
 
   // The parser rejects or never builds these instructions, so only a Builder can place them.
   Function caller;

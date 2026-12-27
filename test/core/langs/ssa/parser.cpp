@@ -63,7 +63,7 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
 )");
 
   // The example of grammar.md, with a narrowing conversion, two calls without results and a nop.
-  check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+  check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "rx"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %x.1 = load.s8 %x : (i16) -> i16
@@ -225,6 +225,9 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() attributes {section = \"a\", section = \"b\"}", unary(UnaryError::Attribute_Repeated, "section"), 0,
        39},
       {"define @f() attributes {section = 2}", nullary(NullaryError::String_Expected), 0, 34},
+      {"define @f() attributes {section_flags = \"r\"}", to_string(VerifierErrorCode::Section_Invalid, "r"), 0, 23},
+      {"@a = global <{ i8 0 }> {section = \"a\", section_flags = \"aw\"}",
+       to_string(VerifierErrorCode::Section_Invalid, "aw"), 0, 23},
       {"define @f() {\n}", nullary(NullaryError::Block_Expected), 1, 0},
       {"define @f() {\n^a:\n}", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"define @f() {\n^a:\n  brif , ^a, ^a\n}", nullary(NullaryError::Operand_Expected), 2, 7},
