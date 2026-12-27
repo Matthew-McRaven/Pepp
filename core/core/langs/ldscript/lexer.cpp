@@ -75,18 +75,9 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) 
 } // namespace
 
 std::string token_repr(const Token &tok) {
-  using lex::TokenCategory;
-  switch (tok.category) {
-  case TokenCategory::Eof: return "EoF()";
-  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
-  case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
-  case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
-  case TokenCategory::ExpressionPlaceholder: return fmt::format("ExpressionPlaceholder({})", tok.text);
-  case TokenCategory::Comment:
-    return tok.comment_kind() == CommentKind::Line ? fmt::format("InlineComment({})", tok.text)
-                                                   : fmt::format("BlockComment({})", tok.text);
-  default: return fmt::format("Invalid({})", tok.text);
-  }
+  if (tok.category != lex::TokenCategory::Comment) return lex::token_repr(tok);
+  else if (tok.comment_kind() == CommentKind::Line) return fmt::format("InlineComment({})", tok.text);
+  else return fmt::format("BlockComment({})", tok.text);
 }
 
 bool is_unquoted_identifier(std::string_view text) {

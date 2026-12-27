@@ -47,7 +47,6 @@ std::size_t name_start_length(std::string_view text, Options::Identifiers identi
 // Returns the length of the character starting the text if a name of the identifier set may continue with it, or 0.
 std::size_t name_part_length(std::string_view text, Options::Identifiers identifiers) noexcept;
 
-// Returns tok as Name(text), the form the lexer tests compare.
 std::string token_repr(const Token &tok);
 
 class Lexer : public lex::LexerWithArena<Token> {

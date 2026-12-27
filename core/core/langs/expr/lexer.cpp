@@ -147,18 +147,9 @@ std::optional<BinaryOp> binary_op(Punct p) noexcept {
 }
 
 std::string token_repr(const Token &tok) {
-  using lex::TokenCategory;
-  switch (tok.category) {
-  case TokenCategory::Eof: return "EoF()";
-  case TokenCategory::Newline: return "Newline()";
-  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
-  case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
-  case TokenCategory::Char: return fmt::format("CharacterConstant({})", tok.text);
-  case TokenCategory::Int:
-    if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
-    return fmt::format("Integer({})", tok.value);
-  default: return fmt::format("Invalid({})", tok.text);
-  }
+  if (tok.category != lex::TokenCategory::Int) return lex::token_repr(tok);
+  else if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
+  else return fmt::format("Integer({})", tok.value);
 }
 
 Lexer::Lexer(support::SeekableData &&data, Options options) : LexerWithArena(std::move(data)), _options(options) {}

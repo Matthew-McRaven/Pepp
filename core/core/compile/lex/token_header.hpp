@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include "core/compile/source/source_table.hpp"
@@ -99,6 +100,9 @@ struct TokenHeader {
 };
 
 static_assert(std::is_trivially_destructible_v<TokenHeader>);
+
+// Formats a token as Category(text). A language's overload formats its other categories and calls this for the rest.
+std::string token_repr(const TokenHeader &tok);
 
 template <typename Token>
 concept BufferToken = std::is_base_of_v<TokenHeader, Token> && std::is_trivially_destructible_v<Token>;
