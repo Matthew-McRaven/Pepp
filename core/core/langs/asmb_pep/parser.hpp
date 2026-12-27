@@ -33,6 +33,7 @@
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb/streamer.hpp"
 
 /*
@@ -90,6 +91,10 @@ private:
   void parse_statements(DiagnosticTable &diag, std::vector<MachineIR *> *lines);
 
   void synchronize();
+  // Returns an error at the matched tokens.
+  asmb::ParserError error(asmb::ParserErrorCode code, std::string_view argument = {});
+  // Returns an Expression_Invalid error at the expression parser's location.
+  asmb::ParserError error(const expr::Error &err);
 
   lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
   lex::PepLexer &active_lexer() { return *_lexer_stack.top().first; }

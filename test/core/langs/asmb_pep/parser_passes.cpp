@@ -26,10 +26,10 @@
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
 #include "spdlog/spdlog.h"
 
 namespace {
@@ -85,7 +85,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(sym->entry->is_singly_defined());
   }
   SECTION("Symbol too long") {
-    const auto message = PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong);
+    const auto message = asmb::to_string(asmb::NullaryError::SymbolDeclaration_TooLong);
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(ctx, data("\n abcdefghij: .EQUATE 10"));
     auto results = p.parse(diag);
@@ -655,8 +655,8 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     CHECK(dynamic_cast<MacroInstantiation *>(results[1]));
   }
   SECTION("prefer instructions over macros when reporting errors") {
-    using PE = pepp::tc::PepParserError;
-    using NE = PE::NullaryError;
+    namespace asmb = pepp::tc::asmb;
+    using NE = asmb::NullaryError;
     const auto mr = ctx.macros();
     mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"ADDA", {{.name = "x"}}, ".byte \\x,\n"}));
     // The first expands to an invalid line; the second has no 3-argument macro.
@@ -668,7 +668,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{PE::to_string(expected)});
+    CHECK(messages == std::vector<std::string>{asmb::to_string(expected)});
   }
   SECTION("a conditional in a macro body may be nested in the caller's conditional") {
     pepp::tc::DiagnosticTable diag;

@@ -33,7 +33,6 @@
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
-#include "core/langs/asmb_riscv/parser_error.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -42,6 +41,9 @@
 
 namespace {
 namespace expr = pepp::tc::expr;
+using pepp::tc::asmb::NullaryError;
+using pepp::tc::asmb::ParserError;
+using pepp::tc::asmb::UnaryError;
 
 using Category = expr::Function::Category;
 constexpr std::array value_parameter{expr::Function::Parameter::Value};
@@ -116,34 +118,29 @@ const expr::Options options{.default_type = {32, expr::Signedness::Signed},
 // Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
 bool condition_holds(const pepp::tc::Operand &arg, const pepp::core::symbol::LeafTable &symtab,
                      pepp::tc::support::LocationInterval location) {
-  using pepp::tc::RISCVParserError;
   if (const auto value = pepp::tc::parser::equate_value(arg, symtab, location); !value)
-    throw RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, value.error().message(),
-                           value.error().location);
-  else if (!*value) throw RISCVParserError(RISCVParserError::NullaryError::Conditional_NotConstant, location);
+    throw ParserError(UnaryError::Expression_Invalid, {{}, value.error().location}, value.error().message());
+  else if (!*value) throw ParserError(NullaryError::Conditional_NotConstant, {{}, location});
   else return (**value & bits::mask(4)) != 0;
 }
 
-pepp::tc::RISCVParserError conditional_error(pepp::tc::parser::Conditionals::Error error,
-                                             pepp::tc::support::LocationInterval location) {
+NullaryError conditional_error(pepp::tc::parser::Conditionals::Error error) {
   using E = pepp::tc::parser::Conditionals::Error;
-  using NE = pepp::tc::RISCVParserError::NullaryError;
   switch (error) {
-  case E::UnmatchedElseif: return pepp::tc::RISCVParserError(NE::Conditional_UnmatchedElseif, location);
-  case E::UnmatchedElse: return pepp::tc::RISCVParserError(NE::Conditional_UnmatchedElse, location);
-  case E::MultipleElse: return pepp::tc::RISCVParserError(NE::Conditional_MultipleElse, location);
-  case E::UnmatchedEndif: return pepp::tc::RISCVParserError(NE::Conditional_UnmatchedEndif, location);
+  case E::UnmatchedElseif: return NullaryError::Conditional_UnmatchedElseif;
+  case E::UnmatchedElse: return NullaryError::Conditional_UnmatchedElse;
+  case E::MultipleElse: return NullaryError::Conditional_MultipleElse;
+  case E::UnmatchedEndif: return NullaryError::Conditional_UnmatchedEndif;
   }
   PEPP_UNREACHABLE();
 }
 
-pepp::tc::RISCVParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error) {
+ParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error) {
   using K = pepp::tc::parser::MacroCapture::Error::Kind;
-  using RVPE = pepp::tc::RISCVParserError;
   switch (error.kind) {
-  case K::MissingNewline: return RVPE(RVPE::NullaryError::Token_MissingNewline, error.location);
-  case K::Unterminated: return RVPE(RVPE::NullaryError::Macro_Unterminated, error.location);
-  case K::Redefinition: return RVPE(RVPE::UnaryError::Macro_Redefinition, error.macro, error.location);
+  case K::MissingNewline: return ParserError(NullaryError::Token_MissingNewline, {{}, error.location});
+  case K::Unterminated: return ParserError(NullaryError::Macro_Unterminated, {{}, error.location});
+  case K::Redefinition: return ParserError(UnaryError::Macro_Redefinition, {{}, error.location}, error.macro);
   }
   PEPP_UNREACHABLE();
 }
@@ -187,29 +184,34 @@ void pepp::tc::parser::RISCVParser::parse_statements(DiagnosticTable &diag, std:
     try {
       if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
-    } catch (RISCVParserError &e) {
+    } catch (const ParserError &e) {
       synchronize();
-      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(),
-                       Severity::Fatal);
+      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.location.span}),
+                       e.what(), Severity::Fatal);
     }
   }
 }
 
+ParserError pepp::tc::parser::RISCVParser::error(asmb::ParserErrorCode code, std::string_view argument) {
+  return ParserError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
+}
+
+ParserError pepp::tc::parser::RISCVParser::error(const expr::Error &err) {
+  return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
+}
+
 pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_argument() {
   auto &cursor = active_cursor();
-  constexpr auto invalid = [](const expr::Error &error) {
-    return RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, error.message(), error.location);
-  };
   const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
   const auto constant_of = constants_of(*_symtab, options.default_type);
 
   if (const auto expr =
           parse_expression(cursor, active_lexer(), _expressions, options, location_counter, constant_of);
       !expr)
-    throw invalid(expr.error());
+    throw error(expr.error());
   else if (*expr) {
     if (const auto value = lower(_ctx.arena(), **expr, *_symtab, options.default_type, 4); !value)
-      throw invalid(value.error());
+      throw error(value.error());
     else return *value;
   } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
     return string_operand(_ctx.arena(), maybeStr->text);
@@ -240,22 +242,21 @@ pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_identifier_argument() {
 
 namespace {
 using D = riscv::Operand::Destination;
-using E = pepp::tc::RISCVParserError::NullaryError;
 
 // What error should be returned if a field is expected but not present?
-E expected_error(D destination) {
+NullaryError expected_error(D destination) {
   switch (destination) {
-  case D::RD: return E::Argument_ExpectedRD;
+  case D::RD: return NullaryError::Argument_ExpectedRD;
   case D::RS: [[fallthrough]];
-  case D::RS1: return E::Argument_ExpectedRS1;
-  case D::RS2: return E::Argument_ExpectedRS2;
+  case D::RS1: return NullaryError::Argument_ExpectedRS1;
+  case D::RS2: return NullaryError::Argument_ExpectedRS2;
   case D::IMM: [[fallthrough]];
-  case D::SHAMT: return E::Argument_ExpectedImm;
+  case D::SHAMT: return NullaryError::Argument_ExpectedImm;
   case D::PRED: [[fallthrough]];
   case D::SUCC: [[fallthrough]];
   case D::Invalid: break;
   }
-  return E::Argument_ExpectedIdentNumeric;
+  return NullaryError::Argument_ExpectedIdentNumeric;
 }
 
 // N
@@ -299,7 +300,8 @@ std::optional<u8> fence_ordering_of(const pepp::tc::expr::Tree &tree) {
 
 // Why the written operands do not fit a pattern, or nullopt if they do. Nothing is lowered, so trying a pattern has no
 // effect on the symbol table.
-std::optional<E> mismatch(const riscv::MnemonicDescriptor &desc, std::span<const pepp::tc::parser::RISCVOperand> ops) {
+std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
+                                     std::span<const pepp::tc::parser::RISCVOperand> ops) {
   using OT = riscv::Operand::Type;
   const auto operands = desc.operands();
   std::size_t next = 0, previous = 0;
@@ -308,24 +310,21 @@ std::optional<E> mismatch(const riscv::MnemonicDescriptor &desc, std::span<const
     if (next == ops.size()) return expected_error(operand.destination);
     // Operands are comma-separated unless the descriptor says otherwise.
     if (const bool comma = ops[next].comma_before; next > 0 && comma != desc.comma_after(previous))
-      return comma ? expected_error(operand.destination) : E::Token_MissingComma;
+      return comma ? expected_error(operand.destination) : NullaryError::Token_MissingComma;
     const auto &tree = ops[next].expression->tree;
     if (operand.type == OT::Register && !register_of(tree, false)) return expected_error(operand.destination);
     else if (operand.type == OT::ParenthesizedRegister && !register_of(tree, true))
       return expected_error(operand.destination);
-    else if (operand.type == OT::Fence && !fence_ordering_of(tree)) return E::Argument_ExpectedFenceOrdering;
+    else if (operand.type == OT::Fence && !fence_ordering_of(tree)) return NullaryError::Argument_ExpectedFenceOrdering;
     previous = i, next++;
   }
-  if (next != ops.size()) return E::Token_MissingNewline;
+  if (next != ops.size()) return NullaryError::Token_MissingNewline;
   return std::nullopt;
 }
 } // namespace
 
 std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::parse_operands() {
   auto &cursor = active_cursor();
-  constexpr auto invalid = [](const expr::Error &error) {
-    return RISCVParserError(RISCVParserError::UnaryError::Expression_Invalid, error.message(), error.location);
-  };
   const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
   const auto constant_of = constants_of(*_symtab, options.default_type);
   std::vector<RISCVOperand> ret;
@@ -336,18 +335,17 @@ std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::parse
     if (const auto expr =
             parse_expression(cursor, active_lexer(), _expressions, options, location_counter, constant_of);
         !expr)
-      throw invalid(expr.error());
+      throw error(expr.error());
     else if (*expr) ret.push_back({*expr, std::exchange(comma, false)});
     else if (!comma && match_punct(cursor, lex::Punct::Comma)) comma = true;
     else break;
   }
-  if (comma) throw RISCVParserError(E::Argument_ExpectedIdentNumeric, matched_interval(cursor));
+  if (comma) throw error(NullaryError::Argument_ExpectedIdentNumeric);
   return ret;
 }
 
 pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(const riscv::Mnemonic &entry,
                                                                                std::span<const RISCVOperand> ops) {
-  using RVPE = RISCVParserError;
   using OT = riscv::Operand::Type;
   ParsedOperands values;
   std::size_t next = 0;
@@ -363,7 +361,7 @@ pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(c
     case OT::Fence: store_value(values, operand.destination, *fence_ordering_of(expression.tree)); break;
     case OT::Immediate:
       if (auto value = lower(_ctx.arena(), expression, *_symtab, options.default_type, 4); !value)
-        throw RVPE(RVPE::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
+        throw error(value.error());
       else values.imm = *value;
       break;
     default: break;
@@ -376,19 +374,18 @@ pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(c
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  using RVPE = RISCVParserError;
   auto dot = match(cursor, lex::AsmbCategory::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = riscv::parse_directive(dot_str);
-  if (!directive) throw RVPE(RVPE::UnaryError::Dot_Invalid, dot_str, matched_interval(cursor));
+  if (!directive) throw error(UnaryError::Dot_Invalid, dot_str);
 
   using D = riscv::Directive;
   switch (*directive) {
   case D::P2ALIGN: [[fallthrough]];
   case D::BALIGN: {
     auto arg = parse_numeric_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     DotAlign::Which w = (*directive == D::P2ALIGN) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
     return _ctx.make_line<DotAlign>(w, Argument{arg});
   }
@@ -397,7 +394,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::LOCAL: [[fallthrough]];
   case D::WEAK: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     DotSymbol::Which w;
     if (*directive == D::GLOBAL) {
@@ -419,7 +416,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
 
   case D::ASCII: {
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
-      throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
+      throw error(NullaryError::Argument_ExpectedString);
     else {
       const Argument arg{string_operand(_ctx.arena(), maybeStr->text)};
       return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
@@ -427,7 +424,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   }
   case D::ASCIZ: {
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
-      throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
+      throw error(NullaryError::Argument_ExpectedString);
     else {
       const auto asStr = std::string{maybeStr->text} + '\0';
       const Argument arg{string_operand(_ctx.arena(), asStr)};
@@ -436,38 +433,34 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   }
   case D::BLOCK: {
     auto arg = parse_numeric_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     return _ctx.make_line<DotBlock>(Argument{arg});
   }
   case D::BYTE: {
-    if (auto arg = parse_literal_argument(); is_empty(arg))
-      throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
   case D::HALF: {
-    if (auto arg = parse_literal_argument(); is_empty(arg))
-      throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
   case D::WORD: {
-    if (auto arg = parse_literal_argument(); is_empty(arg))
-      throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte4, Argument{arg});
   }
   case D::EQUATE: {
     auto arg = parse_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    else if (minimum_size(arg, *_symtab) > 4)
-      throw RVPE(RVPE::NullaryError::Argument_Exceeded4Bytes, matched_interval(cursor));
-    else if (!symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Required, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
+    else if (minimum_size(arg, *_symtab) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
+    else if (!symbol) throw error(NullaryError::SymbolDeclaration_Required);
     // Equates are assigned values as they are parsed. s:.EQUATE y creates an alias which may be a forward reference.
     // s: .EQUATE x+y requires that x and y be previously defined constants.
     if (const auto *reference = std::get_if<SymbolReference>(&arg)) {
       (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, reference->target.symbol);
     } else if (const auto value = equate_value(arg, *_symtab, matched_interval(cursor)); !value) {
-      throw RVPE(RVPE::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
+      throw error(value.error());
     } else if (!*value) {
-      throw RVPE(RVPE::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
+      throw error(NullaryError::Argument_SymbolicEquate);
     } else {
       (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(**value, 4);
     }
@@ -475,41 +468,38 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   }
   case D::IF: {
     auto arg = parse_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
-    else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     _conditionals.on_if(condition_holds(arg, *_symtab, matched_interval(cursor)));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case D::ELSEIF: {
     auto arg = parse_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_Missing, matched_interval(cursor));
-    else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     const auto holds = [&] { return condition_holds(arg, *_symtab, matched_interval(cursor)); };
-    if (const auto ok = _conditionals.on_elseif(holds); !ok)
-      throw conditional_error(ok.error(), matched_interval(cursor));
+    if (const auto ok = _conditionals.on_elseif(holds); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
   }
   case D::ELSE: {
-    if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    else if (const auto ok = _conditionals.on_else(); !ok)
-      throw conditional_error(ok.error(), matched_interval(cursor));
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
   }
   case D::ENDIF: {
-    if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    else if (const auto ok = _conditionals.on_endif(); !ok)
-      throw conditional_error(ok.error(), matched_interval(cursor));
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
   }
   case D::USER_ERROR: {
     // The message is user-provided.
     if (auto message = match(cursor, lex::TokenCategory::String); !message)
-      throw RVPE(RVPE::NullaryError::Argument_ExpectedString, matched_interval(cursor));
-    else throw RVPE(RVPE::UnaryError::Dot_UserError, std::string{message->text}, matched_interval(cursor));
+      throw error(NullaryError::Argument_ExpectedString);
+    else throw error(UnaryError::Dot_UserError, message->text);
   }
   case D::MACRO: {
     auto name = match(cursor, lex::TokenCategory::Ident);
-    if (!name) throw RVPE(RVPE::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
+    if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
     // Token index of the start of the macro's arguments.
     lex::AsmbCursor::Checkpoint arguments(cursor);
     // Consume tokens until the EoL is reached, then attempt to split into arguments.
@@ -521,21 +511,20 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
     _macro_capture.begin(definition);
     return definition;
   }
-  case D::ENDM: throw RVPE(RVPE::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
+  case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ORG: {
     auto arg = parse_hex_argument();
-    if (is_empty(arg)) throw RVPE(RVPE::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
-    else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedHex);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
   case D::SECTION: {
     if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
-      throw RVPE(RVPE::NullaryError::Section_StringName, matched_interval(cursor));
-    else if (!match_punct(cursor, lex::Punct::Comma))
-      throw RVPE(RVPE::NullaryError::Section_TwoArgs, matched_interval(cursor));
+      throw error(NullaryError::Section_StringName);
+    else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
     else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
-      throw RVPE(RVPE::NullaryError::Section_StringFlags, matched_interval(cursor));
-    else if (symbol) throw RVPE(RVPE::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+      throw error(NullaryError::Section_StringFlags);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     else {
       auto flags = bits::to_lower(maybeFlags->text);
       using bits::contains;
@@ -569,7 +558,6 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
 }
 
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(DiagnosticTable &diag) {
-  using RVPE = RISCVParserError;
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   lex::AsmbCursor::Checkpoint cp(cursor);
@@ -590,10 +578,10 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(Diagnostic
 
   // Parse the operands once and try to match them against any possible candidate.
   // mismatch_error is set when there is at least one candidate and the most recent alternative reports an error.
-  std::optional<RVPE> mismatch_error;
+  std::optional<ParserError> mismatch_error;
   if (first != last) {
     const auto ops = parse_operands();
-    std::optional<E> problem;
+    std::optional<NullaryError> problem;
     bool fit = false;
     for (auto candidate = first; candidate != last; ++candidate) {
       if (const auto why = mismatch(candidate->mn, ops)) problem = why;
@@ -601,7 +589,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(Diagnostic
     }
     // A pattern fit but could not be built, so report the name as an unrecognized token.
     if (fit) return cp.rollback(), nullptr;
-    mismatch_error.emplace(*problem, matched_interval(cursor));
+    mismatch_error = error(*problem);
     // If the mnemonic is not also a macro name, this is an unambiguous failure.
     if (!is_macro) throw *mismatch_error;
   }
@@ -615,7 +603,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(Diagnostic
   // If the macro shares a name with an instruction, prefer to return the instruction's error.
   if (!definition && mismatch_error) throw *mismatch_error;
   // Definitely not an instruction so it must be a macro. Only reason find can fail is due to arity mismatch.
-  else if (!definition) throw RVPE(RVPE::UnaryError::Macro_WrongArgumentCount, text, matched_interval(cursor));
+  else if (!definition) throw error(UnaryError::Macro_WrongArgumentCount, text);
 
   // Collect the expansion's diagnostics apart, so that the instruction's error can replace them.
   DiagnosticTable expansion;
@@ -628,10 +616,8 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(Diagnostic
 
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                           std::span<const std::string> args) {
-  using RVPE = RISCVParserError;
   auto &cursor = active_cursor();
-  if (_lexer_stack.size() > max_expansion_depth)
-    throw RVPE(RVPE::NullaryError::Macro_ExcessiveRecursion, matched_interval(cursor));
+  if (_lexer_stack.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
   const auto enclosing = _instantiation_location;
   if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
 
@@ -717,15 +703,15 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_statement(DiagnosticTa
       if (!ret) {
         // The matched interval is invalid if the unrecognized token starts the line.
         const auto matched = matched_interval(cursor);
-        throw RISCVParserError(RISCVParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
-                               matched.valid() ? matched : cursor.peek().location.span);
+        throw ParserError(UnaryError::Token_Invalid,
+                          {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
+                          lex::token_repr(cursor.peek()));
       } else {
         ret->location = {lexer.file(), matched_interval(cursor)};
       }
     }
 
-    if (!match_line_end(cursor))
-      throw RISCVParserError(RISCVParserError::NullaryError::Token_MissingNewline, matched_interval(cursor));
+    if (!match_line_end(cursor)) throw error(NullaryError::Token_MissingNewline);
   }
 
   // Start skip loop _after_ parsing the statement which entered the skip loop.
@@ -744,8 +730,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_statement(DiagnosticTa
     cursor.release();
   }
   if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor)
-    throw RISCVParserError(RISCVParserError::NullaryError::Conditional_Unterminated,
-                           {start_ival, lexer.cursor().location()});
+    throw ParserError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
   return ret;
 }
 

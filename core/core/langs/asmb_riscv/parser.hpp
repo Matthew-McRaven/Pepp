@@ -32,6 +32,7 @@
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
@@ -108,6 +109,10 @@ private:
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
 
   void synchronize();
+  // Returns an error at the matched tokens.
+  asmb::ParserError error(asmb::ParserErrorCode code, std::string_view argument = {});
+  // Returns an Expression_Invalid error at the expression parser's location.
+  asmb::ParserError error(const expr::Error &err);
 
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
   lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }

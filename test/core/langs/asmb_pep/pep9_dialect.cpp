@@ -24,11 +24,11 @@
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/source/seekable.hpp"
-#include "core/formats/elf/enums.hpp"
 #include "core/driver/asmb_driver.hpp"
+#include "core/formats/elf/enums.hpp"
+#include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
@@ -38,7 +38,7 @@ auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{st
 
 TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
   using Parser = pepp::tc::parser::PepParser;
-  using PE = pepp::tc::PepParserError;
+  namespace asmb = pepp::tc::asmb;
   pepp::tc::AsmbContext ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION("opcodes specific to Pep/9 assemble") {
@@ -66,12 +66,12 @@ NOTA
     CHECK(std::vector<u8>(bytes.begin(), bytes.end()) == expected);
   }
   SECTION("Reject invalid addressing modes for traps") {
-    using UE = PE::UnaryError;
+    using UE = asmb::UnaryError;
     auto [source, expected] =
-        GENERATE(std::make_tuple("DECI 1,i", PE::to_string(UE::AddressingMode_InvalidForMnemonic, "I")),
-                 std::make_tuple("STRO 1,sx", PE::to_string(UE::AddressingMode_InvalidForMnemonic, "SX")),
-                 std::make_tuple("NOP 1,d", PE::to_string(UE::AddressingMode_InvalidForMnemonic, "D")),
-                 std::make_tuple("SCALL 1,i", PE::to_string(UE::Mnemonic_Invalid, "SCALL")));
+        GENERATE(std::make_tuple("DECI 1,i", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "I")),
+                 std::make_tuple("STRO 1,sx", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "SX")),
+                 std::make_tuple("NOP 1,d", asmb::to_string(UE::AddressingMode_InvalidForMnemonic, "D")),
+                 std::make_tuple("SCALL 1,i", asmb::to_string(UE::Mnemonic_Invalid, "SCALL")));
     CAPTURE(source);
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(ctx, data(source), dialect);
@@ -102,13 +102,13 @@ NOTA
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{PE::to_string(PE::NullaryError::Argument_ExpectedIdentifier)});
+    CHECK(messages == std::vector<std::string>{asmb::to_string(asmb::NullaryError::Argument_ExpectedIdentifier)});
   }
 }
 
 TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
   using Parser = pepp::tc::parser::PepParser;
-  using PE = pepp::tc::PepParserError;
+  namespace asmb = pepp::tc::asmb;
   pepp::tc::AsmbContext ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION(".BURN defines a symbol for the linker") {
@@ -165,7 +165,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     p.parse(diag);
     std::vector<std::string> messages;
     for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{PE::to_string(PE::NullaryError::Argument_ExpectedHex)});
+    CHECK(messages == std::vector<std::string>{asmb::to_string(asmb::NullaryError::Argument_ExpectedHex)});
   }
 }
 

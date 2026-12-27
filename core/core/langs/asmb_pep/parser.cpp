@@ -35,7 +35,6 @@
 #include "core/ds/unicode/utf8.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/macros.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
@@ -56,14 +55,13 @@ std::span<pepp::tc::MachineIR *const> pepp::tc::parser::PepParser::parse(Diagnos
 }
 
 namespace {
+using pepp::tc::asmb::NullaryError;
+using pepp::tc::asmb::ParserError;
+using pepp::tc::asmb::UnaryError;
 using pepp::tc::expr::Options;
 constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signedness::Unsigned},
                                      .identifiers = Options::Identifiers::Gas};
 
-pepp::tc::PepParserError expression_error(const pepp::tc::expr::Error &error) {
-  return pepp::tc::PepParserError(pepp::tc::PepParserError::UnaryError::Expression_Invalid, error.message(),
-                                  error.location);
-}
 } // namespace
 
 std::string pepp::tc::parser::PepParser::location_counter() {
@@ -72,15 +70,23 @@ std::string pepp::tc::parser::PepParser::location_counter() {
   return std::string{_location_counter->name};
 }
 
+ParserError pepp::tc::parser::PepParser::error(asmb::ParserErrorCode code, std::string_view argument) {
+  return ParserError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
+}
+
+ParserError pepp::tc::parser::PepParser::error(const expr::Error &err) {
+  return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
+}
+
 pepp::tc::Operand pepp::tc::parser::PepParser::parse_argument() {
   auto &cursor = active_cursor();
   const auto counter = [this] { return location_counter(); };
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
   if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
-    throw expression_error(expr.error());
+    throw error(expr.error());
   else if (*expr) {
     if (const auto value = lower(_ctx.arena(), **expr, *_symtab, expression_options.default_type, 2); !value)
-      throw expression_error(value.error());
+      throw error(value.error());
     else return *value;
   } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
     return string_operand(_ctx.arena(), maybeStr->text);
@@ -113,34 +119,29 @@ namespace {
 // Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
 bool condition_holds(const pepp::tc::Operand &arg, const pepp::core::symbol::LeafTable &symtab,
                      pepp::tc::support::LocationInterval location) {
-  using pepp::tc::PepParserError;
-
   if (const auto value = pepp::tc::parser::equate_value(arg, symtab, location); !value)
-    throw PepParserError(PepParserError::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
-  else if (!*value) throw PepParserError(PepParserError::NullaryError::Conditional_NotConstant, location);
+    throw ParserError(UnaryError::Expression_Invalid, {{}, value.error().location}, value.error().message());
+  else if (!*value) throw ParserError(NullaryError::Conditional_NotConstant, {{}, location});
   else return (**value & bits::mask(2)) != 0;
 }
 
-pepp::tc::PepParserError conditional_error(pepp::tc::parser::Conditionals::Error error,
-                                           pepp::tc::support::LocationInterval location) {
+NullaryError conditional_error(pepp::tc::parser::Conditionals::Error error) {
   using E = pepp::tc::parser::Conditionals::Error;
-  using NE = pepp::tc::PepParserError::NullaryError;
   switch (error) {
-  case E::UnmatchedElseif: return pepp::tc::PepParserError(NE::Conditional_UnmatchedElseif, location);
-  case E::UnmatchedElse: return pepp::tc::PepParserError(NE::Conditional_UnmatchedElse, location);
-  case E::MultipleElse: return pepp::tc::PepParserError(NE::Conditional_MultipleElse, location);
-  case E::UnmatchedEndif: return pepp::tc::PepParserError(NE::Conditional_UnmatchedEndif, location);
+  case E::UnmatchedElseif: return NullaryError::Conditional_UnmatchedElseif;
+  case E::UnmatchedElse: return NullaryError::Conditional_UnmatchedElse;
+  case E::MultipleElse: return NullaryError::Conditional_MultipleElse;
+  case E::UnmatchedEndif: return NullaryError::Conditional_UnmatchedEndif;
   }
   PEPP_UNREACHABLE();
 }
 
-pepp::tc::PepParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error) {
+ParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error) {
   using K = pepp::tc::parser::MacroCapture::Error::Kind;
-  using PE = pepp::tc::PepParserError;
   switch (error.kind) {
-  case K::MissingNewline: return PE(PE::NullaryError::Token_MissingNewline, error.location);
-  case K::Unterminated: return PE(PE::NullaryError::Macro_Unterminated, error.location);
-  case K::Redefinition: return PE(PE::UnaryError::Macro_Redefinition, error.macro, error.location);
+  case K::MissingNewline: return ParserError(NullaryError::Token_MissingNewline, {{}, error.location});
+  case K::Unterminated: return ParserError(NullaryError::Macro_Unterminated, {{}, error.location});
+  case K::Redefinition: return ParserError(UnaryError::Macro_Redefinition, {{}, error.location}, error.macro);
   }
   PEPP_UNREACHABLE();
 }
@@ -156,10 +157,10 @@ void pepp::tc::parser::PepParser::parse_statements(DiagnosticTable &diag, std::v
     try {
       if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
-    } catch (PepParserError &e) {
+    } catch (const ParserError &e) {
       synchronize();
-      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.loc}), e.what(),
-                       Severity::Fatal);
+      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.location.span}),
+                       e.what(), Severity::Fatal);
     }
   }
 }
@@ -167,8 +168,7 @@ void pepp::tc::parser::PepParser::parse_statements(DiagnosticTable &diag, std::v
 pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                         std::span<const std::string> args) {
   auto &cursor = active_cursor();
-  if (_lexer_stack.size() > max_expansion_depth)
-    throw PepParserError(PepParserError::NullaryError::Macro_ExcessiveRecursion, matched_interval(cursor));
+  if (_lexer_stack.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
   const auto enclosing = _instantiation_location;
   if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
   auto replacements = _counters.counters_for(definition->name);
@@ -200,7 +200,6 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, 
 }
 
 namespace {
-using pepp::tc::PepParserError;
 using OT = pep::MnemonicDescriptor::OperandType;
 
 // If an expression is a lone identifier, return that identifier's name. Otherwise return nullopt.
@@ -213,32 +212,30 @@ std::optional<std::string> identifier_of(const pepp::tc::parser::ExpressionResul
 
 // Why the written operands do not fit an alternative, or nullopt if they do. Nothing is lowered, so trying an
 // alternative has no effect on the symbol table.
-std::optional<PepParserError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
-                                       std::span<const pepp::tc::parser::ExpressionResult> ops,
-                                       pepp::tc::support::LocationInterval location) {
-  using NE = PepParserError::NullaryError;
+std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
+                                    std::span<const pepp::tc::parser::ExpressionResult> ops,
+                                    const pepp::tc::support::SourceLocation &location) {
   const auto operands = mn.operands();
   for (std::size_t it = 0; it < operands.size(); it++) {
     const bool present = it < ops.size();
     switch (operands[it]) {
     case OT::Value:
-      if (!present) return PepParserError(NE::Argument_Missing, location);
+      if (!present) return ParserError(NullaryError::Argument_Missing, location);
       break;
     case OT::AddressingMode: {
-      if (!present) return PepParserError(NE::AddressingMode_Required, location);
+      if (!present) return ParserError(NullaryError::AddressingMode_Required, location);
       const auto name = identifier_of(ops[it]);
-      if (!name) return PepParserError(NE::AddressingMode_Missing, location);
+      if (!name) return ParserError(NullaryError::AddressingMode_Missing, location);
       else if (const auto mode = dialect.parse_addressing_mode(*name); !mode)
-        return PepParserError(NE::AddressingMode_Invalid, location);
+        return ParserError(NullaryError::AddressingMode_Invalid, location);
       else if (!mn.allows(*mode))
-        return PepParserError(PepParserError::UnaryError::AddressingMode_InvalidForMnemonic, bits::to_upper(*name),
-                              location);
+        return ParserError(UnaryError::AddressingMode_InvalidForMnemonic, location, bits::to_upper(*name));
       break;
     }
     case OT::None: break;
     }
   }
-  if (ops.size() > operands.size()) return PepParserError(NE::Token_MissingNewline, location);
+  if (ops.size() > operands.size()) return ParserError(NullaryError::Token_MissingNewline, location);
   return std::nullopt;
 }
 } // namespace
@@ -250,10 +247,10 @@ std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::par
   // Operands are comma-separated, and only an addressing mode follows a comma.
   while (ret.empty() || match_punct(cursor, lex::Punct::Comma)) {
     if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
-      throw expression_error(expr.error());
+      throw error(expr.error());
     else if (*expr) ret.push_back(*expr);
     else if (ret.empty()) break;
-    else throw PepParserError(PepParserError::NullaryError::AddressingMode_Missing, matched_interval(cursor));
+    else throw error(NullaryError::AddressingMode_Missing);
   }
   return ret;
 }
@@ -268,7 +265,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::match_alternative(const pep::M
     switch (operand) {
     case OT::Value:
       if (auto value = lower(_ctx.arena(), *op, *_symtab, expression_options.default_type, 2); !value)
-        throw expression_error(value.error());
+        throw error(value.error());
       else instruction.operand = *value;
       break;
     case OT::AddressingMode: instruction.mode = *_dialect->parse_addressing_mode(*identifier_of(op)); break;
@@ -290,20 +287,19 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTa
   const auto none = std::pair{_dialect->mnemonics.end(), _dialect->mnemonics.end()};
   const auto [first, last] = text.contains('@') ? none : _dialect->alternatives(text);
   const bool is_macro = _macros->contains(text);
-  if (first == last && !is_macro)
-    throw PepParserError(PepParserError::UnaryError::Mnemonic_Invalid, text, matched_interval(cursor));
+  if (first == last && !is_macro) throw error(UnaryError::Mnemonic_Invalid, text);
   // Instructions and macros parse arguments differently, so we may need to backtrack to this marker.
   lex::AsmbCursor::Checkpoint after_name(cursor);
 
   // Parse the operands once and try to match them against each alternative. On failure, keep the error of the
   // alternative with the most operands, since it is the most general.
-  std::optional<PepParserError> mismatch_error;
+  std::optional<ParserError> mismatch_error;
   if (first != last) {
     const auto ops = parse_operands();
     std::size_t problem_arity = 0;
     for (auto candidate = first; candidate != last; ++candidate) {
       const auto arity = candidate->second.operands().size();
-      if (auto why = mismatch(*_dialect, candidate->second, ops, matched_interval(cursor)); !why)
+      if (auto why = mismatch(*_dialect, candidate->second, ops, {lexer.file(), matched_interval(cursor)}); !why)
         return match_alternative(*candidate, ops);
       else if (!mismatch_error || arity >= problem_arity)
         mismatch_error.emplace(std::move(*why)), problem_arity = arity;
@@ -320,8 +316,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTa
   const auto definition = _macros->find(text, args.size());
   // If the macro shares a name with an instruction, prefer to return the instruction's error.
   if (!definition && mismatch_error) throw *mismatch_error;
-  else if (!definition)
-    throw PepParserError(PepParserError::UnaryError::Macro_WrongArgumentCount, text, matched_interval(cursor));
+  else if (!definition) throw error(UnaryError::Macro_WrongArgumentCount, text);
 
   // Collect the expansion's diagnostics apart, so that the instruction's error can replace them.
   DiagnosticTable expansion;
@@ -339,22 +334,20 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = _dialect->parse_directive(dot_str);
-  if (!directive) throw PepParserError(PepParserError::UnaryError::Dot_Invalid, dot_str, matched_interval(cursor));
+  if (!directive) throw error(UnaryError::Dot_Invalid, dot_str);
 
   using D = pep::Directive;
   switch (*directive) {
   case D::ALIGN: {
     auto arg = parse_numeric_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     const auto value = value_as<u16>(arg, *_symtab);
-    if (!(value == 1 || value == 2 || value == 4 || value == 8))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedPowerOfTwo, matched_interval(cursor));
+    if (!(value == 1 || value == 2 || value == 4 || value == 8)) throw error(NullaryError::Argument_ExpectedPowerOfTwo);
     return _ctx.make_line<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
   }
   case D::ASCII: {
     if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedString, matched_interval(cursor));
+      throw error(NullaryError::Argument_ExpectedString);
     else {
       const Argument arg{string_operand(_ctx.arena(), maybeStr->text)};
       return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
@@ -362,88 +355,68 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   }
   case D::BLOCK: {
     auto arg = parse_numeric_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     return _ctx.make_line<DotBlock>(Argument{arg});
   }
   case D::BYTE: {
-    if (auto arg = parse_literal_argument(); is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
   }
   case D::EQUATE: {
     auto arg = parse_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
-    else if (!symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Required, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
+    else if (!symbol) throw error(NullaryError::SymbolDeclaration_Required);
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
     const auto value = equate_value(arg, *_symtab, matched_interval(cursor));
-    if (!value)
-      throw PepParserError(PepParserError::UnaryError::Expression_Invalid, value.error().message(), value.error().location);
-    else if (!*value)
-      throw PepParserError(PepParserError::NullaryError::Argument_SymbolicEquate, matched_interval(cursor));
-    else if (minimum_size(arg, *_symtab) > 2)
-      throw PepParserError(PepParserError::NullaryError::Argument_Exceeded2Bytes, matched_interval(cursor));
+    if (!value) throw error(value.error());
+    else if (!*value) throw error(NullaryError::Argument_SymbolicEquate);
+    else if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
     (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(**value, 2);
     return _ctx.make_line<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case D::END: {
-    if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::END, Argument{});
   }
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     entry->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
   }
   case D::ORG: {
     auto arg = parse_hex_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedHex);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
   case D::OUTPUT: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
   }
   case D::SCALL: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::SCALL, Argument{arg});
   }
   case D::SECTION: {
     if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
-      throw PepParserError(PepParserError::NullaryError::Section_StringName, matched_interval(cursor));
-    else if (!match_punct(cursor, lex::Punct::Comma))
-      throw PepParserError(PepParserError::NullaryError::Section_TwoArgs, matched_interval(cursor));
+      throw error(NullaryError::Section_StringName);
+    else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
     else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
-      throw PepParserError(PepParserError::NullaryError::Section_StringFlags, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+      throw error(NullaryError::Section_StringFlags);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     else {
       auto flags = bits::to_lower(maybeFlags->text);
       using bits::contains;
@@ -453,47 +426,38 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
     }
   }
   case D::WORD: {
-    if (auto arg = parse_literal_argument(); is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedInteger, matched_interval(cursor));
+    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
   }
   case D::IF: {
     auto arg = parse_argument();
-    if (is_empty(arg)) throw PepParserError(PepParserError::NullaryError::Argument_Missing, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     _conditionals.on_if(condition_holds(arg, *_symtab, matched_interval(cursor)));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
   }
   case D::ELSEIF: {
     auto arg = parse_argument();
-    if (is_empty(arg)) throw PepParserError(PepParserError::NullaryError::Argument_Missing, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     const auto holds = [&] { return condition_holds(arg, *_symtab, matched_interval(cursor)); };
-    if (const auto ok = _conditionals.on_elseif(holds); !ok)
-      throw conditional_error(ok.error(), matched_interval(cursor));
+    if (const auto ok = _conditionals.on_elseif(holds); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
   }
   case D::ELSE: {
-    if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    else if (const auto ok = _conditionals.on_else(); !ok)
-      throw conditional_error(ok.error(), matched_interval(cursor));
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
   }
   case D::ENDIF: {
-    if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
-    else if (const auto ok = _conditionals.on_endif(); !ok)
-      throw conditional_error(ok.error(), matched_interval(cursor));
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
   }
   case D::MACRO: {
     // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
     auto name = match(cursor, lex::TokenCategory::Ident);
-    if (!name)
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
+    if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
     // Token index of the start of the macro's arguments.
     lex::AsmbCursor::Checkpoint arguments(cursor);
     // Consume tokens until the EoL is reached, then attempt to split into arguments.
@@ -506,20 +470,17 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
     return definition;
   }
   case D::ENDM: {
-    throw PepParserError(PepParserError::NullaryError::Macro_UnmatchedEndm, matched_interval(cursor));
+    throw error(NullaryError::Macro_UnmatchedEndm);
   }
   case D::ADDRSS: {
     auto ident = parse_identifier_argument();
-    if (is_empty(ident))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedIdentifier, matched_interval(cursor));
+    if (is_empty(ident)) throw error(NullaryError::Argument_ExpectedIdentifier);
     return _ctx.make_line<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
   }
   case D::BURN: {
     auto arg = parse_hex_argument();
-    if (is_empty(arg))
-      throw PepParserError(PepParserError::NullaryError::Argument_ExpectedHex, matched_interval(cursor));
-    else if (symbol)
-      throw PepParserError(PepParserError::NullaryError::SymbolDeclaration_Forbidden, matched_interval(cursor));
+    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedHex);
+    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto burn = _symtab->define(".BURN");
@@ -585,7 +546,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_statement(DiagnosticTabl
       if (symbol && std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)) > 8)
         diag.add_message(
             _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
-            PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
+            to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
 
       auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
       // Lookahead for a comment or newline, which would indicate that this is a symbol-only line.
@@ -598,15 +559,15 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_statement(DiagnosticTabl
       if (!ret) {
         // The matched interval is invalid if the unrecognized token starts the line.
         const auto matched = matched_interval(cursor);
-        throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
-                             matched.valid() ? matched : cursor.peek().location.span);
+        throw ParserError(UnaryError::Token_Invalid,
+                          {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
+                          lex::token_repr(cursor.peek()));
       } else {
         ret->location = {lexer.file(), matched_interval(cursor)};
       }
     }
 
-    if (!match_line_end(cursor))
-      throw PepParserError(PepParserError::NullaryError::Token_MissingNewline, matched_interval(cursor));
+    if (!match_line_end(cursor)) throw error(NullaryError::Token_MissingNewline);
   }
   // Start skip loop _after_ parsing the statement which entered the skip loop.
   // This way we can preserve an invariant that the first token consumed by statement is a part of the returned IR line.
@@ -628,7 +589,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_statement(DiagnosticTabl
   if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor) {
     const auto end_ival = lexer.cursor().location();
     support::LocationInterval ival{start_ival, end_ival};
-    throw PepParserError(PepParserError::NullaryError::Conditional_Unterminated, ival);
+    throw ParserError(NullaryError::Conditional_Unterminated, {lexer.file(), ival});
   }
 
   return ret;

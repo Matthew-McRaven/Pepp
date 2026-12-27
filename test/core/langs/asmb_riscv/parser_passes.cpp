@@ -27,8 +27,8 @@
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
-#include "core/langs/asmb_riscv/parser_error.hpp"
 
 namespace {
 static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
@@ -577,19 +577,18 @@ TEST_CASE("RISCV ASM parser dot commands",
       REQUIRE(diag.count() == 0);
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
     }
-    using RVPE = RISCVParserError;
-    for (const auto &[source, error] : std::vector<std::pair<const char *, RVPE::NullaryError>>{
-             {".if 0", RVPE::NullaryError::Conditional_Unterminated},
-             {".endif", RVPE::NullaryError::Conditional_UnmatchedEndif},
-             {".if 0\n.else\n.else\n.endif", RVPE::NullaryError::Conditional_MultipleElse},
-             {"x: .word 0\n.if x", RVPE::NullaryError::Conditional_NotConstant},
+    for (const auto &[source, error] : std::vector<std::pair<const char *, asmb::NullaryError>>{
+             {".if 0", asmb::NullaryError::Conditional_Unterminated},
+             {".endif", asmb::NullaryError::Conditional_UnmatchedEndif},
+             {".if 0\n.else\n.else\n.endif", asmb::NullaryError::Conditional_MultipleElse},
+             {"x: .word 0\n.if x", asmb::NullaryError::Conditional_NotConstant},
          }) {
       CAPTURE(source);
       DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
       (void)parse(local_ctx, source, diag);
       REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->second.message == RVPE::to_string(error));
+      CHECK(diag.cbegin()->second.message == asmb::to_string(error));
     }
     {
       // .error only triggers on taken branches
@@ -675,21 +674,19 @@ TEST_CASE("RISCV ASM parser dot commands",
       (void)parse(wrong_ctx, ".macro m a\n.byte \\a\n.endm\nm 1, 2, 3", wrong);
       REQUIRE(wrong.count() == 1);
       std::string name = "m";
-      CHECK(wrong.cbegin()->second.message ==
-            RISCVParserError::to_string(RISCVParserError::UnaryError::Macro_WrongArgumentCount, name));
+      CHECK(wrong.cbegin()->second.message == asmb::to_string(asmb::UnaryError::Macro_WrongArgumentCount, name));
     }
-    using RVPE = RISCVParserError;
-    for (const auto &[source, error] : std::vector<std::pair<const char *, RVPE::NullaryError>>{
-             {".macro m\nm\n.endm\nm", RVPE::NullaryError::Macro_ExcessiveRecursion},
-             {".macro m\nadd x1, x2, x3", RVPE::NullaryError::Macro_Unterminated},
-             {".endm", RVPE::NullaryError::Macro_UnmatchedEndm},
+    for (const auto &[source, error] : std::vector<std::pair<const char *, asmb::NullaryError>>{
+             {".macro m\nm\n.endm\nm", asmb::NullaryError::Macro_ExcessiveRecursion},
+             {".macro m\nadd x1, x2, x3", asmb::NullaryError::Macro_Unterminated},
+             {".endm", asmb::NullaryError::Macro_UnmatchedEndm},
          }) {
       CAPTURE(source);
       DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
       (void)parse(local_ctx, source, diag);
       REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->second.message == RVPE::to_string(error));
+      CHECK(diag.cbegin()->second.message == asmb::to_string(error));
     }
     {
       // Report an error in a nested expansion at the outermost instantiation.
@@ -799,11 +796,10 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK(dynamic_cast<IntegerInstruction *>(results[2]));
     CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
     // Only when we have a limited number of arguments do we choose the macro expansion.
-    using RVPE = RISCVParserError;
     DiagnosticTable wrong;
     (void)Parser(ctx, data("sw x5, 0(x6), x7")).parse(wrong);
     REQUIRE(wrong.count() == 1);
-    CHECK(wrong.cbegin()->second.message == RVPE::to_string(RVPE::NullaryError::Token_MissingNewline));
+    CHECK(wrong.cbegin()->second.message == asmb::to_string(asmb::NullaryError::Token_MissingNewline));
   }
   SECTION("Pseudo-instructions are case-insensitive, like instructions") {
     for (const char *source : {"LI x5, 1", "SEXT.B x1, x2", "Lw x5, msg"}) {
