@@ -18,11 +18,11 @@
 
 #include <fmt/format.h>
 #include <stdexcept>
-#include <string_view>
 #include <variant>
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
+#include "core/compile/backend/pep10/unsupported.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -31,10 +31,6 @@ namespace pepp::tc::backend::pep10::detail {
 using enum pep::SharedOpBehavior;
 
 inline constexpr u32 word_bits = 8 * word_bytes;
-
-[[noreturn]] inline void unsupported(std::string_view what) {
-  throw std::runtime_error(fmt::format("{} is not supported", what));
-}
 
 inline pep::SharedOpBehavior load_behavior(u8 bytes) { return bytes == 1 ? LDB : LDW; }
 

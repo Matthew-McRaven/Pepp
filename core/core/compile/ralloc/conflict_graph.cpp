@@ -25,7 +25,6 @@
 #include <span>
 #include <stdexcept>
 #include <utility>
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/disjoint_set.hpp"
 #include "core/ds/sort_unique.hpp"
@@ -34,8 +33,8 @@ namespace pepp::tc::ralloc {
 
 namespace {
 // Returns the temporaries that have a variable, in increasing order.
-std::vector<ssa::TmpID> find_variables(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets) {
-  const ssa::UseDefLists use_defs(fn);
+std::vector<ssa::TmpID> find_variables(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets,
+                                       const ssa::UseDefLists &use_defs) {
   std::vector<ssa::TmpID> ret;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
@@ -141,8 +140,9 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
 }
 
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                   const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets) {
-  std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets);
+                                   const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
+                                   const ssa::UseDefLists &use_defs) {
+  std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets, use_defs);
   const std::vector<std::optional<u32>> variable_of = tmp_positions(fn, tmps);
   bts::UndirectedGraph graph = build_tmp_conflict_graph(fn, cfg, liveness, tmps);
 

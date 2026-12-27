@@ -31,8 +31,9 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
   const auto build_conflicts = [](const ssa::Function &fn) {
     const ssa::ControlFlowGraph cfg(fn);
     const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
-    const ssa::BaseOffsets base_offsets(fn, cfg, ssa::UseDefLists(fn));
-    return ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness, base_offsets);
+    const ssa::UseDefLists use_defs(fn);
+    const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
+    return ralloc::build_conflict_graph(fn, ralloc::build_instruction_cfg(fn), liveness, base_offsets, use_defs);
   };
 
   ssa::Module module;

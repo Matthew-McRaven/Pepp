@@ -51,7 +51,7 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   InstructionSelector selector(info, frame, labels, streamer);
 
   const ralloc::ConflictGraph conflicts =
-      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets);
+      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs);
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const ralloc::RegisterID> registers) {

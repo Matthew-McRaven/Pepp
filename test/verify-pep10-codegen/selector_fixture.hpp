@@ -148,7 +148,7 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
   const ssa::Function &fn = *module.functions[0];
   const backend::pep10::FunctionLoweringInfo info{.fn = fn, .module = module};
   const ralloc::ConflictGraph conflicts =
-      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets);
+      ralloc::build_conflict_graph(fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs);
   const std::string data = data_source(module);
   const auto check = [&](const std::string &code) {
     const std::string source = std::string(assembly) + code + "\n" + data;

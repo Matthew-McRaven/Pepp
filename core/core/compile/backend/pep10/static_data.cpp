@@ -24,6 +24,7 @@
 #include <variant>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
+#include "core/compile/backend/pep10/unsupported.hpp"
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_ssa/constant.hpp"
@@ -32,10 +33,6 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-[[noreturn]] void unsupported(std::string_view what) {
-  throw std::runtime_error(fmt::format("{} is not supported", what));
-}
-
 // Returns .rodata for a constant, .bss if every item is a run of zeros, and otherwise .data.
 SectionDescriptor section_for(const ssa::DataDefinition &data) {
   const auto is_zeros = [](const ssa::DataItem &item) { return std::holds_alternative<ssa::DataZeros>(item); };
