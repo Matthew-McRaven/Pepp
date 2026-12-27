@@ -14,11 +14,21 @@
    Some of this code is referenced by the book the Hacker's Delight (which
    placed it in the public domain).  See http://www.hackersdelight.org/ */
 
-#include "support.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/aha-mont64/mont64.c of
+   https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
+   is the unmodified original.
 
-/* This scale factor will be changed to equalise the runtime of the
-   benchmarks. */
-#define LOCAL_SCALE_FACTOR 472
+   - Replaced the #include directives with definitions of the types uint64 and int64, and removed the macro
+     LOCAL_SCALE_FACTOR with its comment.
+   - Removed the version of mulul64 which uses __int128, so every compiler multiplies with the portable version.
+   - Removed the functions warm_caches, benchmark and verify_benchmark.
+   - Moved initialise_benchmark above main, which calls it.
+   - Replaced benchmark_body by main, which runs the body once. It returns a checksum of the product, or -1 if a check
+     fails.
+   - Removed the editor settings at the end.
+   - Added a description of the program. */
+
+// Computes (a * b)**4 modulo a 64-bit number by Montgomery multiplication and by repeated shifts and subtractions.
 
 /* Computes a*b mod m using Montgomery multiplication (MM). a, b, and m
 are unsigned numbers with a, b < m < 2**64, and m odd. The code does
@@ -26,12 +36,8 @@ some 128-bit arithmetic.
    The variable r is fixed at 2**64, and its log base 2 at 64.
    Works with gcc on Windows and Linux. */
 
-#include <stdlib.h>
-#include <stdio.h>
-#include <stdint.h>
-
-typedef uint64_t uint64;
-typedef int64_t int64;
+typedef unsigned long long uint64;
+typedef long long int64;
 
 /* ---------------------------- mulul64 ----------------------------- */
 
@@ -41,18 +47,6 @@ Parameters u and v are multiplied and the 128-bit product is placed in
 to Knuth's Algorithm M from [Knu2] section 4.3.1. Derived from muldwu.c
 in the Hacker's Delight collection. */
 
-#ifdef __SIZEOF_INT128__
-void
-mulul64 (uint64 u, uint64 v, uint64 * whi, uint64 * wlo)
-{
-  unsigned __int128 result;
-
-  result = (unsigned __int128)u * v;
-
-  *wlo = result;
-  *whi = result >> 64;
-}
-#else
 void
 mulul64 (uint64 u, uint64 v, uint64 * whi, uint64 * wlo)
 {
@@ -80,7 +74,6 @@ mulul64 (uint64 u, uint64 v, uint64 * whi, uint64 * wlo)
 
   return;
 }
-#endif
 
 /* ---------------------------- modul64 ----------------------------- */
 
@@ -214,110 +207,6 @@ xbinGCD (uint64 a, uint64 b, volatile uint64 * pu, volatile uint64 * pv)
 /* ------------------------------ main ------------------------------ */
 static uint64 in_a, in_b, in_m;
 
-static int  benchmark_body(unsigned int lsf, unsigned int gsf);
-
-void
-warm_caches (int  heat)
-{
-  int  res = benchmark_body (1, heat);
-
-  return;
-}
-
-
-int
-benchmark (void)
-{
-  return benchmark_body (LOCAL_SCALE_FACTOR, GLOBAL_SCALE_FACTOR);
-}
-
-
-static int __attribute__ ((noinline))
-benchmark_body(unsigned int lsf, unsigned int gsf)
-{
-  int i;
-  int errors;
-
-  for (unsigned int lsf_cnt = 0; lsf_cnt < lsf; lsf_cnt++)
-    for (unsigned int gsf_cnt = 0; gsf_cnt < gsf; gsf_cnt++)
-      {
-	uint64 a, b, m, hr, p1hi, p1lo, p1, p, abar, bbar;
-	uint64 phi, plo;
-	volatile uint64 rinv, mprime;
-	errors = 0;
-
-	m = in_m;			// Must be odd.
-	b = in_b;			// Must be smaller than m.
-	a = in_a;			// Must be smaller than m.
-
-	/* The simple calculation: This computes (a*b)**4 (mod m) correctly for all a,
-	   b, m < 2**64. */
-
-	mulul64 (a, b, &p1hi, &p1lo);	// Compute a*b (mod m).
-	p1 = modul64 (p1hi, p1lo, m);
-	mulul64 (p1, p1, &p1hi, &p1lo);	// Compute (a*b)**2 (mod m).
-	p1 = modul64 (p1hi, p1lo, m);
-	mulul64 (p1, p1, &p1hi, &p1lo);	// Compute (a*b)**4 (mod m).
-	p1 = modul64 (p1hi, p1lo, m);
-
-	/* The MM method uses a quantity r that is the smallest power of 2
-	   that is larger than m, and hence also larger than a and b. Here we
-	   deal with a variable hr that is just half of r. This is because r can
-	   be as large as 2**64, which doesn't fit in one 64-bit word. So we
-	   deal with hr, where 2**63 <= hr <= 1, and make the appropriate
-	   adjustments wherever it is used.
-	   We fix r at 2**64, and its log base 2 at 64. It doesn't hurt if
-	   they are too big, it's just that some quantities (e.g., mprime) come
-	   out larger than they would otherwise be. */
-
-	hr = 0x8000000000000000LL;
-
-	/* Now, for the MM method, first compute the quantities that are
-	   functions of only r and m, and hence are relatively constant. These
-	   quantities can be used repeatedly, without change, when raising a
-	   number to a large power modulo m.
-	   First use the extended GCD algorithm to compute two numbers rinv
-	   and mprime, such that
-
-	   r*rinv - m*mprime = 1
-
-	   Reading this nodulo m, clearly r*rinv = 1 (mod m), i.e., rinv is the
-	   multiplicative inverse of r modulo m. It is needed to convert the
-	   result of MM back to a normal number. The other calculated number,
-	   mprime, is used in the MM algorithm. */
-
-	xbinGCD (hr, m, &rinv, &mprime);	// xbinGCD, in effect, doubles hr.
-
-	/* Do a partial check of the results. It is partial because the
-	   multiplications here give only the low-order half (64 bits) of the
-	   products. */
-
-	if (2 * hr * rinv - m * mprime != 1)
-	  {
-	    errors = 1;
-	  }
-
-	/* Compute abar = a*r(mod m) and bbar = b*r(mod m). That is, abar =
-	   (a << 64)%m, and bbar = (b << 64)%m. */
-
-	abar = modul64 (a, 0, m);
-	bbar = modul64 (b, 0, m);
-
-	p = montmul (abar, bbar, m, mprime);	/* Compute a*b (mod m). */
-	p = montmul (p, p, m, mprime);	/* Compute (a*b)**2 (mod m). */
-	p = montmul (p, p, m, mprime);	/* Compute (a*b)**4 (mod m). */
-
-	/* Convert p back to a normal number by p = (p*rinv)%m. */
-
-	mulul64 (p, rinv, &phi, &plo);
-	p = modul64 (phi, plo, m);
-	if (p != p1)
-	  errors = 1;
-      }
-
-  return errors;
-}
-
 void
 initialise_benchmark (void)
 {
@@ -326,18 +215,85 @@ initialise_benchmark (void)
   in_a = 0x0549372187237fefLL;	// Must be smaller than m.
 }
 
-// r is the number of errors therefore if r = 0 then output a 1 for correct
-
-int
-verify_benchmark (int r)
+int main(void)
 {
-  return 0 == r;
+  int errors;
+  uint64 a, b, m, hr, p1hi, p1lo, p1, p, abar, bbar;
+  uint64 phi, plo;
+  volatile uint64 rinv, mprime;
+  errors = 0;
+
+  initialise_benchmark ();
+
+  m = in_m;			// Must be odd.
+  b = in_b;			// Must be smaller than m.
+  a = in_a;			// Must be smaller than m.
+
+  /* The simple calculation: This computes (a*b)**4 (mod m) correctly for all a,
+     b, m < 2**64. */
+
+  mulul64 (a, b, &p1hi, &p1lo);	// Compute a*b (mod m).
+  p1 = modul64 (p1hi, p1lo, m);
+  mulul64 (p1, p1, &p1hi, &p1lo);	// Compute (a*b)**2 (mod m).
+  p1 = modul64 (p1hi, p1lo, m);
+  mulul64 (p1, p1, &p1hi, &p1lo);	// Compute (a*b)**4 (mod m).
+  p1 = modul64 (p1hi, p1lo, m);
+
+  /* The MM method uses a quantity r that is the smallest power of 2
+     that is larger than m, and hence also larger than a and b. Here we
+     deal with a variable hr that is just half of r. This is because r can
+     be as large as 2**64, which doesn't fit in one 64-bit word. So we
+     deal with hr, where 2**63 <= hr <= 1, and make the appropriate
+     adjustments wherever it is used.
+     We fix r at 2**64, and its log base 2 at 64. It doesn't hurt if
+     they are too big, it's just that some quantities (e.g., mprime) come
+     out larger than they would otherwise be. */
+
+  hr = 0x8000000000000000LL;
+
+  /* Now, for the MM method, first compute the quantities that are
+     functions of only r and m, and hence are relatively constant. These
+     quantities can be used repeatedly, without change, when raising a
+     number to a large power modulo m.
+     First use the extended GCD algorithm to compute two numbers rinv
+     and mprime, such that
+
+     r*rinv - m*mprime = 1
+
+     Reading this nodulo m, clearly r*rinv = 1 (mod m), i.e., rinv is the
+     multiplicative inverse of r modulo m. It is needed to convert the
+     result of MM back to a normal number. The other calculated number,
+     mprime, is used in the MM algorithm. */
+
+  xbinGCD (hr, m, &rinv, &mprime);	// xbinGCD, in effect, doubles hr.
+
+  /* Do a partial check of the results. It is partial because the
+     multiplications here give only the low-order half (64 bits) of the
+     products. */
+
+  if (2 * hr * rinv - m * mprime != 1)
+    {
+      errors = 1;
+    }
+
+  /* Compute abar = a*r(mod m) and bbar = b*r(mod m). That is, abar =
+     (a << 64)%m, and bbar = (b << 64)%m. */
+
+  abar = modul64 (a, 0, m);
+  bbar = modul64 (b, 0, m);
+
+  p = montmul (abar, bbar, m, mprime);	/* Compute a*b (mod m). */
+  p = montmul (p, p, m, mprime);	/* Compute (a*b)**2 (mod m). */
+  p = montmul (p, p, m, mprime);	/* Compute (a*b)**4 (mod m). */
+
+  /* Convert p back to a normal number by p = (p*rinv)%m. */
+
+  mulul64 (p, rinv, &phi, &plo);
+  p = modul64 (phi, plo, m);
+  if (p != p1)
+    errors = 1;
+
+  if (errors)
+    return -1;
+  return (int)((p ^ p >> 16 ^ p >> 32 ^ p >> 48) & 0x7FFF);
 }
-
-
-/*
-   Local Variables:
-   mode: C
-   c-file-style: "gnu"
-   End:
-*/

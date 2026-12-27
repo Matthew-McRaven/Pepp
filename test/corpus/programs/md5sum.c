@@ -8,26 +8,36 @@
  * Compile with: gcc -o md5 -O3 -lm md5.c
  */
 // SPDX-License-Identifier: MIT
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdint.h>
 
-#include "support.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/md5sum/md5.c of
+   https://github.com/embench/embench-iot at commit 09c2ed8c3b70. The first version of this file in Pepp's git history
+   is the unmodified original.
 
-#define LOCAL_SCALE_FACTOR 66
+   - Replaced the #include directives with definitions of memcpy, included from core/crt/libc, and of the types uint8_t
+     and uint32_t.
+   - Replaced each allocation from the heap with a static array, and removed the heap.
+   - Assembled each word of a chunk from its bytes, and stored the length byte by byte, since the original needs a
+     little-endian processor.
+   - Removed the code under DEBUG and ROUNDS, which prints intermediate values.
+   - Removed the functions initialise_benchmark, warm_caches, benchmark and verify_benchmark, and the macros
+     LOCAL_SCALE_FACTOR and RESULT with the comment on RESULT.
+   - Replaced benchmark_body by main, which hashes the message once and returns the low 15 bits of the result.
+   - Added a description of the program. */
 
-/* BEEBS heap is just an array */
-/* MSG_SIZE * 2 + ((((MSG_SIZE+8)/64 + 1) * 64) - 8) + 64 */
-#define HEAP_SIZE (2000 + 1016 + 64)
+// Computes an MD5 digest, rotating 32-bit values by counts loaded from a table.
+
+#include "../../../core/crt/libc/memcpy.c"
+
+typedef unsigned char uint8_t;
+// No standard type has exactly 32 bits on both Pep/10 and an LP64 host.
+typedef unsigned _BitInt(32) uint32_t;
+
 #define MSG_SIZE 1000
-/* Result obtained with a single run on the native target on x86 with a MSG_SIZE
- * of 1000 and a msg initiated incrementally from 0 to 999 as in benchmark_body.
- * If MSG_SIZE or the initialization mechanism of the array change the RESULT
- * value needs to be updated accordingly. */
-#define RESULT 0x33f673b4
+/* (((MSG_SIZE+8)/64 + 1) * 64) - 8 + 64 */
+#define PADDED_SIZE (1016 + 64)
 
-static char heap[HEAP_SIZE];
+static uint8_t message[MSG_SIZE];
+static uint8_t padded_message[PADDED_SIZE]; // zeros supply the "0" bits
 
 // leftrotate function definition
 #define LEFTROTATE(x, c) (((x) << (c)) | ((x) >> (32 - (c))))
@@ -38,7 +48,7 @@ static uint32_t h0, h1, h2, h3;
 void md5(uint8_t *initial_msg, size_t initial_len) {
 
     // Message (to prepare)
-    uint8_t *msg = NULL;
+    uint8_t *msg = padded_message;
 
     // Note: All variables are unsigned 32 bit and wrap modulo 2^32 when calculating
 
@@ -84,13 +94,12 @@ void md5(uint8_t *initial_msg, size_t initial_len) {
 
     int new_len = ((((initial_len + 8) / 64) + 1) * 64) - 8;
 
-    msg = calloc_beebs(new_len + 64, 1); // also appends "0" bits
-                                   // (we alloc also 64 extra bytes...)
     memcpy(msg, initial_msg, initial_len);
     msg[initial_len] = 128; // write the "1" bit
 
     uint32_t bits_len = 8*initial_len; // note, we append the len
-    memcpy(msg + new_len, &bits_len, 4);           // in bits at the end of the buffer
+    for (int j = 0; j < 4; j++)
+        msg[new_len + j] = (uint8_t)(bits_len >> (8*j)); // in bits at the end of the buffer
 
     // Process the message in successive 512-bit chunks:
     //for each 512-bit chunk of message:
@@ -98,15 +107,11 @@ void md5(uint8_t *initial_msg, size_t initial_len) {
     for(offset=0; offset<new_len; offset += (512/8)) {
 
         // break chunk into sixteen 32-bit words w[j], 0 ≤ j ≤ 15
-        uint32_t *w = (uint32_t *) (msg + offset);
-
-#ifdef DEBUG
-        printf("offset: %d %x\n", offset, offset);
-
-        int j;
-        for(j =0; j < 64; j++) printf("%x ", ((uint8_t *) w)[j]);
-        puts("");
-#endif
+        uint32_t w[16];
+        for (int j = 0; j < 16; j++) {
+            const uint8_t *p = msg + offset + 4*j;
+            w[j] = p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        }
 
         // Initialize hash value for this chunk:
         uint32_t a = h0;
@@ -117,24 +122,6 @@ void md5(uint8_t *initial_msg, size_t initial_len) {
         // Main loop:
         uint32_t i;
         for(i = 0; i<64; i++) {
-
-#ifdef ROUNDS
-            uint8_t *p;
-            printf("%i: ", i);
-            p=(uint8_t *)&a;
-            printf("%2.2x%2.2x%2.2x%2.2x ", p[0], p[1], p[2], p[3], a);
-
-            p=(uint8_t *)&b;
-            printf("%2.2x%2.2x%2.2x%2.2x ", p[0], p[1], p[2], p[3], b);
-
-            p=(uint8_t *)&c;
-            printf("%2.2x%2.2x%2.2x%2.2x ", p[0], p[1], p[2], p[3], c);
-
-            p=(uint8_t *)&d;
-            printf("%2.2x%2.2x%2.2x%2.2x", p[0], p[1], p[2], p[3], d);
-            puts("");
-#endif
-
 
             uint32_t f, g;
 
@@ -152,15 +139,9 @@ void md5(uint8_t *initial_msg, size_t initial_len) {
                 g = (7*i) % 16;
             }
 
-#ifdef ROUNDS
-            printf("f=%x g=%d w[g]=%x\n", f, g, w[g]);
-#endif
             uint32_t temp = d;
             d = c;
             c = b;
-#ifdef DEBUG
-            printf("rotateLeft(%x + %x + %x + %x, %d)\n", a, f, k[i], w[g], r[i]);
-#endif
             b = b + LEFTROTATE((a + f + k[i] + w[g]), r[i]);
             a = temp;
         }
@@ -172,77 +153,10 @@ void md5(uint8_t *initial_msg, size_t initial_len) {
         h2 += c;
         h3 += d;
     }
-
-    // cleanup
-    free_beebs(msg);
 }
 
-
-
-void
-initialise_benchmark (void)
-{
-}
-
-
-static int  benchmark_body(unsigned int lsf, unsigned int gsf, int len);
-
-void
-warm_caches (int  heat)
-{
-  benchmark_body (1, heat, MSG_SIZE);
-
-  return;
-}
-
-
-int
-benchmark (void)
-{
-  return benchmark_body (LOCAL_SCALE_FACTOR, GLOBAL_SCALE_FACTOR, MSG_SIZE);
-}
-
-static int __attribute__ ((noinline))
-benchmark_body(unsigned int lsf, unsigned int gsf, int len)
-{
-  int i, j;
-
-  for (unsigned int lsf_cnt = 0; lsf_cnt < lsf; lsf_cnt++)
-    for (unsigned int gsf_cnt = 0; gsf_cnt < gsf; gsf_cnt++)
-      {
-	init_heap_beebs ((void *) heap, HEAP_SIZE);
-
-	uint8_t *msg = malloc_beebs(len);
-	for (i = 0; i < len; i++){
-	  msg[i] = i;
-	}
-	md5(msg, len);
-	free_beebs(msg);
-
-	uint8_t *p;
-	// display result
-#ifdef DEBUG
-	p=(uint8_t *)&h0;
-	printf("%2.2x%2.2x%2.2x%2.2x", p[0], p[1], p[2], p[3]);
-
-	p=(uint8_t *)&h1;
-	printf("%2.2x%2.2x%2.2x%2.2x", p[0], p[1], p[2], p[3]);
-
-	p=(uint8_t *)&h2;
-	printf("%2.2x%2.2x%2.2x%2.2x", p[0], p[1], p[2], p[3]);
-
-	p=(uint8_t *)&h3;
-	printf("%2.2x%2.2x%2.2x%2.2x\n", p[0], p[1], p[2], p[3]);
-#endif
-  }
-
-  return h0 ^ h1 ^ h2 ^ h3;
-}
-
-
-int
-verify_benchmark (int r)
-{
-  // This isn't a proper check...
-  return r == RESULT;
+int main(void) {
+    for (int i = 0; i < MSG_SIZE; i++) message[i] = (uint8_t)i;
+    md5(message, MSG_SIZE);
+    return (int)((h0 ^ h1 ^ h2 ^ h3) & 0x7FFF);
 }

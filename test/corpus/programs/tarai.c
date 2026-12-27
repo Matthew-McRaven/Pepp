@@ -19,11 +19,16 @@
    You should have received a copy of the GNU General Public License
    along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
-#include "support.h"
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from src/tarai/libtarai.c of
+   https://github.com/mageec/beebs at commit 049ded9f3aeb. The first version of this file in Pepp's git history
+   is the unmodified original.
 
-/* This scale factor will be changed to equalise the runtime of the
-   benchmarks. */
-#define SCALE_FACTOR    (REPEAT_FACTOR >> 0)
+   - Removed the #include directive of support.h, and the macro SCALE_FACTOR with its comment.
+   - Replaced the functions benchmark, initialise_benchmark and verify_benchmark by main, which returns the sum of 100
+     results of tarai. The variables x, y and z have initializers instead of the assignments in initialise_benchmark.
+   - Added a description of the program. */
+
+// Computes the Takeuchi function, which calls itself two or three times in each pass of a loop.
 
 int tarai(int x, int y, int z)
 {
@@ -47,27 +52,12 @@ int tarai(int x, int y, int z)
     return y;
 }
 
-int x, y, z;
+int x = 9, y = 6, z = 3;
 
-int benchmark()
-{
-    volatile int cnt=0;
-
-    cnt = tarai(x, y, z);
-
-    return cnt;
-
-}
-
-void initialise_benchmark() {
-  x = 9;
-  y = 6;
-  z = 3;
-}
-
-int verify_benchmark(int r) {
-  int expected = 9;
-  if (r != expected)
-    return 0;
-  return 1;
+int main(void) {
+    // One run makes only 19 calls, too few beside the other benchmarks.
+    int sum = 0;
+    for (int i = 0; i < 100; i++)
+        sum += tarai(x, y, z);
+    return sum;
 }

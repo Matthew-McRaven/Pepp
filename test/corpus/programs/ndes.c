@@ -16,6 +16,17 @@
 
 */
 
+/* Modified for Pepp by Matthew McRaven on 2026-12-26, from bench/sequential/ndes/ndes.c of
+   https://github.com/tacle/tacle-bench at commit c6a0d73e47bb. The first version of this file in Pepp's git history
+   is the unmodified original.
+
+   - Removed volatile from the eight arrays which had it, since cc rejects a volatile array.
+   - Added the missing braces to the last loop of ndes_cyfun. Without them, the function always set *iout to 0.
+   - ndes_return returns a checksum of the output block instead of comparing a part of the key with 8390656.
+   - Added a description of the program. */
+
+// Decrypts a 64-bit block with DES, passing records of 8 and 12 bytes by value.
+
 /* A read from this address will result in an known value of 1 */
 #define KNOWN_VALUE 1
 #define NDES_WORSTCASE 1
@@ -63,13 +74,13 @@ int main( void );
 void ndes_init()
 {
   unsigned int i;
-  static volatile char ndes_ipc1_tmp[ 57 ] = {
+  static char ndes_ipc1_tmp[ 57 ] = {
     0, 57, 49, 41, 33, 25, 17, 9, 1, 58, 50,
     42, 34, 26, 18, 10, 2, 59, 51, 43, 35, 27, 19, 11, 3, 60,
     52, 44, 36, 63, 55, 47, 39, 31, 23, 15, 7, 62, 54, 46, 38,
     30, 22, 14, 6, 61, 53, 45, 37, 29, 21, 13, 5, 28, 20, 12, 4
   };
-  static volatile char ndes_ipc2_tmp[ 49 ] = {
+  static char ndes_ipc2_tmp[ 49 ] = {
     0, 14, 17, 11, 24, 1, 5, 3, 28, 15, 6, 21,
     10, 23, 19, 12, 4, 26, 8, 16, 7, 27, 20, 13, 2, 41, 52, 31,
     37, 47, 55, 30, 40, 51, 45, 33, 48, 44, 49, 39, 56, 34,
@@ -96,7 +107,7 @@ void ndes_init()
 void ndes_des( ndes_immense inp, ndes_immense key, int *newkey, int isw,
                ndes_immense *out )
 {
-  static volatile char ip[ 65 ] = {
+  static char ip[ 65 ] = {
     0, 58, 50, 42, 34, 26, 18, 10, 2, 60, 52, 44, 36,
     28, 20, 12, 4, 62, 54, 46, 38, 30, 22, 14, 6, 64, 56, 48, 40,
     32, 24, 16, 8, 57, 49, 41, 33, 25, 17, 9, 1, 59, 51, 43, 35,
@@ -104,7 +115,7 @@ void ndes_des( ndes_immense inp, ndes_immense key, int *newkey, int isw,
     31, 23, 15, 7
   };
 
-  static volatile char ipm[ 65 ] = {
+  static char ipm[ 65 ] = {
     0, 40, 8, 48, 16, 56, 24, 64, 32, 39, 7, 47, 15,
     55, 23, 63, 31, 38, 6, 46, 14, 54, 22, 62, 30, 37, 5, 45, 13,
     53, 21, 61, 29, 36, 4, 44, 12, 52, 20, 60, 28, 35, 3, 43, 11,
@@ -187,16 +198,16 @@ void ndes_des( ndes_immense inp, ndes_immense key, int *newkey, int isw,
 
 void ndes_cyfun( unsigned long ir, ndes_great k, unsigned long *iout )
 {
-  static volatile long iet[ 49 ] = {0, 32, 1, 2, 3, 4, 5, 4, 5, 6, 7, 8, 9, 8, 9,
+  static long iet[ 49 ] = {0, 32, 1, 2, 3, 4, 5, 4, 5, 6, 7, 8, 9, 8, 9,
                            10, 11, 12, 13, 12, 13, 14, 15, 16, 17, 16, 17, 18, 19,
                            20, 21, 20, 21, 22, 23, 24, 25, 24, 25, 26, 27, 28, 29,
                            28, 29, 30, 31, 32, 1
                           };
-  static volatile long ipp[ 33 ] = {0, 16, 7, 20, 21, 29, 12, 28, 17, 1, 15,
+  static long ipp[ 33 ] = {0, 16, 7, 20, 21, 29, 12, 28, 17, 1, 15,
                            23, 26, 5, 18, 31, 10, 2, 8, 24, 14, 32, 27, 3, 9, 19, 13,
                            30, 6, 22, 11, 4, 25
                           };
-  static volatile long is[ 16 ][ 4 ][ 9 ] = {{{ 0, 14, 15, 10, 7, 2, 12, 4, 13 },
+  static long is[ 16 ][ 4 ][ 9 ] = {{{ 0, 14, 15, 10, 7, 2, 12, 4, 13 },
       { 0, 0, 3, 13, 13, 14, 10, 13, 1 },
       { 0, 4, 0, 13, 10, 4, 9, 1, 7 },
       { 0, 15, 13, 1, 3, 11, 4, 6, 2 }
@@ -278,7 +289,7 @@ void ndes_cyfun( unsigned long ir, ndes_great k, unsigned long *iout )
     }
   };
 
-  volatile char ibin[ 16 ] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};
+  char ibin[ 16 ] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};
   ndes_great ie;
   unsigned long itmp, ietmp1, ietmp2;
   char iec[ 9 ];
@@ -325,9 +336,10 @@ void ndes_cyfun( unsigned long ir, ndes_great k, unsigned long *iout )
   p = ndes_bit;
 
   _Pragma( "loopbound min 32 max 32" )
-  for ( j = 32; j >= 1; j-- )
+  for ( j = 32; j >= 1; j-- ) {
     *iout = ( *iout << 1 );
-  *iout |= ( p[ ipp[ j ] ] & itmp ? 1 : 0 );
+    *iout |= ( p[ ipp[ j ] ] & itmp ? 1 : 0 );
+  }
 }
 
 unsigned long ndes_getbit( ndes_immense source, int bitno, int nbits )
@@ -371,7 +383,8 @@ void ndes_ks( /*ndes_immense key, */int n, ndes_great *kn )
 
 int ndes_return()
 {
-  return ( ndes_icd.r + ndes_icd.l  + ( -8390656 ) ) != 0 ;
+  unsigned long block = ndes_out.l ^ ndes_out.r;
+  return ( int )( ( block ^ block >> 16 ) & 0x7FFF );
 }
 
 void _Pragma( "entrypoint" ) ndes_main()

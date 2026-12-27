@@ -562,6 +562,30 @@
       "name": "load_pre",
       "source": "programs/load_pre.c",
       "result": 4956
+    },
+    {
+      "name": "md5sum",
+      "source": "programs/md5sum.c",
+      "result": 29620,
+      "benchmark": true
+    },
+    {
+      "name": "aha_mont64",
+      "source": "programs/aha_mont64.c",
+      "result": 1895,
+      "benchmark": true
+    },
+    {
+      "name": "ndes",
+      "source": "programs/ndes.c",
+      "result": 26680,
+      "benchmark": true
+    },
+    {
+      "name": "tarai",
+      "source": "programs/tarai.c",
+      "result": 900,
+      "benchmark": true
     }
   ]
 }
