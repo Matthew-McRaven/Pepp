@@ -55,14 +55,11 @@ public:
     virtual std::optional<std::string> read_file(const std::string &path) const = 0;
     // Return the full paths of all files within the given directory. If the path is a file, it returns an empty vector.
     virtual std::vector<std::string> enumerate_files(const std::string &directory) const = 0;
-    // Return true if these are not the "compiled in" figures.
-    virtual bool using_external_figures() const = 0;
   };
   // Crawling the filesystem create books is handled inside CTOR.
   explicit BuiltinRegistry(std::unique_ptr<FilesystemProvider> fs);
   std::list<std::shared_ptr<const pepp::Book>> books() const;
   std::shared_ptr<const pepp::Book> find_book(std::string name) const;
-  bool using_external_figures() const { return _fs->using_external_figures(); }
   void add_dependency(const Fragment *dependent, const Fragment *dependee);
   std::string content_for(Fragment &fragment);
   void add_toolchain(pepp::Architecture arch, std::unique_ptr<Toolchain> &&toolchain);

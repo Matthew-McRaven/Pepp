@@ -61,8 +61,7 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   auto tar = pepp::bts::to_input_tar(writer);
   REQUIRE(tar.has_value());
 
-  auto provider = pepp::TarFilesystemProvider::from_tar(std::move(*tar), true);
-  CHECK(provider->using_external_figures());
+  auto provider = pepp::TarFilesystemProvider::from_tar(std::move(*tar));
   CHECK(provider->dir_of("csde/ch05") == "csde/ch05");
   CHECK(provider->dir_of("csde/ch05/fig0503/manifest.json") == "csde/ch05/fig0503");
   CHECK(provider->join("../os/os.pep", "csde/ch05") == "csde/os/os.pep");
@@ -70,7 +69,6 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   CHECK(provider->read_file("csde/empty.txt") == "");
 
   pepp::BuiltinRegistry reg(std::move(provider));
-  CHECK(reg.using_external_figures());
   REQUIRE(reg.books().size() == 1);
   const auto book = reg.find_book("Test");
   REQUIRE(book != nullptr);
@@ -112,7 +110,6 @@ TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scop
   CHECK(files.contains("cs6e/ch05/fig0503/manifest.json"));
 
   pepp::BuiltinRegistry builtins(pepp::TarFilesystemProvider::embedded());
-  CHECK(!builtins.using_external_figures());
   REQUIRE(builtins.books().size() == 3);
   const auto cs6e = builtins.find_book(pepp::edition_name(6));
   REQUIRE(cs6e != nullptr);

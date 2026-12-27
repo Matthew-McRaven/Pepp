@@ -34,7 +34,6 @@ public:
   std::string dir_of(const std::string &path) const override;
   std::optional<std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
-  bool using_external_figures() const override;
 
 private:
   // Returns nullopt for a path outside _base after following symbolic links.

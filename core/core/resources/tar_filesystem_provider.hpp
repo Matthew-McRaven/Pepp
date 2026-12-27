@@ -42,14 +42,14 @@ public:
     std::map<std::string, std::vector<std::string>, std::less<>> dirs;
   };
 
-  explicit TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index, bool external = false);
+  explicit TarFilesystemProvider(std::shared_ptr<const ArchiveIndex> index);
 
   // Return a provider backed by the compiled-in zstd-compressed books archive.
   static std::unique_ptr<TarFilesystemProvider> embedded();
   // Index an open TAR archive. Caller-owned bytes backing the archive must outlive the provider.
-  static std::unique_ptr<TarFilesystemProvider> from_tar(bts::PackedInputTar tar, bool external = true);
+  static std::unique_ptr<TarFilesystemProvider> from_tar(bts::PackedInputTar tar);
   // Return a provider by decompressing a zstd-compressed TAR archive in memory.
-  static std::unique_ptr<TarFilesystemProvider> from_zstd(bits::span<const u8> compressed, bool external = true);
+  static std::unique_ptr<TarFilesystemProvider> from_zstd(bits::span<const u8> compressed);
   // Return a provider from a .tar or .tar.zst file on disk.
   static std::unique_ptr<TarFilesystemProvider> from_file(const std::filesystem::path &path);
 
@@ -57,14 +57,12 @@ public:
   std::string dir_of(const std::string &path) const override;
   std::optional<std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
-  bool using_external_figures() const override;
 
   // Collapse '.', '..', and slashes into a root-relative path, or return std::nullopt above the root.
   static std::optional<std::string> normalize_path(std::string_view path);
 
 private:
   std::shared_ptr<const ArchiveIndex> _index;
-  bool _external = false;
 };
 
 // Open the compiled-in books archive, or an external directory / .tar / .tar.zst when a path is given.

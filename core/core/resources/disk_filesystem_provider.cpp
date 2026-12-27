@@ -87,6 +87,4 @@ std::vector<std::string> DiskFilesystemProvider::enumerate_files(const std::stri
   return children;
 }
 
-bool DiskFilesystemProvider::using_external_figures() const { return true; }
-
 } // namespace pepp

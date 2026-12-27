@@ -34,7 +34,7 @@ namespace {
 
 // Return the cached TarFilesystemProvider backing the embedded about archive.
 const TarFilesystemProvider &about_fs() {
-  static const auto instance = TarFilesystemProvider::from_zstd(embedded_about_tar_zst(), false);
+  static const auto instance = TarFilesystemProvider::from_zstd(embedded_about_tar_zst());
   return *instance;
 }
 
