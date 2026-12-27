@@ -56,6 +56,7 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   REQUIRE(writer.add_file("csde/ch05/fig0503/0503.pep", make_storage("LDBA 'H',i\n.END\n")).has_value());
   REQUIRE(writer.add_file("csde/ch05/fig0503/io0/input.txt", make_storage("in\n")).has_value());
   REQUIRE(writer.add_file("csde/ch05/fig0503/io0/output.txt", make_storage("Hi\n")).has_value());
+  REQUIRE(writer.add_file("csde/empty.txt", make_storage("")).has_value());
 
   auto tar = pepp::bts::to_input_tar(writer);
   REQUIRE(tar.has_value());
@@ -65,7 +66,8 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   CHECK(provider->dir_of("csde/ch05") == "csde/ch05");
   CHECK(provider->dir_of("csde/ch05/fig0503/manifest.json") == "csde/ch05/fig0503");
   CHECK(provider->join("../os/os.pep", "csde/ch05") == "csde/os/os.pep");
-  CHECK(provider->read_file(provider->join("../../escape", "csde")).empty());
+  CHECK(!provider->read_file(provider->join("../../escape", "csde")).has_value());
+  CHECK(provider->read_file("csde/empty.txt") == "");
 
   pepp::BuiltinRegistry reg(std::move(provider));
   CHECK(reg.using_external_figures());

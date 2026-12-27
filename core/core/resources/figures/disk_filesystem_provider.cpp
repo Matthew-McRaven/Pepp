@@ -53,13 +53,15 @@ std::string DiskFilesystemProvider::dir_of(const std::string &path) const {
   return rel.generic_string();
 }
 
-std::string DiskFilesystemProvider::read_file(const std::string &path) const {
+std::optional<std::string> DiskFilesystemProvider::read_file(const std::string &path) const {
   const auto resolved = resolve(path);
+  std::error_code ec;
   std::ifstream file;
-  if (resolved) file.open(*resolved, std::ios::binary);
+  // On POSIX, is_open() is also true for a directory.
+  if (resolved && std::filesystem::is_regular_file(*resolved, ec)) file.open(*resolved, std::ios::binary);
   if (!file.is_open()) {
     SPDLOG_WARN("Failed to open file {}", resolved ? resolved->string() : path);
-    return {};
+    return std::nullopt;
   }
   std::string contents{std::istreambuf_iterator<char>(file), {}};
   // Match Qt's QIODevice::Text newline translation on CRLF checkouts.

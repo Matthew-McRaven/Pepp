@@ -61,12 +61,7 @@ bits::span<const u8> embedded_about_tar_zst() noexcept {
   return {pepp_about_tar_zst_data, pepp_about_tar_zst_size};
 }
 
-std::optional<std::string> read_resource(std::string_view path) {
-  const auto key = archive_path(path);
-  const auto text = about_fs().read_file(key);
-  if (text.empty()) return std::nullopt;
-  return text;
-}
+std::optional<std::string> read_resource(std::string_view path) { return about_fs().read_file(archive_path(path)); }
 
 std::vector<Dependency> dependencies() {
   const auto dep_text = read_resource("dependencies.csv");

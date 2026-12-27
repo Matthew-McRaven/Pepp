@@ -55,7 +55,7 @@ public:
 
   std::string join(const std::string &path, const std::string &parent) const override;
   std::string dir_of(const std::string &path) const override;
-  std::string read_file(const std::string &path) const override;
+  std::optional<std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
   bool using_external_figures() const override;
 

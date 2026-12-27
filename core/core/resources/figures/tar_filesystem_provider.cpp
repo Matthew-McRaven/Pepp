@@ -244,16 +244,16 @@ std::string TarFilesystemProvider::dir_of(const std::string &path) const {
   return (slash == std::string::npos) ? std::string{} : clean_path->substr(0, slash);
 }
 
-std::string TarFilesystemProvider::read_file(const std::string &path) const {
+std::optional<std::string> TarFilesystemProvider::read_file(const std::string &path) const {
   const auto clean_path = normalize_path(path);
   if (!clean_path) {
     SPDLOG_WARN("Failed to open TAR resource {}", path);
-    return {};
+    return std::nullopt;
   }
   const auto it = _index->files.find(*clean_path);
   if (it == _index->files.end()) {
     SPDLOG_WARN("Failed to open TAR resource {}", path);
-    return {};
+    return std::nullopt;
   }
   return std::string{bits::as_string_view(it->second)};
 }

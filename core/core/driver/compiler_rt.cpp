@@ -72,11 +72,7 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
   const auto layout = pep10();
   c::CompileContext ctx(layout);
-  ctx.vfs().set_fallback([&](std::string_view file) -> std::optional<std::string> {
-    auto text = files.read_file(std::string(file));
-    if (text.empty()) return std::nullopt;
-    return text;
-  });
+  ctx.vfs().set_fallback([&](std::string_view file) { return files.read_file(std::string(file)); });
 
   c::Preprocessor pp(ctx);
   ssa::Module module;
@@ -99,9 +95,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 
 std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path) {
   auto source = files.read_file(path);
-  // read_file() returns an empty string for a missing file, and an empty source assembles without errors.
-  if (source.empty()) return std::unexpected(fmt::format("{} is missing or empty", path));
-  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(source));
+  if (!source) return std::unexpected(fmt::format("{} is missing", path));
+  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*source));
 }
 
 // Returns an ELF object built from C or assembly source.

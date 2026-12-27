@@ -21,6 +21,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -50,7 +51,8 @@ public:
     virtual ~FilesystemProvider() = default;
     virtual std::string join(const std::string &path, const std::string &parent) const = 0;
     virtual std::string dir_of(const std::string &path) const = 0;
-    virtual std::string read_file(const std::string &path) const = 0;
+    // Returns nullopt if reading the file fails.
+    virtual std::optional<std::string> read_file(const std::string &path) const = 0;
     // Return the full paths of all files within the given directory. If the path is a file, it returns an empty vector.
     virtual std::vector<std::string> enumerate_files(const std::string &directory) const = 0;
     // Return true if these are not the "compiled in" figures.
