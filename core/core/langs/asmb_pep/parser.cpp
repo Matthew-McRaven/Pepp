@@ -248,7 +248,7 @@ std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::mne
   const auto counter = [this] { return location_counter(); };
   std::vector<ExpressionResult> ret;
   // Operands are comma-separated, and only an addressing mode follows a comma.
-  while (ret.empty() || match(cursor, lex::AsmbPunct::Comma)) {
+  while (ret.empty() || match_punct(cursor, lex::AsmbPunct::Comma)) {
     if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
       throw expression_error(expr.error());
     else if (*expr) ret.push_back(*expr);
@@ -438,7 +438,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::pseudo(OptionalSymbol symbol) 
   case D::SECTION: {
     if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
       throw PepParserError(PepParserError::NullaryError::Section_StringName, matched_interval(cursor));
-    else if (!match(cursor, lex::AsmbPunct::Comma))
+    else if (!match_punct(cursor, lex::AsmbPunct::Comma))
       throw PepParserError(PepParserError::NullaryError::Section_TwoArgs, matched_interval(cursor));
     else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
       throw PepParserError(PepParserError::NullaryError::Section_StringFlags, matched_interval(cursor));

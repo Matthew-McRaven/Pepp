@@ -33,8 +33,6 @@ enum class AsmbCategory : u8 {
   Directive = static_cast<u8>(TokenCategory::FirstUser),
   SymbolDeclaration,
   MacroArgument,
-  // A token standing in for expression text read from the lexer by the expression parser.
-  ExpressionPlaceholder,
 };
 
 // A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string

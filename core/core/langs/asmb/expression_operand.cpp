@@ -109,8 +109,7 @@ pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexe
                                    const expr::ValueOf &constant_of) {
   if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
     // Re-use the previously-parsed result.
-    if (lookahead.front()->is_category(lex::AsmbCategory::ExpressionPlaceholder))
-      return cache[cursor.advance().value];
+    if (lookahead.front()->is_category(lex::TokenCategory::ExpressionPlaceholder)) return cache[cursor.advance().value];
     // Host lexer already consumed so text. Expression parser can't "unwind" the parent. This is a bug in the caller,
     // but is reported as an error in the source rather than ending the program.
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});

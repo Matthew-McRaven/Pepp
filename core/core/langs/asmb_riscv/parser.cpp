@@ -336,7 +336,7 @@ std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::mnemo
         !expr)
       throw invalid(expr.error());
     else if (*expr) ret.push_back({*expr, std::exchange(comma, false)});
-    else if (!comma && match(cursor, lex::AsmbPunct::Comma)) comma = true;
+    else if (!comma && match_punct(cursor, lex::AsmbPunct::Comma)) comma = true;
     else break;
   }
   if (comma) throw RISCVParserError(E::Argument_ExpectedIdentNumeric, matched_interval(cursor));
@@ -529,7 +529,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::pseudo(OptionalSymbol symbol
   case D::SECTION: {
     if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
       throw RVPE(RVPE::NullaryError::Section_StringName, matched_interval(cursor));
-    else if (!match(cursor, lex::AsmbPunct::Comma))
+    else if (!match_punct(cursor, lex::AsmbPunct::Comma))
       throw RVPE(RVPE::NullaryError::Section_TwoArgs, matched_interval(cursor));
     else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
       throw RVPE(RVPE::NullaryError::Section_StringFlags, matched_interval(cursor));

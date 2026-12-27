@@ -102,7 +102,7 @@ std::string token_repr(const Token &tok) {
   case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
   case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
   case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
-  case lex::category_of(Category::ExpressionPlaceholder): return fmt::format("ExpressionPlaceholder({})", tok.text);
+  case TokenCategory::ExpressionPlaceholder: return fmt::format("ExpressionPlaceholder({})", tok.text);
   case TokenCategory::Comment:
     return tok.comment_kind() == CommentKind::Line ? fmt::format("InlineComment({})", tok.text)
                                                    : fmt::format("BlockComment({})", tok.text);
@@ -115,12 +115,6 @@ bool is_unquoted_identifier(std::string_view text) {
   for (char c : text)
     if (!is_ident_char(c)) return false;
   return true;
-}
-
-Token Lexer::make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept {
-  Token tok;
-  static_cast<lex::TokenHeader &>(tok) = make_header(category, start, text);
-  return tok;
 }
 
 Token Lexer::make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept {
@@ -136,13 +130,6 @@ Token Lexer::make_punct(Punct kind, support::Location start, std::string_view te
 }
 
 Token *Lexer::next_token() { return token_arena().make<Token>(read_token()); }
-
-Token *Lexer::resume_after(support::SeekableData after, const support::SeekableData &start) {
-  resume_at(std::move(after));
-  const auto tok =
-      make_token(lex::category_of(Category::ExpressionPlaceholder), start.location(), text_since(start));
-  return token_arena().make<Token>(tok);
-}
 
 Token Lexer::read_token() {
   using lex::TokenCategory;

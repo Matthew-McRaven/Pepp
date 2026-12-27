@@ -100,9 +100,6 @@ public:
   Script script();
 
 private:
-  std::optional<Token> match_punct(Punct p);
-  std::optional<Token> match_ident();
-
   // Adapt a rule to return a Script::Command, so that rules for different commands can share a table.
   template <auto rule> Script::Command as_command(const Token &keyword);
 
@@ -181,14 +178,14 @@ template <auto rule> pepp::tc::ldscript::Script::Command Parser::as_command(cons
 template <typename Item> void Parser::braced(Item &&item) {
   expect_punct(Punct::LBrace);
   while (!_cursor.peek().is_punct(Punct::RBrace) && _cursor.peek().category != TokenCategory::Eof)
-    if (!match_punct(Punct::Semi) && !item()) throw invalid();
+    if (!match_punct(_cursor, Punct::Semi) && !item()) throw invalid();
   expect_punct(Punct::RBrace);
 }
 
 template <typename Predicate> std::optional<Token> Parser::match_keyword(Predicate &&matches) {
   const Token &identifier = _cursor.peek();
   if (identifier.category != TokenCategory::Ident || !matches(identifier.text)) return std::nullopt;
-  return match_ident();
+  return _cursor.advance();
 }
 
 } // namespace
@@ -202,7 +199,7 @@ Script Parser::script() {
     // Keep tokens in buffer until the entire command succeeds or synchronize() finishes.
     Cursor::Checkpoint cmd_cp(_cursor);
     try {
-      if (match_punct(Punct::Semi)) continue;
+      if (match_punct(_cursor, Punct::Semi)) continue;
       else if (auto command = this->command()) ret.commands.emplace_back(std::move(*command));
       else throw invalid();
     } catch (const ParserError &e) {
@@ -211,16 +208,6 @@ Script Parser::script() {
     }
   }
   return ret;
-}
-
-std::optional<pepp::tc::ldscript::Token> Parser::match_punct(Punct p) {
-  if (_cursor.peek().is_punct(p)) return _cursor.advance();
-  return std::nullopt;
-}
-
-std::optional<pepp::tc::ldscript::Token> Parser::match_ident() {
-  if (_cursor.peek().category == TokenCategory::Ident) return _cursor.advance();
-  return std::nullopt;
 }
 
 std::optional<pepp::tc::ldscript::Script::Command> Parser::command() {
@@ -261,7 +248,7 @@ pepp::tc::ldscript::InputFiles Parser::input_files(const Token &keyword) {
 pepp::tc::ldscript::OutputFormat Parser::output_format(const Token &keyword) {
   expect_punct(Punct::LParen);
   OutputFormat ret{format()};
-  if (match_punct(Punct::Comma)) {
+  if (match_punct(_cursor, Punct::Comma)) {
     ret.big = format();
     expect_punct(Punct::Comma);
     ret.little = format();
@@ -366,14 +353,14 @@ std::optional<pepp::tc::ldscript::InputSectionDescription> Parser::input_section
 std::optional<std::pair<pepp::tc::ldscript::Token, pepp::tc::ldscript::FilePattern>> Parser::file_pattern() {
   using enum FilePattern::Match;
   using Ret = std::pair<Token, FilePattern>;
-  if (const auto colon = match_punct(Punct::Colon)) {
+  if (const auto colon = match_punct(_cursor, Punct::Colon)) {
     const auto file = name();
     if (!file) throw missing(NullaryError::Name_Expected);
     return Ret{*colon, {NotInArchive, std::string(file->text)}};
   }
   const auto first = name();
   if (!first) return std::nullopt;
-  else if (!match_punct(Punct::Colon)) return Ret{*first, {Name, std::string(first->text)}};
+  else if (!match_punct(_cursor, Punct::Colon)) return Ret{*first, {Name, std::string(first->text)}};
   else if (const auto member = name())
     return Ret{*first, {Name, std::string(first->text) + ":" + std::string(member->text)}};
   return Ret{*first, {WholeArchive, std::string(first->text)}};
@@ -383,7 +370,7 @@ std::vector<std::string> Parser::name_list() {
   expect_punct(Punct::LParen);
   std::vector<std::string> ret;
   while (!_cursor.peek().is_punct(Punct::RParen) && _cursor.peek().category != TokenCategory::Eof) {
-    if (match_punct(Punct::Comma)) continue;
+    if (match_punct(_cursor, Punct::Comma)) continue;
     const auto item = name();
     if (!item) throw missing(NullaryError::Name_Expected);
     ret.emplace_back(item->text);
@@ -425,7 +412,7 @@ LocationInterval Parser::matched_since(const Token &first) const {
 }
 
 void Parser::expect_punct(Punct p) {
-  if (!match_punct(p)) throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
+  if (!match_punct(_cursor, p)) throw ParserError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
 }
 
 ParserError Parser::missing(NullaryError error) { return ParserError(error, _cursor.peek().location); }

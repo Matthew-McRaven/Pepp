@@ -16,7 +16,6 @@
  */
 #pragma once
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include "core/compile/lex/lexer_base.hpp"
@@ -42,26 +41,16 @@ public:
 
   // Returns the next token, valid until release_tokens() frees it.
   AsmbToken *next_token();
-  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
-  // release_tokens() frees it.
-  AsmbToken *resume_after(support::SeekableData after, const support::SeekableData &start);
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
   AsmbToken read_token();
-  AsmbToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
-  template <typename Kind>
-  AsmbToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
 
   AsmbOptions _opts;
 };
 
 using AsmbCursor = TokenBuffer<AsmbToken, AsmbLexer>;
 
-// Consume and return the next token if it has the given category.
-std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
-std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
-std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind);
 // Returns true if declarations and operands both accept the text as a symbol. Excludes local labels (e.g., .L1).
 bool is_symbol_name(std::string_view text) noexcept;
 // Consume a newline or the end of input, and return false without consuming anything if neither is next.

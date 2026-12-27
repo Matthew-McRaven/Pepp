@@ -41,12 +41,6 @@ enum class Punct : u16 {
   ShrEq,
 };
 
-// A token kind specific to linker scripts.
-enum class Category : u8 {
-  // A token standing in for expression text read by the expression parser.
-  ExpressionPlaceholder = static_cast<u8>(lex::TokenCategory::FirstUser),
-};
-
 enum class CommentKind : u16 {
   Line,
   Block,
@@ -79,13 +73,10 @@ public:
   using lex::LexerWithArena<Token>::LexerWithArena;
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
-  // Return an expression placeholder spanning the text consumed by the sub-parser.
-  Token *resume_after(support::SeekableData after, const support::SeekableData &start);
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
   Token read_token();
-  Token make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept;
   Token make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept;
   Token make_punct(Punct kind, support::Location start, std::string_view text) const noexcept;
 };
