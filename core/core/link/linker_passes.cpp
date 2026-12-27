@@ -32,7 +32,7 @@ pepp::link::LinkContext pepp::link::do_link(LinkConfig &&config) {
   LinkContext ret;
   // Parse scripts prior to creating group so that OUTPUT_* directives can determine ELF type.
   // Replace scripts with the files of their INPUT/GROUP commands, preserving input order.
-  auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(config.inputs));
+  auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(config.inputs), config.library_path);
   ret.script = std::move(script);
   for (const auto &input : inputs) ret.input_names.push_back(input_file_name(input.source));
   if (ret.diagnostics.count(Severity::Fatal) > 0) return ret;

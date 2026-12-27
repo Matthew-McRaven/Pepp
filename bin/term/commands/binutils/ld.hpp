@@ -70,11 +70,11 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       },
       "Keep only symbols listed in FILE")
       ->option_text("FILE");
-  // Triggered as each is parsed, so that -R files keep their place among the other inputs.
-  const auto input = [](bool just_symbols) {
-    return [just_symbols](const std::vector<std::string> &paths) {
+  // Trigger each option as it is parsed, so that -R files and -l libraries keep their order among the inputs.
+  const auto input = [](bool just_symbols, std::string prefix = {}) {
+    return [just_symbols, prefix](const std::vector<std::string> &paths) {
       for (const auto &path : paths)
-        config.inputs.push_back({.source = std::filesystem::path(path), .just_symbols = just_symbols});
+        config.inputs.push_back({.source = std::filesystem::path(prefix + path), .just_symbols = just_symbols});
     };
   };
   ld->add_option_function<std::vector<std::string>>(
@@ -89,6 +89,13 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->trigger_on_parse();
   ld->add_option_function<std::vector<std::string>>("-R,--just-symbols", input(true), "Just link symbols")
       ->option_text("FILE")
+      ->allow_extra_args(false)
+      ->trigger_on_parse();
+  ld->add_option("-L,--library-path", config.library_path, "Add DIRECTORY to library search path")
+      ->option_text("DIRECTORY")
+      ->allow_extra_args(false);
+  ld->add_option_function<std::vector<std::string>>("-l,--library", input(false, "-l"), "Search for library LIBNAME")
+      ->option_text("LIBNAME")
       ->allow_extra_args(false)
       ->trigger_on_parse();
   ld->add_option_function<std::vector<std::string>>("files", input(false), "Input object files and archives")
