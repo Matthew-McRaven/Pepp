@@ -22,11 +22,14 @@
 namespace pepp::tc::ssa {
 
 enum class IlForm {
-  // Verified IL that may assign a temporary more than once.
+  // A temporary may have several definitions.
   General,
+  // Each used temporary has one definition, which dominates every reachable use.
   SSA,
+  // Each used temporary has one definition, which need not dominate every use.
   SSADominanceBroken,
-  // Three-address code. Only the start block has parameters, allocs are static, and temporaries may be reassigned.
+  // Three-address code. A temporary may have several definitions. Only the start block has parameters and allocs, and
+  // each alloc has a non-negative constant size.
   TAC,
   Count,
 };

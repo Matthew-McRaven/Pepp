@@ -130,9 +130,9 @@ std::vector<VerifierError> verify(const DataDefinition &data, const Module &modu
 std::vector<VerifierError> verify(TypeID type, const Module &module);
 // Returns an error for each repeated definition and undefined use, in TmpID order. The function must pass verify().
 std::vector<VerifierError> verify_definitions(const Function &fn, const Module &module);
-// Returns verify_definitions() errors, then dominance errors of reachable uses. The function must pass verify().
+// Returns the errors of verify_definitions(), then the dominance errors. The function must pass verify().
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
-// Returns an error for each dynamic alloc and each parameter outside the start block. The function must pass verify().
+// Returns the errors under IlForm::TAC, in block order. The function must pass verify().
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module);
 // Returns the function's errors under Module::form. The function must pass verify().
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module);
