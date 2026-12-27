@@ -50,7 +50,6 @@
 #include "commands/license.hpp"
 #include "commands/ls.hpp"
 #include "commands/microasm.hpp"
-#include "commands/pass_diff.hpp"
 #include "commands/repro.hpp"
 #ifdef PEPP_BUILD_GUI
 #include "commands/get-qrc.hpp"
@@ -108,7 +107,6 @@ int main(int argc, char **argv) {
   registerCpp(app, task, shared_flags);
   registerIl(app, task, shared_flags);
   registerIlEmu(app, task, shared_flags);
-  registerPassDiff(app, task, shared_flags);
   registerRepro(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);
   // binutils-like programs

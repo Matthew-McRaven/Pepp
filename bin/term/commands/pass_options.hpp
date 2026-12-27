@@ -76,9 +76,6 @@ CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options);
 void add_pass_options(CLI::App &command, PassOptions &options);
 void add_verify_flags(CLI::App &command, PassOptions &options);
 CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
-// Registers --side-by-side, --truncate-at and --diff-context. If the command has an option that enables diffs, pass it,
-// and all three require that option.
-void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option = nullptr);
 // If any flag selects passes, prints each pass to stderr with its 1-based index and whether it runs.
 void print_pass_messages(std::span<const pepp::tc::Pass> passes, const PipelineOptions &options);
 // Calls print_pass_messages(), then returns the passes selected by the options.

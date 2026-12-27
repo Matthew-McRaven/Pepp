@@ -283,6 +283,20 @@ pepp::core::IntervalSet<u32> parse_intervals(const std::vector<std::string> &int
   }
   return ret;
 }
+
+void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option) {
+  auto *side_by_side =
+      command.add_flag("--side-by-side", format.side_by_side, "Show old and new IL in adjacent columns");
+  auto *width = command.add_option("--truncate-at", format.column_width, "Maximum width of each side-by-side column")
+                    ->capture_default_str()
+                    ->check(CLI::Range(pepp::bts::LineDiff::min_column_width, 1024))
+                    ->needs(side_by_side);
+  auto *context =
+      command.add_option("--diff-context", format.context, "Unchanged lines shown before and after each change")
+          ->capture_default_str()
+          ->type_name("<lines>");
+  for (auto *option : {side_by_side, width, context}) option->needs(diff_option);
+}
 } // namespace
 
 void print_pass_messages(std::span<const Pass> passes, const PipelineOptions &options) {
@@ -305,21 +319,6 @@ CLI::Option *add_passes_option(CLI::App &command, std::vector<Pass> &passes) {
 
 std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
   return side_by_side ? lines.side_by_side(column_width, context) : lines.unified(context);
-}
-
-void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option) {
-  auto *side_by_side =
-      command.add_flag("--side-by-side", format.side_by_side, "Show old and new IL in adjacent columns");
-  auto *width = command.add_option("--truncate-at", format.column_width, "Maximum width of each side-by-side column")
-                    ->capture_default_str()
-                    ->check(CLI::Range(pepp::bts::LineDiff::min_column_width, 1024))
-                    ->needs(side_by_side);
-  auto *context =
-      command.add_option("--diff-context", format.context, "Unchanged lines shown before and after each change")
-          ->capture_default_str()
-          ->type_name("<lines>");
-  if (diff_option)
-    for (auto *option : {side_by_side, width, context}) option->needs(diff_option);
 }
 
 CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
