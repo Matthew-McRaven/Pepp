@@ -21,14 +21,60 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa::detail {
+
+// A value or block name of one function. A Ref is an index, so a use before the definition needs no rewriting.
+template <typename T> struct NameEntry {
+  T target{};
+  bool defined = false;
+  // Set once a definition or trailing type gives the value its class. Unused for blocks.
+  bool typed = false;
+  support::SourceLocation first_location;
+};
+
+// A literal argument of a jump, converted once the class of its parameter is known.
+struct LiteralArgument {
+  Block *from;
+  // Indexes into Jump::targets and BlockCall::args.
+  std::size_t target, index;
+  Token literal;
+};
+
+// A partly read function. Its names and literals may depend on later text.
+struct Body {
+  Function &fn;
+  Builder builder;
+  std::unordered_map<bts::StringID, NameEntry<Ref>, bts::handle_hash<bts::StringID>> values{};
+  std::unordered_map<bts::StringID, NameEntry<Block *>, bts::handle_hash<bts::StringID>> blocks{};
+  std::vector<LiteralArgument> literals{};
+  // Indexed by Block::id. Each entry locates the block's label, instructions and jump, in that order.
+  std::vector<std::vector<support::SourceLocation>> locations{};
+};
+
+// The attribute dictionary of an instruction.
+struct Attributes {
+  // In bytes.
+  std::optional<u32> alignment;
+  // In bytes.
+  std::optional<u32> size;
+  MemFlags memory_flags{};
+  support::SourceLocation location;
+};
+
+// A parameter of the function and of its start block.
+struct Parameter {
+  Token name;
+  ValueClass cls;
+};
 
 namespace {
 // Returns nullopt if the suffix is wrong or a required one is missing. Without a data type in the suffix, uses the

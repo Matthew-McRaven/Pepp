@@ -28,7 +28,6 @@
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/lex/token_buffer.hpp"
-#include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/langs/ssa/lexer.hpp"
@@ -70,34 +69,6 @@ struct AttributeInfo {
 
 std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept;
 
-// A value or block name of one function. A Ref is an index, so a use before the definition needs no rewriting.
-template <typename T> struct NameEntry {
-  T target{};
-  bool defined = false;
-  // Set once a definition or trailing type gives the value its class. Unused for blocks.
-  bool typed = false;
-  support::SourceLocation first_location;
-};
-
-// A literal argument of a jump, converted once the class of its parameter is known.
-struct LiteralArgument {
-  Block *from;
-  // Indexes into Jump::targets and BlockCall::args.
-  std::size_t target, index;
-  Token literal;
-};
-
-// A partly read function. Its names and literals may depend on later text.
-struct Body {
-  Function &fn;
-  Builder builder;
-  std::unordered_map<bts::StringID, NameEntry<Ref>, bts::handle_hash<bts::StringID>> values{};
-  std::unordered_map<bts::StringID, NameEntry<Block *>, bts::handle_hash<bts::StringID>> blocks{};
-  std::vector<LiteralArgument> literals{};
-  // Indexed by Block::id. Each entry locates the block's label, instructions and jump, in that order.
-  std::vector<std::vector<support::SourceLocation>> locations{};
-};
-
 // An operand as written. In an instruction, a literal's class is in the trailing type, after all operands.
 struct Operand {
   Token token;
@@ -105,21 +76,11 @@ struct Operand {
   i64 offset = 0;
 };
 
-// The attribute dictionary of an instruction.
-struct Attributes {
-  // In bytes.
-  std::optional<u32> alignment;
-  // In bytes.
-  std::optional<u32> size;
-  MemFlags memory_flags{};
-  support::SourceLocation location;
-};
-
-// A parameter of the function and of its start block.
-struct Parameter {
-  Token name;
-  ValueClass cls;
-};
+// Defined in parser_function.cpp.
+template <typename T> struct NameEntry;
+struct Body;
+struct Attributes;
+struct Parameter;
 
 // See: grammar.md
 class Parser {
