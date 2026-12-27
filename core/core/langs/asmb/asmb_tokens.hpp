@@ -22,12 +22,6 @@
 
 namespace pepp::tc::lex {
 
-enum class AsmbPunct : u16 {
-  Comma,
-  LParen,
-  RParen,
-};
-
 // The kinds of token specific to assembly text.
 enum class AsmbCategory : u8 {
   Directive = static_cast<u8>(TokenCategory::FirstUser),

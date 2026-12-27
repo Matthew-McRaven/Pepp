@@ -133,7 +133,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     const auto expression = lexer.resume_after(parsed->after, start);
     CHECK(expression->is_category(TokenCategory::ExpressionPlaceholder));
     CHECK(expression->text == "1+2");
-    CHECK(lexer.next_token()->is_punct(pepp::tc::lex::AsmbPunct::Comma));
+    CHECK(lexer.next_token()->is_punct(pepp::tc::lex::Punct::Comma));
     CHECK(lexer.next_token()->text == "i");
     CHECK(lexer.next_token()->category == TokenCategory::Newline);
   }

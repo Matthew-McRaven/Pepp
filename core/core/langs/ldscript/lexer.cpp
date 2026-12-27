@@ -20,6 +20,7 @@
 
 namespace pepp::tc::ldscript {
 namespace {
+using lex::Punct;
 
 // Character set for unquoted names. Excludes = and : so that x=1 and .text: lex without spaces.
 bool is_ident_char(char c) noexcept {
@@ -45,8 +46,8 @@ bool is_ident_char(char c) noexcept {
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) noexcept {
   if (rest.empty()) return std::nullopt;
   // Match assignment operators before names, since * and - are in the identifier character set.
-  if (rest.starts_with("<<=")) return {{Punct::ShlEq, 3}};
-  if (rest.starts_with(">>=")) return {{Punct::ShrEq, 3}};
+  if (rest.starts_with("<<=")) return {{Punct::LAngle2Eq, 3}};
+  if (rest.starts_with(">>=")) return {{Punct::RAngle2Eq, 3}};
   if (rest.size() >= 2 && rest[1] == '=') {
     switch (rest[0]) {
     case '+': return {{Punct::PlusEq, 2}};
@@ -72,28 +73,6 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) 
 }
 
 } // namespace
-
-std::string_view to_string(Punct p) noexcept {
-  switch (p) {
-  case Punct::LBrace: return "{";
-  case Punct::RBrace: return "}";
-  case Punct::LParen: return "(";
-  case Punct::RParen: return ")";
-  case Punct::Semi: return ";";
-  case Punct::Colon: return ":";
-  case Punct::Comma: return ",";
-  case Punct::Eq: return "=";
-  case Punct::PlusEq: return "+=";
-  case Punct::MinusEq: return "-=";
-  case Punct::StarEq: return "*=";
-  case Punct::SlashEq: return "/=";
-  case Punct::AmpEq: return "&=";
-  case Punct::PipeEq: return "|=";
-  case Punct::ShlEq: return "<<=";
-  case Punct::ShrEq: return ">>=";
-  }
-  return {};
-}
 
 std::string token_repr(const Token &tok) {
   using lex::TokenCategory;

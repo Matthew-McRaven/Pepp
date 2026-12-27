@@ -32,6 +32,7 @@
 namespace {
 using namespace pepp::tc::ldscript;
 namespace expr = pepp::tc::expr;
+using pepp::tc::lex::Punct;
 using pepp::tc::lex::TokenCategory;
 using pepp::tc::support::LocationInterval;
 

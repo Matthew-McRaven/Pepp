@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/langs/expr/parser.hpp"

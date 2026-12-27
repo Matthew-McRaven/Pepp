@@ -34,7 +34,7 @@
 
 std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbToken *const> tokens,
                                                            const lex::AsmbLexer &lexer) {
-  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::AsmbPunct::Comma); };
+  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::Punct::Comma); };
   std::vector<std::string> ret;
   if (tokens.empty()) return ret;
   // Each argument is the text from its first token to its last excluding the ,. An empty argument has no tokens.

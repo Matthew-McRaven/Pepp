@@ -18,39 +18,20 @@
 #include <string_view>
 #include <type_traits>
 #include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_header.hpp"
 
 namespace pepp::tc::ldscript {
-
-enum class Punct : u16 {
-  LBrace,
-  RBrace,
-  LParen,
-  RParen,
-  Semi,
-  Colon,
-  Comma,
-  Eq,
-  PlusEq,
-  MinusEq,
-  StarEq,
-  SlashEq,
-  AmpEq,
-  PipeEq,
-  ShlEq,
-  ShrEq,
-};
 
 enum class CommentKind : u16 {
   Line,
   Block,
 };
 
-// A linker-script token extending TokenHeader with typed accessors for Punct and CommentKind.
 struct Token : lex::TokenHeader {
-  constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
+  constexpr lex::Punct punct() const noexcept { return subcategory<lex::Punct>(); }
   constexpr bool is_assignment() const noexcept {
-    return category == lex::TokenCategory::Punct && subcategory<Punct>() >= Punct::Eq;
+    return category == lex::TokenCategory::Punct && punct() >= lex::Punct::Eq && punct() <= lex::Punct::RAngle2Eq;
   }
   constexpr CommentKind comment_kind() const noexcept { return subcategory<CommentKind>(); }
   constexpr bool is_name() const noexcept {
@@ -60,8 +41,6 @@ struct Token : lex::TokenHeader {
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
-// punction/operators converted to pretty strings.
-std::string_view to_string(Punct p) noexcept;
 // Formats tok as Category(text) for diagnostics and tests.
 std::string token_repr(const Token &tok);
 // Returns true if text lexes as a single unquoted name.
@@ -78,7 +57,7 @@ private:
   // Lexes the next token without storing it, leaving storage to next_token().
   Token read_token();
   Token make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept;
-  Token make_punct(Punct kind, support::Location start, std::string_view text) const noexcept;
+  Token make_punct(lex::Punct kind, support::Location start, std::string_view text) const noexcept;
 };
 
 } // namespace pepp::tc::ldscript

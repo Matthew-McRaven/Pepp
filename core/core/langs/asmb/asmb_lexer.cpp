@@ -85,7 +85,7 @@ AsmbToken AsmbLexer::read_token() {
     const auto text = _cursor.select();
     return make_token(category, start, text.substr(drop_front, text.size() - drop_front - drop_back));
   };
-  const auto punct = [&](AsmbPunct kind) {
+  const auto punct = [&](Punct kind) {
     auto ret = token(TokenCategory::Punct, 1);
     ret.set_subcategory(kind);
     return ret;
@@ -98,9 +98,9 @@ AsmbToken AsmbLexer::read_token() {
     _cursor.advance(1);
     _cursor.newline();
     ret = make_token(TokenCategory::Newline, start, _cursor.select());
-  } else if (rest[0] == ',') ret = punct(AsmbPunct::Comma);
-  else if (_opts.allow_parens && rest[0] == '(') ret = punct(AsmbPunct::LParen);
-  else if (_opts.allow_parens && rest[0] == ')') ret = punct(AsmbPunct::RParen);
+  } else if (rest[0] == ',') ret = punct(Punct::Comma);
+  else if (_opts.allow_parens && rest[0] == '(') ret = punct(Punct::LParen);
+  else if (_opts.allow_parens && rest[0] == ')') ret = punct(Punct::RParen);
   else if ((len = macro_argument_length(rest))) ret = token(category_of(AsmbCategory::MacroArgument), len, 1);
   else if ((len = symbol_length(rest))) ret = token(category_of(AsmbCategory::SymbolDeclaration), len, 0, 1);
   else if ((len = identifier_length(rest))) ret = token(TokenCategory::Ident, len);
