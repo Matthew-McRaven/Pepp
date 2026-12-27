@@ -408,8 +408,8 @@ i64 Parser::offset() {
 
 bool Parser::finish(Body &body) {
   bool complete = true;
-  const auto report = [&](UnaryError error, std::string_view name, const support::SourceLocation &where) {
-    _diag.add_message(where, ParserError::to_string(error, name), Severity::Error);
+  const auto report = [&](UnaryError error, bts::StringID name, const support::SourceLocation &where) {
+    _diag.add_message(where, ParserError::to_string(error, _module.names.text(name)), Severity::Error);
     complete = false;
   };
   for (const auto &[name, value] : body.values)
@@ -434,18 +434,15 @@ bool Parser::finish(Body &body) {
 }
 
 NameEntry<Ref> &Parser::value_entry(Body &body, const Token &name) {
-  const auto [it, added] = body.values.try_emplace(name.text);
+  const auto [it, added] = body.values.try_emplace(_module.names.intern(name.text));
   // I16 is a placeholder until typed_entry() sets the class.
-  if (added)
-    it->second = {.target = body.fn.new_tmp(ValueClass::I16, _module.names.intern(name.text)),
-                  .first_location = name.location};
+  if (added) it->second = {.target = body.fn.new_tmp(ValueClass::I16, it->first), .first_location = name.location};
   return it->second;
 }
 
 NameEntry<Block *> &Parser::block_entry(Body &body, const Token &label) {
-  const auto [it, added] = body.blocks.try_emplace(label.text);
-  if (added)
-    it->second = {.target = body.builder.new_block(_module.names.intern(label.text)), .first_location = label.location};
+  const auto [it, added] = body.blocks.try_emplace(_module.names.intern(label.text));
+  if (added) it->second = {.target = body.builder.new_block(it->first), .first_location = label.location};
   return it->second;
 }
 

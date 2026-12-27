@@ -91,8 +91,8 @@ struct LiteralArgument {
 struct Body {
   Function &fn;
   Builder builder;
-  std::unordered_map<std::string_view, NameEntry<Ref>> values{};
-  std::unordered_map<std::string_view, NameEntry<Block *>> blocks{};
+  std::unordered_map<bts::StringID, NameEntry<Ref>, bts::handle_hash<bts::StringID>> values{};
+  std::unordered_map<bts::StringID, NameEntry<Block *>, bts::handle_hash<bts::StringID>> blocks{};
   std::vector<LiteralArgument> literals{};
   // Indexed by Block::id. Each entry locates the block's label, instructions and jump, in that order.
   std::vector<std::vector<support::SourceLocation>> locations{};
@@ -280,6 +280,7 @@ private:
   Cursor _cursor;
   // The names of the Module's declarations and definitions.
   std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> _symbols;
+  std::unordered_map<bts::StringID, TypeID, bts::handle_hash<bts::StringID>> _types;
 };
 
 template <typename Item> void Parser::comma_list(Item &&item) {

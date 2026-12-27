@@ -152,8 +152,8 @@ private:
   u64 _steps = 0;
   // The running function's frame is last. A deque keeps the caller's frame in place when a call pushes another.
   std::deque<Frame> _frames;
-  // For each module, the address of every symbol it can refer to, keyed by StringID::value.
-  std::unordered_map<const Module *, std::unordered_map<u32, u64>> _addresses;
+  // For each module, the address of each symbol visible to it, indexed by StringID::value.
+  std::unordered_map<const Module *, std::vector<std::optional<u64>>> _addresses;
   // Keyed by address.
   std::unordered_map<u64, Callee> _functions;
 };
@@ -163,10 +163,13 @@ std::expected<u64, RunError> Interpreter::place(const Module &module, bts::Strin
   const auto address = _memory.allocate(size, alignment);
   if (!address) return std::unexpected(RunError{.code = RunErrorCode::OutOfMemory});
   // A module's internal symbol wins over a chosen definition of its name, whichever is placed first.
-  if (linkage == Linkage::Internal) _addresses[&module][name.value] = *address;
+  if (linkage == Linkage::Internal) _addresses.at(&module)[name.value] = *address;
   else
     for (const Module *other : _modules)
-      if (const auto id = other->names.find(module.names.text(name))) _addresses[other].try_emplace(id.value, *address);
+      if (const auto id = other->names.find(module.names.text(name))) {
+        auto &other_address = _addresses.at(other)[id.value];
+        if (!other_address) other_address = *address;
+      }
   return *address;
 }
 
@@ -179,6 +182,8 @@ std::expected<void, RunError> Interpreter::place_function(const Module &module, 
 }
 
 std::expected<void, RunError> Interpreter::place_symbols() {
+  // StringIDs start at 1.
+  for (const Module *module : _modules) _addresses[module].resize(module->names.size() + 1);
   // The definition chosen for each non-internal name. The first module wins a tie.
   std::unordered_map<std::string_view, std::pair<Linkage, const Module *>> chosen;
   const auto choose = [&](const Module &module, bts::StringID name, Linkage linkage) {
@@ -210,7 +215,7 @@ std::expected<void, RunError> Interpreter::place_symbols() {
   for (const Module *module : _modules)
     for (const Declaration &declaration : module->declarations) {
       // Skip a name already placed by a non-internal definition or an earlier declaration.
-      if (_addresses[module].contains(declaration.name.value)) continue;
+      if (_addresses.at(module)[declaration.name.value]) continue;
       const auto placed = place_function(*module, declaration.name, Linkage::External, nullptr);
       if (!placed) return placed;
     }
@@ -223,7 +228,7 @@ std::expected<void, RunError> Interpreter::place_symbols() {
 }
 
 std::expected<void, RunError> Interpreter::write_data(const Module &module, const DataDefinition &data) {
-  u64 address = _addresses.at(&module).at(data.name.value);
+  u64 address = _addresses.at(&module)[data.name.value].value();
   for (const DataItem &item : data.items) {
     const u64 size = item_size(item, module);
     const auto bytes = _memory.bytes(address, size);
@@ -243,13 +248,12 @@ std::expected<void, RunError> Interpreter::write_data(const Module &module, cons
 std::expected<u64, RunError> Interpreter::constant(const Module &module, const Con &con) const {
   if (const auto *number = std::get_if<i64>(&con.value)) return static_cast<u64>(*number);
   else if (const auto *address = std::get_if<SymbolAddress>(&con.value)) {
-    const auto &addresses = _addresses.at(&module);
-    const auto found = addresses.find(address->symbol.value);
-    if (found == addresses.end()) {
+    const auto base_address = _addresses.at(&module)[address->symbol.value];
+    if (!base_address) {
       const auto name = module.names.text(address->symbol);
       return std::unexpected(RunError{.code = RunErrorCode::UndefinedSymbol, .argument = std::string(name)});
     }
-    return (found->second + static_cast<u64>(address->offset)) & _pointer_mask;
+    return (*base_address + static_cast<u64>(address->offset)) & _pointer_mask;
   } else if (const auto bits = float_bits(con)) return *bits;
   return 0;
 }

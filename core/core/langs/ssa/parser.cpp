@@ -58,6 +58,7 @@ Parser::Parser(DiagnosticTable &diag, Module &module, support::SourceFileTable &
   for (const Declaration &declaration : module.declarations) _symbols.insert(declaration.name);
   for (const auto &fn : module.functions) _symbols.insert(fn->name);
   for (const DataDefinition &data : module.data) _symbols.insert(data.name);
+  for (u32 i = 1; i < module.types.size(); ++i) _types.emplace(module.types[i].name, TypeID{i});
 }
 
 void Parser::read_module() {
@@ -133,6 +134,7 @@ void Parser::type_definition() {
   const auto layout = object_layout(type, _module.types, _module.layout);
   if (!layout) throw ParserError(NullaryError::Type_TooLarge, name.location);
   type.layout = *layout;
+  _types.emplace(type.name, TypeID{static_cast<u32>(_module.types.size())});
   _module.types.push_back(type);
 }
 
@@ -172,9 +174,8 @@ Token Parser::array_length() {
 }
 
 TypeID Parser::find_type(bts::StringID name) const {
-  for (u32 i = 1; i < _module.types.size(); ++i)
-    if (_module.types[i].name == name) return TypeID{i};
-  return TypeID{};
+  const auto found = _types.find(name);
+  return found == _types.end() ? TypeID{} : found->second;
 }
 
 void Parser::data_definition() {
