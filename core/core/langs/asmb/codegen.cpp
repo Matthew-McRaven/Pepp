@@ -49,36 +49,33 @@ std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::Op
   }
   return Value{pepp::tc::value_as<u64>(operand, symtab), {64, Bits}};
 }
+
+bool reject(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line, std::string message) {
+  diag.add_message(line.location, std::move(message), pepp::tc::Severity::Error);
+  return false;
+}
 } // namespace
 
 bool pepp::tc::validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
                                  const core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
                                  bool narrowing_relocation) {
   using E = CodegenError;
-  const auto report = [&](const E &error) {
-    return diag.add_message(support::SourceLocation{line.location.file, error.loc}, error.what(), Severity::Error),
-           false;
-  };
   // A symbol which can move is address-sized, whatever its current value.
   if (const auto offset = symbol_offset(operand, symtab); offset && !offset->symbol->is_constant()) {
     if (narrowing_relocation || address_bits <= constraint.bits) return true;
-    return report(E(E::UnaryError::Argument_AddressDoesNotFit, to_string(constraint), line.location.span));
+    return reject(diag, line, E::to_string(E::UnaryError::Argument_AddressDoesNotFit, to_string(constraint)));
   }
   const auto typed = typed_value(operand, symtab);
-  if (!typed) return report(E(E::UnaryError::Expression_Invalid, typed.error(), line.location.span));
+  if (!typed) return reject(diag, line, E::to_string(E::UnaryError::Expression_Invalid, typed.error()));
   return validate_value(diag, line, *typed, constraint);
 }
 
 bool pepp::tc::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
                               ArgumentConstraint constraint) {
   using E = CodegenError;
-  const auto report = [&](const E &error) {
-    return diag.add_message(support::SourceLocation{line.location.file, error.loc}, error.what(), Severity::Error),
-           false;
-  };
-  if (!aligned(value, constraint)) return report(E(E::NullaryError::Argument_OddOffset, line.location.span));
+  if (!aligned(value, constraint)) return reject(diag, line, E::to_string(E::NullaryError::Argument_OddOffset));
   else if (!satisfies(value, constraint))
-    return report(E(E::UnaryError::Argument_ValueDoesNotFit, to_string(constraint), line.location.span));
+    return reject(diag, line, E::to_string(E::UnaryError::Argument_ValueDoesNotFit, to_string(constraint)));
   return true;
 }
 

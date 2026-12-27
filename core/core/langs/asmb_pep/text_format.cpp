@@ -132,7 +132,7 @@ void pepp::tc::SourceVisitor::visit(const DotLiteral *line) {
   case Which::Byte1: dot = ".BYTE"; break;
   case Which::Byte2: dot = ".WORD"; break;
   case Which::Address2: dot = ".ADDRSS"; break;
-  default: throw std::invalid_argument("Invalid DotLiteral kind");
+  default: throw std::logic_error("Invalid DotLiteral kind");
   }
 
   text = format_as_columns(symbol, dot, line->argument.string(), comment);

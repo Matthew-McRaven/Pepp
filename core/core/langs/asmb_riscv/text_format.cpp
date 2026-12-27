@@ -148,7 +148,7 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotLiteral *line) {
   case Which::Byte1: dot = ".byte"; break;
   case Which::Byte2: dot = ".half"; break;
   case Which::Byte4: dot = ".word"; break;
-  case Which::Address2: throw std::invalid_argument("Invalid DotLiteral kind");
+  case Which::Address2: throw std::logic_error("Invalid DotLiteral kind");
   }
   text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }

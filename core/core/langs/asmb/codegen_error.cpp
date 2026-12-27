@@ -17,7 +17,7 @@
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
-const std::string pepp::tc::CodegenError::to_string(NullaryError err) {
+std::string pepp::tc::CodegenError::to_string(NullaryError err) {
   switch (err) {
   case NullaryError::Argument_OddOffset: return "Branch and jump offsets must be even";
   case NullaryError::Argument_UnpairedPcrelLo: return "%pcrel_lo must target an auipc using %pcrel_hi";
@@ -26,7 +26,7 @@ const std::string pepp::tc::CodegenError::to_string(NullaryError err) {
   PEPP_UNREACHABLE();
 }
 
-const std::string pepp::tc::CodegenError::to_string(UnaryError err, const std::string &arg) {
+std::string pepp::tc::CodegenError::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Argument_ValueDoesNotFit: return fmt::format("Argument does not fit in {}", arg);
   case UnaryError::Argument_AddressDoesNotFit: return fmt::format("A symbol's address does not fit in {}", arg);
@@ -36,9 +36,3 @@ const std::string pepp::tc::CodegenError::to_string(UnaryError err, const std::s
   }
   PEPP_UNREACHABLE();
 }
-
-pepp::tc::CodegenError::CodegenError(NullaryError err, support::LocationInterval loc)
-    : std::logic_error(to_string(err)), loc(loc) {}
-
-pepp::tc::CodegenError::CodegenError(UnaryError err, std::string arg1, support::LocationInterval loc)
-    : std::logic_error(to_string(err, arg1)), loc(loc) {}
