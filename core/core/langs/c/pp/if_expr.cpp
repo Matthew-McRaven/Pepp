@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -55,27 +56,6 @@ struct PPValue {
   u64 bits = 0;
   bool is_unsigned = false;
 };
-
-struct BinaryOperator {
-  Punct punct;
-  // A larger value binds tighter.
-  u8 precedence;
-};
-
-constexpr BinaryOperator binary_operators[] = {
-    {Punct::Pipe2, 1},    {Punct::Amp2, 2},     {Punct::Pipe, 3},   {Punct::Caret, 4},    {Punct::Amp, 5},
-    {Punct::Eq2, 6},      {Punct::BangEq, 6},   {Punct::LAngle, 7}, {Punct::LAngleEq, 7}, {Punct::RAngle, 7},
-    {Punct::RAngleEq, 7}, {Punct::LAngle2, 8},  {Punct::RAngle2, 8}, {Punct::Plus, 9},    {Punct::Minus, 9},
-    {Punct::Star, 10},    {Punct::Slash, 10},   {Punct::Percent, 10},
-};
-
-// Returns the precedence of a token used as a binary operator, or 0 if it is not one.
-u8 binary_precedence(const Token &tok) noexcept {
-  if (tok.category != TokenCategory::Punct) return 0;
-  for (const auto &op : binary_operators)
-    if (op.punct == tok.punct()) return op.precedence;
-  return 0;
-}
 
 // The evaluator for #if and #elif expressions, computed at the width of intmax_t.
 class ConstExprEval {
@@ -92,7 +72,7 @@ public:
 private:
   PPValue parse_conditional();
   // Parse operators that bind at least as tightly as a minimum precedence.
-  PPValue parse_binary(u8 min_precedence);
+  PPValue parse_binary(int min_precedence);
   PPValue parse_unary();
   PPValue parse_primary();
   PPValue apply(const Token &op, PPValue lhs, PPValue rhs);
@@ -129,20 +109,20 @@ PPValue ConstExprEval::parse_conditional() {
   return wrap(cond.bits != 0 ? then_val.bits : else_val.bits, then_val.is_unsigned || else_val.is_unsigned);
 }
 
-PPValue ConstExprEval::parse_binary(u8 min_precedence) {
+PPValue ConstExprEval::parse_binary(int min_precedence) {
   PPValue lhs = parse_unary();
-  for (;;) {
-    const u8 precedence = binary_precedence(_cursor.peek());
-    if (precedence == 0 || precedence < min_precedence) return lhs;
-    const Token &op = _cursor.advance();
+  for (auto op = binary_op_of(_cursor.peek()); op && expr::precedence(*op) >= min_precedence;
+       op = binary_op_of(_cursor.peek())) {
+    const Token &token = _cursor.advance();
     // Once the left operand of && or || decides the result, suppress errors from the right operand.
     const bool saved = _eval_active;
-    if (op.is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
-    else if (op.is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
-    const PPValue rhs = parse_binary(static_cast<u8>(precedence + 1));
+    if (token.is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
+    else if (token.is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
+    const PPValue rhs = parse_binary(expr::precedence(*op) + 1);
     _eval_active = saved;
-    lhs = apply(op, lhs, rhs);
+    lhs = apply(token, lhs, rhs);
   }
+  return lhs;
 }
 
 PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {

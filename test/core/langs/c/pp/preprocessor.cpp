@@ -325,14 +325,17 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     layout.intmax_type = IntKind::Long;
     CompileOptions opts;
     opts.std = CStd::C23;
-    CHECK(pp_tokens("#if 2 + 3 * 4 == 14 && -1 < 0 && -1U > 0 && true && UNKNOWN_SYM == 0\n"
+    CHECK(pp_tokens("#if 2 + 3 * 4 == 14 && 1 << 2 + 1 == 8 && -1 < 0 && -1U > 0 && true && UNKNOWN_SYM == 0\n"
                     "precedence\n#endif\n"
                     "#if 0x7fffffff + 1 < 0 && 0xffffffffu + 1 == 0 && -1 >> 40 == -1\nwrap\n#endif\n"
                     "#if '\\xff\\xff\\xff\\xff' < 0 && L'\\xffffffff' < 0 && '\\xff' > 0 && !(u'\\xffff' > -1)\n"
                     "characters\n#endif\n"
+                    "#if 8 - 3 - 2 == 3 && (1 ? 0 : 1 ? 2 : 3) == 0\n"
+                    "associativity\n#endif\n"
                     "#if (0 && (1 / 0)) || (1 || (1 / 0)) && (1 ? 1 : (1 / 0)) && (0 ? (1 / 0) : 1)\n"
-                    "short_circuit\n#endif\n", layout, opts) ==
-          std::vector<std::string>{"precedence", "wrap", "characters", "short_circuit"});
+                    "short_circuit\n#endif\n",
+                    layout, opts) ==
+          std::vector<std::string>{"precedence", "wrap", "characters", "associativity", "short_circuit"});
   }
 
   SECTION("#if errors locate a missing operand at the directive's end and note a token's macro expansion") {
