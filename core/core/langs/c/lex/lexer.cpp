@@ -101,11 +101,11 @@ void Lexer::open(support::SourceFileID file, SplicedSource source, bts::ObjectAr
   resume_at(support::SeekableData(_source.text()));
 }
 
-Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(read_next()); }
+Token *Lexer::next_token() { return _ctx.short_arena().make<Token>(lex_next()); }
 
-Token Lexer::read_next() {
+Token Lexer::lex_next() {
   const auto leading = skip_blanks();
-  auto token = input_remains() ? read_token() : make_token(lex::TokenCategory::Eof);
+  auto token = input_remains() ? lex_preprocessing_token() : make_token(lex::TokenCategory::Eof);
   token.set_flag(lex::TokenFlag::AtBol, leading.at_bol || token.is_eof());
   token.set_flag(lex::TokenFlag::HasSpace, leading.has_space);
   _cursor.skip(0);
@@ -145,15 +145,15 @@ void Lexer::skip_block_comment() {
   _cursor.skip(0);
 }
 
-Token Lexer::read_token() {
+Token Lexer::lex_preprocessing_token() {
   // Match literals before identifiers so u8/U/L prefixes are not identifiers.
   // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
   if (const auto length = pp_number_length(_cursor.rest(), _ctx.options().std); length != 0) {
     _cursor.advance(length);
     return make_token(lex::category_of(CCategory::PPNum));
-  } else if (auto tok = read_literal()) return *tok;
-  else if (auto tok = read_ident()) return *tok;
-  else if (auto tok = read_punct()) return *tok;
+  } else if (auto tok = lex_literal()) return *tok;
+  else if (auto tok = lex_identifier()) return *tok;
+  else if (auto tok = lex_punctuator()) return *tok;
   else return _cursor.advance(1), make_invalid(LexError::StrayCharacter);
 }
 
@@ -190,7 +190,7 @@ Token Lexer::make_char(LiteralEncoding enc, u64 val) {
   return out;
 }
 
-std::optional<Token> Lexer::read_ident() {
+std::optional<Token> Lexer::lex_identifier() {
   const auto ident = scan_identifier(_cursor.rest());
   if (ident.length == 0) return std::nullopt;
   _cursor.advance(ident.length);
@@ -201,7 +201,7 @@ std::optional<Token> Lexer::read_ident() {
   return out;
 }
 
-std::optional<Token> Lexer::read_punct() {
+std::optional<Token> Lexer::lex_punctuator() {
   // Amendment 1 (C94) added digraphs, and C99 is the first CStd that includes it.
   const auto match = match_punct(_cursor.rest(), _ctx.options().std >= CStd::C99);
   if (!match) return std::nullopt;
@@ -209,13 +209,13 @@ std::optional<Token> Lexer::read_punct() {
   return make_punct(match->first);
 }
 
-std::optional<Token> Lexer::read_literal() {
+std::optional<Token> Lexer::lex_literal() {
   if (const auto match = match_literal_prefix(_cursor.rest(), _ctx.options().std); !match) return std::nullopt;
-  else if (match->quote == '"') return read_string(match->prefix_size, match->encoding);
-  else return read_char(match->prefix_size, match->encoding);
+  else if (match->quote == '"') return lex_string_literal(match->prefix_size, match->encoding);
+  else return lex_character_constant(match->prefix_size, match->encoding);
 }
 
-Token Lexer::read_string(std::size_t prefix_size, LiteralEncoding enc) {
+Token Lexer::lex_string_literal(std::size_t prefix_size, LiteralEncoding enc) {
   const auto text = _cursor.rest();
   auto body = text.substr(prefix_size + 1);
   const auto value = read_string_value(body, enc, _ctx.layout(), *_text_arena);
@@ -224,7 +224,7 @@ Token Lexer::read_string(std::size_t prefix_size, LiteralEncoding enc) {
   return make_string(enc, *value);
 }
 
-Token Lexer::read_char(std::size_t prefix_size, LiteralEncoding enc) {
+Token Lexer::lex_character_constant(std::size_t prefix_size, LiteralEncoding enc) {
   const auto text = _cursor.rest();
   auto body = text.substr(prefix_size + 1);
   const auto value = read_char_value(body, enc, _ctx.layout());
@@ -237,19 +237,20 @@ std::vector<Token> lex_text(CompileContext &ctx, std::string_view text, bts::Obj
   Lexer lexer(ctx);
   lexer.open(text, text_arena);
   std::vector<Token> out;
-  for (auto tok = lexer.read_next(); !tok.is_eof(); tok = lexer.read_next()) out.push_back(tok);
+  for (auto tok = lexer.lex_next(); !tok.is_eof(); tok = lexer.lex_next()) out.push_back(tok);
   return out;
 }
 
 std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text, bts::ObjectArena &text_arena) {
   Lexer lexer(ctx);
   lexer.open(text, text_arena);
-  const auto first = lexer.read_next();
+  const auto first = lexer.lex_next();
   if (first.is_eof()) return std::nullopt;
-  if (lexer.read_next().is_eof()) return first;
+  if (lexer.lex_next().is_eof()) return first;
 
   // Drain the input to report unclosed comments and intern later identifiers.
-  while (!lexer.read_next().is_eof()) {}
+  while (!lexer.lex_next().is_eof()) {
+  }
   return std::nullopt;
 }
 
