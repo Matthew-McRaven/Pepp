@@ -5,4 +5,5 @@ bitcount   May be used, modified, and re-distributed freely          bitcount.tx
 g723_enc   Sun Microsystems unrestricted use notice                  sun-g723.txt
 jfdctint   Independent JPEG Group License                            ijg.txt
 lift       GNU General Public License v3.0 or later                  gpl-3.0.txt
+ndes       May be used, modified, and re-distributed freely          ndes.txt
 parse_ubx  GNU General Public License v2.0 or later, from PapaBench  gpl-3.0.txt
