@@ -392,7 +392,8 @@ std::string define_line(const Printer &printer) {
 std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources) {
   const Printer printer{fn, module, sources, tmp_names(fn, module), block_names(fn, module)};
   std::vector<std::string> blocks;
-  for (const Block *block : fn.blocks) blocks.push_back(to_string(printer, *block));
+  for (const Block *block : fn.blocks)
+    blocks.push_back(block ? to_string(printer, *block) : fmt::format("{}\n", unlinked_block));
   return fmt::format("{}{}}}\n", define_line(printer), fmt::join(blocks, "\n"));
 }
 

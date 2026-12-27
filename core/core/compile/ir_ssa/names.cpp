@@ -42,6 +42,7 @@ std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
       ret[id.value] = unique_name(module.names.text(fn.tmps[id.value].name), "", next_number, taken);
   };
   for (const Block *block : fn.blocks) {
+    if (!block) continue;
     for (const TmpID param : block->params) add(param);
     for (const Ins &ins : block->ins)
       if (ins.to) add(ins.to.tmp_id());
@@ -55,7 +56,7 @@ std::vector<std::string> block_names(const Function &fn, const Module &module) {
   std::unordered_set<std::string> taken;
   u32 next_number = 0;
   for (const Block *block : fn.blocks)
-    ret.push_back(unique_name(module.names.text(block->name), "bb", next_number, taken));
+    ret.push_back(block ? unique_name(module.names.text(block->name), "bb", next_number, taken) : "");
   return ret;
 }
 

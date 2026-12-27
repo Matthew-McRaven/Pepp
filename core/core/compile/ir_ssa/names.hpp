@@ -26,7 +26,7 @@ namespace pepp::tc::ssa {
 
 // Indexed by TmpID. The names are unique.
 std::vector<std::string> tmp_names(const Function &fn, const Module &module);
-// Returns a unique label for each block, indexed by Block::id. Gives an unnamed block bbN (e.g., bb0).
+// Returns a unique label for each non-null block, indexed by Block::id. Gives an unnamed block bbN (e.g., bb0).
 std::vector<std::string> block_names(const Function &fn, const Module &module);
 
 // The printed names of a function's temporaries and blocks, computed lazily, since most functions report no error.

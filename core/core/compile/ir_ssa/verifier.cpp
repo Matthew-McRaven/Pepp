@@ -255,8 +255,10 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
   for (u32 i = 0; i < fn.blocks.size(); ++i)
-    if (fn.blocks[i]->id != i) ret.push_back({.code = VerifierErrorCode::BlockID_Invalid, .subject = fn.blocks[i]});
-  // Return early, since is_valid() rejects a misnumbered jump target.
+    if (!fn.blocks[i]) ret.push_back({VerifierErrorCode::Block_Invalid});
+    else if (fn.blocks[i]->id != i)
+      ret.push_back({.code = VerifierErrorCode::BlockID_Invalid, .subject = fn.blocks[i]});
+  // Return early, since later checks require non-null, correctly numbered blocks.
   if (!ret.empty()) return ret;
   NameState names(fn, module);
   verify_signature(fn.signature, module, [&](VerifierErrorCode code, std::string_view argument) {
@@ -419,7 +421,7 @@ std::vector<VerifierError> verify_form(const Function &fn, const Module &module)
 
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
-  case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
+  case VerifierErrorCode::Block_Invalid: return "A block is null, or a jump target is not a block of the function";
   case VerifierErrorCode::BlockID_Invalid: return "A block's number is not its position in the function";
   case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
   case VerifierErrorCode::Start_Targeted: return fmt::format("A jump cannot target the start block ^{}", argument);

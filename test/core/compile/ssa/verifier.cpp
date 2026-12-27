@@ -257,6 +257,9 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
   // The block is listed twice, so verify() returns before checking jumps.
   function.blocks.push_back(source);
   CHECK(error_codes(function, module) == std::vector{BlockID_Invalid});
+  function.blocks.back() = nullptr;
+  CHECK(error_codes(function, module) == std::vector{Block_Invalid});
+  CHECK(text().ends_with("  trap\n\n<<UNLINKED BLOCK>>\n}\n"));
 }
 
 TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
