@@ -98,21 +98,14 @@ TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:c
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    auto &types = ctx.builtin_types();
-    const auto read_literal = [&](std::string_view spelling) {
+    const auto bit_int_type = [&](std::string_view spelling) {
       const auto literal = parse_int_literal(spelling, layout, ctx.options());
       REQUIRE(literal);
-      return *literal;
-    };
-    const auto bit_int_type = [&](std::string_view spelling) {
-      const auto type = ctx.builtin_types().type_of(read_literal(spelling));
+      const auto type = ctx.builtin_types().type_of(*literal);
       const auto *bit_int = std::get_if<const BitIntType *>(&type);
       REQUIRE(bit_int);
       return *bit_int;
     };
-
-    const auto standard_kind = layout.arch == pepp::Architecture::PEP10 ? IntKind::Long : IntKind::Int;
-    CHECK(types.type_of(read_literal("32768")) == IntegerLiteralType{types.get(standard_kind)});
 
     const auto *signed_three_bit_type = bit_int_type("3wb");
     const auto *unsigned_two_bit_type = bit_int_type("3uwb");

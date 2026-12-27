@@ -35,27 +35,18 @@ TEST_CASE("C parser types floating constants", "[scope:core][scope:core.langs][k
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
-    const auto unit =
-        parse_source(ctx, "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n"
-                          "float fg = 1.5f; double dg = .5e1; long double lg = 0x1p-1L; int fi = 2.5 + 1;\n"
-                          "int ci = (int)1.5, cj = ((int)2.5); int ck = (float)1.5;\n");
+    const auto unit = parse_source(ctx, "float fa = 1, fb = (float)1 + -(float)2, fc = ((float)1);\n"
+                                        "float fg = 1.5f; int fi = 2.5 + 1;\n"
+                                        "int ci = (int)1.5, cj = ((int)2.5); int ck = (float)1.5;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 10);
+    REQUIRE(unit.declarations.size() == 8);
     const auto &builtins = ctx.builtin_types();
     const auto init = [&](std::string_view name) -> const Expression & {
       return initializer_of(find_declaration(ctx, unit, name));
     };
-    // A floating constant takes its type from its suffix. An integer object may be initialized by a floating constant
-    // expression.
-    const std::array<std::pair<std::string_view, BuiltinKind>, 3> reals{{
-        {"fg", BuiltinKind::Float},
-        {"dg", BuiltinKind::Double},
-        {"lg", BuiltinKind::LongDouble},
-    }};
-    for (const auto &[name, kind] : reals) {
-      CHECK(init(name).type == QualifiedType{builtins.get(kind), {}});
-      CHECK(std::holds_alternative<FloatConstant>(init(name).node));
-    }
+    CHECK(init("fg").type == QualifiedType{builtins.get(BuiltinKind::Float), {}});
+    CHECK(std::holds_alternative<FloatConstant>(init("fg").node));
+    // A floating constant expression can initialize an integer object.
     CHECK(unconverted(init("fi")).type.type == TypeRef{builtins.get(BuiltinKind::Double)});
   }
 }

@@ -14,15 +14,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <fuzztest/fuzztest.h>
-#include <gtest/gtest.h>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <fuzztest/fuzztest.h>
+#include <gtest/gtest.h>
 #include <string>
 #include <vector>
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/lexer.hpp"
+#include "core/langs/c/lex/pp_number.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "fuzz-asm.hpp"
 
 namespace {
@@ -67,6 +70,28 @@ void LexFragments(const std::vector<std::string> &pieces) {
   for (const auto &piece : pieces) text += piece;
   LexText(text);
 }
+
+void ReadSourceElement(const std::string &input) {
+  for (const char quote : {'"', '\''}) {
+    std::string_view rest = input;
+    const auto element = read_source_element(rest, quote);
+    const bool at_boundary = input.empty() || input.front() == '\n' || input.front() == quote;
+    ASSERT_EQ(element.has_value(), !at_boundary);
+    const auto text = element ? element->text : std::string_view{};
+    ASSERT_EQ(text.empty(), at_boundary);
+    ASSERT_TRUE(input.starts_with(text));
+    EXPECT_EQ(rest, std::string_view(input).substr(text.size()));
+  }
+}
+
+void MeasurePPNumber(const std::string &text) {
+  const auto length = pp_number_length(text, CStd::C23);
+  ASSERT_LE(length, text.size());
+  if (length == 0) return;
+  const auto first_digit = text.starts_with('.') ? 1u : 0u;
+  ASSERT_GT(length, first_digit);
+  EXPECT_TRUE(bits::is_ascii_digit(text[first_digit]));
+}
 } // namespace
 
 FUZZ_TEST(CLexer, LexText)
@@ -75,3 +100,11 @@ FUZZ_TEST(CLexer, LexText)
 
 FUZZ_TEST(CLexer, LexFragments)
     .WithDomains(fuzztest::VectorOf(fuzztest::ElementOf(fragments())).WithMaxSize(256));
+
+FUZZ_TEST(CLexer, ReadSourceElement)
+    .WithDomains(fuzztest::Arbitrary<std::string>().WithMaxSize(16))
+    .WithSeeds({{"\\"}, {"\xE2\x82"}, {"\\u{41"}, {"\\x{41"}, {"\\\n"}});
+
+FUZZ_TEST(CLexer, MeasurePPNumber)
+    .WithDomains(fuzztest::Arbitrary<std::string>().WithMaxSize(16))
+    .WithSeeds({{"1e+2"}, {".5"}, {"1'_a"}, {"1\\u00CEe+2"}});
