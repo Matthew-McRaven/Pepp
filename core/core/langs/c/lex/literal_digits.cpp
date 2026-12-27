@@ -19,21 +19,22 @@
 
 namespace pepp::tc::c {
 
-std::optional<std::string_view> take_digit_run(std::string_view &text, bits::Radix radix,
-                                               bool allow_separators) noexcept {
-  const auto is_digit = [base = bits::base_of(radix)](char c) {
-    const auto digit = bits::from_hex(c);
-    return digit && *digit < base;
+std::optional<std::size_t> append_digits(std::string_view &text, bits::Radix radix, bool allow_separators,
+                                         std::string &out) {
+  const auto move_group = [&] {
+    const auto length = bits::digits_length(text, radix);
+    out += text.substr(0, length);
+    text.remove_prefix(length);
+    return length;
   };
-  const auto at_separator = [&](std::size_t at) {
-    return allow_separators && at > 0 && text[at] == '\'' && at + 1 < text.size() && is_digit(text[at + 1]);
-  };
-  std::size_t length = 0;
-  while (length < text.size() && (is_digit(text[length]) || at_separator(length))) ++length;
-  const auto run = text.substr(0, length);
-  text.remove_prefix(length);
-  if (allow_separators && !text.empty() && text.front() == '\'') return std::nullopt;
-  return run;
+  std::size_t count = move_group();
+  while (allow_separators && text.starts_with('\'')) {
+    text.remove_prefix(1);
+    const auto length = move_group();
+    if (count == 0 || length == 0) return std::nullopt;
+    count += length;
+  }
+  return count;
 }
 
 bool take_radix_prefix(std::string_view &text, char letter) noexcept {

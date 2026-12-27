@@ -62,6 +62,6 @@ struct IntLiteral {
 
 // Parse a preprocessing number as a typed integer constant.
 std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
-                                                             const CompileOptions &options) noexcept;
+                                                             const CompileOptions &options);
 
 } // namespace pepp::tc::c
