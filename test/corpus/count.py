@@ -240,7 +240,7 @@ def mean_counters(arguments):
 def count_programs(programs, arguments):
     """Prints the counters, plus the means under --each-pass, and returns the tables."""
     passes = ["input", *list_passes(optional_passes, programs[0], arguments)] if arguments.each_pass else []
-    build_flags = [[f"--pass-limit={limit}"] for limit in range(len(passes))]
+    build_flags = [[f"--opt-bisect=0-{limit}"] for limit in range(len(passes))]
     descriptions = [f"up to {name} (pass {limit})" if limit else "with no optional pass"
                     for limit, name in enumerate(passes)]
     tables = count_builds(programs, descriptions, count_program, build_flags, arguments)
@@ -294,7 +294,7 @@ def count_codegen_passes(programs, arguments):
 
 def run_count(arguments):
     # il runs the counted passes, and does not receive these arguments.
-    pass_flags = ("-O", "--pass-limit", "--opt-bisect", "--opt-disable")
+    pass_flags = ("-O", "--opt-bisect", "--opt-disable")
     if any(arg.startswith(pass_flags) for arg in arguments.cc_args):
         arguments.error("pass -O before --, and select passes with --each-pass or --without-each-pass")
     programs = find_programs(arguments.programs)

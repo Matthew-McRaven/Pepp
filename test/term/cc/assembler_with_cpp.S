@@ -14,20 +14,17 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include <map>
-#include <string>
-#include <vector>
-
-namespace term {
-
-struct ReproArchive {
-  std::vector<std::string> argv;
-  std::map<std::string, std::string, std::less<>> files;
-};
-
-ReproArchive read_repro_archive(const std::string &path);
-void write_repro_archive(const std::string &path, const ReproArchive &archive);
-
-} // namespace term
+#define COUNT 2
+; Keep this comment's apostrophe.
+#include "assembler_with_cpp.h"
+#ifdef __ASSEMBLER__
+assembled: LDWA COUNT,i
+#endif
+         .MACRO twice
+         ASLA
+#line 40
+         ASLA
+         .ENDM
+         twice
+afterwards: RET

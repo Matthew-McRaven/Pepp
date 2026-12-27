@@ -75,7 +75,7 @@ set_tests_properties(
   corpus/codegen-passes PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
                                    PASS_REGULAR_EXPRESSION " tac +simpljmp +lowerswitch +place_blocks.*\
 \n  emu_steps +[1-9]")
-# Run each --pass-limit of one program through the backend, which only --emu reaches.
+# Run each --opt-bisect=0-N of one program through the backend, which only --emu reaches.
 add_test(NAME corpus/each-pass COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check collatz -O 1
                                         --each-pass --emu)
 set_tests_properties(corpus/each-pass PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")

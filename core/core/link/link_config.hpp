@@ -50,6 +50,8 @@ struct LinkInput {
 // Linker options shared between command line and library usage.
 struct LinkConfig {
   std::vector<LinkInput> inputs;
+  // -L. Directories in search order for each input whose path is -l<namespec>.
+  std::vector<std::filesystem::path> library_path;
   // -o. The link writes temporary_output(output), then renames it to output.
   std::optional<std::filesystem::path> output;
   // -Map

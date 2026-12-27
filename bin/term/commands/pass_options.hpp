@@ -33,7 +33,7 @@ class Option;
 
 namespace term {
 
-// The output format of a diff of two IL texts, named as in GNU diff.
+// The output format of a diff of two IL texts.
 struct DiffFormat {
   bool side_by_side = false;
   int column_width = pepp::bts::LineDiff::default_column_width;
@@ -58,7 +58,6 @@ struct PassOptions : PipelineOptions {
   std::vector<pepp::tc::Pass> remarks;
   std::vector<std::string> functions;
   std::string log_file;
-  std::string reproducer_file;
   pepp::tc::ssa::PassCaptureMode capture = pepp::tc::ssa::PassCaptureMode::None;
   DiffFormat diff_format;
   bool stats = false;
@@ -66,7 +65,6 @@ struct PassOptions : PipelineOptions {
   bool pass_summary = false;
   bool verify_determinism = false;
   bool verify_round_trip = false;
-  bool reproducer_log = false;
 
   pepp::tc::ssa::PassSnapshotOptions snapshots() const;
 };
@@ -74,22 +72,17 @@ struct PassOptions : PipelineOptions {
 // Returns the -O option.
 CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options);
 void add_pass_options(CLI::App &command, PassOptions &options);
-void add_verify_flags(CLI::App &command, PassOptions &options);
-CLI::Option *add_passes_option(CLI::App &command, std::vector<pepp::tc::Pass> &passes);
-// Registers --side-by-side, --truncate-at and --diff-context. If the command has an option that enables diffs, pass it,
-// and all three require that option.
-void add_diff_format_options(CLI::App &command, DiffFormat &format, CLI::Option *diff_option = nullptr);
 // If any flag selects passes, prints each pass to stderr with its 1-based index and whether it runs.
 void print_pass_messages(std::span<const pepp::tc::Pass> passes, const PipelineOptions &options);
 // Calls print_pass_messages(), then returns the passes selected by the options.
 std::vector<pepp::tc::Pass> limit_passes(std::span<const pepp::tc::Pass> passes, const PipelineOptions &options);
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
+// Runs the passes. On failure, prints the command line with --passes and the verification flags appended.
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,
-                       pepp::tc::observe::PassLog &log, pepp::tc::ssa::PassContext &context,
-                       const PassOptions &options, const pepp::tc::ssa::PassSnapshotOptions &snapshots);
+                       pepp::tc::observe::PassLog &log, pepp::tc::ssa::PassContext &context, const PassOptions &options,
+                       const pepp::tc::ssa::PassSnapshotOptions &snapshots, std::string_view command);
 bool check_log_destination(std::string_view log_file, std::string_view output_file);
-bool check_reproducer_destination(std::string_view reproducer_file, std::string_view input_file);
 bool write_pass_reports(const pepp::tc::observe::PassLog &log, const PassOptions &options,
                         const pepp::tc::ssa::PassSnapshotOptions &snapshots);
 

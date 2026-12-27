@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
@@ -57,12 +58,8 @@ std::map<std::string, std::string> source_paths(const Files &files, const std::s
 
 std::string first_error(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
                         const std::string &path) {
-  for (const auto &[where, diagnostic] : diagnostics) {
-    if (diagnostic.severity < Severity::Error) continue;
-    else if (!where.file) return fmt::format("{}: {}", path, diagnostic.message);
-    return fmt::format("{}:{}: {}", sources.name(where.file), where.physical_line(), diagnostic.message);
-  }
-  return "unknown error";
+  const auto text = format_diagnostics(diagnostics, sources, path, Severity::Error);
+  return text.substr(0, text.find('\n'));
 }
 
 std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
@@ -139,20 +136,20 @@ std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files)
 }
 
 std::expected<std::vector<link::LinkInput>, std::string>
-add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files, bool start_files) {
-  if (!files) {
-    inputs.push_back({pep10_libc()});
-    inputs.push_back({pep10_compiler_rt()});
-  } else {
-    auto compiler_rt = build_pep10_compiler_rt(*files);
-    if (!compiler_rt) return std::unexpected(fmt::format("cannot build compiler-rt: {}", compiler_rt.error()));
-    auto libc = build_pep10_libc(*files);
-    if (!libc) return std::unexpected(fmt::format("cannot build libc: {}", libc.error()));
-    inputs.push_back({std::move(*libc)});
-    inputs.push_back({std::move(*compiler_rt)});
+add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files,
+                       StandardLibraries libraries) {
+  if (libraries.compiler_rt) {
+    if (!files) inputs.push_back({pep10_compiler_rt()});
+    else if (auto built = build_pep10_compiler_rt(*files)) inputs.push_back({std::move(*built)});
+    else return std::unexpected(fmt::format("cannot build compiler-rt: {}", built.error()));
   }
-  inputs.push_back({.source = os.executable->open(), .just_symbols = true});
-  if (!start_files) return inputs;
+  if (libraries.libc) {
+    if (!files) inputs.push_back({pep10_libc()});
+    else if (auto built = build_pep10_libc(*files)) inputs.push_back({std::move(*built)});
+    else return std::unexpected(fmt::format("cannot build libc: {}", built.error()));
+  }
+  if (libraries.os_symbols) inputs.push_back({.source = os.executable->open(), .just_symbols = true});
+  if (!libraries.start_files) return inputs;
   auto crt1 = build_pep10_crt1(files ? *files : crt::sources());
   if (!crt1) return std::unexpected(fmt::format("cannot build crt1: {}", crt1.error()));
   // Link crt1.o first, since the OS calls address 0.

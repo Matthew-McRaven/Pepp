@@ -24,6 +24,7 @@
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
 #include "core/link/link_config.hpp"
 
 TEST_CASE("Assembler symbols in .debug_info", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
@@ -72,4 +73,23 @@ G:.EQUATE 0xFFFC
     CHECK((*units)[0].symbols == expected);
   };
   std::visit(f, result.open());
+}
+
+TEST_CASE("Line markers place debug symbols and macros", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  using namespace pepp::tc;
+  using namespace pepp::bts;
+  auto result = assemble_pep10(Pep10DriverConfig{}, {}, "# 7 \"b.inc\"\n.MACRO m\n.ENDM\nx:ASLA\n");
+  REQUIRE(result.elf() != nullptr);
+  const auto check = [](const auto &file) {
+    const auto info = section_bytes(*file, find_named_section(*file, ".debug_info"));
+    const auto abbrev = section_bytes(*file, find_named_section(*file, ".debug_abbrev"));
+    const CompileUnitReader<ElfEndian::be> units(info, abbrev);
+    const auto unit = units.unit(0).value();
+    // x's entry follows the unit's own.
+    const auto x = std::ranges::next(unit.begin())->value();
+    CHECK(x.find(AttributeNames::DW_AT_decl_file)->number == 2);
+    CHECK(x.find(AttributeNames::DW_AT_decl_line)->number == 9);
+    CHECK(read_macros(*file).value().at(0).line == 7);
+  };
+  std::visit(check, to_input_elf(*result.elf()));
 }

@@ -25,27 +25,12 @@
 
 using namespace pepp::tc;
 
-namespace {
-
-// Parses the file into the module. On failure, prints an error and returns false.
-bool read_module(ssa::Module &module, support::SourceFileTable &sources, const std::string &input_file,
-                 std::string_view march) {
-  const auto text = term::read_text(input_file);
-  if (!text) {
-    std::cerr << "error: cannot open input file '" << input_file << "'\n";
-    return false;
-  }
-  return term::parse_il(module, sources, *text, input_file, march);
-}
-
-} // namespace
-
 IlEmuTask::IlEmuTask(Options opts) : _opts(std::move(opts)) {}
 
 int IlEmuTask::run() {
   ssa::Module module;
   support::SourceFileTable sources;
-  if (!read_module(module, sources, _opts.input_file, _opts.march)) return 1;
+  if (!term::parse_il(module, sources, _opts.input_file, _opts.march)) return 1;
   // A deque keeps each module's address stable as it grows.
   std::deque<ssa::Module> extra_modules;
   std::vector<const ssa::Module *> modules{&module};
@@ -54,7 +39,7 @@ int IlEmuTask::run() {
     ssa::Module &extra = extra_modules.emplace_back();
     // A file without a target takes the input file's layout.
     extra.layout = module.layout;
-    if (!read_module(extra, sources, file, _opts.march)) return 1;
+    if (!term::parse_il(extra, sources, file, _opts.march)) return 1;
     else if (const auto target = data_layout_name(extra.layout); target != main_target) {
       std::cerr << file << ": error: targets " << target << ", but " << _opts.input_file << " targets " << main_target
                 << '\n';

@@ -64,8 +64,10 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   for (const auto kind : fmtcfg.listings)
     listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,
                                       addresses, format));
+  auto files = debug_files;
+  files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), split.mmios, debug_files,
+  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), split.mmios, files,
                              parser::defined_macros(program), machine, listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;

@@ -768,7 +768,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::statement(DiagnosticTable &d
   // This is particularly helpful for macros definitions where we need to associate the macro IR object with its inline
   // body.
   if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(lexer, _ctx); !ok) throw macro_error(ok.error());
+    if (const auto ok = _macro_capture.capture(cursor, lexer, _ctx); !ok) throw macro_error(ok.error());
   }
   const auto start_depth = _conditionals.depth();
   const auto start_ival = lexer.cursor().location();

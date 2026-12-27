@@ -32,6 +32,8 @@ AsmbContext::AsmbContext(support::SourceFileTable &sources) : _sources(sources) 
 
 support::SourceFileTable &AsmbContext::sources() noexcept { return _sources; }
 const support::SourceFileTable &AsmbContext::sources() const noexcept { return _sources; }
+support::LineTable &AsmbContext::line_directives() noexcept { return _line_directives; }
+const support::LineTable &AsmbContext::line_directives() const noexcept { return _line_directives; }
 std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { return _symtab; }
 std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
 std::shared_ptr<MacroRegistry> AsmbContext::macros() noexcept { return _macros; }

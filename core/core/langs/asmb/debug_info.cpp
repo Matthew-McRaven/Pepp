@@ -84,11 +84,12 @@ const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
 const bits::span<const pepp::bts::Abbreviation> pepp::tc::detail::unit_abbreviations = abbreviations;
 
 std::vector<pepp::tc::detail::DefinedSymbol>
-pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
+pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                  DebugFileTable &file_table) {
   using pepp::core::symbol::Binding;
   using pepp::core::symbol::Type;
   using enum pepp::bts::Tags;
-  std::vector<std::pair<const pepp::core::symbol::Entry *, u32>> declared;
+  std::vector<std::pair<const pepp::core::symbol::Entry *, support::SourceLocation>> declared;
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {
       const auto *declaration = line->typed_attribute<SymbolDeclaration>();
@@ -96,20 +97,22 @@ pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor,
       const auto &entry = *declaration->entry;
       const auto type = entry.value->type();
       if (entry.is_undefined() || is_local_label(entry) || type == Type::Deleted || type == Type::Empty) continue;
-      declared.emplace_back(&entry, line->location.physical_line());
+      declared.emplace_back(&entry, line->location);
     }
   }
-  std::ranges::stable_sort(declared, {}, &std::pair<const pepp::core::symbol::Entry *, u32>::second);
+  std::ranges::stable_sort(declared, {}, [](const auto &symbol) { return symbol.second.physical_line(); });
   // A label on a macro invocation is declared twice, by the invocation and by the first SymbolLine of its expansion.
   std::set<const pepp::core::symbol::Entry *> seen;
   std::vector<DefinedSymbol> ret;
-  for (const auto &[entry, line] : declared) {
+  for (const auto &[entry, location] : declared) {
     if (!seen.insert(entry).second) continue;
+    const auto [file, line] = file_table.coordinates(location);
     const auto type = entry->value->type();
     ret.push_back({.name = entry->name,
                    .tag = type == Type::Constant ? DW_TAG_constant
                           : type == Type::Code   ? DW_TAG_label
                                                  : DW_TAG_variable,
+                   .file = file,
                    .line = line,
                    .value = entry->value->value()(),
                    .section = entry->section_index,

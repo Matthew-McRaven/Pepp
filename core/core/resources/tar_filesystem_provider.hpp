@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <expected>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -46,12 +47,10 @@ public:
 
   // Return a provider backed by the compiled-in zstd-compressed books archive.
   static std::unique_ptr<TarFilesystemProvider> embedded();
+  // Open a compiled-in .tar.zst archive, or an empty one for zero bytes. Throws std::logic_error if it is broken.
+  static std::unique_ptr<TarFilesystemProvider> embedded(bits::span<const u8> compressed);
   // Index an open TAR archive. Caller-owned bytes backing the archive must outlive the provider.
-  static std::unique_ptr<TarFilesystemProvider> from_tar(bts::PackedInputTar tar);
-  // Return a provider by decompressing a zstd-compressed TAR archive in memory.
-  static std::unique_ptr<TarFilesystemProvider> from_zstd(bits::span<const u8> compressed);
-  // Return a provider from a .tar or .tar.zst file on disk.
-  static std::unique_ptr<TarFilesystemProvider> from_file(const std::filesystem::path &path);
+  static std::expected<std::unique_ptr<TarFilesystemProvider>, bts::TarError> from_tar(bts::PackedInputTar tar);
 
   std::string join(const std::string &path, const std::string &parent) const override;
   std::string dir_of(const std::string &path) const override;

@@ -19,6 +19,7 @@
 
 #include <CLI11.hpp>
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -31,18 +32,29 @@
 class CcTask : public Task {
 public:
   struct Options {
-    // C, assembly, object, archive and linker script files in command-line order. "-" reads C from stdin.
+    // The files and -l<name> libraries in command-line order. "-" reads C from stdin.
     std::vector<std::string> input_files;
     // Set by -E, -S and -c. Like GCC, stop at the earliest step requested.
     bool stop_after_preprocessing = false;
     bool stop_after_compiling = false;
     bool stop_after_assembling = false;
+    // Set by --version, -dumpversion, -dumpmachine and -v.
+    bool print_version = false;
+    bool dump_version = false;
+    bool dump_machine = false;
+    bool verbose = false;
     // The -o file. With -E, -S or -c, "-" means stdout. If empty, use GCC's default name.
     std::string output_file;
     // Set by -nostdlib. Omit the startup file, libc, compiler-rt and the symbols of the OS.
     bool no_standard_libraries = false;
     // Set by -nostartfiles.
     bool no_start_files = false;
+    // Set by -nodefaultlibs. Omit libc, compiler-rt and the symbols of the OS.
+    bool no_default_libraries = false;
+    // The -L directories, in command-line order.
+    std::vector<std::filesystem::path> library_path;
+    // The -T file. If empty, link with pep_user_script().
+    std::string linker_script;
     // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
     std::string il_file;
     std::string asm_file;

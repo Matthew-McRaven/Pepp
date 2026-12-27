@@ -22,7 +22,7 @@
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::c {
+namespace pepp::tc::support {
 
 // The #line directives of each file, which renumber later lines and rename the file. A file read twice shares its
 // directives.
@@ -33,21 +33,21 @@ public:
   void clear();
   // Record a #line directive. Later lines shift by a delta and report a new file, or the previous directive's file if
   // none is given.
-  void add(support::SourceFileID file, u32 first_line, i64 delta, support::SourceFileID presumed_file);
+  void add(SourceFileID file, u32 first_line, i64 delta, SourceFileID presumed_file);
   // Apply the latest #line directive at or before the physical line.
-  support::PresumedLocation presumed_location(support::SourceFileID file, u32 line) const;
+  PresumedLocation presumed_location(SourceFileID file, u32 line) const;
 
 private:
   struct Entry {
     u32 first_line;
     i64 delta;
-    support::SourceFileID presumed_file;
+    SourceFileID presumed_file;
   };
   // Returns the last directive starting at or before a line, or null if there is none.
-  const Entry *find(support::SourceFileID file, u32 line) const;
+  const Entry *find(SourceFileID file, u32 line) const;
 
   // Directives of each file sorted by first_line, keyed by file ID.
-  std::unordered_map<support::SourceFileID, std::vector<Entry>, bts::handle_hash<support::SourceFileID>> _entries;
+  std::unordered_map<SourceFileID, std::vector<Entry>, bts::handle_hash<SourceFileID>> _entries;
 };
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc::support

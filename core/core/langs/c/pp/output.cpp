@@ -117,12 +117,14 @@ void PreprocessedWriter::add(const Token &tok) {
     u32 next_line = _at_line_start ? _cur_line : _cur_line + 1;
     if (_line_markers) {
       const auto [file, line] = _ctx.locations().presumed_location(tok);
-      if (file != _cur_file || line != _cur_line) {
+      // Fill a gap of up to 7 lines with newlines. Otherwise write a marker.
+      if (file == _cur_file && line >= next_line && line - next_line <= 7) _out.append(line - next_line, '\n');
+      else {
         const std::string_view filename = file ? _ctx.sources().name(file) : "<stdin>";
         _out.append(fmt::format("# {} {}\n", line, quote_string(filename)));
         _cur_file = file;
-        next_line = line;
       }
+      next_line = line;
     }
     _cur_line = next_line;
     _at_line_start = true;

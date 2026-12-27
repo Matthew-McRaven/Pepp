@@ -23,6 +23,10 @@
 #include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/langs/expr/parser.hpp"
 
+namespace pepp::tc {
+class AsmbContext;
+} // namespace pepp::tc
+
 namespace pepp::tc::lex {
 // Syntax choices that differ between the assemblers.
 struct AsmbOptions {
@@ -64,6 +68,8 @@ std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
 std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind);
 // Consume a newline or the end of input, and return false without consuming anything if neither is next.
 bool match_line_end(AsmbCursor &cursor);
+// Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or consume nothing and return false.
+bool match_line_marker(AsmbCursor &cursor, AsmbContext &ctx);
 // Consume tokens up to the end of the line, or optionally up to a comment.
 void skip_to_line_end(AsmbCursor &cursor, bool before_comment);
 // True if the cursor holds unread tokens or the lexer holds unread text.

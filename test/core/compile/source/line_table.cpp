@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/compile/source/line_table.hpp"
 #include <catch/catch.hpp>
-#include "core/langs/c/line_table.hpp"
 
 TEST_CASE("C line directives retain the presumed file when the name is omitted",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::c::LineTable;
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using pepp::tc::support::LineTable;
   using pepp::tc::support::SourceFileID;
 
   LineTable table;

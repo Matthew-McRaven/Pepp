@@ -27,6 +27,7 @@
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/source/line_table.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
@@ -65,6 +66,8 @@ public:
 
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
+  support::LineTable &line_directives() noexcept;
+  const support::LineTable &line_directives() const noexcept;
   std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
   std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
   std::shared_ptr<MacroRegistry> macros() noexcept;
@@ -101,6 +104,7 @@ private:
   // Must precede _sources, which may bind to this table.
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
+  support::LineTable _line_directives;
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.

@@ -585,7 +585,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
     lex::AsmbCursor::Checkpoint cp(cursor);
-    if (const auto next = cursor.peek(); match_line_end(cursor)) {
+    if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, _ctx)) {
       auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
       return line;
@@ -613,8 +613,10 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
         if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
       } else ret = line(diag, symbol_decl);
       if (!ret) {
+        // The matched interval is invalid if the unrecognized token starts the line.
+        const auto matched = matched_interval(cursor);
         throw PepParserError(PepParserError::UnaryError::Token_Invalid, lex::token_repr(cursor.peek()),
-                             matched_interval(cursor));
+                             matched.valid() ? matched : cursor.peek().location.span);
       } else {
         ret->location = {lexer.file(), matched_interval(cursor)};
       }
@@ -628,7 +630,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   // This is particularly helpful for macros definitions where we need to associate the macro IR object with its inline
   // body.
   if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(lexer, _ctx); !ok) throw macro_error(ok.error());
+    if (const auto ok = _macro_capture.capture(cursor, lexer, _ctx); !ok) throw macro_error(ok.error());
   }
 
   const auto start_depth = _conditionals.depth();
@@ -636,7 +638,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::statement(DiagnosticTable &dia
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
   while (_conditionals.skipping() && input_remains(cursor, lexer) &&
          !_conditionals.resumes_at(cursor.peek(), start_depth)) {
-    cursor.advance();
+    if (!match_line_marker(cursor, _ctx)) cursor.advance();
     cursor.release();
   }
 

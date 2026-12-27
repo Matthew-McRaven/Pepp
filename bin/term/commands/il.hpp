@@ -18,12 +18,11 @@
 
 #include <CLI11.hpp>
 #include <string>
-#include <string_view>
 #include "../shared.hpp"
 #include "../task.hpp"
 #include "pass_options.hpp"
 
-// Command that reprints an SSA IL file in the printer's form.
+// Command that runs passes over an SSA IL file and prints the result.
 class IlTask : public Task {
 public:
   struct Options {
@@ -36,7 +35,6 @@ public:
 
   explicit IlTask(Options opts);
   int run() override;
-  int run_source(std::string_view text);
 
 private:
   std::vector<pepp::tc::Pass> passes() const;

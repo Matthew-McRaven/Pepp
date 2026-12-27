@@ -88,7 +88,7 @@ struct PreprocessorOptions {
 };
 
 void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options);
-// Applies the -nostdinc, -resource-dir, -D, -U and -include options, then opens a C file, or stdin for '-'.
+// Applies the -nostdinc, -resource-dir, -D, -U and -include options, then opens a source file, or stdin for '-'.
 std::expected<void, pepp::tc::c::PPError> open_source(pepp::tc::c::CompileContext &ctx, pepp::tc::c::Preprocessor &pp,
                                                       const PreprocessorOptions &options,
                                                       const std::string &input_file);
@@ -101,7 +101,10 @@ void print_diagnostics(const pepp::tc::c::CompileContext &ctx, const pepp::tc::D
 bool write_dependencies(const pepp::tc::c::CompileContext &ctx, const pepp::tc::c::Preprocessor &pp,
                         const DependencyOptions &options, const std::string &default_target,
                         const std::string &output_file);
-// Preprocesses a C file into the output file ('-' for stdout), or writes only the rule of -M there. Returns false after
+// Preprocesses a source and prints its messages. Returns nullopt after an error.
+std::optional<std::string> preprocess_source(pepp::tc::c::CompileContext &ctx, pepp::tc::c::Preprocessor &pp,
+                                             const PreprocessorOptions &options, const std::string &input_file);
+// Preprocesses a source into the output file ('-' for stdout), or writes only the rule of -M there. Returns false after
 // printing an error.
 bool preprocess_file(const pepp::tc::DataLayout &layout, const pepp::tc::c::CompileOptions &compile_options,
                      const PreprocessorOptions &options, const std::string &input_file, const std::string &output_file);

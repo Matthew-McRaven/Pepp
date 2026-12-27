@@ -14,10 +14,5 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include <CLI11.hpp>
-#include "../shared.hpp"
-#include "../task.hpp"
-
-void registerRepro(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags);
+         ASLA

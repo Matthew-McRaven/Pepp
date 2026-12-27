@@ -105,6 +105,7 @@ static_assert(sizeof(PackedTarHeader) == tar_block_size);
 struct TarError {
   enum class Code : u8 {
     CannotOpen,
+    CannotDecompress,
     TruncatedHeader,
     BadMagic,
     BadChecksum,

@@ -34,7 +34,7 @@ To inspect the passes, keep a program's unoptimized IL and give it to il:
 failing the check. To run a kept IL file:
   pepp-term ilemu corpus/collatz.O0.ssa $(printf -- '--extra-module=%s ' corpus/libc/*.ssa)
 
-check lets the stderr of cc and ilemu through to its own. --each-pass limits cc with --pass-limit and discards the
+check lets the stderr of cc and ilemu through to its own. --each-pass limits cc with --opt-bisect and discards the
 stderr of each command that exits with 0. cc then restores SSA form with gcm or ssa if needed. cc legalizes the IL only
 for the backend, so only --emu checks legalization.
 
@@ -75,7 +75,7 @@ def check_program(program, level, out, arguments, limit=None):
     il = out / f"{program.name}.O{level}.ssa"
     asm = il.with_suffix(".pep")
     quiet = limit is not None
-    limits = [] if limit is None else [f"--pass-limit={limit}"]
+    limits = [] if limit is None else [f"--opt-bisect=0-{limit}"]
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
         run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-il", il, program.source], quiet)

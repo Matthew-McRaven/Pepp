@@ -234,6 +234,7 @@ std::optional<u64> pepp::bts::PackedTarHeader::parsed_mtime() const noexcept {
 std::string_view pepp::bts::TarError::to_string(Code code) {
   switch (code) {
   case CannotOpen: return "cannot open file";
+  case CannotDecompress: return "cannot decompress archive";
   case TruncatedHeader: return "truncated tar header";
   case BadMagic: return "invalid ustar magic";
   case BadChecksum: return "header checksum mismatch";

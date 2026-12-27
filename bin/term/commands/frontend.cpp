@@ -35,8 +35,13 @@ std::optional<pepp::tc::DataLayout> term::parse_march(std::string_view march) {
   return ret;
 }
 
-bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std::string_view text,
-                    std::string_view input_file, std::string_view march) {
+bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std::string_view input_file,
+                    std::string_view march) {
+  const auto text = read_text(input_file);
+  if (!text) {
+    std::cerr << "error: cannot open input file '" << input_file << "'\n";
+    return false;
+  }
   std::optional<DataLayout> march_layout;
   if (!march.empty()) {
     march_layout = parse_march(march);
@@ -46,7 +51,7 @@ bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std:
 
   DiagnosticTable diagnostics;
   const auto file = sources.find_or_add(std::string(input_file));
-  ssa::parse(diagnostics, module, sources, text, file);
+  ssa::parse(diagnostics, module, sources, *text, file);
   print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return false;
   // parse() overwrites the -march layout with the file's target, so a different layout name means the two disagree.
@@ -76,8 +81,9 @@ std::optional<std::string> term::current_directory() {
 }
 
 void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::SourceFileTable &sources,
-                             std::string_view default_file, Severity least_severity) {
-  std::cerr << format_diagnostics(diagnostics, sources, default_file, least_severity);
+                             std::string_view default_file, Severity least_severity,
+                             const PresumedLocationOf &presumed_location) {
+  std::cerr << format_diagnostics(diagnostics, sources, default_file, least_severity, presumed_location);
 }
 
 bool term::write_output(const std::string &path, std::string_view text) {

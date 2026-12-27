@@ -16,10 +16,10 @@
  */
 #pragma once
 
+#include "core/compile/source/line_table.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/integers.h"
 #include "core/langs/c/expansion_table.hpp"
-#include "core/langs/c/line_table.hpp"
 
 namespace pepp::tc::c {
 
@@ -43,7 +43,7 @@ public:
   support::SourceFileID presumed_file(const Token &tok) const;
 
 private:
-  LineTable _lines;
+  support::LineTable _lines;
   ExpansionTable _expansions;
 };
 

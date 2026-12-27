@@ -35,7 +35,7 @@ tar_files(const std::vector<std::pair<std::string, std::string>> &files) {
   for (const auto &[path, text] : files) REQUIRE(writer.add_file(path, make_storage(text)));
   auto tar = bts::to_input_tar(writer);
   REQUIRE(tar);
-  return TarFilesystemProvider::from_tar(std::move(*tar));
+  return TarFilesystemProvider::from_tar(std::move(*tar)).value();
 }
 } // namespace
 
@@ -83,7 +83,7 @@ main:    SUBSP   10,i
     const auto files = tar_files({{"compiler-rt/value.c", "\nint value(void) { return x; }\n"}});
     const auto undeclared = tc::build_pep10_compiler_rt(*files);
     REQUIRE(!undeclared);
-    CHECK(undeclared.error().starts_with("compiler-rt/value.c:2: "));
+    CHECK(undeclared.error().starts_with("compiler-rt/value.c:2:26: error: "));
     CHECK(!tc::build_pep10_compiler_rt(TarFilesystemProvider(nullptr)));
   }
 }

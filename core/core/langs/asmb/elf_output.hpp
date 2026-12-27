@@ -36,11 +36,14 @@
 #include "fmt/format.h"
 
 namespace pepp::tc {
+class AsmbContext;
 
 // File names for .debug_line's source and listing units, and the directory they are relative to.
 // Replaces the default when a non-empty string.
 struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
+  // Supplies the files and #line records of source lines. If null, every line is in the source.
+  const AsmbContext *context = nullptr;
 };
 
 struct ElfResult {
