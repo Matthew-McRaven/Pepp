@@ -17,7 +17,7 @@
 #include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include <algorithm>
 #include <array>
-#include "core/compile/ir_ssa/builder.hpp"
+#include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/runtime_libcalls.hpp"
 
@@ -38,7 +38,6 @@ void declare(Module &module, bts::StringID name, const Signature &signature) {
 }
 
 void expand(Module &module, Function &fn) {
-  Builder builder(fn);
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
       const Libcall *libcall = find_libcall(ins.op.op);
@@ -51,7 +50,7 @@ void expand(Module &module, Function &fn) {
       declare(module, symbol, signature);
 
       std::array<Ref, 2> arguments = ins.args;
-      const Ref site = builder.new_call_site({arguments, signature});
+      const Ref site = fn.new_call_site({arguments, signature});
       ins.op = Operation{Op::Call};
       ins.args = {fn.get_con(Con{SymbolAddress{symbol, 0}}), site};
     }

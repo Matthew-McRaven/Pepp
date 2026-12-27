@@ -25,9 +25,9 @@ TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind
 
   Function fn;
   Builder builder(fn);
-  Block *start = builder.new_block({});
-  Block *dead = builder.new_block({});
-  Block *done = builder.new_block({});
+  Block *start = fn.new_block({});
+  Block *dead = fn.new_block({});
+  Block *done = fn.new_block({});
   builder.switch_to_block(start);
   builder.place_jump({JumpOp::Jump, {}, {BlockCall{done}}});
   builder.switch_to_block(dead);

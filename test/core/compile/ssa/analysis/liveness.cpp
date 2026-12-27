@@ -33,10 +33,10 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
 
   Function fn;
   Builder builder(fn);
-  Block *start = builder.new_block({});
-  Block *header = builder.new_block({});
-  Block *body = builder.new_block({});
-  Block *done = builder.new_block({});
+  Block *start = fn.new_block({});
+  Block *header = fn.new_block({});
+  Block *body = fn.new_block({});
+  Block *done = fn.new_block({});
   // The loop carries i and reads limit. Only done reads scale, and killed dies at the jump into the loop.
   const Ref killed = fn.new_tmp(ValueClass::I16);
   const Ref limit = fn.new_tmp(ValueClass::I16);
@@ -61,7 +61,7 @@ TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   builder.place_jump({JumpOp::Jump, {}, {BlockCall{header, {next}}}});
   std::array<Ref, 2> passed{scale, i};
   std::array params{AbiParam{{Encoding::Float, 64}}, AbiParam{{Encoding::Bits, 16}}};
-  const Ref call = builder.new_call_site({.args = passed, .signature = {.params = params}});
+  const Ref call = fn.new_call_site({.args = passed, .signature = {.params = params}});
   builder.switch_to_block(done);
   builder.place({Op::Call, ValueClass::None, {}, {zero_con, call}});
   builder.place_jump({JumpOp::Ret});

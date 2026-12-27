@@ -40,8 +40,8 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Module module;
   Function fn;
   Builder builder(fn);
-  Block *start = builder.new_block(module.names.intern("start"));
-  Block *unplaced = builder.new_block(module.names.intern("lost"));
+  Block *start = fn.new_block(module.names.intern("start"));
+  Block *unplaced = fn.new_block(module.names.intern("lost"));
   builder.switch_to_block(start);
   builder.place_jump({JumpOp::Jump, {}, {BlockCall{unplaced}}});
   const auto errors = verify(fn, module);
@@ -81,7 +81,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   std::array params{AbiParam{{Encoding::Bits, 16}}};
   malformed.signature.params = params;
   Builder malformed_builder(malformed);
-  Block *entry = malformed_builder.new_block({});
+  Block *entry = malformed.new_block({});
   malformed_builder.append_block_param(entry, ValueClass::I32);
   malformed_builder.switch_to_block(entry);
   malformed_builder.place_jump({});
@@ -97,9 +97,9 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   // The parser rejects or never builds these instructions, so only a Builder can place them.
   Function caller;
   Builder caller_builder(caller);
-  Block *body = caller_builder.new_block(module.names.intern("start"));
+  Block *body = caller.new_block(module.names.intern("start"));
   const Ref result = caller.new_tmp(ValueClass::I16);
-  const Ref site = caller_builder.new_call_site({{}, {params, {}}});
+  const Ref site = caller.new_call_site({{}, {params, {}}});
   caller_builder.switch_to_block(body);
   caller_builder.place({Op::Call, ValueClass::I16, {}, {undef}});
   caller_builder.place({Op::Call, ValueClass::I16, result, {undef, site}});
@@ -127,13 +127,13 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   // The four errors come from a Con result, a call argument, a parameter and a ret value.
   Function dangling;
   Builder dangling_builder(dangling);
-  Block *first = dangling_builder.new_block(module.names.intern("start"));
+  Block *first = dangling.new_block(module.names.intern("start"));
   // The printer adds a suffix to a repeated name.
-  Block *second = dangling_builder.new_block(module.names.intern("start"));
+  Block *second = dangling.new_block(module.names.intern("start"));
   const Ref missing = Ref::tmp(TmpID{9});
   // The second argument names the call site that lists it, which gets CallID 1.
   std::array missing_args{missing, Ref::call(CallID{1})};
-  const Ref dangling_site = dangling_builder.new_call_site({missing_args, {params, {}}});
+  const Ref dangling_site = dangling.new_call_site({missing_args, {params, {}}});
   Ins copy{Op::Copy, ValueClass::I16, undef, {undef}};
   copy.set_location(SourceLocationID{9});
   // Location 1 has an invalid file ID, which no table contains.
@@ -190,7 +190,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Function undefined_use;
   undefined_use.signature.result = params[0];
   Builder use_builder(undefined_use);
-  Block *use_start = use_builder.new_block(module.names.intern("start"));
+  Block *use_start = undefined_use.new_block(module.names.intern("start"));
   use_builder.switch_to_block(use_start);
   use_builder.place_jump({JumpOp::Ret, undefined_use.new_tmp(ValueClass::I16)});
   const auto use_errors = verify_ssa(undefined_use, module);
@@ -251,7 +251,7 @@ define @f(%n: i32) -> i32 {
 
   Function callee;
   Builder callee_builder(callee);
-  callee_builder.switch_to_block(callee_builder.new_block({}));
+  callee_builder.switch_to_block(callee.new_block({}));
   callee_builder.place_jump({JumpOp::Ret, undef});
   // A result's aggregate must be a type of the module, and the data type must be as wide as a pointer.
   const DataType pointer = pointer_type(module.layout);
@@ -275,8 +275,8 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
   Module module;
   Function function;
   Builder builder(function);
-  Block *source = builder.new_block({});
-  Block *target = builder.new_block({});
+  Block *source = function.new_block({});
+  Block *target = function.new_block({});
   builder.switch_to_block(source);
   builder.place_jump({JumpOp::Jump, {}, {BlockCall{target}}});
   builder.switch_to_block(target);

@@ -48,7 +48,7 @@ struct BreakContinue {
 
 struct FunctionState {
   FunctionState(ModuleState &module_state, ssa::Function &fn)
-      : module_state(module_state), fn(fn), builder(fn), start(builder.new_block({})) {
+      : module_state(module_state), fn(fn), builder(fn), start(fn.new_block({})) {
     builder.switch_to_block(start);
   }
 

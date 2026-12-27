@@ -157,8 +157,7 @@ std::size_t find_call_to_inline(const InlineFunctionInfo &info, const Block &blo
 // Maps the values of one inlined copy of a callee.
 class ValueMapper {
 public:
-  ValueMapper(Builder &builder, Function &caller, const Function &callee)
-      : _builder(builder), _caller(caller), _callee(callee), _tmps(callee.tmps.size()) {
+  ValueMapper(Function &caller, const Function &callee) : _caller(caller), _callee(callee), _tmps(callee.tmps.size()) {
     for (u32 i = 1; i < callee.tmps.size(); ++i) _tmps[i] = caller.new_tmp(callee.tmps[i].cls, callee.tmps[i].name);
   }
 
@@ -169,11 +168,10 @@ public:
     const CallSite &site = _callee.calls[ref.index];
     std::vector<Ref> args;
     for (const Ref arg : site.args) args.push_back(map_value(arg));
-    return _builder.new_call_site({args, site.signature});
+    return _caller.new_call_site({args, site.signature});
   }
 
 private:
-  Builder &_builder;
   Function &_caller;
   const Function &_callee;
   // Indexed by the callee's TmpID. Index 0 is the null Ref.
@@ -181,8 +179,8 @@ private:
 };
 
 // Removes a call, and returns a new block holding everything after it, jump included.
-Block *split_after_call(Builder &builder, Block &block, std::size_t ins_index) {
-  Block *rest = builder.new_block(block.name);
+Block *split_after_call(Function &caller, Block &block, std::size_t ins_index) {
+  Block *rest = caller.new_block(block.name);
   const auto call = std::next(block.ins.begin(), ins_index);
   rest->ins.assign(std::next(call), block.ins.end());
   block.ins.erase(call, block.ins.end());
@@ -265,15 +263,15 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   const Ins call = block.ins[ins_index];
   // New call sites may move Function::calls, but the span points into the arena.
   const std::span<const Ref> args = call_site(caller, call).args;
-  Block *rest = split_after_call(builder, block, ins_index);
+  Block *rest = split_after_call(caller, block, ins_index);
   const TypeID result_aggregate = callee.signature.result.aggregate;
   const Ref result_slot = define_result(info, builder, call, result_aggregate, *rest);
 
-  ValueMapper values(builder, caller, callee);
+  ValueMapper values(caller, callee);
   // Indexed by the callee's Block::id. Entry 0, the copy of the callee's start, is the block holding the call.
   std::vector<Block *> copies{&block};
   for (const Block *from : callee.blocks | std::views::drop(1)) {
-    Block *copy = copies.emplace_back(builder.new_block(from->name));
+    Block *copy = copies.emplace_back(caller.new_block(from->name));
     for (const TmpID param : from->params) builder.append_block_param(copy, values.map_value(Ref::tmp(param)));
   }
   caller.blocks.insert(caller.blocks.begin() + block_index + 1, copies.begin() + 1, copies.end());

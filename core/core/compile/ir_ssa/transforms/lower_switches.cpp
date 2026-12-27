@@ -96,7 +96,7 @@ void lower_to_chain(Function &fn, Block &block) {
   Builder builder(fn);
   Block *current = &block;
   for (std::size_t i = 0; i < tests.size(); ++i) {
-    Block *const next = i + 1 < tests.size() ? builder.new_block(block.name) : default_block;
+    Block *const next = i + 1 < tests.size() ? fn.new_block(block.name) : default_block;
     builder.switch_to_block(current);
     const std::size_t first = tests[i].front();
     if (tests[i].size() == 1) {

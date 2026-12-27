@@ -38,12 +38,25 @@ u32 find_or_add(std::vector<T> &entries, const T &value, Equal equal = {}) {
 }
 } // namespace
 
+Block *Function::new_block(bts::StringID name) {
+  auto *block = arena.make<Block>();
+  block->name = name;
+  return block;
+}
+
 Ref Function::new_tmp(ValueClass cls, bts::StringID name) {
   tmps.push_back({name, cls});
   return Ref::tmp(TmpID{static_cast<u32>(tmps.size() - 1)});
 }
 
 Ref Function::get_con(const Con &con) { return Ref::con(ConID{find_or_add(cons, con, same_con)}); }
+
+Ref Function::new_call_site(const CallSite &site) {
+  CallSite &added = calls.emplace_back(site);
+  added.args = arena.copy_array<Ref>(added.args);
+  added.signature.params = arena.copy_array<AbiParam>(added.signature.params);
+  return Ref::call(CallID{static_cast<u32>(calls.size() - 1)});
+}
 
 SourceLocationID Function::get_location(const support::SourceLocation &location) {
   return SourceLocationID{find_or_add(locations, location)};

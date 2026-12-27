@@ -39,7 +39,7 @@ void place_copies(Function &fn, Block &pred, BlockCall &target, std::span<const 
     target.block->ins.insert(target.block->ins.begin(), copies.begin(), copies.end());
   else {
     Builder builder(fn);
-    Block *split = builder.new_block(target.block->name);
+    Block *split = fn.new_block(target.block->name);
     builder.switch_to_block(split);
     for (const Ins &copy : copies) builder.place(copy);
     builder.place_jump({JumpOp::Jump, {}, {BlockCall{target.block}}});

@@ -135,7 +135,7 @@ RecursiveCallBlocks find_recursive_call_blocks(const Function &fn, const DataLay
 Block *insert_header(Function &fn) {
   Builder builder(fn);
   Block &start = *fn.start();
-  Block *header = builder.new_block(start.name);
+  Block *header = fn.new_block(start.name);
   header->params = std::exchange(start.params, {});
   std::vector<Ref> args;
   for (const TmpID param : header->params) {

@@ -51,9 +51,13 @@ struct Function {
   // Indexed by SourceLocationID. Entry 0 means no location.
   std::vector<support::SourceLocation> locations{support::SourceLocation{}};
 
+  // Callers must place the block (e.g., with Builder::switch_to_block()).
+  Block *new_block(bts::StringID name);
   Ref new_tmp(ValueClass cls, bts::StringID name = {});
   // Returns a Ref to the constant, appending to cons only if no entry equals it.
   Ref get_con(const Con &con);
+  // Copies the arguments and parameter types into the arena. The returned Ref is a Call's second operand.
+  Ref new_call_site(const CallSite &site);
   // Returns the ID of the location, appending to locations only if no entry equals it.
   SourceLocationID get_location(const support::SourceLocation &location);
 

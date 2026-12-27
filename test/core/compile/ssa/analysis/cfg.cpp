@@ -64,8 +64,8 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   // The IL parser rejects an undefined block, so only a Builder can leave a jump target unplaced.
   Function dangling;
   Builder dangling_builder(dangling);
-  Block *entry = dangling_builder.new_block({});
-  Block *unplaced = dangling_builder.new_block({});
+  Block *entry = dangling.new_block({});
+  Block *unplaced = dangling.new_block({});
   dangling_builder.switch_to_block(entry);
   dangling_builder.place_jump({JumpOp::Jump, {}, {BlockCall{unplaced}}});
   CHECK_THROWS_AS(ControlFlowGraph{dangling}, std::logic_error);

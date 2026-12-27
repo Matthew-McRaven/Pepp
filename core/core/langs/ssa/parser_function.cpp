@@ -219,7 +219,7 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
   std::vector<Ref> refs;
   for (std::size_t i = 0; i < args.size(); ++i)
     refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type, _module.layout)));
-  const Ref site = body.builder.new_call_site({refs, {params, returned, false}});
+  const Ref site = body.fn.new_call_site({refs, {params, returned, false}});
   // A call may discard a result listed in its function type.
   const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::None;
   place(body, result, Op::Call, cls, {target, site}, attributes.location);
@@ -488,7 +488,7 @@ NameEntry<Ref> &Parser::value_entry(Body &body, const Token &name) {
 
 NameEntry<Block *> &Parser::block_entry(Body &body, const Token &label) {
   const auto [it, added] = body.blocks.try_emplace(_module.names.intern(label.text));
-  if (added) it->second = {.target = body.builder.new_block(it->first), .first_location = label.location};
+  if (added) it->second = {.target = body.fn.new_block(it->first), .first_location = label.location};
   return it->second;
 }
 

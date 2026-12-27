@@ -20,12 +20,6 @@
 
 namespace pepp::tc::ssa {
 
-Block *Builder::new_block(bts::StringID name) {
-  auto *block = _fn.arena.make<Block>();
-  block->name = name;
-  return block;
-}
-
 Ref Builder::append_block_param(Block *block, ValueClass cls, bts::StringID name) {
   const Ref param = _fn.new_tmp(cls, name);
   append_block_param(block, param);
@@ -40,13 +34,6 @@ void Builder::append_argument(Block *block, std::size_t target, Ref arg) {
 }
 
 void Builder::set_tmp_class(Ref tmp, ValueClass cls) { _fn.tmps[tmp.index].cls = cls; }
-
-Ref Builder::new_call_site(const CallSite &site) {
-  CallSite &added = _fn.calls.emplace_back(site);
-  added.args = _fn.arena.copy_array<Ref>(added.args);
-  added.signature.params = _fn.arena.copy_array<AbiParam>(added.signature.params);
-  return Ref::call(CallID{static_cast<u32>(_fn.calls.size() - 1)});
-}
 
 Ins Builder::new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name) {
   const Ref slot = _fn.new_tmp(pointer, name);

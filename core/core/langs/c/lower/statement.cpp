@@ -82,9 +82,9 @@ std::expected<void, Unimplemented> branch_on(FunctionState &state, const Express
 
 // Without an 'else', the false target is the end block (C23 6.8.4.1p2).
 std::expected<void, Unimplemented> lower_if(FunctionState &state, const IfStatement &statement) {
-  ssa::Block *then_block = state.builder.new_block({});
-  ssa::Block *end_block = state.builder.new_block({});
-  ssa::Block *else_block = statement.when_false ? state.builder.new_block({}) : end_block;
+  ssa::Block *then_block = state.fn.new_block({});
+  ssa::Block *end_block = state.fn.new_block({});
+  ssa::Block *else_block = statement.when_false ? state.fn.new_block({}) : end_block;
   if (const auto lowered = branch_on(state, statement.condition, then_block, else_block); !lowered) return lowered;
   enter_block(state, then_block);
   if (const auto lowered = lower_statement(state, *statement.when_true); !lowered) return lowered;
@@ -110,9 +110,9 @@ std::expected<void, Unimplemented> lower_break_continue_body(FunctionState &stat
 // 'continue' and the end of the body jump to the header block, which tests the controlling expression (C23 6.8.5.1p1,
 // 6.8.6.2p2).
 std::expected<void, Unimplemented> lower_while(FunctionState &state, const WhileStatement &statement) {
-  ssa::Block *header_block = state.builder.new_block({});
-  ssa::Block *end_block = state.builder.new_block({});
-  ssa::Block *body_block = state.builder.new_block({});
+  ssa::Block *header_block = state.fn.new_block({});
+  ssa::Block *end_block = state.fn.new_block({});
+  ssa::Block *body_block = state.fn.new_block({});
   enter_block(state, header_block);
   if (const auto lowered = branch_on(state, statement.condition, body_block, end_block); !lowered) return lowered;
   enter_block(state, body_block);
@@ -126,9 +126,9 @@ std::expected<void, Unimplemented> lower_while(FunctionState &state, const While
 // 'continue' jumps to the condition block, which tests the controlling expression after the body (C23 6.8.5.2p1,
 // 6.8.6.2p2).
 std::expected<void, Unimplemented> lower_do(FunctionState &state, const DoStatement &statement) {
-  ssa::Block *body_block = state.builder.new_block({});
-  ssa::Block *condition_block = state.builder.new_block({});
-  ssa::Block *end_block = state.builder.new_block({});
+  ssa::Block *body_block = state.fn.new_block({});
+  ssa::Block *condition_block = state.fn.new_block({});
+  ssa::Block *end_block = state.fn.new_block({});
   enter_block(state, body_block);
   if (const auto lowered = lower_break_continue_body(state, *statement.body, {end_block, condition_block}); !lowered)
     return lowered;
@@ -144,12 +144,12 @@ std::expected<void, Unimplemented> lower_for(FunctionState &state, const ForStat
   if (statement.init) {
     if (const auto lowered = lower_statement(state, *statement.init); !lowered) return lowered;
   }
-  ssa::Block *header_block = state.builder.new_block({});
-  ssa::Block *end_block = state.builder.new_block({});
-  ssa::Block *increment_block = statement.increment ? state.builder.new_block({}) : nullptr;
+  ssa::Block *header_block = state.fn.new_block({});
+  ssa::Block *end_block = state.fn.new_block({});
+  ssa::Block *increment_block = statement.increment ? state.fn.new_block({}) : nullptr;
   enter_block(state, header_block);
   if (statement.condition) {
-    ssa::Block *body_block = state.builder.new_block({});
+    ssa::Block *body_block = state.fn.new_block({});
     if (const auto lowered = branch_on(state, *statement.condition, body_block, end_block); !lowered) return lowered;
     enter_block(state, body_block);
   }
@@ -167,7 +167,7 @@ std::expected<void, Unimplemented> lower_for(FunctionState &state, const ForStat
 // Returns the block of a label. The first goto or label to use it creates the block.
 ssa::Block *label_block(FunctionState &state, IdentID label) {
   const auto [entry, inserted] = state.labels.try_emplace(label);
-  if (inserted) entry->second = state.builder.new_block(state.module_state.intern_name(label));
+  if (inserted) entry->second = state.fn.new_block(state.module_state.intern_name(label));
   return entry->second;
 }
 
@@ -178,12 +178,12 @@ ssa::Block *switch_label_block(FunctionState &state, const Label &label) {
   ssa::Jump &jump = state.switch_block->jump;
   auto &names = state.module_state.module.names;
   if (const auto *case_label = std::get_if<CaseLabel>(&label)) {
-    ssa::Block *block = state.builder.new_block(names.intern("sw.bb"));
+    ssa::Block *block = state.fn.new_block(names.intern("sw.bb"));
     jump.case_values.push_back(as_signed(case_label->value));
     jump.targets.push_back(ssa::BlockCall{block});
     return block;
   } else {
-    ssa::Block *block = state.builder.new_block(names.intern("sw.default"));
+    ssa::Block *block = state.fn.new_block(names.intern("sw.default"));
     jump.targets[0].block = block;
     return block;
   }
@@ -214,7 +214,7 @@ std::expected<void, Unimplemented> lower_switch(FunctionState &state, const Swit
   const auto value = lower_operand(state, statement.condition);
   if (!value) return std::unexpected(value.error());
   ssa::Block *switch_block = state.builder.current();
-  ssa::Block *end_block = state.builder.new_block(state.module_state.module.names.intern("sw.epilog"));
+  ssa::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
   state.builder.place_jump({ssa::JumpOp::Switch, *value, {ssa::BlockCall{}}});
   ssa::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
   ssa::Block *const outer_continue =
@@ -244,7 +244,7 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
     return lower_compound_statement(state, *compound);
   // Code after a jump is unreachable, so open a block that remove_unreachable_blocks drops later.
-  if (!state.builder.current()) state.builder.switch_to_block(state.builder.new_block({}));
+  if (!state.builder.current()) state.builder.switch_to_block(state.fn.new_block({}));
   if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
     return lower_return(state, *returned);
   else if (const auto *declarations = std::get_if<DeclarationStatement>(&statement.node))

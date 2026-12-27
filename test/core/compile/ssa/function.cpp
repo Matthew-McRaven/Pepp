@@ -26,8 +26,8 @@ TEST_CASE("IL blocks and functions", "[scope:core][scope:core.compile][kind:unit
   Function fn;
   const pepp::tc::support::SourceLocation where{pepp::tc::support::SourceFileID{1}, pepp::tc::support::Location{2, 4}};
   Builder builder(fn);
-  auto *start = builder.new_block({});
-  auto *done = builder.new_block({});
+  auto *start = fn.new_block({});
+  auto *done = fn.new_block({});
   const Ref x = fn.new_tmp(ValueClass::I16);
   CHECK_THROWS_AS(builder.place({Op::Copy, ValueClass::I16}), std::logic_error);
   CHECK_THROWS_AS(builder.place_jump({}), std::logic_error);

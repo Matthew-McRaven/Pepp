@@ -27,9 +27,9 @@ TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:
 
   Function fn;
   Builder builder(fn);
-  Block *start = builder.new_block({});
-  Block *loop = builder.new_block({});
-  Block *done = builder.new_block({});
+  Block *start = fn.new_block({});
+  Block *loop = fn.new_block({});
+  Block *done = fn.new_block({});
   const Ref x = fn.new_tmp(ValueClass::I16);
   const Ref p = builder.append_block_param(loop, ValueClass::I16);
   const Ref unused = fn.new_tmp(ValueClass::I16);
@@ -42,7 +42,7 @@ TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:
   builder.place({Op::Add, ValueClass::I16, x, {x, x}});
   std::array passed{p, x};
   std::array params{AbiParam{{Encoding::Bits, 16}}, AbiParam{{Encoding::Bits, 16}}};
-  const Ref site = builder.new_call_site({.args = passed, .signature = {.params = params}});
+  const Ref site = fn.new_call_site({.args = passed, .signature = {.params = params}});
   builder.place({Op::Call, ValueClass::None, {}, {zero_con, site}});
   builder.place_jump({JumpOp::Brif, p, {BlockCall{loop, {x}}, BlockCall{done}}});
   builder.switch_to_block(done);

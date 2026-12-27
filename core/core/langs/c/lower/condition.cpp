@@ -51,7 +51,7 @@ std::expected<void, Unimplemented> branch_on_value(FunctionState &state, const E
 std::expected<void, Unimplemented> branch_on_logical_operator(FunctionState &state, const BinaryExpression &binary,
                                                               const ssa::BlockCall &on_true,
                                                               const ssa::BlockCall &on_false) {
-  const ssa::BlockCall second{state.builder.new_block({})};
+  const ssa::BlockCall second{state.fn.new_block({})};
   const bool is_and = binary.op == expr::BinaryOp::LogicalAnd;
   if (const auto lowered = lower_condition(state, *binary.lhs, is_and ? second : on_true, is_and ? on_false : second);
       !lowered)
@@ -70,8 +70,8 @@ struct OperandBlock {
 // the second and third operands, in that order.
 std::expected<std::array<OperandBlock, 2>, Unimplemented> branch_to_operands(FunctionState &state,
                                                                              const ConditionalExpression &conditional) {
-  const std::array operands{OperandBlock{state.builder.new_block({}), conditional.when_true},
-                            OperandBlock{state.builder.new_block({}), conditional.when_false}};
+  const std::array operands{OperandBlock{state.fn.new_block({}), conditional.when_true},
+                            OperandBlock{state.fn.new_block({}), conditional.when_false}};
   const ssa::BlockCall second{operands[0].block};
   const ssa::BlockCall third{operands[1].block};
   if (const auto lowered = lower_condition(state, *conditional.condition, second, third); !lowered)
@@ -112,7 +112,7 @@ std::expected<void, Unimplemented> lower_condition(FunctionState &state, const E
 std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &state, const Expression &expression) {
   const auto cls = value_class_or_unimplemented(state, expression, "this expression");
   if (!cls) return std::unexpected(cls.error());
-  ssa::Block *join = state.builder.new_block({});
+  ssa::Block *join = state.fn.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);
   const ssa::BlockCall one{join, {state.fn.get_con({i64{1}})}};
   const ssa::BlockCall zero{join, {ssa::zero_con}};
@@ -126,7 +126,7 @@ std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState 
                                                                   const ConditionalExpression &conditional) {
   const auto cls = value_class_or_unimplemented(state, expression, "this expression");
   if (!cls) return std::unexpected(cls.error());
-  ssa::Block *join = state.builder.new_block({});
+  ssa::Block *join = state.fn.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);
   const auto operands = branch_to_operands(state, conditional);
   if (!operands) return std::unexpected(operands.error());

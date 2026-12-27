@@ -26,7 +26,6 @@ class Builder {
 public:
   explicit Builder(Function &fn) : _fn(fn) {}
 
-  Block *new_block(bts::StringID name);
   // Appends a new temporary to the block's parameters and returns its Ref. The block may already have a jump.
   Ref append_block_param(Block *block, ValueClass cls, bts::StringID name = {});
   // Appends an existing temporary to the block's parameters (e.g., one used before its definition).
@@ -37,8 +36,6 @@ public:
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
   const Con &con_of(Ref con) const { return _fn.cons[con.index]; }
-  // Copies the arguments and parameter types into the arena. The returned Ref is a Call's second operand.
-  Ref new_call_site(const CallSite &site);
   // Returns an unplaced alloc for the caller to insert into the start block. Throws std::logic_error if the alignment
   // is not a power of two.
   Ins new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name = {});
