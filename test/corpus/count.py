@@ -192,13 +192,13 @@ def merge_counters(name, runs, builds, failures):
             failures[index, str(error).splitlines()[-1]].append(name)
 
 
-def print_failures(failures, passes):
+def print_failures(failures, descriptions):
     """Prints the number of programs failing each build with each error, and one of them."""
     for (index, error), names in sorted(failures.items()):
-        print(f"{passes[index]} (run {index}): {len(names)} failed (e.g., {names[0]}): {error}")
+        print(f"{descriptions[index]}: {len(names)} failed (e.g., {names[0]}): {error}")
 
 
-def count_builds(programs, passes, count_runs, build_flags, arguments):
+def count_builds(programs, descriptions, count_runs, build_flags, arguments):
     """Returns each program's runs, adding build N's counters to run N. Prints the tables and the failed builds."""
     tables = {}
     failures = collections.defaultdict(list)
@@ -220,7 +220,7 @@ def count_builds(programs, passes, count_runs, build_flags, arguments):
     finally:
         # Drop the queued jobs if the user interrupts.
         pool.shutdown(cancel_futures=True)
-    print_failures(failures, passes)
+    print_failures(failures, descriptions)
     return tables
 
 
@@ -233,7 +233,9 @@ def count_programs(programs, arguments):
     """Prints the counters, plus the means under --each-pass, and returns the tables."""
     passes = ["input", *list_passes(programs[0], arguments)] if arguments.each_pass else []
     build_flags = [[f"--pass-limit={limit}"] for limit in range(len(passes))]
-    tables = count_builds(programs, passes, count_program, build_flags, arguments)
+    descriptions = [f"up to {name} (pass {limit})" if limit else "with no optional pass"
+                    for limit, name in enumerate(passes)]
+    tables = count_builds(programs, descriptions, count_program, build_flags, arguments)
     if len(passes) > 1:
         for counter in mean_counters(arguments):
             print_pass_means(counter, passes, tables, benchmark_names(programs))
@@ -241,24 +243,26 @@ def count_programs(programs, arguments):
 
 
 def left_out_builds(passes, arguments):
-    """Returns each build's left out pass and cc flags. The full build comes last, with "none" left out."""
+    """Returns each build's name, description and cc flags. The full build comes last, with the name "none"."""
     numbers = range(1, len(passes) + 1)
-    builds = [(name, ["--opt-bisect=" + ",".join(str(other) for other in numbers if other != number)])
+    builds = [(name, f"without {name} (pass {number})",
+               ["--opt-bisect=" + ",".join(str(other) for other in numbers if other != number)])
               for number, name in zip(numbers, passes)]
     if arguments.emu:
-        builds += [(name, [f"--opt-disable={name}"]) for name in ("sink_addresses", "simpljmp", "place_blocks")]
-    return [*builds, ("none", [])]
+        builds += [(name, f"without {name}", [f"--opt-disable={name}"])
+                   for name in ("sink_addresses", "simpljmp", "place_blocks")]
+    return [*builds, ("none", "with every pass", [])]
 
 
 def count_without_each_pass(programs, arguments):
     """Prints the counters and means with one pass left out at a time, and returns the tables."""
     builds = left_out_builds(list_passes(programs[0], arguments), arguments)
-    passes = [name for name, _ in builds]
+    passes, descriptions, build_flags = map(list, zip(*builds))
 
     def blank_runs(program, arguments):
         return [{"pass": name, "counters": {}} for name in passes], None
 
-    tables = count_builds(programs, passes, blank_runs, [flags for _, flags in builds], arguments)
+    tables = count_builds(programs, descriptions, blank_runs, build_flags, arguments)
     for counter in mean_counters(arguments):
         print_left_out_means(counter, passes[:-1], tables, benchmark_names(programs))
     return tables
