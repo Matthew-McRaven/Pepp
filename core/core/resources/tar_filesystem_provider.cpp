@@ -23,6 +23,7 @@
 #include <iterator>
 #include <set>
 #include <spdlog/spdlog.h>
+#include <stdexcept>
 #include <system_error>
 #include <zstd.h>
 #include "core/io/disk_filesystem_provider.hpp"
@@ -43,16 +44,11 @@ bool is_zstd_frame(bits::span<const u8> bytes) noexcept {
 std::optional<std::vector<u8>> decompress_zstd(bits::span<const u8> compressed) {
   if (compressed.empty()) return std::nullopt;
   const unsigned long long frame_size = ZSTD_getFrameContentSize(compressed.data(), compressed.size());
-  if (frame_size == ZSTD_CONTENTSIZE_ERROR) {
-    SPDLOG_WARN("Invalid zstd frame header");
-    return std::nullopt;
-  } else if (frame_size != ZSTD_CONTENTSIZE_UNKNOWN) {
+  if (frame_size == ZSTD_CONTENTSIZE_ERROR) return std::nullopt;
+  else if (frame_size != ZSTD_CONTENTSIZE_UNKNOWN) {
     std::vector<u8> out(static_cast<std::size_t>(frame_size));
     const std::size_t decoded = ZSTD_decompress(out.data(), out.size(), compressed.data(), compressed.size());
-    if (ZSTD_isError(decoded)) {
-      SPDLOG_WARN("Failed to decompress zstd archive: {}", ZSTD_getErrorName(decoded));
-      return std::nullopt;
-    }
+    if (ZSTD_isError(decoded)) return std::nullopt;
     out.resize(decoded);
     return out;
   }
@@ -68,13 +64,11 @@ std::optional<std::vector<u8>> decompress_zstd(bits::span<const u8> compressed) 
     ZSTD_outBuffer output{chunk.data(), chunk.size(), 0};
     status = ZSTD_decompressStream(dctx, &output, &input);
     if (ZSTD_isError(status)) {
-      SPDLOG_WARN("Failed to stream-decompress zstd archive: {}", ZSTD_getErrorName(status));
       ZSTD_freeDCtx(dctx);
       return std::nullopt;
     }
     out.insert(out.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(output.pos));
     if (status != 0 && input.pos == prev_in && output.pos == 0) {
-      SPDLOG_WARN("Truncated zstd archive");
       ZSTD_freeDCtx(dctx);
       return std::nullopt;
     }
@@ -97,8 +91,8 @@ void ensure_dirs(std::map<std::string, std::set<std::string>, std::less<>> &dir_
 }
 
 // Build an ArchiveIndex from an open PackedInputTar and optional backing buffer.
-std::shared_ptr<TarFilesystemProvider::ArchiveIndex> index_tar(std::shared_ptr<const std::vector<u8>> buffer,
-                                                               bts::PackedInputTar tar) {
+std::expected<std::shared_ptr<const TarFilesystemProvider::ArchiveIndex>, bts::TarError>
+index_tar(std::shared_ptr<const std::vector<u8>> buffer, bts::PackedInputTar tar) {
   auto index = std::make_shared<TarFilesystemProvider::ArchiveIndex>();
   index->buffer = std::move(buffer);
   index->tar = std::make_shared<const bts::PackedInputTar>(std::move(tar));
@@ -107,11 +101,7 @@ std::shared_ptr<TarFilesystemProvider::ArchiveIndex> index_tar(std::shared_ptr<c
   dir_sets.try_emplace(std::string{});
 
   for (const auto &entry : index->tar->entries()) {
-    if (!entry) {
-      SPDLOG_WARN("Error reading TAR entry at offset {}: {}", entry.error().offset,
-                  bts::TarError::to_string(entry.error().code));
-      break;
-    }
+    if (!entry) return std::unexpected(entry.error());
     const auto clean = TarFilesystemProvider::normalize_path(entry->name);
     if (!clean || clean->empty()) continue;
 
@@ -142,22 +132,33 @@ std::shared_ptr<const TarFilesystemProvider::ArchiveIndex> empty_index() {
   return instance;
 }
 
-// Decompress and index the compiled-in books archive once per process.
-std::shared_ptr<const TarFilesystemProvider::ArchiveIndex> embedded_index() {
-  static const auto instance = []() -> std::shared_ptr<const TarFilesystemProvider::ArchiveIndex> {
-    const auto compressed = embedded_books_tar_zst();
-    if (compressed.empty()) return empty_index();
-    auto decoded = decompress_zstd(compressed);
-    if (!decoded) return empty_index();
-    auto buffer = std::make_shared<std::vector<u8>>(std::move(*decoded));
-    auto tar = bts::PackedInputTar::open(bits::span<const u8>{*buffer});
-    if (!tar) {
-      SPDLOG_WARN("Failed to open embedded books TAR: {}", bts::TarError::to_string(tar.error().code));
-      return empty_index();
-    }
-    return index_tar(std::move(buffer), std::move(*tar));
-  }();
-  return instance;
+std::expected<std::shared_ptr<const TarFilesystemProvider::ArchiveIndex>, bts::TarError>
+index_zstd(bits::span<const u8> compressed) {
+  auto decoded = decompress_zstd(compressed);
+  if (!decoded) return std::unexpected(bts::TarError{bts::TarError::Code::CannotDecompress});
+  auto buffer = std::make_shared<std::vector<u8>>(std::move(*decoded));
+  auto tar = bts::PackedInputTar::open(bits::span<const u8>{*buffer});
+  if (!tar) return std::unexpected(tar.error());
+  return index_tar(std::move(buffer), std::move(*tar));
+}
+
+// Index a .tar or .tar.zst file.
+std::expected<std::shared_ptr<const TarFilesystemProvider::ArchiveIndex>, bts::TarError>
+index_file(const std::filesystem::path &path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file) return std::unexpected(bts::TarError{bts::TarError::Code::CannotOpen});
+  std::array<u8, 4> head{};
+  file.read(reinterpret_cast<char *>(head.data()), static_cast<std::streamsize>(head.size()));
+  const auto count = static_cast<std::size_t>(file.gcount());
+  if (is_zstd_frame(bits::span<const u8>{head.data(), count})) {
+    file.clear();
+    file.seekg(0, std::ios::beg);
+    std::vector<u8> raw{std::istreambuf_iterator<char>(file), {}};
+    return index_zstd(raw);
+  }
+  auto tar = bts::PackedInputTar::open(path.string());
+  if (!tar) return std::unexpected(tar.error());
+  return index_tar(nullptr, std::move(*tar));
 }
 
 } // namespace
@@ -166,46 +167,23 @@ TarFilesystemProvider::TarFilesystemProvider(std::shared_ptr<const ArchiveIndex>
     : _index(index ? std::move(index) : empty_index()) {}
 
 std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::embedded() {
-  return std::make_unique<TarFilesystemProvider>(embedded_index());
+  static const auto books = embedded(embedded_books_tar_zst());
+  return std::make_unique<TarFilesystemProvider>(books->_index);
 }
 
-std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_tar(bts::PackedInputTar tar) {
-  return std::make_unique<TarFilesystemProvider>(index_tar(nullptr, std::move(tar)));
+std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::embedded(bits::span<const u8> compressed) {
+  if (compressed.empty()) return std::make_unique<TarFilesystemProvider>(nullptr);
+  auto index = index_zstd(compressed);
+  if (!index)
+    throw std::logic_error(fmt::format("compiled-in archive: {}", bts::TarError::to_string(index.error().code)));
+  return std::make_unique<TarFilesystemProvider>(std::move(*index));
 }
 
-std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_zstd(bits::span<const u8> compressed) {
-  auto decoded = decompress_zstd(compressed);
-  if (!decoded) return std::make_unique<TarFilesystemProvider>(empty_index());
-  auto buffer = std::make_shared<std::vector<u8>>(std::move(*decoded));
-  auto tar = bts::PackedInputTar::open(bits::span<const u8>{*buffer});
-  if (!tar) {
-    SPDLOG_WARN("Failed to open decompressed TAR: {}", bts::TarError::to_string(tar.error().code));
-    return std::make_unique<TarFilesystemProvider>(empty_index());
-  }
-  return std::make_unique<TarFilesystemProvider>(index_tar(std::move(buffer), std::move(*tar)));
-}
-
-std::unique_ptr<TarFilesystemProvider> TarFilesystemProvider::from_file(const std::filesystem::path &path) {
-  std::ifstream file(path, std::ios::binary);
-  if (!file) {
-    SPDLOG_WARN("Failed to open archive file {}", path.string());
-    return std::make_unique<TarFilesystemProvider>(empty_index());
-  }
-  std::array<u8, 4> head{};
-  file.read(reinterpret_cast<char *>(head.data()), static_cast<std::streamsize>(head.size()));
-  const auto count = static_cast<std::size_t>(file.gcount());
-  if (is_zstd_frame(bits::span<const u8>{head.data(), count})) {
-    file.clear();
-    file.seekg(0, std::ios::beg);
-    std::vector<u8> raw{std::istreambuf_iterator<char>(file), {}};
-    return from_zstd(raw);
-  }
-  auto tar = bts::PackedInputTar::open(path.string());
-  if (!tar) {
-    SPDLOG_WARN("Failed to open TAR file {}: {}", path.string(), bts::TarError::to_string(tar.error().code));
-    return std::make_unique<TarFilesystemProvider>(empty_index());
-  }
-  return from_tar(std::move(*tar));
+std::expected<std::unique_ptr<TarFilesystemProvider>, bts::TarError>
+TarFilesystemProvider::from_tar(bts::PackedInputTar tar) {
+  return index_tar(nullptr, std::move(tar)).transform([](auto index) {
+    return std::make_unique<TarFilesystemProvider>(std::move(index));
+  });
 }
 
 std::optional<std::string> TarFilesystemProvider::normalize_path(std::string_view path) {
@@ -262,7 +240,13 @@ std::vector<std::string> TarFilesystemProvider::enumerate_files(const std::strin
 std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
   if (external_path.empty()) return TarFilesystemProvider::embedded();
   std::error_code ec;
-  if (std::filesystem::is_regular_file(external_path, ec)) return TarFilesystemProvider::from_file(external_path);
+  if (std::filesystem::is_regular_file(external_path, ec)) {
+    auto index = index_file(external_path);
+    if (!index)
+      SPDLOG_WARN("Failed to open archive {}: {}", external_path.string(),
+                  bts::TarError::to_string(index.error().code));
+    return std::make_unique<TarFilesystemProvider>(std::move(index).value_or(nullptr));
+  }
   return std::make_unique<bts::DiskFilesystemProvider>(external_path);
 }
 

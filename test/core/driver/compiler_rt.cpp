@@ -35,7 +35,7 @@ tar_files(const std::vector<std::pair<std::string, std::string>> &files) {
   for (const auto &[path, text] : files) REQUIRE(writer.add_file(path, make_storage(text)));
   auto tar = bts::to_input_tar(writer);
   REQUIRE(tar);
-  return TarFilesystemProvider::from_tar(std::move(*tar));
+  return TarFilesystemProvider::from_tar(std::move(*tar)).value();
 }
 } // namespace
 

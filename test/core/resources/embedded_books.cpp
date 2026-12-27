@@ -18,6 +18,7 @@
 #include <catch.hpp>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -61,7 +62,7 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   auto tar = pepp::bts::to_input_tar(writer);
   REQUIRE(tar.has_value());
 
-  auto provider = pepp::TarFilesystemProvider::from_tar(std::move(*tar));
+  auto provider = pepp::TarFilesystemProvider::from_tar(std::move(*tar)).value();
   CHECK(provider->dir_of("csde/ch05") == "csde/ch05");
   CHECK(provider->dir_of("csde/ch05/fig0503/manifest.json") == "csde/ch05/fig0503");
   CHECK(provider->join("../os/os.pep", "csde/ch05") == "csde/os/os.pep");
@@ -83,7 +84,8 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   CHECK(fig->tests().front()->output == "Hi\n");
 }
 
-TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scope:core][scope:core.io][kind:int][arch:*]") {
+TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive",
+          "[scope:core][scope:core.io][kind:int][arch:*][!throws]") {
   const auto compressed = pepp::embedded_books_tar_zst();
   REQUIRE(!compressed.empty());
 
@@ -108,6 +110,7 @@ TEST_CASE("Embedded books.tar.zst decompresses into a valid TAR archive", "[scop
   CHECK(files.contains("cs5e/toc.json"));
   CHECK(files.contains("cs6e/toc.json"));
   CHECK(files.contains("cs6e/ch05/fig0503/manifest.json"));
+  CHECK_THROWS_AS(pepp::TarFilesystemProvider::embedded(compressed.first(compressed.size() / 2)), std::logic_error);
 
   pepp::BuiltinRegistry builtins(pepp::TarFilesystemProvider::embedded());
   REQUIRE(builtins.books().size() == 3);
