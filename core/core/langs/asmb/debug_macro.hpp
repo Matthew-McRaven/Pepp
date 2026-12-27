@@ -43,7 +43,7 @@ std::expected<std::shared_ptr<MacroDefinition>, std::string> parse_define_string
 // Write a macro unit into .debug_macro and return its offset. source_unit is the source's offset in .debug_line. The
 // macros are written in vector order.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit,
+size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit, DebugFileTable &file_table,
                         const std::vector<const InlineMacroDefinition *> &macros) {
   // Refer to the source unit, so that DW_MACRO_start_file names the source rather than the listing.
   pepp::bts::MacroUnitWriter<E> unit(out.macro.data, static_cast<u32>(source_unit));
@@ -52,7 +52,11 @@ size_t write_macro_unit(DwarfOutput<B, E> &out, size_t source_unit,
   unit.start_file(0, 1);
   for (const auto &macro : macros) {
     if (!macro->macro) throw std::logic_error("write_macro_unit: .MACRO was never registered");
-    unit.define(macro->location.physical_line(), detail::define_string(*macro->macro));
+    const auto [file, line] = file_table.coordinates(macro->location);
+    // Line 0 stands in for the unknown line of the #include (Section 6.3.3.1).
+    if (file != 1) unit.start_file(0, file);
+    unit.define(line, detail::define_string(*macro->macro));
+    if (file != 1) unit.end_file();
   }
   unit.end_file();
   out.macro.relocations.push_back(

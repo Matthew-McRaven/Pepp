@@ -52,15 +52,16 @@ struct DefinedSymbol {
   std::string_view name;
   // DW_TAG_label, DW_TAG_variable, or DW_TAG_constant.
   pepp::bts::Tags tag;
-  // The source line number, 1-based.
-  u32 line;
+  // The declaration coordinates of the defining line.
+  u32 file, line;
   // The offset of a label or variable within its section, or the value of a constant.
   u64 value;
   u16 section;
   bool external;
 };
-// Returns the defined symbols of prog, ordered by line. Omits local ".L" symbols.
-std::vector<DefinedSymbol> defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+// Returns the defined symbols of prog, ordered by physical line. Omits local ".L" symbols.
+std::vector<DefinedSymbol> defined_symbols(const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                           DebugFileTable &file_table);
 // Returns all undefined symbols of a table.
 std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::LeafTable &table);
 
@@ -83,7 +84,7 @@ void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<
   child.value({.string = symbol.name});
   // Section 2.14 reserves 0 for no file. debug_line_header copies the source into entry 1.
   // symbols are always against the CU's primary file (for now), which is both 0 and 1.
-  child.value({.number = 1});
+  child.value({.number = symbol.file});
   child.value({.number = symbol.line});
   const auto relocate = [&](size_t offset) {
     out.info.relocations.push_back({offset, symbol.section, symbol.value, out.address_relocation});
@@ -154,15 +155,18 @@ std::vector<pepp::bts::LineRange> write_debug_info(pepp::bts::AnyGrowableElf &el
                       const std::vector<const InlineMacroDefinition *> &macros = {}) {
   const auto source_name = source_unit_name(files);
   const auto directory = detail::name_or(files.directory, ".");
-  auto rows = detail::source_line_rows(prog, addrs);
+  // Map every row, symbol and macro before writing the line program's header, which lists the files.
+  DebugFileTable file_table(files);
+  auto rows = detail::source_line_rows(prog, addrs, file_table);
+  const auto symbols = detail::defined_symbols(prog, file_table);
+  for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {
     if (!file) return;
     DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
-    const auto lines = write_line_units(out, source_name, listings, rows);
+    const auto lines = write_line_units(out, file_table, listings, rows);
     const auto range_list = write_range_list(out, prog);
-    const auto macro_unit = write_macro_unit(out, lines.source, macros);
+    const auto macro_unit = write_macro_unit(out, lines.source, file_table, macros);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    const auto symbols = detail::defined_symbols(prog);
     const auto declarations = detail::undefined_symbols(table);
     write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols, declarations);
     for (size_t it = 0; it < listings.size(); ++it)

@@ -16,11 +16,24 @@
  */
 
 #include "core/langs/asmb/debug_line.hpp"
+#include <algorithm>
 #include <filesystem>
 #include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/langs/asmb/context.hpp"
+
+pepp::tc::DeclarationCoordinates pepp::tc::DebugFileTable::coordinates(const support::SourceLocation &location) {
+  if (!_context || !location.file) return {1, location.physical_line()};
+  const auto [file, line] = _context->line_directives().presumed_location(location.file, location.physical_line());
+  const auto name = _context->sources().name(file);
+  auto it = std::ranges::find(_names, name);
+  if (it == _names.end()) it = _names.emplace(it, name);
+  // File 0 repeats the source, so a name's file number is one more than its index.
+  return {static_cast<u32>(it - _names.begin()) + 1, line};
+}
 
 pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size, std::string_view directory,
-                                                                  std::string_view file) {
+                                                                  std::string_view file,
+                                                                  bits::span<const std::string> other_files) {
   pepp::bts::LineProgramHeader ret;
   ret.address_size = address_size;
   // Instructions and data directives may be any number of bytes long.
@@ -33,8 +46,9 @@ pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size
   // Section 6.2.4 item 16: entry 0 is the current directory of the compilation.
   ret.directories = {std::string(directory)};
   // Section 6.2.4 item 20 makes entry 0 the primary source file. Repeating it as entry 1, as GCC does, matches the
-  // file register's initial value of 1 (Table 6.4), so rows need no DW_LNS_set_file and binutils finds file 1.
+  // file register's initial value of 1 (Table 6.4), so its rows need no DW_LNS_set_file and binutils finds file 1.
   ret.files = {{.path = std::string(file), .directory_index = 0}, {.path = std::string(file), .directory_index = 0}};
+  for (const auto &other : other_files) ret.files.push_back({.path = other, .directory_index = 0});
   return ret;
 }
 

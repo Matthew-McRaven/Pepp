@@ -56,6 +56,8 @@ struct LineRange {
   u32 line = 0;
   u16 section = 0;
   u64 start = 0, end = 0;
+  // Indexes the unit's file table.
+  u32 file = 1;
   bool operator==(const LineRange &) const = default;
 };
 
@@ -100,7 +102,8 @@ std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tabl
       ranges.push_back({.line = static_cast<u32>((*it)->line),
                         .section = line.section_of(**unit, it.address_operand()),
                         .start = (*it)->address,
-                        .end = it.end_address()});
+                        .end = it.end_address(),
+                        .file = static_cast<u32>((*it)->file)});
     }
     const auto &files = (*unit)->header.files;
     ret.emplace(files.empty() ? std::string() : files.front().path, LineTable(std::move(ranges)));
