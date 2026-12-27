@@ -30,31 +30,51 @@ TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][kind:unit][arc
 
   ssa::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%n: i16, %m: i16) {
+  parse_module(R"(define @f(%n: i16, %m: i16) {
 ^start:
   %i = alloc 2 {align = 2} : (i16) -> i16
+  %x = alloc 2 {align = 2} : (i16) -> i16
   store %n, %i : (i16, i16) -> ()
+  store @x, %x : (i16, i16) -> ()
+  %a = add %m, 1 : (i16, i16) -> i16
+  store %a, %i : (i16, i16) -> ()
+  %b = add %m, 2 : (i16, i16) -> i16
+  store %b, %i : (i16, i16) -> ()
+  ret
+}
+define @g(%m: i16) {
+^start:
   ret
 }
 )",
-                                           module, sources);
+               module, sources);
+  const ssa::Function &fn = *module.functions[0];
   AsmbContext ctx;
   StreamerBase streamer(ctx);
   ralloc::RegisterAssignment assignment{std::vector<ralloc::RegisterID>(fn.tmps.size())};
-  const auto labels = backend::pep10::create_slot_labels(
+  auto labels = backend::pep10::create_slot_labels(
       backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment), ctx);
-  // The parser numbers %n, %m and %i as temporaries 1, 2 and 3. Only %n is in A, so it gets no slot.
-  assignment.registers[1] = backend::pep10::register_a;
-  backend::pep10::append_slot_equates(
-      fn, module, backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment), labels, streamer);
-  CHECK(labels[2]->value->value()() == 4);
-  CHECK(labels[3]->value->value()() == 0);
-  REQUIRE(ctx.lines().size() == 2);
+  const std::size_t m = find_tmp(fn, module, "m").value, i = find_tmp(fn, module, "i").value,
+                    x = find_tmp(fn, module, "x").value, a = find_tmp(fn, module, "a").value,
+                    b = find_tmp(fn, module, "b").value;
+  // Only %n is in A, so it gets no slot.
+  assignment.registers[find_tmp(fn, module, "n").value] = backend::pep10::register_a;
+  const auto frame = backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment);
+  backend::pep10::replace_slot_labels(fn, module, frame, backend::pep10::find_slot_names(module), labels, ctx);
+  backend::pep10::append_slot_equates(fn, module, frame, labels, streamer);
+  CHECK(labels[m]->value->value()() == 8);
+  CHECK(labels[i]->value->value()() == 0);
+  CHECK(labels[i]->name == "i");
+  CHECK(frame.offsets[a] == frame.offsets[b]);
+  // These keep .L labels, since @g has an %m too, @x is a symbol, and %a and %b share a slot.
+  for (const std::size_t tmp : {m, x, a, b}) CHECK(is_local_label(*labels[tmp]));
+  REQUIRE(ctx.lines().size() == 5);
   const auto comment_of = [&](std::size_t line) {
     const auto *comment = ctx.lines()[line]->typed_attribute<Comment>();
     REQUIRE(comment);
     return comment->value;
   };
   CHECK(comment_of(0) == "m");
-  CHECK(comment_of(1) == "i");
+  CHECK_FALSE(ctx.lines()[1]->typed_attribute<Comment>());
+  CHECK(comment_of(2) == "x");
 }

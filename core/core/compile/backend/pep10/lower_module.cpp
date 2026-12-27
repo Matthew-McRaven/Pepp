@@ -21,6 +21,7 @@
 #include "core/compile/backend/pep10/lower_function.hpp"
 #include "core/compile/backend/pep10/peephole.hpp"
 #include "core/compile/backend/pep10/redundant_loads.hpp"
+#include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
 
@@ -31,12 +32,13 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
   using namespace bits;
   using enum CodeGenOptimizations;
   define_symbols(streamer.context(), module);
+  const auto slot_names = find_slot_names(module);
   // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
   for (const auto &fn : module.functions) {
     if (ssa::is_declaration_for_linker(fn->linkage)) continue;
     try {
       const auto first = streamer.context().lines().size();
-      lower_function(*fn, module, streamer, options);
+      lower_function(*fn, module, streamer, options, slot_names);
       auto *function = streamer.context().make_function(first);
       if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
       if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());

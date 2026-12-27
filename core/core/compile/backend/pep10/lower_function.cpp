@@ -39,8 +39,10 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 }
 } // namespace
 
-ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
-                                          Streamer<PepInstruction> &streamer, const CodeGenOptions &options) {
+ralloc::RegisterAssignment
+lower_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+               const CodeGenOptions &options,
+               const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
   using namespace bits;
   const bool reorder_blocks = any(options.optimizations & CodeGenOptimizations::ReorderBlocks);
   const FunctionLoweringInfo info{.fn = fn,
@@ -52,7 +54,7 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
   // Start with every value in memory, so that each temporary that may spill has a slot and a label.
   const ralloc::RegisterAssignment all_in_memory{std::vector<ralloc::RegisterID>(fn.tmps.size())};
   FrameLayout frame = compute_frame_layout(info, all_in_memory);
-  const std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
+  std::vector<core::symbol::Entry *> labels = create_slot_labels(frame, streamer.context());
   InstructionSelector selector(info, frame, labels, streamer);
 
   const ralloc::ConflictGraph conflicts = ralloc::build_conflict_graph(
@@ -69,6 +71,7 @@ ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Mo
       ralloc::assign_registers(fn, info.instruction_cfg, conflicts, register_count, cost, options.max_assignments);
   frame = compute_frame_layout(info, assignment);
   check_stack_frame_size(fn, module, frame);
+  replace_slot_labels(fn, module, frame, slot_names, labels, streamer.context());
 
   if (!assignment.optimal) streamer.append_comment("Register assignment might be sub-optimal.");
   selector.select_function(assignment.registers);

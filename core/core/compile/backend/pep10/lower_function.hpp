@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <unordered_set>
 #include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/compile/ir_ssa/module.hpp"
@@ -25,11 +26,13 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Allocates registers, then places the function's label, code and slot equates. The returned cost counts code bytes,
-// weighted by LoopInfo::loop_weight(). If the search limit may have dropped a cheaper assignment, also places a comment
-// before the function. Callers must pass a TAC function and a streamer on a define_symbols() context. Throws
-// std::runtime_error as InstructionSelector does, and for a stack frame over 0xFFFF bytes.
-ralloc::RegisterAssignment lower_function(const ssa::Function &fn, const ssa::Module &module,
-                                          Streamer<PepInstruction> &streamer, const CodeGenOptions &options = {});
+// Allocates registers, then appends the function's label, code and slot equates. The returned cost counts code bytes,
+// weighted by LoopInfo::loop_weight(). Pass find_slot_names() to label slots with C names instead of local labels.
+// Callers must pass a TAC function and a streamer on a define_symbols() context. Throws std::runtime_error as
+// InstructionSelector does, and for a stack frame over 0xFFFF bytes.
+ralloc::RegisterAssignment
+lower_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+               const CodeGenOptions &options = {},
+               const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names = {});
 
 } // namespace pepp::tc::backend::pep10

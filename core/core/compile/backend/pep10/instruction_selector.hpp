@@ -53,7 +53,7 @@ private:
   const FunctionLoweringInfo &_info;
   // A dry run reads only the frame's size. Callers must assign the final layout before select_function().
   const FrameLayout &_frame;
-  // Indexed by TmpID. Set by create_slot_labels(), and null for a temporary without memory.
+  // Indexed by TmpID. Null for a temporary that needs no slot even with every value in memory.
   std::span<core::symbol::Entry *const> _labels;
   // Indexed by Block::id. The next block to place, or null after the last.
   std::vector<const ssa::Block *> _next_blocks;
