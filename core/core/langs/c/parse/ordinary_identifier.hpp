@@ -28,9 +28,6 @@ namespace pepp::tc::c {
 class CompileContext;
 class ScopedSymbolTable;
 
-// The linkage of an identifier (C23 6.2.2p1).
-enum class Linkage : u8 { None, Internal, External };
-
 struct ObjectName {
   QualifiedType type;
   // Where the name was last declared.
