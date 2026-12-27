@@ -25,6 +25,12 @@ pepp::tc::support::SourceFileID pepp::tc::support::SourceFileTable::find_or_add(
   _by_name.emplace(std::move(name), id);
   return id;
 }
+pepp::tc::support::SourceFileID
+pepp::tc::support::SourceFileTable::find_or_add(std::string name, std::shared_ptr<const std::string> text) {
+  const auto id = find_or_add(std::move(name));
+  set_contents(id, std::move(text));
+  return id;
+}
 bool pepp::tc::support::SourceFileTable::set_contents(SourceFileID id, std::string_view text) {
   return set_contents(id, std::make_shared<const std::string>(text));
 }

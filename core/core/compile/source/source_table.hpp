@@ -52,6 +52,8 @@ class SourceFileTable {
 public:
   // Return the existing id for a name, only inserting if no such file exists. Inserted files begin without contents.
   SourceFileID find_or_add(std::string name);
+  // As above, but set the contents if the file has none.
+  SourceFileID find_or_add(std::string name, std::shared_ptr<const std::string> text);
   // Copy text into the file and return true. If the file already has contents, do not modify them and return false.
   bool set_contents(SourceFileID id, std::string_view text);
   // As above, but share the text. Callers must not pass a null pointer.
