@@ -136,14 +136,16 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     Preprocessor pp(ctx);
     pp.define("FLAG");
     pp.define("EMPTY=");
+    pp.define("ONE= 1");
     pp.define("caf\\u00e9=42==42");
     pp.define("na\u00efve");
     CHECK(pp.is_defined("EMPTY"));
     CHECK(pp.is_defined("caf\u00e9"));
     CHECK(pp.is_defined("na\\u00efve"));
-    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG EMPTY caf\u00e9 na\\u00efve");
+    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG EMPTY caf\u00e9 na\\u00efve+ONE");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "==", "42", "1"});
+    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "==", "42", "1", "+", "1"});
+    CHECK_FALSE(list.back().has_space());
 
     pp.undef("caf\u00e9");
     pp.undef("na\\u00efve");

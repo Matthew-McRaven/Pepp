@@ -96,6 +96,8 @@ public:
   Token *peek();
   // Call immediately after the read. A file stores a copy, which misses any flag set on the token later.
   void put_back(const InputToken &input);
+  // Adds a space before the next token unless the token starts a line.
+  void add_space_to_next();
   // Read from the file at the top of the stack and leave its EOF pending.
   Token *read_file_token();
   // Returns the current file's tokens after a # up to the end of the line.

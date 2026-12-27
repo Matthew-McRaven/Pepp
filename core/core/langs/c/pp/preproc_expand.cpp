@@ -131,20 +131,21 @@ void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
     _sources.push_tokens(*it, {.disable_macro_expansion = true});
 }
 
-void Preprocessor::queue_replacement(Macro &macro, std::vector<Token> body, Token *call) {
-  if (body.empty()) {
+void Preprocessor::queue_replacement(Macro &macro, SubstitutedList body, Token *call) {
+  if (body.has_trailing_space) _sources.add_space_to_next();
+  if (body.tokens.empty()) {
     Token *stop = _sources.peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
     // A # after an empty expansion did not start its line, so it must not start a directive.
     if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
     return;
   }
-  body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
-  body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
+  body.tokens.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
+  if (call->has_space()) body.tokens.front().set_flag(lex::TokenFlag::HasSpace);
   if (call->has_flag(CTokenFlag::Diagnosed)) {
-    for (auto &token : body) token.set_flag(CTokenFlag::Diagnosed);
+    for (auto &token : body.tokens) token.set_flag(CTokenFlag::Diagnosed);
   }
-  _sources.push_expansion(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);
+  _sources.push_expansion(_ctx.short_arena().copy_array(std::span<const Token>(body.tokens)), macro);
 }
 
 } // namespace pepp::tc::c

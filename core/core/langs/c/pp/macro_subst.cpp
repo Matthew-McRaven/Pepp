@@ -124,7 +124,7 @@ std::vector<Token> Substitution::substitute_argument_tokens(std::span<const Toke
   return out;
 }
 
-// A replacement list with leading space carried across empty substitutions.
+// A replacement list whose empty substitutions pass their white space to the next token.
 class Substitution::ReplacementBuilder {
 public:
   void append(Token tok) {
@@ -144,7 +144,11 @@ public:
     if (operand.empty()) _pending_space |= replaced.has_space();
     else operand.front().set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
   }
-  std::vector<Token> finish() { return std::move(_out); }
+  void append_va_opt(SubstitutedList operand, const Token &replaced) {
+    append_expansion(operand.tokens, replaced);
+    _pending_space |= operand.has_trailing_space;
+  }
+  SubstitutedList finish() { return {std::move(_out), _pending_space}; }
 
 private:
   std::vector<Token> _out;
@@ -162,12 +166,12 @@ MacroArg *find_arg(std::span<MacroArg> args, IdentID id) {
 
 } // namespace
 
-std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
-                                     ExpansionID expansion) {
+SubstitutedList Substitution::run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
+                                  ExpansionID expansion) {
   return substitute({macro, body, args, expansion});
 }
 
-std::vector<Token> Substitution::substitute(const Replacement &r) {
+SubstitutedList Substitution::substitute(const Replacement &r) {
   ReplacementBuilder builder;
   for (std::size_t i = 0; i < r.body.size();) i = substitute_at(r, i, builder);
   return builder.finish();
@@ -198,13 +202,13 @@ std::optional<std::size_t> Substitution::substitute_va_opt(const Replacement &r,
     return std::nullopt;
   const std::size_t first = i + 2;
   const auto operand = r.body.subspan(first, skip_until(r.body.subspan(first), Punct::RParen));
-  std::vector<Token> expanded;
+  SubstitutedList expanded;
   if (!va_is_empty(r.args)) {
     auto replacement = r;
     replacement.body = operand;
     expanded = substitute(replacement);
   }
-  builder.append_expansion(expanded, r.body[i]);
+  builder.append_va_opt(std::move(expanded), r.body[i]);
   return std::min(first + operand.size() + 1, r.body.size());
 }
 
@@ -216,11 +220,10 @@ std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement 
       !va_name.is_ident(r.macro.va_args_id))
     return std::nullopt;
   const auto *va = find_arg(r.args, r.macro.va_args_id);
+  if (!va) return i + 3;
   // Pasting a placemarker (i.e., an empty argument) leaves the comma unchanged (C23 6.10.4.3p3).
-  if (va && !va->is_omitted) builder.append(with_expansion(r.body[i], r.expansion));
-  if (va && !va->unexpanded.empty()) {
-    builder.append_expansion(substitute_argument_tokens(va->unexpanded, va_name, r.expansion), va_name);
-  }
+  if (!va->is_omitted) builder.append(with_expansion(r.body[i], r.expansion));
+  for (const Token &tok : substitute_argument_tokens(va->unexpanded, va_name, r.expansion)) builder.append(tok);
   return i + 3;
 }
 
@@ -239,11 +242,10 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
   return {{with_expansion(t, r.expansion)}, i};
 }
 
-std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
-                                                const Token &rhs_replaced, ExpansionID expansion,
-                                                ReplacementBuilder &builder) {
+std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, ExpansionID expansion) {
   if (lhs.empty()) {
-    builder.apply_leading_space(rhs, rhs_replaced);
+    // A paste takes its leading space from the first operand, even an empty one.
+    if (!rhs.empty()) rhs.front().set_flag(lex::TokenFlag::HasSpace, false);
     return rhs;
   }
   if (!rhs.empty()) {
@@ -274,7 +276,7 @@ std::optional<std::size_t> Substitution::substitute_paste_chain(const Replacemen
       break;
     }
     Operand rhs = read_operand(r, rhs_index);
-    acc = paste_operands(std::move(acc), std::move(rhs.tokens), r.body[rhs_index], r.expansion, builder);
+    acc = paste_operands(std::move(acc), std::move(rhs.tokens), r.expansion);
     last = rhs.last;
   }
   for (const Token &tok : acc) builder.append(tok);

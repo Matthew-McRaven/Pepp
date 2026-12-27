@@ -61,6 +61,13 @@ struct MacroParams {
   IdentID va_args_id;
 };
 
+// Returns an arena copy of a replacement list without its leading white space (C23 6.10.4p7).
+std::span<const Token> copy_replacement_list(bts::ObjectArena &arena, std::span<const Token> tokens) {
+  const auto copy = arena.copy_array(tokens);
+  if (!copy.empty()) copy.front().set_flag(lex::TokenFlag::HasSpace, false);
+  return copy;
+}
+
 // Returns an error if a macro's replacement list is malformed.
 std::expected<void, PPError> check_macro_body(const Macro &macro) {
   for (std::size_t i = 0; i < macro.body.size(); ++i) {
@@ -186,7 +193,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   macro.function_like = params->function_like;
   macro.parameters = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
   macro.va_args_id = params->va_args_id;
-  macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
+  macro.body = copy_replacement_list(ctx.long_arena(), cursor.rest());
   if (auto ok = check_macro_body(macro); !ok) return ok;
   macros.add(**name, macro);
   return {};
@@ -202,7 +209,7 @@ std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCur
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
   auto &arena = ctx.long_arena();
   const auto tokens = lex_text(ctx, body, arena);
-  macros.add(name, {.body = arena.copy_array(std::span<const Token>(tokens))});
+  macros.add(name, {.body = copy_replacement_list(arena, tokens)});
 }
 
 } // namespace pepp::tc::c

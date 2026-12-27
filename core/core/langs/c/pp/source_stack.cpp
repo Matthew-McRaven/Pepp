@@ -153,6 +153,20 @@ void SourceStack::put_back(const InputToken &input) {
   else --std::get<ListSource>(_sources.back()).index;
 }
 
+void SourceStack::add_space_to_next() {
+  const auto pending_token = [&](auto &source) -> Token * {
+    if (auto *list = std::get_if<ListSource>(&source))
+      return list->is_exhausted() ? nullptr : &list->tokens[list->index];
+    auto &file = std::get<FileSource>(source);
+    if (!file.pushback) file.pushback = *file.read(_ctx.short_arena());
+    return &*file.pushback;
+  };
+  Token *next = nullptr;
+  // Leave exhausted lists in place, since popping one re-enables its macro.
+  for (auto it = _sources.rbegin(); !next && it != _sources.rend(); ++it) next = pending_token(*it);
+  if (next && !next->at_bol()) next->set_flag(lex::TokenFlag::HasSpace);
+}
+
 Token *SourceStack::read_file_token() {
   auto &file = top_file();
   Token *tok = file.read(_ctx.short_arena());
