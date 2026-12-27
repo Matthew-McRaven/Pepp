@@ -36,7 +36,7 @@ std::vector<VerifierErrorCode> error_codes(const Function &function, const Modul
 TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using enum VerifierErrorCode;
 
-  // The reader rejects an undefined block, so only a Builder can make a jump to a block never placed.
+  // The parser rejects an undefined block, so only a Builder can make a jump to a block never placed.
   Module module;
   Function fn;
   Builder builder(fn);
@@ -54,7 +54,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   const pepp::tc::support::SourceFileTable sources;
   CHECK(to_string(fn, module, sources).contains("jump <<UNLINKED BLOCK>>\n"));
 
-  // The reader rejects a data type that fails is_valid(), so only a DataDefinition built by hand can hold one.
+  // The parser rejects a data type that fails is_valid(), so only a DataDefinition built by hand can hold one.
   std::array items{DataItem{DataValue{{Encoding::Bits, 9}, Con{i64{0}}}}};
   DataDefinition data;
   data.items = items;
@@ -73,7 +73,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(module_errors[1].code == Symbol_Redefined);
   CHECK(module_errors[1].argument == "x");
 
-  // The reader requires a block and a jump and creates the start block's parameters from the signature, so only a
+  // The parser requires a block and a jump and creates the start block's parameters from the signature, so only a
   // Builder can break these rules.
   Function malformed;
   CHECK(error_codes(malformed, module) == std::vector{Block_Expected});
@@ -94,10 +94,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   malformed.signature.params = odd_params;
   CHECK(error_codes(malformed, module) == std::vector{DataType_Invalid, Parameter_Mismatch, Jump_Expected});
 
-  // The reader gives each Call a call site with one argument per parameter and a result in the signature's class, and
-  // uses a call site nowhere else. It gives the class None to exactly the instructions without a result. It also
-  // rejects a wrong operand count, a temporary with two classes and a predicate that does not apply to its data type.
-  // Only a Builder can break these rules.
+  // The parser rejects or never builds these instructions, so only a Builder can place them.
   Function caller;
   Builder caller_builder(caller);
   Block *body = caller_builder.new_block(module.names.intern("start"));
@@ -127,8 +124,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(caller_text.contains("call undef : (<<UNKNOWN SSA VALUE>>) -> i16\n"));
   CHECK(caller_text.contains("  %x = load %x.1 : (i16) -> i16\n"));
 
-  // The reader creates a temporary for each value name and accepts only a value name as a result, so only a Builder can
-  // break these rules. The four errors come from a Con result, a call argument, a parameter and a ret value.
+  // The four errors come from a Con result, a call argument, a parameter and a ret value.
   Function dangling;
   Builder dangling_builder(dangling);
   Block *first = dangling_builder.new_block(module.names.intern("start"));
@@ -190,7 +186,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   REQUIRE(definition_errors.size() == 1);
   CHECK(to_string(definition_errors[0].code, definition_errors[0].argument) == messages[0]);
 
-  // The reader rejects an undefined value, so only a Builder can produce one.
+  // The parser rejects an undefined value, so only a Builder can produce one.
   Function undefined_use;
   undefined_use.signature.result = params[0];
   Builder use_builder(undefined_use);
@@ -275,7 +271,7 @@ define @f(%n: i32) -> i32 {
 TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using enum VerifierErrorCode;
 
-  // The reader sets only the fields a jump's op uses, so only a Builder can set an unused field.
+  // The parser sets only the fields a jump's op uses, so only a Builder can set an unused field.
   Module module;
   Function function;
   Builder builder(function);
@@ -316,7 +312,7 @@ TEST_CASE("IL verifier rejects unused jump fields", "[scope:core][scope:core.com
 TEST_CASE("IL verifier checks the cases of a switch", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using enum VerifierErrorCode;
 
-  // The reader runs the verifier, so edit an accepted function to break each rule.
+  // The parser runs the verifier, so edit an accepted function to break each rule.
   Module module;
   pepp::tc::support::SourceFileTable sources;
   Function &fn = parse_function(R"(define @f(%x: i16, %y: f32) {

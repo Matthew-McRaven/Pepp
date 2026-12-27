@@ -157,7 +157,7 @@ std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, Operan
   return cls ? to_string(*cls) : null_type;
 }
 
-// Returns '!' and the type's name, or a marker that the reader rejects for a TypeID outside the Module.
+// Returns '!' and the type's name, or a marker rejected by the parser if the TypeID is outside the Module.
 std::string type_name(TypeID id, const Module &module) {
   if (!id || id.value >= module.types.size()) return null_type;
   return fmt::format("!{}", module.names.text(module.types[id.value].name));
@@ -259,7 +259,7 @@ std::string comparison_text(const Printer &printer, const Jump &jump) {
                      fmt::join(operand_types(printer, compare), ", "));
 }
 
-// If a field of the jump is missing or unused, the reader must reject the returned text.
+// If a field of the jump is missing or unused, the parser must reject the returned text.
 std::string to_string(const Printer &printer, const Jump &jump) {
   const JumpInfo &info = jump_info(jump.op);
   std::vector<std::string> operands;

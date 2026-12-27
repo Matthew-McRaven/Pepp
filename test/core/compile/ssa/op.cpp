@@ -28,7 +28,7 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   const auto rv = rv32_data_layout();
   const auto i32 = DataType{Encoding::Bits, 32};
 
-  // The reader and verifier tests reach the remaining rejections.
+  // The parser and verifier tests reach the remaining rejections.
   CHECK(accepts_class(Operation{Op::Alloc}, ValueClass::I32, rv));
   CHECK(!accepts_class(Operation{Op::Alloc}, ValueClass::I32, pep));
   CHECK(!accepts_class(Operation{Op::Load, {Encoding::Signed, 16}}, ValueClass::F64, pep));

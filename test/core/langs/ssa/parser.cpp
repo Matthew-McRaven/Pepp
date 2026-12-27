@@ -46,7 +46,7 @@ void check_round_trip(std::string_view text) {
 }
 } // namespace
 
-TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   // A printed function reads back as itself. The text uses %later before defining it.
   check_round_trip(
       R"(define available_externally @f(%c: s8, %n: i16, ...) -> f64 {
@@ -153,7 +153,7 @@ define internal @g() {
   REQUIRE(data.diag.count() == 0);
   CHECK(to_string(data.module, data.sources) == globals);
 
-  // After an error, the reader skips symbol operands and resumes at the next data definition.
+  // After an error, the parser skips symbol operands and resumes at the next data definition.
   const Parsed recovered("@a = global <{ i8 256, i16 @b }>\n!t = { i8 }\n@b = global <{ i16 @a }>\n");
   CHECK(recovered.diag.count() == 1);
   CHECK(recovered.module.types.size() == 2);
@@ -192,7 +192,7 @@ define @give(%q: i16 {byval = !pair}) -> !pair {
   CHECK(passed.module.functions.at(0)->signature.result.type == DataType{Encoding::Bits, 16});
 }
 
-TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   struct Case {
     std::string_view text;
     std::string message;
@@ -266,7 +266,7 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},
-      // The reader reports each verifier error at its label, instruction, jump or data item.
+      // The parser reports each verifier error at its label, instruction, jump or data item.
       {"form ssa_dominance_broken\ndefine @f() {\n^a:\n"
        "  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
        to_string(VerifierErrorCode::Definition_Repeated, "x"), 4, 2},

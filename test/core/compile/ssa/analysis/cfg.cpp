@@ -61,7 +61,7 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   Function empty;
   CHECK(ControlFlowGraph(empty).rpo.empty());
 
-  // The IL reader rejects an undefined block, so only a Builder can leave a jump target unplaced.
+  // The IL parser rejects an undefined block, so only a Builder can leave a jump target unplaced.
   Function dangling;
   Builder dangling_builder(dangling);
   Block *entry = dangling_builder.new_block({});

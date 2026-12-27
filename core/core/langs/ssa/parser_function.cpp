@@ -177,7 +177,7 @@ void Parser::block(Body &body) {
 
 void Parser::block_body(Body &body, Block *block, const support::SourceLocation &label_location) {
   body.builder.switch_to_block(block);
-  // The reader enters blocks in text order, so the locations of a block sit at its id.
+  // The parser enters blocks in text order, so the locations of a block sit at its id.
   auto &locations = body.locations.emplace_back();
   locations.push_back(label_location);
   while (at_instruction()) {
