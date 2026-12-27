@@ -94,24 +94,24 @@ i16 case_word(i64 value) { return static_cast<i16>(value); }
 
 // Leaves in X the byte offset of the value's table entry, or branches to the label for a value outside the cases'
 // range. Callers must pass the range's lowest value and its size.
-void place_jump_table_header(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value, i16 low, u32 size,
-                             core::symbol::Entry *outside) {
+void append_jump_table_header(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value, i16 low, u32 size,
+                              core::symbol::Entry *outside) {
   load(vrm, builder, value, register_x);
-  if (low != 0) builder.place(SUB, register_x, immediate_location(low));
-  builder.place(CPW, register_x, pep::AddrMode::I, word_immediate(size));
+  if (low != 0) builder.append_instruction(SUB, register_x, immediate_location(low));
+  builder.append_instruction(CPW, register_x, pep::AddrMode::I, word_immediate(size));
   // The comparison is unsigned, so BRC also takes a value below the lowest case, which wraps to a large number.
-  builder.place_branch(BRC, outside);
-  builder.place(ASL, register_x);
+  builder.append_branch(BRC, outside);
+  builder.append_instruction(ASL, register_x);
 }
 
 // A value in the range without a case gets the default's address.
-void place_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump,
-                      core::symbol::Entry *table, i16 low, u32 size) {
+void append_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump,
+                       core::symbol::Entry *table, i16 low, u32 size) {
   std::vector<core::symbol::Entry *> entries(size, builder.block_label(*jump.targets[0].block));
   for (std::size_t i = 0; i < jump.case_values.size(); ++i)
     entries[case_word(jump.case_values[i]) - low] = builder.block_label(*jump.targets[i + 1].block);
   builder.append_label(table);
-  for (core::symbol::Entry *entry : entries) builder.place_address(entry);
+  for (core::symbol::Entry *entry : entries) builder.append_address(entry);
 }
 
 // Branches through a table of target addresses, indexed by the value.
@@ -131,47 +131,48 @@ void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::
   // X, pop X and RET to the target.
   if (vrm.is_register_used(register_x, point)) {
     builder.reserve_bytes(2 * word_bytes);
-    builder.place(STW, register_x, builder.stack_location());
+    builder.append_instruction(STW, register_x, builder.stack_location());
     core::symbol::Entry *outside = builder.next_local_label(), *chosen = builder.next_local_label();
-    place_jump_table_header(vrm, builder, jump.arg, low, size, outside);
-    builder.place(LDW, register_x, entry);
-    builder.place_branch(BR, chosen);
+    append_jump_table_header(vrm, builder, jump.arg, low, size, outside);
+    builder.append_instruction(LDW, register_x, entry);
+    builder.append_branch(BR, chosen);
     builder.append_label(outside);
-    builder.place(LDW, register_x, label_location(default_label));
+    builder.append_instruction(LDW, register_x, label_location(default_label));
     builder.append_label(chosen);
-    builder.place(STW, register_x, builder.stack_location(word_bytes));
+    builder.append_instruction(STW, register_x, builder.stack_location(word_bytes));
     builder.pop(register_x);
     builder.return_to_pushed_address();
   } else {
-    place_jump_table_header(vrm, builder, jump.arg, low, size, default_label);
-    builder.place(BR, entry);
+    append_jump_table_header(vrm, builder, jump.arg, low, size, default_label);
+    builder.append_instruction(BR, entry);
   }
-  place_jump_table(vrm, builder, jump, table, low, size);
+  append_jump_table(vrm, builder, jump, table, low, size);
 }
 
 // Moves the predicate's result into C, overwriting A, and returns uge (true if C is set) or ult (true if C is clear).
-// Places nothing for uge or ult.
-ssa::Predicate place_flags_to_carry(MachineIRBuilder &builder, ssa::Predicate predicate) {
+// Appends nothing for uge or ult.
+ssa::Predicate append_flags_to_carry(MachineIRBuilder &builder, ssa::Predicate predicate) {
   if (tests_carry(predicate)) return predicate;
   const FlagsToCarry move = flags_to_carry(predicate);
-  builder.place(MOVFLGA);
-  builder.place(AND, register_a, pep::AddrMode::I, word_immediate(move.mask));
+  builder.append_instruction(MOVFLGA);
+  builder.append_instruction(AND, register_a, pep::AddrMode::I, word_immediate(move.mask));
   if (move.inverts_carry) {
     const u8 c = pep::uarch::csr_mask(pep::uarch::StatusPosition::C);
-    builder.place(XOR, register_a, pep::AddrMode::I, word_immediate(c));
+    builder.append_instruction(XOR, register_a, pep::AddrMode::I, word_immediate(c));
   }
   // Sets C if A is nonzero.
-  builder.place(CPW, register_a, pep::AddrMode::I, word_immediate(1));
+  builder.append_instruction(CPW, register_a, pep::AddrMode::I, word_immediate(1));
   return move.predicate;
 }
 
 // Pops any pushed register, first moving a result in N or Z to C. Returns the predicate to test afterward.
-ssa::Predicate pop_after_comparison(MachineIRBuilder &builder, ssa::Predicate predicate, const ScratchRegister &work) {
-  if (!work.pushed) return predicate;
+ssa::Predicate pop_after_comparison(MachineIRBuilder &builder, ssa::Predicate predicate,
+                                    const ScratchRegister &scratch) {
+  if (!scratch.pushed) return predicate;
 
   // Popping A overwrites N and Z but preserves C, so a predicate that tests N or Z must move to C first.
-  predicate = place_flags_to_carry(builder, predicate);
-  builder.pop(work.reg);
+  predicate = append_flags_to_carry(builder, predicate);
+  builder.pop(scratch.reg);
   return predicate;
 }
 
@@ -186,7 +187,7 @@ ssa::Predicate select_wide_comparison(const VirtRegMap &vrm, MachineIRBuilder &b
     predicate = ssa::swapped_predicate(predicate);
   }
 
-  const ScratchRegister work = scavenge_register(vrm, builder, point);
+  const ScratchRegister scratch = scavenge_register(vrm, builder, point);
   const u32 words = ssa::size_of(cls) / word_bytes;
   const auto is_zero_word = [&](u32 word) { return is_zero(vrm.word_location(right, word)); };
   const bool right_is_zero = std::ranges::all_of(std::views::iota(0u, words), is_zero_word);
@@ -194,28 +195,29 @@ ssa::Predicate select_wide_comparison(const VirtRegMap &vrm, MachineIRBuilder &b
   const bool is_signed = !is_equality && !is_unsigned(predicate);
   if (right_is_zero && is_equality) {
     // Set Z only if every word is 0.
-    builder.place(LDW, work.reg, vrm.word_location(left, 0));
-    for (u32 word = 1; word < words; ++word) builder.place(OR, work.reg, vrm.word_location(left, word));
-  } else if (right_is_zero && is_signed) builder.place(LDW, work.reg, vrm.word_location(left, words - 1));
+    builder.append_instruction(LDW, scratch.reg, vrm.word_location(left, 0));
+    for (u32 word = 1; word < words; ++word) builder.append_instruction(OR, scratch.reg, vrm.word_location(left, word));
+  } else if (right_is_zero && is_signed)
+    builder.append_instruction(LDW, scratch.reg, vrm.word_location(left, words - 1));
   else {
     // Stop at the first words that differ, from the most significant down, since they decide the result. Only the most
     // significant words have a sign, so for a signed predicate, move a lower word's borrow into N.
     core::symbol::Entry *done = builder.next_local_label(),
                         *lower_differs = is_signed ? builder.next_local_label() : done;
     for (u32 word = words; word-- > 0;) {
-      builder.place(LDW, work.reg, vrm.word_location(left, word));
-      builder.place(CPW, work.reg, vrm.word_location(right, word));
-      if (word != 0) builder.place_branch(BRNE, word + 1 == words ? done : lower_differs);
+      builder.append_instruction(LDW, scratch.reg, vrm.word_location(left, word));
+      builder.append_instruction(CPW, scratch.reg, vrm.word_location(right, word));
+      if (word != 0) builder.append_branch(BRNE, word + 1 == words ? done : lower_differs);
     }
     if (is_signed) {
       // C is clear after a borrow, so rotate it into bit 15 and invert it into N.
       builder.append_label(lower_differs);
-      builder.place(ROR, work.reg);
-      builder.place(NOT, work.reg);
+      builder.append_instruction(ROR, scratch.reg);
+      builder.append_instruction(NOT, scratch.reg);
     }
     builder.append_label(done);
   }
-  return pop_after_comparison(builder, predicate, work);
+  return pop_after_comparison(builder, predicate, scratch);
 }
 
 // Returns the predicate to test, which may differ from the one passed. Callers must pass an integer class.
@@ -238,56 +240,56 @@ ssa::Predicate select_comparison(const VirtRegMap &vrm, MachineIRBuilder &builde
   }
 
   // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
-  const ScratchRegister work = register_for_value(vrm, builder, left, point);
+  const ScratchRegister scratch = register_for_value(vrm, builder, left, point);
   // CPWr reads its right operand only as an immediate or from memory, so push a register or a slot address.
   const bool right_pushed = from_right.reg || from_right.slot_address;
   if (from_right.slot_address) {
-    load(vrm, builder, right, work.reg);
-    builder.push(work.reg);
+    load(vrm, builder, right, scratch.reg);
+    builder.push(scratch.reg);
   } else if (from_right.reg) builder.push(from_right.reg);
-  load(vrm, builder, left, work.reg);
+  load(vrm, builder, left, scratch.reg);
 
   // A signed predicate, eq or ne tests only N and Z, and LDWr sets both as CPWr with 0 would.
   const bool loaded = !from_left.reg && !from_left.slot_address;
   if (!loaded || !is_zero(from_right) || is_unsigned(predicate))
-    builder.place(CPW, work.reg, right_pushed ? builder.stack_location() : from_right);
+    builder.append_instruction(CPW, scratch.reg, right_pushed ? builder.stack_location() : from_right);
   // ADDSP keeps the flags.
   if (right_pushed) builder.drop_word();
-  return pop_after_comparison(builder, predicate, work);
+  return pop_after_comparison(builder, predicate, scratch);
 }
 
-// Places nothing if the target is the next block.
-void place_jump(MachineIRBuilder &builder, const ssa::Block &target, const ssa::Block *next) {
-  if (&target != next) builder.place_branch(BR, target);
+// Appends nothing if the target is the next block.
+void append_jump(MachineIRBuilder &builder, const ssa::Block &target, const ssa::Block *next) {
+  if (&target != next) builder.append_branch(BR, target);
 }
 
 // Callers must pass the block placed next, or null after the last one.
-void place_branches(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Predicate predicate,
-                    const ssa::Block &if_true, const ssa::Block &if_false, const ssa::Block *next) {
+void append_branches(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Predicate predicate,
+                     const ssa::Block &if_true, const ssa::Block &if_false, const ssa::Block *next) {
   using enum ssa::Predicate;
   // BRC, the only branch on C, is taken if C is set (i.e., on uge).
   switch (predicate) {
-  case Uge: builder.place_branch(BRC, if_true); return place_jump(builder, if_false, next);
-  case Ult: builder.place_branch(BRC, if_false); return place_jump(builder, if_true, next);
+  case Uge: builder.append_branch(BRC, if_true); return append_jump(builder, if_false, next);
+  case Ult: builder.append_branch(BRC, if_false); return append_jump(builder, if_true, next);
   case Ugt:
-    builder.place_branch(BREQ, if_false);
-    builder.place_branch(BRC, if_true);
-    return place_jump(builder, if_false, next);
+    builder.append_branch(BREQ, if_false);
+    builder.append_branch(BRC, if_true);
+    return append_jump(builder, if_false, next);
   case Ule:
-    builder.place_branch(BREQ, if_true);
-    builder.place_branch(BRC, if_false);
-    return place_jump(builder, if_true, next);
+    builder.append_branch(BREQ, if_true);
+    builder.append_branch(BRC, if_false);
+    return append_jump(builder, if_true, next);
   default: break;
   }
   // The inverse of each remaining predicate has a branch too, so either target can be the fall-through. If neither is
   // next, branch to the target that runs more often first, since only the other one then needs the BR.
   const auto weight = [&](const ssa::Block &block) { return vrm.info().loops.loop_weight(&block); };
   if (&if_true == next || (&if_false != next && weight(if_false) > weight(if_true))) {
-    builder.place_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
-    place_jump(builder, if_true, next);
+    builder.append_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
+    append_jump(builder, if_true, next);
   } else {
-    builder.place_branch(branch_behavior(predicate), if_true);
-    place_jump(builder, if_false, next);
+    builder.append_branch(branch_behavior(predicate), if_true);
+    append_jump(builder, if_false, next);
   }
 }
 } // namespace
@@ -296,19 +298,20 @@ void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins
   const ssa::TmpID to = ins.to.tmp_id();
   ssa::Predicate predicate =
       select_comparison(vrm, builder, compared_class(ins.op), ins.op.predicate(), ins.args[0], ins.args[1], point);
-  // work_register() may push A, which keeps the flags.
-  const ScratchRegister work = work_register(vrm, builder, ins, point);
-  // place_flags_to_carry() overwrites A, so push a value held there. The pop keeps C.
-  const bool a_pushed = !tests_carry(predicate) && work.reg != register_a && vrm.is_register_used(register_a, point);
+  // scratch_register() may push A, which keeps the flags.
+  const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
+  // append_flags_to_carry() overwrites A, so push a value held there. The pop keeps C.
+  const bool a_pushed = !tests_carry(predicate) && scratch.reg != register_a && vrm.is_register_used(register_a, point);
   if (a_pushed) builder.push(register_a);
-  predicate = place_flags_to_carry(builder, predicate);
+  predicate = append_flags_to_carry(builder, predicate);
   if (a_pushed) builder.pop(register_a);
   // Rotate C into a zeroed register, and flip the 0 or 1 for ult, which holds if C is clear.
-  builder.place(LDW, work.reg, pep::AddrMode::I, word_immediate(0));
-  builder.place(ROL, work.reg);
-  if (predicate == ssa::Predicate::Ult) builder.place(XOR, work.reg, pep::AddrMode::I, word_immediate(1));
-  if (!vrm.assigned_register(to)) builder.place(STW, work.reg, vrm.slot_location(to));
-  if (work.pushed) builder.pop(work.reg);
+  builder.append_instruction(LDW, scratch.reg, pep::AddrMode::I, word_immediate(0));
+  builder.append_instruction(ROL, scratch.reg);
+  if (predicate == ssa::Predicate::Ult)
+    builder.append_instruction(XOR, scratch.reg, pep::AddrMode::I, word_immediate(1));
+  if (!vrm.assigned_register(to)) builder.append_instruction(STW, scratch.reg, vrm.slot_location(to));
+  if (scratch.pushed) builder.pop(scratch.reg);
 }
 
 void select_jump(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump, ssa::ProgramPoint point,
@@ -318,10 +321,10 @@ void select_jump(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ju
   case ssa::JumpOp::Ret:
     // Any word will do for an undef result that needs no extension.
     if (jump.arg && (jump.arg != ssa::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
-      place_return_value(vrm, builder, jump.arg);
-    if (vrm.frame_size() != 0) builder.place(ADDSP, pep::AddrMode::I, word_immediate(vrm.frame_size()));
-    return builder.place(RET);
-  case ssa::JumpOp::Jump: return place_jump(builder, *jump.targets[0].block, next);
+      append_return_value(vrm, builder, jump.arg);
+    if (vrm.frame_size() != 0) builder.append_instruction(ADDSP, pep::AddrMode::I, word_immediate(vrm.frame_size()));
+    return builder.append_instruction(RET);
+  case ssa::JumpOp::Jump: return append_jump(builder, *jump.targets[0].block, next);
   case ssa::JumpOp::Brif: {
     const ssa::Block &if_true = *jump.targets[0].block, &if_false = *jump.targets[1].block;
     ssa::Predicate predicate = ssa::Predicate::Ne;
@@ -331,11 +334,11 @@ void select_jump(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ju
       predicate = jump.comparison.predicate();
     } else if (const auto constant = ssa::integer_constant(fn, jump.arg)) {
       // A constant condition may exceed a word (e.g., 65536), so test all of its bits.
-      return place_jump(builder, *constant != 0 ? if_true : if_false, next);
+      return append_jump(builder, *constant != 0 ? if_true : if_false, next);
     } else if (jump.arg.is_tmp()) cls = fn.tmps[jump.arg.index].cls;
     const ssa::Ref right = jump.has_comparison() ? jump.rhs : ssa::zero_con;
-    return place_branches(vrm, builder, select_comparison(vrm, builder, cls, predicate, jump.arg, right, point),
-                          if_true, if_false, next);
+    return append_branches(vrm, builder, select_comparison(vrm, builder, cls, predicate, jump.arg, right, point),
+                           if_true, if_false, next);
   }
   case ssa::JumpOp::Switch: return select_switch(vrm, builder, jump, point);
   default: unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));

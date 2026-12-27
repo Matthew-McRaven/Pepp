@@ -45,49 +45,50 @@ public:
   AsmbContext &context() { return _streamer.context(); }
 
   // Returns the size of the code selected by the callback, and appends nothing.
-  u32 dry_run_size_in_bytes(const auto &place_code) {
+  u32 dry_run_size_in_bytes(const auto &append_code) {
     _dry_run = true;
     _dry_run_bytes = 0;
-    place_code();
+    append_code();
     _dry_run = false;
     // Clear the flag left by a volatile access, since the prologue never sets it.
     _is_volatile = false;
     return _dry_run_bytes;
   }
   bool is_dry_run() const { return _dry_run; }
-  // Applies to every instruction placed until the next call.
+  // Applies to every instruction appended until the next call.
   void set_volatile(bool is_volatile) { _is_volatile = is_volatile; }
 
   // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
-  void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode = pep::AddrMode::Unary,
-             Operand operand = {});
-  void place(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
-  void place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
-  void place(pep::SharedOpBehavior behavior, const ValueLocation &location);
+  void append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg,
+                          pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
+  void append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary,
+                          Operand operand = {});
+  void append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location);
+  void append_instruction(pep::SharedOpBehavior behavior, const ValueLocation &location);
   // Copies a byte or word, overwriting the register.
-  void place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
+  void append_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
   // Computes the address of an s mode operand in A.
-  void place_stack_address(const Operand &operand);
+  void append_stack_address(const Operand &operand);
 
   // Returns null for the start block.
   core::symbol::Entry *block_label(const ssa::Block &block) const { return _block_labels[block.id]; }
   // Returns a label for branches within the code of one IL instruction, or null in a dry run.
   core::symbol::Entry *next_local_label();
   void append_label(core::symbol::Entry *label);
-  void place_branch(pep::SharedOpBehavior behavior, const ssa::Block &target);
-  void place_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label);
-  // Places a word holding the label's address.
-  void place_address(core::symbol::Entry *label);
+  void append_branch(pep::SharedOpBehavior behavior, const ssa::Block &target);
+  void append_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label);
+  // Appends a word holding the label's address.
+  void append_address(core::symbol::Entry *label);
 
   void copy_register(ralloc::RegisterID from, ralloc::RegisterID to);
   void push(ralloc::RegisterID reg);
   void pop(ralloc::RegisterID reg);
   void drop_word();
-  // Moves SP down. Places nothing for 0.
+  // Moves SP down. Appends nothing for 0.
   void reserve_bytes(u32 bytes);
   // Undoes reserve_bytes() or push().
   void drop_bytes(u32 bytes);
-  // Places a RET to the address in the word at SP.
+  // Appends a RET to the address in the word at SP.
   void return_to_pushed_address();
   // Returns the stack location a number of bytes above the current SP.
   ValueLocation stack_location(u32 offset = 0) const;

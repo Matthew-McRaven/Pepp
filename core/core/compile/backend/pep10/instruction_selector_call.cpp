@@ -31,58 +31,59 @@ bool can_copy_by_pieces(const ValueLocation &source, const ValueLocation &destin
 }
 
 // Overwrites the register. Callers must pass known addresses.
-void place_copy_by_pieces(MachineIRBuilder &builder, const ValueLocation &source, const ValueLocation &destination,
-                          u32 size, ralloc::RegisterID work) {
+void append_copy_by_pieces(MachineIRBuilder &builder, const ValueLocation &source, const ValueLocation &destination,
+                           u32 size, ralloc::RegisterID scratch) {
   for (u32 offset = 0; offset < size; offset += word_bytes) {
     const u8 bytes = std::min<u32>(size - offset, word_bytes);
     const ValueLocation from = memory_location(with_offset(source, offset));
     const ValueLocation to = memory_location(with_offset(destination, offset));
-    builder.place_move(work, from, to, bytes);
+    builder.append_move(scratch, from, to, bytes);
   }
 }
 
 // Copies from the end, overwriting A and X. Callers must pass addresses that are known or stored on the stack.
-void place_copy_loop(MachineIRBuilder &builder, const ValueLocation &source, const ValueLocation &destination,
-                     u32 size) {
+void append_copy_loop(MachineIRBuilder &builder, const ValueLocation &source, const ValueLocation &destination,
+                      u32 size) {
   const ValueLocation from = indexed_memory_location(source), to = indexed_memory_location(destination);
 
   // Copy from the end, so that the loop needs no compare. For odd and even sizes, the SUBX after the word at offset 0
   // borrows and ends the loop.
   const bool odd = size % word_bytes;
-  builder.place(LDW, register_x, pep::AddrMode::I, word_immediate(size - (odd ? 1 : word_bytes)));
+  builder.append_instruction(LDW, register_x, pep::AddrMode::I, word_immediate(size - (odd ? 1 : word_bytes)));
   if (odd) {
-    builder.place_move(register_a, from, to, 1);
-    if (size > 1) builder.place(SUB, register_x, pep::AddrMode::I, word_immediate(word_bytes));
+    builder.append_move(register_a, from, to, 1);
+    if (size > 1) builder.append_instruction(SUB, register_x, pep::AddrMode::I, word_immediate(word_bytes));
   }
   const u32 words = size / word_bytes;
-  if (words == 1) builder.place_move(register_a, from, to, word_bytes);
+  if (words == 1) builder.append_move(register_a, from, to, word_bytes);
   else if (words > 1) {
     core::symbol::Entry *loop = builder.next_local_label();
     builder.append_label(loop);
-    builder.place_move(register_a, from, to, word_bytes);
-    builder.place(SUB, register_x, pep::AddrMode::I, word_immediate(word_bytes));
-    builder.place_branch(BRC, loop);
+    builder.append_move(register_a, from, to, word_bytes);
+    builder.append_instruction(SUB, register_x, pep::AddrMode::I, word_immediate(word_bytes));
+    builder.append_branch(BRC, loop);
   }
 }
 
 // Overwrites A and X. Callers must reserve the bytes at the offset and, if a register holds the argument's address,
 // store it there first.
-void place_byval_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref argument, u32 size, u32 stack_offset) {
+void append_byval_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref argument, u32 size,
+                       u32 stack_offset) {
   ValueLocation from = vrm.location_of(argument);
   // select_call() stored a register-held address at the stack offset, so read it there. The copy loop overwrites that
   // word last.
   if (from.reg) from = builder.stack_location(stack_offset);
   const ValueLocation to{.slot_address = builder.stack_location(stack_offset).operand};
-  if (can_copy_by_pieces(from, to, size)) place_copy_by_pieces(builder, from, to, size, register_a);
-  else place_copy_loop(builder, from, to, size);
+  if (can_copy_by_pieces(from, to, size)) append_copy_by_pieces(builder, from, to, size, register_a);
+  else append_copy_loop(builder, from, to, size);
 }
 
 // Copies to the memory at the caller's hidden pointer. Overwrites A and X.
-void place_result_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref address) {
+void append_result_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref address) {
   const u32 size = vrm.info().module.types.at(vrm.info().fn.signature.result.aggregate.value).layout.size;
   const ValueLocation source = vrm.location_of(address);
   if (source.reg) builder.push(source.reg);
-  place_copy_loop(builder, source.reg ? builder.stack_location() : source, vrm.hidden_pointer_location(), size);
+  append_copy_loop(builder, source.reg ? builder.stack_location() : source, vrm.hidden_pointer_location(), size);
   if (source.reg) builder.drop_word();
 }
 } // namespace
@@ -91,9 +92,9 @@ void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   const u32 size = ins.op.size();
   const ValueLocation source = vrm.location_of(ins.args[0]), destination = vrm.location_of(ins.args[1]);
   if (can_copy_by_pieces(source, destination, size)) {
-    const ScratchRegister work = scavenge_register(vrm, builder, point);
-    place_copy_by_pieces(builder, source, destination, size, work.reg);
-    if (work.pushed) builder.pop(work.reg);
+    const ScratchRegister scratch = scavenge_register(vrm, builder, point);
+    append_copy_by_pieces(builder, source, destination, size, scratch.reg);
+    if (scratch.pushed) builder.pop(scratch.reg);
   } else {
     // The loop overwrites A and X.
     const auto must_push = [&](ralloc::RegisterID reg) {
@@ -103,8 +104,8 @@ void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
     if (a_pushed) builder.push(register_a);
     if (x_pushed) builder.push(register_x);
 
-    place_copy_loop(builder, builder.saved_location(source, x_pushed), builder.saved_location(destination, x_pushed),
-                    size);
+    append_copy_loop(builder, builder.saved_location(source, x_pushed), builder.saved_location(destination, x_pushed),
+                     size);
     if (x_pushed) restore(vrm, builder, register_x, point);
     if (a_pushed) restore(vrm, builder, register_a, point);
   }
@@ -160,78 +161,79 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   };
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && needs_placement(i); };
   const auto store_argument = [&](std::size_t i, ralloc::RegisterID reg) {
-    builder.place(STW, reg, builder.stack_location(locations.arguments[i].stack_offset));
+    builder.append_instruction(STW, reg, builder.stack_location(locations.arguments[i].stack_offset));
   };
   // Store stack arguments already in registers first, since the loads below overwrite A or X.
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (const ralloc::RegisterID reg = vrm.location_of(call.args[i]).reg; reg && needs_store(i)) store_argument(i, reg);
 
   // Keep a first argument in A by loading the stack arguments into X, unless the code before CALL reloads A anyway.
-  const ralloc::RegisterID work = first_argument_reg == register_a && !uses_a_before_call ? register_x : register_a;
+  const ralloc::RegisterID scratch_reg =
+      first_argument_reg == register_a && !uses_a_before_call ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (needs_store(i) && !params[i].is_byval() && !vrm.location_of(call.args[i]).reg) {
       const u32 size = promoted_size(params[i].type, layout);
       if (size <= word_bytes) {
-        load(vrm, builder, call.args[i], work);
-        store_argument(i, work);
+        load(vrm, builder, call.args[i], scratch_reg);
+        store_argument(i, scratch_reg);
       } else {
-        place_word_stores(vrm, builder, call.args[i], size, builder.stack_location(locations.arguments[i].stack_offset),
-                          work);
+        append_word_stores(vrm, builder, call.args[i], size,
+                           builder.stack_location(locations.arguments[i].stack_offset), scratch_reg);
       }
     }
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (params[i].is_byval() && call.args[i] != ssa::undef) {
       const u32 size = vrm.info().module.types.at(params[i].aggregate.value).layout.size;
-      place_byval_copy(vrm, builder, call.args[i], size, locations.arguments[i].stack_offset);
+      append_byval_copy(vrm, builder, call.args[i], size, locations.arguments[i].stack_offset);
     }
   if (result_in_memory) {
     // A record's temporary holds the address of the result, but a wide scalar's slot holds the result itself.
-    if (discards_result) builder.place_stack_address(builder.stack_location(locations.stack_bytes).operand);
+    if (discards_result) builder.append_stack_address(builder.stack_location(locations.stack_bytes).operand);
     else if (result_type) load(vrm, builder, ins.to, register_a);
-    else builder.place_stack_address(vrm.slot_location(ins.to.tmp_id()).operand);
+    else builder.append_stack_address(vrm.slot_location(ins.to.tmp_id()).operand);
     // locate_arguments() reserves stack offset 0 for the hidden pointer.
-    builder.place(STW, register_a, builder.stack_location());
+    builder.append_instruction(STW, register_a, builder.stack_location());
   }
   if (is_indirect) {
     // Copy SP to X before loading the first argument, since the copy overwrites A.
-    builder.place(MOVSPA);
-    const ValueLocation scratch = builder.stack_location(scratch_offset);
-    builder.place(STW, register_a, scratch);
-    builder.place(LDW, register_x, scratch);
+    builder.append_instruction(MOVSPA);
+    const ValueLocation scratch_word = builder.stack_location(scratch_offset);
+    builder.append_instruction(STW, register_a, scratch_word);
+    builder.append_instruction(LDW, register_x, scratch_word);
   }
-  if (reload_reg) builder.place(LDW, register_a, saved_argument);
+  if (reload_reg) builder.append_instruction(LDW, register_a, saved_argument);
   else if (arrives_in_a && needs_placement(0)) load(vrm, builder, call.args[0], register_a);
 
   // X holds SP, so CALL indexed by X jumps to the address in the pointer's stack word.
-  if (is_indirect) builder.place(CALL, pep::AddrMode::X, builder.offset_from_sp(saved_callee.operand));
-  else builder.place(CALL, callee);
+  if (is_indirect) builder.append_instruction(CALL, pep::AddrMode::X, builder.offset_from_sp(saved_callee.operand));
+  else builder.append_instruction(CALL, callee);
   builder.drop_bytes(reserved_bytes);
   if (ins.to && !result_in_memory) {
     const ssa::TmpID to = ins.to.tmp_id();
     if (const ralloc::RegisterID reg = vrm.assigned_register(to)) builder.copy_register(register_a, reg);
     else if (vrm.is_read(to) && ssa::size_of(ins.cls) <= word_bytes)
-      builder.place(STW, register_a, vrm.slot_location(to));
+      builder.append_instruction(STW, register_a, vrm.slot_location(to));
     else if (vrm.is_read(to)) {
-      builder.place(STW, register_a, vrm.word_location(ins.to, 0));
-      builder.place(STW, register_x, vrm.word_location(ins.to, 1));
+      builder.append_instruction(STW, register_a, vrm.word_location(ins.to, 0));
+      builder.append_instruction(STW, register_x, vrm.word_location(ins.to, 1));
     }
   }
   if (x_pushed) restore(vrm, builder, register_x, point);
   if (a_pushed) restore(vrm, builder, register_a, point);
 }
 
-void place_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value) {
+void append_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value) {
   const ssa::Signature &signature = vrm.info().fn.signature;
-  if (signature.result.aggregate) return place_result_copy(vrm, builder, value);
+  if (signature.result.aggregate) return append_result_copy(vrm, builder, value);
 
   const u32 size = promoted_size(signature.result.type, vrm.info().module.layout);
   if (returns_in_memory(signature, vrm.info().module.layout)) {
     // No mode addresses memory through A, so hold the hidden pointer in X.
-    builder.place(LDW, register_x, vrm.hidden_pointer_location());
-    place_word_stores(vrm, builder, value, size, memory_location({register_x}), register_a);
+    builder.append_instruction(LDW, register_x, vrm.hidden_pointer_location());
+    append_word_stores(vrm, builder, value, size, memory_location({register_x}), register_a);
   } else if (size > word_bytes) {
-    builder.place(LDW, register_x, vrm.word_location(value, 1));
-    builder.place(LDW, register_a, vrm.word_location(value, 0));
+    builder.append_instruction(LDW, register_x, vrm.word_location(value, 1));
+    builder.append_instruction(LDW, register_a, vrm.word_location(value, 0));
   } else load(vrm, builder, value, register_a);
 }
 

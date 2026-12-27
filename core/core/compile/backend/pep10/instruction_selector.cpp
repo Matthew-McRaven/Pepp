@@ -53,7 +53,7 @@ void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref from, ssa::
   else if (const ralloc::RegisterID reg = vrm.assigned_register(to)) return load(vrm, builder, from, reg);
   const ScratchRegister value = register_for_value(vrm, builder, from, point);
   load(vrm, builder, from, value.reg);
-  builder.place(STW, value.reg, vrm.slot_location(to));
+  builder.append_instruction(STW, value.reg, vrm.slot_location(to));
   if (value.pushed) builder.pop(value.reg);
 }
 
@@ -71,43 +71,43 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
   const bool is_complement = is_xor && is_all_ones(vrm.info().fn, right);
   if (is_complement) right = {};
 
-  const ScratchRegister work = work_register(vrm, builder, ins, point);
+  const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
 
-  // Swap the operands if the right one is a slot address, which no instruction reads, or is in the work register, which
-  // loading the left one overwrites. Keep the order if the left one is a slot address. A swapped sub computes a - b as
-  // -b + a.
+  // Swap the operands if the right one is a slot address, which no instruction reads, or is in the scratch register,
+  // which loading the left one overwrites. Keep the order if the left one is a slot address. A swapped sub computes
+  // a - b as -b + a.
   bool negate = false;
   if (right && !vrm.location_of(left).slot_address &&
-      (vrm.location_of(right).slot_address || vrm.location_of(right).reg == work.reg)) {
+      (vrm.location_of(right).slot_address || vrm.location_of(right).reg == scratch.reg)) {
     std::swap(left, right);
     negate = ins.op.op == ssa::Op::Sub;
   }
   const ValueLocation right_location = right ? vrm.location_of(right) : ValueLocation{};
-  // A right slot address implies a left one, so computing it in the work register overwrites neither.
-  if (right_location.slot_address) load(vrm, builder, right, work.reg);
+  // A right slot address implies a left one, so computing it in the scratch register overwrites neither.
+  if (right_location.slot_address) load(vrm, builder, right, scratch.reg);
   // No instruction reads two registers, so push a right operand held in one. Both operands may be the same temporary,
   // so push before negating.
-  const ralloc::RegisterID right_reg = right_location.slot_address ? work.reg : right_location.reg;
+  const ralloc::RegisterID right_reg = right_location.slot_address ? scratch.reg : right_location.reg;
   if (right_reg) builder.push(right_reg);
-  load(vrm, builder, left, work.reg);
-  if (negate) builder.place(NEG, work.reg);
+  load(vrm, builder, left, scratch.reg);
+  if (negate) builder.append_instruction(NEG, scratch.reg);
 
-  if (is_complement) builder.place(NOT, work.reg);
-  else if (!right) builder.place(NEG, work.reg);
+  if (is_complement) builder.append_instruction(NOT, scratch.reg);
+  else if (!right) builder.append_instruction(NEG, scratch.reg);
   else
-    builder.place(arithmetic_behavior(negate ? ssa::Op::Add : ins.op.op), work.reg,
-                  right_reg ? builder.stack_location() : right_location);
+    builder.append_instruction(arithmetic_behavior(negate ? ssa::Op::Add : ins.op.op), scratch.reg,
+                               right_reg ? builder.stack_location() : right_location);
 
-  if (!vrm.assigned_register(to)) builder.place(STW, work.reg, vrm.slot_location(to));
+  if (!vrm.assigned_register(to)) builder.append_instruction(STW, scratch.reg, vrm.slot_location(to));
   if (right_reg) builder.drop_word();
-  if (work.pushed) builder.pop(work.reg);
+  if (scratch.pushed) builder.pop(scratch.reg);
 }
 
 // Sign-extends the low byte. Callers must clear the high byte first.
-void place_sign_extension(MachineIRBuilder &builder, ralloc::RegisterID reg) {
+void append_sign_extension(MachineIRBuilder &builder, ralloc::RegisterID reg) {
   const Immediate sign_bit = word_immediate(0x80, Radix::Hexadecimal);
-  builder.place(XOR, reg, pep::AddrMode::I, sign_bit);
-  builder.place(SUB, reg, pep::AddrMode::I, sign_bit);
+  builder.append_instruction(XOR, reg, pep::AddrMode::I, sign_bit);
+  builder.append_instruction(SUB, reg, pep::AddrMode::I, sign_bit);
 }
 
 // Rejects a floating-point class and a cmp with a wide result. Accepts every class for a copy or load.
@@ -133,7 +133,7 @@ void select_load(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
   const ssa::TmpID to = ins.to.tmp_id();
   const u8 bytes = access_bytes(ins);
-  const ScratchRegister work = work_register(vrm, builder, ins, point);
+  const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
   const ValueLocation address = vrm.location_of(ins.args[0]);
   const std::optional<ValueLocation> indexed = vrm.indexed_location(ins.args[0]);
   const bool pointer_pushed = !indexed && address.reg == register_a;
@@ -141,16 +141,16 @@ void select_load(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   if (pointer_pushed) builder.push(register_a);
   if (x_pushed) builder.push(register_x);
   if (indexed) load(vrm, builder, ins.args[0], register_x);
-  builder.place(load_behavior(bytes), work.reg,
-                indexed ? *indexed : memory_location(pointer_pushed ? builder.stack_location() : address));
-  if (bytes == 1 && is_signed(ins.op.type())) place_sign_extension(builder, work.reg);
+  builder.append_instruction(load_behavior(bytes), scratch.reg,
+                             indexed ? *indexed : memory_location(pointer_pushed ? builder.stack_location() : address));
+  if (bytes == 1 && is_signed(ins.op.type())) append_sign_extension(builder, scratch.reg);
   if (!vrm.assigned_register(to) && vrm.is_read(to)) {
-    builder.place(STW, work.reg, vrm.word_location(ins.to, 0));
-    place_high_words(vrm, builder, ins, work.reg, 1);
+    builder.append_instruction(STW, scratch.reg, vrm.word_location(ins.to, 0));
+    append_high_words(vrm, builder, ins, scratch.reg, 1);
   }
   if (x_pushed) builder.pop(register_x);
   if (pointer_pushed) builder.drop_word();
-  if (work.pushed) builder.pop(work.reg);
+  if (scratch.pushed) builder.pop(scratch.reg);
 }
 
 void select_indexed_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
@@ -163,42 +163,43 @@ void select_indexed_store(const VirtRegMap &vrm, MachineIRBuilder &builder, cons
   const bool x_pushed = index.reg != register_x && (value.reg == register_x || vrm.is_register_used(register_x, point));
   if (a_pushed) builder.push(register_a);
   if (x_pushed) builder.push(register_x);
-  if (index.reg != register_x) builder.place(LDW, register_x, builder.saved_location(index, x_pushed));
-  if (value.reg == register_x) builder.place(LDW, register_a, builder.saved_location(value, x_pushed));
+  if (index.reg != register_x) builder.append_instruction(LDW, register_x, builder.saved_location(index, x_pushed));
+  if (value.reg == register_x) builder.append_instruction(LDW, register_a, builder.saved_location(value, x_pushed));
   else load(vrm, builder, ins.args[0], register_a);
-  builder.place(store_behavior(access_bytes(ins)), register_a, memory);
+  builder.append_instruction(store_behavior(access_bytes(ins)), register_a, memory);
   if (x_pushed) restore(vrm, builder, register_x, point);
   if (a_pushed) restore(vrm, builder, register_a, point);
 }
 
 void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
   const ssa::Ref value = ins.args[0];
-  // Place nothing to store undef, since any value will do. If volatile, the store must still access memory.
+  // Append nothing to store undef, since any value will do. If volatile, the store must still access memory.
   if (value == ssa::undef && !ssa::is_volatile(ins.op)) return;
   else if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
   else if (const auto indexed = vrm.indexed_location(ins.args[1]))
     return select_indexed_store(vrm, builder, ins, point, *indexed);
   const u8 bytes = access_bytes(ins);
 
-  const ScratchRegister work = register_for_value(vrm, builder, value, point);
+  const ScratchRegister scratch = register_for_value(vrm, builder, value, point);
   // Push the pointer if it is in A, or if loading the value would overwrite it.
   const ValueLocation address = vrm.location_of(ins.args[1]);
-  const bool pointer_pushed = address.reg == register_a || (address.reg == work.reg && !vrm.location_of(value).reg);
+  const bool pointer_pushed = address.reg == register_a || (address.reg == scratch.reg && !vrm.location_of(value).reg);
   if (pointer_pushed) builder.push(address.reg);
-  load(vrm, builder, value, work.reg);
-  builder.place(store_behavior(bytes), work.reg, memory_location(pointer_pushed ? builder.stack_location() : address));
+  load(vrm, builder, value, scratch.reg);
+  builder.append_instruction(store_behavior(bytes), scratch.reg,
+                             memory_location(pointer_pushed ? builder.stack_location() : address));
   if (pointer_pushed) builder.drop_word();
-  if (work.pushed) builder.pop(work.reg);
+  if (scratch.pushed) builder.pop(scratch.reg);
 }
 
 // Clears the register's high byte. Callers must pass a value of at most a word.
 void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = vrm.location_of(ref);
   // Memory holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
-  if (is_word_in_memory(from)) builder.place(LDB, reg, with_offset(from, 1));
+  if (is_word_in_memory(from)) builder.append_instruction(LDB, reg, with_offset(from, 1));
   else {
     load(vrm, builder, ref, reg);
-    builder.place(AND, reg, pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
+    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
   }
 }
 
@@ -208,39 +209,40 @@ void select_ext(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins
   const ssa::Ref operand = ins.args[0];
   const ssa::DataType type = ins.op.type();
   const u32 source_words = type.bits == 32 ? 2 : 1;
-  const ScratchRegister work = work_register(vrm, builder, ins, point);
+  const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
   if (source_words == 2) {
     for (u32 word = 0; word < source_words; ++word)
-      builder.place_move(work.reg, vrm.word_location(operand, word), vrm.word_location(ins.to, word), word_bytes);
+      builder.append_move(scratch.reg, vrm.word_location(operand, word), vrm.word_location(ins.to, word), word_bytes);
   } else {
     if (type.bits == 8) {
-      load_low_byte(vrm, builder, operand, work.reg);
-      if (is_signed(type)) place_sign_extension(builder, work.reg);
-    } else load(vrm, builder, operand, work.reg);
-    if (!vrm.assigned_register(to)) builder.place(STW, work.reg, vrm.word_location(ins.to, 0));
+      load_low_byte(vrm, builder, operand, scratch.reg);
+      if (is_signed(type)) append_sign_extension(builder, scratch.reg);
+    } else load(vrm, builder, operand, scratch.reg);
+    if (!vrm.assigned_register(to)) builder.append_instruction(STW, scratch.reg, vrm.word_location(ins.to, 0));
   }
-  place_high_words(vrm, builder, ins, work.reg, source_words);
-  if (work.pushed) builder.pop(work.reg);
+  append_high_words(vrm, builder, ins, scratch.reg, source_words);
+  if (scratch.pushed) builder.pop(scratch.reg);
 }
 
 // Callers must pass shl, shr or sar, and a count from 1 to 15.
-void place_shift(MachineIRBuilder &builder, ssa::Op op, ralloc::RegisterID reg, u32 count) {
-  if (op == ssa::Op::Sar && count == word_bits - 1) return place_sign_copies(builder, reg);
+void append_shift(MachineIRBuilder &builder, ssa::Op op, ralloc::RegisterID reg, u32 count) {
+  if (op == ssa::Op::Sar && count == word_bits - 1) return append_sign_copies(builder, reg);
 
   // A rotation passes through C, so it cycles 17 bits. A large shl or shr takes fewer instructions as a rotation in the
   // opposite direction. shr reaches that point first, since its ASRr form also needs an ANDr.
   const bool rotates = (op == ssa::Op::Shl && count > 10) || (op == ssa::Op::Shr && count > 8);
   const pep::SharedOpBehavior behavior = op == ssa::Op::Shl ? (rotates ? ROR : ASL) : (rotates ? ROL : ASR);
-  for (u32 step = 0; step < (rotates ? word_bits + 1 - count : count); ++step) builder.place(behavior, reg);
+  for (u32 step = 0; step < (rotates ? word_bits + 1 - count : count); ++step)
+    builder.append_instruction(behavior, reg);
 
   // Clear the vacated bits, which hold sign copies after ASRr, or wrapped bits and C after a rotation.
   if (op == ssa::Op::Shr || rotates) {
     const u64 ones = bits::mask(word_bytes), kept = op == ssa::Op::Shl ? ones << count : ones >> count;
-    builder.place(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, Radix::Hexadecimal));
+    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, Radix::Hexadecimal));
   }
 }
 
-// Shifts by a constant count. Places nothing if the count is negative or at least the width.
+// Shifts by a constant count. Appends nothing if the count is negative or at least the width.
 void select_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
   const std::optional<i64> constant = ssa::integer_constant(vrm.info().fn, ins.args[1]);
   // expand_libcalls turns a shift by a variable count into a call.
@@ -253,15 +255,15 @@ void select_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::I
 
   const ssa::TmpID to = ins.to.tmp_id();
   const ssa::Ref operand = ins.args[0];
-  const ScratchRegister work = work_register(vrm, builder, ins, point);
+  const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
   const ValueLocation from = vrm.location_of(operand);
-  // place_shifted_word() reads only memory and immediates, so use load() for a register or stack address.
+  // append_shifted_word() reads only memory and immediates, so use load() for a register or stack address.
   if (from.reg || from.slot_address) {
-    load(vrm, builder, operand, work.reg);
-    if (count != 0) place_shift(builder, ins.op.op, work.reg, count);
-  } else place_shifted_word(builder, ins.op.op, from, work.reg, count);
-  if (!vrm.assigned_register(to)) builder.place(STW, work.reg, vrm.slot_location(to));
-  if (work.pushed) builder.pop(work.reg);
+    load(vrm, builder, operand, scratch.reg);
+    if (count != 0) append_shift(builder, ins.op.op, scratch.reg, count);
+  } else append_shifted_word(builder, ins.op.op, from, scratch.reg, count);
+  if (!vrm.assigned_register(to)) builder.append_instruction(STW, scratch.reg, vrm.slot_location(to));
+  if (scratch.pushed) builder.pop(scratch.reg);
 }
 
 void select_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
@@ -273,28 +275,28 @@ void select_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
 }
 } // namespace
 
-void place_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg,
-                        u32 count) {
+void append_shifted_word(MachineIRBuilder &builder, ssa::Op op, const ValueLocation &from, ralloc::RegisterID reg,
+                         u32 count) {
   if (op == ssa::Op::Shr && count >= 8 && count <= 14 && is_word_in_memory(from)) {
     // LDBr zero-extends the high byte, so ASRr needs no ANDr. A shift by 15 is shorter as a rotation.
-    builder.place(LDB, reg, from);
-    if (count > 8) place_shift(builder, ssa::Op::Sar, reg, count - 8);
+    builder.append_instruction(LDB, reg, from);
+    if (count > 8) append_shift(builder, ssa::Op::Sar, reg, count - 8);
   } else {
-    builder.place(LDW, reg, from);
-    if (count != 0) place_shift(builder, op, reg, count);
+    builder.append_instruction(LDW, reg, from);
+    if (count != 0) append_shift(builder, op, reg, count);
   }
 }
 
-void place_sign_copies(MachineIRBuilder &builder, ralloc::RegisterID reg) {
+void append_sign_copies(MachineIRBuilder &builder, ralloc::RegisterID reg) {
   // ASLr moves the sign into C, which LDWr keeps.
-  builder.place(ASL, reg);
-  builder.place(LDW, reg, pep::AddrMode::I, word_immediate(0));
-  builder.place(ROL, reg);
-  builder.place(NEG, reg);
+  builder.append_instruction(ASL, reg);
+  builder.append_instruction(LDW, reg, pep::AddrMode::I, word_immediate(0));
+  builder.append_instruction(ROL, reg);
+  builder.append_instruction(NEG, reg);
 }
 
-ScratchRegister work_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
-                              ssa::ProgramPoint point) {
+ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
+                                 ssa::ProgramPoint point) {
   if (const ralloc::RegisterID reg = vrm.assigned_register(ins.to.tmp_id())) return {reg};
   const std::span<const ssa::TmpID> live = vrm.info().liveness.live_after(point);
   for (const ssa::Ref operand : ins.args) {
@@ -314,12 +316,12 @@ ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &build
 void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, ralloc::RegisterID reg) {
   const ValueLocation from = vrm.location_of(ref);
   if (from.reg) builder.copy_register(from.reg, reg);
-  else if (!from.slot_address) builder.place(LDW, reg, from);
+  else if (!from.slot_address) builder.append_instruction(LDW, reg, from);
   // MOVSPA writes only A, so compute a slot address there.
-  else if (reg == register_a) builder.place_stack_address(*from.slot_address);
+  else if (reg == register_a) builder.append_stack_address(*from.slot_address);
   else {
     builder.push(register_a);
-    builder.place_stack_address(*from.slot_address);
+    builder.append_stack_address(*from.slot_address);
     builder.copy_register(register_a, reg);
     builder.pop(register_a);
   }
@@ -355,9 +357,9 @@ void InstructionSelector::select_function(std::span<const ralloc::RegisterID> re
   const ssa::Function &fn = _info.fn;
 
   if (fn.section.name) unsupported("a function in a non-default section");
-  place_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
+  append_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
 
-  place_prologue(vrm);
+  append_prologue(vrm);
   for (const ssa::Block *block : _info.block_order) {
     if (core::symbol::Entry *label = _builder.block_label(*block)) _builder.append_label(label);
     for (u32 i = 0; i <= block->ins.size(); ++i) select(vrm, ssa::ProgramPoint{block, i});
@@ -371,11 +373,11 @@ u32 InstructionSelector::size_in_bytes(ssa::ProgramPoint point, std::span<const 
 
 u32 InstructionSelector::prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
-  return _builder.dry_run_size_in_bytes([&] { place_prologue(vrm); });
+  return _builder.dry_run_size_in_bytes([&] { append_prologue(vrm); });
 }
 
-void InstructionSelector::place_prologue(const VirtRegMap &vrm) {
-  if (_frame.size != 0) _builder.place(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
+void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
+  if (_frame.size != 0) _builder.append_instruction(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
   for (std::size_t i = 0; i < locations.arguments.size(); ++i) {
@@ -384,9 +386,10 @@ void InstructionSelector::place_prologue(const VirtRegMap &vrm) {
     if (_info.base_offsets.find(param)) continue;
     const ralloc::RegisterID argument_reg = locations.arguments[i].reg, param_reg = vrm.assigned_register(param);
     if (argument_reg && param_reg) _builder.copy_register(argument_reg, param_reg);
-    else if (argument_reg && vrm.is_read(param)) _builder.place(STW, argument_reg, vrm.slot_location(param));
+    else if (argument_reg && vrm.is_read(param))
+      _builder.append_instruction(STW, argument_reg, vrm.slot_location(param));
     // A stack argument is already in its slot, so only a parameter with a register needs a load.
-    else if (param_reg) _builder.place(LDW, param_reg, vrm.slot_location(param));
+    else if (param_reg) _builder.append_instruction(LDW, param_reg, vrm.slot_location(param));
   }
 }
 

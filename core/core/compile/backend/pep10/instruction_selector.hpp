@@ -37,17 +37,17 @@ public:
   InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
                       std::span<core::symbol::Entry *const> labels, Streamer<PepInstruction> &streamer);
 
-  // Places the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
+  // Appends the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
   // non-default section or an unsupported instruction, jump or operand.
   void select_function(std::span<const ralloc::RegisterID> registers);
-  // Returns the maximum size of the instruction's or jump's code, and places nothing. Throws as select_function() does.
+  // Returns the maximum code size of an instruction or jump, and appends nothing. Throws as select_function() does.
   u32 size_in_bytes(ssa::ProgramPoint point, std::span<const ralloc::RegisterID> registers);
   u32 prologue_size_in_bytes(std::span<const ralloc::RegisterID> registers);
 
 private:
   // Reserves the frame and moves each argument to its parameter's register or slot.
-  void place_prologue(const VirtRegMap &vrm);
-  // Places the code of an instruction or jump. Preserves the registers live after it.
+  void append_prologue(const VirtRegMap &vrm);
+  // Appends the code of an instruction or jump. Preserves the registers live after it.
   void select(const VirtRegMap &vrm, ssa::ProgramPoint point);
 
   const FunctionLoweringInfo &_info;

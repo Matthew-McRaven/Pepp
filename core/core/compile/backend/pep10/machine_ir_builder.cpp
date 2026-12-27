@@ -30,8 +30,8 @@ MachineIRBuilder::MachineIRBuilder(const ssa::Function &fn, Streamer<PepInstruct
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = context().local_symbol();
 }
 
-void MachineIRBuilder::place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode,
-                             Operand operand) {
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, pep::AddrMode mode,
+                                          Operand operand) {
   using enum pep::AddrMode;
   const pep::InstructionDefinition *row = pep::pep10::row_of(behavior, register_of(reg));
   if (!row) throw std::logic_error("MachineIRBuilder: no instruction has the behavior and target register");
@@ -41,27 +41,28 @@ void MachineIRBuilder::place(pep::SharedOpBehavior behavior, ralloc::RegisterID 
   else _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
 }
 
-void MachineIRBuilder::place(pep::SharedOpBehavior behavior, pep::AddrMode mode, Operand operand) {
-  place(behavior, ralloc::RegisterID{}, mode, operand);
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode, Operand operand) {
+  append_instruction(behavior, ralloc::RegisterID{}, mode, operand);
 }
 
-void MachineIRBuilder::place(pep::SharedOpBehavior behavior, ralloc::RegisterID reg, const ValueLocation &location) {
-  place(behavior, reg, location.mode, location.operand);
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, ralloc::RegisterID reg,
+                                          const ValueLocation &location) {
+  append_instruction(behavior, reg, location.mode, location.operand);
 }
 
-void MachineIRBuilder::place(pep::SharedOpBehavior behavior, const ValueLocation &location) {
-  place(behavior, ralloc::RegisterID{}, location);
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, const ValueLocation &location) {
+  append_instruction(behavior, ralloc::RegisterID{}, location);
 }
 
-void MachineIRBuilder::place_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
-                                  u8 bytes) {
-  place(load_behavior(bytes), reg, from);
-  place(store_behavior(bytes), reg, to);
+void MachineIRBuilder::append_move(ralloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to,
+                                   u8 bytes) {
+  append_instruction(load_behavior(bytes), reg, from);
+  append_instruction(store_behavior(bytes), reg, to);
 }
 
-void MachineIRBuilder::place_stack_address(const Operand &operand) {
-  place(MOVSPA);
-  place(ADD, register_a, pep::AddrMode::I, offset_from_sp(operand));
+void MachineIRBuilder::append_stack_address(const Operand &operand) {
+  append_instruction(MOVSPA);
+  append_instruction(ADD, register_a, pep::AddrMode::I, offset_from_sp(operand));
 }
 
 core::symbol::Entry *MachineIRBuilder::next_local_label() { return _dry_run ? nullptr : context().local_symbol(); }
@@ -70,15 +71,15 @@ void MachineIRBuilder::append_label(core::symbol::Entry *label) {
   if (!_dry_run) _streamer.append_label(label);
 }
 
-void MachineIRBuilder::place_branch(pep::SharedOpBehavior behavior, const ssa::Block &target) {
-  place_branch(behavior, block_label(target));
+void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, const ssa::Block &target) {
+  append_branch(behavior, block_label(target));
 }
 
-void MachineIRBuilder::place_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label) {
-  place(behavior, label_location(label));
+void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label) {
+  append_instruction(behavior, label_location(label));
 }
 
-void MachineIRBuilder::place_address(core::symbol::Entry *label) {
+void MachineIRBuilder::append_address(core::symbol::Entry *label) {
   if (_dry_run) _dry_run_bytes += word_bytes;
   else _streamer.append_data(DotLiteral::Which::Byte2, label_location(label).operand);
 }
@@ -92,11 +93,11 @@ void MachineIRBuilder::copy_register(ralloc::RegisterID from, ralloc::RegisterID
 
 void MachineIRBuilder::push(ralloc::RegisterID reg) {
   reserve_bytes(word_bytes);
-  place(STW, reg, stack_location());
+  append_instruction(STW, reg, stack_location());
 }
 
 void MachineIRBuilder::pop(ralloc::RegisterID reg) {
-  place(LDW, reg, stack_location());
+  append_instruction(LDW, reg, stack_location());
   drop_word();
 }
 
@@ -104,23 +105,23 @@ void MachineIRBuilder::drop_word() { drop_bytes(word_bytes); }
 
 void MachineIRBuilder::reserve_bytes(u32 bytes) {
   if (bytes == 0) return;
-  place(SUBSP, pep::AddrMode::I, word_immediate(bytes));
+  append_instruction(SUBSP, pep::AddrMode::I, word_immediate(bytes));
   _pushed += bytes;
 }
 
 void MachineIRBuilder::drop_bytes(u32 bytes) {
   if (bytes == 0) return;
-  place(ADDSP, pep::AddrMode::I, word_immediate(bytes));
+  append_instruction(ADDSP, pep::AddrMode::I, word_immediate(bytes));
   _pushed -= bytes;
 }
 
 void MachineIRBuilder::return_to_pushed_address() {
-  place(RET);
+  append_instruction(RET);
   _pushed -= word_bytes;
 }
 
 ValueLocation MachineIRBuilder::stack_location(u32 offset) const {
-  // place() adds _pushed, so subtract it here.
+  // append_instruction() adds _pushed, so subtract it here.
   return {{}, pep::AddrMode::S, word_immediate(u64{offset} - _pushed)};
 }
 

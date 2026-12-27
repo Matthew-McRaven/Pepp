@@ -22,7 +22,7 @@
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // Nothing reads the loaded values, so of the loads only the volatile ones place code.
+  // Nothing reads the loaded values, so the selector appends code only for the volatile loads.
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(R"(define @f() -> i16 {

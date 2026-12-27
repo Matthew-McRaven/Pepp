@@ -28,7 +28,7 @@
 
 TEST_CASE("Pep/10 module lowering", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // The result depends on every @table item, the stored byte, the call through @table, and an odd number of swaps in
-  // ^loop. The back end does not place @thrice, so the program links only if inline replaces the call.
+  // ^loop. The back end generates no code for @thrice, so the program links only if inline replaces the call.
   constexpr std::string_view il = R"(@table = global <{ i16 5, i32 100000, i16 @twice }>
 @primes = available_externally constant <{ i16 2, i16 3 }>
 define @main() -> i16 {

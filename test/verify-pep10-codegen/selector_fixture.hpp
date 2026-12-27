@@ -100,7 +100,7 @@ inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const s
 inline void check_code(std::string_view assembly, std::unique_ptr<AsmbContext> code, const ssa::Module &module,
                        i64 expected) {
   Streamer<PepInstruction> streamer{*code};
-  backend::pep10::place_data(module, streamer);
+  backend::pep10::append_data(module, streamer);
   INFO(context_source(*code));
   CHECK(run_main(assembly, assemble_pep10(DebugLineFiles{}, {}, std::move(code))).a == static_cast<u16>(expected));
 }

@@ -764,7 +764,7 @@ x:.WORD loop
     auto context = std::make_unique<AsmbContext>();
     Streamer<PepInstruction> streamer{*context};
     context->symbol_table()->define("long_function_name");
-    backend::pep10::place_label(streamer, "long_function_name", ssa::Linkage::External);
+    backend::pep10::append_label(streamer, "long_function_name", ssa::Linkage::External);
     const auto row = [](std::string_view name) { return pep::row_of(pep::pep10::instructions, name); };
     streamer.append_instruction({.row = row("ASLA"), .mode = pep::AddrMode::Unary});
     const auto callee = backend::pep10::symbol_reference(*context, "callee", 0);

@@ -18,7 +18,7 @@
 #include <catch/catch.hpp>
 #include "selector_fixture.hpp"
 
-TEST_CASE("Pep/10 static data placement", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+TEST_CASE("Pep/10 static data", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // @main computes a weighted sum of every byte in the objects listed by @table. @arr+4 tests an address inside an
   // object. @odd is one byte at an even offset in .data, so only .ALIGN puts @even at an even address. @"größe$"
   // tests non-ASCII letters and a $ in a name, from the label to the linker.
@@ -78,7 +78,7 @@ define @main() -> i16 {
   AsmbContext ctx;
   Streamer<PepInstruction> streamer{ctx};
   backend::pep10::define_symbols(ctx, module);
-  backend::pep10::place_data(module, streamer);
+  backend::pep10::append_data(module, streamer);
   CHECK(context_source(ctx) == R"(         .SECTION ".rodata", "r"
          .EXPORT k
 k:

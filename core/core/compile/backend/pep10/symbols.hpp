@@ -31,6 +31,6 @@ SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 of
 void define_symbols(AsmbContext &ctx, const ssa::Module &module);
 
 // Also exports the symbol unless the linkage is internal. Callers must pass a name defined by define_symbols().
-void place_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage);
+void append_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage);
 
 } // namespace pepp::tc::backend::pep10

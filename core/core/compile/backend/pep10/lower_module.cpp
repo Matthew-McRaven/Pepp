@@ -49,7 +49,7 @@ void lower_module(DiagnosticTable &diagnostics, const ssa::Module &module, Strea
     }
   }
   try {
-    place_data(module, streamer);
+    append_data(module, streamer);
   } catch (const std::runtime_error &error) {
     diagnostics.add_message(support::SourceLocation{}, error.what(), Severity::Error);
   }
