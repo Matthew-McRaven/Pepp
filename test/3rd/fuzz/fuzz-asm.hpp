@@ -15,18 +15,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <fuzztest/fuzztest.h>
-#include <gtest/gtest.h>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fuzztest/fuzztest.h>
+#include <gtest/gtest.h>
 #include <optional>
-#include <cstddef>
 #include <string>
-#include "../../core/compile/lex/lex_all.hpp"
+#include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/compile/source/seekable.hpp"
-#include <vector>
+#include "lex_all.hpp"
 
 namespace fuzz_asm {
 // Prints the text under test to stderr when FUZZ_PRINT_INPUT is set, so a replayed failure shows its source.

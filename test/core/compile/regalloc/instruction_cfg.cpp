@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <catch/catch.hpp>
 #include <vector>
-#include "../ssa/parse_function.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("Instruction control flow graph", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;

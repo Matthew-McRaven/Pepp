@@ -12,6 +12,7 @@ target_compile_options(fuzz_smoke PRIVATE -fno-sanitize-recover=undefined)
 target_link_options(fuzz_smoke PRIVATE -fno-sanitize-recover=undefined)
 
 add_executable(fuzz_c_lexer fuzz-c-lexer.cpp)
+target_include_directories(fuzz_c_lexer PRIVATE ../../core/support)
 target_link_libraries(fuzz_c_lexer PRIVATE pepp-core
   fuzztest::fuzztest_gtest_main)
 
@@ -20,6 +21,7 @@ target_link_libraries(fuzz_c_lexer PRIVATE pepp-core
 foreach(name pep-lexer pep-parser rv-lexer rv-parser ssa-parser)
   string(REPLACE "-" "_" target "fuzz_${name}")
   add_executable(${target} fuzz-${name}.cpp)
+  target_include_directories(${target} PRIVATE ../../core/support)
   target_link_libraries(${target} PRIVATE pepp-core
                                           fuzztest::fuzztest_gtest_main)
 endforeach()

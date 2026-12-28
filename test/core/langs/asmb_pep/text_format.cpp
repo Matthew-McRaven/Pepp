@@ -17,7 +17,7 @@
 
 #include "core/langs/asmb_pep/text_format.hpp"
 #include <fmt/format.h>
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/driver/executable.hpp"

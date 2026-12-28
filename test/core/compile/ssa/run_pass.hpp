@@ -22,7 +22,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "../../support/case_files.hpp"
+#include "case_files.hpp"
 #include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"

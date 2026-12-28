@@ -20,9 +20,9 @@
 #include <ranges>
 #include <string>
 #include <vector>
-#include "../ssa/parse_function.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "fmt/ranges.h"
+#include "parse_function.hpp"
 
 TEST_CASE("Instruction liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;

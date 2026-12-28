@@ -28,9 +28,6 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "../core/compile/backend/pep10/lowering_info.hpp"
-#include "../core/compile/backend/pep10/run_main.hpp"
-#include "../core/compile/ssa/parse_function.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
@@ -42,6 +39,9 @@
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
 #include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
+#include "lowering_info.hpp"
+#include "parse_function.hpp"
+#include "run_main.hpp"
 
 using namespace pepp::tc;
 

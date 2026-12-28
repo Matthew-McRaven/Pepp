@@ -19,10 +19,10 @@
 #include <catch/catch.hpp>
 #include <optional>
 #include <vector>
-#include "../ssa/parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("Indexed addresses", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;

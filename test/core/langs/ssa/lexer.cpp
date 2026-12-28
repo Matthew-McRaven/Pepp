@@ -19,8 +19,8 @@
 #include <limits>
 #include <string>
 #include <vector>
-#include "../../compile/lex/lex_all.hpp"
 #include "fmt/format.h"
+#include "lex_all.hpp"
 
 namespace {
 using pepp::tc::ssa::Lexer;

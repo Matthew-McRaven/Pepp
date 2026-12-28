@@ -17,7 +17,7 @@
 #include <catch.hpp>
 #include <string>
 #include <vector>
-#include "../../compile/lex/lex_all.hpp"
+#include "lex_all.hpp"
 
 namespace {
 namespace lex = pepp::tc::lex;

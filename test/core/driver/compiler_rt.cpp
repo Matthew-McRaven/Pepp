@@ -21,10 +21,10 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "../compile/backend/pep10/run_main.hpp"
-#include "../formats/tar/make_storage.hpp"
 #include "core/formats/tar/packed_tar.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
+#include "make_storage.hpp"
+#include "run_main.hpp"
 
 namespace {
 using namespace pepp;

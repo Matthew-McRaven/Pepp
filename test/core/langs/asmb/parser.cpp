@@ -14,15 +14,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "./parser.hpp"
+#include "core/langs/asmb_pep/parser.hpp"
 #include <memory>
+#include "asmb_parser.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
-#include "core/langs/asmb_pep/parser.hpp"
 
 // Tests the rules shared by the assemblers, using the Pep/10 parser.
 namespace {

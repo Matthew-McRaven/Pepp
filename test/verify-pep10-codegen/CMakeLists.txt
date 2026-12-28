@@ -5,6 +5,7 @@ file(GLOB srcs CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp")
 # each seed.
 add_executable(verify-pep10-codegen ${srcs})
 target_link_libraries(verify-pep10-codegen PRIVATE pepp-core catch-main)
+target_include_directories(verify-pep10-codegen PRIVATE ../core/support)
 set_target_properties(verify-pep10-codegen PROPERTIES FOLDER "qtc_runnable")
 
 # One ctest entry per source file. Use the filename stem rather than a shard

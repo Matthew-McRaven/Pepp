@@ -17,8 +17,8 @@
 
 #include <catch/catch.hpp>
 #include <string>
-#include "../../../support/case_files.hpp"
 #include "../run_pass.hpp"
+#include "case_files.hpp"
 #include "core/langs/ssa/printer.hpp"
 
 // `il --passes=<pass> <name>.ssa` prints <name>.expected.ssa.

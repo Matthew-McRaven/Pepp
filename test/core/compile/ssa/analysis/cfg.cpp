@@ -20,8 +20,8 @@
 #include <array>
 #include <catch/catch.hpp>
 #include <stdexcept>
-#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;

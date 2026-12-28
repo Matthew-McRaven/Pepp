@@ -19,8 +19,8 @@
 #include <tuple>
 #include <variant>
 #include <vector>
-#include "../asmb/assemble.hpp"
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_table.hpp"

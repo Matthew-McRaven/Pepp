@@ -17,8 +17,8 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-#include "../asmb/assemble.hpp"
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"

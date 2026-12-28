@@ -14,7 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"

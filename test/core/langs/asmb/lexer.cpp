@@ -19,10 +19,10 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "../../compile/lex/lex_all.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
+#include "lex_all.hpp"
 
 namespace {
 using pepp::tc::lex::AsmbLexer;

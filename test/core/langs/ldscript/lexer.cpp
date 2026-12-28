@@ -18,9 +18,9 @@
 #include <string>
 #include <variant>
 #include <vector>
-#include "../../compile/lex/lex_all.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/expr/parser.hpp"
+#include "lex_all.hpp"
 
 namespace {
 using pepp::tc::ldscript::Lexer;

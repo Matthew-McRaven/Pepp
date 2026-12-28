@@ -20,7 +20,7 @@
 #include <span>
 #include <string>
 #include <vector>
-#include "../../../compile/lex/lex_all.hpp"
+#include "lex_all.hpp"
 
 namespace {
 using namespace pepp::tc::c;

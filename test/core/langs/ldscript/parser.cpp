@@ -21,12 +21,12 @@
 #include <string>
 #include <variant>
 #include <vector>
-#include "../../compile/lex/lex_all.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "core/langs/ldscript/expression.hpp"
 #include "core/langs/ldscript/parser_error.hpp"
+#include "lex_all.hpp"
 
 namespace {
 using namespace pepp::tc::ldscript;

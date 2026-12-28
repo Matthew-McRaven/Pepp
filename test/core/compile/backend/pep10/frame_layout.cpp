@@ -21,9 +21,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "lowering_info.hpp"
+#include "parse_function.hpp"
 
 namespace {
 using namespace pepp::tc;

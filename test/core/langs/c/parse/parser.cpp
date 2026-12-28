@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "./parser.hpp"
 #include <catch/catch.hpp>
 #include <cstring>
 #include <string_view>
 #include <utility>
-#include "../../../support/case_files.hpp"
-#include "./parser.hpp"
+#include "case_files.hpp"
 #include "core/langs/c/ast/printer.hpp"
 
 using namespace c_parser_test;

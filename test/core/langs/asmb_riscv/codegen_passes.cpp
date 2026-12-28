@@ -19,8 +19,8 @@
 #include <memory>
 #include <sstream>
 #include <vector>
-#include "../asmb/assemble.hpp"
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"

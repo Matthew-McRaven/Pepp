@@ -18,7 +18,7 @@
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include <array>
 #include <catch/catch.hpp>
-#include "../../ssa/parse_function.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("Pep/10 argument locations", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   using namespace pepp::tc;

@@ -19,9 +19,9 @@
 #include <catch/catch.hpp>
 #include <string_view>
 #include <vector>
-#include "../ssa/parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("Loop rotation", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;

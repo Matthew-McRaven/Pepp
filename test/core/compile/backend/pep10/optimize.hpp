@@ -20,7 +20,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include "../../../support/case_files.hpp"
+#include "case_files.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_function.hpp"

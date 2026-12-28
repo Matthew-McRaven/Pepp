@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/resources/figures/embedded_books.hpp"
 #include <catch.hpp>
 #include <memory>
 #include <set>
@@ -23,15 +24,14 @@
 #include <string_view>
 #include <vector>
 #include <zstd.h>
-#include "../formats/tar/make_storage.hpp"
 #include "core/architectures.hpp"
 #include "core/formats/tar/packed_tar.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
-#include "core/resources/figures/embedded_books.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
+#include "make_storage.hpp"
 
 TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:core.io][kind:unit][arch:*]") {
   CHECK(pepp::TarFilesystemProvider::normalize_path("") == "");
