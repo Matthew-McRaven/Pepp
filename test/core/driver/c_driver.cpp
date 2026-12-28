@@ -17,16 +17,18 @@
 
 #include "core/driver/c_driver.hpp"
 #include <catch/catch.hpp>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
+#include "assemble.hpp"
 #include "core/compile/ir_tac/opcode.hpp"
 #include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
-#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/c/context.hpp"
@@ -40,6 +42,14 @@ DriverResult compile_string(std::string source, const CDriverOptions &options) {
   c::Preprocessor pp(ctx);
   return compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
 }
+
+// Returns the start address and line of each row of one file in a line table.
+std::vector<std::pair<u64, u32>> rows_of(DriverResult &result, const std::string &table, u32 file) {
+  std::vector<std::pair<u64, u32>> ret;
+  for (const auto &row : asmb_test::line_rows(result, table))
+    if (row.file == file) ret.emplace_back(row.start, row.line);
+  return ret;
+}
 } // namespace
 
 TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
@@ -51,19 +61,6 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   auto unoptimized = compile_string(source, options);
   CHECK(unoptimized.elf() != nullptr);
   CHECK(il.contains(tac::opcode_info(tac::Opcode::Alloc).name));
-
-  // No row covers line 3, and the whole return statement gets line 5.
-  auto located = compile_string("int g(int);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  return\n    sum;\n}\n",
-                                {.debug_files = {.source = "main.c"}});
-  REQUIRE(located.elf() != nullptr);
-  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); },
-                                 pepp::bts::to_input_elf(located.elf()->elf));
-  REQUIRE(tables.has_value());
-  REQUIRE(tables->contains("main.c"));
-  std::vector<u32> lines;
-  for (const auto &row : tables->find("main.c")->second.ranges())
-    if (lines.empty() || lines.back() != row.line) lines.push_back(row.line);
-  CHECK(lines == std::vector<u32>{2, 4, 5});
 
   // Inlining removes twice(), whose entry then has no address.
   auto described = compile_string("extern int used;\nstatic int twice(int n) { return 2 * n; }\n"
@@ -96,6 +93,30 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   auto without_object = compile_string(source, options);
   CHECK(without_object.ok());
   CHECK(without_object.elf() == nullptr);
+}
+
+TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+  const std::string source =
+      "int g(int);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  return\n    sum;\n}\nint h(void) { return 1; }\n";
+  CDriverOptions options{.debug_files = {.source = "main.c"}, .formatting = {.source = true}};
+  auto plain = compile_string(source, options);
+  const auto rows = rows_of(plain, "main.c", 1);
+  std::vector<u32> lines;
+  for (const auto &[address, line] : rows)
+    if (lines.empty() || lines.back() != line) lines.push_back(line);
+  // No row covers line 3, and the whole return statement gets line 5.
+  CHECK(lines == std::vector<u32>{2, 4, 5, 8});
+
+  options.debug_files.loc_directives = true;
+  auto located = compile_string(source, options);
+  CHECK(rows_of(located, "main.c", 1) == rows);
+  REQUIRE(located.formatted_source.has_value());
+  auto text = *located.formatted_source;
+  auto reassembled =
+      assemble_pep10({.debug_files = {.source = "main.s"}}, {}, fmt::format("{}\n", fmt::join(text, "\n")));
+  CHECK(rows_of(reassembled, "main.s", 2) == rows);
+  std::erase_if(text, [](const std::string &line) { return line.contains(".LOC") || line.contains(".FILE"); });
+  CHECK(text == plain.formatted_source);
 }
 
 TEST_CASE("C driver errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {

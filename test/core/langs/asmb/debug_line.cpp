@@ -22,7 +22,6 @@
 #include <string>
 #include <vector>
 #include "assemble.hpp"
-#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
@@ -30,14 +29,8 @@
 namespace {
 // Returns each source row as "address: file:line" (e.g., "4: 2:9").
 std::vector<std::string> source_rows(pepp::tc::DriverResult result) {
-  REQUIRE(result.elf() != nullptr);
-  const auto input = pepp::tc::asmb::to_input_elf(*result.elf());
-  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
-  REQUIRE(tables.has_value());
-  const auto source = tables->find(pepp::tc::asmb::debugLineSourceFile);
-  REQUIRE(source != tables->end());
   std::vector<std::string> ret;
-  for (const auto &row : source->second.ranges())
+  for (const auto &row : asmb_test::line_rows(result, pepp::tc::asmb::debugLineSourceFile))
     ret.push_back(fmt::format("{}: {}:{}", row.start, row.file, row.line));
   return ret;
 }

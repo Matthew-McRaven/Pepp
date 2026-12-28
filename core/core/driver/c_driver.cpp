@@ -84,6 +84,7 @@ lower_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_fil
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer, options);
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
+  if (debug_files.loc_directives) insert_loc_directives(*context);
   return assemble_pep10(debug_files, formatting, std::move(context));
 }
 

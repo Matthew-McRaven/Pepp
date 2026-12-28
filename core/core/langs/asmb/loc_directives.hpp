@@ -22,6 +22,7 @@
 #include "core/integers.h"
 
 namespace pepp::tc::asmb {
+class Context;
 
 // The effect of the .file and .loc directives read so far.
 class LocDirectives {
@@ -43,5 +44,8 @@ private:
                      bts::handle_hash<support::SourceFileID>>
       _locations;
 };
+
+// Adds a .loc to the compiled functions wherever the source line changes, and a .file before the first use of a file.
+void insert_loc_directives(Context &ctx);
 
 } // namespace pepp::tc::asmb

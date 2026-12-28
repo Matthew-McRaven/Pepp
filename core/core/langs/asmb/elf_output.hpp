@@ -49,6 +49,8 @@ struct DebugLineFiles {
   const Context *context = nullptr;
   // A compiler's entries for the source. Callers must also set context. If null, the assembler describes its symbols.
   const pepp::bts::DebugInfoTree *entries = nullptr;
+  // If true, a compiler writes .file and .loc directives into its assembly.
+  bool loc_directives = false;
   // If false, write source lines only to ElfResult::source_lines.
   bool debug_info = true;
 };

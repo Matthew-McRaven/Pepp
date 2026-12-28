@@ -223,8 +223,10 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   if (!is_tac) opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
   else if (!read_tac(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
   const std::string source_name = term::display_name(input_file);
-  driver_options.debug_files = {
-      .source = source_name, .directory = term::current_directory(), .debug_info = opts.debug_info};
+  driver_options.debug_files = {.source = source_name,
+                                .directory = term::current_directory(),
+                                .loc_directives = opts.debug_info,
+                                .debug_info = opts.debug_info};
   std::string ast, tac;
   if (!is_tac && !opts.ast_file.empty()) driver_options.ast = &ast;
   if (!opts.tac_file.empty()) driver_options.tac = &tac;

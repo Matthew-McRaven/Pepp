@@ -1,7 +1,6 @@
-#name: cc writes debug info only under -g, without changing the assembly
-#run: cc -O1 -S -o plain.s divide.c
-#run: cc -O1 -S -g -o debug.s --emit-tac - divide.c
-#cmp: debug.s plain.s
+#name: cc writes debug info only under -g
+#run: cc -O1 -S -o - divide.c
+#run: cc -O1 -S -g -o - --emit-tac - divide.c
 # The last level wins, and -gcolumn-info has no level.
 #run: cc -O1 -c -g0 -ggdb3 -gcolumn-info divide.c
 #run: addr2line -e divide.o 0x0
@@ -13,7 +12,13 @@
 #run: readelf -S program
 
 #...
+main:
+ +[A-Z].*
+#...
  +%0 = load @dividend .*loc = \["divide\.c", 22, 35\].*
+#...
+ +\.FILE +1 "divide\.c"
+ +\.LOC +1 22
 #...
 0000 => 22
 #...
