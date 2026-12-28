@@ -143,8 +143,7 @@ bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, const TargetT
 bool decompose_remainder(Builder &builder, Function &fn, Ins &ins, const TargetTransformInfo &target) {
   if (ins.op.opcode != Opcode::Rem && ins.op.opcode != Opcode::Urem) return false;
   const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, target.max_mul_adds[size_of(ins.cls)]);
-  // Skip an undef dividend, since two reads of it may differ.
-  if (!digits || ins.args[0] == undef) return false;
+  if (!digits) return false;
   const Opcode division_opcode = ins.op.opcode == Opcode::Rem ? Opcode::Div : Opcode::Udiv;
   const auto &placed = builder.current()->ins;
   const auto division = std::ranges::find_if(placed, [&](const Ins &earlier) {
@@ -252,7 +251,8 @@ void strength_reduction(Function &fn, const Module &module, PassContext &context
   // The walk below empties the blocks, so rewrite the extensions first.
   u64 strength_reductions = rewrite_extensions(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
-    if (is_integer(ins.cls) &&
+    // Skip undef operands, since a rewrite may read an operand twice and two reads of undef may differ.
+    if (is_integer(ins.cls) && !std::ranges::contains(ins.args, undef) &&
         (strength_reduce_unsigned(fn, ins) || strength_reduce_signed(builder, fn, ins) ||
          strength_reduce_mul(builder, fn, ins, target) || decompose_remainder(builder, fn, ins, target)))
       ++strength_reductions;

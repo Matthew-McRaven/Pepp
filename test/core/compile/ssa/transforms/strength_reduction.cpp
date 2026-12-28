@@ -45,6 +45,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %rem10 = rem %a, 10 : (i16, i16) -> i16
   ; The urem stays, since no udiv precedes it.
   %urem10 = urem %a, 10 : (i16, i16) -> i16
+  %undef10 = mul undef, 10 : (i16, i16) -> i16
   ret %mul4
 }
 )",
@@ -91,6 +92,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %17 = shl %16, 1 : (i16, i16) -> i16
   %rem10 = sub %a, %17 : (i16, i16) -> i16
   %urem10 = urem %a, 10 : (i16, i16) -> i16
+  %undef10 = mul undef, 10 : (i16, i16) -> i16
   ret %mul4
 }
 )");
