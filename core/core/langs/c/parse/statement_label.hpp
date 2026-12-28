@@ -26,7 +26,7 @@
 namespace pepp::tc::c {
 
 // Returns true if the next tokens start a <label> (C23 6.8.1p1). Consumes nothing.
-bool starts_label(ParserTokens &tokens, const CompileContext &ctx);
+bool starts_label(Cursor &tokens, const CompileContext &ctx);
 
 // <labeled-statement> ::= <label> <statement> (C23 6.8.1)
 // Returns the label with its statement. The next tokens must start a label.

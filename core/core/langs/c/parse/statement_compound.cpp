@@ -71,7 +71,7 @@ std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserStat
   parser.tokens.advance();
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
-    ParserTokens::Checkpoint checkpoint(parser.tokens);
+    Cursor::Checkpoint checkpoint(parser.tokens);
     try {
       statements.push_back(parse_block_item(parser, function));
     } catch (const ParseError &error) {
@@ -79,11 +79,11 @@ std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserStat
       if (parser.tokens.peek().is_eof()) return std::unexpected(error);
       report_parse_error(parser.ctx, error, parser.tokens.peek());
       // The loop advances, since parse_declaration reads a leading specifier and recovery skips any other token.
-      recover_declaration(parser.tokens, parser.tokens.matched_after(checkpoint.token_index()), parser.ctx,
-                          parser.symbols, error.code);
+      synchronize(parser.tokens, parser.tokens.matched_after(checkpoint.token_index()), parser.ctx, parser.symbols,
+                  error.code);
     }
   }
-  if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
+  if (const auto closed = expect_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
   return CompoundStatement{parser.ctx.long_arena().copy_array(std::span<const Statement>(statements))};
 }
 

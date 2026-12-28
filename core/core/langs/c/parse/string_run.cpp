@@ -49,12 +49,12 @@ std::expected<std::string_view, ParseError> code_units_of(const Token &literal, 
 
 } // namespace
 
-bool next_is_string(ParserTokens &tokens) {
+bool next_is_string(Cursor &tokens) {
   const auto &token = tokens.peek();
   return token.category == lex::TokenCategory::String && !token.has_flag(CTokenFlag::Diagnosed);
 }
 
-std::span<Token *const> parse_string_literals(ParserTokens &tokens, CompileContext &ctx) {
+std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ctx) {
   std::size_t count = 0;
   for (; next_is_string(tokens); ++count) tokens.advance();
   // The buffer may move its array of tokens when it reads more, so keep the pointers in the arena.

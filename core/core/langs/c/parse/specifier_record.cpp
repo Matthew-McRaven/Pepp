@@ -251,7 +251,7 @@ std::expected<TagDecl, ParseError> bind_record_tag(CompileContext &ctx, ScopedSy
 std::expected<TagSpecifier, ParseError> parse_struct_or_union_specifier(ParserState &parser, Keyword keyword,
                                                                         SourceSite keyword_site) {
   if (match(parser.tokens, Punct::LBrace)) return parse_untagged_definition(parser, keyword, keyword_site);
-  const auto name = read_name(parser.tokens, parser.ctx);
+  const auto name = expect_name(parser.tokens, parser.ctx);
   if (!name) return std::unexpected(name.error());
   // A specifier without a member list declares a tag only if none is visible (C23 6.7.2.3p12, p13).
   const bool has_member_list = match(parser.tokens, Punct::LBrace);
@@ -272,12 +272,12 @@ std::expected<TagSpecifier, ParseError> parse_struct_or_union_specifier(ParserSt
         });
 }
 
-bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx) {
+bool starts_forward_declaration(Cursor &tokens, const CompileContext &ctx) {
   const auto keyword = specifier_keyword_at(tokens.peek(), ctx);
   if (keyword != Keyword::Struct && keyword != Keyword::Union) return false;
-  ParserTokens::Savepoint lookahead(tokens);
+  Cursor::Savepoint lookahead(tokens);
   tokens.advance();
-  const bool starts = read_name(tokens, ctx) && next_is(tokens, Punct::Semi);
+  const bool starts = expect_name(tokens, ctx) && next_is(tokens, Punct::Semi);
   lookahead.rollback();
   return starts;
 }

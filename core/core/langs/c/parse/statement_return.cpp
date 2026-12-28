@@ -41,7 +41,7 @@ std::optional<Expression> parse_return_value(ParserState &parser, const Token &k
 Statement parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();
   const auto value = parse_return_value(parser, keyword, function.result);
-  value_or_throw(read_punct(parser.tokens, Punct::Semi));
+  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
   return Statement{keyword, ReturnStatement{value}};
 }
 

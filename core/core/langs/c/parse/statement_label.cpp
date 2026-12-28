@@ -34,7 +34,7 @@ Statement parse_case_label(ParserState &parser, const Token &keyword, SwitchInfo
   if (!value) throw to_parse_error(value.error());
   const IntegerValue converted = convert_integer(*value, switch_info.type);
   // Consume the ':' before the duplicate check, since recovery resumes at the next token.
-  value_or_throw(read_punct(parser.tokens, Punct::Colon));
+  value_or_throw(expect_punct(parser.tokens, Punct::Colon));
   // After conversion, the case values of one switch must differ (C23 6.8.4.2p3).
   if (!switch_info.case_values.insert(converted.bits).second)
     throw ParseError{ParseErrorCode::DuplicateCase, expression.site};
@@ -43,8 +43,8 @@ Statement parse_case_label(ParserState &parser, const Token &keyword, SwitchInfo
 
 // ':' (C23 6.8.1)
 // Returns the default label with no statement, and records it in the switch.
-Statement parse_default_label(ParserTokens &tokens, const Token &keyword, SwitchInfo &switch_info) {
-  value_or_throw(read_punct(tokens, Punct::Colon));
+Statement parse_default_label(Cursor &tokens, const Token &keyword, SwitchInfo &switch_info) {
+  value_or_throw(expect_punct(tokens, Punct::Colon));
   // A switch has at most one default label (C23 6.8.4.2p3).
   if (std::exchange(switch_info.has_default, true)) throw ParseError{ParseErrorCode::MultipleDefaultLabels, keyword};
   else return Statement{keyword, LabeledStatement{DefaultLabel{}, nullptr}};
@@ -52,7 +52,7 @@ Statement parse_default_label(ParserTokens &tokens, const Token &keyword, Switch
 
 // <identifier> ':' (C23 6.8.1)
 // Returns the label with no statement, and records its name in the function.
-Statement parse_identifier_label(ParserTokens &tokens, const Token &name, LabelNames &labels) {
+Statement parse_identifier_label(Cursor &tokens, const Token &name, LabelNames &labels) {
   tokens.advance();
   // A label name is unique in its function (C23 6.8.1p3).
   if (!labels.defined.insert(name.ident_id()).second) throw error_at(ParseErrorCode::LabelRedefinition, name);
@@ -75,11 +75,11 @@ Statement parse_label(ParserState &parser, const FunctionScopeInfo &function) {
 
 } // namespace
 
-bool starts_label(ParserTokens &tokens, const CompileContext &ctx) {
+bool starts_label(Cursor &tokens, const CompileContext &ctx) {
   const auto keyword = keyword_at(tokens.peek(), ctx);
   if (keyword == Keyword::Case || keyword == Keyword::Default) return true;
-  ParserTokens::Savepoint lookahead(tokens);
-  const bool starts = read_name(tokens, ctx) && next_is(tokens, Punct::Colon);
+  Cursor::Savepoint lookahead(tokens);
+  const bool starts = expect_name(tokens, ctx) && next_is(tokens, Punct::Colon);
   lookahead.rollback();
   return starts;
 }

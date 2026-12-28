@@ -51,16 +51,16 @@ namespace pepp::tc::c {
 
 // Parse a declarator after each ',', then require ';'. Stops at the first failure. The caller must have parsed the
 // first declarator.
-template <class Parse> std::expected<void, ParseError> parse_remaining_declarators(ParserTokens &tokens, Parse parse) {
+template <class Parse> std::expected<void, ParseError> parse_remaining_declarators(Cursor &tokens, Parse parse) {
   std::expected<void, ParseError> result = {};
   while (result && match(tokens, Punct::Comma)) result = parse();
   if (!result) return result;
-  else return read_punct(tokens, Punct::Semi);
+  else return expect_punct(tokens, Punct::Semi);
 }
 
 // <init-declarator-list> ';' and <member-declarator-list> ';' (C23 6.7, 6.7.2.1)
 // Parse the first declarator and one after each ',', then require ';'. Stops at the first failure.
-template <class Parse> std::expected<void, ParseError> parse_declarator_list(ParserTokens &tokens, Parse parse) {
+template <class Parse> std::expected<void, ParseError> parse_declarator_list(Cursor &tokens, Parse parse) {
   if (const auto first = parse(); !first) return first;
   else return parse_remaining_declarators(tokens, parse);
 }

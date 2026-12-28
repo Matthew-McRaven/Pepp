@@ -51,7 +51,7 @@ std::expected<Expression, ParseError> parse_prefix_increment(ParserState &parser
   return apply_increment(op, token, *operand, parser.ctx);
 }
 
-std::expected<Expression, ParseError> parse_postfix_increment(ParserTokens &tokens, CompileContext &ctx,
+std::expected<Expression, ParseError> parse_postfix_increment(Cursor &tokens, CompileContext &ctx,
                                                               const Expression &operand) {
   const Token &token = tokens.advance();
   const auto op = token.is_punct(Punct::Plus2) ? IncrementOp::PostfixIncrement : IncrementOp::PostfixDecrement;

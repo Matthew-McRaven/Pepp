@@ -26,14 +26,14 @@ namespace pepp::tc::c {
 
 // 'goto' <identifier> ';' (C23 6.8.6)
 // Returns the statement, and records the target label in the function. The next token must be the 'goto'.
-Statement parse_goto_statement(ParserTokens &tokens, const CompileContext &ctx, const FunctionScopeInfo &function);
+Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const FunctionScopeInfo &function);
 
 // 'break' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'break'.
-Statement parse_break_statement(ParserTokens &tokens, const FunctionScopeInfo &function);
+Statement parse_break_statement(Cursor &tokens, const FunctionScopeInfo &function);
 
 // 'continue' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'continue'.
-Statement parse_continue_statement(ParserTokens &tokens, const FunctionScopeInfo &function);
+Statement parse_continue_statement(Cursor &tokens, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

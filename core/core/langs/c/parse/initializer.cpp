@@ -29,7 +29,7 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns true if the next token starts a designator (C23 6.7.10p1).
-bool next_is_designator(ParserTokens &tokens) { return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::Dot); }
+bool next_is_designator(Cursor &tokens) { return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::Dot); }
 
 // '[' <constant-expression> ']' (C23 6.7.10p1)
 // Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
@@ -45,16 +45,15 @@ std::expected<Designator, ParseError> parse_array_designator(ParserState &parser
   // unsupported.
   else if (next_is(parser.tokens, Punct::Dot3))
     return std::unexpected(ParseError{ParseErrorCode::UnsupportedInitializer, parser.tokens.peek()});
-  else if (const auto closed = read_punct(parser.tokens, Punct::RBrack); !closed)
+  else if (const auto closed = expect_punct(parser.tokens, Punct::RBrack); !closed)
     return std::unexpected(closed.error());
   else return Designator{bracket, ArraySubscript{value->bits, expression->site}};
 }
 
 // '.' <identifier> (C23 6.7.10p1)
 // Returns the designator for a member name. Callers must consume the '.' first.
-std::expected<Designator, ParseError> parse_member_designator(ParserTokens &tokens, CompileContext &ctx,
-                                                              const Token &dot) {
-  const auto name = read_name(tokens, ctx);
+std::expected<Designator, ParseError> parse_member_designator(Cursor &tokens, CompileContext &ctx, const Token &dot) {
+  const auto name = expect_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
   else return Designator{dot, *name};
 }
@@ -75,7 +74,7 @@ std::expected<std::vector<Designator>, ParseError> parse_designation(ParserState
   else return designators;
 }
 
-bool next_is_embed(ParserTokens &tokens) {
+bool next_is_embed(Cursor &tokens) {
   const auto &token = tokens.peek();
   return token.is_category(CCategory::Embed) && !token.has_flag(CTokenFlag::Diagnosed);
 }
@@ -115,7 +114,7 @@ std::expected<std::vector<ParsedInitializer>, ParseError> parse_braced_initializ
     if (!item) return std::unexpected(item.error());
     else items.push_back(std::move(*item));
   } while (match_separator(parser.tokens));
-  if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
+  if (const auto closed = expect_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
   else return items;
 }
 

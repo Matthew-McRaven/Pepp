@@ -76,7 +76,7 @@ std::expected<std::optional<QualifiedType>, ParseError> parse_association_type(P
 std::expected<void, ParseError> parse_generic_association(ParserState &parser, Selection &selection) {
   const auto type = parse_association_type(parser, selection);
   if (!type) return std::unexpected(type.error());
-  else if (const auto colon = read_punct(parser.tokens, Punct::Colon); !colon) return colon;
+  else if (const auto colon = expect_punct(parser.tokens, Punct::Colon); !colon) return colon;
   const auto result = parse_assignment_expression(parser);
   if (!result) return std::unexpected(result.error());
   else if (!*type) selection.fallback = *result;
@@ -92,16 +92,16 @@ std::expected<void, ParseError> parse_generic_association(ParserState &parser, S
 
 std::expected<Expression, ParseError> parse_generic_selection(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
-  if (const auto open = read_punct(parser.tokens, Punct::LParen); !open) return std::unexpected(open.error());
+  if (const auto open = expect_punct(parser.tokens, Punct::LParen); !open) return std::unexpected(open.error());
   const auto controlling = parse_assignment_expression(parser);
   if (!controlling) return controlling;
-  else if (const auto comma = read_punct(parser.tokens, Punct::Comma); !comma) return std::unexpected(comma.error());
+  else if (const auto comma = expect_punct(parser.tokens, Punct::Comma); !comma) return std::unexpected(comma.error());
   Selection selection{.controlling = convert_to_rvalue(*controlling, parser.ctx).type};
   do {
     if (const auto parsed = parse_generic_association(parser, selection); !parsed)
       return std::unexpected(parsed.error());
   } while (match(parser.tokens, Punct::Comma));
-  if (const auto close = read_punct(parser.tokens, Punct::RParen); !close) return std::unexpected(close.error());
+  if (const auto close = expect_punct(parser.tokens, Punct::RParen); !close) return std::unexpected(close.error());
   // Use the 'default' association only if no association type is compatible with the controlling type (C23 6.5.1.1p3).
   const auto &chosen = selection.matching ? selection.matching : selection.fallback;
   // Without a 'default', the controlling type must be compatible with one association type (C23 6.5.1.1p2).

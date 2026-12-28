@@ -46,17 +46,15 @@ std::expected<Expression, ParseError> parse_subscript(ParserState &parser, const
   const Token &open = parser.tokens.advance();
   const auto index = parse_expression(parser);
   if (!index) return index;
-  else if (const auto close = read_punct(parser.tokens, Punct::RBrack); !close) return std::unexpected(close.error());
+  else if (const auto close = expect_punct(parser.tokens, Punct::RBrack); !close) return std::unexpected(close.error());
   else return subscript(open, operand, *index, parser.ctx);
 }
 
 // Returns true if the next token is a '.' or '->'.
-bool starts_member_access(ParserTokens &tokens) {
-  return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow);
-}
+bool starts_member_access(Cursor &tokens) { return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow); }
 
 // Returns true if the next token is a '[', '(', '.', '->', '++' or '--' (C23 6.5.2).
-bool starts_postfix_suffix(ParserTokens &tokens) {
+bool starts_postfix_suffix(Cursor &tokens) {
   return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen) || starts_member_access(tokens) ||
          is_increment_op(tokens.peek());
 }

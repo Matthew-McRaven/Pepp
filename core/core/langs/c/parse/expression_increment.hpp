@@ -33,7 +33,7 @@ std::expected<Expression, ParseError> parse_prefix_increment(ParserState &parser
 // <postfix-expression> ::= <postfix-expression> ('++' | '--') (C23 6.5.2.4)
 // Returns an rvalue postfix increment or decrement of the operand's unqualified type, sited at the operator. The next
 // token must be the '++' or '--'.
-std::expected<Expression, ParseError> parse_postfix_increment(ParserTokens &tokens, CompileContext &ctx,
+std::expected<Expression, ParseError> parse_postfix_increment(Cursor &tokens, CompileContext &ctx,
                                                               const Expression &operand);
 
 } // namespace pepp::tc::c

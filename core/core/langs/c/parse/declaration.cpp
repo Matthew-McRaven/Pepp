@@ -80,7 +80,7 @@ const FunctionOperation *function_operation_of(const Declarator &declarator) {
 
 // Returns true if a function body follows the declarator. Only file scope takes one (C23 6.9p1), and the declarator
 // must declare the function itself, not through a typedef name (C23 6.9.1p2).
-bool function_body_follows(ParserTokens &tokens, const Declarator &declarator, const ScopedSymbolTable &symbols) {
+bool function_body_follows(Cursor &tokens, const Declarator &declarator, const ScopedSymbolTable &symbols) {
   return symbols.at_file_scope() && function_operation_of(declarator) && next_is(tokens, Punct::LBrace);
 }
 
@@ -91,8 +91,8 @@ bool is_block_scope_extern(StorageClass storage, const ScopedSymbolTable &symbol
 
 // Returns the definition made by a declaration of an object or function (C23 6.7p6, 6.9.2p1, p2). An initializer or a
 // function body makes a definition. Callers must consume any '=' first.
-DefinitionKind definition_of(ParserTokens &tokens, StorageSpecifier storage, QualifiedType type,
-                             const Declarator &declarator, const ScopedSymbolTable &symbols, bool has_initializer) {
+DefinitionKind definition_of(Cursor &tokens, StorageSpecifier storage, QualifiedType type, const Declarator &declarator,
+                             const ScopedSymbolTable &symbols, bool has_initializer) {
   const bool at_file_scope = symbols.at_file_scope();
   if (is_function(type.type))
     return !has_initializer && function_body_follows(tokens, declarator, symbols) ? DefinitionKind::Definition
@@ -286,7 +286,7 @@ struct DeclaratorInitializer {
 // it (C23 6.7.9p2): the initializer's type after lvalue, array-to-pointer or function-to-pointer conversion, plus the
 // declaration's qualifiers. Rejects a bit-field initializer, and a ',' after the initializer, since an underspecified
 // declaration declares one identifier (C23 6.7p12).
-std::expected<DeclaratorInitializer, ParseError> infer_type(ParserTokens &tokens, CompileContext &ctx,
+std::expected<DeclaratorInitializer, ParseError> infer_type(Cursor &tokens, CompileContext &ctx,
                                                             const ParsedInitializer &parsed, const Token &equal,
                                                             const Token &name,
                                                             const DeclarationProperties &properties) {

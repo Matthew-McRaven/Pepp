@@ -94,7 +94,7 @@ std::expected<Expression, ParseError> parse_call(ParserState &parser, const Expr
     return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
   const auto arguments = parse_argument_expression_list(parser);
   if (!arguments) return std::unexpected(arguments.error());
-  else if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed)
+  else if (const auto closed = expect_punct(parser.tokens, Punct::RParen); !closed)
     return std::unexpected(closed.error());
   else if (const auto checked = check_count(*function, *arguments, *parser.tokens.matched().back()); !checked)
     return std::unexpected(checked.error());

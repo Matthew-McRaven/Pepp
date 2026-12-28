@@ -53,7 +53,7 @@ private:
   CompileContext &_ctx;
   PackState _pack;
   PragmaFilter _pragma_filter;
-  ParserTokens _tokens;
+  Cursor _tokens;
   ScopedSymbolTable _symbols;
   std::vector<Declaration> _pending_declarations;
   std::size_t _next_pending_index = 0;

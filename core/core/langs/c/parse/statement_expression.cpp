@@ -23,7 +23,7 @@ Statement parse_expression_statement(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
   if (match(parser.tokens, Punct::Semi)) return Statement{start, ExpressionStatement{}};
   const auto value = value_or_throw(parse_expression(parser));
-  value_or_throw(read_punct(parser.tokens, Punct::Semi));
+  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
   return Statement{start, ExpressionStatement{value}};
 }
 

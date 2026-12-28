@@ -25,7 +25,7 @@ namespace {
 
 // Consume an optional ',' and the adjacent string literals after it, and return the literals. Return no literals if
 // there is no ','. Reject a ',' with no string literal after it, and literals that cannot be joined.
-std::expected<std::span<Token *const>, ParseError> parse_message(ParserTokens &tokens, CompileContext &ctx) {
+std::expected<std::span<Token *const>, ParseError> parse_message(Cursor &tokens, CompileContext &ctx) {
   if (!match(tokens, Punct::Comma)) return std::span<Token *const>{};
   if (!next_is_string(tokens)) {
     const auto &token = tokens.peek();
@@ -43,7 +43,7 @@ std::expected<std::span<Token *const>, ParseError> parse_message(ParserTokens &t
 
 std::expected<void, ParseError> parse_static_assert_declaration(ParserState &parser) {
   const Token keyword = parser.tokens.advance();
-  if (const auto open = read_punct(parser.tokens, Punct::LParen); !open) return open;
+  if (const auto open = expect_punct(parser.tokens, Punct::LParen); !open) return open;
   const auto condition = parse_conditional_expression(parser);
   if (!condition) return std::unexpected(condition.error());
   const auto message = parse_message(parser.tokens, parser.ctx);
@@ -51,7 +51,7 @@ std::expected<void, ParseError> parse_static_assert_declaration(ParserState &par
   // C23 makes the message of a static assertion optional (C23 6.7.11p1).
   else if (message->empty() && parser.ctx.options().std < CStd::C23)
     return std::unexpected(ParseError{ParseErrorCode::StaticAssertMessageRequiresC23, keyword});
-  if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed) return closed;
+  if (const auto closed = expect_punct(parser.tokens, Punct::RParen); !closed) return closed;
   const auto value = evaluate_integer_constant(*condition);
   if (!value) return std::unexpected(to_parse_error(value.error()));
   // C23 6.7.11p3 rejects a zero condition.
@@ -60,7 +60,7 @@ std::expected<void, ParseError> parse_static_assert_declaration(ParserState &par
         ParseError{.code = ParseErrorCode::StaticAssertFailed,
                    .site = condition->site,
                    .quoted_text = message->empty() ? std::string_view{} : joined_source_text(*message, parser.ctx)});
-  else return read_punct(parser.tokens, Punct::Semi);
+  else return expect_punct(parser.tokens, Punct::Semi);
 }
 
 } // namespace pepp::tc::c

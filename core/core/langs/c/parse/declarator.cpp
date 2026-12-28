@@ -55,8 +55,7 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
 }
 
 // Consume and return the leading pointers in source order. Reject an _Atomic qualifier.
-std::expected<std::vector<PointerOperation>, ParseError> parse_pointer(ParserTokens &tokens,
-                                                                       const CompileContext &ctx) {
+std::expected<std::vector<PointerOperation>, ParseError> parse_pointer(Cursor &tokens, const CompileContext &ctx) {
   std::vector<PointerOperation> pointers;
   while (const Token *star = match(tokens, Punct::Star)) {
     PointerOperation pointer{.site = *star};
@@ -71,7 +70,7 @@ std::expected<std::vector<PointerOperation>, ParseError> parse_pointer(ParserTok
 }
 
 // Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
-bool starts_parameter_list(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+bool starts_parameter_list(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   // A typedef name starts a parameter list, since C23 6.7.6.3p10 takes it as a type.
   return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) ||
          starts_specifier(tokens.peek(), ctx, symbols);
@@ -90,7 +89,7 @@ std::expected<Declarator, ParseError> parse_direct_declarator(ParserState &parse
   if (!next_is(parser.tokens, Punct::LParen)) {
     if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Ident)
       return Declarator{};
-    const auto name = read_name(parser.tokens, parser.ctx);
+    const auto name = expect_name(parser.tokens, parser.ctx);
     if (!name) return std::unexpected(name.error());
     else return Declarator{*name, {}};
   }
@@ -102,7 +101,7 @@ std::expected<Declarator, ParseError> parse_direct_declarator(ParserState &parse
   }
   auto grouped = parse_declarator(parser, name_rule);
   if (!grouped) return grouped;
-  else if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed)
+  else if (const auto closed = expect_punct(parser.tokens, Punct::RParen); !closed)
     return std::unexpected(closed.error());
   else return grouped;
 }
@@ -129,7 +128,7 @@ std::expected<DeclaratorOperation, ParseError> parse_array_suffix(ParserState &p
     if (!bound) return std::unexpected(bound.error());
     array.bound = parser.ctx.long_arena().make<Expression>(std::move(*bound));
   }
-  if (const auto closed = read_punct(parser.tokens, Punct::RBrack); !closed) return std::unexpected(closed.error());
+  if (const auto closed = expect_punct(parser.tokens, Punct::RBrack); !closed) return std::unexpected(closed.error());
   else if (array.is_static && !array.bound)
     return std::unexpected(ParseError{ParseErrorCode::StaticWithoutBound, array.site});
   else return array;

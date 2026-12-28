@@ -92,7 +92,7 @@ std::expected<IntegerValue, ParseError> parse_enumerator_value(ParserState &pars
 // Append the enumeration constant, and declare it unless the enumeration is already defined.
 std::expected<void, ParseError> parse_enumerator(ParserState &parser, const EnumType &enumeration,
                                                  std::vector<ParsedEnumerator> &constants) {
-  const auto name = read_name(parser.tokens, parser.ctx);
+  const auto name = expect_name(parser.tokens, parser.ctx);
   if (!name) return std::unexpected(name.error());
   auto value = parse_enumerator_value(parser, enumeration, *name, constants);
   if (!value) return std::unexpected(value.error());
@@ -168,7 +168,7 @@ std::expected<std::vector<ParsedEnumerator>, ParseError> parse_enumerator_list(P
     if (const auto enumerator = parse_enumerator(parser, enumeration, constants); !enumerator)
       return std::unexpected(enumerator.error());
   } while (match_separator(parser.tokens));
-  if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
+  if (const auto closed = expect_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
   else return constants;
 }
 
@@ -191,10 +191,10 @@ std::expected<void, ParseError> check_redefinition(const EnumType &enumeration,
 }
 
 // Return the identifier after 'enum', or nullopt if '{' or a ':' starting an enum type specifier comes next.
-std::expected<std::optional<Token>, ParseError> parse_optional_identifier(ParserTokens &tokens, CompileContext &ctx,
+std::expected<std::optional<Token>, ParseError> parse_optional_identifier(Cursor &tokens, CompileContext &ctx,
                                                                           const ScopedSymbolTable &symbols) {
   if (next_is(tokens, Punct::LBrace) || starts_type_name_after(tokens, Punct::Colon, ctx, symbols)) return std::nullopt;
-  else if (const auto name = read_name(tokens, ctx); !name) return std::unexpected(name.error());
+  else if (const auto name = expect_name(tokens, ctx); !name) return std::unexpected(name.error());
   else return *name;
 }
 

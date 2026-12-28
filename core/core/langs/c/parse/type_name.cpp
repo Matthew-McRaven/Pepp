@@ -39,10 +39,9 @@ std::expected<TypeName, ParseError> parse_type_name_with_specifiers(ParserState 
 
 } // namespace
 
-bool starts_type_name_after(ParserTokens &tokens, Punct punct, const CompileContext &ctx,
-                            const ScopedSymbolTable &symbols) {
+bool starts_type_name_after(Cursor &tokens, Punct punct, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   if (!next_is(tokens, punct)) return false;
-  ParserTokens::Savepoint lookahead(tokens);
+  Cursor::Savepoint lookahead(tokens);
   tokens.advance();
   const auto &token = tokens.peek();
   const bool starts = starts_specifier(token, ctx, symbols);
@@ -50,7 +49,7 @@ bool starts_type_name_after(ParserTokens &tokens, Punct punct, const CompileCont
   return starts;
 }
 
-bool starts_parenthesized_type_name(ParserTokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   return starts_type_name_after(tokens, Punct::LParen, ctx, symbols);
 }
 

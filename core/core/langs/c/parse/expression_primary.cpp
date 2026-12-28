@@ -104,7 +104,7 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
 
 // Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
 // 6.5.1p4, 6.4.5p6).
-std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, CompileContext &ctx) {
+std::expected<Expression, ParseError> string_literal(Cursor &tokens, CompileContext &ctx) {
   const auto run = join_string_literals(parse_string_literals(tokens, ctx), ctx);
   if (!run) return std::unexpected(run.error());
   const QualifiedType element{ctx.builtin_types().code_unit_type(run->encoding), {}};

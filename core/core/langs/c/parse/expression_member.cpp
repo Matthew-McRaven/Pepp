@@ -46,12 +46,12 @@ Expression access_member(const Token &op, const Expression &record, const Member
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_member_access(ParserTokens &tokens, CompileContext &ctx,
+std::expected<Expression, ParseError> parse_member_access(Cursor &tokens, CompileContext &ctx,
                                                           const Expression &operand) {
   const Token &op = tokens.advance();
   const auto record = accessed_record(op, operand, ctx);
   if (!record) return record;
-  const auto name = read_name(tokens, ctx);
+  const auto name = expect_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
   const auto *member = find_member(*std::get<const RecordType *>(record->type.type), name->ident_id());
   if (!member) return std::unexpected(error_at(ParseErrorCode::UnknownMember, *name));

@@ -109,7 +109,7 @@ std::expected<ParameterList, ParseError> parse_parameter_type_list(ParserState &
       list.parameters.push_back(*parameter);
     }
   } while (list.prototype == Prototype::Fixed && match(parser.tokens, Punct::Comma));
-  if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
+  if (const auto closed = expect_punct(parser.tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else if (is_sole_void(list)) list.parameters.clear();
   else if (void_site) return std::unexpected(ParseError{ParseErrorCode::VoidParameter, void_site});
   list.prototype_scope = parser.symbols.copy_innermost_scope();

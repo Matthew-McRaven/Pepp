@@ -58,7 +58,7 @@ private:
   std::vector<Token> _line;
 };
 
-using ParserTokens = lex::TokenBuffer<Token, PragmaFilter>;
+using Cursor = lex::TokenBuffer<Token, PragmaFilter>;
 
 // Pass only expanded tokens, since keywords may be macro names.
 inline std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
@@ -67,13 +67,13 @@ inline std::optional<Keyword> keyword_at(const Token &token, const CompileContex
 }
 
 // Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
-inline bool next_is(ParserTokens &tokens, Punct punct) {
+inline bool next_is(Cursor &tokens, Punct punct) {
   const auto &token = tokens.peek();
   return token.is_punct(punct) && !token.has_flag(CTokenFlag::Diagnosed);
 }
 
 // Returns an error for syntax missing just past the last consumed token, which must exist.
-inline ParseError missing_syntax(ParseErrorCode code, const ParserTokens &tokens) {
+inline ParseError missing_syntax(ParseErrorCode code, const Cursor &tokens) {
   return {.code = code, .site = site_after_token(*tokens.matched().back()), .prefer_token_diagnostic = true};
 }
 
@@ -88,16 +88,12 @@ inline ParseError error_at(ParseErrorCode code, const Token &token, SourceSite p
 }
 
 // Consume the punctuator and return its token. Return null if it is missing.
-inline const Token *match(ParserTokens &tokens, Punct punct) {
-  return next_is(tokens, punct) ? &tokens.advance() : nullptr;
-}
+inline const Token *match(Cursor &tokens, Punct punct) { return next_is(tokens, punct) ? &tokens.advance() : nullptr; }
 
 // Consume any ',' and return true if a list item follows it. Return false for a trailing ',' before a '}'.
-inline bool match_separator(ParserTokens &tokens) {
-  return match(tokens, Punct::Comma) && !next_is(tokens, Punct::RBrace);
-}
+inline bool match_separator(Cursor &tokens) { return match(tokens, Punct::Comma) && !next_is(tokens, Punct::RBrace); }
 
-// The punctuators required by read_punct, each paired with the code for its absence.
+// The punctuators required by expect_punct, each paired with the code for its absence.
 inline constexpr std::pair<Punct, ParseErrorCode> missing_punct_codes[] = {
     {Punct::Colon, ParseErrorCode::ExpectedColon},       {Punct::Comma, ParseErrorCode::ExpectedComma},
     {Punct::LParen, ParseErrorCode::ExpectedLeftParen},  {Punct::RBrack, ParseErrorCode::ExpectedRightBracket},
@@ -113,32 +109,32 @@ inline ParseErrorCode missing_punct_code(Punct punct) {
 }
 
 // Consume the punctuator. If it is missing, return an error and leave the next token for recovery.
-inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct punct) {
+inline std::expected<void, ParseError> expect_punct(Cursor &tokens, Punct punct) {
   if (!match(tokens, punct)) return std::unexpected(missing_syntax(missing_punct_code(punct), tokens));
   else return {};
 }
 
 // '(' <item> ')'
 // Return the parsed <item>, or the first error.
-template <class Parse> auto parse_parenthesized(ParserTokens &tokens, Parse parse) -> decltype(parse()) {
-  if (const auto open = read_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
+template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) -> decltype(parse()) {
+  if (const auto open = expect_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
   auto item = parse();
   if (!item) return item;
-  else if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
+  else if (const auto closed = expect_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else return item;
 }
 
 // '(' <item> ')'
 // Returns the parsed <item>, or throws the first error.
-template <class Parse> auto parse_parenthesized_or_throw(ParserTokens &tokens, Parse parse) {
-  value_or_throw(read_punct(tokens, Punct::LParen));
+template <class Parse> auto parse_parenthesized_or_throw(Cursor &tokens, Parse parse) {
+  value_or_throw(expect_punct(tokens, Punct::LParen));
   auto item = parse();
-  value_or_throw(read_punct(tokens, Punct::RParen));
+  value_or_throw(expect_punct(tokens, Punct::RParen));
   return item;
 }
 
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.
-inline std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx) {
+inline std::expected<Token, ParseError> expect_name(Cursor &tokens, const CompileContext &ctx) {
   const auto &token = tokens.peek();
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, tokens));
   else if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) ||

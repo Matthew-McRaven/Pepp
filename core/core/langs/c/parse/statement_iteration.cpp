@@ -41,7 +41,7 @@ Expression parse_do_condition(ParserState &parser) {
   parser.tokens.advance();
   const auto condition =
       parse_parenthesized_or_throw(parser.tokens, [&] { return parse_controlling_expression(parser); });
-  value_or_throw(read_punct(parser.tokens, Punct::Semi));
+  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
   return condition;
 }
 
@@ -79,7 +79,7 @@ const Statement *parse_for_init(ParserState &parser) {
 std::optional<Expression> parse_for_condition(ParserState &parser) {
   if (match(parser.tokens, Punct::Semi)) return std::nullopt;
   const auto condition = parse_controlling_expression(parser);
-  value_or_throw(read_punct(parser.tokens, Punct::Semi));
+  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
   return condition;
 }
 
