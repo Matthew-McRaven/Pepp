@@ -36,31 +36,27 @@ ssa::Ref end_value(std::string_view name, TypeRef result) {
 }
 } // namespace
 
-std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
-lower_function(ModuleState &module_state, const Declaration &declaration) {
+std::unique_ptr<ssa::Function> lower_function(ModuleState &module_state, const Declaration &declaration) {
   ssa::Module &module = module_state.module;
   const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
   if (type.prototype == Prototype::Variadic)
-    return std::unexpected(Unimplemented{declaration.name_site, UnimplementedCode::VariadicDefinition});
+    throw LowerError{LowerErrorCode::VariadicDefinition, declaration.name_site};
   const auto info = arrange_free_function_type(module_state, type, declaration.name_site);
-  if (!info) return std::unexpected(info.error());
 
   auto fn = std::make_unique<ssa::Function>();
   fn->name = module_state.get_or_create_function_symbol(declaration.entity, declaration.name, type);
   // An inline definition provides no external definition (C23 6.7.4p7).
   fn->linkage = declaration.is_inline_definition ? ssa::Linkage::AvailableExternally : definition_linkage(declaration);
-  fn->signature.params = fn->arena.copy_array<ssa::AbiParam>(info->params);
-  fn->signature.result = info->result;
+  fn->signature.params = fn->arena.copy_array<ssa::AbiParam>(info.params);
+  fn->signature.result = info.result;
   FunctionState state(module_state, *fn);
   for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
-  if (const auto lowered = lower_compound_statement(state, *declaration.body); !lowered)
-    return std::unexpected(lowered.error());
+  lower_compound_statement(state, *declaration.body);
   // Control reaches the closing brace if a block is still current.
-  else if (state.builder.current()) {
+  if (state.builder.current()) {
     const ApplyDebugLocation location(state, declaration.body->rbrace_site);
     state.builder.place_terminator({ssa::TerminatorOp::Ret, end_value(module.names.text(fn->name), type.result)});
   }
-
   ssa::remove_unreachable_blocks(*fn);
   return fn;
 }

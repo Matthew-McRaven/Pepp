@@ -87,8 +87,7 @@ TEST_CASE("C lowering defines an IL type for each record", "[scope:core][scope:c
       const Declaration &declaration = find_declaration(ctx, unit, name);
       const RecordType &record = *std::get<const RecordType *>(declaration.type.type);
       const auto type = get_or_create_record_type(state, record, declaration.name_site);
-      REQUIRE(type);
-      CHECK(*get_or_create_record_type(state, record, declaration.name_site) == *type);
+      CHECK(get_or_create_record_type(state, record, declaration.name_site) == type);
       CHECK(module_text(module).contains(fmt::format(
           "!{}.{} = {{ [{} x i8] }} {{align = {}}}\n", record.kind() == StructOrUnion::Struct ? "struct" : "union",
           ctx.idents().text(record.tag()), record.layout().size, record.layout().align)));

@@ -46,8 +46,7 @@ struct DataItems {
   std::vector<ssa::DataItem> items;
   // The byte offset just past the last item.
   u64 end = 0;
-  // Receives each non-constant element, whose bytes stay zero in the items. If null, a non-constant element is
-  // Unimplemented.
+  // Receives each non-constant element, whose bytes stay zero in the items. If null, such an element is an error.
   std::vector<NonConstantElement> *non_constant = nullptr;
 };
 
@@ -90,49 +89,38 @@ bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
 // Returns the value of a pointer or nullptr_t object, which is the address of the base's symbol plus the constant's
 // offset, or the offset alone without a base. The base is an entity, a string literal or a compound literal. Returns
 // nullopt if the expression is not constant.
-std::expected<std::optional<ssa::DataValue>, Unimplemented> pointer_value(ModuleState &state,
-                                                                          const Expression &expression,
-                                                                          ssa::DataType type) {
+std::optional<ssa::DataValue> pointer_value(ModuleState &state, const Expression &expression, ssa::DataType type) {
   const auto address = evaluate_address_constant(expression, state.ctx.layout());
   if (!address && is_not_constant(address.error().code)) return std::nullopt;
-  else if (!address)
-    return std::unexpected(Unimplemented{address.error().site, UnimplementedCode::NotConstantInitializer});
+  else if (!address) throw LowerError{LowerErrorCode::NotConstantInitializer, address.error().site};
   const i64 offset = static_cast<i64>(address->offset);
   if (std::holds_alternative<std::monostate>(address->base)) return ssa::DataValue{type, {offset}};
   else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
     const bts::StringID symbol = entity_symbol(state, *entity);
-    if (!symbol) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::UndeclaredEntity});
+    if (!symbol) throw LowerError{LowerErrorCode::UndeclaredEntity, expression.site};
     return ssa::DataValue{type, {ssa::SymbolAddress{symbol, offset}}};
   } else if (const auto *base = std::get_if<const Expression *>(&address->base)) {
     if (const auto *literal = std::get_if<StringLiteral>(&(*base)->node))
       return ssa::DataValue{type, {ssa::SymbolAddress{get_or_create_string_symbol(state, *literal), offset}}};
-    const auto symbol = get_or_create_compound_literal_symbol(state, **base);
-    if (!symbol) return std::unexpected(symbol.error());
-    return ssa::DataValue{type, {ssa::SymbolAddress{*symbol, offset}}};
-  } else return std::unexpected(Unimplemented{expression.site, UnimplementedCode::UnknownAddressBase});
+    return ssa::DataValue{type, {ssa::SymbolAddress{get_or_create_compound_literal_symbol(state, **base), offset}}};
+  } else throw LowerError{LowerErrorCode::UnknownAddressBase, expression.site};
 }
 
-// Returns the value of an integer object. Returns nullopt if the expression is not constant, and Unimplemented for a
-// floating one.
-std::expected<std::optional<ssa::DataValue>, Unimplemented> integer_data_value(const Expression &expression,
-                                                                               ssa::DataType type) {
+// Returns the value of an integer object, or nullopt if the expression is not constant.
+std::optional<ssa::DataValue> integer_data_value(const Expression &expression, ssa::DataType type) {
   const auto value = evaluate_arithmetic_constant(expression);
   if (!value && is_not_constant(value.error().code)) return std::nullopt;
-  else if (!value) return std::unexpected(Unimplemented{value.error().site, UnimplementedCode::NotConstantInitializer});
+  else if (!value) throw LowerError{LowerErrorCode::NotConstantInitializer, value.error().site};
   const auto *integer = std::get_if<IntegerValue>(&*value);
-  if (!integer) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::FloatingInitializer});
+  if (!integer) throw LowerError{LowerErrorCode::FloatingInitializer, expression.site};
   const auto traits = integer_traits(integer->type);
   return ssa::DataValue{type, {traits && traits->is_signed ? as_signed(*integer) : static_cast<i64>(integer->bits)}};
 }
 
-// Returns the value of a scalar object. Returns nullopt if the expression is not constant, and Unimplemented if its
-// width has no data type.
-std::expected<std::optional<ssa::DataValue>, Unimplemented> scalar_value(ModuleState &state,
-                                                                         const Expression &expression, TypeRef type,
-                                                                         u64 size) {
+// Returns the value of a scalar object, or nullopt if the expression is not constant.
+std::optional<ssa::DataValue> scalar_value(ModuleState &state, const Expression &expression, TypeRef type, u64 size) {
   const ssa::DataType data_type{ssa::Encoding::Bits, static_cast<u8>(8 * size)};
-  if (!ssa::is_valid(data_type))
-    return std::unexpected(Unimplemented{expression.site, UnimplementedCode::ObjectWithoutDataType});
+  if (!ssa::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
   else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
   else return integer_data_value(expression, data_type);
 }
@@ -149,49 +137,40 @@ void append_bytes(ModuleState &state, DataItems &data, u64 offset, std::string_v
   if (!held.empty()) append_item(data, offset, ssa::DataString{state.module.names.intern(held)}, held.size());
 }
 
-std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
-                                                 const Initializer &initializer, SourceSite site);
+void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type, const Initializer &initializer,
+                   SourceSite site);
 
 // Appends the elements of an array's initializer list. An #embed element covers one subscript per byte.
-std::expected<void, Unimplemented> append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array,
-                                                const InitializerList &list, SourceSite site) {
+void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array, const InitializerList &list,
+                  SourceSite site) {
   const auto element_layout = object_layout(array.element.type, state.ctx.layout());
-  if (!element_layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
+  if (!element_layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
   const u64 element_size = element_layout->size;
   for (const InitializerElement &element : list.elements) {
     const u64 element_offset = offset + element.index * element_size;
     const auto *expression = std::get_if<Expression>(&element.value);
     if (const auto *embed = expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr) {
-      if (element_size != 1)
-        return std::unexpected(Unimplemented{expression->site, UnimplementedCode::EmbedInWideArray});
+      if (element_size != 1) throw LowerError{LowerErrorCode::EmbedInWideArray, expression->site};
       append_bytes(state, data, element_offset, embed->bytes, embed->bytes.size());
-    } else if (const auto appended = append_object(state, data, element_offset, array.element, element.value,
-                                                   initializer_site(element.value, site));
-               !appended)
-      return appended;
+    } else
+      append_object(state, data, element_offset, array.element, element.value, initializer_site(element.value, site));
   }
-  return {};
 }
 
 // Appends the elements of a structure's or union's initializer list, each at its member's offset.
-std::expected<void, Unimplemented> append_record(ModuleState &state, DataItems &data, u64 offset,
-                                                 const RecordType &record, const InitializerList &list,
-                                                 SourceSite site) {
+void append_record(ModuleState &state, DataItems &data, u64 offset, const RecordType &record,
+                   const InitializerList &list, SourceSite site) {
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
-    if (member.width) return std::unexpected(Unimplemented{element_site, UnimplementedCode::BitFieldInitializer});
-    else if (const auto appended =
-                 append_object(state, data, offset + member.offset, member.type, element.value, element_site);
-             !appended)
-      return appended;
+    if (member.width) throw LowerError{LowerErrorCode::BitFieldInitializer, element_site};
+    append_object(state, data, offset + member.offset, member.type, element.value, element_site);
   }
-  return {};
 }
 
 // Appends the items of a subobject at the offset. Omitted subobjects stay zero (C23 6.7.10p20).
-std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
-                                                 const Initializer &initializer, SourceSite site) {
+void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type, const Initializer &initializer,
+                   SourceSite site) {
   const auto *list = std::get_if<InitializerList>(&initializer);
   const auto *expression = std::get_if<Expression>(&initializer);
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
@@ -199,29 +178,27 @@ std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &
     if (list) return append_array(state, data, offset, **array, *list, site);
     else if (literal) {
       const auto layout = object_layout(type.type, state.ctx.layout());
-      if (!layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
+      if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
       append_bytes(state, data, offset, literal->bytes, layout->size);
-      return {};
-    } else return std::unexpected(Unimplemented{site, UnimplementedCode::ArrayInitializedByExpression});
+      return;
+    } else throw LowerError{LowerErrorCode::ArrayInitializedByExpression, site};
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
     if (list) return append_record(state, data, offset, **record, *list, site);
-    else if (!data.non_constant)
-      return std::unexpected(Unimplemented{site, UnimplementedCode::RecordInitializedByExpression});
+    else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};
     else data.non_constant->push_back({offset, expression, type});
-    return {};
+    return;
   }
   // An empty list leaves a scalar zero (C23 6.7.10p11).
-  else if (list) return {};
+  else if (list)
+    return;
   const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
+  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
   const auto value = scalar_value(state, *expression, type.type, layout->size);
-  if (!value) return std::unexpected(value.error());
-  else if (*value) append_item(data, offset, **value, layout->size);
-  else if (!data.non_constant) return std::unexpected(Unimplemented{site, UnimplementedCode::NotConstantInitializer});
+  if (value) append_item(data, offset, *value, layout->size);
+  else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
   else if (!value_class_of(type.type, state.ctx.layout()))
-    return std::unexpected(Unimplemented{site, UnimplementedCode::InitializerWithoutValueClass});
+    throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
   else data.non_constant->push_back({offset, expression, type});
-  return {};
 }
 
 struct DefinitionItems {
@@ -229,18 +206,13 @@ struct DefinitionItems {
   ObjectLayout layout;
 };
 
-// Returns the object's layout and items, zeros included. Returns Unimplemented for an object with no size.
-// Appends each non-constant element to the vector. If the vector is null, such an element is Unimplemented.
-std::expected<DefinitionItems, Unimplemented> create_definition_items(ModuleState &state, QualifiedType type,
-                                                                      const Initializer *initializer, SourceSite site,
-                                                                      std::vector<NonConstantElement> *non_constant) {
+// Returns the object's layout and items, zeros included. Appends each non-constant element to the vector, if not null.
+DefinitionItems create_definition_items(ModuleState &state, QualifiedType type, const Initializer *initializer,
+                                        SourceSite site, std::vector<NonConstantElement> *non_constant) {
   const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
+  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
   DataItems data{.non_constant = non_constant};
-  if (initializer) {
-    if (const auto appended = append_object(state, data, 0, type, *initializer, site); !appended)
-      return std::unexpected(appended.error());
-  }
+  if (initializer) append_object(state, data, 0, type, *initializer, site);
   append_zeros(data, layout->size - data.end);
   return DefinitionItems{state.module.arena.copy_array<ssa::DataItem>(data.items), *layout};
 }
@@ -249,21 +221,17 @@ ssa::StorageDuration data_duration(StorageDuration duration) {
   return duration == StorageDuration::Thread ? ssa::StorageDuration::Thread : ssa::StorageDuration::Static;
 }
 
-// Appends a definition of the declared object under the symbol and linkage. Returns Unimplemented for a construct not
-// lowered yet.
-std::expected<void, Unimplemented> define_object(ModuleState &state, const Declaration &declaration,
-                                                 bts::StringID symbol, ssa::Linkage linkage) {
+// Appends a definition of the declared object under the symbol and linkage.
+void define_object(ModuleState &state, const Declaration &declaration, bts::StringID symbol, ssa::Linkage linkage) {
   const auto definition_items =
       create_definition_items(state, declaration.type, declaration.initializer ? &*declaration.initializer : nullptr,
                               declaration.name_site, nullptr);
-  if (!definition_items) return std::unexpected(definition_items.error());
   state.module.data.push_back({.name = symbol,
                                .linkage = linkage,
                                .duration = data_duration(declaration.duration),
                                .constant = declaration.type.qualifiers.is_const,
-                               .alignment = std::max<u32>(definition_items->layout.align, declaration.alignment),
-                               .items = definition_items->items});
-  return {};
+                               .alignment = std::max<u32>(definition_items.layout.align, declaration.alignment),
+                               .items = definition_items.items});
 }
 
 } // namespace
@@ -286,58 +254,53 @@ bts::StringID get_or_create_string_symbol(ModuleState &module_state, const Strin
   return entry->second;
 }
 
-std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleState &module_state, QualifiedType type,
-                                                                        const Initializer &initializer,
-                                                                        SourceSite site) {
+InitializerImage create_initializer_image(ModuleState &module_state, QualifiedType type, const Initializer &initializer,
+                                          SourceSite site) {
   InitializerImage image;
   const auto definition_items =
       create_definition_items(module_state, type, &initializer, site, &image.non_constant_elements);
-  if (!definition_items) return std::unexpected(definition_items.error());
   ssa::Module &module = module_state.module;
   image.symbol = module_state.unique_symbol(".const");
   module.data.push_back({.name = image.symbol,
                          .linkage = ssa::Linkage::Internal,
                          .constant = true,
-                         .alignment = definition_items->layout.align,
-                         .items = definition_items->items});
+                         .alignment = definition_items.layout.align,
+                         .items = definition_items.items});
   return image;
 }
 
-std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbol(ModuleState &module_state,
-                                                                                  const Expression &expression) {
+bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, const Expression &expression) {
   const auto &literal = std::get<CompoundLiteral>(expression.node);
   if (const auto found = module_state.symbols.find(literal.entity); found != module_state.symbols.end())
     return found->second;
   const auto definition_items =
       create_definition_items(module_state, expression.type, literal.initializer, expression.site, nullptr);
-  if (!definition_items) return std::unexpected(definition_items.error());
   ssa::Module &module = module_state.module;
   const bts::StringID symbol = module_state.unique_symbol(".compoundliteral");
   module.data.push_back({.name = symbol,
                          .linkage = ssa::Linkage::Internal,
                          .duration = data_duration(literal.duration),
                          .constant = expression.type.qualifiers.is_const,
-                         .alignment = std::max<u32>(definition_items->layout.align, literal.alignment),
-                         .items = definition_items->items});
+                         .alignment = std::max<u32>(definition_items.layout.align, literal.alignment),
+                         .items = definition_items.items});
   module_state.symbols.emplace(literal.entity, symbol);
   return symbol;
 }
 
-std::expected<void, Unimplemented> lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
-  return define_object(module_state, declaration,
-                       module_state.get_or_create_object_symbol(declaration.entity, declaration.name),
-                       definition_linkage(declaration));
+void lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
+  define_object(module_state, declaration,
+                module_state.get_or_create_object_symbol(declaration.entity, declaration.name),
+                definition_linkage(declaration));
 }
 
-std::expected<void, Unimplemented> lower_static_local(ModuleState &module_state, bts::StringID function,
-                                                      const Declaration &declaration) {
+void lower_static_local(ModuleState &module_state, bts::StringID function, const Declaration &declaration) {
   ssa::Module &module = module_state.module;
   const std::string base = std::string(module.names.text(function)) + "." +
                            std::string(module_state.ctx.idents().text(declaration.name));
   const bts::StringID symbol = module_state.unique_symbol(base);
   // Registers the symbol first, so the initializer can take the address of the object.
   module_state.symbols.emplace(declaration.entity, symbol);
-  return define_object(module_state, declaration, symbol, ssa::Linkage::Internal);
+  define_object(module_state, declaration, symbol, ssa::Linkage::Internal);
 }
 
 } // namespace pepp::tc::c

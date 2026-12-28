@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 
@@ -27,13 +26,10 @@ namespace pepp::tc::c {
 // std::logic_error if the type is neither a record nor of a value class.
 void lower_parameter(FunctionState &state, const Parameter &parameter);
 
-// Returns the address of the object designated by a compound literal. An automatic literal gets a new slot. A static or
-// thread literal becomes a data object. Callers must pass a CompoundLiteral expression. Returns Unimplemented for an
-// initializer rejected by a local declaration or, for a static or thread literal, by a file-scope definition.
-std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &state, const Expression &expression);
+// Returns the address of the object designated by a compound literal. Callers must pass a CompoundLiteral expression.
+ssa::Ref lower_compound_literal(FunctionState &state, const Expression &expression);
 
-// Gives each automatic object a slot and stores its initializer, if any. Returns Unimplemented for a braced scalar
-// initializer with elements and for a type with no value class.
-std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state, const Declaration &declaration);
+// Gives each automatic object a slot and stores its initializer, if any.
+void lower_local_declaration(FunctionState &state, const Declaration &declaration);
 
 } // namespace pepp::tc::c

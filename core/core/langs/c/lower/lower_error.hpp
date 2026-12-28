@@ -22,7 +22,7 @@
 
 namespace pepp::tc::c {
 
-enum class UnimplementedCode {
+enum class LowerErrorCode {
   VariadicDefinition,
   NoFixedPrototype,
   FunctionTypeWithoutValueClass,
@@ -30,7 +30,6 @@ enum class UnimplementedCode {
   SwitchCondition,
   Expression,
   Statement,
-  ObjectWithoutLayout,
   ObjectWithoutSize,
   ObjectWithoutValueClass,
   ObjectWithoutDataType,
@@ -53,13 +52,13 @@ enum class UnimplementedCode {
   BitFieldMember,
 };
 
-// A construct rejected by lowering for now.
-struct Unimplemented {
+// The rejection of a construct not lowered yet. Any lowering function may throw it, and lower_to_ssa() reports it.
+struct LowerError {
+  LowerErrorCode code;
   SourceSite site;
-  UnimplementedCode code;
 };
 
 // Returns the text following "sorry, unimplemented: lowering " in the diagnostic.
-std::string_view to_string(UnimplementedCode code);
+std::string_view to_string(LowerErrorCode code);
 
 } // namespace pepp::tc::c

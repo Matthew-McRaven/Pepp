@@ -20,36 +20,35 @@
 
 namespace pepp::tc::c {
 
-std::string_view to_string(UnimplementedCode code) {
+std::string_view to_string(LowerErrorCode code) {
   switch (code) {
-  case UnimplementedCode::VariadicDefinition: return "a variadic function definition";
-  case UnimplementedCode::NoFixedPrototype: return "a call of a function with no fixed prototype";
-  case UnimplementedCode::FunctionTypeWithoutValueClass: return "a function type with no value class";
-  case UnimplementedCode::Condition: return "this condition";
-  case UnimplementedCode::SwitchCondition: return "this switch condition";
-  case UnimplementedCode::Expression: return "this expression";
-  case UnimplementedCode::Statement: return "this statement";
-  case UnimplementedCode::ObjectWithoutLayout: return "an object of a type with no layout";
-  case UnimplementedCode::ObjectWithoutSize: return "an object with no size";
-  case UnimplementedCode::ObjectWithoutValueClass: return "an object of a type with no value class";
-  case UnimplementedCode::ObjectWithoutDataType: return "an object of a size with no data type";
-  case UnimplementedCode::AggregateCopySize: return "a type with no layout or a size of 2^24 bytes or more";
-  case UnimplementedCode::VolatileAggregate: return "a volatile aggregate";
-  case UnimplementedCode::VolatileRecord: return "a volatile record";
-  case UnimplementedCode::VolatileAggregateInitializer: return "a volatile aggregate initializer";
-  case UnimplementedCode::BracedInitializer: return "a braced initializer";
-  case UnimplementedCode::BitFieldInitializer: return "a bit-field initializer";
-  case UnimplementedCode::FloatingInitializer: return "a floating initializer";
-  case UnimplementedCode::NotConstantInitializer: return "an initializer that is not constant";
-  case UnimplementedCode::InitializerWithoutValueClass: return "an initializer of a type with no value class";
-  case UnimplementedCode::ArrayInitializedByExpression: return "an array initialized by an expression";
-  case UnimplementedCode::RecordInitializedByExpression: return "a record initialized by an expression";
-  case UnimplementedCode::EmbedInWideArray: return "an #embed run in a wide array";
-  case UnimplementedCode::UndeclaredEntity: return "the address of an undeclared entity";
-  case UnimplementedCode::UnknownAddressBase: return "an address constant with an unknown base";
-  case UnimplementedCode::IncompleteRecord: return "an incomplete record";
-  case UnimplementedCode::RecordSize: return "a record of this size";
-  case UnimplementedCode::BitFieldMember: return "a bit-field member";
+  case LowerErrorCode::VariadicDefinition: return "a variadic function definition";
+  case LowerErrorCode::NoFixedPrototype: return "a call of a function with no fixed prototype";
+  case LowerErrorCode::FunctionTypeWithoutValueClass: return "a function type with no value class";
+  case LowerErrorCode::Condition: return "this condition";
+  case LowerErrorCode::SwitchCondition: return "this switch condition";
+  case LowerErrorCode::Expression: return "this expression";
+  case LowerErrorCode::Statement: return "this statement";
+  case LowerErrorCode::ObjectWithoutSize: return "an object with no size";
+  case LowerErrorCode::ObjectWithoutValueClass: return "an object of a type with no value class";
+  case LowerErrorCode::ObjectWithoutDataType: return "an object of a size with no data type";
+  case LowerErrorCode::AggregateCopySize: return "a type with no layout or a size of 2^24 bytes or more";
+  case LowerErrorCode::VolatileAggregate: return "a volatile aggregate";
+  case LowerErrorCode::VolatileRecord: return "a volatile record";
+  case LowerErrorCode::VolatileAggregateInitializer: return "a volatile aggregate initializer";
+  case LowerErrorCode::BracedInitializer: return "a braced initializer";
+  case LowerErrorCode::BitFieldInitializer: return "a bit-field initializer";
+  case LowerErrorCode::FloatingInitializer: return "a floating initializer";
+  case LowerErrorCode::NotConstantInitializer: return "an initializer that is not constant";
+  case LowerErrorCode::InitializerWithoutValueClass: return "an initializer of a type with no value class";
+  case LowerErrorCode::ArrayInitializedByExpression: return "an array initialized by an expression";
+  case LowerErrorCode::RecordInitializedByExpression: return "a record initialized by an expression";
+  case LowerErrorCode::EmbedInWideArray: return "an #embed run in a wide array";
+  case LowerErrorCode::UndeclaredEntity: return "the address of an undeclared entity";
+  case LowerErrorCode::UnknownAddressBase: return "an address constant with an unknown base";
+  case LowerErrorCode::IncompleteRecord: return "an incomplete record";
+  case LowerErrorCode::RecordSize: return "a record of this size";
+  case LowerErrorCode::BitFieldMember: return "a bit-field member";
   }
   PEPP_UNREACHABLE();
 }

@@ -148,8 +148,8 @@ define @c() -> {1} {{
 }
 
 TEST_CASE("C lowering reports unimplemented constructs", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  using enum UnimplementedCode;
-  constexpr std::pair<UnimplementedCode, std::string_view> sources[] = {
+  using enum LowerErrorCode;
+  constexpr std::pair<LowerErrorCode, std::string_view> sources[] = {
       {VariadicDefinition, "void f(int n, ...) {}"},
       {NoFixedPrototype, "int g(int, ...); void f(void) { g(1); }"},
       {FunctionTypeWithoutValueClass, "void f(double x) {}"},

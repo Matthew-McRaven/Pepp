@@ -43,60 +43,42 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name,
 }
 
 // Stores a non-constant element of an initializer list at its offset in the object.
-std::expected<void, Unimplemented> store_non_constant_element(FunctionState &state, ssa::Ref slot,
-                                                              const NonConstantElement &element) {
+void store_non_constant_element(FunctionState &state, ssa::Ref slot, const NonConstantElement &element) {
   const ssa::Ref address = place_offset_address(state, slot, element.offset);
-  if (is_record(element.type.type)) {
-    const auto source = lower_record_value(state, *element.value);
-    if (!source) return std::unexpected(source.error());
-    return place_aggregate_copy(state, *source, address, element.type, element.value->site);
-  }
+  if (is_record(element.type.type)) return lower_record_initializer(state, *element.value, address, element.type);
   const auto access = object_access(element.type.type, state.layout());
   if (!access) throw std::logic_error("store_non_constant_element: the element has no value class");
   const auto value = lower_expression(state, *element.value);
-  if (!value) return std::unexpected(value.error());
-  place_store(state, *value, {address, *access, memory_flags(element.type.qualifiers)});
-  return {};
+  place_store(state, value, {address, *access, memory_flags(element.type.qualifiers)});
 }
 
-// Initializes the object in the slot. Returns Unimplemented for a braced scalar with elements, and for a volatile
-// aggregate, since a blit has no flags.
-std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType type,
-                                                            const Initializer &initializer, SourceSite site) {
+void lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType type, const Initializer &initializer,
+                              SourceSite site) {
   const auto *expression = std::get_if<Expression>(&initializer);
   if (const auto access = object_access(type.type, state.layout())) {
     const auto *list = std::get_if<InitializerList>(&initializer);
-    if (list && !list->elements.empty())
-      return std::unexpected(Unimplemented{site, UnimplementedCode::BracedInitializer});
+    if (list && !list->elements.empty()) throw LowerError{LowerErrorCode::BracedInitializer, site};
     // An empty initializer gives zero or a null pointer (C23 6.7.10p11).
-    ssa::Ref value = ssa::zero_con;
-    if (expression) {
-      const auto lowered = lower_expression(state, *expression);
-      if (!lowered) return std::unexpected(lowered.error());
-      value = *lowered;
-    }
+    const ssa::Ref value = expression ? lower_expression(state, *expression) : ssa::zero_con;
     place_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
-    return {};
+    return;
   } else if (expression && is_record(type.type)) return lower_record_initializer(state, *expression, slot, type);
-  else if (type.qualifiers.is_volatile)
-    return std::unexpected(Unimplemented{site, UnimplementedCode::VolatileAggregateInitializer});
+  else if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregateInitializer, site};
   const auto image = create_initializer_image(state.module_state, type, initializer, site);
-  if (!image) return std::unexpected(image.error());
-  const ssa::Ref image_address = state.fn.get_con({ssa::SymbolAddress{image->symbol}});
-  if (const auto copied = place_aggregate_copy(state, image_address, slot, type, site); !copied) return copied;
+  const ssa::Ref image_address = state.fn.get_con({ssa::SymbolAddress{image.symbol}});
+  place_aggregate_copy(state, image_address, slot, type, site);
   // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
-  for (const NonConstantElement &element : image->non_constant_elements)
-    if (const auto stored = store_non_constant_element(state, slot, element); !stored) return stored;
-  return {};
+  for (const NonConstantElement &element : image.non_constant_elements)
+    store_non_constant_element(state, slot, element);
 }
 
-std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, const Declaration &declaration) {
+void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
   const auto layout = object_layout(declaration.type.type, state.layout());
-  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, UnimplementedCode::ObjectWithoutLayout});
+  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, declaration.name_site};
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      *layout, declaration.alignment);
-  if (!declaration.initializer) return {};
-  return lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
+  if (declaration.initializer)
+    lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
 }
 
 // Appends a temporary holding the address of the record to the entry block. If the parameter is named, the temporary is
@@ -123,37 +105,28 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   }
 }
 
-std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &state, const Expression &expression) {
+ssa::Ref lower_compound_literal(FunctionState &state, const Expression &expression) {
   const auto &literal = std::get<CompoundLiteral>(expression.node);
-  if (literal.duration != StorageDuration::Automatic) {
-    const auto symbol = get_or_create_compound_literal_symbol(state.module_state, expression);
-    if (!symbol) return std::unexpected(symbol.error());
-    return state.fn.get_con({ssa::SymbolAddress{*symbol}});
-  }
+  if (literal.duration != StorageDuration::Automatic)
+    return symbol_address(state, get_or_create_compound_literal_symbol(state.module_state, expression));
   const auto layout = object_layout(expression.type.type, state.layout());
-  if (!layout) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::ObjectWithoutSize});
+  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, expression.site};
   const bts::StringID name = state.module_state.module.names.intern("compoundliteral");
   const ssa::Ref slot = declare_slot(state, literal.entity, name, *layout, literal.alignment);
-  const auto initialized =
-      lower_object_initializer(state, slot, expression.type, *literal.initializer, expression.site);
-  if (!initialized) return std::unexpected(initialized.error());
+  lower_object_initializer(state, slot, expression.type, *literal.initializer, expression.site);
   return slot;
 }
 
-std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state, const Declaration &declaration) {
+void lower_local_declaration(FunctionState &state, const Declaration &declaration) {
   const ApplyDebugLocation location(state, declaration.name_site);
   // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
-  if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return {};
+  if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return;
   else if (declaration.duration != StorageDuration::Automatic)
     return lower_static_local(state.module_state, state.fn.name, declaration);
-  else if (is_array(declaration.type.type) || is_record(declaration.type.type))
-    return lower_local_alloca(state, declaration);
-  const auto access = object_access(declaration.type.type, state.layout());
-  if (!access) return std::unexpected(Unimplemented{declaration.name_site, UnimplementedCode::ObjectWithoutValueClass});
-  const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
-                                     access->layout, declaration.alignment);
-  if (!declaration.initializer) return {};
-  return lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
+  else if (!is_array(declaration.type.type) && !is_record(declaration.type.type) &&
+           !object_access(declaration.type.type, state.layout()))
+    throw LowerError{LowerErrorCode::ObjectWithoutValueClass, declaration.name_site};
+  lower_local_alloca(state, declaration);
 }
 
 } // namespace pepp::tc::c

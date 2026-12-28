@@ -31,14 +31,13 @@ bts::StringID unique_type_name(ModuleState &state, const RecordType &record) {
 }
 } // namespace
 
-std::expected<ssa::TypeID, Unimplemented> get_or_create_record_type(ModuleState &state, const RecordType &record,
-                                                                    SourceSite site) {
+ssa::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site) {
   if (const auto cached = state.record_types.find(&record); cached != state.record_types.end()) return cached->second;
-  else if (!record.is_complete()) return std::unexpected(Unimplemented{site, UnimplementedCode::IncompleteRecord});
+  else if (!record.is_complete()) throw LowerError{LowerErrorCode::IncompleteRecord, site};
   const ObjectLayout layout = record.layout();
   // The verifier rejects a field with no elements.
   if (layout.size == 0 || layout.size > std::numeric_limits<u32>::max())
-    return std::unexpected(Unimplemented{site, UnimplementedCode::RecordSize});
+    throw LowerError{LowerErrorCode::RecordSize, site};
   ssa::Module &module = state.module;
   const ssa::Field bytes[] = {{ssa::DataType{ssa::Encoding::Bits, 8}, static_cast<u32>(layout.size)}};
   const ssa::AggregateType type{.name = unique_type_name(state, record),

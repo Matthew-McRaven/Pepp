@@ -25,39 +25,31 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the value class of an integer or pointer expression, or Unimplemented for any other type.
-std::expected<ssa::ValueClass, Unimplemented>
-value_class_or_unimplemented(const FunctionState &state, const Expression &expression, UnimplementedCode code) {
+// Returns the value class of an integer or pointer expression.
+ssa::ValueClass require_value_class(const FunctionState &state, const Expression &expression) {
   const auto cls = value_class_of(expression.type.type, state.layout());
-  if (!cls) return std::unexpected(Unimplemented{expression.site, code});
+  if (!cls) throw LowerError{LowerErrorCode::Expression, expression.site};
   return *cls;
 }
 
-// Ends the current block with a Brif on the value of an integer or pointer expression. Returns Unimplemented for any
-// other type.
-std::expected<void, Unimplemented> branch_on_value(FunctionState &state, const Expression &condition,
-                                                   const ssa::BlockCall &on_true, const ssa::BlockCall &on_false) {
-  if (const auto cls = value_class_or_unimplemented(state, condition, UnimplementedCode::Condition); !cls)
-    return std::unexpected(cls.error());
+// Ends the current block with a Brif on the value of an integer or pointer expression.
+void branch_on_value(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
+                     const ssa::BlockCall &on_false) {
+  if (!value_class_of(condition.type.type, state.layout())) throw LowerError{LowerErrorCode::Condition, condition.site};
   const auto value = lower_operand(state, condition);
-  if (!value) return std::unexpected(value.error());
   const ApplyDebugLocation location(state, condition.site);
-  state.builder.place_terminator({ssa::TerminatorOp::Brif, *value, {on_true, on_false}});
-  return {};
+  state.builder.place_terminator({ssa::TerminatorOp::Brif, value, {on_true, on_false}});
 }
 
 // Branches on the first operand of '&&' or '||'. If the second operand decides the result, a new block branches on it
 // (C23 6.5.13p4, 6.5.14p4).
-std::expected<void, Unimplemented> branch_on_logical_operator(FunctionState &state, const BinaryExpression &binary,
-                                                              const ssa::BlockCall &on_true,
-                                                              const ssa::BlockCall &on_false) {
+void branch_on_logical_operator(FunctionState &state, const BinaryExpression &binary, const ssa::BlockCall &on_true,
+                                const ssa::BlockCall &on_false) {
   const ssa::BlockCall second{state.fn.new_block({})};
   const bool is_and = binary.op == expr::BinaryOp::LogicalAnd;
-  if (const auto lowered = lower_condition(state, *binary.lhs, is_and ? second : on_true, is_and ? on_false : second);
-      !lowered)
-    return lowered;
+  lower_condition(state, *binary.lhs, is_and ? second : on_true, is_and ? on_false : second);
   state.builder.switch_to_block(second.block);
-  return lower_condition(state, *binary.rhs, on_true, on_false);
+  lower_condition(state, *binary.rhs, on_true, on_false);
 }
 
 // A new block that evaluates the second or third operand of a '?:'.
@@ -68,34 +60,28 @@ struct OperandBlock {
 
 // Ends the current block with a branch on the first operand of a '?:' (C23 6.5.15p5). Returns new blocks that evaluate
 // the second and third operands, in that order.
-std::expected<std::array<OperandBlock, 2>, Unimplemented> branch_to_operands(FunctionState &state,
-                                                                             const ConditionalExpression &conditional) {
+std::array<OperandBlock, 2> branch_to_operands(FunctionState &state, const ConditionalExpression &conditional) {
   const std::array operands{OperandBlock{state.fn.new_block({}), conditional.when_true},
                             OperandBlock{state.fn.new_block({}), conditional.when_false}};
   const ssa::BlockCall second{operands[0].block};
   const ssa::BlockCall third{operands[1].block};
-  if (const auto lowered = lower_condition(state, *conditional.condition, second, third); !lowered)
-    return std::unexpected(lowered.error());
+  lower_condition(state, *conditional.condition, second, third);
   return operands;
 }
 
 // Branches on the first operand of a '?:' to new blocks, each of which branches on its operand to the two given blocks.
-std::expected<void, Unimplemented> branch_on_conditional_operator(FunctionState &state,
-                                                                  const ConditionalExpression &conditional,
-                                                                  const ssa::BlockCall &on_true,
-                                                                  const ssa::BlockCall &on_false) {
+void branch_on_conditional_operator(FunctionState &state, const ConditionalExpression &conditional,
+                                    const ssa::BlockCall &on_true, const ssa::BlockCall &on_false) {
   const auto operands = branch_to_operands(state, conditional);
-  if (!operands) return std::unexpected(operands.error());
-  for (const auto &[block, expression] : *operands) {
+  for (const auto &[block, expression] : operands) {
     state.builder.switch_to_block(block);
-    if (const auto lowered = lower_condition(state, *expression, on_true, on_false); !lowered) return lowered;
+    lower_condition(state, *expression, on_true, on_false);
   }
-  return {};
 }
 } // namespace
 
-std::expected<void, Unimplemented> lower_condition(FunctionState &state, const Expression &condition,
-                                                   const ssa::BlockCall &on_true, const ssa::BlockCall &on_false) {
+void lower_condition(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
+                     const ssa::BlockCall &on_false) {
   const Expression &inner = ignore_parens(condition);
   const auto *unary = std::get_if<UnaryExpression>(&inner.node);
   const auto *binary = std::get_if<BinaryExpression>(&inner.node);
@@ -109,32 +95,27 @@ std::expected<void, Unimplemented> lower_condition(FunctionState &state, const E
   else return branch_on_value(state, inner, on_true, on_false);
 }
 
-std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &state, const Expression &expression) {
-  const auto cls = value_class_or_unimplemented(state, expression, UnimplementedCode::Expression);
-  if (!cls) return std::unexpected(cls.error());
+ssa::Ref lower_logical_operator(FunctionState &state, const Expression &expression) {
+  const auto cls = require_value_class(state, expression);
   ssa::Block *join = state.fn.new_block({});
-  const ssa::Ref result = state.builder.append_block_param(join, *cls);
+  const ssa::Ref result = state.builder.append_block_param(join, cls);
   const ssa::BlockCall one{join, {state.fn.get_con({i64{1}})}};
   const ssa::BlockCall zero{join, {ssa::zero_con}};
-  if (const auto lowered = lower_condition(state, expression, one, zero); !lowered)
-    return std::unexpected(lowered.error());
+  lower_condition(state, expression, one, zero);
   state.builder.switch_to_block(join);
   return result;
 }
 
-std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState &state, const Expression &expression,
-                                                                  const ConditionalExpression &conditional) {
-  const auto cls = value_class_or_unimplemented(state, expression, UnimplementedCode::Expression);
-  if (!cls) return std::unexpected(cls.error());
+ssa::Ref lower_conditional_operator(FunctionState &state, const Expression &expression,
+                                    const ConditionalExpression &conditional) {
+  const auto cls = require_value_class(state, expression);
   ssa::Block *join = state.fn.new_block({});
-  const ssa::Ref result = state.builder.append_block_param(join, *cls);
+  const ssa::Ref result = state.builder.append_block_param(join, cls);
   const auto operands = branch_to_operands(state, conditional);
-  if (!operands) return std::unexpected(operands.error());
-  for (const auto &[block, operand] : *operands) {
+  for (const auto &[block, operand] : operands) {
     state.builder.switch_to_block(block);
     const auto value = lower_operand(state, *operand);
-    if (!value) return value;
-    state.builder.place_jump(join, {*value});
+    state.builder.place_jump(join, {value});
   }
   state.builder.switch_to_block(join);
   return result;

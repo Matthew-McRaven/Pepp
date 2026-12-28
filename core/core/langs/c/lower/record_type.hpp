@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include <expected>
 #include "core/compile/ir_ssa/ref.hpp"
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
@@ -25,9 +24,7 @@
 
 namespace pepp::tc::c {
 
-// Returns the IL type of a structure or union, defining it on first use as an array of bytes with the record's size and
-// alignment. Returns Unimplemented for an incomplete record and for a size of 0 or 2^32 bytes or more.
-std::expected<ssa::TypeID, Unimplemented> get_or_create_record_type(ModuleState &state, const RecordType &record,
-                                                                    SourceSite site);
+// Returns the IL type of a structure or union, an array of bytes with the record's size and alignment.
+ssa::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site);
 
 } // namespace pepp::tc::c

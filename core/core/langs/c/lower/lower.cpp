@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/c/lower/lower.hpp"
-#include <expected>
 #include <initializer_list>
 #include <span>
 #include <stdexcept>
@@ -34,16 +33,12 @@ namespace pepp::tc::c {
 
 namespace {
 // Appends the IL of a function or object definition.
-std::expected<void, Unimplemented> lower_declaration(ModuleState &module_state, const Declaration &declaration) {
+void lower_declaration(ModuleState &module_state, const Declaration &declaration) {
   module_state.declarations.try_emplace(declaration.entity, &declaration);
   if (is_function(declaration.type.type)) {
-    if (!declaration.body) return {};
-    auto fn = lower_function(module_state, declaration);
-    if (!fn) return std::unexpected(fn.error());
-    module_state.module.functions.push_back(std::move(*fn));
-  } else if (declaration.definition == DefinitionKind::Definition)
-    return lower_data_definition(module_state, declaration);
-  return {};
+    if (!declaration.body) return;
+    module_state.module.functions.push_back(lower_function(module_state, declaration));
+  } else if (declaration.definition == DefinitionKind::Definition) lower_data_definition(module_state, declaration);
 }
 
 // Places a declaration for each used function that no lowered function defines, in order of first use. Skips a function
@@ -54,12 +49,15 @@ void declare_undefined_functions(ModuleState &module_state) {
   for (const auto &fn : module.functions) defined.insert(fn->name);
   for (const auto &[symbol, type] : module_state.used_functions) {
     if (defined.contains(symbol)) continue;
-    const auto info = arrange_free_function_type(module_state, *type, {});
-    if (!info) continue;
-    const std::span<ssa::AbiParam> params = module.arena.copy_array<ssa::AbiParam>(info->params);
-    module.declarations.push_back(
-        {.name = symbol,
-         .signature = {.params = params, .result = info->result, .variadic = type->prototype == Prototype::Variadic}});
+    try {
+      const auto info = arrange_free_function_type(module_state, *type, {});
+      const std::span<ssa::AbiParam> params = module.arena.copy_array<ssa::AbiParam>(info.params);
+      module.declarations.push_back(
+          {.name = symbol,
+           .signature = {.params = params, .result = info.result, .variadic = type->prototype == Prototype::Variadic}});
+    } catch (const LowerError &) {
+      // lower_call reports this error at each call. A use of only the address reports nothing.
+    }
   }
 }
 } // namespace
@@ -68,11 +66,17 @@ void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module 
   module.layout = ctx.layout();
   module.form = ssa::IlForm::SSA;
   ModuleState module_state(ctx, module);
-  for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions})
-    for (const Declaration &declaration : declarations)
-      if (const auto lowered = lower_declaration(module_state, declaration); !lowered)
-        report_diagnostic(ctx, lowered.error().site, Severity::Error,
-                          fmt::format("sorry, unimplemented: lowering {}", to_string(lowered.error().code)));
+  for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions}) {
+    for (const Declaration &declaration : declarations) {
+      try {
+        lower_declaration(module_state, declaration);
+      } catch (const LowerError &error) {
+        // A failed statement leaves its function half built, so resume at the next file-scope declaration.
+        report_diagnostic(ctx, error.site, Severity::Error,
+                          fmt::format("sorry, unimplemented: lowering {}", to_string(error.code)));
+      }
+    }
+  }
   declare_undefined_functions(module_state);
   if (const auto errors = ssa::verify(module); !errors.empty())
     throw std::logic_error("lower_to_ssa: " + ssa::to_string(errors.front().code, errors.front().argument));

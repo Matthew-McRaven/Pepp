@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include <expected>
 #include "core/compile/ir_ssa/operation.hpp"
 #include "core/compile/ir_ssa/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
@@ -28,36 +27,29 @@ namespace pepp::tc::c {
 
 // Places the instructions computing an rvalue of integer, pointer or void type, and returns the Ref holding the result,
 // or the null Ref for void. For a record assignment, call or comma operation, the Ref holds the address of the record.
-// Returns Unimplemented for a construct not lowered yet.
-std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression);
+ssa::Ref lower_expression(FunctionState &state, const Expression &expression);
 
-// Returns the Ref of an expression's value, placing the instructions that compute it. Loads an unconverted scalar
-// lvalue (C23 6.3.2.1p2). Returns Unimplemented for a record or array lvalue and for a bit-field.
-std::expected<ssa::Ref, Unimplemented> lower_operand(FunctionState &state, const Expression &operand);
+// Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
+ssa::Ref lower_operand(FunctionState &state, const Expression &operand);
 
-// Returns the address of the record an expression evaluates to. An lvalue yields its own address, a record assignment
-// the address of its left operand (C23 6.5.16p3), a call the address of the record it returns, a comma operation the
-// address of its right operand (C23 6.5.17p2), and a record member of a record rvalue (e.g., f().s) an address within
-// the rvalue. Returns Unimplemented for any other record expression and for a volatile record.
-std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, const Expression &expression);
+// Returns the address of a record expression's value. An lvalue yields its own address, not that of a copy.
+ssa::Ref lower_record_value(FunctionState &state, const Expression &expression);
 
-// Returns the Ref of a scalar's value, the null Ref for void or the address of a record. For a discarded array lvalue,
-// the Ref holds the address of the first element (C23 6.3.2.1p3). Returns Unimplemented for a construct not lowered
-// yet.
-std::expected<ssa::Ref, Unimplemented> lower_any_expression(FunctionState &state, const Expression &expression);
+// Returns the Ref of a scalar's value, the null Ref for void, or the address of a record or a discarded array lvalue.
+ssa::Ref lower_any_expression(FunctionState &state, const Expression &expression);
+
+ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol);
 
 // Places an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 places nothing.
 ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset);
 
-// Places a blit copying a record or array. Returns Unimplemented for a volatile type, since a blit has no flags, and
-// for a type with no layout or of 2^24 bytes or more.
-std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
-                                                        QualifiedType type, SourceSite site);
+// Places a blit copying a record or array. A blit has no flags, so the type must not be volatile.
+void place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination, QualifiedType type,
+                          SourceSite site);
 
-// Places a copy of a record expression into the object at an address. Returns Unimplemented if lower_record_value
-// rejects the expression, or if the record is volatile, has no layout or takes 2^24 bytes or more.
-std::expected<void, Unimplemented> lower_record_initializer(FunctionState &state, const Expression &initializer,
-                                                            ssa::Ref destination, QualifiedType type);
+// Places a copy of a record expression into the object at an address.
+void lower_record_initializer(FunctionState &state, const Expression &initializer, ssa::Ref destination,
+                              QualifiedType type);
 
 // The object designated by an lvalue (C23 6.3.2.1p1).
 struct LValue {

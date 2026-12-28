@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include <expected>
 #include <memory>
 #include "core/compile/ir_ssa/function.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
@@ -26,9 +25,7 @@
 
 namespace pepp::tc::c {
 
-// Returns the IL for a function definition, or Unimplemented for a construct not lowered yet. Callers must pass a
-// function Declaration with a body, and must record its symbol in the ModuleState first.
-std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
-lower_function(ModuleState &module_state, const Declaration &declaration);
+// Returns the IL for a function definition. Callers must pass a function Declaration with a body.
+std::unique_ptr<ssa::Function> lower_function(ModuleState &module_state, const Declaration &declaration);
 
 } // namespace pepp::tc::c
