@@ -88,29 +88,14 @@ constexpr u32 mask(std::initializer_list<IlForm> forms) {
   return bits;
 }
 
-struct FormTransition {
-  u32 inputs = 0;
-  // An empty output preserves the input form.
-  std::optional<IlForm> output;
-};
-
 constexpr auto general_or_ssa = mask({IlForm::General, IlForm::SSA});
-constexpr std::array preserving{FormTransition{general_or_ssa, std::nullopt}};
-constexpr std::array preserving_with_tac{
-    FormTransition{mask({IlForm::General, IlForm::SSA, IlForm::TAC}), std::nullopt}};
-constexpr std::array builds_ssa{FormTransition{general_or_ssa, IlForm::SSA}};
-constexpr std::array builds_tac{FormTransition{mask({IlForm::SSA}), IlForm::TAC}};
-constexpr std::array general_output{FormTransition{general_or_ssa, IlForm::General}};
-constexpr std::array requires_ssa{FormTransition{mask({IlForm::SSA}), std::nullopt}};
-constexpr std::array requires_tac{FormTransition{mask({IlForm::TAC}), std::nullopt}};
-constexpr std::array breaks_dominance{FormTransition{mask({IlForm::SSA}), IlForm::SSADominanceBroken}};
-constexpr std::array repairs_dominance{FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), IlForm::SSA}};
-constexpr std::array preserves_ssa_form{FormTransition{mask({IlForm::SSA, IlForm::SSADominanceBroken}), std::nullopt}};
 
 struct PassInfo {
   Pass pass;
-  // Empty for a pass that cannot be scheduled.
-  std::span<const FormTransition> forms = {};
+  // The mask() of the accepted forms, or 0 for a pass that cannot be scheduled.
+  u32 inputs = 0;
+  // If empty, the pass keeps the input form.
+  std::optional<IlForm> output = {};
   void (*run)(Module &, PassContext &) = nullptr;
   std::span<const std::string_view> counter_names = {};
   // If false, run_passes() rejects the pass for adding undef to a function that had none.
@@ -120,92 +105,94 @@ struct PassInfo {
 constexpr std::array pass_infos{
     PassInfo{.pass = Pass::Input},
     PassInfo{.pass = Pass::BuildSSA,
-             .forms = builds_ssa,
+             .inputs = general_or_ssa,
+             .output = IlForm::SSA,
              .run = run_on_functions<Pass::BuildSSA, build_ssa>,
              .counter_names = build_ssa_counter_names},
-    PassInfo{.pass = Pass::BuildTAC, .forms = builds_tac, .run = run_on_functions<build_tac>},
+    PassInfo{.pass = Pass::BuildTAC,
+             .inputs = mask({IlForm::SSA}),
+             .output = IlForm::TAC,
+             .run = run_on_functions<build_tac>},
     PassInfo{.pass = Pass::EliminateRedundantLoads,
-             .forms = requires_ssa,
+             .inputs = mask({IlForm::SSA}),
              .run = eliminate_redundant_loads,
              .counter_names = redundant_loads_counter_names},
     PassInfo{.pass = Pass::ExpandLibcalls,
-             .forms = preserving,
+             .inputs = general_or_ssa,
              .run = [](Module &module, PassContext &) { expand_libcalls(module); }},
     PassInfo{.pass = Pass::GlobalCodeMotion,
-             .forms = repairs_dominance,
+             .inputs = mask({IlForm::SSA, IlForm::SSADominanceBroken}),
+             .output = IlForm::SSA,
              .run = run_on_functions<global_code_motion>,
              .counter_names = global_code_motion_counter_names},
     PassInfo{.pass = Pass::GlobalValueNumbering,
-             .forms = breaks_dominance,
+             .inputs = mask({IlForm::SSA}),
+             .output = IlForm::SSADominanceBroken,
              .run = run_on_functions<global_value_numbering>,
              .counter_names = global_value_numbering_counter_names},
     PassInfo{.pass = Pass::Inline,
-             .forms = preserving,
+             .inputs = general_or_ssa,
              .run = inline_functions,
              .counter_names = inline_counter_names,
              .introduces_undef = true},
-    PassInfo{.pass = Pass::LowerSwitches, .forms = requires_tac, .run = run_on_functions<lower_switches>},
-    PassInfo{.pass = Pass::PlaceBlocks, .forms = requires_tac, .run = run_on_functions<place_blocks>},
+    PassInfo{.pass = Pass::LowerSwitches, .inputs = mask({IlForm::TAC}), .run = run_on_functions<lower_switches>},
+    PassInfo{.pass = Pass::PlaceBlocks, .inputs = mask({IlForm::TAC}), .run = run_on_functions<place_blocks>},
     PassInfo{.pass = Pass::Promote,
-             .forms = general_output,
+             .inputs = general_or_ssa,
+             .output = IlForm::General,
              .run = run_on_functions<promote>,
              .counter_names = promote_counter_names,
              .introduces_undef = true},
     PassInfo{.pass = Pass::RemoveUnreachableBlocks,
-             .forms = preserving_with_tac,
+             .inputs = mask({IlForm::General, IlForm::SSA, IlForm::TAC}),
              .run = run_on_functions<remove_unreachable_blocks>},
     PassInfo{.pass = Pass::ScalarReplacementOfAggregates,
-             .forms = preserving,
+             .inputs = general_or_ssa,
              .run = run_on_functions<sroa>,
              .counter_names = sroa_counter_names},
     PassInfo{.pass = Pass::SimplifyCFG,
-             .forms = preserves_ssa_form,
+             .inputs = mask({IlForm::SSA, IlForm::SSADominanceBroken}),
              .run = run_on_functions<simplify_cfg>,
              .counter_names = simplify_cfg_counter_names},
-    PassInfo{.pass = Pass::SimplifyJumps, .forms = requires_tac, .run = run_on_functions<simplify_jumps>},
-    PassInfo{.pass = Pass::SinkAddresses, .forms = requires_ssa, .run = run_on_functions<sink_addresses>},
+    PassInfo{.pass = Pass::SimplifyJumps, .inputs = mask({IlForm::TAC}), .run = run_on_functions<simplify_jumps>},
+    PassInfo{.pass = Pass::SinkAddresses, .inputs = mask({IlForm::SSA}), .run = run_on_functions<sink_addresses>},
     PassInfo{.pass = Pass::StrengthReduction,
-             .forms = requires_ssa,
+             .inputs = mask({IlForm::SSA}),
              .run = run_on_functions<strength_reduction>,
              .counter_names = strength_reduction_counter_names},
     PassInfo{.pass = Pass::TailRecursionElimination,
-             .forms = requires_ssa,
+             .inputs = mask({IlForm::SSA}),
              .run = run_on_functions<eliminate_tail_recursion>,
              .counter_names = tail_recursion_counter_names},
 };
 static_assert(bits::in_enum_order(pass_infos, &PassInfo::pass));
 static_assert(pass_infos.size() == std::to_underlying(Pass::Count));
 static_assert(std::ranges::none_of(std::span(pass_infos).subspan(1),
-                                   [](const auto &info) { return info.forms.empty(); }));
+                                   [](const auto &info) { return info.inputs == 0; }));
 
 const PassInfo *find_pass_info(Pass pass) noexcept {
   const auto index = static_cast<std::size_t>(pass);
   return index < pass_infos.size() ? &pass_infos[index] : nullptr;
 }
 
-[[noreturn]] void reject_form(Pass pass, std::size_t run_index, IlForm form,
-                              std::span<const FormTransition> transitions) {
-  u32 accepted = 0;
-  for (const auto &transition : transitions) accepted |= transition.inputs;
+[[noreturn]] void reject_form(const PassInfo &info, std::size_t run_index, IlForm form) {
   std::vector<std::string_view> names;
   for (std::size_t i = 0; i < form_count; ++i) {
     const auto candidate = static_cast<IlForm>(i);
-    if (accepted & mask({candidate})) names.push_back(il_form_name(candidate));
+    if (info.inputs & mask({candidate})) names.push_back(il_form_name(candidate));
   }
-  throw std::invalid_argument(fmt::format("run {} ({}): expected {}, got {}", run_index, pass_name(pass),
+  throw std::invalid_argument(fmt::format("run {} ({}): expected {}, got {}", run_index, pass_name(info.pass),
                                           fmt::join(names, " or "), il_form_name(form)));
 }
 
 // Returns the output form of the pass.
 IlForm check_pass(IlForm form, Pass pass, std::size_t run_index) {
   const auto *info = find_pass_info(pass);
-  if (!info || info->forms.empty())
+  if (!info || info->inputs == 0)
     throw std::invalid_argument(fmt::format("run {} ({}): cannot schedule this pass", run_index, pass_name(pass)));
 
-  const auto transition =
-      std::ranges::find_if(info->forms, [&](const FormTransition &row) { return (row.inputs & mask({form})) != 0; });
-  if (transition == info->forms.end()) reject_form(pass, run_index, form, info->forms);
-  return transition->output.value_or(form);
+  if (!(info->inputs & mask({form}))) reject_form(*info, run_index, form);
+  return info->output.value_or(form);
 }
 
 void verify_after_pass(const Module &module, Pass pass) {
