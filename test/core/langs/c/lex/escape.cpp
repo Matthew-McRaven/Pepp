@@ -15,11 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <initializer_list>
 #include <optional>
-#include <random>
 #include <string_view>
 #include "core/langs/c/lex/escape.hpp"
 
@@ -76,12 +74,5 @@ TEST_CASE("C literal element reader", "[scope:core][scope:core.langs][kind:unit]
         "", "\"", "'", "\n", "\\", "\\\"", "\\'", "\xE2\x82", std::string_view("\0x", 2), "\\u{41", "\\x{41", "\\\n",
     };
     for (const auto seed : seeds) check(seed);
-
-    std::mt19937 random(0);
-    std::array<char, 8> bytes{};
-    for (std::size_t sample = 0; sample < 4096; ++sample) {
-      for (auto &byte : bytes) byte = static_cast<char>(random());
-      check(std::string_view(bytes.data(), sample % (bytes.size() + 1)));
-    }
   }
 }

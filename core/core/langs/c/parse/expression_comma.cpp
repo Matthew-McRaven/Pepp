@@ -14,15 +14,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_assignment.hpp"
+#include "core/langs/c/parse/expression.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
 
-// Returns a comma operation as an rvalue of the right operand's unqualified type, after lvalue conversion and decay
+// Returns a comma operation of the right operand's unqualified type, after lvalue conversion and decay
 // (C23 6.5.17p2, 6.3.2.1p2 to p4). The left operand stays as written.
 Expression apply_comma(const Token &comma, const Expression &lhs, const Expression &rhs, CompileContext &ctx) {
   auto &arena = ctx.long_arena();
@@ -33,14 +32,13 @@ Expression apply_comma(const Token &comma, const Expression &lhs, const Expressi
 
 } // namespace
 
-std::expected<Expression, ParseError> read_comma_expression(ParserState &parser) {
+Expression parse_expression(ParserState &parser) {
   // Make the result so far the left operand of each comma, so that commas group to the left (C23 6.5p3, 6.5.17p1).
-  auto result = read_assignment_expression(parser);
-  while (result && next_is(parser.tokens, Punct::Comma)) {
+  auto result = parse_assignment_expression(parser);
+  while (next_is(parser.tokens, Punct::Comma)) {
     const Token &comma = parser.tokens.advance();
-    const auto rhs = read_assignment_expression(parser);
-    if (!rhs) return rhs;
-    else result = apply_comma(comma, *result, *rhs, parser.ctx);
+    const auto rhs = parse_assignment_expression(parser);
+    result = apply_comma(comma, result, rhs, parser.ctx);
   }
   return result;
 }

@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch/catch.hpp>
-#include "core/langs/c/pp/directive_processor.hpp"
-#include "core/langs/c/pp/invocation.hpp"
-#include "core/langs/c/pp/macro.hpp"
-#include "core/langs/c/pp/pragma.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
+#include <catch/catch.hpp>
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/lexer.hpp"
+#include "core/langs/c/pp/macro.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
@@ -36,7 +36,8 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   Macro *original = macros.find(tokens.front());
   REQUIRE(original);
 
-  sources.begin_bounded({});
+  Token eof = eof_token();
+  sources.push_tokens(std::span(&eof, 1));
   sources.push_expansion(tokens, *original);
   const auto skipped = sources.read();
   CHECK(original->disabled);
@@ -47,32 +48,31 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   REQUIRE(replacement);
   REQUIRE(replacement != original);
   CHECK_FALSE(replacement->disabled);
-  REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
+  REQUIRE(sources.read().tok == &eof);
   CHECK_FALSE(original->disabled);
   CHECK(skipped.tok->dont_expand());
-  sources.finish_bounded();
 }
 
-TEST_CASE("C source stack bounds lookahead and operand recovery",
+TEST_CASE("C source stack keeps the position of tokens put back or reinjected",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
 
-  SECTION("replay treats a line-start hash as ordinary input") {
+  SECTION("a reinjected hash at the start of a line does not start a directive") {
     const auto file = ctx.sources().find_or_add("main.c");
     REQUIRE(ctx.sources().set_contents(file, "#pragma once\n"));
     sources.open(file);
 
     const auto hash = sources.read();
     REQUIRE(hash.starts_directive());
-    sources.replay(std::span<const Token>(hash.tok, 1));
-    const auto replayed = sources.read();
-    CHECK(replayed.tok->is_hash_at_bol());
-    CHECK_FALSE(replayed.starts_directive());
+    sources.reinject(std::span<const Token>(hash.tok, 1));
+    const auto reinjected = sources.read();
+    CHECK(reinjected.tok->is_hash_at_bol());
+    CHECK_FALSE(reinjected.starts_directive());
   }
 
-  SECTION("lookahead past an ordinary list puts the next token back on the file") {
+  SECTION("lookahead past a list puts the next token back on the file") {
     const auto file = ctx.sources().find_or_add("main.c");
     REQUIRE(ctx.sources().set_contents(file, "first second\n"));
     sources.open(file);
@@ -80,82 +80,26 @@ TEST_CASE("C source stack bounds lookahead and operand recovery",
     sources.push_tokens(tokens);
 
     REQUIRE(sources.read().tok->text == "replacement");
-    const Token *first = sources.peek();
-    REQUIRE(first->text == "first");
+    REQUIRE(sources.peek()->text == "first");
     const auto input = sources.read();
-    REQUIRE(input.origin == SourceStack::TokenOrigin::File);
-    CHECK(input.tok == first);
+    REQUIRE(input.is_from_file);
+    CHECK(input.tok->text == "first");
     sources.put_back(input);
-    CHECK(sources.read().tok == first);
+    CHECK(sources.read().tok->text == "first");
     CHECK(sources.read_file_token()->text == "second");
   }
 
-  SECTION("bounded EOF stays pending until its frame finishes") {
+  SECTION("put_back keeps the final Eof of a list pending") {
     auto outer = lex_text(ctx, "tail", ctx.short_arena());
     sources.push_tokens(outer);
-    sources.begin_bounded({});
+    Token stored = eof_token();
+    sources.push_tokens(std::span(&stored, 1));
     const auto eof = sources.read();
-    REQUIRE(eof.origin == SourceStack::TokenOrigin::BoundedEof);
-    REQUIRE(eof.tok->is_eof());
+    REQUIRE(eof.tok == &stored);
     sources.put_back(eof);
     CHECK(sources.peek() == eof.tok);
     CHECK(sources.read().tok == eof.tok);
-    sources.finish_bounded();
+    sources.pop_tokens();
     CHECK(sources.read().tok->text == "tail");
-  }
-
-  SECTION("a closed empty invocation returns an empty span") {
-    DirectiveProcessor directives(ctx, macros, sources, {});
-    auto tokens = lex_text(ctx, "F() tail", ctx.short_arena());
-    REQUIRE(tokens.size() == 4);
-    sources.begin_bounded(std::span(tokens).subspan(2));
-
-    const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
-    REQUIRE(collected.argument_tokens.has_value());
-    CHECK(collected.argument_tokens->empty());
-    CHECK(sources.read().tok->text == "tail");
-    REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
-    sources.finish_bounded();
-    CHECK_FALSE(ctx.has_errors());
-  }
-
-  SECTION("an unterminated invocation replays before bounded EOF") {
-    DirectiveProcessor directives(ctx, macros, sources, {});
-    auto tokens = lex_text(ctx, "F(1", ctx.short_arena());
-    REQUIRE(tokens.size() == 3);
-    sources.begin_bounded(std::span(tokens).subspan(2));
-
-    const auto collected = collect_args(sources, directives, ctx, tokens[0], tokens[1]);
-    CHECK_FALSE(collected.argument_tokens);
-    CHECK(collected.pragmas.empty());
-    CHECK(sources.read().tok->is_punct(Punct::LParen));
-    CHECK(sources.read().tok->text == "1");
-    REQUIRE(sources.read().origin == SourceStack::TokenOrigin::BoundedEof);
-    sources.finish_bounded();
-    REQUIRE(ctx.diagnostics().count() == 1);
-    CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
-  }
-
-  SECTION("pragma reading stops at the closing parenthesis or first mismatch") {
-    const auto [source, consumed, pragma_line] =
-        GENERATE(Catch::Generators::table<std::string_view, std::size_t, std::string_view>(
-            {{"wrong tail", 1, ""},
-             {"(wrong tail", 2, ""},
-             {"(\"once\" wrong tail", 3, ""},
-             {R"src((L"pack\\value\t") tail)src", 3, R"(#pragma pack\value\t)"},
-             {"(\"\") tail", 3, "#pragma "}}));
-    CAPTURE(source);
-    auto tokens = lex_text(ctx, source, ctx.short_arena());
-    REQUIRE(tokens.size() == consumed + 1);
-    sources.begin_bounded(tokens);
-
-    const auto operand = read_pragma_operand(sources);
-    REQUIRE(operand.tokens.size() == consumed);
-    for (std::size_t i = 0; i < consumed; ++i) CHECK(operand.tokens[i].text == tokens[i].text);
-    REQUIRE(operand.complete == !pragma_line.empty());
-    if (operand.complete) CHECK(destringize(operand.tokens[1]) == pragma_line);
-    CHECK(sources.read().tok->text == "tail");
-    REQUIRE(sources.read().tok->is_eof());
-    sources.finish_bounded();
   }
 }

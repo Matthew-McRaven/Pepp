@@ -28,11 +28,10 @@
 #include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
+#include "core/type_traits.hpp"
 
 namespace {
 using enum pepp::tc::expr::Signedness;
-
-template <typename T, typename... Alternatives> constexpr bool is_one_of = (std::is_same_v<T, Alternatives> || ...);
 
 // Write the value to the destination in the given byte order, and return the integer's size in bytes, capped at the
 // maximum.

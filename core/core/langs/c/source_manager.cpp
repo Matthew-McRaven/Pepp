@@ -16,11 +16,8 @@
  */
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/source_manager.hpp"
-#include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
-
-SourceSite::SourceSite(const Token &tok) : location(tok.location), expansion(tok.expansion) {}
 
 void SourceManager::clear() {
   _lines.clear();
@@ -37,7 +34,7 @@ const Expansion &SourceManager::expansion(ExpansionID id) const { return _expans
 ExpansionID SourceManager::root_expansion(ExpansionID id) const { return _expansions.root(id); }
 support::SourceLocation SourceManager::expansion_location(const Token &tok) const {
   if (!tok.expansion) return tok.location;
-  return std::get<MacroExpansion>(_expansions.at(_expansions.root(tok.expansion))).call_site;
+  return std::get<MacroExpansion>(_expansions.at(_expansions.root(tok.expansion))).invocation_site;
 }
 
 support::PresumedLocation SourceManager::presumed_location(const Token &tok) const {

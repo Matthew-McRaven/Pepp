@@ -17,20 +17,17 @@
 #include "core/langs/c/parse/function_body.hpp"
 #include <unordered_set>
 #include "core/langs/c/parse/ordinary_identifier.hpp"
-#include "core/langs/c/parse/statement_compound.hpp"
+#include "core/langs/c/parse/statement.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
 
-// Returns an error for an incomplete result or parameter type (C23 6.9.1p3, 6.7.6.3p3). A void result is allowed.
-std::expected<void, ParseError> check_definition_types(const Declaration &function, TypeRef result) {
-  if (!is_void_or_complete_object(result))
-    return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, function.name_site});
+// Reject an incomplete parameter type, and an incomplete result type other than void (C23 6.9.1p3, 6.7.6.3p3).
+void check_definition_types(const Declaration &function, TypeRef result) {
+  if (!is_void_or_complete_object(result)) throw ParseError{ParseErrorCode::IncompleteReturn, function.name_site};
   for (const auto &parameter : function.parameters)
-    if (!is_complete_object(parameter.type.type))
-      return std::unexpected(ParseError{ParseErrorCode::IncompleteParameter, parameter.site});
-  return {};
+    if (!is_complete_object(parameter.type.type)) throw ParseError{ParseErrorCode::IncompleteParameter, parameter.site};
 }
 
 // Report each undeclared label once, at its first use in a 'goto' (C23 6.8.6.1p1).
@@ -38,15 +35,14 @@ void report_undeclared_labels(CompileContext &ctx, const LabelNames &labels) {
   std::unordered_set<IdentID, bts::handle_hash<IdentID>> reported;
   for (const Token &label : labels.goto_labels)
     if (!labels.defined.contains(label.ident_id()) && reported.insert(label.ident_id()).second)
-      report_parse_error(ctx, error_at(ParseErrorCode::UndeclaredLabel, label), label);
+      report_error(ctx, error_at(ParseErrorCode::UndeclaredLabel, label), label);
 }
 
 } // namespace
 
-std::expected<void, ParseError> read_function_body(ParserState &parser, Declaration &function,
-                                                   const ScopeDeclarations &prototype_scope) {
+void parse_function_body(ParserState &parser, Declaration &function, const ScopeDeclarations &prototype_scope) {
   const auto result = std::get<const FunctionType *>(function.type.type)->result;
-  if (const auto checked = check_definition_types(function, result); !checked) return checked;
+  check_definition_types(function, result);
   const auto &entry = std::get<FunctionName>(*parser.symbols.lookup(function.name));
   const bool is_external_inline = entry.linkage == Linkage::External && entry.is_inline;
   // The parameter list and the function body form one block (C23 6.8.2p2).
@@ -55,11 +51,8 @@ std::expected<void, ParseError> read_function_body(ParserState &parser, Declarat
   LabelNames labels;
   const FunctionScopeInfo info{
       .result = result, .label_names = &labels, .inline_function = is_external_inline ? function.name : IdentID{}};
-  const auto body = read_compound_statement(parser, info);
-  if (!body) return std::unexpected(body.error());
+  function.body = parse_compound_statement(parser, info);
   report_undeclared_labels(parser.ctx, labels);
-  function.body = *body;
-  return {};
 }
 
 } // namespace pepp::tc::c

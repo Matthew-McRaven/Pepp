@@ -43,89 +43,36 @@
 namespace pepp::tc::c {
 namespace {
 
-// One textual variant of a given punctuator. e.g., %:%: and ## are the same because of di-graphs.
-struct PunctText {
+struct Digraph {
   std::string_view text;
   Punct punct;
-  bool is_digraph = false;
 };
 
-// A longer entry precedes any shorter prefix of it, so the first match is the longest.
-constexpr PunctText punct_text[] = {
-    {"%:%:", Punct::Hash2, true},
-    {"<<=", Punct::LAngle2Eq},
-    {">>=", Punct::RAngle2Eq},
-    {"...", Punct::Dot3},
-    {"<:", Punct::LBrack, true},
-    {":>", Punct::RBrack, true},
-    {"<%", Punct::LCurly, true},
-    {"%>", Punct::RCurly, true},
-    {"%:", Punct::Hash, true},
-    {"->", Punct::Arrow},
-    {"++", Punct::Plus2},
-    {"--", Punct::Minus2},
-    {"<<", Punct::LAngle2},
-    {">>", Punct::RAngle2},
-    {"<=", Punct::LAngleEq},
-    {">=", Punct::RAngleEq},
-    {"==", Punct::Eq2},
-    {"!=", Punct::BangEq},
-    {"&&", Punct::Amp2},
-    {"||", Punct::Pipe2},
-    {"*=", Punct::StarEq},
-    {"/=", Punct::SlashEq},
-    {"%=", Punct::PercentEq},
-    {"+=", Punct::PlusEq},
-    {"-=", Punct::MinusEq},
-    {"&=", Punct::AmpEq},
-    {"^=", Punct::CaretEq},
-    {"|=", Punct::PipeEq},
-    {"##", Punct::Hash2},
-    {"::", Punct::Colon2},
-    {"(", Punct::LParen},
-    {")", Punct::RParen},
-    {",", Punct::Comma},
-    {";", Punct::Semi},
-    {"?", Punct::QMark},
-    {"[", Punct::LBrack},
-    {"]", Punct::RBrack},
-    {"{", Punct::LCurly},
-    {"}", Punct::RCurly},
-    {"~", Punct::BitNot},
-    {"<", Punct::LAngle},
-    {">", Punct::RAngle},
-    {"!", Punct::Bang},
-    {"%", Punct::Percent},
-    {"*", Punct::Star},
-    {"/", Punct::Slash},
-    {"^", Punct::Caret},
-    {"#", Punct::Hash},
-    {".", Punct::Dot},
-    {":", Punct::Colon},
-    {"&", Punct::Amp},
-    {"+", Punct::Plus},
-    {"-", Punct::Minus},
-    {"|", Punct::Pipe},
-    {"=", Punct::Eq},
-    {"@", Punct::Other},
-    {"`", Punct::Other},
-    {"\\", Punct::Other},
+// %:%: must precede its prefix %:.
+constexpr Digraph digraphs[] = {
+    {"%:%:", Punct::Hash2}, {"<:", Punct::LBrack}, {":>", Punct::RBrack},
+    {"<%", Punct::LBrace},  {"%>", Punct::RBrace}, {"%:", Punct::Hash},
+};
+
+// A longer entry precedes any prefix of it, so the first match is the longest.
+constexpr Punct puncts[] = {
+    Punct::LAngle2Eq, Punct::RAngle2Eq, Punct::Dot3,      Punct::Arrow,  Punct::Plus2,   Punct::Minus2, Punct::LAngle2,
+    Punct::RAngle2,   Punct::LAngleEq,  Punct::RAngleEq,  Punct::Eq2,    Punct::BangEq,  Punct::Amp2,   Punct::Pipe2,
+    Punct::StarEq,    Punct::SlashEq,   Punct::PercentEq, Punct::PlusEq, Punct::MinusEq, Punct::AmpEq,  Punct::CaretEq,
+    Punct::PipeEq,    Punct::Hash2,     Punct::Colon2,    Punct::LParen, Punct::RParen,  Punct::Comma,  Punct::Semi,
+    Punct::QMark,     Punct::LBrack,    Punct::RBrack,    Punct::LBrace, Punct::RBrace,  Punct::BitNot, Punct::LAngle,
+    Punct::RAngle,    Punct::Bang,      Punct::Percent,   Punct::Star,   Punct::Slash,   Punct::Caret,  Punct::Hash,
+    Punct::Dot,       Punct::Colon,     Punct::Amp,       Punct::Plus,   Punct::Minus,   Punct::Pipe,   Punct::Eq,
 };
 
 } // namespace
 
-std::string_view to_string(Punct kind) noexcept {
-  if (kind == Punct::Other) return {};
-  for (const auto &entry : punct_text)
-    if (entry.punct == kind && !entry.is_digraph) return entry.text;
-  return {};
-}
-
-std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept {
-  for (const auto &entry : punct_text) {
-    if (entry.is_digraph && !digraphs) continue;
-    if (text.starts_with(entry.text)) return {{entry.punct, entry.text.size()}};
-  }
+std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool allow_digraphs) noexcept {
+  // Test digraphs first, since each one is longer than a punctuator prefixing it (e.g., <: and <).
+  if (allow_digraphs)
+    for (const auto &[digraph, punct] : digraphs)
+      if (text.starts_with(digraph)) return {{punct, digraph.size()}};
+  if (const auto punct = lex::match_punct(text, puncts)) return {{*punct, to_string(*punct).size()}};
   return std::nullopt;
 }
 

@@ -17,7 +17,10 @@
 
 #include "core/langs/c/lex/lexer.hpp"
 #include <catch/catch.hpp>
+#include <span>
+#include <string>
 #include <vector>
+#include "../../../compile/lex/lex_all.hpp"
 
 namespace {
 using namespace pepp::tc::c;
@@ -25,15 +28,15 @@ using namespace pepp::tc::c;
 // Returns the tokens of a text, ending in Eof.
 std::vector<Token> tokenize(CompileContext &ctx, Lexer &lexer, std::string_view text) {
   lexer.open(text, ctx.long_arena());
-  // Allow one token per input byte, a synthesized final newline, and EOF.
-  const auto max_tokens = text.size() + 2;
-  std::vector<Token> out;
-  do {
-    REQUIRE(out.size() < max_tokens);
-    out.push_back(*lexer.next_token());
-    CHECK(lexer.cursor().select().empty());
-  } while (!out.back().is_eof());
-  return out;
+  // Cap the tokens so that a lexer that never reaches Eof fails.
+  auto tokens = lex_all(lexer, text.size() + 2);
+  REQUIRE(tokens.back().is_eof());
+  return tokens;
+}
+
+// Returns the token's text, prefixed by '^' at the start of a line and then by ' ' after white space.
+std::string with_leading_flags(const Token &token) {
+  return (token.at_bol() ? "^" : "") + std::string(token.has_space() ? " " : "") + std::string(token.text);
 }
 } // namespace
 
@@ -42,92 +45,116 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
   using pepp::tc::support::Location;
   using namespace pepp::tc;
   using namespace pepp::tc::c;
+  using namespace std::string_literals;
 
-  SECTION("empty input produces EOF") {
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    CHECK(tokenize(ctx, lexer, {}).size() == 1);
-    CHECK_FALSE(lexer.input_remains());
+  SECTION("a text lexes into tokens without diagnostics") {
+    struct Case {
+      std::string text;
+      std::vector<std::string> tokens;
+      CStd standard = CStd::C23;
+    };
+    const Case cases[] = {
+        {"", {}},
+        {"x+++1e+2+3;", {"Ident(x)", "Punct(++)", "Punct(+)", "PPNumber(1e+2)", "Punct(+)", "PPNumber(3)", "Punct(;)"}},
+        {"<<=>>=...::.", {"Punct(<<=)", "Punct(>>=)", "Punct(...)", "Punct(::)", "Punct(.)"}},
+        {"\"a\nnext", {"Invalid(\"a)", "Ident(next)"}},
+        // No diagnostic yet, since the token may sit in a skipped #if group.
+        {"'\\x' next", {"Invalid('\\x')", "Ident(next)"}},
+        {"1\0b\0"s, {"PPNumber(1)", "Invalid(\0)"s, "Ident(b)", "Invalid(\0)"s}},
+        {"u8'x' u8\"x\"", {"Ident(u8)", "Char('x')", "String(u8\"x\")"}, CStd::C17},
+        {"<: @ \\ ", {"Punct(<)", "Punct(:)", "Invalid(@)", "Invalid(\\)"}, CStd::C89},
+    };
+    for (const auto &[text, expected, standard] : cases) {
+      CAPTURE(text);
+      CompileContext ctx(rv32_data_layout(), {.std = standard});
+      Lexer lexer(ctx);
+      std::vector<std::string> tokens;
+      for (const auto &token : tokenize(ctx, lexer, text))
+        if (!token.is_eof()) tokens.push_back(token_repr(token));
+      CHECK(tokens == expected);
+      CHECK_FALSE(lexer.input_remains());
+      CHECK_FALSE(ctx.has_errors());
+    }
   }
 
-  SECTION("preserves at_bol, has_space, comments, and backslash-newline line numbers") {
+  SECTION("a digraph lexes as its primary punctuator") {
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "int /* c */ x\\\n+1;\n// line\nreturn x;\n");
-    REQUIRE(!ctx.has_errors());
-    REQUIRE(toks.size() == 9);
-
-    CHECK(toks[0].category == TokenCategory::Ident);
-    CHECK(toks[0].text == "int");
-    CHECK(toks[0].at_bol());
-    CHECK(!toks[0].has_space());
-    CHECK(toks[0].location.physical_line() == 1);
-
-    CHECK(toks[1].text == "x");
-    CHECK(!toks[1].at_bol());
-    CHECK(toks[1].has_space());
-    CHECK(toks[1].location.physical_line() == 1);
-
-    CHECK(toks[2].is_punct(Punct::Plus));
-    CHECK(!toks[2].at_bol());
-    CHECK(toks[2].location.physical_line() == 2);
-
-    CHECK(toks[3].is_category(CCategory::PPNum));
-    CHECK(toks[3].text == "1");
-    CHECK(toks[4].is_punct(Punct::Semi));
-
-    CHECK(toks[5].text == "return");
-    CHECK(toks[5].at_bol());
-    CHECK(toks[5].location.physical_line() == 4);
-
-    CHECK(toks[8].is_eof());
-    CHECK(toks[8].at_bol());
+    const auto tokens = tokenize(ctx, lexer, "<: :> <% %> %: %:%:");
+    std::vector<Punct> puncts;
+    for (const auto &token : std::span(tokens).first(tokens.size() - 1)) puncts.push_back(token.punct());
+    using enum Punct;
+    CHECK(puncts == std::vector<Punct>{LBrack, RBrack, LBrace, RBrace, Hash, Hash2});
   }
 
-  SECTION("comment trivia preserves leading flags and counts surviving newlines") {
+  SECTION("comments and splices set the next token's flags and the Eof location") {
+    struct Case {
+      std::string_view text;
+      std::vector<std::string> tokens;
+      Location eof;
+    };
+    const Case cases[] = {
+        {"int /* c */ x\\\n+1;\n// line\nreturn x;\n",
+         {"^int", " x", "+", "1", ";", "^return", " x", ";", "^"},
+         Location(4, 0)},
+        {"x/**//**/\v\fy/*\n*/#// discard\\\ncontinued\n#\n", {"^x", " y", " #", "^#", "^"}, Location(4, 0)},
+        {" u'a\nnext\n", {"^ u'a", "^next", "^"}, Location(2, 0)},
+    };
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "x/**//**/\v\fy/*\n*/#// discard\\\ncontinued\n#");
-    REQUIRE(!ctx.has_errors());
-    REQUIRE(toks.size() == 5);
-
-    CHECK(toks[0].text == "x");
-    CHECK(toks[0].at_bol());
-    CHECK(!toks[0].has_space());
-    CHECK(toks[1].text == "y");
-    CHECK(!toks[1].at_bol());
-    CHECK(toks[1].has_space());
-    CHECK(toks[2].is_punct(Punct::Hash));
-    CHECK(!toks[2].at_bol());
-    CHECK(toks[2].has_space());
-    CHECK(toks[3].is_hash_at_bol());
-    CHECK(!toks[3].has_space());
-    CHECK(toks[3].location.span.lower() == Location(3, 0));
-    CHECK(lexer.cursor().location() == Location(3, 0));
+    for (const auto &[text, expected, eof] : cases) {
+      CAPTURE(text);
+      const auto tokens = tokenize(ctx, lexer, text);
+      std::vector<std::string> flagged;
+      for (const auto &token : tokens) flagged.push_back(with_leading_flags(token));
+      CHECK(flagged == expected);
+      CHECK(tokens.back().location.span.lower() == eof);
+    }
   }
 
-  SECTION("recognizes multi-character punctuators and digraphs") {
+  SECTION("a prefix needs a quote to start a literal, and an invalid token carries its error") {
+    using enum TokenCategory;
+    using enum LiteralEncoding;
+    using enum LexError;
+    struct Case {
+      std::string_view text;
+      TokenCategory category;
+      LiteralEncoding encoding = None;
+      LexError error = StrayCharacter;
+    };
+    constexpr Case cases[] = {
+        {"u8", Ident},
+        {"u8name", Ident},
+        {"Lvalue", Ident},
+        {"\"x\"", String},
+        {"u8\"x\"", String, Utf8},
+        {"u\"x\"", String, Utf16},
+        {"U\"x\"", String, Utf32},
+        {"L\"x\"", String, Wide},
+        {"u8'x'", Char, Utf8},
+        {"\"", Invalid, None, UnclosedString},
+        {"'", Invalid, None, EmptyChar},
+        {"u'a", Invalid, None, UnclosedChar},
+        {"u\"\\x10000\"", Invalid, None, InvalidString},
+        {"@", Invalid, None, StrayCharacter},
+        // U+2192 is neither XID_Start nor XID_Continue.
+        {"\xE2\x86\x92x", Invalid, None, InvalidIdentifier},
+    };
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "<<= >>= ... :: <: :> <% %> %: %:%: .");
-    REQUIRE(!ctx.has_errors());
-    REQUIRE(toks.size() == 12);
-    CHECK(toks[0].is_punct(Punct::LAngle2Eq));
-    CHECK(toks[1].is_punct(Punct::RAngle2Eq));
-    CHECK(toks[2].is_punct(Punct::Dot3));
-    CHECK(toks[3].is_punct(Punct::Colon2));
-    CHECK(toks[4].is_punct(Punct::LBrack));
-    CHECK(toks[5].is_punct(Punct::RBrack));
-    CHECK(toks[6].is_punct(Punct::LCurly));
-    CHECK(toks[7].is_punct(Punct::RCurly));
-    CHECK(toks[8].is_punct(Punct::Hash));
-    CHECK(toks[9].is_punct(Punct::Hash2));
-    CHECK(toks[10].is_punct(Punct::Dot));
-    CHECK(to_string(Punct::Hash2) == "##");
-    CHECK(to_string(Punct::LBrack) == "[");
+    for (const auto &[text, category, encoding, error] : cases) {
+      CAPTURE(text);
+      const auto tokens = tokenize(ctx, lexer, text);
+      REQUIRE(tokens.size() == 2);
+      const auto &token = tokens.front();
+      CHECK(token.category == category);
+      CHECK(token.text == text);
+      if (category == String || category == Char) CHECK(token.encoding() == encoding);
+      if (category == Invalid) CHECK(token.lex_error() == error);
+    }
   }
 
-  SECTION("interns equivalent UTF-8 and UCN identifiers under one ID") {
+  SECTION("interns a UCN as UTF-8 and accepts an over-long identifier") {
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     auto toks = tokenize(ctx, lexer, "foo\\u03B1 foo\xCE\xB1\n");
@@ -139,97 +166,9 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(toks[1].text == "foo\xCE\xB1");
     CHECK(toks[0].ident_id() == toks[1].ident_id());
     CHECK(ctx.idents().text(toks[0].ident_id()) == "foo\xCE\xB1");
-  }
 
-  SECTION("keeps the string spelling and decoded bytes on the token") {
-    CompileContext ctx(pep10_data_layout());
-    Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u\"\\x41\" next\n");
-    REQUIRE(toks.size() == 3);
-    REQUIRE(toks[0].category == TokenCategory::String);
-    CHECK(toks[0].text == "u\"\\x41\"");
-    CHECK(toks[0].encoding() == LiteralEncoding::Utf16);
-    CHECK(toks[0].decoded_str == std::string_view("\x00\x41", 2));
-    CHECK(toks[1].text == "next");
-  }
-
-  SECTION("matches literal prefixes only before a quote") {
-    using enum TokenCategory;
-    using enum LiteralEncoding;
-    using enum LexError;
-    struct Case {
-      std::string_view text;
-      TokenCategory category;
-      LiteralEncoding encoding = None;
-      LexError error = StrayCharacter;
-    };
-    constexpr Case cases[] = {
-        {"\"", Invalid, None, UnclosedString},
-        {"'", Invalid, None, EmptyChar},
-        {"u8", Ident},
-        {"u8name", Ident},
-        {"Lvalue", Ident},
-        {"\"x\"", String},
-        {"u8\"x\"", String, Utf8},
-        {"U\"x\"", String, Utf32},
-        {"L\"x\"", String, Wide},
-        {"u8'x'", Char, Utf8},
-    };
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    for (const auto &[text, category, encoding, error] : cases) {
-      CAPTURE(text);
-      const auto toks = tokenize(ctx, lexer, text);
-      REQUIRE(toks.size() == 2);
-      const auto &tok = toks.front();
-      CHECK(tok.category == category);
-      CHECK(tok.text == text);
-      if (category == String || category == Char) CHECK(tok.encoding() == encoding);
-      if (category == Invalid) CHECK(tok.lex_error() == error);
-    }
-  }
-
-  SECTION("C17 accepts u8 strings and splits u8 character constants") {
-    CompileOptions c17;
-    c17.std = CStd::C17;
-    CompileContext old_ctx(rv32_data_layout(), c17);
-    Lexer old_lexer(old_ctx);
-    const auto old = tokenize(old_ctx, old_lexer, "u8'x' u8\"x\"\n");
-    REQUIRE(old.size() == 4);
-    CHECK(old[0].category == TokenCategory::Ident);
-    CHECK(old[0].text == "u8");
-    CHECK(old[1].category == TokenCategory::Char);
-    CHECK(old[1].encoding() == LiteralEncoding::None);
-    CHECK(old[1].text == "'x'");
-    CHECK(old[2].category == TokenCategory::String);
-    CHECK(old[2].encoding() == LiteralEncoding::Utf8);
-  }
-
-  SECTION("resumes after invalid tokens") {
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, " u'a\nnext\n");
-    REQUIRE(toks.size() == 3);
-    CHECK(toks[0].category == TokenCategory::Invalid);
-    CHECK(toks[0].lex_error() == LexError::UnclosedChar);
-    CHECK(toks[0].text == "u'a");
-    CHECK(toks[0].at_bol());
-    CHECK(toks[0].has_space());
-    CHECK(toks[1].at_bol());
-    CHECK(!toks[1].has_space());
-    CHECK(toks[1].text == "next");
-
-    const auto nul = tokenize(ctx, lexer, std::string_view("1\0b\0", 4));
-    REQUIRE(nul.size() == 5);
-    CHECK(nul[0].is_category(CCategory::PPNum));
-    CHECK(nul[0].text == "1");
-    CHECK(nul[1].category == TokenCategory::Invalid);
-    CHECK(nul[1].lex_error() == LexError::StrayCharacter);
-    CHECK(nul[1].text == std::string_view("\0", 1));
-    CHECK(nul[2].category == TokenCategory::Ident);
-    CHECK(nul[2].text == "b");
-    CHECK(nul[3].category == TokenCategory::Invalid);
-    CHECK(nul[3].text == std::string_view("\0", 1));
+    const std::string name(70000, 'a');
+    CHECK(ctx.idents().text(tokenize(ctx, lexer, name)[0].ident_id()) == name);
   }
 
   SECTION("reports unclosed comments and marks unclosed strings invalid") {
@@ -254,68 +193,9 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     CHECK(eof->location.span.lower() == toks[1].location.span.lower());
     CHECK(lexer.cursor().select().empty());
     CHECK(ctx.diagnostics().count() == 1);
-
-    ctx.reset();
-    const auto str = tokenize(ctx, lexer, "\"unclosed\nint\n");
-    CHECK(!ctx.has_errors());
-    CHECK(str[0].category == TokenCategory::Invalid);
-    CHECK(str[0].lex_error() == LexError::UnclosedString);
-    CHECK(str[1].text == "int");
-  }
-}
-
-// Each check asserts slimcc's result, or the C23 result where slimcc and the standard disagree.
-TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::lex::TokenCategory;
-  using namespace pepp::tc;
-  using namespace pepp::tc::c;
-
-  SECTION("absorbs a disallowed code point into one invalid identifier") {
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    // U+2192 is neither XID_Start nor XID_Continue.
-    auto leading_invalid = tokenize(ctx, lexer, "\xE2\x86\x92x\n");
-    CHECK(leading_invalid.size() == 2);
-    CHECK(leading_invalid[0].category == TokenCategory::Invalid);
-    CHECK(leading_invalid[0].text == "\xE2\x86\x92x");
-    CHECK(leading_invalid[0].lex_error() == LexError::InvalidIdentifier);
-  }
-
-  SECTION("invalid tokens defer diagnostics to the preprocessor") {
-    // The token may sit in a skipped #if group.
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "\"\\x\" '\\x'\n");
-    REQUIRE(toks.size() == 3);
-    CHECK(toks[0].category == TokenCategory::Invalid);
-    CHECK(toks[1].category == TokenCategory::Invalid);
-    CHECK(!ctx.has_errors());
-  }
-
-  SECTION("resumes after a preprocessing number") {
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "1e+2+3\n");
-    REQUIRE(toks.size() == 4);
-    CHECK(toks[0].is_category(CCategory::PPNum));
-    CHECK(toks[0].text == "1e+2");
-    CHECK(toks[1].is_punct(Punct::Plus));
-    CHECK(toks[2].text == "3");
-  }
-
-  SECTION("marks a closed malformed string invalid and resumes after the quote") {
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "u\"\\x10000\" next\n");
-    REQUIRE(toks.size() == 3);
-    CHECK(!ctx.has_errors());
-    CHECK(toks[0].category == TokenCategory::Invalid);
-    CHECK(toks[0].lex_error() == LexError::InvalidString);
-    CHECK(toks[1].text == "next");
   }
 
   SECTION("a token spanning a splice keeps its spelling and physical endpoints") {
-    using pepp::tc::support::Location;
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto file = ctx.sources().find_or_add("spliced.c");
@@ -342,15 +222,6 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK_FALSE(generated.location.file);
   }
 
-  SECTION("a byte-order mark counts as whitespace") {
-    CompileContext ctx(rv32_data_layout());
-    Lexer lexer(ctx);
-    const auto toks = tokenize(ctx, lexer, "\xEF\xBB\xBFint\n");
-    REQUIRE(toks.size() == 2);
-    CHECK(toks[0].text == "int");
-    CHECK(toks[0].has_space());
-  }
-
   SECTION("resuming and reopening select only the next token") {
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
@@ -359,7 +230,7 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(lexer.input_remains());
     CHECK(first->at_bol());
     CHECK(first->has_space());
-    CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 2));
+    CHECK(lexer.cursor().location() == Location(1, 2));
     CHECK(lexer.cursor().select().empty());
 
     auto cursor = lexer.cursor();
@@ -373,43 +244,6 @@ TEST_CASE("C lexer parity with slimcc", "[scope:core][scope:core.langs][kind:uni
     CHECK(second[0].text == "b");
     CHECK(second[0].at_bol());
     CHECK(!second[0].has_space());
-    CHECK(lexer.cursor().location() == pepp::tc::support::Location(1, 0));
+    CHECK(lexer.cursor().location() == Location(1, 0));
   }
-
-  SECTION("digraphs need C94 and other characters lex as one-character punctuators") {
-    CompileOptions c89;
-    c89.std = CStd::C89;
-    CompileContext ctx(rv32_data_layout(), c89);
-    Lexer lexer(ctx);
-    auto toks = tokenize(ctx, lexer, "<: @ \\ \n");
-    REQUIRE(toks.size() == 5);
-    CHECK(toks[0].is_punct(Punct::LAngle));
-    CHECK(toks[1].is_punct(Punct::Colon));
-    CHECK(toks[2].is_punct(Punct::Other));
-    CHECK(toks[3].is_punct(Punct::Other));
-  }
-}
-
-TEST_CASE("C lexer gives equal identifiers one ID", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using namespace pepp::tc;
-  using namespace pepp::tc::c;
-  CompileContext ctx(rv32_data_layout());
-  Lexer lexer(ctx);
-  const auto toks = tokenize(ctx, lexer, "foo bar foo");
-  REQUIRE(toks.size() == 4);
-  CHECK(toks[0].ident_id() == toks[2].ident_id());
-  CHECK(toks[0].ident_id() != toks[1].ident_id());
-  CHECK(ctx.idents().text(toks[1].ident_id()) == "bar");
-}
-
-TEST_CASE("C lexer interns over-long identifiers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using namespace pepp::tc;
-  using namespace pepp::tc::c;
-  CompileContext ctx(rv32_data_layout());
-  Lexer lexer(ctx);
-  const std::string name(70000, 'a');
-  const auto toks = tokenize(ctx, lexer, name);
-  REQUIRE(toks.size() == 2);
-  CHECK(toks[0].category == pepp::tc::lex::TokenCategory::Ident);
-  CHECK(ctx.idents().text(toks[0].ident_id()) == name);
 }

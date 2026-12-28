@@ -41,27 +41,30 @@
 #include "core/langs/c/pp/macro_subst.hpp"
 #include <algorithm>
 #include <utility>
+#include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
 
 namespace pepp::tc::c {
 namespace {
 
 using lex::TokenCategory;
 
-// Join tokens into a string literal, escaping \ and " only in string, character, and invalid tokens (e.g., an unclosed
-// literal).
+// Returns true for a string or character literal, even an unclosed or malformed one.
+bool is_literal(const Token &tok) noexcept {
+  if (tok.category == TokenCategory::Invalid)
+    return tok.lex_error() != LexError::StrayCharacter && tok.lex_error() != LexError::InvalidIdentifier;
+  else return tok.category == TokenCategory::String || tok.category == TokenCategory::Char;
+}
+
+// Join tokens into a string literal, escaping \ and " only within the literals among them.
 std::string stringize_text(std::span<const Token> tokens) {
   std::string out = "\"";
   for (std::size_t i = 0; i < tokens.size(); ++i) {
     const Token &t = tokens[i];
     if (i != 0 && t.has_space()) out.push_back(' ');
-    const bool escape = t.category == TokenCategory::String || t.category == TokenCategory::Char ||
-                        t.category == TokenCategory::Invalid;
-    for (char c : t.text) {
-      if (escape && (c == '\\' || c == '"')) out.push_back('\\');
-      out.push_back(c);
-    }
+    if (is_literal(t)) append_escaped(out, t.text);
+    else out += t.text;
   }
   out.push_back('"');
   return out;
@@ -121,7 +124,7 @@ std::vector<Token> Substitution::substitute_argument_tokens(std::span<const Toke
   return out;
 }
 
-// A replacement list with leading space carried across empty substitutions.
+// A replacement list whose empty substitutions pass their white space to the next token.
 class Substitution::ReplacementBuilder {
 public:
   void append(Token tok) {
@@ -141,7 +144,11 @@ public:
     if (operand.empty()) _pending_space |= replaced.has_space();
     else operand.front().set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
   }
-  std::vector<Token> finish() { return std::move(_out); }
+  void append_va_opt(SubstitutedList operand, const Token &replaced) {
+    append_expansion(operand.tokens, replaced);
+    _pending_space |= operand.has_trailing_space;
+  }
+  SubstitutedList finish() { return {std::move(_out), _pending_space}; }
 
 private:
   std::vector<Token> _out;
@@ -159,12 +166,12 @@ MacroArg *find_arg(std::span<MacroArg> args, IdentID id) {
 
 } // namespace
 
-std::vector<Token> Substitution::run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
-                                     ExpansionID expansion) {
+SubstitutedList Substitution::run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
+                                  ExpansionID expansion) {
   return substitute({macro, body, args, expansion});
 }
 
-std::vector<Token> Substitution::substitute(const Replacement &r) {
+SubstitutedList Substitution::substitute(const Replacement &r) {
   ReplacementBuilder builder;
   for (std::size_t i = 0; i < r.body.size();) i = substitute_at(r, i, builder);
   return builder.finish();
@@ -194,19 +201,18 @@ std::optional<std::size_t> Substitution::substitute_va_opt(const Replacement &r,
       !token_at(r.body, i + 1).is_punct(Punct::LParen))
     return std::nullopt;
   const std::size_t first = i + 2;
-  const auto operand = scan_balanced_prefix(r.body.subspan(first), CommaHandling::Keep);
-  std::vector<Token> expanded;
+  const auto operand = r.body.subspan(first, skip_until(r.body.subspan(first), Punct::RParen));
+  SubstitutedList expanded;
   if (!va_is_empty(r.args)) {
     auto replacement = r;
-    replacement.body = operand.tokens;
+    replacement.body = operand;
     expanded = substitute(replacement);
   }
-  builder.append_expansion(expanded, r.body[i]);
-  const std::size_t end = first + operand.tokens.size();
-  return operand.stop == BalancedStop::RParen ? end + 1 : end;
+  builder.append_va_opt(std::move(expanded), r.body[i]);
+  return std::min(first + operand.size() + 1, r.body.size());
 }
 
-// For , ## __VA_ARGS__ with empty variadic arguments, GNU drops the comma.
+// As in GNU C, drop the comma of , ## __VA_ARGS__ if the invocation omits the variable arguments.
 std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement &r, std::size_t i,
                                                               ReplacementBuilder &builder) {
   const Token &va_name = token_at(r.body, i + 2);
@@ -214,10 +220,10 @@ std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement 
       !va_name.is_ident(r.macro.va_args_id))
     return std::nullopt;
   const auto *va = find_arg(r.args, r.macro.va_args_id);
-  if (va && !va->unexpanded.empty()) {
-    builder.append(with_expansion(r.body[i], r.expansion));
-    builder.append_expansion(substitute_argument_tokens(va->unexpanded, va_name, r.expansion), va_name);
-  }
+  if (!va) return i + 3;
+  // Pasting a placemarker (i.e., an empty argument) leaves the comma unchanged (C23 6.10.4.3p3).
+  if (!va->is_omitted) builder.append(with_expansion(r.body[i], r.expansion));
+  for (const Token &tok : substitute_argument_tokens(va->unexpanded, va_name, r.expansion)) builder.append(tok);
   return i + 3;
 }
 
@@ -236,11 +242,10 @@ Substitution::Operand Substitution::read_operand(const Replacement &r, std::size
   return {{with_expansion(t, r.expansion)}, i};
 }
 
-std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs,
-                                                const Token &rhs_replaced, ExpansionID expansion,
-                                                ReplacementBuilder &builder) {
+std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, ExpansionID expansion) {
   if (lhs.empty()) {
-    builder.apply_leading_space(rhs, rhs_replaced);
+    // A paste takes its leading space from the first operand, even an empty one.
+    if (!rhs.empty()) rhs.front().set_flag(lex::TokenFlag::HasSpace, false);
     return rhs;
   }
   if (!rhs.empty()) {
@@ -271,7 +276,7 @@ std::optional<std::size_t> Substitution::substitute_paste_chain(const Replacemen
       break;
     }
     Operand rhs = read_operand(r, rhs_index);
-    acc = paste_operands(std::move(acc), std::move(rhs.tokens), r.body[rhs_index], r.expansion, builder);
+    acc = paste_operands(std::move(acc), std::move(rhs.tokens), r.expansion);
     last = rhs.last;
   }
   for (const Token &tok : acc) builder.append(tok);
@@ -300,7 +305,7 @@ std::optional<std::size_t> Substitution::substitute_argument(const Replacement &
 }
 
 std::span<Token> Substitution::prescan_argument(MacroArg &arg) {
-  if (!arg.expanded) arg.expanded = _expand(_ctx.short_arena().copy_array(arg.unexpanded));
+  if (!arg.expanded) arg.expanded = _expand(arg.unexpanded);
   return *arg.expanded;
 }
 

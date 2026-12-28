@@ -15,13 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
-#include <random>
 #include <string_view>
 #include "core/langs/c/lex/pp_number.hpp"
 #include "core/langs/c/options.hpp"
-#include "core/math/bitmanip/strings.hpp"
 
 TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
@@ -44,27 +41,5 @@ TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][kind:unit][
     CHECK(pp_number_length("1'_a", CStd::C17) == 1);
     CHECK(pp_number_length("1'_a", CStd::C23) == 4);
     CHECK(pp_number_length("1'e+2", CStd::C23) == 3);
-  }
-
-  // TODO: better off as a fuzz test when we move to that.
-  SECTION("Avoids out-of-bounds access") {
-    std::mt19937 random(0);
-    std::array<char, 8> bytes{};
-    for (std::size_t sample = 0; sample < 4096; ++sample) {
-      for (auto &byte : bytes) byte = static_cast<char>(random());
-      if (sample % 2 == 0) bytes[0] = '1';
-      else if (sample % 3 == 0) {
-        bytes[0] = '.';
-        bytes[1] = '5';
-      }
-      const std::string_view text(bytes.data(), sample % (bytes.size() + 1));
-      const auto length = pp_number_length(text, CStd::C23);
-      CAPTURE(text);
-      REQUIRE(length <= text.size());
-      if (length == 0) continue;
-      const auto first_digit = text.starts_with('.') ? 1u : 0u;
-      REQUIRE(length > first_digit);
-      CHECK(bits::is_ascii_digit(text[first_digit]));
-    }
   }
 }

@@ -48,11 +48,10 @@
 namespace pepp::tc::c {
 namespace {
 
-// Replay the opening parenthesis and collected arguments as ordinary tokens.
-void replay_unterminated(SourceStack &sources, const Token &lparen, std::span<const Token> argument_tokens) {
+void reinject_unterminated(SourceStack &sources, const Token &lparen, std::span<const Token> argument_tokens) {
   std::vector<Token> plain{lparen};
   plain.insert(plain.end(), argument_tokens.begin(), argument_tokens.end());
-  sources.replay(plain);
+  sources.reinject(plain);
 }
 
 } // namespace
@@ -62,27 +61,24 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
   std::vector<Token> argument_tokens;
   std::vector<std::span<Token>> pragmas;
   int depth = 0;
-  // Pop an included file that ends inside the arguments. The file holding the call ends the invocation instead.
+  // Pop an included file that ends inside the arguments. The file holding the macro name ends the invocation instead.
   const u32 call_depth = sources.include_depth();
-  for (;;) {
-    const auto input = sources.read();
+  for (auto input = sources.read(); depth != 0 || !input.tok->is_punct(Punct::RParen); input = sources.read()) {
     Token *tok = input.tok;
     if (tok->is_eof()) {
-      if (input.origin == SourceStack::TokenOrigin::File && sources.include_depth() > call_depth) {
+      if (input.is_from_file && sources.include_depth() > call_depth) {
         sources.leave_include();
         continue;
       }
       report_error(ctx, {call, PPUnaryError::UnterminatedInvocation, call.text});
       sources.put_back(input);
-      replay_unterminated(sources, lparen, argument_tokens);
+      reinject_unterminated(sources, lparen, argument_tokens);
       return {std::nullopt, std::move(pragmas)};
     }
     if (input.starts_directive()) {
       if (const auto pragma = directives.run_directive(*tok)) pragmas.push_back(*pragma);
       continue;
     }
-    if (depth == 0 && tok->is_punct(Punct::RParen))
-      return {ctx.short_arena().copy_array(std::span<const Token>(argument_tokens)), std::move(pragmas)};
     if (tok->at_bol()) {
       tok->set_flag(lex::TokenFlag::AtBol, false);
       tok->set_flag(lex::TokenFlag::HasSpace);
@@ -91,6 +87,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
     if (tok->is_punct(Punct::LParen)) ++depth;
     else if (tok->is_punct(Punct::RParen)) --depth;
   }
+  return {ctx.short_arena().copy_array(std::span<const Token>(argument_tokens)), std::move(pragmas)};
 }
 
 } // namespace pepp::tc::c

@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/lex/operator.hpp"
+#include "core/langs/expr/lexer.hpp"
 
 namespace pepp::tc::c {
 
@@ -24,36 +25,34 @@ bool is_increment_op(const Token &token) noexcept {
 
 std::optional<expr::UnaryOp> unary_op_of(const Token &token) noexcept {
   if (token.category != lex::TokenCategory::Punct) return std::nullopt;
-  else return expr::unary_op(to_string(token.punct()));
+  else return expr::unary_op(token.punct());
 }
 
 std::optional<expr::BinaryOp> binary_op_of(const Token &token) noexcept {
   if (token.category != lex::TokenCategory::Punct) return std::nullopt;
-  else return expr::binary_op(to_string(token.punct()));
+  else return expr::binary_op(token.punct());
 }
 
 bool is_assignment_op(const Token &token) noexcept {
-  if (token.category != lex::TokenCategory::Punct) return false;
-  switch (token.punct()) {
-  case Punct::Eq: [[fallthrough]];
-  case Punct::StarEq: [[fallthrough]];
-  case Punct::SlashEq: [[fallthrough]];
-  case Punct::PercentEq: [[fallthrough]];
-  case Punct::PlusEq: [[fallthrough]];
-  case Punct::MinusEq: [[fallthrough]];
-  case Punct::LAngle2Eq: [[fallthrough]];
-  case Punct::RAngle2Eq: [[fallthrough]];
-  case Punct::AmpEq: [[fallthrough]];
-  case Punct::CaretEq: [[fallthrough]];
-  case Punct::PipeEq: return true;
-  default: return false;
-  }
+  return token.is_punct(Punct::Eq) || compound_op_of(token).has_value();
 }
 
 std::optional<expr::BinaryOp> compound_op_of(const Token &token) noexcept {
-  if (!is_assignment_op(token) || token.is_punct(Punct::Eq)) return std::nullopt;
-  const auto text = to_string(token.punct());
-  return expr::binary_op(text.substr(0, text.size() - 1));
+  using enum expr::BinaryOp;
+  if (token.category != lex::TokenCategory::Punct) return std::nullopt;
+  switch (token.punct()) {
+  case Punct::StarEq: return Multiply;
+  case Punct::SlashEq: return Divide;
+  case Punct::PercentEq: return Modulo;
+  case Punct::PlusEq: return Add;
+  case Punct::MinusEq: return Subtract;
+  case Punct::LAngle2Eq: return ShiftLeft;
+  case Punct::RAngle2Eq: return ShiftRight;
+  case Punct::AmpEq: return BitAnd;
+  case Punct::CaretEq: return BitXor;
+  case Punct::PipeEq: return BitOr;
+  default: return std::nullopt;
+  }
 }
 
 } // namespace pepp::tc::c

@@ -17,6 +17,7 @@
 
 #pragma once
 #include <concepts>
+#include <optional>
 #include "../../integers.h"
 
 namespace bits {
@@ -52,6 +53,8 @@ template <std::unsigned_integral T> constexpr T align_up(T x, std::size_t a) noe
   if (a <= 1) return x;
   else return (x + (a - 1)) & ~(T(a) - 1);
 }
+// Returns nullopt if the result exceeds the limit. Unlike align_up, throws std::logic_error for an alignment of 0.
+std::optional<u64> checked_align_up(u64 x, u64 a, u64 limit);
 // Round x up to a multiple of a, which need not be a power of two. Returns x if a is 0.
 constexpr u64 round_up(u64 x, u64 a) noexcept {
   if (a == 0) return x;

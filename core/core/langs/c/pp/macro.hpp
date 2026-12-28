@@ -56,10 +56,7 @@
 
 namespace pepp::tc::c {
 
-// The value of a has_embed expression, also the value of the matching __STDC_EMBED_*__ macro (C23 6.10.1p7).
-enum class EmbedResult : u8 { NotFound, Found, Empty };
-
-enum class Builtin : u8 {
+enum class BuiltinMacro : u8 {
   None,
   File,
   Line,
@@ -71,7 +68,9 @@ enum class Builtin : u8 {
   HasInclude,
   HasIncludeNext,
   HasEmbed,
-  HasFeature,
+  HasAttribute,
+  HasStdAttribute,
+  HasBuiltin,
 };
 
 struct Macro {
@@ -79,9 +78,9 @@ struct Macro {
   // Unset for a non-variadic macro.
   IdentID va_args_id;
   // The parameter array and body are copied into the long arena. The body has no end-of-file token.
-  std::span<const IdentID> params;
+  std::span<const IdentID> parameters;
   std::span<const Token> body;
-  Builtin builtin = Builtin::None;
+  BuiltinMacro builtin = BuiltinMacro::None;
   // The source stack disables the macro until it removes the replacement list.
   bool disabled = false;
 
@@ -94,7 +93,12 @@ struct MacroArg {
   // Unset before prescan. An empty span is a cached result.
   std::optional<std::span<Token>> expanded;
   bool is_va_args = false;
+  // Set if the invocation omits the variable arguments (e.g., G(1) for G(f, ...)).
+  bool is_omitted = false;
 };
+
+// Returns the index of the first matching punctuator outside parentheses, or the number of tokens if none matches.
+std::size_t skip_until(std::span<const Token> tokens, Punct punct);
 
 // Return spans into the tokens supplied between the invocation's parentheses.
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,

@@ -42,12 +42,13 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 #include "core/integers.h"
 
 namespace pepp::tc::c {
 
-// One non-ASCII UTF-8 sequence or universal character name (UCN), including malformed input.
+// A multibyte UTF-8 sequence or a universal character name (UCN), possibly malformed.
 struct ExtendedChar {
   // Unset if the sequence is malformed.
   std::optional<char32_t> code_point;
@@ -81,5 +82,10 @@ struct LiteralElement {
 
 // Consume one literal element, or return nullopt at EOF, newline, or the closing quote.
 std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept;
+
+// Append the text, adding a \ before each \ and ".
+void append_escaped(std::string &out, std::string_view text);
+// Return the text as a C string literal, escaping \ and ".
+std::string quote_string(std::string_view text);
 
 } // namespace pepp::tc::c

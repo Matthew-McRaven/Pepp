@@ -20,11 +20,12 @@
 #include <span>
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/ast/initializer.hpp"
+#include "core/langs/c/ast/specifiers.hpp"
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
@@ -63,9 +64,8 @@ struct Declaration {
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
   // A function has Static duration.
   StorageDuration duration;
-  // The function specifiers written in this declaration (C23 6.7.4p1).
+  // Set if this declaration itself has the 'inline' specifier (C23 6.7.4p1).
   bool is_inline = false;
-  bool is_noreturn = false;
   // Set by parse_translation_unit(), since a later declaration can make an inline definition external (C23 6.7.4p7).
   // next_declaration() leaves it false.
   bool is_inline_definition = false;

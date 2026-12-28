@@ -14,9 +14,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_member.hpp"
 #include "core/langs/c/lex/operator.hpp"
-#include "core/langs/c/parse/expression_address.hpp"
+#include "core/langs/c/parse/expression.hpp"
 
 namespace pepp::tc::c {
 
@@ -24,16 +23,16 @@ namespace {
 
 // Returns the operand of '.', or '*E1' for 'E1->m' (C23 6.5.2.3p4), which must have a complete structure or union type
 // (C23 6.5.2.3p1, p2).
-std::expected<Expression, ParseError> accessed_record(const Token &op, const Expression &operand, CompileContext &ctx) {
-  const auto record = op.is_punct(Punct::Arrow) ? apply_indirection(op, operand, ctx) : operand;
+Expression accessed_record(const Token &op, const Expression &operand, CompileContext &ctx) {
+  const auto record = op.is_punct(Punct::Arrow) ? apply_indirection(op, operand, ctx) : std::optional(operand);
   if (!record || !is_record(record->type.type) || !is_complete_object(record->type.type))
-    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidMemberAccess, .site = op});
-  else return record;
+    throw ParseError{ParseErrorCode::InvalidMemberAccess, op};
+  else return *record;
 }
 
 // Returns the access to the named member, through each anonymous member that contains it. Callers must pass the member
-// returned by find_member for the name. The result has the value category and qualifiers of the structure or union (C23
-// 6.5.2.3p3).
+// returned by find_member for the name. The result has the qualifiers of the structure or union, and is an lvalue if
+// that is one (C23 6.5.2.3p3).
 Expression access_member(const Token &op, const Expression &record, const Member &member, IdentID name,
                          CompileContext &ctx) {
   // A member is never a function, and a record is never restrict-qualified, so qualify always succeeds.
@@ -46,16 +45,13 @@ Expression access_member(const Token &op, const Expression &record, const Member
 
 } // namespace
 
-std::expected<Expression, ParseError> read_member_access(ParserTokens &tokens, CompileContext &ctx,
-                                                         const Expression &operand) {
+Expression parse_member_access(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
   const Token &op = tokens.advance();
   const auto record = accessed_record(op, operand, ctx);
-  if (!record) return record;
-  const auto name = read_name(tokens, ctx);
-  if (!name) return std::unexpected(name.error());
-  const auto *member = find_member(*std::get<const RecordType *>(record->type.type), name->ident_id());
-  if (!member) return std::unexpected(error_at(ParseErrorCode::UnknownMember, *name));
-  else return access_member(op, *record, *member, name->ident_id(), ctx);
+  const auto name = expect_name(tokens, ctx);
+  const auto *member = find_member(*std::get<const RecordType *>(record.type.type), name.ident_id());
+  if (!member) throw error_at(ParseErrorCode::UnknownMember, name);
+  else return access_member(op, record, *member, name.ident_id(), ctx);
 }
 
 } // namespace pepp::tc::c

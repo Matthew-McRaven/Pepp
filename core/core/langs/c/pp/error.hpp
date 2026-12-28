@@ -51,6 +51,12 @@ enum class PPNullaryError : u8 {
   ExpectedEmbedFilename,
   DefinedInEmbedParameter,
   NegativeEmbedOperand,
+  ExtraTokensInIf,
+  ExpectedColonInIf,
+  ExpectedExpressionInIf,
+  ExpectedRParenInIf,
+  DivisionByZeroInIf,
+  ModuloByZeroInIf,
 };
 // The argument is the text causing the error (e.g., a macro name or header path).
 enum class PPUnaryError : u8 {
@@ -67,7 +73,8 @@ enum class PPUnaryError : u8 {
   TooManyArguments,
   ExpectedLParenAfter,
   ExpectedRParenAfterOperand,
-  StrayCharacter,
+  InvalidIntegerInIf,
+  UnexpectedTokenInIf,
 };
 // The arguments are the left and right operands as text.
 enum class PPBinaryError : u8 { InvalidPaste };
@@ -83,7 +90,7 @@ struct PPError {
   PPError(SourceSite site, PPNullaryError err);
   PPError(SourceSite site, PPUnaryError err, std::string_view arg);
   PPError(SourceSite site, PPBinaryError err, std::string_view lhs, std::string_view rhs);
-  PPError(SourceSite site, LexError err);
+  PPError(SourceSite site, LexError err, std::string_view text);
   // Returns true if the error has the given code and arguments.
   bool matches(PPErrorCode code, std::string_view arg = {}, std::string_view second_arg = {}) const {
     return this->code == code && argument == arg && second_argument == second_arg;
@@ -98,5 +105,8 @@ struct PPError {
 
 // Report an error to the diagnostics of a compile context.
 void report_error(CompileContext &ctx, const PPError &error, Severity severity = Severity::Error);
+// Return true after reporting an invalid token or if preprocessing already diagnosed it.
+// Call only on tokens that survive preprocessing, since C allows invalid tokens in skipped groups.
+bool report_if_invalid(const Token &tok, CompileContext &ctx);
 
 } // namespace pepp::tc::c

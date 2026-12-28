@@ -31,13 +31,13 @@ bool track_brackets(const Token &token, std::vector<Punct> &closers) {
   switch (const auto punct = token.punct()) {
   case Punct::LParen: closers.push_back(Punct::RParen); return false;
   case Punct::LBrack: closers.push_back(Punct::RBrack); return false;
-  case Punct::LCurly: closers.push_back(Punct::RCurly); return false;
+  case Punct::LBrace: closers.push_back(Punct::RBrace); return false;
   case Punct::RParen:
   case Punct::RBrack:
-  case Punct::RCurly:
+  case Punct::RBrace:
     if (const auto match = std::find(closers.rbegin(), closers.rend(), punct); match != closers.rend())
       closers.erase(match.base() - 1, closers.end());
-    return closers.empty() && punct == Punct::RCurly;
+    return closers.empty() && punct == Punct::RBrace;
   case Punct::Semi: return closers.empty();
   default: return false;
   }
@@ -51,14 +51,14 @@ std::optional<Punct> missing_closer(ParseErrorCode code) {
 }
 
 // Returns true if a closer matching the open bracket appears before the next ';' or brace. Consumes nothing.
-bool closes_within_declaration(ParserTokens &tokens, Punct closer) {
-  ParserTokens::Savepoint lookahead(tokens);
+bool closes_within_declaration(Cursor &tokens, Punct closer) {
+  Cursor::Savepoint lookahead(tokens);
   std::vector<Punct> closers{closer};
   bool ended = false;
   // Peeking pulls the next token from the preprocessor, so test ended first.
   while (!ended && !closers.empty() && !tokens.peek().is_eof()) {
     const Token &token = tokens.advance();
-    ended = token.is_punct(Punct::Semi) || token.is_punct(Punct::LCurly) || token.is_punct(Punct::RCurly);
+    ended = token.is_punct(Punct::Semi) || token.is_punct(Punct::LBrace) || token.is_punct(Punct::RBrace);
     track_brackets(token, closers);
   }
   lookahead.rollback();
@@ -101,11 +101,11 @@ struct RecoveryScan {
     else return state != RecoveryState::BeforeDeclarator && typedef_type_at(token, symbols);
   }
 
-  bool in_braces() const { return std::ranges::find(closers, Punct::RCurly) != closers.end(); }
+  bool in_braces() const { return std::ranges::find(closers, Punct::RBrace) != closers.end(); }
 
   // Returns true if the token is the '}' closing the enclosing block.
   bool closes_block(const Token &token, const ScopedSymbolTable &symbols) const {
-    return !symbols.at_file_scope() && token.is_punct(Punct::RCurly) && !in_braces();
+    return !symbols.at_file_scope() && token.is_punct(Punct::RBrace) && !in_braces();
   }
 
   // Returns the state after a token. Callers must update the closers for the token first.
@@ -122,13 +122,13 @@ struct RecoveryScan {
       return closers.empty() ? BeforeFunctionBody : InSquareBrackets;
     // A function body follows its declarator (C23 6.9.1p1). After an '=', a '{' following a ')' starts a compound
     // literal instead (C23 6.5.2.5p1).
-    else if (state == BeforeFunctionBody && token.is_punct(Punct::LCurly) && !has_initializer) return InFunctionBody;
+    else if (state == BeforeFunctionBody && token.is_punct(Punct::LBrace) && !has_initializer) return InFunctionBody;
     else if (state == BeforeFunctionBody && token.is_punct(Punct::LBrack)) return InSquareBrackets;
     // The '{' of an enumerator list may follow a ')' (e.g., 'enum E : _BitInt(8) {').
     else if ((state == InEnumTypeSpecifier && (keyword || in_parentheses)) ||
              (token.is_punct(Punct::Colon) && closers.empty()))
       return InEnumTypeSpecifier;
-    else if (token.is_punct(Punct::Star) || (token.is_punct(Punct::RCurly) && closers.empty())) return BeforeDeclarator;
+    else if (token.is_punct(Punct::Star) || (token.is_punct(Punct::RBrace) && closers.empty())) return BeforeDeclarator;
     else if (state == BeforeDeclarator && is_qualifier) return BeforeDeclarator;
     // Treat 'else' like ')', since the '}' of a block after it ends the failed statement.
     else if ((token.is_punct(Punct::RParen) || keyword == Keyword::Else) && closers.empty()) return BeforeFunctionBody;
@@ -150,8 +150,8 @@ struct RecoveryScan {
 
 } // namespace
 
-void recover_declaration(ParserTokens &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
-                         const ScopedSymbolTable &symbols, ParseErrorCode code) {
+void synchronize(Cursor &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
+                 const ScopedSymbolTable &symbols, ParseErrorCode code) {
   RecoveryScan scan;
   // Replay the consumed tokens to rebuild the scan's state. Continue past a ';' or '}' that precedes an 'else'.
   for (const Token *token : consumed) scan.ends_after(*token, ctx);
@@ -159,7 +159,7 @@ void recover_declaration(ParserTokens &tokens, std::span<Token *const> consumed,
   // A missing closer leaves its bracket open, and a ';' next ends a declaration or a member. Either way, drop the
   // brackets inside the innermost brace and leave BeforeDeclarator.
   if (closer || next_is(tokens, Punct::Semi)) {
-    while (!scan.closers.empty() && scan.closers.back() != Punct::RCurly) scan.closers.pop_back();
+    while (!scan.closers.empty() && scan.closers.back() != Punct::RBrace) scan.closers.pop_back();
     if (scan.state == RecoveryState::BeforeDeclarator) scan.state = RecoveryState::Other;
   }
   // Also expect the missing closer if it appears later in the declaration, so the loop skips past it.

@@ -48,6 +48,7 @@ namespace pepp::tc::c {
 enum class BuiltinKind : u8;
 enum class CStd : u8;
 enum class Keyword : u16;
+enum class TypeSpecifier : u16;
 
 // Returns true if the keyword selects a built-in type, alone or combined.
 bool is_builtin_type_specifier(Keyword keyword);
@@ -65,7 +66,7 @@ public:
   bool is_unsigned() const noexcept;
 
 private:
-  u16 _specifier_mask = 0;
+  TypeSpecifier _specifiers{};
 };
 
 } // namespace pepp::tc::c

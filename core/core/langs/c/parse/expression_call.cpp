@@ -14,10 +14,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_call.hpp"
 #include <vector>
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_assignment.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -25,28 +24,23 @@ namespace pepp::tc::c {
 namespace {
 
 // Read the comma-separated arguments, stopping at the ')'.
-std::expected<std::vector<Expression>, ParseError> read_arguments(ParserState &parser) {
+std::vector<Expression> parse_argument_expression_list(ParserState &parser) {
   std::vector<Expression> arguments;
   if (next_is(parser.tokens, Punct::RParen)) return arguments;
   do {
-    const auto argument = read_assignment_expression(parser);
-    if (!argument) return std::unexpected(argument.error());
-    arguments.push_back(*argument);
+    arguments.push_back(parse_assignment_expression(parser));
   } while (match(parser.tokens, Punct::Comma));
   return arguments;
 }
 
-// Checks the argument count against the prototype (C23 6.5.2.2p2). Returns TooFewArguments at the ')' or
-// TooManyArguments at the first extra argument. A function without a prototype accepts any count, and a variadic one
-// accepts extra arguments.
-std::expected<void, ParseError> check_count(const FunctionType &function, std::span<const Expression> arguments,
-                                            const Token &close) {
+// Checks the argument count against the prototype (C23 6.5.2.2p2). A function without a prototype accepts any count,
+// and a variadic one accepts extra arguments.
+void check_count(const FunctionType &function, std::span<const Expression> arguments, const Token &close) {
   const auto required = function.parameters.size();
-  if (function.prototype == Prototype::None) return {};
-  else if (arguments.size() < required) return std::unexpected(ParseError{ParseErrorCode::TooFewArguments, close});
+  if (function.prototype == Prototype::None) return;
+  else if (arguments.size() < required) throw ParseError{ParseErrorCode::TooFewArguments, close};
   else if (function.prototype == Prototype::Fixed && arguments.size() > required)
-    return std::unexpected(ParseError{ParseErrorCode::TooManyArguments, arguments[required].site});
-  else return {};
+    throw ParseError{ParseErrorCode::TooManyArguments, arguments[required].site};
 }
 
 // Returns the argument converted, as simple assignment does, to its parameter type, or by the default argument
@@ -63,17 +57,16 @@ std::optional<Expression> convert_argument(const Expression &argument, std::opti
   }
 }
 
-// Returns the call with each argument converted, or InvalidArgument at the first argument with no valid conversion.
-std::expected<Expression, ParseError> apply_call(const Token &open, const Expression &callee,
-                                                 const FunctionType &function, std::span<const Expression> arguments,
-                                                 CompileContext &ctx) {
+// Returns the call with each argument converted.
+Expression apply_call(const Token &open, const Expression &callee, const FunctionType &function,
+                      std::span<const Expression> arguments, CompileContext &ctx) {
   auto &arena = ctx.long_arena();
   std::vector<const Expression *> converted;
   for (std::size_t index = 0; index < arguments.size(); ++index) {
     const auto parameter =
         index < function.parameters.size() ? std::optional(function.parameters[index]) : std::nullopt;
     const auto converted_argument = convert_argument(arguments[index], parameter, ctx);
-    if (!converted_argument) return std::unexpected(ParseError{ParseErrorCode::InvalidArgument, arguments[index].site});
+    if (!converted_argument) throw ParseError{ParseErrorCode::InvalidArgument, arguments[index].site};
     converted.push_back(arena.make<Expression>(*converted_argument));
   }
   const CallExpression node{arena.make<Expression>(callee),
@@ -83,22 +76,18 @@ std::expected<Expression, ParseError> apply_call(const Token &open, const Expres
 
 } // namespace
 
-std::expected<Expression, ParseError> read_call(ParserState &parser, const Expression &callee) {
+Expression parse_call(ParserState &parser, const Expression &callee) {
   const Token &open = parser.tokens.advance();
   const auto function_pointer = convert_to_rvalue(callee, parser.ctx);
   const auto *function = pointee_function_of(function_pointer.type.type);
   // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).
-  if (!function) return std::unexpected(ParseError{ParseErrorCode::NotCallable, open});
+  if (!function) throw ParseError{ParseErrorCode::NotCallable, open};
   // The called function must return void or a complete object type (C23 6.5.2.2p1).
-  else if (!is_void_or_complete_object(function->result))
-    return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
-  const auto arguments = read_arguments(parser);
-  if (!arguments) return std::unexpected(arguments.error());
-  else if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed)
-    return std::unexpected(closed.error());
-  else if (const auto checked = check_count(*function, *arguments, *parser.tokens.matched().back()); !checked)
-    return std::unexpected(checked.error());
-  else return apply_call(open, function_pointer, *function, *arguments, parser.ctx);
+  else if (!is_void_or_complete_object(function->result)) throw ParseError{ParseErrorCode::IncompleteReturn, open};
+  const auto arguments = parse_argument_expression_list(parser);
+  expect_punct(parser.tokens, Punct::RParen);
+  check_count(*function, arguments, *parser.tokens.matched().back());
+  return apply_call(open, function_pointer, *function, arguments, parser.ctx);
 }
 
 } // namespace pepp::tc::c

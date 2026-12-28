@@ -1,0 +1,27 @@
+// An initializer converts to the object's type, and a function designator decays to a pointer.
+int fn(void);
+int one = 42, two = 1wb;
+int (*fp)(void) = fn;
+
+// Parentheses keep the type and category of the expression inside.
+int grouped = (1 + 2) * 3;
+void parentheses(void) { (one); }
+
+typeof(nullptr) null = (nullptr);
+int *null_pointer = nullptr;
+_Bool from_null = nullptr, t = true, f = false;
+char bound[true + 1];
+
+// A controlling expression loses qualifiers and decays. The selection takes its result expression's type and category.
+int arr[3];
+const int cn = 1;
+double d;
+void selections(void) {
+  _Generic(arr, int *: one, default: d);
+  _Generic(cn, int: one, default: d);
+  _Generic(cn, const int: one, default: d);
+}
+// '_Generic' evaluates neither the controlling expression nor an unselected association, so the bound is constant.
+char selected_bound[_Generic(one++, int: 2, default: 1 / 0)];
+int *selected_null = _Generic(1, int: 0, default: one);
+double selected_double = _Generic(1, int: 2.5, default: 3.5);

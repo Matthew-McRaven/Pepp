@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include "core/compile/diagnostic/parse_error.hpp"
 #include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
@@ -76,7 +77,7 @@ enum class ParseErrorCode {
   UndefinedInline,
   StaticLocalInExternInline,
   AlignmentNotPowerOfTwo,
-  AlignmentTooBig,
+  AlignmentTooLarge,
   AlignasUnderaligned,
   AlignasWrongDeclType,
   AlignasRegister,
@@ -93,7 +94,7 @@ enum class ParseErrorCode {
   InvalidNumber,
   UnknownIdentifier,
   TypedefAsExpression,
-  InvalidOperands,
+  InvalidBinaryOperands,
   InvalidOperand,
   AddressOfRegister,
   ExpectedColon,
@@ -126,7 +127,7 @@ enum class ParseErrorCode {
   ArrayDesignatorTooLarge,
   ArrayDesignatorNegative,
   DesignatorForScalar,
-  FieldNameNotInRecord,
+  MemberNotInRecord,
   ExpectedEqualOrDesignator,
   ArrayInitializerNotList,
   NarrowStringIntoWideChar,
@@ -137,8 +138,8 @@ enum class ParseErrorCode {
   ExpectedStringLiteral,
   StaticAssertFailed,
   StaticAssertMessageRequiresC23,
-  BitIntWidthTooSmall,
-  BitIntWidthTooLarge,
+  BitIntTooNarrow,
+  BitIntTooWide,
   BitIntRequiresC23,
   EmptyInitializerRequiresC23,
   NotConstantInitializer,
@@ -172,7 +173,7 @@ enum class ParseErrorCode {
   BitFieldHasZeroWidth,
   ExpectedRightBrace,
   ForwardReferenceToEnum,
-  EnumValueNotInt,
+  EnumeratorNotInt,
   EnumeratorIncrementTooLarge,
   EnumTooLarge,
   ExpectedLeftBrace,
@@ -208,21 +209,26 @@ enum class ParseErrorCode {
   UndeclaredLabel,
 };
 
-// Messages that include an identifier, a number, an operator, or a keyword quote the given text.
+// Returns the diagnostic's message. Some messages insert the given text (e.g., a redeclared identifier).
 std::string to_string(ParseErrorCode code, std::string_view quoted_text = {});
 
-struct ParseError {
-  ParseErrorCode code;
-  SourceSite site;
-  // If set, an invalid token's lexical diagnostic replaces this error.
-  bool prefer_token_diagnostic = false;
-  // The text quoted by the message (e.g., a redeclared identifier), as written. Empty for other errors.
-  std::string_view quoted_text = {};
+// A C syntax or constraint error.
+struct ParseError : pepp::tc::ParseError<ParseErrorCode> {
+  ParseError(ParseErrorCode code, SourceSite site, std::string_view argument = {}, SourceSite previous_site = {})
+      : pepp::tc::ParseError<ParseErrorCode>(code, site.location, argument), expansion(site.expansion),
+        previous_site(previous_site) {}
+  SourceSite site() const { return {location, expansion}; }
+
+  ExpansionID expansion;
   // The name's earlier declaration or definition. Set only for a redeclaration, a redefinition, or a duplicate
   // parameter or member.
   SourceSite previous_site;
+  // If set, an invalid token's lexical diagnostic replaces this error.
+  bool prefer_token_diagnostic = false;
 };
 
+// Returns an error for syntax missing at the site, with prefer_token_diagnostic set.
+ParseError missing_syntax(ParseErrorCode code, SourceSite site);
 ParseError to_parse_error(const ConstantError &error);
 
 // Return an empty site just past the token, keeping its file and expansion.
@@ -230,7 +236,7 @@ SourceSite site_after_token(SourceSite site);
 // Return the site of the token's text after skipping a number of leading bytes (e.g., skipping 3 bytes of 1.5x leaves
 // the x). If the span does not match the text (e.g., after a macro paste), return the site of the whole token.
 SourceSite site_from_offset(const Token &token, std::size_t offset);
-// Report one diagnostic for a failed declaration. Pass the token where reading stopped.
-void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token);
+// Report the error. If prefer_token_diagnostic is set, callers must pass the token where parsing stopped.
+void report_error(CompileContext &ctx, const ParseError &error, const Token &token);
 
 } // namespace pepp::tc::c

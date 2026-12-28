@@ -16,12 +16,10 @@
  */
 #pragma once
 
-#include <expected>
 #include <span>
 #include <variant>
 #include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/ast/expression.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -36,11 +34,10 @@ struct AlignmentSpecifier {
 
 // <alignment-specifier> ::= 'alignas' '(' <type-name> ')' | 'alignas' '(' <constant-expression> ')' (C23 6.7.5p1)
 // Return the specifier. Callers must consume the 'alignas' or '_Alignas' first and pass its token.
-std::expected<AlignmentSpecifier, ParseError> read_alignment_specifier(ParserState &parser, const Token &keyword);
+AlignmentSpecifier parse_alignment_specifier(ParserState &parser, const Token &keyword);
 
 // Returns the strictest alignment in bytes, or 0 if no operand is nonzero (C23 6.7.5p7). Rejects an operand that is
 // not a valid alignment.
-std::expected<u8, ParseError> select_alignment(std::span<const AlignmentSpecifier> specifiers,
-                                               const DataLayout &layout);
+u8 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout);
 
 } // namespace pepp::tc::c

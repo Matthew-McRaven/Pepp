@@ -130,22 +130,22 @@ std::expected<AddressConstant, ConstantError> evaluate_offset_address(const Expr
   return add_bytes(*address, additive.op == expr::BinaryOp::Subtract ? -bytes : bytes, layout);
 }
 
-// Returns an rvalue of the given type, holding the value as an IntegerConstant or FloatConstant.
+// Returns an rvalue of the given type, holding the value as an IntegerConstant or FloatingConstant.
 Expression constant_of(const ArithmeticValue &value, TypeRef type, SourceSite site) {
   if (const auto *integer = std::get_if<IntegerValue>(&value))
     return {{type, {}}, ValueCategory::RValue, site, IntegerConstant{integer->bits}};
-  else return {{type, {}}, ValueCategory::RValue, site, FloatConstant{std::get<FloatValue>(value).value}};
+  else return {{type, {}}, ValueCategory::RValue, site, FloatingConstant{std::get<FloatingValue>(value).value}};
 }
 
 // Returns true if converting an arithmetic value to another type preserves the value (C23 6.7.1p5).
 bool keeps_value(const ArithmeticValue &value, const ArithmeticValue &converted) {
   const auto *integer = std::get_if<IntegerValue>(&value);
-  const auto *floating = std::get_if<FloatValue>(&value);
+  const auto *floating = std::get_if<FloatingValue>(&value);
   // A round trip restores the sign lost in an unsigned type, so test the range of an integer.
   if (const auto *target = std::get_if<IntegerValue>(&converted); integer && target)
     return fits(*integer, target->type);
   // A NaN is unequal to itself, so the comparison below fails. Every floating type represents a NaN.
-  else if (floating && std::isnan(floating->value)) return std::holds_alternative<FloatValue>(converted);
+  else if (floating && std::isnan(floating->value)) return std::holds_alternative<FloatingValue>(converted);
   const auto restored = convert_arithmetic(converted, integer ? integer->type : floating->type);
   return restored && *restored == value;
 }
@@ -178,8 +178,12 @@ std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Ex
   else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
-std::expected<Initializer, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type,
-                                                                  const DataLayout &layout) {
+std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &expression,
+                                                                              TypeRef type, const DataLayout &layout) {
+  // Test the value before conversion, so look through an implicit conversion added by convert_for_assignment.
+  const auto *conversion = std::get_if<Conversion>(&expression.node);
+  const auto &initializer =
+      conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : expression;
   if (is_pointer(type)) {
     if (is_null_pointer_constant(initializer)) return initializer;
     else return constant_error(ConstantErrorCode::NotNullPointerConstant, initializer);
@@ -198,16 +202,6 @@ std::expected<Initializer, ConstantError> evaluate_named_constant(const Expressi
     if (const auto integer = evaluate_integer_constant(initializer); !integer) return std::unexpected(integer.error());
   }
   return constant_of(*converted, type, initializer.site);
-}
-
-std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &converted,
-                                                                              TypeRef type, const DataLayout &layout) {
-  // evaluate_named_constant tests the value before conversion, so look through the implicit conversion that
-  // convert_for_assignment adds.
-  const auto *conversion = std::get_if<Conversion>(&converted.node);
-  const auto &initializer =
-      conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : converted;
-  return evaluate_named_constant(initializer, type, layout);
 }
 
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer, const DataLayout &layout) {

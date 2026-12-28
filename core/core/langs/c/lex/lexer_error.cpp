@@ -39,28 +39,28 @@
  */
 
 #include "core/langs/c/lex/lexer_error.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
+namespace {
 
-std::string_view to_string(LexError error) noexcept {
+// Returns a graphic ASCII character as is, and any other byte as an octal escape (e.g., \1).
+std::string char_or_octal_escape(char c) {
+  if (c > ' ' && c <= '~') return std::string(1, c);
+  else return fmt::format("\\{:o}", static_cast<u8>(c));
+}
+
+} // namespace
+
+std::string to_string(LexError error, std::string_view text) {
   switch (error) {
-  case LexError::StrayCharacter: return "stray character in program";
+  case LexError::StrayCharacter: return fmt::format("stray '{}' in program", char_or_octal_escape(text.front()));
   case LexError::InvalidIdentifier: return "invalid character in identifier";
   case LexError::UnclosedString: return "unclosed string literal";
   case LexError::InvalidString: return "invalid escape or character in string literal";
   case LexError::EmptyChar: return "empty character literal";
   case LexError::UnclosedChar: return "unclosed character literal";
   case LexError::InvalidChar: return "invalid character literal";
-  }
-  return {};
-}
-
-std::string_view to_string(IntLiteralError error) noexcept {
-  switch (error) {
-  case IntLiteralError::NotInteger: return "not an integer constant";
-  case IntLiteralError::InvalidDigits: return "invalid digits in integer constant";
-  case IntLiteralError::InvalidSuffix: return "invalid integer suffix";
-  case IntLiteralError::TooLarge: return "integer constant is too large";
   }
   return {};
 }

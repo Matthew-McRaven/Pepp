@@ -51,23 +51,19 @@
 
 namespace pepp::tc::c {
 
-// A token that extends TokenHeader with macro metadata.
+// A preprocessing token.
 struct Token : lex::TokenHeader {
   // The innermost macro expansion containing the token, or an invalid ID for tokens read from source.
   ExpansionID expansion;
   // Decoded string literal bytes in target endianness, excluding the trailing NUL.
   std::string_view decoded_str;
 
-  constexpr bool is_keyword(Keyword k) const noexcept {
-    return is_category(CCategory::Keyword) && subcategory<Keyword>() == k;
-  }
   constexpr bool is_ident(IdentID id) const noexcept {
     return category == lex::TokenCategory::Ident && ident_id() == id;
   }
   constexpr bool is_ident(PPIdent ident) const noexcept { return is_ident(id_of(ident)); }
   constexpr bool is_hash_at_bol() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
-  constexpr Keyword keyword() const noexcept { return subcategory<Keyword>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
   // Meaningful only for TokenCategory::Ident.
@@ -78,7 +74,7 @@ struct Token : lex::TokenHeader {
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
-// Formats tok as Category(text) for diagnostics and tests.
+// Formats a token for diagnostics and tests (e.g., Ident(x)).
 std::string token_repr(const Token &tok);
 
 } // namespace pepp::tc::c

@@ -18,9 +18,9 @@
 #include <cfloat>
 #include <cmath>
 #include <limits>
-#include <utility>
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -33,7 +33,7 @@ namespace {
 
 // Returns the number rounded to the format of the type. Convert straight from the source type, since a 64-bit integer
 // converted to float through double rounds twice.
-template <typename Number> FloatValue rounded(Number number, TypeRef type) noexcept {
+template <typename Number> FloatingValue rounded(Number number, TypeRef type) noexcept {
   const bool is_binary32 = std::get<const BuiltinType *>(type)->spec.size == sizeof(float);
   const double value = is_binary32 ? static_cast<float>(number) : static_cast<double>(number);
   // x86 and Arm hosts set different sign bits in a default NaN, so replace every NaN with one positive quiet NaN.
@@ -45,7 +45,7 @@ template <typename Number> FloatValue rounded(Number number, TypeRef type) noexc
 
 bool is_nonzero(const ArithmeticValue &value) noexcept {
   if (const auto *integer = std::get_if<IntegerValue>(&value)) return integer->bits != 0;
-  else return std::get<FloatValue>(value).value != 0;
+  else return std::get<FloatingValue>(value).value != 0;
 }
 
 std::expected<ArithmeticValue, IntegerError> convert_arithmetic(ArithmeticValue value, TypeRef target) noexcept {
@@ -54,23 +54,23 @@ std::expected<ArithmeticValue, IntegerError> convert_arithmetic(ArithmeticValue 
     if (to_integer) return convert_integer(*integer, target);
     else if (is_negative(*integer)) return rounded(as_signed(*integer), target);
     else return rounded(integer->bits, target);
-  } else if (const double source = std::get<FloatValue>(value).value; to_integer)
+  } else if (const double source = std::get<FloatingValue>(value).value; to_integer)
     return convert_floating(source, target);
   else return rounded(source, target);
 }
 
-ArithmeticValue apply_unary(expr::UnaryOp op, FloatValue operand, TypeRef result) noexcept {
+ArithmeticValue apply_unary(expr::UnaryOp op, FloatingValue operand, TypeRef result) noexcept {
   using enum expr::UnaryOp;
   switch (op) {
-  case Plus: return FloatValue{operand.value, result};
+  case Plus: return FloatingValue{operand.value, result};
   // rounded() replaces every NaN with a positive one, so return the negation unrounded.
-  case Minus: return FloatValue{-operand.value, result};
+  case Minus: return FloatingValue{-operand.value, result};
   case LogicalNot: return IntegerValue{operand.value == 0, result};
-  default: std::unreachable();
+  default: PEPP_UNREACHABLE();
   }
 }
 
-ArithmeticValue apply_binary(expr::BinaryOp op, FloatValue lhs, FloatValue rhs, TypeRef result) noexcept {
+ArithmeticValue apply_binary(expr::BinaryOp op, FloatingValue lhs, FloatingValue rhs, TypeRef result) noexcept {
   using enum expr::BinaryOp;
   const double left = lhs.value, right = rhs.value;
   switch (op) {
@@ -86,7 +86,7 @@ ArithmeticValue apply_binary(expr::BinaryOp op, FloatValue lhs, FloatValue rhs, 
   case GreaterEqual: return IntegerValue{left >= right, result};
   case Equal: return IntegerValue{left == right, result};
   case NotEqual: return IntegerValue{left != right, result};
-  default: std::unreachable();
+  default: PEPP_UNREACHABLE();
   }
 }
 

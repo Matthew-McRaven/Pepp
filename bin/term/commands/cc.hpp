@@ -55,7 +55,8 @@ public:
     std::vector<std::filesystem::path> library_path;
     // The -T file. If empty, link with pep_user_script().
     std::string linker_script;
-    // The --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
+    // The --emit-ast, --emit-il and --emit-asm files. Empty means not requested, and "-" means stdout.
+    std::string ast_file;
     std::string il_file;
     std::string asm_file;
     std::string march = "pep10";

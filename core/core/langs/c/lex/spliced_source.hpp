@@ -57,6 +57,8 @@ public:
   SplicedSource() = default;
   // The arena owns the prepared text.
   SplicedSource(std::string_view raw, bts::ObjectArena &text_arena);
+  // As above, but view a text that needs no change. The text must outlive the tokens.
+  static SplicedSource borrow(std::string_view raw, bts::ObjectArena &text_arena);
 
   std::string_view text() const noexcept { return _text; }
   // Map half-open byte offsets in text() to physical coordinates.

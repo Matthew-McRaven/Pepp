@@ -162,4 +162,18 @@ std::optional<LiteralElement> read_source_element(std::string_view &body, char q
   return read_element(body);
 }
 
+void append_escaped(std::string &out, std::string_view text) {
+  for (const char c : text) {
+    if (c == '\\' || c == '"') out.push_back('\\');
+    out.push_back(c);
+  }
+}
+
+std::string quote_string(std::string_view text) {
+  std::string out = "\"";
+  append_escaped(out, text);
+  out.push_back('"');
+  return out;
+}
+
 } // namespace pepp::tc::c

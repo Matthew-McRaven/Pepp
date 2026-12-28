@@ -84,13 +84,13 @@ LastStep last_step(const CcTask::Options &opts) {
   if (opts.stop_after_preprocessing || opts.preprocessor.dependencies.replaces_output()) return LastStep::Preprocess;
   else if (opts.stop_after_compiling) return LastStep::Compile;
   else if (opts.stop_after_assembling) return LastStep::Assemble;
-  // Without -o, --emit-il and --emit-asm stop cc from linking.
-  else if (opts.output_file.empty() && !(opts.il_file.empty() && opts.asm_file.empty())) return LastStep::Compile;
+  // Without -o, --emit-ast, --emit-il and --emit-asm stop cc from linking.
+  else if (opts.output_file.empty() && !(opts.ast_file.empty() && opts.il_file.empty() && opts.asm_file.empty()))
+    return LastStep::Compile;
   return LastStep::Link;
 }
 
-// Returns the -o file, or GCC's default for the step. If only --emit-il and --emit-asm request output, returns an empty
-// string.
+// Returns the -o file, GCC's default for the step, or "" if only the --emit options request output.
 std::string output_name(const CcTask::Options &opts, LastStep step, const std::string &input_file) {
   if (!opts.output_file.empty()) return opts.output_file;
   else if (step == LastStep::Preprocess) return "-";
@@ -109,6 +109,9 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   if (step != LastStep::Link && !opts.output_file.empty() && source_files > 1) {
     std::cerr << "fatal error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files\n"
                  "compilation terminated.\n";
+    return false;
+  } else if (!opts.ast_file.empty() && count(InputLanguage::C) != 1) {
+    std::cerr << "error: '--emit-ast' requires exactly one C file\n";
     return false;
   } else if (c_and_il_files == 1) return true;
 
@@ -194,7 +197,7 @@ bool read_il(ssa::Module &module, support::SourceFileTable &sources, const std::
   return true;
 }
 
-// Returns nullopt after printing an error. Also writes every IL and assembly file.
+// Returns nullopt after printing an error. Also writes every syntax tree, IL and assembly file.
 std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
                                          const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
@@ -207,7 +210,8 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   else if (!read_il(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
   const std::string source_name = term::display_name(input_file);
   driver_options.debug_files = {.source = source_name, .directory = term::current_directory()};
-  std::string il;
+  std::string ast, il;
+  if (!is_il && !opts.ast_file.empty()) driver_options.ast = &ast;
   if (!opts.il_file.empty()) driver_options.il = &il;
   std::optional<DriverResult> result;
   std::optional<std::string> exception_message;
@@ -230,6 +234,7 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
     return std::nullopt;
   } else if (ctx.has_errors()) return std::nullopt;
 
+  if (driver_options.ast && !term::write_output(opts.ast_file, ast)) return std::nullopt;
   if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
   if (result->formatted_source) {
     const std::string assembly = fmt::format("{}\n", fmt::join(*result->formatted_source, "\n"));
@@ -360,6 +365,7 @@ int CcTask::run() try {
   CDriverOptions driver_options{.level = level,
                                 .opt_bisect = _opts.pipeline.opt_bisect,
                                 .formatting = {.source = writes_assembly},
+                                .needs_il = writes_assembly || !_opts.il_file.empty() || step > LastStep::Compile,
                                 .needs_object =
                                     step > LastStep::Compile || (step == LastStep::Compile && writes_assembly)};
   using namespace bits;
@@ -408,7 +414,7 @@ int CcTask::run() try {
       continue;
     } else if (language == InputLanguage::Assembly && step <= LastStep::Compile) continue;
     else if (language == InputLanguage::Il && step == LastStep::Preprocess) continue;
-    // Only C and IL inputs use --emit-il and --emit-asm, so without -S skip a .S file.
+    // Only C and IL inputs use the --emit options, so without -S skip a .S file.
     else if (language == InputLanguage::AssemblerWithCpp && step == LastStep::Compile && !_opts.stop_after_compiling)
       continue;
 
@@ -483,6 +489,8 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
       ->allow_extra_args(false)
       ->trigger_on_parse();
   cmd->add_option("-T", opts.linker_script, "Link with this linker script instead of the default one")
+      ->option_text("<file>");
+  cmd->add_option("--emit-ast", opts.ast_file, "Write the C syntax tree to the file ('-' for stdout)")
       ->option_text("<file>");
   cmd->add_option("--emit-il", opts.il_file,
                   "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "

@@ -41,7 +41,7 @@ void add_expansion_notes(const CompileContext &ctx, ExpansionID id, std::vector<
     const auto &expansion = ctx.locations().expansion(id);
     if (const auto *macro = std::get_if<MacroExpansion>(&expansion)) {
       const auto macro_name = ctx.idents().text(macro->macro_name);
-      notes.push_back({macro->call_site, fmt::format("in expansion of macro '{}'", macro_name)});
+      notes.push_back({macro->invocation_site, fmt::format("in expansion of macro '{}'", macro_name)});
       id = macro->parent;
     } else {
       const auto &argument = std::get<ArgumentExpansion>(expansion);

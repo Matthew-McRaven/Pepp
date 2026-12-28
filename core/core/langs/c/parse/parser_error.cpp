@@ -18,7 +18,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
-#include "core/langs/c/pp/output.hpp"
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/macros.hpp"
 #include "fmt/format.h"
@@ -103,7 +103,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return "an inline definition cannot contain a modifiable static or thread-local variable";
   case ParseErrorCode::AlignasInTypeName: return "a type name cannot have an alignment specifier";
   case ParseErrorCode::AlignmentNotPowerOfTwo: return "requested alignment is not a power of 2";
-  case ParseErrorCode::AlignmentTooBig: return "requested alignment is larger than the target's maximum";
+  case ParseErrorCode::AlignmentTooLarge: return "requested alignment is larger than the target's maximum";
   case ParseErrorCode::AlignasUnderaligned: return "requested alignment is less than the type's alignment";
   case ParseErrorCode::AlignasWrongDeclType: return "'alignas' only applies to variables and members";
   case ParseErrorCode::AlignasRegister:
@@ -126,7 +126,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::UnknownIdentifier: return fmt::format("use of undeclared identifier '{}'", quoted_text);
   case ParseErrorCode::TypedefAsExpression:
     return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);
-  case ParseErrorCode::InvalidOperands: return fmt::format("invalid operands to binary '{}'", quoted_text);
+  case ParseErrorCode::InvalidBinaryOperands: return fmt::format("invalid operands to binary '{}'", quoted_text);
   case ParseErrorCode::InvalidOperand: return fmt::format("invalid operand to unary '{}'", quoted_text);
   case ParseErrorCode::AddressOfRegister: return "address of register variable requested";
   case ParseErrorCode::ExpectedColon: return "expected ':'";
@@ -163,7 +163,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ArrayDesignatorTooLarge: return "array index in initializer exceeds array bounds";
   case ParseErrorCode::ArrayDesignatorNegative: return "array designator value is negative";
   case ParseErrorCode::DesignatorForScalar: return "array index in non-array initializer";
-  case ParseErrorCode::FieldNameNotInRecord: return "field name not in record or union initializer";
+  case ParseErrorCode::MemberNotInRecord: return "field name not in record or union initializer";
   case ParseErrorCode::ExpectedEqualOrDesignator: return "expected '=' or another designator";
   case ParseErrorCode::ArrayInitializerNotList:
     return "array initializer must be an initializer list or string literal";
@@ -177,9 +177,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::StaticAssertFailed:
     return quoted_text.empty() ? "static assertion failed" : fmt::format("static assertion failed: {}", quoted_text);
   case ParseErrorCode::StaticAssertMessageRequiresC23: return "a static assertion without a message requires C23";
-  case ParseErrorCode::BitIntWidthTooSmall: return "the width of a _BitInt must be at least 1, or 2 if signed";
-  case ParseErrorCode::BitIntWidthTooLarge:
-    return fmt::format("the width of a _BitInt cannot exceed {}", max_bit_int_width);
+  case ParseErrorCode::BitIntTooNarrow: return "the width of a _BitInt must be at least 1, or 2 if signed";
+  case ParseErrorCode::BitIntTooWide: return fmt::format("the width of a _BitInt cannot exceed {}", max_bit_int_width);
   case ParseErrorCode::BitIntRequiresC23: return "'_BitInt' requires C23";
   case ParseErrorCode::EmptyInitializerRequiresC23: return "an empty initializer requires C23";
   case ParseErrorCode::NotConstantInitializer: return "initializer element is not constant";
@@ -226,7 +225,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedRightBrace: return "expected '}'";
   case ParseErrorCode::ForwardReferenceToEnum:
     return fmt::format("'enum {}' is referenced before its definition is complete", quoted_text);
-  case ParseErrorCode::EnumValueNotInt:
+  case ParseErrorCode::EnumeratorNotInt:
     return fmt::format("value of enumerator '{}' is outside the range of 'int'", quoted_text);
   case ParseErrorCode::EnumeratorIncrementTooLarge:
     return fmt::format("incremented value of enumerator '{}' is not representable in the largest integer type",
@@ -275,9 +274,13 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   PEPP_UNREACHABLE();
 }
 
-ParseError to_parse_error(const ConstantError &error) {
-  return ParseError{.code = code_of(error.code), .site = error.site};
+ParseError missing_syntax(ParseErrorCode code, SourceSite site) {
+  ParseError error(code, site);
+  error.prefer_token_diagnostic = true;
+  return error;
 }
+
+ParseError to_parse_error(const ConstantError &error) { return ParseError{code_of(error.code), error.site}; }
 
 SourceSite site_after_token(SourceSite site) {
   site.location.span = support::LocationInterval(site.location.span.upper());
@@ -294,13 +297,13 @@ SourceSite site_from_offset(const Token &token, std::size_t offset) {
   return site;
 }
 
-void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token) {
+void report_error(CompileContext &ctx, const ParseError &error, const Token &token) {
   if (error.prefer_token_diagnostic && report_if_invalid(token, ctx)) return;
   std::vector<DiagnosticNote> notes;
   if (error.previous_site)
     notes.push_back(
-        {error.previous_site.location, fmt::format("previous declaration of '{}' is here", error.quoted_text)});
-  report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.quoted_text), std::move(notes));
+        {error.previous_site.location, fmt::format("previous declaration of '{}' is here", error.argument)});
+  report_diagnostic(ctx, error.site(), Severity::Error, to_string(error.code, error.argument), std::move(notes));
 }
 
 } // namespace pepp::tc::c

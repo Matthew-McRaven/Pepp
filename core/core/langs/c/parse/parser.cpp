@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/c/parse/parser.hpp"
-#include <algorithm>
 #include <span>
 #include <variant>
 #include <vector>
@@ -37,12 +36,6 @@ QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
   else return {*ctx.types().array_of(std::get<const ArrayType *>(type.type)->element, 1), type.qualifiers};
 }
 
-// Order names by first declaration, since entity IDs increase with it. Needed because a scope lists them in no
-// particular order.
-void sort_by_entity(std::vector<std::pair<IdentID, OrdinaryIdentifier>> &names) {
-  std::ranges::sort(names, {}, [](const auto &entry) { return entity_of(entry.second); });
-}
-
 } // namespace
 
 Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
@@ -57,11 +50,12 @@ std::optional<Declaration> Parser::next_declaration() {
   ParserState parser{_tokens, _ctx, _symbols, _pack};
   // Keep reading while a declaration yields nothing (e.g., a typedef, or an error before any declarator is declared).
   while (!_tokens.peek().is_eof()) {
-    ParserTokens::Checkpoint checkpoint(_tokens);
-    const auto result = read_declaration(parser, _pending_declarations);
-    if (!result) {
-      report_parse_error(_ctx, result.error(), _tokens.peek());
-      recover_declaration(_tokens, _tokens.matched(), _ctx, _symbols, result.error().code);
+    Cursor::Checkpoint checkpoint(_tokens);
+    try {
+      parse_declaration(parser, _pending_declarations);
+    } catch (const ParseError &error) {
+      report_error(_ctx, error, _tokens.peek());
+      synchronize(_tokens, _tokens.matched(), _ctx, _symbols, error.code);
     }
     if (!_pending_declarations.empty()) return _pending_declarations[_next_pending_index++];
   }
@@ -70,10 +64,9 @@ std::optional<Declaration> Parser::next_declaration() {
 
 std::vector<Declaration> Parser::tentative_definitions() {
   std::vector<Declaration> definitions;
-  auto file_scope = _symbols.copy_innermost_scope().ordinary;
-  sort_by_entity(file_scope);
-  for (const auto &[name, identifier] : file_scope) {
-    const auto *object = std::get_if<ObjectName>(&identifier);
+  for (const IdentID name : _symbols.names_with_linkage()) {
+    // The file scope lacks a name declared only inside functions, so get_if receives null.
+    const auto *object = std::get_if<ObjectName>(_symbols.lookup_innermost(name));
     if (!object || object->definition != DefinitionKind::TentativeDefinition) continue;
     const auto type = completed_array(object->type, _ctx);
     if (is_complete_object(type.type))
@@ -89,24 +82,16 @@ std::vector<Declaration> Parser::tentative_definitions() {
                              .alignment = object->alignment});
     // declare_declarator already reported an incomplete type with internal linkage.
     else if (object->linkage != Linkage::Internal)
-      report_parse_error(
-          _ctx,
-          {.code = ParseErrorCode::UnknownStorageSize, .site = object->site, .quoted_text = _ctx.idents().text(name)},
-          _tokens.peek());
+      report_error(_ctx, {ParseErrorCode::UnknownStorageSize, object->site, _ctx.idents().text(name)}, _tokens.peek());
   }
   return definitions;
 }
 
 void Parser::report_undefined_inline_functions() {
-  auto names = _symbols.copy_external_scope();
-  sort_by_entity(names);
-  for (const auto &[name, identifier] : names) {
-    const auto *function = std::get_if<FunctionName>(&identifier);
+  for (const IdentID name : _symbols.names_with_linkage()) {
+    const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
     if (function && function->linkage == Linkage::External && function->is_inline && !function->is_defined)
-      report_parse_error(
-          _ctx,
-          {.code = ParseErrorCode::UndefinedInline, .site = function->site, .quoted_text = _ctx.idents().text(name)},
-          _tokens.peek());
+      report_error(_ctx, {ParseErrorCode::UndefinedInline, function->site, _ctx.idents().text(name)}, _tokens.peek());
   }
 }
 
@@ -114,7 +99,7 @@ void Parser::report_inline_statics() {
   for (const auto &[name, site] : _symbols.inline_statics()) {
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
     if (function && function->allows_inline_definition)
-      report_parse_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
+      report_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
   }
 }
 

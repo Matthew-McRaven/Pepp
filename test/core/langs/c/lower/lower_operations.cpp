@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <string>
 #include "fmt/format.h"
@@ -144,9 +143,7 @@ define @c() -> {1} {{
 
     ssa::Module unlowered;
     lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\n"), unlowered);
-    const std::array<std::string, 1> messages{
-        "sorry, unimplemented: lowering a function type with no value class"};
-    check_messages(ctx, messages);
+    check_messages(ctx, std::string{"sorry, unimplemented: lowering a function type with no value class"});
     CHECK(unlowered.functions.empty());
   }
 }

@@ -74,29 +74,29 @@ private:
     bool has_space;
   };
 
-  void open(support::SourceFileID file, std::string_view text, bts::ObjectArena &text_arena);
-  Leading skip_trivia();
+  void open(support::SourceFileID file, SplicedSource source, bts::ObjectArena &text_arena);
+  Leading skip_blanks();
   void skip_line_comment();
   void skip_block_comment();
-  Token read_token();
-  // Reads the next token by value. next_token() moves it into the short arena.
-  Token read_next();
+  Token lex_preprocessing_token();
+  // Returns the next token. next_token() moves it into the short arena.
+  Token lex_next();
   Token make_token(lex::TokenCategory category);
   Token make_invalid(LexError error);
   Token make_punct(Punct punct);
   Token make_string(LiteralEncoding enc, std::string_view decoded);
   Token make_char(LiteralEncoding enc, u64 val);
   // Returns the string or character literal starting at the cursor, if any.
-  std::optional<Token> read_literal();
+  std::optional<Token> lex_literal();
   // Returns the identifier starting at the cursor, if any.
-  std::optional<Token> read_ident();
+  std::optional<Token> lex_identifier();
   // Returns the punctuator starting at the cursor, if any.
-  std::optional<Token> read_punct();
-  Token read_string(std::size_t prefix_size, LiteralEncoding enc);
-  Token read_char(std::size_t prefix_size, LiteralEncoding enc);
+  std::optional<Token> lex_punctuator();
+  Token lex_string_literal(std::size_t prefix_size, LiteralEncoding enc);
+  Token lex_character_constant(std::size_t prefix_size, LiteralEncoding enc);
 
   CompileContext &_ctx;
-  // Holds the spliced text and decoded strings that tokens point into.
+  // Must outlive the tokens, whose decoded strings and spliced text point into it.
   bts::ObjectArena *_text_arena;
   SplicedSource _source;
 };

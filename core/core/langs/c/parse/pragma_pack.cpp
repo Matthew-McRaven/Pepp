@@ -61,7 +61,7 @@ std::expected<u8, PackWarning> read_alignment(const Token &number, const Compile
 std::expected<PackRequest, PackWarning> read_push(ConstSpanCursor &cursor, const CompileContext &ctx,
                                                   const Token &pack) {
   if (match(cursor, Punct::RParen)) return PackRequest{PackOperation::Push};
-  const Token *number = match(cursor, Punct::Comma) ? match(cursor, lex::category_of(CCategory::PPNum)) : nullptr;
+  const Token *number = match(cursor, Punct::Comma) ? match(cursor, lex::category_of(CCategory::PPNumber)) : nullptr;
   if (!number || !match(cursor, Punct::RParen))
     return std::unexpected(PackWarning{PragmaPackWarning::MalformedPackPush, pack});
   const auto alignment = read_alignment(*number, ctx);
@@ -88,7 +88,7 @@ std::expected<PackRequest, PackWarning> read_request(ConstSpanCursor &cursor, co
     return std::unexpected(PackWarning{PragmaPackWarning::MissingLeftParenAfterPack, pack});
   const Token &action = cursor.peek();
   if (match(cursor, Punct::RParen)) return PackRequest{PackOperation::Set, 0};
-  else if (action.is_category(CCategory::PPNum)) return read_set(cursor, ctx, pack);
+  else if (action.is_category(CCategory::PPNumber)) return read_set(cursor, ctx, pack);
   else if (match_ident(cursor, PPIdent::Push)) return read_push(cursor, ctx, pack);
   else if (match_ident(cursor, PPIdent::Pop)) {
     if (!match(cursor, Punct::RParen)) return std::unexpected(PackWarning{PragmaPackWarning::MalformedPackPop, pack});
@@ -102,16 +102,15 @@ void warn(CompileContext &ctx, const PackWarning &warning) {
   report_diagnostic(ctx, warning.site, Severity::Warning, to_string(warning.warning, warning.quoted_text));
 }
 
-// Change the state as the request asks. Callers must not pop an empty stack.
-void apply_request(PackState &state, const PackRequest &request) {
-  if (request.operation == PackOperation::Pop && state.pushed.empty())
+void apply_request(AlignPackStack &stack, const PackRequest &request) {
+  if (request.operation == PackOperation::Pop && stack.pushed.empty())
     throw std::logic_error("apply_request: the stack is empty");
   else if (request.operation == PackOperation::Pop) {
-    state.maximum_field_alignment = state.pushed.back();
-    state.pushed.pop_back();
+    stack.maximum_field_alignment = stack.pushed.back();
+    stack.pushed.pop_back();
   } else {
-    if (request.operation == PackOperation::Push) state.pushed.push_back(state.maximum_field_alignment);
-    if (request.alignment) state.maximum_field_alignment = *request.alignment;
+    if (request.operation == PackOperation::Push) stack.pushed.push_back(stack.maximum_field_alignment);
+    if (request.alignment) stack.maximum_field_alignment = *request.alignment;
   }
 }
 
@@ -134,7 +133,7 @@ std::string to_string(PragmaPackWarning warning, std::string_view quoted_text) {
   PEPP_UNREACHABLE();
 }
 
-void apply_pragma(PackState &state, CompileContext &ctx, std::span<const Token> line) {
+void apply_pragma(AlignPackStack &stack, CompileContext &ctx, std::span<const Token> line) {
   ConstSpanCursor cursor(line, line.back().location);
   match(cursor, Punct::Hash);
   match_ident(cursor, PPIdent::Pragma);
@@ -147,9 +146,9 @@ void apply_pragma(PackState &state, CompileContext &ctx, std::span<const Token> 
   }
   // GCC applies a request that has junk after it.
   if (!cursor.at_end()) warn(ctx, {PragmaPackWarning::JunkAtEndOfPack, cursor.peek()});
-  if (request->operation == PackOperation::Pop && state.pushed.empty())
+  if (request->operation == PackOperation::Pop && stack.pushed.empty())
     warn(ctx, {PragmaPackWarning::PopWithoutMatchingPush, *pack});
-  else apply_request(state, *request);
+  else apply_request(stack, *request);
 }
 
 } // namespace pepp::tc::c

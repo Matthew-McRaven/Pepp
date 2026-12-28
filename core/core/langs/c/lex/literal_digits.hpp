@@ -15,17 +15,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+#include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 #include "core/math/bitmanip/radix.hpp"
 
 namespace pepp::tc::c {
 
-// Consume the digits of the radix at the front of the text, and return them with any C23 separators between them.
-// Return nullopt if an allowed separator does not sit between two digits. The result is empty if the text does not
-// start with a digit. A digit outside the radix stays in the text.
-std::optional<std::string_view> take_digit_run(std::string_view &text, bits::Radix radix,
-                                               bool allow_separators) noexcept;
+// Append the leading digits without separators. Returns their count, or nullopt if a separator is misplaced.
+std::optional<std::size_t> append_digits(std::string_view &text, bits::Radix radix, bool allow_separators,
+                                         std::string &out);
 
 // Consume a 0 followed by the given letter in either case (e.g., 0x). Returns true if the prefix was present.
 bool take_radix_prefix(std::string_view &text, char letter) noexcept;

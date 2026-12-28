@@ -44,6 +44,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_header.hpp"
 #include "core/integers.h"
 
@@ -51,66 +52,13 @@ namespace pepp::tc::c {
 
 // A token category specific to C.
 enum class CCategory : u8 {
-  Keyword = static_cast<u8>(lex::TokenCategory::FirstUser),
-  Float,
-  PPNum,
+  PPNumber = static_cast<u8>(lex::TokenCategory::FirstUser),
   // decoded_str views the bytes of an #embed resource, which the context's SourceFileTable owns. The token stands for
   // their comma-separated values (C23 6.10.3.1p7).
   Embed,
 };
 
-enum class Punct : u16 {
-  Other,
-  LParen,
-  RParen,
-  Comma,
-  Semi,
-  QMark,
-  LBrack,
-  RBrack,
-  LCurly,
-  RCurly,
-  BitNot,
-  LAngle,
-  LAngleEq,
-  LAngle2,
-  RAngle,
-  RAngleEq,
-  RAngle2,
-  Bang,
-  BangEq,
-  Percent,
-  Star,
-  Slash,
-  Caret,
-  Eq2,
-  Hash,
-  Hash2,
-  Dot,
-  Dot3,
-  Colon,
-  Colon2,
-  Amp,
-  Amp2,
-  Plus,
-  Plus2,
-  Minus,
-  Minus2,
-  Pipe,
-  Pipe2,
-  Arrow,
-  Eq,
-  PlusEq,
-  MinusEq,
-  StarEq,
-  SlashEq,
-  PercentEq,
-  AmpEq,
-  PipeEq,
-  CaretEq,
-  LAngle2Eq,
-  RAngle2Eq,
-};
+using lex::Punct;
 
 enum class Keyword : u16 {
   Return,
@@ -189,10 +137,8 @@ enum class CTokenFlag : u8 {
   Pragma = static_cast<u8>(lex::TokenFlag::FirstUser) << 2,
 };
 
-// Returns the non-digraph text of a punctuator, or an empty view for Punct::Other.
-std::string_view to_string(Punct kind) noexcept;
-// Return the longest matching punctuator and its length. Consider digraphs only when requested.
-std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool digraphs) noexcept;
+// Returns the longest punctuator starting the text and its length.
+std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool allow_digraphs) noexcept;
 
 bool is_type_keyword(Keyword kind) noexcept;
 

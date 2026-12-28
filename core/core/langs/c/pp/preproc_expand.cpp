@@ -37,10 +37,11 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/pp/preproc.hpp"
 #include <utility>
 #include "core/langs/c/pp/invocation.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
+#include "core/langs/c/pp/synthetic_token.hpp"
 
 namespace pepp::tc::c {
 
@@ -67,23 +68,23 @@ Token *read_defined(CompileContext &ctx, SourceStack &sources, const MacroTable 
 
 } // namespace
 
-std::span<Token> Preprocessor::expand_tokens(std::span<Token> tokens) {
-  const auto expanded = expand_bounded(tokens, ExpansionMode::Ordinary);
+std::span<Token> Preprocessor::expand_tokens(std::span<const Token> tokens) {
+  const auto expanded = expand_until_eof(tokens, ExpansionMode::Ordinary);
   return _ctx.short_arena().copy_array(std::span<const Token>(expanded));
 }
 
-std::vector<Token> Preprocessor::expand_bounded(std::span<Token> tokens, ExpansionMode mode) {
-  _sources.begin_bounded(tokens);
+std::vector<Token> Preprocessor::expand_until_eof(std::span<const Token> tokens, ExpansionMode mode) {
+  std::vector<Token> list(tokens.begin(), tokens.end());
+  list.push_back(eof_token());
+  _sources.push_tokens(_ctx.short_arena().copy_array(std::span<const Token>(list)));
   std::vector<Token> out;
-  for (;;) {
-    Token *tok = _sources.read().tok;
-    if (tok->is_eof()) break;
+  for (Token *tok = _sources.read().tok; !tok->is_eof(); tok = _sources.read().tok) {
     if (mode == ExpansionMode::Conditional && tok->is_ident(PPIdent::Defined))
       tok = read_defined(_ctx, _sources, _macros, *tok);
     else if (try_expand(tok)) continue;
     out.push_back(*tok);
   }
-  _sources.finish_bounded();
+  _sources.pop_tokens();
   return out;
 }
 
@@ -96,7 +97,7 @@ bool Preprocessor::try_expand(Token *tok) {
     return false;
   }
 
-  if (macro->builtin != Builtin::None) {
+  if (macro->builtin != BuiltinMacro::None) {
     auto *replacement = expand_builtin(macro->builtin, tok);
     if (tok->has_flag(CTokenFlag::Diagnosed)) replacement->set_flag(CTokenFlag::Diagnosed);
     _sources.push_tokens(std::span<Token>(replacement, 1));
@@ -118,7 +119,7 @@ bool Preprocessor::try_expand(Token *tok) {
     pragmas = std::move(collected.pragmas);
   }
   const ExpansionID expansion = _ctx.locations().add_expansion(
-      MacroExpansion{.call_site = tok->location, .parent = tok->expansion, .macro_name = tok->ident_id()});
+      MacroExpansion{.invocation_site = tok->location, .parent = tok->expansion, .macro_name = tok->ident_id()});
   queue_replacement(*macro, _subst.run(*macro, macro->body, args, expansion), tok);
   push_pragmas(pragmas);
   return true;
@@ -126,23 +127,25 @@ bool Preprocessor::try_expand(Token *tok) {
 
 void Preprocessor::push_pragmas(std::span<const std::span<Token>> pragmas) {
   // The first pragma leaves first, so it goes on top.
-  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it) _sources.push_verbatim(*it);
+  for (auto it = pragmas.rbegin(); it != pragmas.rend(); ++it)
+    _sources.push_tokens(*it, {.disable_macro_expansion = true});
 }
 
-void Preprocessor::queue_replacement(Macro &macro, std::vector<Token> body, Token *call) {
-  if (body.empty()) {
+void Preprocessor::queue_replacement(Macro &macro, SubstitutedList body, Token *call) {
+  if (body.has_trailing_space) _sources.add_space_to_next();
+  if (body.tokens.empty()) {
     Token *stop = _sources.peek();
     if (call->has_space()) stop->set_flag(lex::TokenFlag::HasSpace);
     // A # after an empty expansion did not start its line, so it must not start a directive.
     if (call->at_bol() && !stop->is_punct(Punct::Hash)) stop->set_flag(lex::TokenFlag::AtBol);
     return;
   }
-  body.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
-  body.front().set_flag(lex::TokenFlag::HasSpace, call->has_space());
+  body.tokens.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
+  if (call->has_space()) body.tokens.front().set_flag(lex::TokenFlag::HasSpace);
   if (call->has_flag(CTokenFlag::Diagnosed)) {
-    for (auto &token : body) token.set_flag(CTokenFlag::Diagnosed);
+    for (auto &token : body.tokens) token.set_flag(CTokenFlag::Diagnosed);
   }
-  _sources.push_expansion(_ctx.short_arena().copy_array(std::span<const Token>(body)), macro);
+  _sources.push_expansion(_ctx.short_arena().copy_array(std::span<const Token>(body.tokens)), macro);
 }
 
 } // namespace pepp::tc::c

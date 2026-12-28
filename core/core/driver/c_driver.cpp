@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fmt/format.h>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/observe/pass_log.hpp"
+#include "core/langs/c/ast/printer.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -70,13 +72,6 @@ void add_default_include_paths(CompileContext &ctx, const std::string &resource_
   ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});
 }
 
-void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
-                    ssa::Module &module) {
-  if (!opened) return report_error(ctx, opened.error());
-  const auto unit = Parser(ctx, pp).parse_translation_unit();
-  if (!ctx.has_errors()) lower_to_ssa(ctx, unit, module);
-}
-
 std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
                                                              const DebugLineFiles &debug_files,
                                                              const FormattingConfig &fmtcfg,
@@ -89,13 +84,31 @@ std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &
   return assemble_pep10(debug_files, fmtcfg, std::move(context));
 }
 
+namespace {
+
+// Returns nullopt after reporting an error, including a failure to open the source.
+std::optional<TranslationUnit> parse(CompileContext &ctx, Preprocessor &pp,
+                                     const std::expected<void, PPError> &opened) {
+  if (!opened) {
+    report_error(ctx, opened.error());
+    return std::nullopt;
+  }
+  auto unit = Parser(ctx, pp).parse_translation_unit();
+  if (ctx.has_errors()) return std::nullopt;
+  else return unit;
+}
+
+} // namespace
+
 DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
                      const CDriverOptions &options) {
+  const auto unit = parse(ctx, pp, opened);
+  if (unit && options.ast) *options.ast = to_string(*unit, ctx);
   ssa::Module module;
-  compile_to_ssa(ctx, pp, opened, module);
+  if (unit && options.needs_il) lower_to_ssa(ctx, *unit, module);
 
   DriverResult result;
-  if (!ctx.has_errors()) result = compile_module(ctx.sources(), module, options);
+  if (options.needs_il && !ctx.has_errors()) result = compile_module(ctx.sources(), module, options);
   result.diagnostics.merge(ctx.diagnostics());
   result.context->sources() = ctx.sources();
   return result;

@@ -38,21 +38,15 @@ StructOrUnion struct_or_union_of(Keyword keyword) {
   return keyword == Keyword::Union ? StructOrUnion::Union : StructOrUnion::Struct;
 }
 
-std::expected<TagDecl, ParseError> bind_tag(ScopedSymbolTable &symbols, TagUse use, Keyword keyword,
-                                            SourceSite keyword_site, const Token &name,
-                                            const std::function<std::expected<TagType, ParseError>()> &make_type) {
+TagDecl bind_tag(ScopedSymbolTable &symbols, TagUse use, Keyword keyword, SourceSite keyword_site, const Token &name,
+                 const std::function<TagType()> &make_type) {
   const IdentID tag = name.ident_id();
   const TagDecl *previous = use == TagUse::Reference ? symbols.lookup_tag(tag) : symbols.lookup_innermost_tag(tag);
   // Declarations of one type must use the same keyword (C23 6.7.2.3p1).
   if (previous && tag_keyword(previous->type) != keyword)
-    return std::unexpected(ParseError{.code = ParseErrorCode::RedeclaredKind,
-                                      .site = keyword_site,
-                                      .quoted_text = name.text,
-                                      .previous_site = previous->site});
+    throw ParseError{ParseErrorCode::RedeclaredKind, keyword_site, name.text, previous->site};
   else if (previous) return *previous;
-  const auto type = make_type();
-  if (!type) return std::unexpected(type.error());
-  const TagDecl declared{*type, name};
+  const TagDecl declared{make_type(), name};
   symbols.define_tag(tag, declared);
   return declared;
 }

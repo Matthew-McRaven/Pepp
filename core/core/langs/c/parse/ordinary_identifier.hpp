@@ -16,12 +16,10 @@
  */
 #pragma once
 
-#include <expected>
 #include <variant>
 #include "core/langs/c/ast/translation_unit.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
@@ -91,10 +89,10 @@ const OrdinaryIdentifier *lookup_with_linkage(const ScopedSymbolTable &symbols, 
 // Returns the entity of an object or function, or zero for a typedef name or enumeration constant.
 EntityID entity_of(const OrdinaryIdentifier &identifier);
 
-// Declare an ordinary identifier in the innermost scope, or return why it conflicts with an earlier declaration. If a
+// Declare an ordinary identifier in the innermost scope. Reject a conflict with an earlier declaration. If a
 // name with linkage is new to the scope, compare it with a visible declaration that has linkage, else with the latest
 // one from a closed scope. Callers must open a scope first.
-std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
-                                                   const OrdinaryIdentifier &identifier, CompileContext &ctx);
+void declare_identifier(ScopedSymbolTable &symbols, const Token &name, const OrdinaryIdentifier &identifier,
+                        CompileContext &ctx);
 
 } // namespace pepp::tc::c

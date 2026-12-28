@@ -38,11 +38,11 @@
  * SOFTWARE.
  */
 #include "core/langs/c/pp/source_stack.hpp"
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/macro.hpp"
-#include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
 
@@ -70,8 +70,8 @@ void SourceStack::leave_include() {
   pop();
 }
 
-Token *SourceStack::FileSource::read() {
-  if (Token *tok = std::exchange(pushback, nullptr)) return tok;
+Token *SourceStack::FileSource::read(bts::ObjectArena &arena) {
+  if (const auto tok = std::exchange(pushback, std::nullopt)) return arena.make<Token>(*tok);
   return lexer->next_token();
 }
 
@@ -83,33 +83,20 @@ void SourceStack::push_file(support::SourceFileID file) {
   _sources.emplace_back(FileSource{.lexer = std::move(lexer), .saved_search_index = _search_index});
 }
 
-void SourceStack::push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro) {
-  _sources.emplace_back(ListSource{.mode = mode, .tokens = tokens, .macro = macro});
-}
-
-void SourceStack::push_tokens(std::span<Token> tokens) {
-  push_list(ListSource::Mode::Ordinary, tokens);
+void SourceStack::push_tokens(std::span<Token> tokens, PushOptions options) {
+  _sources.emplace_back(ListSource{.tokens = tokens, .disable_macro_expansion = options.disable_macro_expansion});
 }
 
 void SourceStack::push_expansion(std::span<Token> tokens, Macro &macro) {
-  push_list(ListSource::Mode::Ordinary, tokens, &macro);
+  _sources.emplace_back(ListSource{.tokens = tokens, .macro = &macro});
   macro.disabled = true;
   ++_disabled_macro_count;
 }
 
-void SourceStack::begin_bounded(std::span<Token> list) {
-  push_list(ListSource::Mode::Bounded, list);
-}
-
-void SourceStack::finish_bounded() {
+void SourceStack::pop_tokens() {
   const auto *list = _sources.empty() ? nullptr : std::get_if<ListSource>(&_sources.back());
-  if (!list || list->mode != ListSource::Mode::Bounded || !list->eof)
-    throw std::logic_error("No bounded EOF at the top of the source stack");
+  if (!list || !list->is_exhausted()) throw std::logic_error("No exhausted list at the top of the source stack");
   pop();
-}
-
-void SourceStack::push_verbatim(std::span<Token> list) {
-  push_list(ListSource::Mode::Verbatim, list);
 }
 
 void SourceStack::pop() {
@@ -126,45 +113,68 @@ void SourceStack::pop() {
   _sources.pop_back();
 }
 
+void SourceStack::pop_exhausted_lists() {
+  const auto is_exhausted = [](const auto &source) {
+    const auto *list = std::get_if<ListSource>(&source);
+    return list && list->is_exhausted();
+  };
+  while (!_sources.empty() && is_exhausted(_sources.back())) pop();
+}
+
 SourceStack::InputToken SourceStack::read() {
-  for (;;) {
-    if (auto *file = std::get_if<FileSource>(&_sources.back())) return {file->read(), TokenOrigin::File};
-    auto &list = std::get<ListSource>(_sources.back());
-    if (Token *tok = list.read()) {
-      // An occurrence of a disabled macro stays ineligible after the replacement list ends.
-      if (_disabled_macro_count != 0 && tok->category == TokenCategory::Ident) {
-        const Macro *macro = _macros.find(*tok);
-        if (macro && macro->disabled) tok->set_dont_expand();
-      }
-      return {tok, list.mode == ListSource::Mode::Verbatim ? TokenOrigin::Verbatim : TokenOrigin::List};
-    }
-    if (list.mode == ListSource::Mode::Bounded) {
-      if (!list.eof) list.eof = _ctx.short_arena().make<Token>(eof_token());
-      return {list.eof, TokenOrigin::BoundedEof};
-    }
-    pop();
+  pop_exhausted_lists();
+  if (auto *file = std::get_if<FileSource>(&_sources.back()))
+    return {.tok = file->read(_ctx.short_arena()), .is_from_file = true};
+  auto &list = std::get<ListSource>(_sources.back());
+  Token *tok = &list.tokens[list.index++];
+  // An occurrence of a disabled macro stays ineligible after the replacement list ends.
+  if (_disabled_macro_count != 0 && tok->category == TokenCategory::Ident) {
+    const Macro *macro = _macros.find(*tok);
+    if (macro && macro->disabled) tok->set_dont_expand();
   }
+  return {.tok = tok, .is_from_file = false, .disable_macro_expansion = list.disable_macro_expansion};
+}
+
+void SourceStack::release_tokens() {
+  pop_exhausted_lists();
+  const auto is_file = [](const auto &source) { return std::holds_alternative<FileSource>(source); };
+  if (std::ranges::all_of(_sources, is_file)) _ctx.reset_short();
 }
 
 Token *SourceStack::peek() {
   const InputToken input = read();
   put_back(input);
-  return input.tok;
+  // Callers set flags on the pending token, so return the stored copy.
+  return input.is_from_file ? &*top_file().pushback : input.tok;
 }
 
 void SourceStack::put_back(const InputToken &input) {
-  if (input.origin == TokenOrigin::File) top_file().pushback = input.tok;
-  else if (input.origin != TokenOrigin::BoundedEof) --std::get<ListSource>(_sources.back()).index;
+  if (input.is_from_file) top_file().pushback = *input.tok;
+  else --std::get<ListSource>(_sources.back()).index;
+}
+
+void SourceStack::add_space_to_next() {
+  const auto pending_token = [&](auto &source) -> Token * {
+    if (auto *list = std::get_if<ListSource>(&source))
+      return list->is_exhausted() ? nullptr : &list->tokens[list->index];
+    auto &file = std::get<FileSource>(source);
+    if (!file.pushback) file.pushback = *file.read(_ctx.short_arena());
+    return &*file.pushback;
+  };
+  Token *next = nullptr;
+  // Leave exhausted lists in place, since popping one re-enables its macro.
+  for (auto it = _sources.rbegin(); !next && it != _sources.rend(); ++it) next = pending_token(*it);
+  if (next && !next->at_bol()) next->set_flag(lex::TokenFlag::HasSpace);
 }
 
 Token *SourceStack::read_file_token() {
   auto &file = top_file();
-  Token *tok = file.read();
-  if (tok->is_eof()) file.pushback = tok;
+  Token *tok = file.read(_ctx.short_arena());
+  if (tok->is_eof()) file.pushback = *tok;
   return tok;
 }
 
-void SourceStack::replay(std::span<const Token> tokens) {
+void SourceStack::reinject(std::span<const Token> tokens) {
   if (tokens.empty()) return;
   push_tokens(_ctx.short_arena().copy_array(tokens));
 }
@@ -172,15 +182,11 @@ void SourceStack::replay(std::span<const Token> tokens) {
 std::span<Token> SourceStack::read_line() {
   FileSource &file = top_file();
   std::vector<Token> line;
-  for (;;) {
-    Token *tok = file.read();
-    // Eof also starts a line.
-    if (tok->at_bol()) {
-      file.pushback = tok;
-      return _ctx.short_arena().copy_array(std::span<const Token>(line));
-    }
-    line.push_back(*tok);
-  }
+  Token *tok = file.read(_ctx.short_arena());
+  // Eof also starts a line.
+  for (; !tok->at_bol(); tok = file.read(_ctx.short_arena())) line.push_back(*tok);
+  file.pushback = *tok;
+  return _ctx.short_arena().copy_array(std::span<const Token>(line));
 }
 
 } // namespace pepp::tc::c

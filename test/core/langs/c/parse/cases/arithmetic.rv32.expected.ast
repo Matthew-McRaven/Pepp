@@ -1,0 +1,35 @@
+TranslationUnit
+|-Declaration <2:5> 'compared' #1 'int' linkage=external duration=static definition
+| `-BinaryExpression <2:19> 'int' '<'
+|   |-Conversion <2:16> 'unsigned long' <implicit>
+|   | `-IntegerConstant <2:16> 'unsigned int' 1
+|   `-Conversion <2:21> 'unsigned long' <implicit>
+|     `-IntegerConstant <2:21> 'long' 2
+|-Declaration <3:6> 'widened' #2 'long' linkage=external duration=static definition
+| `-BinaryExpression <3:18> 'long' '+'
+|   |-Conversion <3:16> 'long' <implicit>
+|   | `-IntegerConstant <3:16> 'int' 1
+|   `-IntegerConstant <3:20> 'long' 2
+|-Declaration <4:5> 'shifted' #3 'int' linkage=external duration=static definition
+| `-BinaryExpression <4:17> 'int' '<<'
+|   |-IntegerConstant <4:15> 'int' 1
+|   `-IntegerConstant <4:20> 'long' 2
+|-Declaration <10:3> 'fields' #4 'struct (unnamed)' linkage=external duration=static tentative definition
+|-Declaration <11:6> 'promotions' #6 'void (short)' linkage=external definition
+| |-Parameter <11:23> 'sh' #5 'short'
+| `-CompoundStatement
+|   |-ExpressionStatement <12:3>
+|   | `-UnaryExpression <12:3> 'int' '-'
+|   |   `-Conversion <12:10> 'int' <implicit>
+|   |     `-MemberAccessExpression <12:10> 'unsigned int' lvalue 'u'
+|   |       `-IdentifierReference <12:4> 'struct (unnamed)' lvalue 'fields' #4
+|   |-ExpressionStatement <13:3>
+|   | `-UnaryExpression <13:3> '_BitInt(7)' '-'
+|   |   `-Conversion <13:10> '_BitInt(7)' <implicit>
+|   |     `-MemberAccessExpression <13:10> '_BitInt(7)' lvalue 'b'
+|   |       `-IdentifierReference <13:4> 'struct (unnamed)' lvalue 'fields' #4
+|   `-ExpressionStatement <14:3>
+|     `-UnaryExpression <14:3> 'int' '-'
+|       `-Conversion <14:4> 'int' <implicit>
+|         `-IdentifierReference <14:4> 'short' lvalue 'sh' #5
+`-tentative_definition: Declaration <10:3> 'fields' #4 'struct (unnamed)' linkage=external duration=static definition

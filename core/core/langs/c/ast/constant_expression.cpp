@@ -17,14 +17,18 @@
 #include "core/langs/c/ast/constant_expression.hpp"
 #include <algorithm>
 #include <optional>
-#include <utility>
 #include <variant>
 #include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
+#include "core/macros.hpp"
+#include "core/type_traits.hpp"
 
 namespace pepp::tc::c {
 
 namespace {
+
+// The initializer of a member omitted from a list. An empty list means zero (C23 6.7.10p20).
+const Initializer zero_initializer{InitializerList{}};
 
 // A predicate selecting the operand types allowed in one kind of constant expression.
 using TypeTest = bool (*)(TypeRef) noexcept;
@@ -37,7 +41,7 @@ ConstantErrorCode code_of(IntegerError error) noexcept {
   case IntegerError::Overflow: return ConstantErrorCode::Overflow;
   case IntegerError::ShiftOutOfRange: return ConstantErrorCode::ShiftOutOfRange;
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 // Returns true for an explicit cast of a floating or named constant (C23 6.6p8). Looks through parentheses and generic
@@ -49,11 +53,10 @@ bool casts_immediate_constant(const Conversion &conversion) noexcept {
   if (const auto *implicit = std::get_if<Conversion>(&operand->node);
       implicit && implicit->kind == ConversionKind::Implicit)
     operand = &ignore_parens(*implicit->operand);
-  return std::holds_alternative<FloatConstant>(operand->node) || named_constant_initializer(*operand).has_value();
+  return std::holds_alternative<FloatingConstant>(operand->node) || named_constant_initializer(*operand).has_value();
 }
 
-// Returns the initializer of a member access on a named constant of structure or union type (C23 6.6p7). A member
-// omitted from the initializer list is the empty list, which holds zero (C23 6.7.10p20).
+// Returns the initializer of a member access on a named constant of structure or union type (C23 6.6p7).
 std::expected<const Initializer *, ConstantError> member_initializer(const Expression &expression) {
   const auto &access = std::get<MemberAccessExpression>(expression.node);
   auto container = named_constant_initializer(*access.operand);
@@ -61,7 +64,6 @@ std::expected<const Initializer *, ConstantError> member_initializer(const Expre
   while (container && std::holds_alternative<Expression>(**container))
     container = named_constant_initializer(std::get<Expression>(**container));
   if (!container) return container;
-  static const Initializer zero{InitializerList{}};
   const auto &list = std::get<InitializerList>(**container);
   const auto &record = *std::get<const RecordType *>(access.operand->type.type);
   const auto index = member_index(record, *access.member);
@@ -72,7 +74,7 @@ std::expected<const Initializer *, ConstantError> member_initializer(const Expre
   else if (is_union(access.operand->type.type) &&
            !(list.elements.empty() && index == first_subobject(access.operand->type.type)))
     return constant_error(ConstantErrorCode::NotConstant, expression);
-  else return &zero;
+  else return &zero_initializer;
 }
 
 // Returns the value, or an error located at the expression if the operation failed.
@@ -96,12 +98,12 @@ struct Evaluate {
     return IntegerValue{constant.value, expression.type.type};
   }
 
-  std::expected<ArithmeticValue, ConstantError> operator()(const FloatConstant &constant) const {
-    return FloatValue{constant.value, expression.type.type};
+  std::expected<ArithmeticValue, ConstantError> operator()(const FloatingConstant &constant) const {
+    return FloatingValue{constant.value, expression.type.type};
   }
 
-  std::expected<ArithmeticValue, ConstantError> operator()(const SizeQueryExpression &query) const {
-    return IntegerValue{query.value, expression.type.type};
+  std::expected<ArithmeticValue, ConstantError> operator()(const SizeofAlignofExpression &sizeof_alignof) const {
+    return IntegerValue{sizeof_alignof.value, expression.type.type};
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ParenthesizedExpression &group) const {
@@ -117,7 +119,7 @@ struct Evaluate {
     if (!operand) return operand;
     else if (const auto *integer = std::get_if<IntegerValue>(&*operand))
       return attach_site(apply_unary(unary.op, *integer, expression.type.type), expression);
-    else return apply_unary(unary.op, std::get<FloatValue>(*operand), expression.type.type);
+    else return apply_unary(unary.op, std::get<FloatingValue>(*operand), expression.type.type);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const BinaryExpression &binary) const {
@@ -134,7 +136,7 @@ struct Evaluate {
     // The operands of every other operator are both integer or both floating.
     else if (const auto *left = std::get_if<IntegerValue>(&*lhs))
       return attach_site(apply_binary(binary.op, *left, std::get<IntegerValue>(*rhs), result), expression);
-    else return apply_binary(binary.op, std::get<FloatValue>(*lhs), std::get<FloatValue>(*rhs), result);
+    else return apply_binary(binary.op, std::get<FloatingValue>(*lhs), std::get<FloatingValue>(*rhs), result);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ConditionalExpression &conditional) const {
@@ -153,16 +155,25 @@ struct Evaluate {
     else return attach_site(convert_arithmetic(*operand, expression.type.type), expression);
   }
 
-  // Evaluate a named constant (C23 6.6p6, p7, p8, p10). Other nodes fail the lookup, since neither integer nor
-  // arithmetic constant expressions allow one (C23 6.6p3, p8, p10).
-  template <typename Node> std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
+  // Neither integer nor arithmetic constant expressions allow these nodes (C23 6.6p3, p8, p10).
+  template <typename Node>
+    requires is_one_of<Node, NullptrConstant, StringLiteral, EmbedExpression, AssignmentExpression, CommaExpression,
+                       AddressOfExpression, IndirectionExpression, CallExpression, IncrementExpression>
+  std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
+    return constant_error(ConstantErrorCode::NotConstant, expression);
+  }
+
+  // Evaluate a named constant (C23 6.6p6, p7, p8, p10).
+  template <typename Node>
+    requires is_one_of<Node, IdentifierReference, CompoundLiteral, MemberAccessExpression>
+  std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
     const auto initializer = named_constant_initializer(expression);
     if (!initializer) return std::unexpected(initializer.error());
     else if (const auto *value = std::get_if<Expression>(*initializer)) return evaluate(*value, allows);
     // An empty list holds zero (C23 6.7.10p11). Only arithmetic types reach this overload, because the caller's type
     // test excludes the others.
     else if (const TypeRef type = expression.type.type; is_integer(type)) return IntegerValue{0, type};
-    else return FloatValue{0.0, type};
+    else return FloatingValue{0.0, type};
   }
 };
 
@@ -197,7 +208,7 @@ const Expression &evaluated_operand(const ConditionalExpression &conditional,
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression) {
   const auto value = evaluate(expression, is_integer);
   if (!value) return std::unexpected(value.error());
-  // The is_integer test rules out a FloatValue, so std::get cannot throw.
+  // The is_integer test rules out a FloatingValue, so std::get cannot throw.
   else return std::get<IntegerValue>(*value);
 }
 
@@ -210,8 +221,7 @@ std::expected<const Initializer *, ConstantError> named_constant_initializer(con
   const Initializer *constant = nullptr;
   if (const auto *reference = std::get_if<IdentifierReference>(&expression.node)) constant = reference->named_constant;
   else if (const auto *literal = std::get_if<CompoundLiteral>(&expression.node)) constant = literal->named_constant;
-  else if (const auto *access = std::get_if<MemberAccessExpression>(&expression.node))
-    return member_initializer(expression);
+  else if (std::holds_alternative<MemberAccessExpression>(expression.node)) return member_initializer(expression);
   // Reading a structure or union lvalue applies an implicit conversion, so look through it.
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node);
            conversion && conversion->kind == ConversionKind::Implicit && is_record(expression.type.type))

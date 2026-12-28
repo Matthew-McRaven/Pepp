@@ -46,7 +46,7 @@
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/c/pp/token_util.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
 namespace {
@@ -61,16 +61,23 @@ struct MacroParams {
   IdentID va_args_id;
 };
 
+// Returns an arena copy of a replacement list without its leading white space (C23 6.10.4p7).
+std::span<const Token> copy_replacement_list(bts::ObjectArena &arena, std::span<const Token> tokens) {
+  const auto copy = arena.copy_array(tokens);
+  if (!copy.empty()) copy.front().set_flag(lex::TokenFlag::HasSpace, false);
+  return copy;
+}
+
 // Returns an error if a macro's replacement list is malformed.
 std::expected<void, PPError> check_macro_body(const Macro &macro) {
   for (std::size_t i = 0; i < macro.body.size(); ++i) {
     const Token &t = macro.body[i];
     if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
     const Token &operand = token_at(macro.body, i + 1);
-    const bool is_param = operand.category == TokenCategory::Ident &&
-                          (std::ranges::find(macro.params, operand.ident_id()) != macro.params.end() ||
-                           (macro.is_variadic() && (operand.is_ident(macro.va_args_id) ||
-                                                    operand.is_ident(PPIdent::VaOpt))));
+    const bool is_param =
+        operand.category == TokenCategory::Ident &&
+        (std::ranges::find(macro.parameters, operand.ident_id()) != macro.parameters.end() ||
+         (macro.is_variadic() && (operand.is_ident(macro.va_args_id) || operand.is_ident(PPIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
   }
   if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
@@ -93,52 +100,49 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
   cursor.advance();
   params.function_like = true;
   if (match(cursor, Punct::RParen)) return params;
-  for (;;) {
-    if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = id_of(PPIdent::VaArgs);
-      break;
-    }
+  do {
     const Token *param = match(cursor, TokenCategory::Ident);
-    if (!param) return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
-    if (std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
+    if (!param && !cursor.peek().is_punct(Punct::Dot3))
+      return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
+    else if (param && std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
       return std::unexpected(PPError(param->location, PPUnaryError::DuplicateParameter, param->text));
-    if (match(cursor, Punct::Dot3)) {
-      params.va_args_id = param->ident_id();
-      break;
-    }
-    params.param_ids.push_back(param->ident_id());
-    if (match(cursor, Punct::Comma)) continue;
-    if (cursor.peek().is_punct(Punct::RParen)) break;
-    const auto err =
-        cursor.at_end() ? PPNullaryError::UnterminatedParameterList : PPNullaryError::ExpectedParameterComma;
-    return std::unexpected(PPError(cursor.location(), err));
-  }
-  if (!match(cursor, Punct::RParen))
-    return std::unexpected(PPError(cursor.location(), PPNullaryError::UnterminatedParameterList));
-  return params;
+    if (match(cursor, Punct::Dot3)) params.va_args_id = param ? param->ident_id() : id_of(PPIdent::VaArgs);
+    else params.param_ids.push_back(param->ident_id());
+  } while (!params.va_args_id && match(cursor, Punct::Comma));
+  if (match(cursor, Punct::RParen)) return params;
+  const bool missing_comma = !params.va_args_id && !cursor.at_end();
+  return std::unexpected(PPError(cursor.location(), missing_comma ? PPNullaryError::ExpectedParameterComma
+                                                                  : PPNullaryError::UnterminatedParameterList));
 }
 
 } // namespace
 
+std::size_t skip_until(std::span<const Token> tokens, Punct punct) {
+  std::size_t depth = 0, i = 0;
+  for (; i < tokens.size() && (depth != 0 || !tokens[i].is_punct(punct)); ++i) {
+    if (tokens[i].is_punct(Punct::LParen)) ++depth;
+    else if (depth != 0 && tokens[i].is_punct(Punct::RParen)) --depth;
+  }
+  return i;
+}
+
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
                                       std::span<const Token> remaining) {
   std::vector<MacroArg> args;
-  auto stop = BalancedStop::Exhausted;
-
-  for (const IdentID parameter : macro.params) {
-    if (!args.empty()) {
-      if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
-      else report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
-    }
-    const auto arg = scan_balanced_prefix(remaining, CommaHandling::Stop);
-    args.push_back({parameter, arg.tokens});
-    remaining = remaining.subspan(arg.tokens.size());
-    stop = arg.stop;
+  for (const IdentID parameter : macro.parameters) {
+    // Unless arguments are missing, a comma starts the remaining tokens.
+    if (!args.empty() && remaining.empty()) report_error(ctx, {call, PPUnaryError::TooFewArguments, call.text});
+    else if (!args.empty()) remaining = remaining.subspan(1);
+    const auto size = skip_until(remaining, Punct::Comma);
+    args.push_back({parameter, remaining.first(size)});
+    remaining = remaining.subspan(size);
   }
 
   if (macro.is_variadic()) {
-    if (stop == BalancedStop::Comma) remaining = remaining.subspan(1);
-    args.push_back({macro.va_args_id, remaining, std::nullopt, true});
+    const bool is_omitted = remaining.empty();
+    if (!args.empty() && !is_omitted) remaining = remaining.subspan(1);
+    args.push_back(
+        {.ident_id = macro.va_args_id, .unexpanded = remaining, .is_va_args = true, .is_omitted = is_omitted});
   } else if (!remaining.empty()) {
     report_error(ctx, {call, PPUnaryError::TooManyArguments, call.text});
   }
@@ -187,9 +191,9 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
 
   Macro macro;
   macro.function_like = params->function_like;
-  macro.params = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
+  macro.parameters = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
   macro.va_args_id = params->va_args_id;
-  macro.body = ctx.long_arena().copy_array(std::span<const Token>(cursor.rest()));
+  macro.body = copy_replacement_list(ctx.long_arena(), cursor.rest());
   if (auto ok = check_macro_body(macro); !ok) return ok;
   macros.add(**name, macro);
   return {};
@@ -205,7 +209,7 @@ std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCur
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
   auto &arena = ctx.long_arena();
   const auto tokens = lex_text(ctx, body, arena);
-  macros.add(name, {.body = arena.copy_array(std::span<const Token>(tokens))});
+  macros.add(name, {.body = copy_replacement_list(arena, tokens)});
 }
 
 } // namespace pepp::tc::c

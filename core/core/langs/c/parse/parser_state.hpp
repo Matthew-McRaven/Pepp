@@ -25,10 +25,10 @@ namespace pepp::tc::c {
 class CompileContext;
 
 struct ParserState {
-  ParserTokens &tokens;
+  Cursor &tokens;
   CompileContext &ctx;
   ScopedSymbolTable &symbols;
-  const PackState &pack;
+  const AlignPackStack &pack;
 };
 
 } // namespace pepp::tc::c

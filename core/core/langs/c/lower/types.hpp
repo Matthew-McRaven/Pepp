@@ -23,7 +23,7 @@
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 

@@ -87,13 +87,6 @@ constexpr Punct puncts[] = {
     Punct::Bang,    Punct::LAngle,  Punct::RAngle,   Punct::Plus,     Punct::Minus, Punct::Star,
     Punct::Slash,   Punct::Percent, Punct::Amp,      Punct::Pipe,     Punct::Caret,
 };
-
-// Returns the punctuator starting the text, or nullopt if there is none.
-std::optional<Punct> match_punct(std::string_view rest) noexcept {
-  for (const Punct punct : puncts)
-    if (rest.starts_with(to_string(punct))) return punct;
-  return std::nullopt;
-}
 } // namespace
 
 std::size_t name_start_length(std::string_view text, Options::Identifiers identifiers) noexcept {
@@ -199,7 +192,7 @@ Token Lexer::lex_token() {
     // ld also has numbers that start with a letter or $, such as ax and $1F.
     if (_options.integers == Integers::Ld) ret = integer(start);
     if (ret.category != TokenCategory::Int) ret = name(start);
-  } else if (const auto punct = match_punct(rest)) {
+  } else if (const auto punct = lex::match_punct(rest, puncts)) {
     _cursor.advance(to_string(*punct).size());
     ret = make_punct(*punct, start);
   } else {

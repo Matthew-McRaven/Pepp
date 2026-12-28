@@ -15,9 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/parse/type_derivation.hpp"
+#include <ranges>
 #include <variant>
 #include <vector>
-#include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/macros.hpp"
@@ -28,12 +29,11 @@ namespace {
 
 // Returns the element count, or nullopt for empty brackets. Evaluates the bound as an integer constant expression and
 // rejects zero or a negative value (C23 6.7.6.2p1).
-std::expected<std::optional<u64>, ParseError> evaluate_bound(const Expression *bound) {
+std::optional<u64> evaluate_bound(const Expression *bound) {
   if (!bound) return std::nullopt;
   const auto value = evaluate_integer_constant(*bound);
-  if (!value) return std::unexpected(to_parse_error(value.error()));
-  else if (is_negative(*value) || value->bits == 0)
-    return std::unexpected(ParseError{ParseErrorCode::InvalidArrayBound, bound->site});
+  if (!value) throw to_parse_error(value.error());
+  else if (is_negative(*value) || value->bits == 0) throw ParseError{ParseErrorCode::InvalidArrayBound, bound->site};
   else return value->bits;
 }
 
@@ -48,24 +48,20 @@ ParseError to_parse_error(ArrayTypeError error, SourceSite site) {
 }
 
 // Returns a qualified pointer to the type. For a function type, rejects restrict (C23 6.7.3p2).
-std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, const PointerOperation &pointer,
-                                                        CompileContext &ctx) {
+QualifiedType derive_pointer(QualifiedType pointee, const PointerDeclarator &pointer, CompileContext &ctx) {
   if (const auto type = ctx.types().qualify({ctx.types().pointer_to(pointee), {}}, pointer.qualifiers); !type)
-    return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, pointer.site});
+    throw ParseError{ParseErrorCode::RestrictedObject, pointer.site};
   else return *type;
 }
 
 // Returns an array of the element type. Rejects an invalid bound, and any element or size rejected by
 // derive_array_type. Ignores 'static' and qualifiers, which the caller rejects or applies.
-std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
-                                                      CompileContext &ctx) {
-  if (const auto count = evaluate_bound(array.bound); !count) return std::unexpected(count.error());
-  else return derive_array_type(element, *count, array.site, ctx);
+QualifiedType derive_array(QualifiedType element, const ArrayDeclarator &array, CompileContext &ctx) {
+  return derive_array_type(element, evaluate_bound(array.bound), array.site, ctx);
 }
 
 // Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).
-std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, const FunctionOperation &function,
-                                                         CompileContext &ctx) {
+QualifiedType derive_function(QualifiedType result, const FunctionDeclarator &function, CompileContext &ctx) {
   const auto &list = function.list;
   // C23 6.7.6.3p13 reads () as (void). Before C23, () declares no prototype.
   const auto prototype =
@@ -73,44 +69,39 @@ std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, c
   std::vector<TypeRef> types;
   for (const auto &parameter : list.parameters) types.push_back(parameter.type.type);
   if (const auto type = ctx.types().function_of(result, types, prototype); !type)
-    return std::unexpected(ParseError{ParseErrorCode::InvalidReturnType, function.site});
+    throw ParseError{ParseErrorCode::InvalidReturnType, function.site};
   else return QualifiedType{*type, {}};
 }
 
 } // namespace
 
-std::expected<QualifiedType, ParseError> derive_array_type(QualifiedType element, std::optional<u64> count,
-                                                           SourceSite site, CompileContext &ctx) {
-  if (const auto type = ctx.types().array_of(element, count); !type)
-    return std::unexpected(to_parse_error(type.error(), site));
+QualifiedType derive_array_type(QualifiedType element, std::optional<u64> count, SourceSite site, CompileContext &ctx) {
+  if (const auto type = ctx.types().array_of(element, count); !type) throw to_parse_error(type.error(), site);
   else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
-    return std::unexpected(ParseError{ParseErrorCode::ArrayTooLarge, site});
+    throw ParseError{ParseErrorCode::ArrayTooLarge, site};
   else return QualifiedType{*type, {}};
 }
 
-std::expected<QualifiedType, ParseError>
-derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
-  std::expected<QualifiedType, ParseError> type = base;
-  for (auto operation = operations.rbegin(); type && operation != operations.rend(); ++operation) {
-    if (const auto *pointer = std::get_if<PointerOperation>(&*operation)) type = derive_pointer(*type, *pointer, ctx);
-    else if (const auto *array = std::get_if<ArrayOperation>(&*operation)) {
+QualifiedType derive_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx) {
+  QualifiedType type = base;
+  for (const auto &chunk : std::views::reverse(chunks)) {
+    if (const auto *pointer = std::get_if<PointerDeclarator>(&chunk)) type = derive_pointer(type, *pointer, ctx);
+    else if (const auto *array = std::get_if<ArrayDeclarator>(&chunk)) {
       if (array->is_static || array->qualifiers != TypeQualifiers{})
-        type = std::unexpected(ParseError{ParseErrorCode::MisplacedBracketKeyword, array->site});
-      else type = derive_array(*type, *array, ctx);
-    } else type = derive_function(*type, std::get<FunctionOperation>(*operation), ctx);
+        throw ParseError{ParseErrorCode::MisplacedBracketKeyword, array->site};
+      type = derive_array(type, *array, ctx);
+    } else type = derive_function(type, std::get<FunctionDeclarator>(chunk), ctx);
   }
   return type;
 }
 
-std::expected<QualifiedType, ParseError>
-derive_parameter_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
-  const auto *outermost = operations.empty() ? nullptr : std::get_if<ArrayOperation>(&operations.front());
+QualifiedType derive_parameter_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx) {
+  const auto *outermost = chunks.empty() ? nullptr : std::get_if<ArrayDeclarator>(&chunks.front());
   // derive_type rejects 'static' and qualifiers, which only the outermost array may hold (C23 6.7.6.2p1), so derive
   // that array here.
-  auto derived = derive_type(base, operations.subspan(outermost ? 1 : 0), ctx);
-  if (derived && outermost) derived = derive_array(*derived, *outermost, ctx);
-  if (!derived) return derived;
-  const auto adjusted = ctx.types().adjust_parameter(*derived);
+  auto derived = derive_type(base, chunks.subspan(outermost ? 1 : 0), ctx);
+  if (outermost) derived = derive_array(derived, *outermost, ctx);
+  const auto adjusted = ctx.types().adjust_parameter(derived);
   // derive_array rejects an array of functions, so the adjusted type points to an object and qualify cannot fail.
   if (!outermost) return adjusted;
   else return *ctx.types().qualify(adjusted, outermost->qualifiers);

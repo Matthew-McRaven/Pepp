@@ -39,10 +39,8 @@
  */
 #pragma once
 
-#include <expected>
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -62,6 +60,6 @@ struct ParameterList {
 // <parameter-declaration> ::= <declaration-specifiers> (<declarator> | [<abstract-declarator>]) (C23 6.7.6)
 // Consume an optional <parameter-type-list> and its ')', and return the parameter list. The caller must have consumed
 // the '('.
-std::expected<ParameterList, ParseError> read_parameter_list(ParserState &parser);
+ParameterList parse_parameter_type_list(ParserState &parser);
 
 } // namespace pepp::tc::c

@@ -41,9 +41,10 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/math/bitmanip/mask.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -56,27 +57,6 @@ struct PPValue {
   bool is_unsigned = false;
 };
 
-struct BinaryOperator {
-  Punct punct;
-  // A larger value binds tighter.
-  u8 precedence;
-};
-
-constexpr BinaryOperator binary_operators[] = {
-    {Punct::Pipe2, 1},    {Punct::Amp2, 2},     {Punct::Pipe, 3},   {Punct::Caret, 4},    {Punct::Amp, 5},
-    {Punct::Eq2, 6},      {Punct::BangEq, 6},   {Punct::LAngle, 7}, {Punct::LAngleEq, 7}, {Punct::RAngle, 7},
-    {Punct::RAngleEq, 7}, {Punct::LAngle2, 8},  {Punct::RAngle2, 8}, {Punct::Plus, 9},    {Punct::Minus, 9},
-    {Punct::Star, 10},    {Punct::Slash, 10},   {Punct::Percent, 10},
-};
-
-// Returns the precedence of a token used as a binary operator, or 0 if it is not one.
-u8 binary_precedence(const Token &tok) noexcept {
-  if (tok.category != TokenCategory::Punct) return 0;
-  for (const auto &op : binary_operators)
-    if (op.punct == tok.punct()) return op.precedence;
-  return 0;
-}
-
 // The evaluator for #if and #elif expressions, computed at the width of intmax_t.
 class ConstExprEval {
 public:
@@ -85,17 +65,21 @@ public:
 
   i64 evaluate() {
     const PPValue val = parse_conditional();
-    if (!_cursor.peek().is_eof()) _ctx.report(_cursor.location(), Severity::Error, "extra tokens in #if expression");
+    if (!_cursor.at_end()) report_at_next_token(PPNullaryError::ExtraTokensInIf);
     return static_cast<i64>(val.bits);
   }
 
 private:
   PPValue parse_conditional();
   // Parse operators that bind at least as tightly as a minimum precedence.
-  PPValue parse_binary(u8 min_precedence);
+  PPValue parse_binary(int min_precedence);
   PPValue parse_unary();
   PPValue parse_primary();
   PPValue apply(const Token &op, PPValue lhs, PPValue rhs);
+  // Unlike the cursor's location, the next token keeps its macro expansion.
+  void report_at_next_token(PPNullaryError error) {
+    report_error(_ctx, {_cursor.at_end() ? SourceSite(_cursor.location()) : SourceSite(_cursor.peek()), error});
+  }
   // Wrap a bit pattern to the width of intmax_t.
   PPValue wrap(u64 bits, bool is_unsigned) const noexcept {
     return {is_unsigned ? bits & bits::mask(_width) : bits::sign_extend(bits, _width), is_unsigned};
@@ -116,7 +100,7 @@ PPValue ConstExprEval::parse_conditional() {
   const PPValue then_val = parse_conditional();
   _eval_active = saved;
   if (!match(_cursor, Punct::Colon)) {
-    _ctx.report(_cursor.location(), Severity::Error, "expected ':' in #if ternary expression");
+    report_at_next_token(PPNullaryError::ExpectedColonInIf);
     return then_val;
   }
   _eval_active = saved && (cond.bits == 0);
@@ -125,20 +109,20 @@ PPValue ConstExprEval::parse_conditional() {
   return wrap(cond.bits != 0 ? then_val.bits : else_val.bits, then_val.is_unsigned || else_val.is_unsigned);
 }
 
-PPValue ConstExprEval::parse_binary(u8 min_precedence) {
+PPValue ConstExprEval::parse_binary(int min_precedence) {
   PPValue lhs = parse_unary();
-  for (;;) {
-    const u8 precedence = binary_precedence(_cursor.peek());
-    if (precedence == 0 || precedence < min_precedence) return lhs;
-    const Token &op = _cursor.advance();
+  for (auto op = binary_op_of(_cursor.peek()); op && expr::precedence(*op) >= min_precedence;
+       op = binary_op_of(_cursor.peek())) {
+    const Token &token = _cursor.advance();
     // Once the left operand of && or || decides the result, suppress errors from the right operand.
     const bool saved = _eval_active;
-    if (op.is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
-    else if (op.is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
-    const PPValue rhs = parse_binary(static_cast<u8>(precedence + 1));
+    if (token.is_punct(Punct::Amp2)) _eval_active = saved && lhs.bits != 0;
+    else if (token.is_punct(Punct::Pipe2)) _eval_active = saved && lhs.bits == 0;
+    const PPValue rhs = parse_binary(expr::precedence(*op) + 1);
     _eval_active = saved;
-    lhs = apply(op, lhs, rhs);
+    lhs = apply(token, lhs, rhs);
   }
+  return lhs;
 }
 
 PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
@@ -173,8 +157,7 @@ PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
     const bool is_div = op.is_punct(Punct::Slash);
     if (rhs.bits == 0) {
       if (_eval_active)
-        _ctx.report(op.location, Severity::Error,
-                    is_div ? "division by zero in #if expression" : "modulo by zero in #if expression");
+        report_error(_ctx, {op, is_div ? PPNullaryError::DivisionByZeroInIf : PPNullaryError::ModuloByZeroInIf});
       return {0, is_unsigned};
     }
     if (is_unsigned) return wrap(is_div ? lhs.bits / rhs.bits : lhs.bits % rhs.bits, true);
@@ -204,21 +187,20 @@ PPValue ConstExprEval::parse_unary() {
 }
 
 PPValue ConstExprEval::parse_primary() {
-  if (_cursor.peek().is_eof()) {
-    _ctx.report(_cursor.location(), Severity::Error, "expected expression in #if");
+  if (_cursor.at_end()) {
+    report_at_next_token(PPNullaryError::ExpectedExpressionInIf);
     return {0, false};
   }
   if (match(_cursor, Punct::LParen)) {
     const PPValue val = parse_conditional();
-    if (!match(_cursor, Punct::RParen))
-      _ctx.report(_cursor.location(), Severity::Error, "expected ')' in #if expression");
+    if (!match(_cursor, Punct::RParen)) report_at_next_token(PPNullaryError::ExpectedRParenInIf);
     return val;
   }
   const Token &tok = _cursor.advance();
-  if (tok.is_category(CCategory::PPNum)) {
+  if (tok.is_category(CCategory::PPNumber)) {
     if (auto lit = parse_int_literal(tok.text, _ctx.layout(), _ctx.options()))
       return wrap(lit->value, lit->is_unsigned());
-    _ctx.report(tok.location, Severity::Error, fmt::format("invalid integer constant '{}' in #if", tok.text));
+    report_error(_ctx, {tok, PPUnaryError::InvalidIntegerInIf, tok.text});
     return {0, false};
   }
   if (tok.category == TokenCategory::Char) {
@@ -237,7 +219,7 @@ PPValue ConstExprEval::parse_primary() {
     if (_ctx.options().std >= CStd::C23 && tok.text == "true") return {1, false};
     return {0, false};
   }
-  _ctx.report(tok.location, Severity::Error, fmt::format("unexpected token '{}' in #if", tok.text));
+  report_error(_ctx, {tok, PPUnaryError::UnexpectedTokenInIf, tok.text});
   return {0, false};
 }
 

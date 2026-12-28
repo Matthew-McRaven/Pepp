@@ -38,18 +38,6 @@ struct Parts {
   bool is_hex = false;
 };
 
-// Move the digits at the front of the text to the end of the output, dropping separators. Returns the number moved, or
-// nullopt if a separator is misplaced.
-std::optional<std::size_t> read_digits(std::string_view &text, bits::Radix radix, bool allow_separators,
-                                       std::string &out) {
-  const auto run = take_digit_run(text, radix, allow_separators);
-  if (!run) return std::nullopt;
-  const auto before = out.size();
-  for (const char c : *run)
-    if (c != '\'') out += c;
-  return out.size() - before;
-}
-
 // The size of the significand of a floating constant.
 struct Significand {
   std::size_t digit_count;
@@ -60,13 +48,13 @@ struct Significand {
 // whether a point was present.
 std::expected<Significand, FloatLiteralError> read_significand(std::string_view &text, bits::Radix radix,
                                                                bool allow_separators, std::string &out) {
-  const auto whole = read_digits(text, radix, allow_separators, out);
+  const auto whole = append_digits(text, radix, allow_separators, out);
   if (!whole) return invalid_digits();
   const bool has_point = text.starts_with('.');
   if (!has_point) return Significand{*whole, false};
   text.remove_prefix(1);
   out += '.';
-  const auto fraction = read_digits(text, radix, allow_separators, out);
+  const auto fraction = append_digits(text, radix, allow_separators, out);
   if (!fraction) return invalid_digits();
   else return Significand{*whole + *fraction, true};
 }
@@ -83,7 +71,7 @@ std::expected<bool, FloatLiteralError> read_exponent(std::string_view &text, boo
     out += text.front();
     text.remove_prefix(1);
   }
-  const auto digits = read_digits(text, bits::Radix::Decimal, allow_separators, out);
+  const auto digits = append_digits(text, bits::Radix::Decimal, allow_separators, out);
   if (!digits || *digits == 0) return invalid_digits();
   else return true;
 }

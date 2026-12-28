@@ -86,12 +86,4 @@ TEST_CASE("C context pre-interns preprocessor names and keywords", "[scope:core]
   for (const auto ident : {PPIdent::Include, PPIdent::Once})
     CHECK_FALSE(ctx.keywords().classify(id_of(ident), options));
   CHECK(!ctx.keywords().classify(ctx.idents().intern("not_a_keyword"), options));
-  // Compare both keyword lookups in C89 and C23.
-  CompileOptions c89;
-  c89.std = CStd::C89;
-  for (const char *text : {"constexpr", "__asm__", "typeof", "inline", "while"}) {
-    const auto id = ctx.idents().intern(text);
-    for (const auto &opts : {options, c89})
-      CHECK(ctx.keywords().classify(id, opts) == classify_keyword(text, opts));
-  }
 }

@@ -77,8 +77,8 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CompileContext ctx(layout);
     auto &builtins = ctx.builtin_types();
     const auto check_common_type = [&](TypeRef lhs, TypeRef rhs, TypeRef expected_type) {
-      CHECK(usual_arithmetic_type(lhs, rhs, builtins) == expected_type);
-      CHECK(usual_arithmetic_type(rhs, lhs, builtins) == expected_type);
+      CHECK(common_real_type(lhs, rhs, builtins) == expected_type);
+      CHECK(common_real_type(rhs, lhs, builtins) == expected_type);
     };
 
     const auto *int_type = builtins.get(IntKind::Int);
@@ -106,10 +106,10 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     check_common_type(int_type, float_type, float_type);
     check_common_type(float_type, double_type, double_type);
     check_common_type(double_type, long_double_type, long_double_type);
-    CHECK_FALSE(usual_arithmetic_type(builtins.get(BuiltinKind::Void), float_type, builtins));
-    CHECK_FALSE(usual_arithmetic_type(TypeRef{}, float_type, builtins));
+    CHECK_FALSE(common_real_type(builtins.get(BuiltinKind::Void), float_type, builtins));
+    CHECK_FALSE(common_real_type(TypeRef{}, float_type, builtins));
     const auto pointer = TypeRef{ctx.types().pointer_to({int_type, {}})};
-    CHECK_FALSE(usual_arithmetic_type(int_type, pointer, builtins));
+    CHECK_FALSE(common_real_type(int_type, pointer, builtins));
     // A cast converts arithmetic to arithmetic, or anything to void.
     CHECK(can_cast(float_type, int_type));
     CHECK(can_cast(builtins.get(BuiltinKind::Void), pointer));

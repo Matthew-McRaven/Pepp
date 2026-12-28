@@ -40,24 +40,67 @@
 
 #include "core/langs/c/pp/preproc.hpp"
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 #include "core/langs/c/lex/lexer.hpp"
-#include "core/langs/c/pp/pragma.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
+namespace {
+
+struct PragmaOperand {
+  std::vector<Token> tokens;
+  bool complete = false;
+};
+
+// Returns the tokens of a parenthesized string through the first mismatch. Leaves an Eof pending.
+PragmaOperand read_pragma_operand(SourceStack &sources) {
+  constexpr bool (*predicates[])(const Token &) = {
+      [](const Token &tok) { return tok.is_punct(Punct::LParen); },
+      [](const Token &tok) { return tok.category == lex::TokenCategory::String; },
+      [](const Token &tok) { return tok.is_punct(Punct::RParen); },
+  };
+  PragmaOperand operand;
+  for (const auto matches : predicates) {
+    const auto input = sources.read();
+    const Token &tok = *input.tok;
+    if (tok.is_eof()) {
+      sources.put_back(input);
+      return operand;
+    }
+    operand.tokens.push_back(tok);
+    if (!matches(tok)) return operand;
+  }
+  operand.complete = true;
+  return operand;
+}
+
+// Form a #pragma line from the string literal's token text, unescaping only quotes and backslashes.
+std::string destringize(const Token &str) {
+  std::string text = "#pragma ";
+  std::string_view body = str.text.substr(str.text.find('"') + 1);
+  body.remove_suffix(1);
+  for (std::size_t i = 0; i < body.size(); ++i) {
+    if (body[i] == '\\' && i + 1 < body.size() && (body[i + 1] == '\\' || body[i + 1] == '"')) ++i;
+    text.push_back(body[i]);
+  }
+  return text;
+}
+
+} // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
-    : _ctx(ctx),
-      _macros(ctx.long_arena(), ctx.idents()),
-      _sources(ctx, _macros),
-      _subst(ctx, [this](std::span<Token> tokens) { return expand_tokens(tokens); }),
-      _directives(ctx, _macros, _sources,
-                  [this](std::span<Token> tokens, ExpansionMode mode) { return expand_bounded(tokens, mode); }) {
+    : _ctx(ctx), _macros(ctx.long_arena(), ctx.idents()), _sources(ctx, _macros),
+      _subst(ctx, [this](std::span<const Token> tokens) { return expand_tokens(tokens); }),
+      _directives(ctx, _macros, _sources, [this](std::span<const Token> tokens, ExpansionMode mode) {
+        return expand_until_eof(tokens, mode);
+      }) {
   install_predefined_macros(ctx, _macros);
 }
 
-void Preprocessor::define_cli(std::string_view spec) {
+void Preprocessor::define(std::string_view spec) {
   const auto eq = spec.find('=');
   if (eq == std::string_view::npos) define(spec, "1");
   else define(spec.substr(0, eq), spec.substr(eq + 1));
@@ -71,56 +114,57 @@ void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
-void Preprocessor::include_cli(std::string_view path) {
-  _command_line_includes.append(fmt::format("#include \"{}\"\n", path));
-}
-
-void Preprocessor::open(support::SourceFileID file_id) {
+void Preprocessor::open(support::SourceFileID file_id, std::span<const std::string> includes) {
   _sources.open(file_id);
   _directives.reset(file_id);
-  if (_command_line_includes.empty()) return;
+  if (includes.empty()) return;
+  std::string text;
+  for (const auto &path : includes) text += fmt::format("#include \"{}\"\n", path);
   // <command-line> has no directory, so its includes search the working directory first, as in GCC.
   const auto id = _ctx.sources().find_or_add("<command-line>");
-  _ctx.sources().set_contents(id, _command_line_includes);
+  _ctx.sources().set_contents(id, text);
   _sources.enter_include(id, std::nullopt);
 }
 
 Token *Preprocessor::next_token() {
-  for (;;) {
-    const auto input = _sources.read();
-    Token *tok = input.tok;
-    if (tok->is_eof()) {
-      if (input.origin != SourceStack::TokenOrigin::File) return tok;
-      if (_sources.include_depth() > 0) {
-        _sources.leave_include();
-        continue;
-      }
-      _directives.finish(_sources.main_file());
-      return tok;
-    }
-    if (input.origin == SourceStack::TokenOrigin::Verbatim) return tok;
-    if (input.starts_directive()) {
-      if (const auto pragma = _directives.run_directive(*tok)) _sources.push_verbatim(*pragma);
-      continue;
-    }
-    if (tok->is_ident(PPIdent::PragmaOperator) && run_pragma_operator(tok)) continue;
-    if (try_expand(tok)) continue;
-    return tok;
-  }
+  Token *tok = nullptr;
+  do tok = try_read_token();
+  while (!tok);
+  return tok;
 }
 
-std::expected<void, PPError> Preprocessor::open_file(std::string_view path) {
+Token *Preprocessor::try_read_token() {
+  const auto input = _sources.read();
+  Token *tok = input.tok;
+  if (tok->is_eof()) {
+    if (_sources.include_depth() > 0) {
+      _sources.leave_include();
+      return nullptr;
+    }
+    _directives.finish(_sources.main_file());
+    return tok;
+  } else if (input.disable_macro_expansion) return tok;
+  else if (input.starts_directive()) {
+    if (const auto pragma = _directives.run_directive(*tok))
+      _sources.push_tokens(*pragma, {.disable_macro_expansion = true});
+    return nullptr;
+  } else if (tok->is_ident(PPIdent::PragmaOperator) && run_pragma_operator(tok)) return nullptr;
+  else return try_expand(tok) ? nullptr : tok;
+}
+
+std::expected<void, PPError> Preprocessor::open_file(std::string_view path, std::span<const std::string> includes) {
   const auto id = load_file(bts::VirtualFS::normalize_path(path));
   if (!id) return std::unexpected(PPError({}, PPUnaryError::CannotOpenSource, path));
-  open(id);
+  open(id, includes);
   return {};
 }
 
-std::expected<void, PPError> Preprocessor::open_string(std::string name, std::string contents) {
+std::expected<void, PPError> Preprocessor::open_string(std::string name, std::string contents,
+                                                       std::span<const std::string> includes) {
   const auto id = _ctx.sources().find_or_add(std::move(name));
   if (!_ctx.sources().set_contents(id, contents))
     return std::unexpected(PPError({}, PPUnaryError::SourceAlreadyRead, _ctx.sources().name(id)));
-  open(id);
+  open(id, includes);
   return {};
 }
 
@@ -129,7 +173,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   if (!operand.complete) {
     report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
     tok->set_flag(CTokenFlag::Diagnosed);
-    _sources.replay(operand.tokens);
+    _sources.reinject(operand.tokens);
     return false;
   }
   const std::string text = destringize(operand.tokens[1]);
@@ -143,7 +187,8 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   line[0].set_flag(lex::TokenFlag::AtBol);
   // The pragma ends its line. A # after it did not start a line, so it must not start a directive.
   if (Token *after = _sources.peek(); !after->is_punct(Punct::Hash)) after->set_flag(lex::TokenFlag::AtBol);
-  if (const auto pragma = _directives.run_directive_line(line[0], line.subspan(1))) _sources.push_verbatim(*pragma);
+  if (const auto pragma = _directives.run_directive_line(line[0], line.subspan(1)))
+    _sources.push_tokens(*pragma, {.disable_macro_expansion = true});
   return true;
 }
 

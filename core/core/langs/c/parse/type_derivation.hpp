@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include <optional>
 #include <span>
 #include "core/langs/c/parse/declarator.hpp"
@@ -26,17 +25,14 @@ namespace pepp::tc::c {
 // Returns an array of the element type. Without a count, the array has unknown size. Rejects a function element, an
 // incomplete element, an element with a flexible array member, and a size too large for sizeof to yield
 // (C23 6.5.3.4p5). Errors point to the given location.
-std::expected<QualifiedType, ParseError> derive_array_type(QualifiedType element, std::optional<u64> count,
-                                                           SourceSite site, CompileContext &ctx);
+QualifiedType derive_array_type(QualifiedType element, std::optional<u64> count, SourceSite site, CompileContext &ctx);
 
-// Returns the type derived from a base type by declarator operations (C23 6.7.6.1p1, 6.7.6.2p3, 6.7.6.3p4). Rejects
+// Returns the type derived from a base type by declarator chunks (C23 6.7.6.1p1, 6.7.6.2p3, 6.7.6.3p4). Rejects
 // 'static' and qualifiers in every array's brackets (C23 6.7.6.2p1).
-std::expected<QualifiedType, ParseError>
-derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx);
+QualifiedType derive_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx);
 
 // Returns the type of a parameter after the adjustment of C23 6.7.6.3p6-7, with the outermost array's qualifiers on the
 // resulting pointer. Rejects 'static' or qualifiers in any other array (C23 6.7.6.2p1).
-std::expected<QualifiedType, ParseError>
-derive_parameter_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx);
+QualifiedType derive_parameter_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx);
 
 } // namespace pepp::tc::c

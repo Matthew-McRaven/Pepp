@@ -18,13 +18,15 @@
 #include <algorithm>
 #include <catch/catch.hpp>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "core/compile/lex/token_buffer.hpp"
-#include "core/langs/c/pp/output.hpp"
 #include "core/langs/c/pp/preproc.hpp"
+#include "core/langs/c/pp/preprocessed_writer.hpp"
 
 namespace {
 
@@ -62,6 +64,26 @@ std::vector<Token> preprocess_string(Preprocessor &pp, std::string name, std::st
 std::vector<std::string> token_texts(const std::vector<Token> &tokens) {
   std::vector<std::string> out;
   for (const auto &tok : tokens) out.emplace_back(tok.text);
+  return out;
+}
+
+struct PreprocessedText {
+  std::vector<std::string> tokens;
+  std::string output;
+  std::vector<std::string> messages;
+};
+
+// Preprocess the first file. Each pair is a path and its contents.
+PreprocessedText preprocess(std::initializer_list<std::pair<std::string, std::string>> files,
+                            CompileOptions options = {}) {
+  CompileContext ctx(rv32_data_layout(), std::move(options));
+  for (const auto &[path, contents] : files) ctx.vfs().add_file(path, contents);
+  Preprocessor pp(ctx);
+  const auto tokens = preprocess_file(pp, files.begin()->first);
+  PreprocessedWriter writer(ctx, false);
+  for (const auto &tok : tokens) writer.add(tok);
+  PreprocessedText out{.tokens = token_texts(tokens), .output = writer.finish()};
+  for (const auto &diagnostic : diagnostics_of(ctx)) out.messages.push_back(diagnostic.message);
   return out;
 }
 
@@ -112,16 +134,18 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     opts.std = CStd::C23;
     CompileContext ctx(rv32_data_layout(), opts);
     Preprocessor pp(ctx);
-    pp.define_cli("FLAG");
-    pp.define_cli("EMPTY=");
-    pp.define_cli("caf\\u00e9=42==42");
-    pp.define_cli("na\u00efve");
+    pp.define("FLAG");
+    pp.define("EMPTY=");
+    pp.define("ONE= 1");
+    pp.define("caf\\u00e9=42==42");
+    pp.define("na\u00efve");
     CHECK(pp.is_defined("EMPTY"));
     CHECK(pp.is_defined("caf\u00e9"));
     CHECK(pp.is_defined("na\\u00efve"));
-    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG EMPTY caf\u00e9 na\\u00efve");
+    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG EMPTY caf\u00e9 na\\u00efve+ONE");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "==", "42", "1"});
+    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "==", "42", "1", "+", "1"});
+    CHECK_FALSE(list.back().has_space());
 
     pp.undef("caf\u00e9");
     pp.undef("na\\u00efve");
@@ -149,12 +173,13 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
     CHECK(pp_tokens("#define STR(x) #x\nSTR((1,\n2))\n") == std::vector<std::string>{"\"(1, 2)\""});
   }
 
-  SECTION("stringizing preserves a digraph's spelling") {
-    CHECK(pp_tokens("#define STR(x) #x\nSTR(<:) STR([)\n") == std::vector<std::string>{"\"<:\"", "\"[\""});
+  SECTION("stringizing preserves the spelling of a digraph and a stray character") {
+    CHECK(pp_tokens("#define STR(x) #x\nSTR(<:) STR([) STR(@ \\n)\n") ==
+          std::vector<std::string>{"\"<:\"", "\"[\"", "\"@ \\n\""});
   }
 
   SECTION("nested calls expand during argument prescan") {
-    CHECK(pp_tokens("#define F(x) x\nF(F(1))\n") == std::vector<std::string>{"1"});
+    CHECK(pp_tokens("#define F(x) x\nF(F(1)) F()\n") == std::vector<std::string>{"1"});
   }
 
   SECTION("the last replacement token remains ineligible across lookahead") {
@@ -162,9 +187,16 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"bar", "F", "(", "2", ")", "bar", "3"});
   }
 
-  SECTION("GNU comma elision supports named variadic arguments") {
+  SECTION("commas split arguments only outside parentheses and before the variable arguments") {
+    CHECK(pp_tokens("#define F(a, b, ...) a b __VA_ARGS__\nF((x, y),, __COUNTER__, z)\n") ==
+          std::vector<std::string>{"(", "x", ",", "y", ")", "0", ",", "z"});
+  }
+
+  SECTION("GNU comma elision needs omitted variable arguments") {
     CHECK(pp_tokens("#define GLOG(fmt, args...) g(fmt, ## args)\nGLOG(\"c\") GLOG(\"d\", 3)\n") ==
           std::vector<std::string>{"g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});
+    CHECK(pp_tokens("#define G(f, ...) p(f, ## __VA_ARGS__)\nG(1,) G(1)\n") ==
+          std::vector<std::string>{"p", "(", "1", ",", ")", "p", "(", "1", ")"});
   }
 
   SECTION("expansion preserves which hashes can start directives") {
@@ -185,23 +217,16 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
   }
 
   SECTION("malformed definitions and calls diagnose without aborting expansion") {
-    CompileContext ctx(rv32_data_layout());
-    Preprocessor pp(ctx);
-    const auto list = preprocess_string(pp, "args.c",
-                                        "#define D(a, a) a\n#define A ## x\n#define B x ##\n#define C(a) #b\n"
-                                        "#define H(a, ...) #a #__VA_ARGS__\n#define O #b\n"
-                                        "#define F(a) a\n#define G(a, b) a b\nF(1, 2) G(3) x\n");
-    CHECK(token_texts(list) == std::vector<std::string>{"1", "3", "x"});
-    CHECK(pp.is_defined("H"));
-    CHECK(pp.is_defined("O"));
-    const auto errors = diagnostics_of(ctx);
-    REQUIRE(errors.size() == 6);
-    CHECK(errors[0].message == to_string(PPUnaryError::DuplicateParameter, "a"));
-    for (const auto &error : std::span(errors).subspan(1, 2))
-      CHECK(error.message == to_string(PPNullaryError::PasteAtEdge));
-    CHECK(errors[3].message == to_string(PPNullaryError::HashWithoutParameter));
-    CHECK(errors[4].message == to_string(PPUnaryError::TooManyArguments, "F"));
-    CHECK(errors[5].message == to_string(PPUnaryError::TooFewArguments, "G"));
+    const auto result = preprocess({{"/args.c", "#define D(a, a) a\n#define A ## x\n#define B x ##\n#define C(a) #b\n"
+                                                "#define H(a, ...) #a #__VA_ARGS__\n#define O #b\n"
+                                                "#define F(a) a\n#define G(a, b) a b\nF(1, 2) G(3) x\n"
+                                                "#if defined H && defined O\ny\n#endif\n"}});
+    CHECK(result.tokens == std::vector<std::string>{"1", "3", "x", "y"});
+    CHECK(result.messages ==
+          std::vector<std::string>{
+              to_string(PPUnaryError::DuplicateParameter, "a"), to_string(PPNullaryError::PasteAtEdge),
+              to_string(PPNullaryError::PasteAtEdge), to_string(PPNullaryError::HashWithoutParameter),
+              to_string(PPUnaryError::TooManyArguments, "F"), to_string(PPUnaryError::TooFewArguments, "G")});
   }
 
   SECTION("directives inside an invocation run once and pragmas precede the replacement") {
@@ -324,17 +349,20 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     layout.intmax_type = IntKind::Long;
     CompileOptions opts;
     opts.std = CStd::C23;
-    CHECK(pp_tokens("#if 2 + 3 * 4 == 14 && -1 < 0 && -1U > 0 && true && UNKNOWN_SYM == 0\n"
+    CHECK(pp_tokens("#if 2 + 3 * 4 == 14 && 1 << 2 + 1 == 8 && -1 < 0 && -1U > 0 && true && UNKNOWN_SYM == 0\n"
                     "precedence\n#endif\n"
                     "#if 0x7fffffff + 1 < 0 && 0xffffffffu + 1 == 0 && -1 >> 40 == -1\nwrap\n#endif\n"
                     "#if '\\xff\\xff\\xff\\xff' < 0 && L'\\xffffffff' < 0 && '\\xff' > 0 && !(u'\\xffff' > -1)\n"
                     "characters\n#endif\n"
+                    "#if 8 - 3 - 2 == 3 && (1 ? 0 : 1 ? 2 : 3) == 0\n"
+                    "associativity\n#endif\n"
                     "#if (0 && (1 / 0)) || (1 || (1 / 0)) && (1 ? 1 : (1 / 0)) && (0 ? (1 / 0) : 1)\n"
-                    "short_circuit\n#endif\n", layout, opts) ==
-          std::vector<std::string>{"precedence", "wrap", "characters", "short_circuit"});
+                    "short_circuit\n#endif\n",
+                    layout, opts) ==
+          std::vector<std::string>{"precedence", "wrap", "characters", "associativity", "short_circuit"});
   }
 
-  SECTION("missing operands point to the end of the directive") {
+  SECTION("#if errors locate a missing operand at the directive's end and note a token's macro expansion") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);
     (void)preprocess_string(pp, "missing.c",
@@ -343,18 +371,24 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                             "#endif\n"
                             "#if 0\n"
                             "#elif INCOMPLETE\n"
+                            "#endif\n"
+                            "#define QUOTIENT 1 / 0\n"
+                            "#if QUOTIENT\n"
                             "#endif\n");
     const auto &diagnostics = ctx.diagnostics();
-    REQUIRE(diagnostics.count() == 2);
+    REQUIRE(diagnostics.count() == 3);
     auto diagnostic = diagnostics.begin();
     const auto file = ctx.sources().find("missing.c");
     for (const auto end : {support::Location(1, 7), support::Location(4, 16)}) {
       CHECK(diagnostic->first.file == file);
       CHECK(diagnostic->first.span.lower() == end);
       CHECK(diagnostic->first.span.upper() == end);
-      CHECK(diagnostic->second.message == "expected expression in #if");
+      CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedExpressionInIf));
       ++diagnostic;
     }
+    CHECK(diagnostic->second.message == to_string(PPNullaryError::DivisionByZeroInIf));
+    REQUIRE(diagnostic->second.notes.size() == 1);
+    CHECK(diagnostic->second.notes.front().message == "in expansion of macro 'QUOTIENT'");
   }
 
   SECTION("invalid tokens are reported only if they survive preprocessing") {
@@ -366,7 +400,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                                   "#endif\n"
                                   "#warning don't\n"
                                   "#error stop now\n"
-                                  "'\\x' @\n");
+                                  "'\\x' \x01\n");
     REQUIRE(ctx.diagnostics().count() == 2);
     auto directive = ctx.diagnostics().begin();
     CHECK(directive->first.span.lower() == support::Location(3, 0));
@@ -380,8 +414,8 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     for (const auto &tok : list) report_if_invalid(tok, ctx);
     const auto diagnostics = diagnostics_of(ctx);
     REQUIRE(diagnostics.size() == 4);
-    CHECK(diagnostics[2].message == to_string(LexError::InvalidChar));
-    CHECK(diagnostics[3].message == to_string(PPUnaryError::StrayCharacter, "@"));
+    CHECK(diagnostics[2].message == to_string(LexError::InvalidChar, "'\\x'"));
+    CHECK(diagnostics[3].message == "stray '\\1' in program");
   }
 
   SECTION("defined produced by macro expansion is evaluated") {
@@ -463,77 +497,61 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   }
 
   SECTION("#embed limit truncates the resource and a bad parameter embeds nothing") {
-    CompileContext ctx(rv32_data_layout());
-    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
-    ctx.vfs().add_file("/proj/limit.c", "#define N 2\n#define R \"abc.bin\"\n"
-                                        "#embed \"abc.bin\" limit(3)\n#embed \"abc.bin\" __limit__(N)\n"
-                                        "#embed \"abc.bin\" limit(100)\n#embed \"abc.bin\" limit(0)\n"
-                                        "#embed R limit(1)\n#embed \"abc.bin\" limit(1) limit(2)\n"
-                                        "#embed \"abc.bin\" frobnicate\n#embed \"abc.bin\" gnu::frob(1)\n"
-                                        "#embed \"abc.bin\" limit(defined N)\n#embed \"abc.bin\" limit(-1)\n"
-                                        "#embed \"abc.bin\" limit[1]\n#embed \"abc.bin\" limit(1\n"
-                                        "#embed \"abc.bin\" limit()\n");
-    Preprocessor pp(ctx);
-    std::vector<std::string_view> embedded;
-    for (const auto &tok : preprocess_file(pp, "/proj/limit.c"))
-      if (tok.is_category(CCategory::Embed)) embedded.push_back(tok.decoded_str);
-    CHECK(embedded == std::vector<std::string_view>{"ABC", "AB", "ABCDEF", "A"});
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 8);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::DuplicateEmbedParameter, "limit"));
-    CHECK(diagnostics[1].message == to_string(PPUnaryError::UnknownEmbedParameter, "frobnicate"));
-    CHECK(diagnostics[2].message == to_string(PPUnaryError::UnknownEmbedParameter, "gnu::frob"));
-    CHECK(diagnostics[3].message == to_string(PPNullaryError::DefinedInEmbedParameter));
-    CHECK(diagnostics[4].message == to_string(PPNullaryError::NegativeEmbedOperand));
-    CHECK(diagnostics[5].message == to_string(PPUnaryError::ExpectedLParenAfter, "limit"));
-    CHECK(diagnostics[6].message == to_string(PPUnaryError::ExpectedRParenAfterOperand, "limit"));
-    // limit() reaches the #if evaluator, which reports the missing expression.
-    CHECK(diagnostics[7].message == "expected expression in #if");
+    const auto result =
+        preprocess({{"/proj/limit.c", "#define N 2\n#define R \"abc.bin\"\n"
+                                      "#embed \"abc.bin\" limit(3)\n#embed \"abc.bin\" __limit__(N)\n"
+                                      "#embed \"abc.bin\" limit(100)\n#embed \"abc.bin\" limit(0)\n"
+                                      "#embed R limit(1)\n#embed \"abc.bin\" limit(1) limit(2)\n"
+                                      "#embed \"abc.bin\" frobnicate\n#embed \"abc.bin\" gnu::frob(1)\n"
+                                      "#embed \"abc.bin\" limit(defined N)\n#embed \"abc.bin\" limit(-1)\n"
+                                      "#embed \"abc.bin\" limit[1]\n#embed \"abc.bin\" limit(1\n"
+                                      "#embed \"abc.bin\" limit()\n"},
+                    {"/proj/abc.bin", "ABCDEF"}});
+    CHECK(result.output == "65,66,67\n65,66\n65,66,67,68,69,70\n65\n");
+    CHECK(result.messages == std::vector<std::string>{to_string(PPUnaryError::DuplicateEmbedParameter, "limit"),
+                                                      to_string(PPUnaryError::UnknownEmbedParameter, "frobnicate"),
+                                                      to_string(PPUnaryError::UnknownEmbedParameter, "gnu::frob"),
+                                                      to_string(PPNullaryError::DefinedInEmbedParameter),
+                                                      to_string(PPNullaryError::NegativeEmbedOperand),
+                                                      to_string(PPUnaryError::ExpectedLParenAfter, "limit"),
+                                                      to_string(PPUnaryError::ExpectedRParenAfterOperand, "limit"),
+                                                      // limit() reaches the #if evaluator.
+                                                      to_string(PPNullaryError::ExpectedExpressionInIf)});
   }
 
   SECTION("#embed prefix and suffix wrap the bytes and if_empty replaces an empty resource") {
-    CompileContext ctx(rv32_data_layout());
-    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
-    ctx.vfs().add_file("/proj/empty.bin", "");
-    ctx.vfs().add_file("/proj/wrap.c", "#define P 1, 2,\n"
-                                       "#embed \"abc.bin\" limit(2) prefix(0, ) suffix(, 9)\n"
-                                       "#embed \"empty.bin\" prefix(0, ) suffix(, 9) if_empty(42)\n"
-                                       "#embed \"abc.bin\" if_empty(42) limit(0)\n"
-                                       "#embed \"abc.bin\" __prefix__(P) limit(1)\n"
-                                       "#embed \"abc.bin\" limit(1) prefix() suffix() if_empty()\n"
-                                       "#embed \"empty.bin\" prefix(1) suffix(2)\n"
-                                       "#embed \"abc.bin\" prefix\n#embed \"abc.bin\" prefix(1) prefix(2)\n"
-                                       "#embed \"abc.bin\" __suffix__[1]\n");
-    Preprocessor pp(ctx);
-    const auto list = preprocess_file(pp, "/proj/wrap.c");
-    PreprocessedWriter writer(ctx, false);
-    for (const auto &tok : list) writer.add(tok);
-    CHECK(writer.finish() == "0, 65,66 , 9\n42\n42\n1, 2, 65\n65\n");
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 3);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::ExpectedLParenAfter, "prefix"));
-    CHECK(diagnostics[1].message == to_string(PPUnaryError::DuplicateEmbedParameter, "prefix"));
-    CHECK(diagnostics[2].message == to_string(PPUnaryError::ExpectedLParenAfter, "suffix"));
+    const auto result =
+        preprocess({{"/proj/wrap.c", "#define P 1, 2,\n"
+                                     "#embed \"abc.bin\" limit(2) prefix(0, ) suffix(, 9)\n"
+                                     "#embed \"empty.bin\" prefix(0, ) suffix(, 9) if_empty(42)\n"
+                                     "#embed \"abc.bin\" if_empty(42) limit(0)\n"
+                                     "#embed \"abc.bin\" __prefix__(P) limit(1)\n"
+                                     "#embed \"abc.bin\" limit(1) prefix() suffix() if_empty()\n"
+                                     "#embed \"empty.bin\" prefix(1) suffix(2)\n"
+                                     "#embed \"abc.bin\" prefix\n#embed \"abc.bin\" prefix(1) prefix(2)\n"
+                                     "#embed \"abc.bin\" __suffix__[1]\n"},
+                    {"/proj/abc.bin", "ABCDEF"},
+                    {"/proj/empty.bin", ""}});
+    CHECK(result.output == "0, 65,66 , 9\n42\n42\n1, 2, 65\n65\n");
+    CHECK(result.messages == std::vector<std::string>{to_string(PPUnaryError::ExpectedLParenAfter, "prefix"),
+                                                      to_string(PPUnaryError::DuplicateEmbedParameter, "prefix"),
+                                                      to_string(PPUnaryError::ExpectedLParenAfter, "suffix")});
   }
 
   SECTION("__has_embed gives 0, 1 or 2, and an unknown parameter gives 0 without a diagnostic") {
-    CompileContext ctx(rv32_data_layout());
-    ctx.vfs().add_file("/proj/abc.bin", "ABCDEF");
-    ctx.vfs().add_file("/proj/empty.bin", "");
-    ctx.vfs().add_file("/proj/probe.c", "#define R \"abc.bin\"\n"
-                                        "__has_embed(\"abc.bin\") __has_embed(\"empty.bin\")\n"
-                                        "__has_embed(\"nope.bin\")\n"
-                                        "__has_embed(\"abc.bin\" limit(0)) __has_embed(R limit(1))\n"
-                                        "__has_embed(\"abc.bin\" gnu::frob) __has_embed(\"abc.bin\" frobnicate)\n"
-                                        "#if 0\n__has_embed(<<<)\n#endif\n"
-                                        "__has_embed(\"abc.bin\" limit(1) limit(2))\n"
-                                        "#if __has_embed(\"abc.bin\") == __STDC_EMBED_FOUND__\nok\n#endif\n");
-    Preprocessor pp(ctx);
-    const auto list = preprocess_file(pp, "/proj/probe.c");
-    CHECK(token_texts(list) == std::vector<std::string>{"1", "2", "0", "2", "1", "0", "0", "0", "ok"});
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 1);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::DuplicateEmbedParameter, "limit"));
+    const auto result =
+        preprocess({{"/proj/probe.c", "#define R \"abc.bin\"\n"
+                                      "__has_embed(\"abc.bin\") __has_embed(\"empty.bin\")\n"
+                                      "__has_embed(\"nope.bin\")\n"
+                                      "__has_embed(\"abc.bin\" limit(0)) __has_embed(R limit(1))\n"
+                                      "__has_embed(\"abc.bin\" gnu::frob) __has_embed(\"abc.bin\" frobnicate)\n"
+                                      "#if 0\n__has_embed(<<<)\n#endif\n"
+                                      "__has_embed(\"abc.bin\" limit(1) limit(2))\n"
+                                      "#if __has_embed(\"abc.bin\") == __STDC_EMBED_FOUND__\nok\n#endif\n"},
+                    {"/proj/abc.bin", "ABCDEF"},
+                    {"/proj/empty.bin", ""}});
+    CHECK(result.tokens == std::vector<std::string>{"1", "2", "0", "2", "1", "0", "0", "0", "ok"});
+    CHECK(result.messages == std::vector<std::string>{to_string(PPUnaryError::DuplicateEmbedParameter, "limit")});
   }
 
   SECTION("an unterminated computed __has_include operand leaves the next line pending") {
@@ -553,24 +571,21 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     // /inc is a string prefix of /inc2, but /inc2/w.h was not found in /inc.
     CompileOptions opts;
     opts.include_dirs = {{"/inc"}, {"/inc2"}, {"/inc3"}};
-    CompileContext ctx(rv32_data_layout(), opts);
-    ctx.vfs().add_file("/inc2/w.h",
-                       "two\n#if defined(__has_include) && __has_include_next(<w.h>)\n#include_next <w.h>\n#endif\n"
-                       "#include \"local.h\"\n#include_next <tail.h>\n");
-    ctx.vfs().add_file("/inc2/local.h", "local\n#include_next \"local.h\"\n");
-    ctx.vfs().add_file("/inc/local.h", "continued\n");
-    ctx.vfs().add_file("/inc2/tail.h", "skipped\n");
-    ctx.vfs().add_file("/inc3/w.h", "three\n");
-    ctx.vfs().add_file("/inc3/tail.h", "tail\n");
-    ctx.vfs().add_file("/main.c", "#include <w.h>\ndone\n");
-
-    Preprocessor pp(ctx);
-    auto list = preprocess_file(pp, "/main.c");
-    CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"two", "three", "local", "continued", "tail", "done"});
+    const auto result = preprocess(
+        {{"/main.c", "#include <w.h>\ndone\n"},
+         {"/inc2/w.h", "two\n#if defined(__has_include) && __has_include_next(<w.h>)\n#include_next <w.h>\n#endif\n"
+                       "#include \"local.h\"\n#include_next <tail.h>\n"},
+         {"/inc2/local.h", "local\n#include_next \"local.h\"\n"},
+         {"/inc/local.h", "continued\n"},
+         {"/inc2/tail.h", "skipped\n"},
+         {"/inc3/w.h", "three\n"},
+         {"/inc3/tail.h", "tail\n"}},
+        opts);
+    CHECK(result.tokens == std::vector<std::string>{"two", "three", "local", "continued", "tail", "done"});
+    CHECK(result.messages.empty());
   }
 
-  SECTION("#line, call-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
+  SECTION("#line, invocation-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
     CompileContext ctx(rv32_data_layout());
     ctx.vfs().add_file("/sub.h", "#line 200 \"virt.h\"\n__FILE__ __BASE_FILE__ __LINE__ __INCLUDE_LEVEL__\n");
     ctx.vfs().add_file("/top.c",
@@ -658,15 +673,16 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(pp_tokens(std::string(70000, '\n') + "#line 5\n__LINE__\n") == std::vector<std::string>{"5"});
   }
 
-  SECTION("missing and invalid #line numbers leave the previous mapping in effect") {
+  SECTION("a malformed directive reports one error and leaves the next line pending") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);
     const auto list = preprocess_string(pp, "line.c",
-                                        "#define BAD 2147483648\n#line 20 \"mapped.c\"\n"
-                                        "#line\n#line BAD\n__LINE__ __FILE__\n");
-    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\""});
+                                        "#define BAD 2147483648\n# 20 \"mapped.c\" 1\n"
+                                        "#line\n#line BAD\n__LINE__ __FILE__\n"
+                                        "#\n#unknown\n#undef\n#define F(x) x\n#line 40 F(1\n__LINE__\n");
+    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\"", "40"});
     const auto &diagnostics = ctx.diagnostics();
-    REQUIRE(diagnostics.count() == 2);
+    REQUIRE(diagnostics.count() == 5);
     auto diagnostic = diagnostics.begin();
     CHECK(diagnostic->second.message == to_string(PPNullaryError::InvalidLineNumber));
     CHECK(diagnostic->first.span.lower() == support::Location(0, 12));
@@ -675,32 +691,28 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     ++diagnostic;
     CHECK(diagnostic->second.message == to_string(PPNullaryError::ExpectedLineNumber));
     CHECK(diagnostic->first.span.lower() == support::Location(2, 0));
+    CHECK((++diagnostic)->second.message == to_string(PPUnaryError::InvalidDirective, "unknown"));
+    CHECK((++diagnostic)->second.message == to_string(PPNullaryError::ExpectedMacroNameAfterUndef));
+    CHECK((++diagnostic)->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
   }
 
   SECTION("a generated pragma preserves its name and a following inline hash") {
     CHECK(pp_tokens("#define first changed\n_Pragma(\"first\") # define X 1\nfirst X\n") ==
           std::vector<std::string>{"#", "pragma", "first", "#", "define", "X", "1", "changed", "X"});
+    CHECK(pp_tokens(R"src(_Pragma(L"\"a\\n\""))src") == std::vector<std::string>{"#", "pragma", R"("a\n")"});
+    CHECK(pp_tokens("_Pragma(\"\")") == std::vector<std::string>{"#", "pragma"});
   }
 
-  SECTION("malformed _Pragma operands replay tokens through EOF") {
-    CompileContext ctx(rv32_data_layout());
-    Preprocessor pp(ctx);
-    const auto list = preprocess_string(pp, "pragma.c", "_Pragma(\"first\" # tail\n_Pragma(\"last\"");
-    CHECK(token_texts(list) ==
+  SECTION("a malformed _Pragma stays in the output") {
+    const auto message = to_string(PPNullaryError::PragmaOperand);
+    const auto unclosed = preprocess({{"/a.c", "_Pragma(\"first\" # tail\n_Pragma(\"last\""}});
+    CHECK(unclosed.tokens ==
           std::vector<std::string>{"_Pragma", "(", "\"first\"", "#", "tail", "_Pragma", "(", "\"last\""});
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 2);
-    for (const auto &diagnostic : diagnostics) CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
-  }
-
-  SECTION("a built-in and malformed pragma leave the enclosing macro disabled") {
-    CompileContext ctx(rv32_data_layout());
-    Preprocessor pp(ctx);
-    const auto list = preprocess_string(pp, "pragma.c", "#define F __COUNTER__ _Pragma(F)\nF F\n");
-    CHECK(token_texts(list) == std::vector<std::string>{"0", "_Pragma", "(", "F", ")", "1", "_Pragma", "(", "F", ")"});
-    REQUIRE(ctx.diagnostics().count() == 2);
-    for (const auto &diagnostic : diagnostics_of(ctx))
-      CHECK(diagnostic.message == to_string(PPNullaryError::PragmaOperand));
+    CHECK(unclosed.messages == std::vector{message, message});
+    // F remains disabled after evaluating __COUNTER__ and _Pragma in its replacement.
+    const auto nested = preprocess({{"/a.c", "#define F __COUNTER__ _Pragma(F)\nF F\n"}});
+    CHECK(nested.tokens == std::vector<std::string>{"0", "_Pragma", "(", "F", ")", "1", "_Pragma", "(", "F", ")"});
+    CHECK(nested.messages == std::vector{message, message});
   }
 }
 
@@ -799,93 +811,116 @@ TEST_CASE("C Preprocessor feeds TokenBuffer and writes optional line markers",
   CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::HeaderNotFound, "missing.h"));
 }
 
-TEST_CASE("C Preprocessor feature probes leave the next token pending",
+TEST_CASE("C preprocessor counter output survives token buffer rollback",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  CompileContext ctx(rv32_data_layout());
+  Preprocessor pp(ctx);
+  REQUIRE(pp.open_string("main.c", "__COUNTER__ __COUNTER__"));
+  lex::TokenBuffer<Token, Preprocessor> tokens(pp);
+
+  {
+    lex::TokenBuffer<Token, Preprocessor>::Savepoint savepoint(tokens);
+    CHECK(tokens.advance().text == "0");
+    savepoint.rollback();
+  }
+
+  CHECK(tokens.advance().text == "0");
+  CHECK(tokens.advance().text == "1");
+  CHECK(tokens.peek().is_eof());
+  CHECK_FALSE(ctx.has_errors());
+}
+
+TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
+          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  constexpr int count = 500;
+  std::string header = "#define DECLS int a[] = {1, 2, 3, 4}; int b;\n";
+  for (int i = 0; i < count; ++i) header += "DECLS\n";
+  CompileContext ctx(rv32_data_layout());
+  Preprocessor pp(ctx);
+  ctx.vfs().add_file("/a.h", header);
+  ctx.vfs().add_file("/main.c", "#include \"a.h\"\nint b;\n");
+  REQUIRE(pp.open_file("/main.c"));
+
+  using Tokens = lex::TokenBuffer<Token, Preprocessor>;
+  Tokens tokens(pp);
+  int matching = 0;
+  while (!tokens.peek().is_eof()) {
+    Tokens::Checkpoint checkpoint(tokens);
+    std::string text;
+    do text += tokens.advance().text;
+    while (!text.ends_with(';'));
+    // The second declaration of an expansion is read after a release that must free nothing.
+    if (text == "inta[]={1,2,3,4};" || text == "intb;") ++matching;
+  }
+  CHECK(matching == 2 * count + 1);
+  CHECK(ctx.short_arena().capacity() == pepp::bts::ObjectArena::DEFAULT_CHUNK_SIZE);
+}
+
+TEST_CASE("C Preprocessor __has_attribute and __has_builtin leave the next token pending",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n") ==
         std::vector<std::string>{"0", "x", "0", "tail"});
 }
 
-TEST_CASE("C Preprocessor records nested expansions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  Preprocessor pp(ctx);
-  const auto list = preprocess_string(pp, "main.c", "#define A B\n#define B x\nA\n");
-  REQUIRE(list.size() == 1);
-  const auto &locations = ctx.locations();
-  REQUIRE(list[0].expansion);
-  const auto &inner = std::get<MacroExpansion>(locations.expansion(list[0].expansion));
-  REQUIRE(inner.parent);
-  const auto &outer = std::get<MacroExpansion>(locations.expansion(inner.parent));
-  CHECK(!outer.parent);
-  CHECK(ctx.idents().text(inner.macro_name) == "B");
-  CHECK(ctx.idents().text(outer.macro_name) == "A");
-  CHECK(outer.call_site.file == ctx.sources().find_or_add("main.c"));
-  CHECK(outer.call_site.physical_line() == 3);
-}
-
-TEST_CASE("C Preprocessor places arguments under their own expansion entries",
+TEST_CASE("C Preprocessor records the expansions producing each token",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
-  const auto list = preprocess_string(pp, "main.c", "#define F(a) (a)\n#define G x\nF(x) F(G)\n");
-  REQUIRE(list.size() == 6);
+  const auto list = preprocess_string(pp, "main.c",
+                                      "#define A B\n#define B x\n#define F(a) (a)\n#define G 1 2\n#define ID(x) x\n"
+                                      "A\nF(x) F(G)\nID(ID(1))\n");
+  REQUIRE(token_texts(list) == std::vector<std::string>{"x", "(", "x", ")", "(", "1", "2", ")", "1"});
+  for (const auto &tok : list) REQUIRE(tok.expansion);
   const auto &locations = ctx.locations();
-  const auto macro = list[0].expansion;
-  REQUIRE(macro);
-  CHECK(std::holds_alternative<MacroExpansion>(locations.expansion(macro)));
-  CHECK(list[2].expansion == macro);
+  const auto macro_name = [&](ExpansionID id) {
+    return ctx.idents().text(std::get<MacroExpansion>(locations.expansion(id)).macro_name);
+  };
+  const auto argument = [&](ExpansionID id) { return std::get<ArgumentExpansion>(locations.expansion(id)); };
 
-  const auto argument = list[1].expansion;
-  REQUIRE(argument);
-  const auto &entry = std::get<ArgumentExpansion>(locations.expansion(argument));
-  CHECK(entry.parent == macro);
-  CHECK(!entry.prior_expansion);
-  CHECK(ctx.idents().text(entry.parameter) == "a");
-  CHECK(locations.root_expansion(argument) == macro);
-  for (std::size_t i = 0; i < 3; ++i) CHECK(locations.presumed_line(list[i]) == 3);
+  CHECK(macro_name(list[0].expansion) == "B");
+  const auto a = std::get<MacroExpansion>(locations.expansion(list[0].expansion)).parent;
+  CHECK(macro_name(a) == "A");
+  const auto &a_expansion = std::get<MacroExpansion>(locations.expansion(a));
+  CHECK_FALSE(a_expansion.parent);
+  CHECK(a_expansion.invocation_site.file == ctx.sources().find("main.c"));
+  CHECK(a_expansion.invocation_site.physical_line() == 6);
 
-  REQUIRE(list[4].expansion);
-  const auto &expanded = std::get<ArgumentExpansion>(locations.expansion(list[4].expansion));
-  REQUIRE(list[3].expansion);
-  const auto &outer = std::get<MacroExpansion>(locations.expansion(list[3].expansion));
-  CHECK(ctx.idents().text(outer.macro_name) == "F");
-  CHECK(expanded.parent == list[3].expansion);
-  CHECK(expanded.parameter_site == entry.parameter_site);
-  CHECK(expanded.parameter_site.span.lower() == support::Location(0, 14));
-  CHECK(list[5].expansion == list[3].expansion);
-  REQUIRE(expanded.prior_expansion);
-  CHECK(ctx.idents().text(std::get<MacroExpansion>(locations.expansion(expanded.prior_expansion)).macro_name) == "G");
-}
+  // The parentheses of F(x) belong to F's expansion, and x to the argument's.
+  const auto f = list[1].expansion;
+  CHECK(macro_name(f) == "F");
+  CHECK(list[3].expansion == f);
+  const auto x = argument(list[2].expansion);
+  CHECK(x.parent == f);
+  CHECK_FALSE(x.prior_expansion);
+  CHECK(ctx.idents().text(x.parameter) == "a");
+  CHECK(x.parameter_site.span.lower() == support::Location(2, 14));
+  CHECK(locations.root_expansion(list[2].expansion) == f);
+  for (std::size_t i = 1; i < 4; ++i) CHECK(locations.presumed_line(list[i]) == 7);
 
-TEST_CASE("C Preprocessor tracks prior argument expansions",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  Preprocessor pp(ctx);
-  const auto list = preprocess_string(pp, "main.c", "#define G 1 2\n#define F(x) x\nF(G) F(F(1))\n");
-  REQUIRE(token_texts(list) == std::vector<std::string>{"1", "2", "1"});
-  const auto &locations = ctx.locations();
-  REQUIRE(list[0].expansion);
-  CHECK(std::holds_alternative<ArgumentExpansion>(locations.expansion(list[0].expansion)));
-  CHECK(list[0].expansion == list[1].expansion);
+  // F(G) expands G before substituting the argument for the parameter.
+  const auto g = argument(list[5].expansion);
+  CHECK(list[6].expansion == list[5].expansion);
+  CHECK(g.parent == list[4].expansion);
+  CHECK(g.parent == list[7].expansion);
+  CHECK(g.parent != f);
+  CHECK(macro_name(g.parent) == "F");
+  CHECK(g.parameter_site == x.parameter_site);
+  CHECK(macro_name(g.prior_expansion) == "G");
 
-  REQUIRE(list[2].expansion);
-  const auto &outer = std::get<ArgumentExpansion>(locations.expansion(list[2].expansion));
-  REQUIRE(outer.prior_expansion);
-  const auto &inner = std::get<ArgumentExpansion>(locations.expansion(outer.prior_expansion));
+  const auto outer = argument(list[8].expansion), inner = argument(outer.prior_expansion);
   CHECK_FALSE(inner.prior_expansion);
   CHECK(inner.parent != outer.parent);
-  for (const auto parent : {inner.parent, outer.parent}) {
-    REQUIRE(parent);
-    CHECK(ctx.idents().text(std::get<MacroExpansion>(locations.expansion(parent)).macro_name) == "F");
-  }
+  for (const auto parent : {inner.parent, outer.parent}) CHECK(macro_name(parent) == "ID");
 }
 
-TEST_CASE("C Preprocessor places new tokens under the macro's entry",
+TEST_CASE("C Preprocessor places tokens made by # and ## under the macro's expansion",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define S(a) #a\n#define C(a) a ## 1\nS(x) C(x)\n");
-  REQUIRE(list.size() == 2);
+  REQUIRE(token_texts(list) == std::vector<std::string>{"\"x\"", "x1"});
   CHECK(list[0].decoded_str == "x");
+  // The '#' locates the string, and the left operand of ## locates the pasted token.
   CHECK(list[0].location.span.lower() == support::Location(0, 13));
   CHECK(list[1].location.span.lower() == support::Location(2, 7));
   CHECK(list[1].location.span.upper() == support::Location(2, 8));

@@ -18,6 +18,8 @@
 #pragma once
 #include <algorithm>
 #include <catch/catch.hpp>
+#include <concepts>
+#include <initializer_list>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,6 +31,7 @@ namespace c_parser_test {
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
+using enum ParseErrorCode;
 
 inline TranslationUnit parse_source(CompileContext &ctx, std::string source) {
   Preprocessor pp(ctx);
@@ -80,15 +83,9 @@ inline std::string initializer_text(const Initializer &initializer) {
 // Returns the operand of the 'sizeof' initializing the declaration, without the parentheses around it. A static
 // initializer cannot read an object, but 'sizeof' does not evaluate its operand.
 inline const Expression &sizeof_operand_of(const Declaration &declaration) {
-  const auto &query = std::get<SizeQueryExpression>(initializer_of(declaration).node);
-  REQUIRE(query.operand);
-  return *std::get<ParenthesizedExpression>(query.operand->node).inner;
-}
-
-// Returns the operand of a conversion of any kind, or the expression itself.
-inline const Expression &unconverted(const Expression &expression) {
-  const auto *conversion = std::get_if<Conversion>(&expression.node);
-  return conversion ? *conversion->operand : expression;
+  const auto &sizeof_expression = std::get<SizeofAlignofExpression>(initializer_of(declaration).node);
+  REQUIRE(sizeof_expression.operand);
+  return *std::get<ParenthesizedExpression>(sizeof_expression.operand->node).inner;
 }
 
 // Returns the operand of an implicit conversion, or the expression itself.
@@ -97,17 +94,29 @@ inline const Expression &ignore_implicit_conversion(const Expression &expression
   return conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : expression;
 }
 
-// Returns the comma expression inside a parenthesized expression, which may carry a conversion.
-inline const CommaExpression &comma_in_parentheses(const Expression &expression) {
-  const auto &group = std::get<ParenthesizedExpression>(unconverted(expression).node);
-  return std::get<CommaExpression>(group.inner->node);
-}
+// The message of an expected diagnostic, given as text or as the code of an error without quoted text.
+struct ExpectedMessage {
+  ExpectedMessage(ParseErrorCode code) : text(to_string(code)) {}
+  ExpectedMessage(std::string text) : text(std::move(text)) {}
+
+  std::string text;
+};
 
 // Fails the test unless the diagnostics carry exactly the messages, in source order.
-inline void check_messages(const CompileContext &ctx, std::span<const std::string> messages) {
-  REQUIRE(ctx.diagnostics().count() == messages.size());
+template <std::convertible_to<ExpectedMessage>... Messages>
+void check_messages(const CompileContext &ctx, const Messages &...messages) {
+  REQUIRE(ctx.diagnostics().count() == sizeof...(messages));
   auto diagnostic = ctx.diagnostics().begin();
-  for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  for (const auto &expected : std::initializer_list<ExpectedMessage>{messages...})
+    CHECK((diagnostic++)->second.message == expected.text);
+}
+
+// Parses the source for an RV32 target and checks its messages. Use it where a test checks nothing else.
+template <std::convertible_to<ExpectedMessage>... Messages>
+void check_messages(std::string source, const Messages &...messages) {
+  CompileContext ctx(rv32_data_layout());
+  parse_source(ctx, std::move(source));
+  check_messages(ctx, messages...);
 }
 
 } // namespace c_parser_test

@@ -44,11 +44,22 @@
 #include <variant>
 #include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
-#include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 
 namespace pepp::tc::c {
+
+enum class IntLiteralError : u8 {
+  // The text is a floating constant or some other pp-number.
+  NotInteger,
+  // A digit is missing, out of range for the base, or next to a misplaced separator.
+  InvalidDigits,
+  InvalidSuffix,
+  // No type of the target can represent the value.
+  TooLarge,
+};
+
+std::string_view to_string(IntLiteralError error) noexcept;
 
 // An integer constant, typed by the target and the C standard.
 struct IntLiteral {
@@ -62,6 +73,6 @@ struct IntLiteral {
 
 // Parse a preprocessing number as a typed integer constant.
 std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
-                                                             const CompileOptions &options) noexcept;
+                                                             const CompileOptions &options);
 
 } // namespace pepp::tc::c

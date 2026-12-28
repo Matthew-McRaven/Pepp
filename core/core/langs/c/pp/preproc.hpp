@@ -48,6 +48,7 @@
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/directive_processor.hpp"
+#include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/macro_subst.hpp"
@@ -64,43 +65,43 @@ public:
   Preprocessor &operator=(const Preprocessor &) = delete;
 
   // Define a macro from "NAME" (expands to 1) or "NAME=BODY" (matching CLI -D).
-  void define_cli(std::string_view spec);
+  void define(std::string_view spec);
   // Define an object-like macro, lexing its replacement list from the given text.
   void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
   bool is_defined(std::string_view name) const;
-  // Include the header ahead of each opened file (matching CLI -include). Callers must do so before the first open().
-  void include_cli(std::string_view path);
 
-  // Start preprocessing a file. Replaces any file being preprocessed.
-  void open(support::SourceFileID file_id);
+  // Preprocess each header (e.g., from -include), then the file. Every call must pass the same headers.
+  void open(support::SourceFileID file_id, std::span<const std::string> includes = {});
   // Returns the files read since the last open.
   std::span<const Dependency> dependencies() const noexcept { return _directives.dependencies().files(); }
   // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
   Token *next_token();
-  bts::ObjectArena &token_arena() noexcept { return _ctx.short_arena(); }
-  // Keeps the short arena, since the source stack may still reference expansion lists stored in it.
-  void release_tokens() noexcept {}
+  // The returned tokens, and the text of any copy, may dangle afterward.
+  void release_tokens() { _sources.release_tokens(); }
 
   // Start preprocessing a file by path, or a string with a name. On failure, return why the source cannot be read.
-  std::expected<void, PPError> open_file(std::string_view path);
-  std::expected<void, PPError> open_string(std::string name, std::string contents);
+  std::expected<void, PPError> open_file(std::string_view path, std::span<const std::string> includes = {});
+  std::expected<void, PPError> open_string(std::string name, std::string contents,
+                                           std::span<const std::string> includes = {});
 
 private:
-  // Expand the span without reading from the sources below it.
-  std::vector<Token> expand_bounded(std::span<Token> tokens, ExpansionMode mode);
+  // Read one input token. Returns null if the preprocessor consumes it (e.g., to expand a macro).
+  Token *try_read_token();
+  // Expand the tokens in isolation from the rest of the input.
+  std::vector<Token> expand_until_eof(std::span<const Token> tokens, ExpansionMode mode);
   // Returns the tokens with macros expanded.
-  std::span<Token> expand_tokens(std::span<Token> tokens);
+  std::span<Token> expand_tokens(std::span<const Token> tokens);
   // Return true when a macro expansion replaces the token, even if the replacement is empty.
   bool try_expand(Token *tok);
   // Push pragma tokens held during argument collection, so that they leave ahead of the expansion.
   void push_pragmas(std::span<const std::span<Token>> pragmas);
-  void queue_replacement(Macro &macro, std::vector<Token> body, Token *call);
+  void queue_replacement(Macro &macro, SubstitutedList body, Token *call);
   // Run the #pragma directive written in the string of a _Pragma operator. Returns false if the operand is malformed.
   bool run_pragma_operator(Token *tok);
 
   // Returns the token replacing a built-in macro and its operand.
-  Token *expand_builtin(Builtin builtin, Token *tok);
+  Token *expand_builtin(BuiltinMacro builtin, Token *tok);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
   Token *has_embed(Token *name, std::span<Token> call);
   // Returns the value of a has_embed expression from the tokens between its parentheses.
@@ -116,8 +117,6 @@ private:
   SourceStack _sources;
   Substitution _subst;
   DirectiveProcessor _directives;
-  // The contents of the <command-line> source.
-  std::string _command_line_includes;
 };
 
 } // namespace pepp::tc::c

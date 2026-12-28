@@ -40,15 +40,25 @@
 #include "core/langs/c/lex/literal_int.hpp"
 #include <algorithm>
 #include <bit>
-#include <limits>
 #include <optional>
 #include <span>
+#include <string>
 #include "core/langs/c/lex/literal_digits.hpp"
 #include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
+
+std::string_view to_string(IntLiteralError error) noexcept {
+  switch (error) {
+  case IntLiteralError::NotInteger: return "not an integer constant";
+  case IntLiteralError::InvalidDigits: return "invalid digits in integer constant";
+  case IntLiteralError::InvalidSuffix: return "invalid integer suffix";
+  case IntLiteralError::TooLarge: return "integer constant is too large";
+  }
+  return {};
+}
 
 bool IntLiteral::is_unsigned() const noexcept {
   if (const auto *bit_int = std::get_if<BitIntType>(&type)) return bit_int->is_unsigned;
@@ -83,20 +93,14 @@ bool has_float_marker(std::string_view text, bits::Radix radix) noexcept {
 
 // Consume the digits and C23 separators at the front of the text, and return their value. Returns InvalidDigits if
 // there are no digits or a digit outside the radix follows, and TooLarge if the value needs more than 64 bits.
-std::expected<u64, IntLiteralError> read_value(std::string_view &text, bits::Radix radix,
-                                               bool allow_separators) noexcept {
-  const auto run = take_digit_run(text, radix, allow_separators);
-  if (!run || run->empty() || (!text.empty() && bits::is_ascii_digit(text.front())))
+std::expected<u64, IntLiteralError> read_value(std::string_view &text, bits::Radix radix, bool allow_separators) {
+  std::string digits;
+  const auto count = append_digits(text, radix, allow_separators, digits);
+  if (!count || *count == 0 || (!text.empty() && bits::is_ascii_digit(text.front())))
     return std::unexpected(IntLiteralError::InvalidDigits);
-  const auto base = bits::base_of(radix);
-  u64 value = 0;
-  for (const char c : *run) {
-    if (c == '\'') continue;
-    const auto digit = *bits::from_hex(c);
-    if (value > (std::numeric_limits<u64>::max() - digit) / base) return std::unexpected(IntLiteralError::TooLarge);
-    value = value * base + digit;
-  }
-  return value;
+  // Every digit lies in the radix, so the conversion fails only on overflow.
+  if (const auto value = bits::from_chars_exact<u64>(digits, bits::base_of(radix))) return *value;
+  else return std::unexpected(IntLiteralError::TooLarge);
 }
 
 struct IntSuffix {
@@ -140,7 +144,7 @@ std::expected<IntLiteral, IntLiteralError> bit_precise_literal(u64 value, bool i
 }
 
 // Candidate types in the order C23 6.4.4.1 tries them, with C89 also trying unsigned long for decimals.
-// If no signed type fits a decimal, slimcc and GCC fall back to unsigned long long.
+// A decimal that fits no signed type becomes unsigned long long, as in GCC.
 constexpr IntKind unsigned_order[] = {IntKind::UInt, IntKind::ULong, IntKind::ULLong};
 constexpr IntKind decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::LLong, IntKind::ULLong};
 constexpr IntKind c89_decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::ULong, IntKind::LLong,
@@ -159,7 +163,7 @@ std::span<const IntKind> candidate_kinds(const IntSuffix &suffix, bits::Radix ra
 } // namespace
 
 std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
-                                                             const CompileOptions &options) noexcept {
+                                                             const CompileOptions &options) {
   using enum IntLiteralError;
   if (text.empty() || !bits::is_ascii_digit(text.front())) return std::unexpected(NotInteger);
   const bool allow_separators = options.std >= CStd::C23;

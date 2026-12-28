@@ -34,7 +34,7 @@ class Entry;
 
 // This version returns to a branch-and-leaf design.
 // For languages without scope, a single symbol table is the correct implementation pattern.
-// For languages with scope, an alternative type will be provided.
+// For languages with scope, use ScopedMap (ds/scoped_map.hpp).
 // Symbols that have been marked as deleted will have their entries remain in the table, but with a DeletedValue
 // assigned.
 class LeafTable : public std::enable_shared_from_this<LeafTable> {

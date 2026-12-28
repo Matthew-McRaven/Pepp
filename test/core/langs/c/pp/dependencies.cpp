@@ -40,8 +40,8 @@ TEST_CASE("C make rules list the files read and quote their names",
                      "#include \"a b.h\"\n#include \"a b.h\"\n#include <shared.h>\n#embed \"$r.bin\"\n");
 
   Preprocessor pp(ctx);
-  pp.include_cli("forced.h");
-  REQUIRE(pp.open_file("/proj/main.c"));
+  const std::string includes[] = {"forced.h"};
+  REQUIRE(pp.open_file("/proj/main.c", includes));
   CHECK(pp.next_token()->text == "forced");
   while (!pp.next_token()->is_eof()) {
   }

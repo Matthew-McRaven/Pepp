@@ -30,8 +30,8 @@ TEST_CASE("C floating values follow C semantics for their type", "[scope:core][s
   auto &builtins = ctx.builtin_types();
   const TypeRef int_type = builtins.get(IntKind::Int), llong_type = builtins.get(IntKind::LLong);
   const TypeRef float_type = builtins.get(BuiltinKind::Float), double_type = builtins.get(BuiltinKind::Double);
-  const auto float_value = [&](double value) { return FloatValue{value, float_type}; };
-  const auto double_value = [&](double value) { return FloatValue{value, double_type}; };
+  const auto float_value = [&](double value) { return FloatingValue{value, float_type}; };
+  const auto double_value = [&](double value) { return FloatingValue{value, double_type}; };
   const double infinity = std::numeric_limits<double>::infinity();
 
   CHECK(apply_binary(BinaryOp::Add, float_value(0.1f), float_value(0.2f), float_type) ==
@@ -45,7 +45,7 @@ TEST_CASE("C floating values follow C semantics for their type", "[scope:core][s
   CHECK(apply_binary(BinaryOp::Divide, double_value(1), double_value(0), double_type) ==
         ArithmeticValue{double_value(infinity)});
   const auto nan =
-      std::get<FloatValue>(apply_binary(BinaryOp::Divide, double_value(0), double_value(0), double_type)).value;
+      std::get<FloatingValue>(apply_binary(BinaryOp::Divide, double_value(0), double_value(0), double_type)).value;
   CHECK(std::isnan(nan));
   CHECK_FALSE(std::signbit(nan));
   CHECK(convert_arithmetic(double_value(infinity), int_type) == std::unexpected(IntegerError::Overflow));

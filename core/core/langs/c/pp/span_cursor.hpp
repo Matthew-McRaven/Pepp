@@ -21,9 +21,24 @@
 #include <span>
 #include "core/compile/source/source_table.hpp"
 #include "core/langs/c/lex/token.hpp"
-#include "core/langs/c/pp/token_util.hpp"
 
 namespace pepp::tc::c {
+
+// Returns the Eof token ending a token list.
+inline const Token &eof_token() {
+  static const Token eof = [] {
+    Token tok;
+    tok.category = lex::TokenCategory::Eof;
+    tok.set_flag(lex::TokenFlag::AtBol);
+    return tok;
+  }();
+  return eof;
+}
+
+// Returns the token at an index, or Eof past the end of the tokens.
+inline const Token &token_at(std::span<const Token> tokens, std::size_t i) {
+  return i < tokens.size() ? tokens[i] : eof_token();
+}
 
 // A read position in the tokens of one line. Past the last token, it reads Eof.
 template <typename T> class BasicSpanCursor {

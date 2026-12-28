@@ -39,8 +39,6 @@
  */
 
 #include "core/langs/c/lex/keywords.hpp"
-#include <algorithm>
-#include <iterator>
 #include <limits>
 #include "core/langs/c/options.hpp"
 
@@ -59,7 +57,6 @@ struct KeywordEntry {
   bool gnu_reserved = false;
 };
 
-// Sorted by byte order for std::ranges::lower_bound.
 constexpr KeywordEntry keywords[] = {
     {"_Alignas", Keyword::Alignas},
     {"_Alignof", Keyword::Alignof},
@@ -142,7 +139,7 @@ constexpr KeywordEntry keywords[] = {
     {"volatile", Keyword::Volatile},
     {"while", Keyword::While},
 };
-static_assert(std::ranges::is_sorted(keywords, {}, &KeywordEntry::name));
+static_assert(std::size(keywords) <= std::numeric_limits<u8>::max());
 
 std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
   if (options.std >= entry.min_std || (entry.gnu_reserved && options.gnu_keywords))
@@ -152,18 +149,18 @@ std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const Compile
 
 } // namespace
 
-std::optional<Keyword> classify_keyword(std::string_view name, const CompileOptions &options) noexcept {
-  const auto it = std::ranges::lower_bound(keywords, name, {}, &KeywordEntry::name);
-  if (it == std::end(keywords) || it->name != name) return std::nullopt;
-  return reserved_keyword(*it, options);
-}
-
 std::optional<Keyword> KeywordTable::classify(IdentID id, const CompileOptions &options) const {
-  return classify_keyword(_idents.text(id), options);
+  if (id.value >= _keyword_indices.size() || _keyword_indices[id.value] == 0) return std::nullopt;
+  return reserved_keyword(keywords[_keyword_indices[id.value] - 1], options);
 }
 
 void KeywordTable::seed_identifiers() {
-  for (const auto &entry : keywords) _idents.intern(entry.name);
+  _keyword_indices.clear();
+  for (u8 index = 0; const auto &entry : keywords) {
+    const IdentID id = _idents.intern(entry.name);
+    if (id.value >= _keyword_indices.size()) _keyword_indices.resize(id.value + 1);
+    _keyword_indices[id.value] = ++index;
+  }
 }
 
 } // namespace pepp::tc::c

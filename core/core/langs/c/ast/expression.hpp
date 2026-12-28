@@ -20,11 +20,12 @@
 #include <string_view>
 #include <variant>
 #include "core/integers.h"
+#include "core/langs/c/ast/specifiers.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/floating_value.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 #include "core/langs/expr/ir.hpp"
 
 namespace pepp::tc::c {
@@ -42,7 +43,7 @@ struct EnumerationConstant {
 };
 
 // A floating constant (C23 6.4.4.2).
-struct FloatConstant {
+struct FloatingConstant {
   // The value rounded to the format of the expression's type. A binary32 value widens exactly.
   double value;
 };
@@ -65,11 +66,6 @@ struct EmbedExpression {
   // Owned by the compile context's source file table.
   std::string_view bytes;
 };
-
-// An object's storage duration (C23 6.2.4p1).
-enum class StorageDuration : u8 { Automatic, Static, Thread };
-
-enum class StorageClass : u8 { None, Extern, Static, Register };
 
 struct Expression;
 struct InitializerList;
@@ -125,7 +121,7 @@ struct UnaryExpression {
   const Expression *operand;
 };
 
-// The address of an object or function, which yields an rvalue pointer to the operand's type (C23 6.5.3.2p3).
+// The address of an object or function, which has the type of a pointer to its operand (C23 6.5.3.2p3).
 struct AddressOfExpression {
   // Never null. Owned by the long arena.
   const Expression *operand;
@@ -137,9 +133,9 @@ struct IndirectionExpression {
   const Expression *operand;
 };
 
-// A member access, which has the value category and qualifiers of its operand (C23 6.5.2.3p3). The operand of 'E1->m'
-// is '*E1' (C23 6.5.2.3p4). A name inside anonymous members becomes one access per anonymous member and one for the
-// name.
+// A member access, which has the qualifiers of its operand and is an lvalue if its operand is one (C23 6.5.2.3p3). The
+// operand of 'E1->m' is '*E1' (C23 6.5.2.3p4). A name inside anonymous members becomes one access per anonymous member
+// and one for the name.
 struct MemberAccessExpression {
   // The structure or union, without lvalue conversion. Never null. Owned by the long arena.
   const Expression *operand;
@@ -147,7 +143,7 @@ struct MemberAccessExpression {
   const Member *member;
 };
 
-// A simple or compound assignment, which yields an rvalue of the unqualified type of the left operand (C23 6.5.16p3).
+// A simple or compound assignment, which has the unqualified type of its left operand (C23 6.5.16p3).
 struct AssignmentExpression {
   // The operator applied by a compound assignment, or empty for '='.
   std::optional<expr::BinaryOp> op;
@@ -172,7 +168,7 @@ constexpr expr::BinaryOp binary_op(IncrementOp op) noexcept {
                                                                                    : expr::BinaryOp::Subtract;
 }
 
-// A prefix or postfix '++' or '--', which yields an rvalue of the unqualified type of its operand (C23 6.5.16p3,
+// A prefix or postfix '++' or '--', which has the unqualified type of its operand (C23 6.5.16p3,
 // 6.5.2.4p2, 6.5.3.1p2). It updates the operand as '+= 1' or '-= 1' does.
 struct IncrementExpression {
   IncrementOp op;
@@ -185,11 +181,11 @@ struct IncrementExpression {
   TypeRef computation_result;
 };
 
-enum class SizeQueryOp : u8 { Sizeof, Alignof };
+enum class SizeofAlignofOp : u8 { Sizeof, Alignof };
 
-// A 'sizeof' or 'alignof' expression, which yields an rvalue of type size_t (C23 6.5.3.4p5).
-struct SizeQueryExpression {
-  SizeQueryOp op;
+// A 'sizeof' or 'alignof' expression, which has type size_t (C23 6.5.3.4p5).
+struct SizeofAlignofExpression {
+  SizeofAlignofOp op;
   // The type being measured, either written as a type name or taken from the operand expression.
   QualifiedType operand_type;
   // The operand of 'sizeof', or null for a type name. Never evaluated. Owned by the long arena.
@@ -198,7 +194,7 @@ struct SizeQueryExpression {
   u64 value;
 };
 
-// A comma operation, which yields an rvalue with the type and value of its right operand (C23 6.5.17p2, footnote 128).
+// A comma operation, which has the type and value of its right operand (C23 6.5.17p2).
 struct CommaExpression {
   // The operands in source order. A chain nests in lhs. The right operand is lvalue-converted, and the left is as
   // written. Never null. Owned by the long arena.
@@ -206,7 +202,7 @@ struct CommaExpression {
   const Expression *rhs;
 };
 
-// A conditional operation, which yields an rvalue (C23 6.5.15, footnote 123).
+// A conditional operation (C23 6.5.15).
 struct ConditionalExpression {
   // The operands in source order. Never null. Owned by the long arena.
   const Expression *condition;
@@ -214,13 +210,13 @@ struct ConditionalExpression {
   const Expression *when_false;
 };
 
-// A parenthesized expression, which has the type and value category of its inner expression (C23 6.5.1p5).
+// A parenthesized expression, which has the type, value and semantics of its inner expression (C23 6.5.1p5).
 struct ParenthesizedExpression {
   // Never null. Owned by the long arena.
   const Expression *inner;
 };
 
-// A generic selection, with the type, value and value category of its result expression (C23 6.5.1.1p4).
+// A generic selection, which is equivalent to its result expression (C23 6.5.1.1p4).
 struct GenericSelectionExpression {
   // The expression of the association whose type is compatible with the type of the controlling expression, otherwise
   // of the default association (C23 6.5.1.1p3). The tree drops the expressions of the other associations. Never null.
@@ -228,7 +224,7 @@ struct GenericSelectionExpression {
   const Expression *result;
 };
 
-// A function call, an rvalue of the called function's result type (C23 6.5.2.2p5).
+// A function call, which has the called function's result type (C23 6.5.2.2p5).
 struct CallExpression {
   // The callee as an rvalue, a pointer to function. Never null. Owned by the long arena.
   const Expression *callee;
@@ -250,11 +246,11 @@ struct Conversion {
 };
 
 using ExpressionNode =
-    std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral, EmbedExpression,
-                 IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression, ConditionalExpression,
-                 AssignmentExpression, CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression,
-                 MemberAccessExpression, CallExpression, IncrementExpression, Conversion, GenericSelectionExpression,
-                 CompoundLiteral>;
+    std::variant<IntegerConstant, EnumerationConstant, FloatingConstant, NullptrConstant, StringLiteral,
+                 EmbedExpression, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
+                 ConditionalExpression, AssignmentExpression, CommaExpression, SizeofAlignofExpression,
+                 AddressOfExpression, IndirectionExpression, MemberAccessExpression, CallExpression,
+                 IncrementExpression, Conversion, GenericSelectionExpression, CompoundLiteral>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

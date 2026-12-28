@@ -20,9 +20,9 @@
 
 namespace pepp::tc::c {
 
-// Return an array as an rvalue pointer to its first element, and a function designator as an rvalue pointer to the
-// function (C23 6.3.2.1p3, p4). Return any other expression unchanged. Callers skip it for the operand of 'sizeof' or
-// unary '&'.
+// Return an array as a pointer to its first element, and a function designator as a pointer to the function (C23
+// 6.3.2.1p3, p4). Both pointers are rvalues. Return any other expression unchanged. Callers skip it for the operand of
+// 'sizeof' or unary '&'.
 Expression decay(const Expression &expression, CompileContext &ctx);
 
 // Decay an expression, then wrap the result in an implicit conversion to a type, giving an rvalue. Return the result

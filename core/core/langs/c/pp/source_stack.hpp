@@ -57,24 +57,20 @@ class CompileContext;
 struct Macro;
 class MacroTable;
 
-// The main file and the sources read ahead of it.
+// The files and token lists being read.
 class SourceStack {
 public:
-  enum class TokenOrigin {
-    // A file token or EOF. Only file tokens may start directives.
-    File,
-    // A stored token from an ordinary or bounded list.
-    List,
-    // A list token that bypasses directive handling and expansion.
-    Verbatim,
-    // A synthetic EOF with no list position to rewind.
-    BoundedEof,
-  };
   struct InputToken {
     Token *tok;
-    TokenOrigin origin;
+    bool is_from_file;
+    // Set by the caller of push_tokens().
+    bool disable_macro_expansion = false;
 
-    constexpr bool starts_directive() const noexcept { return origin == TokenOrigin::File && tok->is_hash_at_bol(); }
+    constexpr bool starts_directive() const noexcept { return is_from_file && tok->is_hash_at_bol(); }
+  };
+  struct PushOptions {
+    // Return the tokens without expanding macros or running _Pragma.
+    bool disable_macro_expansion;
   };
 
   SourceStack(CompileContext &ctx, MacroTable &macros);
@@ -89,57 +85,50 @@ public:
   u32 include_depth() const noexcept { return _include_depth; }
   std::optional<std::size_t> search_index() const noexcept { return _search_index; }
 
-  void push_tokens(std::span<Token> tokens);
+  void push_tokens(std::span<Token> tokens, PushOptions options = {.disable_macro_expansion = false});
   void push_expansion(std::span<Token> tokens, Macro &macro);
-  void push_verbatim(std::span<Token> list);
-  void begin_bounded(std::span<Token> list);
-  // Finish the current bounded list after reading its EOF.
-  void finish_bounded();
+  // Pop the list at the top of the stack. Callers must have read its last token.
+  void pop_tokens();
 
-  // Pops exhausted ordinary and verbatim lists. Files and bounded lists yield EOF.
+  // Pops exhausted lists first.
   InputToken read();
+  // The result is valid until the next read or push.
   Token *peek();
-  // Call immediately after the read. The token stays in its original storage.
+  // Call immediately after the read. A file stores a copy, which misses any flag set on the token later.
   void put_back(const InputToken &input);
+  // Adds a space before the next token unless the token starts a line.
+  void add_space_to_next();
   // Read from the file at the top of the stack and leave its EOF pending.
   Token *read_file_token();
   // Returns the current file's tokens after a # up to the end of the line.
   std::span<Token> read_line();
-  // Copy tokens into the short arena for replay ahead of the current input.
-  void replay(std::span<const Token> tokens);
+  // Reset the short arena unless a source still holds one of its tokens. Callers must hold no pointer into the arena.
+  void release_tokens();
+  // Copy previously read tokens into the short arena, so that the next reads return them again.
+  void reinject(std::span<const Token> tokens);
 
 private:
   struct FileSource {
     std::unique_ptr<Lexer> lexer;
-    // One-token pushback, also used to save the first token after a directive line.
-    Token *pushback = nullptr;
+    // Stored by value, since release_tokens() can free the short arena while an included file is read.
+    std::optional<Token> pushback;
     // The includer's search directory, restored when the file ends.
     std::optional<std::size_t> saved_search_index;
 
-    Token *read();
+    Token *read(bts::ObjectArena &arena);
   };
   struct ListSource {
-    enum class Mode {
-      // Rescan the tokens, then resume the source below.
-      Ordinary,
-      // Rescan the tokens, then yield EOF until the caller pops the list.
-      Bounded,
-      // Return the tokens directly to the caller, then resume the source below.
-      Verbatim,
-    };
-    Mode mode;
     std::span<Token> tokens;
+    bool disable_macro_expansion = false;
     std::size_t index = 0;
-    // Cache EOF on the first read past the end of a bounded list.
-    Token *eof = nullptr;
     // Re-enable this definition when the list leaves the stack, even after redefinition.
     Macro *macro = nullptr;
 
-    Token *read() { return index < tokens.size() ? &tokens[index++] : nullptr; }
+    bool is_exhausted() const noexcept { return index == tokens.size(); }
   };
 
+  void pop_exhausted_lists();
   void push_file(support::SourceFileID file);
-  void push_list(ListSource::Mode mode, std::span<Token> tokens, Macro *macro = nullptr);
   void pop();
   FileSource &top_file();
 
