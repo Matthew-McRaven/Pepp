@@ -16,6 +16,10 @@
  */
 
 #include <catch/catch.hpp>
+#include <optional>
+#include <string_view>
+#include <utility>
+#include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_info.hpp"
@@ -91,4 +95,50 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
     CHECK(ctx.types().qualify({pointer_to_void, {}}, {.is_restrict = true}));
     CHECK(pointer_to_void->spec == layout.ptr_t);
   }
+}
+
+TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  using namespace pepp::tc::c;
+
+  CompileContext ctx(pep10_data_layout());
+  auto &types = ctx.types();
+  const TypeQualifiers const_qualified{.is_const = true};
+  const TypeRef int_type = ctx.builtin_types().get(IntKind::Int);
+  const TypeRef char_type = ctx.builtin_types().get(BuiltinKind::Char);
+  const TypeRef pointer_to_const_pointer = types.pointer_to({types.pointer_to({char_type, {}}), const_qualified});
+  const auto pointer_to = [&](TypeRef pointee) { return TypeRef{types.pointer_to({pointee, {}})}; };
+  const auto array_of = [&](QualifiedType element, std::optional<u64> count) {
+    return TypeRef{*types.array_of(element, count)};
+  };
+  const auto function_of = [&](TypeRef result, std::vector<TypeRef> parameters, Prototype prototype) {
+    return TypeRef{*types.function_of({result, {}}, parameters, prototype)};
+  };
+
+  const std::pair<QualifiedType, std::string_view> cases[]{
+      {{}, "<<NULL TYPE>>"},
+      {{ctx.builtin_types().get(IntKind::ULLong), {.is_const = true, .is_volatile = true}},
+       "const volatile unsigned long long"},
+      {{ctx.builtin_types().get(BitIntType{12, true}), {}}, "unsigned _BitInt(12)"},
+      {{types.make_record(StructOrUnion::Struct, ctx.idents().intern("S")), {}}, "struct S"},
+      {{types.make_record(StructOrUnion::Union, {}), {.is_volatile = true}}, "volatile union (unnamed)"},
+      {{types.make_enum(ctx.idents().intern("E"), nullptr), {}}, "enum E"},
+      {{types.pointer_to({char_type, const_qualified}), {}}, "const char *"},
+      {{pointer_to(char_type), {.is_const = true, .is_restrict = true}}, "char *const restrict"},
+      {{pointer_to_const_pointer, {}}, "char *const *"},
+      {{array_of({int_type, const_qualified}, 4), {}}, "const int[4]"},
+      {{array_of({pointer_to(char_type), const_qualified}, std::nullopt), {}}, "char *const[]"},
+      {{pointer_to(array_of({array_of({int_type, {}}, 4), {}}, 3)), {}}, "int (*)[3][4]"},
+      {{function_of(int_type, {}, Prototype::Fixed), {}}, "int (void)"},
+      {{function_of(int_type, {}, Prototype::None), {}}, "int ()"},
+      {{function_of(int_type, {}, Prototype::Variadic), {}}, "int (...)"},
+      // An array of pointers to functions returning a pointer to a function.
+      {{array_of({pointer_to(function_of(pointer_to(function_of(char_type, {int_type}, Prototype::Fixed)),
+                                         {pointer_to(int_type), int_type}, Prototype::Variadic)),
+                  {}},
+                 2),
+        {}},
+       "char (*(*[2])(int *, int, ...))(int)"},
+  };
+  for (const auto &[type, expected] : cases) CHECK(to_string(type, ctx.idents()) == expected);
 }

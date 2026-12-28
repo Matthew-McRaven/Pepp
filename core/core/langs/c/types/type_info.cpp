@@ -18,13 +18,17 @@
 #include "core/langs/c/types/type_info.hpp"
 #include <algorithm>
 #include <array>
+#include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <functional>
 #include <new>
+#include <ranges>
 #include <stdexcept>
 #include <type_traits>
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/layout.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -38,7 +42,89 @@ const T *intern(Map &table, const typename Map::key_type &key, const T &value, b
   return table.emplace(key, descriptor).first->second;
 }
 
+std::string_view specifiers_of(BuiltinKind kind) noexcept {
+  switch (kind) {
+  case BuiltinKind::SChar: return "signed char";
+  case BuiltinKind::UChar: return "unsigned char";
+  case BuiltinKind::Short: return "short";
+  case BuiltinKind::UShort: return "unsigned short";
+  case BuiltinKind::Int: return "int";
+  case BuiltinKind::UInt: return "unsigned int";
+  case BuiltinKind::Long: return "long";
+  case BuiltinKind::ULong: return "unsigned long";
+  case BuiltinKind::LLong: return "long long";
+  case BuiltinKind::ULLong: return "unsigned long long";
+  case BuiltinKind::Void: return "void";
+  // Every standard since C99 has this keyword.
+  case BuiltinKind::Bool: return "_Bool";
+  case BuiltinKind::Char: return "char";
+  case BuiltinKind::Float: return "float";
+  case BuiltinKind::Double: return "double";
+  case BuiltinKind::LongDouble: return "long double";
+  case BuiltinKind::NullPtr: return "nullptr_t";
+  }
+  PEPP_UNREACHABLE();
+}
+
+// Returns the type specifiers of a type that is not derived, or a marker for an absent type.
+std::string specifiers_of(TypeRef type, const bts::HashedStringPool &idents) {
+  const auto tagged = [&](std::string_view keyword, IdentID tag) {
+    return fmt::format("{} {}", keyword, tag ? idents.text(tag) : "(unnamed)");
+  };
+  if (type == TypeRef{}) return "<<NULL TYPE>>";
+  else if (const auto *bit_int = std::get_if<const BitIntType *>(&type))
+    return fmt::format("{}_BitInt({})", (*bit_int)->is_unsigned ? "unsigned " : "", (*bit_int)->width);
+  else if (const auto *record = std::get_if<const RecordType *>(&type))
+    return tagged(is_union(type) ? "union" : "struct", (*record)->tag());
+  else if (const auto *enumeration = std::get_if<const EnumType *>(&type)) return tagged("enum", (*enumeration)->tag());
+  else return std::string{specifiers_of(std::get<const BuiltinType *>(type)->kind)};
+}
+
+// Returns the qualifiers, each followed by a space.
+std::string qualifiers_text(const TypeQualifiers &qualifiers) {
+  return fmt::format("{}{}{}", qualifiers.is_const ? "const " : "", qualifiers.is_volatile ? "volatile " : "",
+                     qualifiers.is_restrict ? "restrict " : "");
+}
+
+// Returns the types between the parentheses of a function declarator.
+std::string parameters_text(const FunctionType &function, const bts::HashedStringPool &idents) {
+  if (function.prototype == Prototype::Fixed && function.parameters.empty()) return "void";
+  const auto text = [&](TypeRef parameter) { return to_string({parameter, {}}, idents); };
+  auto parameters = fmt::format("{}", fmt::join(function.parameters | std::views::transform(text), ", "));
+  if (function.prototype == Prototype::Variadic) parameters += parameters.empty() ? "..." : ", ...";
+  return parameters;
+}
+
+// Returns true if a space must separate the abstract declarator from a preceding keyword or tag.
+bool needs_space(std::string_view declarator) { return !declarator.empty() && !declarator.starts_with('['); }
+
+// Returns the type name (C23 6.7.7) formed by adding the derivations and specifiers of a type to an abstract
+// declarator.
+std::string derived_type_name(const QualifiedType &type, std::string_view declarator,
+                              const bts::HashedStringPool &idents) {
+  if (const auto *pointee = pointee_of(type.type)) {
+    std::string pointer = "*" + qualifiers_text(type.qualifiers);
+    if (pointer.ends_with(' ') && !needs_space(declarator)) pointer.pop_back();
+    pointer += declarator;
+    // A '[' or '(' binds tighter than a '*'.
+    if (is_array(pointee->type) || is_function(pointee->type)) pointer = fmt::format("({})", pointer);
+    return derived_type_name(*pointee, pointer, idents);
+  } else if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
+    const auto count = (*array)->count ? std::to_string(*(*array)->count) : "";
+    return derived_type_name((*array)->element, fmt::format("{}[{}]", declarator, count), idents);
+  } else if (const auto *function = std::get_if<const FunctionType *>(&type.type)) {
+    const auto parameters = parameters_text(**function, idents);
+    return derived_type_name({(*function)->result, {}}, fmt::format("{}({})", declarator, parameters), idents);
+  }
+  return fmt::format("{}{}{}{}", qualifiers_text(type.qualifiers), specifiers_of(type.type, idents),
+                     needs_space(declarator) ? " " : "", declarator);
+}
+
 } // namespace
+
+std::string to_string(const QualifiedType &type, const bts::HashedStringPool &idents) {
+  return derived_type_name(type, "", idents);
+}
 
 std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept {
   constexpr std::array signed_kinds{IntKind::Int, IntKind::Long, IntKind::LLong};

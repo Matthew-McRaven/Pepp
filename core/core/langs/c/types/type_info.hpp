@@ -20,6 +20,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <variant>
 #include "core/compile/target/data_layout.hpp"
@@ -240,6 +241,9 @@ bool is_complete_object(TypeRef type) noexcept;
 // Returns true for void or a complete object type, as required of a called or defined function's result (C23
 // 6.5.2.2p1, 6.9.1p3). An array passes, so function_of rejects an array result.
 bool is_void_or_complete_object(TypeRef type) noexcept;
+
+// Returns the type name (C23 6.7.7), e.g. "const char *" or "int (*)[4]".
+std::string to_string(const QualifiedType &type, const bts::HashedStringPool &idents);
 
 // Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
 // is unsigned (GCC's rule). The first width is in bits of the most negative value, sign bit included, or 0 if no value
