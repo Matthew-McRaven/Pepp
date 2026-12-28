@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <catch.hpp>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -27,6 +28,7 @@
 #include "core/sim/clocktree.hpp"
 #include "core/sim/cores/cpu/pep/pep_instruction_histogram.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
+#include "core/sim/cores/cpu/pep/pep_pc_histogram.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_interpreter.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
@@ -273,7 +275,7 @@ TEST_CASE("A recorded loop reverses back to the state it started from",
   CHECK(h.tbdev->buffer().cursor() == end);
 }
 
-TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
+TEST_CASE("Histograms count the opcode sequences and addresses of a trace",
           "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
   using R = pep::Register;
 
@@ -287,6 +289,7 @@ TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
 
   auto h = make_traced_cpu();
   PepInstructionHistogram histogram(*h.cpu, h.tbdev->buffer(), h.sys->buffer_manager(), 2);
+  PepPCHistogram pc_histogram(*h.cpu, h.tbdev->buffer(), h.sys->buffer_manager());
   auto capture = [&] {
     const auto &bank = *h.cpu->registers();
     return std::array{bank.read(R::A),  bank.read(R::X),  bank.read(R::SP),
@@ -298,9 +301,11 @@ TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
   run(h, {program.data(), program.size()}, 2);
   const auto middle = h.tbdev->cursor();
   histogram.add(h.tbdev->range(start, middle));
+  pc_histogram.add(h.tbdev->range(start, middle));
   run(h, {program.data(), program.size()}, 7);
   const auto before = capture();
   histogram.add(h.tbdev->range(middle, h.tbdev->cursor()));
+  pc_histogram.add(h.tbdev->range(middle, h.tbdev->cursor()));
   CHECK(capture() == before);
 
   // The CPU executed LDWA, then ADDA ADDA STWA BR twice.
@@ -308,4 +313,9 @@ TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
   // BR ends a sequence, so no longer sequence starts with BR.
   CHECK(counts(histogram, 2) ==
         std::map<std::vector<u32>, u64>{{{LDWA, ADDA}, 1}, {{ADDA, ADDA}, 2}, {{ADDA, STWA_D}, 2}, {{STWA_D, BR}, 2}});
+
+  // The loop starts at 0x0003.
+  for (const Address address : {0x0003, 0x0006, 0x0009, 0x000C}) CHECK(pc_histogram.counts()[address] == 2);
+  CHECK(pc_histogram.counts()[0x0000] == 1);
+  CHECK(std::ranges::fold_left(pc_histogram.counts(), u64{0}, std::plus{}) == 9);
 }
