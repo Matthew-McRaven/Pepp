@@ -57,7 +57,8 @@ void lower_object_initializer(FunctionState &state, tac::Ref slot, QualifiedType
   const auto *expression = std::get_if<Expression>(&initializer);
   if (const auto access = object_access(type.type, state.layout())) {
     const auto *list = std::get_if<InitializerList>(&initializer);
-    if (list && !list->elements.empty()) throw LowerError{LowerErrorCode::BracedInitializer, site};
+    if (list && !list->elements.empty())
+      throw std::logic_error("lower_object_initializer: the initializer of a scalar is a nonempty list");
     // An empty initializer gives zero or a null pointer (C23 6.7.10p11).
     const tac::Ref value = expression ? lower_expression(state, *expression) : tac::zero_con;
     append_store(state, value, {slot, *access, memory_flags(type.qualifiers)});

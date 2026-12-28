@@ -28,7 +28,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::Condition: return "this condition";
   case LowerErrorCode::SwitchCondition: return "this switch condition";
   case LowerErrorCode::Expression: return "this expression";
-  case LowerErrorCode::Statement: return "this statement";
   case LowerErrorCode::ObjectWithoutSize: return "an object with no size";
   case LowerErrorCode::ObjectWithoutValueClass: return "an object of a type with no value class";
   case LowerErrorCode::ObjectWithoutDataType: return "an object of a size with no data type";
@@ -36,18 +35,14 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::VolatileAggregate: return "a volatile aggregate";
   case LowerErrorCode::VolatileRecord: return "a volatile record";
   case LowerErrorCode::VolatileAggregateInitializer: return "a volatile aggregate initializer";
-  case LowerErrorCode::BracedInitializer: return "a braced initializer";
   case LowerErrorCode::BitFieldInitializer: return "a bit-field initializer";
   case LowerErrorCode::FloatingInitializer: return "a floating initializer";
   case LowerErrorCode::NotConstantInitializer: return "an initializer that is not constant";
   case LowerErrorCode::InitializerWithoutValueClass: return "an initializer of a type with no value class";
-  case LowerErrorCode::ArrayInitializedByExpression: return "an array initialized by an expression";
   case LowerErrorCode::RecordInitializedByExpression: return "a record initialized by an expression";
   case LowerErrorCode::EmbedInWideArray: return "an #embed run in a wide array";
   case LowerErrorCode::UndeclaredEntity: return "the address of an undeclared entity";
-  case LowerErrorCode::UnknownAddressBase: return "an address constant with an unknown base";
   case LowerErrorCode::IncompleteRecord: return "an incomplete record";
-  case LowerErrorCode::RecordSize: return "a record of this size";
   case LowerErrorCode::BitFieldMember: return "a bit-field member";
   }
   PEPP_UNREACHABLE();

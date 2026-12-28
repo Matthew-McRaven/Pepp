@@ -233,7 +233,7 @@ void lower_statement(FunctionState &state, const Statement &statement) {
     // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
     state.builder.set_jump(label_block(state, go_to->label));
     return;
-  } else throw LowerError{LowerErrorCode::Statement, statement.site};
+  } else throw std::logic_error("lower_statement: the statement has an unknown kind");
 }
 
 void lower_compound_statement(FunctionState &state, const CompoundStatement &compound) {

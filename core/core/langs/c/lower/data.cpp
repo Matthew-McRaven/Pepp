@@ -103,7 +103,7 @@ std::optional<tac::DataValue> pointer_value(ModuleState &state, const Expression
     if (const auto *literal = std::get_if<StringLiteral>(&(*base)->node))
       return tac::DataValue{type, {tac::SymbolAddress{get_or_create_string_symbol(state, *literal), offset}}};
     return tac::DataValue{type, {tac::SymbolAddress{get_or_create_compound_literal_symbol(state, **base), offset}}};
-  } else throw LowerError{LowerErrorCode::UnknownAddressBase, expression.site};
+  } else throw std::logic_error("pointer_value: the address constant has an unknown base");
 }
 
 // Returns the value of an integer object, or nullopt if the expression is not constant.
@@ -181,7 +181,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
       if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
       append_bytes(state, data, offset, literal->bytes, layout->size);
       return;
-    } else throw LowerError{LowerErrorCode::ArrayInitializedByExpression, site};
+    } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
     if (list) return append_record(state, data, offset, **record, *list, site);
     else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};

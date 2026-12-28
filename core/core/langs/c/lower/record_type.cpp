@@ -37,7 +37,7 @@ tac::TypeID get_or_create_record_type(ModuleState &state, const RecordType &reco
   const ObjectLayout layout = record.layout();
   // The verifier rejects a field with no elements.
   if (layout.size == 0 || layout.size > std::numeric_limits<u32>::max())
-    throw LowerError{LowerErrorCode::RecordSize, site};
+    throw std::logic_error("get_or_create_record_type: the record's size is zero or exceeds u32");
   tac::Module &module = state.module;
   const tac::Field bytes[] = {{tac::DataType{tac::Encoding::Bits, 8}, static_cast<u32>(layout.size)}};
   const tac::AggregateType type{.name = unique_type_name(state, record),
