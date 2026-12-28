@@ -246,12 +246,10 @@ struct PeppObjectVistitor : public PepIRVisitor {
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
-  IR2ObjectCodeMap &ir_to_object_code;
   const pepp::core::symbol::LeafTable &symtab;
   // Lines by address and the section index are unused, since every Pep relocation is absolute.
   PeppObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<PeppAddress> &, const LinesByAddress &, u16,
-                     bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &,
-                     const pepp::core::symbol::LeafTable &);
+                     bits::span<u8>, std::vector<Relocation> &, const pepp::core::symbol::LeafTable &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
   bool relocate(const MachineIR &line, const Operand &arg, u16 offset);
   void visit(const EmptyLine *) override;
@@ -273,10 +271,9 @@ struct PeppObjectVistitor : public PepIRVisitor {
 pepp::tc::PeppObjectVistitor::PeppObjectVistitor(DiagnosticTable &diag,
                                                  const IRMemoryAddressTable<PeppAddress> &ir_to_address,
                                                  const LinesByAddress &, u16, bits::span<u8> out_bytes,
-                                                 std::vector<Relocation> &relocs, IR2ObjectCodeMap &ir_to_object_code,
+                                                 std::vector<Relocation> &relocs,
                                                  const pepp::core::symbol::LeafTable &symtab)
-    : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs),
-      ir_to_object_code(ir_to_object_code), symtab(symtab) {}
+    : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
 namespace {
 // The linker fills in undefined symbols, and addresses of code/data may shift. Constants cannot move.
@@ -321,14 +318,12 @@ void pepp::tc::PeppObjectVistitor::visit(const PepInstructionLine *line) {
       (void)serialize(operand, symtab, out_bytes.subspan(1).first(2), bits::Order::BigEndian);
     else std::ranges::fill(out_bytes.subspan(1).first(2), 0);
   }
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const AlignDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
@@ -342,14 +337,12 @@ void pepp::tc::PeppObjectVistitor::visit(const LiteralDirective *line) {
     (void)serialize(operand, symtab, out_bytes.first(addr_info.size), bits::Order::BigEndian);
   else std::ranges::fill(out_bytes.first(addr_info.size), 0);
 
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
 void pepp::tc::PeppObjectVistitor::visit(const BlockDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
@@ -371,7 +364,6 @@ void pepp::tc::PeppObjectVistitor::visit(const OrgDirective *line) {
   if (found == ir_to_address.end()) return;
   const auto size = found->second.size;
   std::ranges::fill(out_bytes.first(size), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(size)});
   out_bytes = out_bytes.subspan(size);
 }
 

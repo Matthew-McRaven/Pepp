@@ -165,11 +165,9 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<Relocation> &relocations;
-  IR2ObjectCodeMap &ir_to_object_code;
   const pepp::core::symbol::LeafTable &symtab;
   RISCVObjectVistitor(DiagnosticTable &, const IRMemoryAddressTable<RISCVAddress> &, const LinesByAddress &, u16,
-                      bits::span<u8>, std::vector<Relocation> &, IR2ObjectCodeMap &,
-                      const pepp::core::symbol::LeafTable &);
+                      bits::span<u8>, std::vector<Relocation> &, const pepp::core::symbol::LeafTable &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -206,10 +204,9 @@ pepp::tc::RISCVObjectVistitor::RISCVObjectVistitor(DiagnosticTable &diag,
                                                    const IRMemoryAddressTable<RISCVAddress> &ir_to_address,
                                                    const LinesByAddress &lines_by_address, u16 section_index,
                                                    bits::span<u8> out_bytes, std::vector<Relocation> &relocs,
-                                                   IR2ObjectCodeMap &ir_to_object_code,
                                                    const pepp::core::symbol::LeafTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section_index(section_index),
-      out_bytes(out_bytes), relocations(relocs), ir_to_object_code(ir_to_object_code), symtab(symtab) {}
+      out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
 void pepp::tc::RISCVObjectVistitor::visit(const EmptyLine *) {
   // Does not generate object code
@@ -408,7 +405,6 @@ void pepp::tc::RISCVObjectVistitor::emit_line(const IntegerInstruction *line) {
   auto encoded = line->mnemonic.mn.encode(vals).bits();
   bits::span<const u8> span{(const u8 *)&encoded, 4};
   bits::memcpy_endian(out_bytes.first(4), bits::Order::LittleEndian, span, bits::hostOrder());
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(4)});
   out_bytes = out_bytes.subspan(4);
 }
 
@@ -434,14 +430,12 @@ void pepp::tc::RISCVObjectVistitor::emit_far_branch(const IntegerInstruction *li
   const u32 jal = riscv::J.encode(riscv::Values{.imm = offset}).bits();
   bits::memcpy_endian(out_bytes.first(4), bits::Order::LittleEndian, inverted_branch);
   bits::memcpy_endian(out_bytes.subspan(4).first(4), bits::Order::LittleEndian, jal);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(8)});
   out_bytes = out_bytes.subspan(8);
 }
 
 void pepp::tc::RISCVObjectVistitor::visit(const AlignDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
@@ -456,14 +450,12 @@ void pepp::tc::RISCVObjectVistitor::visit(const LiteralDirective *line) {
     bits::memcpy_endian(bytes, bits::Order::LittleEndian,
                         operand_field(*line, value, *constraint, addr_info.address).value_or(0));
 
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, bytes});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
 void pepp::tc::RISCVObjectVistitor::visit(const BlockDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
@@ -481,7 +473,6 @@ void pepp::tc::RISCVObjectVistitor::visit(const OrgDirective *line) {
   if (found == ir_to_address.end()) return;
   const auto size = found->second.size;
   std::ranges::fill(out_bytes.first(size), 0);
-  ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(size)});
   out_bytes = out_bytes.subspan(size);
 }
 

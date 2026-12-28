@@ -223,16 +223,6 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
   return ret;
 }
 
-// Create a lookup data structure that converts IR pointers back to the generated object code.
-// Since IR no longer know their own address, we need to cache the object code because it cannot easily be regenerated.
-using IR2ObjectPair = std::pair<const MachineIR *, std::span<u8>>;
-struct IR2ObjectComparator {
-  bool operator()(const IR2ObjectPair &lhs, const IR2ObjectPair &rhs) const { return lhs.first < rhs.first; }
-  bool operator()(MachineIR *const lhs, MachineIR *const rhs) const { return lhs < rhs; }
-  bool operator()(const MachineIR *const lhs, const MachineIR *const rhs) const { return lhs < rhs; }
-};
-using IR2ObjectCodeMap = fc::flat_map<std::vector<IR2ObjectPair>, IR2ObjectComparator>;
-
 struct Relocation {
   SymbolOffset target; // S + A
   u32 section_offset;  // Offset into a section's object code (in bytes) of the field which needs relocation.
@@ -298,7 +288,6 @@ bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Opera
 bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 struct ProgramObjectCodeResult {
-  IR2ObjectCodeMap ir_to_object_code;
   // Indexed like prog, with each sections' relocations kept in insertion order.
   std::vector<std::vector<Relocation>> relocations;
   // A common arena for all sections' object code.
@@ -319,18 +308,16 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
                                        const Extra &...extra) {
   ProgramObjectCodeResult ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
-  u64 object_size = 0, ir_count = 0;
+  u64 object_size = 0;
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &sec = prog[it];
     if (sec.first.flags.z) continue; // No bytes in ELF for Z section; no relocations possible.
     offsets[it].object_code_size = sec.first.byte_count;
     offsets[it].object_code_offset = object_size;
     object_size += sec.first.byte_count;
-    ir_count += sec.second.size();
   }
   ret.object_code = std::make_shared<pepp::bts::BlockStorage>();
   ret.object_code->allocate(object_size);
-  ret.ir_to_object_code.container.reserve(ir_count);
   ret.section_slices.reserve(prog.size());
   ret.relocations.resize(prog.size());
 
@@ -346,12 +333,9 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
     // Establish flat-map invariant
     std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
     Visitor visitor(diag, addresses, lines_by_address, sec.section_index, slice.get(0, slice.size()),
-                    ret.relocations[it], ret.ir_to_object_code, extra...);
+                    ret.relocations[it], extra...);
     for (const auto &line : ir) visitor.accept(line);
   }
-
-  //  Establish flat-map invariant
-  std::sort(ret.ir_to_object_code.container.begin(), ret.ir_to_object_code.container.end(), IR2ObjectComparator{});
   return ret;
 }
 } // namespace pepp::tc
