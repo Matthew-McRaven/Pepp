@@ -50,7 +50,6 @@ private:
   MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
   // Always treats a name containing @ as a macro.
   MachineIR *parse_instruction(DiagnosticTable &) override;
-  MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
   MachineIR *parse_directive(OptionalSymbol symbol) override;
 
   const pep::Dialect *_dialect;

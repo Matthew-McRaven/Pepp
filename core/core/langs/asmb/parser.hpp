@@ -74,8 +74,9 @@ protected:
   virtual MachineIR *parse_directive(OptionalSymbol symbol) = 0;
   // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
-  // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
-  void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
+  MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
+                                       const std::optional<ParserError> &operand_error);
   // Returns nullptr without consuming anything if no expression starts here.
   parser::ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
@@ -99,34 +100,38 @@ protected:
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
   lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
   lex::AsmbLexer &active_lexer() { return *_lexer_stack.top().first; }
-  void push_lexer(support::SeekableData &&data, support::SourceFileID file = {});
 
   AsmbContext &_ctx;
   const Options _options;
   std::shared_ptr<core::symbol::LeafTable> _symtab;
   std::shared_ptr<MacroRegistry> _macros;
-  std::stack<std::pair<std::shared_ptr<lex::AsmbLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
-  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
-  std::deque<std::string> _expansion_text;
-  // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
-  std::optional<support::SourceLocation> _instantiation_location;
-  MacroCounters _counters;
   parser::MacroCapture _macro_capture;
   parser::Conditionals _conditionals;
-  // Depth of conditionals opened outside the current macro body.
-  std::size_t _conditional_floor = 0;
 
 private:
   // The name of this line's location counter, created on first use.
   std::string location_counter();
   MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
   MachineIR *parse_statement(DiagnosticTable &);
+  // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
+  void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // Substitutes the arguments into a macro's body, and returns the instantiation holding its parsed lines.
+  MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
+  void push_lexer(support::SeekableData &&data, support::SourceFileID file = {});
   // Skip to the end of the line after an error.
   void synchronize();
 
   StreamerBase _streamer;
+  std::stack<std::pair<std::shared_ptr<lex::AsmbLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
+  // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
+  std::optional<support::SourceLocation> _instantiation_location;
+  MacroCounters _counters;
   // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
   std::vector<parser::ExpressionResult> _expressions;
+  // Depth of conditionals opened outside the current macro body.
+  std::size_t _conditional_floor = 0;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
   std::shared_ptr<core::symbol::Entry> _location_counter;
 };

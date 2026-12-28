@@ -70,42 +70,7 @@ NullaryError conditional_error(pepp::tc::parser::Conditionals::Error error) {
   PEPP_UNREACHABLE();
 }
 
-// Assume that an expansion nested deeper than this recurses forever.
-constexpr std::size_t max_expansion_depth = 4;
 } // namespace
-
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
-                                                        std::span<const std::string> args) {
-  auto &cursor = active_cursor();
-  if (_lexer_stack.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
-  const auto enclosing = _instantiation_location;
-  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
-  auto replacements = _counters.counters_for(definition->name);
-  for (std::size_t it = 0; it < definition->arguments.size(); it++) {
-    const auto &argument = definition->arguments[it];
-    replacements["\\" + argument.name] = it < args.size() ? args[it] : argument.default_value.value_or("");
-  }
-
-  const auto &body =
-      _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
-  // Pass no file, since positions in the body do not index the source. flatten_macros() replaces each line's location.
-  push_lexer(support::SeekableData{body});
-
-  auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
-  using namespace bits;
-  if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
-  const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
-  std::vector<MachineIR *> lines;
-  parse_statements(diag, &lines);
-  ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
-  _conditional_floor = floor;
-  _instantiation_location = enclosing;
-  if (!definition->list_conditionals)
-    for (const auto &line : ret->lines)
-      if (line->type() == DotConditional::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
-  _lexer_stack.pop();
-  return ret;
-}
 
 namespace {
 using OT = pep::MnemonicDescriptor::OperandType;
@@ -208,23 +173,8 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTa
     if (!is_macro) throw *mismatch_error;
   }
 
-  // Re-parse the arguments as a comma-separated list.
   after_name.rollback();
-  skip_to_line_end(cursor, true);
-  auto args = split_arguments(cursor.matched_after(after_name.token_index()), lexer);
-  // A name may have one definition per number of arguments.
-  const auto definition = _macros->find(text, args.size());
-  // If the macro shares a name with an instruction, prefer to return the instruction's error.
-  if (!definition && mismatch_error) throw *mismatch_error;
-  else if (!definition) throw error(UnaryError::Macro_WrongArgumentCount, text);
-
-  // Collect the expansion's diagnostics apart, so that the instruction's error can replace them.
-  DiagnosticTable expansion;
-  auto ret = expand(mismatch_error ? expansion : diag, definition.get(), args);
-  // Both parses failed, so report the instruction's error.
-  if (expansion.count(Severity::Error) > 0) throw *mismatch_error;
-  diag.merge(std::move(expansion));
-  return ret;
+  return parse_macro_instantiation(diag, text, text, mismatch_error);
 }
 
 pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol symbol) {

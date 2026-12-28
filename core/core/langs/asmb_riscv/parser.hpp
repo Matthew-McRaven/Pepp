@@ -64,8 +64,6 @@ private:
   IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const RISCVOperand> ops);
   // A name may be both an instruction and a macro (e.g., lw). Reports the instruction's error if neither fits.
   MachineIR *parse_instruction(DiagnosticTable &) override;
-  // Recursively parse the body of a macro after replacing arguments.
-  MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
   MachineIR *parse_directive(OptionalSymbol symbol) override;
 };
 } // namespace parser

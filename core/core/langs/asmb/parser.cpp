@@ -22,13 +22,17 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/ds/unicode/utf8.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 pepp::tc::asmb::Parser::Parser(AsmbContext &ctx, support::SeekableData &&data, Options options,
                                support::SourceFileID file)
@@ -58,6 +62,9 @@ ParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error, pepp
   }
   PEPP_UNREACHABLE();
 }
+
+// Assume that an expansion nested deeper than this recurses forever.
+constexpr std::size_t max_expansion_depth = 4;
 
 // Restores the enclosing line's location counter on scope exit.
 struct Restore {
@@ -234,6 +241,61 @@ pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(ParserErrorCode code, 
 
 pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(const expr::Error &err) {
   return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
+}
+
+pepp::tc::MachineIR *
+pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,
+                                                  std::string_view written_name,
+                                                  const std::optional<ParserError> &operand_error) {
+  auto &cursor = active_cursor();
+  lex::AsmbCursor::Checkpoint arguments(cursor);
+  skip_to_line_end(cursor, true);
+  const auto args = parser::split_arguments(cursor.matched_after(arguments.token_index()), active_lexer());
+  // A name may have one definition per number of arguments.
+  const auto definition = _macros->find(macro, args.size());
+  if (!definition && operand_error) throw *operand_error;
+  else if (!definition) throw error(UnaryError::Macro_WrongArgumentCount, written_name);
+
+  // Collect the expansion's diagnostics apart, so that the instruction's error can replace them.
+  DiagnosticTable expansion;
+  auto *ret = expand(operand_error ? expansion : diag, definition.get(), args);
+  // Both parses failed, so report the instruction's error.
+  if (expansion.count(Severity::Error) > 0) throw *operand_error;
+  diag.merge(std::move(expansion));
+  return ret;
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
+                                                    std::span<const std::string> args) {
+  auto &cursor = active_cursor();
+  if (_lexer_stack.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
+  const auto enclosing = _instantiation_location;
+  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
+  auto replacements = _counters.counters_for(definition->name);
+  for (std::size_t it = 0; it < definition->arguments.size(); it++) {
+    const auto &argument = definition->arguments[it];
+    replacements["\\" + argument.name] = it < args.size() ? args[it] : argument.default_value.value_or("");
+  }
+
+  const auto &body =
+      _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
+  // Pass no file, since positions in the body do not index the source. flatten_macros() replaces each line's location.
+  push_lexer(support::SeekableData{body});
+
+  auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
+  using namespace bits;
+  if (!definition->expansion_comments) ret->line_flags |= MachineIR::Flags::ExpansionCommentsSuppressed;
+  const auto floor = std::exchange(_conditional_floor, _conditionals.depth());
+  std::vector<MachineIR *> lines;
+  parse_statements(diag, &lines);
+  ret->lines = _ctx.arena().copy_array<MachineIR *>(lines);
+  _conditional_floor = floor;
+  _instantiation_location = enclosing;
+  if (!definition->list_conditionals)
+    for (const auto &line : ret->lines)
+      if (line->type() == DotConditional::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
+  _lexer_stack.pop();
+  return ret;
 }
 
 void pepp::tc::asmb::Parser::synchronize() {
