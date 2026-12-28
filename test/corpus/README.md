@@ -41,6 +41,10 @@ after changing a routine or the values that test it. `mutate --help` explains th
 comparison that test it. Add a new check function to the `checks` array in `main`. `compiler_rt.c` is not in
 `manifest.json`, since `count` would add its counters to the means.
 
+`verify-dwarf` links each program with `cc -g`, and checks its debug information with `llvm-dwarfdump --verify` and GNU
+`readelf --debug-dump=info`. Run it in `scripts/fuzz shell`, which has both tools. It exits with 1 if a program fails,
+and with 2 if a tool is missing. This check may move out of the corpus tool, since it does not measure the compiler.
+
 ## Coverage
 
 A list may omit programs.
