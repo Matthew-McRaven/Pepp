@@ -53,7 +53,8 @@ struct PassRunOptions {
   PassFailureHandler on_failure;
   // If false, skip the IL counts, and set FunctionRecord::changed only under PrintIRMode::ChangedFunctions.
   bool records_il = true;
-  // If false, verify the IL only after the last pass.
+  // If true, verify the IL after each pass, and reject undef operands added by a pass that is not exempt. If false,
+  // verify it only after the last pass.
   bool verify_each = false;
 };
 

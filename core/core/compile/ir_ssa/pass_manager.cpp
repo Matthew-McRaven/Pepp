@@ -24,7 +24,6 @@
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
@@ -44,7 +43,6 @@
 #include "core/compile/ir_ssa/transforms/sroa.hpp"
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include "core/compile/ir_ssa/transforms/tail_recursion_elimination.hpp"
-#include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "core/math/bitmanip/enums.hpp"
@@ -89,8 +87,8 @@ struct PassInfo {
   std::optional<IlForm> output = {};
   void (*run)(Module &, PassContext &) = nullptr;
   std::span<const std::string_view> counter_names = {};
-  // If false, run_passes() rejects the pass for adding undef to a function that had none.
-  bool introduces_undef = false;
+  // If false, PassRunOptions::verify_each rejects the pass for adding undef operands to a function.
+  bool adds_undef_uses = false;
 };
 
 constexpr std::array pass_infos{
@@ -107,7 +105,9 @@ constexpr std::array pass_infos{
     PassInfo{.pass = Pass::EliminateRedundantLoads,
              .inputs = mask({IlForm::SSA}),
              .run = eliminate_redundant_loads,
-             .counter_names = eliminate_redundant_loads_counter_names},
+             .counter_names = eliminate_redundant_loads_counter_names,
+             // Each load of a stored undef becomes a copy of undef.
+             .adds_undef_uses = true},
     PassInfo{.pass = Pass::ExpandLibcalls,
              .inputs = general_or_ssa,
              .run = [](Module &module, PassContext &) { expand_libcalls(module); }},
@@ -125,18 +125,22 @@ constexpr std::array pass_infos{
              .inputs = general_or_ssa,
              .run = inline_functions,
              .counter_names = inline_functions_counter_names,
-             .introduces_undef = true},
+             // Each inlined call repeats the callee's undef operands.
+             .adds_undef_uses = true},
     PassInfo{.pass = Pass::LowerSwitches, .inputs = mask({IlForm::SSA}), .run = run_on_functions<lower_switches>},
     PassInfo{.pass = Pass::PlaceBlocks, .inputs = mask({IlForm::TAC}), .run = run_on_functions<place_blocks>},
     PassInfo{.pass = Pass::Promote,
              .inputs = general_or_ssa,
              .run = run_on_functions<promote>,
              .counter_names = promote_counter_names,
-             .introduces_undef = true},
+             // A load on a path with no earlier store reads undef.
+             .adds_undef_uses = true},
     PassInfo{.pass = Pass::SROA,
              .inputs = general_or_ssa,
              .run = run_on_functions<sroa>,
-             .counter_names = sroa_counter_names},
+             .counter_names = sroa_counter_names,
+             // Splitting a blit repeats its undef address in every access.
+             .adds_undef_uses = true},
     PassInfo{.pass = Pass::SimplifyCFG,
              .inputs = mask({IlForm::SSA, IlForm::SSADominanceBroken}),
              .run = run_on_functions<simplify_cfg>,
@@ -189,27 +193,24 @@ void verify_after_pass(const Module &module, Pass pass) {
   }
 }
 
-bool reads_undef(const Function &fn) {
-  bool ret = false;
-  for (const Block *block : fn.blocks) for_each_use(fn, *block, [&](Ref arg) { ret |= arg == undef; });
+// Returns the number of undef operands in each function, or an empty map if the pass is exempt.
+std::unordered_map<const Function *, u64> count_undef_uses_by_function(const Module &module, const PassInfo &info) {
+  std::unordered_map<const Function *, u64> ret;
+  if (info.adds_undef_uses) return ret;
+  for (const auto &fn : module.functions) ret.emplace(fn.get(), count_undef_uses(*fn));
   return ret;
 }
 
-// Returns the functions that do not read undef, or none if the pass may introduce it.
-std::unordered_set<const Function *> find_functions_without_undef(const Module &module, const PassInfo &info) {
-  std::unordered_set<const Function *> ret;
-  if (info.introduces_undef) return ret;
-  for (const auto &fn : module.functions)
-    if (!reads_undef(*fn)) ret.insert(fn.get());
-  return ret;
-}
-
-// Throws std::logic_error if the pass added undef to any of the given functions.
-void verify_no_undef(const Module &module, Pass pass, const std::unordered_set<const Function *> &without_undef) {
-  for (const auto &fn : module.functions)
-    if (without_undef.contains(fn.get()) && reads_undef(*fn))
-      throw std::logic_error(
-          fmt::format("@{}: undef introduced (after {})", module.names.text(fn->name), pass_name(pass)));
+// Throws std::logic_error if a function in the map has more undef operands than before the pass.
+void verify_undef_uses(const Module &module, Pass pass, const std::unordered_map<const Function *, u64> &before) {
+  for (const auto &fn : module.functions) {
+    const auto found = before.find(fn.get());
+    if (found == before.end()) continue;
+    const u64 after = count_undef_uses(*fn);
+    if (after > found->second)
+      throw std::logic_error(fmt::format("@{}: undef uses rose from {} to {} (after {})", module.names.text(fn->name),
+                                         found->second, after, pass_name(pass)));
+  }
 }
 
 // Compares every function for FunctionRecord::changed, but stores texts only for the selected functions.
@@ -285,13 +286,14 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
     std::chrono::nanoseconds duration;
     context.start_pass(pass);
     try {
-      const auto without_undef = find_functions_without_undef(module, info);
+      std::unordered_map<const Function *, u64> undef_uses;
+      if (options.verify_each) undef_uses = count_undef_uses_by_function(module, info);
       const auto start = std::chrono::steady_clock::now();
       info.run(module, context);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
       module.form = forms[i];
       if (options.verify_each || i + 1 == passes.size()) verify_after_pass(module, pass);
-      verify_no_undef(module, pass, without_undef);
+      verify_undef_uses(module, pass, undef_uses);
     } catch (...) {
       if (options.on_failure) options.on_failure(passes.first(i + 1));
       throw;

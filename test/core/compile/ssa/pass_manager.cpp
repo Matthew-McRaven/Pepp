@@ -122,8 +122,7 @@ TEST_CASE("SSA pipeline accepts undef from Promote and ends in TAC form",
                               Pass::BuildTAC, Pass::SimplifyJumps,  Pass::PlaceBlocks};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
-  // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any
-  // other pass.
+  // ^loop loads %late before the first store, so Promote adds undef, which verify_each must accept.
   CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_each = true}));
   CHECK(module.form == IlForm::TAC);
 }

@@ -55,6 +55,12 @@ std::string_view pass_counter_name(std::span<const std::string_view> names, u32 
   return names[index - first_pass_counter];
 }
 
+u64 count_undef_uses(const Function &fn) {
+  u64 ret = 0;
+  for (const Block *block : fn.blocks) for_each_use(fn, *block, [&](Ref arg) { ret += arg == undef; });
+  return ret;
+}
+
 std::vector<u64> count_il(const Function &fn, const Module &module) {
   std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
   const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };
@@ -76,10 +82,10 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
         ++counter(IlCounter::RuntimeCalls);
       }
     }
-    for_each_use(fn, *block, [&](Ref arg) { counter(IlCounter::UndefUses) += arg == undef; });
     if (block->terminator.op != TerminatorOp::None) ++counters[terminator_counter(block->terminator.op)];
   }
   counter(IlCounter::Tmps) = defined.count();
+  counter(IlCounter::UndefUses) = count_undef_uses(fn);
   return counters;
 }
 

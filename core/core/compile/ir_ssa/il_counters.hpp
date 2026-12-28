@@ -79,6 +79,8 @@ constexpr u32 terminator_counter(TerminatorOp op) noexcept {
 // Returns the name of a shared counter, or an empty view for a pass's own counter.
 std::string_view il_counter_name(u32 index) noexcept;
 
+// Returns the number of operands that are undef.
+u64 count_undef_uses(const Function &fn);
 // Compute all shared counters for a function.
 std::vector<u64> count_il(const Function &fn, const Module &module);
 // Appends an entry without counters, which count_run() adds. Call PassContext::finish_pass() last.
