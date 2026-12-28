@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include "case_files.hpp"
 #include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
@@ -52,6 +53,13 @@ inline pepp::tc::remarks::FunctionRecord run_pass(std::string_view text, pepp::t
   parse_function(text, module, sources);
   auto log = run_module_pass(module, sources, pass, form);
   return std::move(log.runs.back().functions[0]);
+}
+
+// Returns the enumerators of the record's remarks, in order.
+template <typename Name> std::vector<Name> remark_names(const pepp::tc::remarks::FunctionRecord &record) {
+  std::vector<Name> ret;
+  for (const auto &remark : record.remarks) ret.push_back(static_cast<Name>(remark.name));
+  return ret;
 }
 
 // Returns one of the record's counters, failing the test if no pass set this counter or a later one.

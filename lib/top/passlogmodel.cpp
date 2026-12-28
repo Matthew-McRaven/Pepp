@@ -66,7 +66,8 @@ QList<QStandardItem *> make_pass_row(const remarks::PassRun &run, const remarks:
   for (const auto &function : run.functions) {
     const auto row = make_row({.name = fmt::format("@{}{}", function.name, function.changed ? " (changed)" : "")});
     add_counters(*row.front(), run.pass, function.counters, find_counters(previous, function.name));
-    for (const auto &remark : function.remarks) row.front()->appendRow(make_row({.name = remarks::to_string(remark)}));
+    for (const auto &remark : function.remarks)
+      row.front()->appendRow(make_row({.name = to_string(remark, ssa::remark_info(run.pass, remark.name))}));
     ret.front()->appendRow(row);
   }
   return ret;

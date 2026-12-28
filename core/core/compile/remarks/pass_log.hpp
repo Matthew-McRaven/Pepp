@@ -16,11 +16,13 @@
  */
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 #include "core/compile/pass.hpp"
 #include "core/integers.h"
@@ -38,15 +40,27 @@ struct RemarkLocation {
   u32 line;
 };
 
+// A name or number in a remark's message. Owns a name, since the log outlives the module.
+using Argument = std::variant<u32, std::string>;
+
 struct Remark {
-  RemarkType type;
-  std::string name;
-  std::string message;
+  // An enumerator of the pass's own remarks (e.g., PromoteRemark).
+  u32 name;
+  // A message may use only the leading arguments.
+  std::array<Argument, 3> arguments;
   std::optional<RemarkLocation> location;
 };
 
+struct RemarkInfo {
+  RemarkType type;
+  std::string_view name;
+  // Replacement fields receive the remark's arguments in order.
+  std::string_view message;
+};
+
+std::string format_message(const Remark &remark, const RemarkInfo &info);
 // Returns the remark on one line (e.g., "passed Inlined at main.c:3: ...").
-std::string to_string(const Remark &remark);
+std::string to_string(const Remark &remark, const RemarkInfo &info);
 
 // A function present after a pass run.
 struct FunctionRecord {
@@ -75,6 +89,7 @@ struct PassLog {
 // Returns a unique name within the run, or an empty view for an unknown counter index.
 using CounterName = std::string_view (*)(Pass pass, u32 index);
 
-nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name);
+nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name,
+                             const RemarkInfo &(*remark_info)(Pass pass, u32 name));
 
 } // namespace pepp::tc::remarks

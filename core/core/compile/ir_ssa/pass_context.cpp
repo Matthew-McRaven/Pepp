@@ -51,11 +51,11 @@ void PassContext::count(const Function &fn, u32 counter, u64 amount) {
   counters[index] += amount;
 }
 
-void PassContext::remark(const Function &fn, remarks::RemarkType type, std::string name, std::string message,
+void PassContext::remark(const Function &fn, u32 name, std::array<remarks::Argument, 3> arguments,
                          SourceLocationID location) {
   if (!_keeps_remarks)
     throw std::logic_error("PassContext: called remark() although keeps_remarks() is false");
-  remarks::Remark remark{.type = type, .name = std::move(name), .message = std::move(message)};
+  remarks::Remark remark{.name = name, .arguments = std::move(arguments)};
   if (const auto *at = fn.find_location(location, _sources))
     remark.location = remarks::RemarkLocation{std::string(_sources.name(at->file)), at->physical_line()};
   _entries[&fn].remarks.push_back(std::move(remark));

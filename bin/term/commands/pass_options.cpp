@@ -145,8 +145,9 @@ void print_remarks(const remarks::PassLog &log, const ssa::PrintIROptions &print
       if (!print_ir.is_function_in_print_list(fn.name)) continue;
       for (const auto &remark : fn.remarks) {
         if (remark.location) std::cerr << fmt::format("{}:{}: ", remark.location->file, remark.location->line);
-        std::cerr << fmt::format("remark: @{}: {} [{} {} {}]\n", fn.name, remark.message, to_string(run.pass),
-                                 to_string(remark.type), remark.name);
+        const auto &info = ssa::remark_info(run.pass, remark.name);
+        std::cerr << fmt::format("remark: @{}: {} [{} {} {}]\n", fn.name, format_message(remark, info),
+                                 to_string(run.pass), to_string(info.type), info.name);
       }
     }
 }
@@ -233,7 +234,7 @@ void verify_determinism(std::string_view input, std::span<const Pass> passes) {
 
 std::string pass_log_json_text(const remarks::PassLog &log) {
   const auto counter_name = [](Pass pass, u32 index) { return ssa::counter_name(pass, index); };
-  return remarks::pass_log_json(log, counter_name).dump(2) + '\n';
+  return remarks::pass_log_json(log, counter_name, ssa::remark_info).dump(2) + '\n';
 }
 
 // A flag that enables one verification after the passes.

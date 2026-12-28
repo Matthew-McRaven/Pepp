@@ -27,7 +27,8 @@
 
 namespace pepp::tc::remarks {
 struct PassLog;
-}
+struct RemarkInfo;
+} // namespace pepp::tc::remarks
 
 namespace pepp::tc::ssa {
 class PassContext;
@@ -65,6 +66,8 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm inp
 
 // Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
 std::string_view counter_name(Pass pass, u32 index) noexcept;
+// Throws std::logic_error if the pass has no such remark.
+const remarks::RemarkInfo &remark_info(Pass pass, u32 name);
 
 // Rejects an invalid pipeline before running. An empty log starts with a run for the input. Callers must pass valid IL,
 // and the last run of a populated log must describe the module. A failing pass may leave the module partly rewritten.

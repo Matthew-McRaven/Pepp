@@ -38,11 +38,9 @@
  */
 
 #include "core/compile/ir_ssa/transforms/promote.hpp"
-#include <array>
 #include <expected>
-#include <fmt/format.h>
 #include <optional>
-#include <string_view>
+#include <string>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
@@ -57,20 +55,6 @@ namespace pepp::tc::ssa {
 
 namespace {
 
-enum class MissedReason : u8 { Redefined, Escapes, Volatile, MixedClasses, MixedSizes, ExtendsFloat };
-
-// Indexed by MissedReason. Each reason completes "%<slot> stays in memory because ...".
-constexpr std::array missed_remarks{
-    MissedRemark{"SlotRedefined", "it has more than one definition"},
-    MissedRemark{"SlotEscapes", "an instruction uses its address other than to load or store through it"},
-    MissedRemark{"SlotVolatile", "it has a volatile access"},
-    MissedRemark{"SlotMixedClasses", "its stores write values of different classes"},
-    MissedRemark{"SlotMixedSizes", "its accesses differ in size"},
-    MissedRemark{"SlotExtendsFloat", "a load extends its stored floating-point value"},
-};
-static_assert(missed_remarks.size() == std::to_underlying(MissedReason::ExtendsFloat) + 1,
-              "promote: give every MissedReason a remark");
-
 // A stack slot qualifying for promotion.
 struct SlotInfo {
   Ref address;
@@ -82,39 +66,33 @@ struct SlotInfo {
 
 // A slot qualifies if one alloc defines it, only non-volatile loads and stores use it as their address, they agree on
 // size and stored class, and no load extends a stored float.
-std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, const DataLayout &layout, TmpID slot) {
-  if (lists.def_count(slot) != 1) return std::unexpected(MissedReason::Redefined);
+std::expected<SlotInfo, PromoteRemark> analyze_slot(const UseDefLists &lists, const DataLayout &layout, TmpID slot) {
+  if (lists.def_count(slot) != 1) return std::unexpected(PromoteRemark::SlotRedefined);
   const Ref address = Ref::tmp(slot);
   SlotInfo ret{.address = address};
   std::optional<u32> access_size;
   bool extended = false;
   for (const Use &use : lists.uses(slot)) {
-    if (use.kind != UseKind::Ins) return std::unexpected(MissedReason::Escapes);
+    if (use.kind != UseKind::Ins) return std::unexpected(PromoteRemark::SlotEscapes);
     const Ins &ins = *use.point.ins();
-    if (is_volatile(ins.op)) return std::unexpected(MissedReason::Volatile);
+    if (is_volatile(ins.op)) return std::unexpected(PromoteRemark::SlotVolatile);
     else if (ins.op.opcode == Opcode::Load) {
       if (!ret.load) ret.load = use.point;
       extended = extended || is_extending(ins);
     } else if (ins.op.opcode == Opcode::Store && ins.args[1] == address && ins.args[0] != address) {
       const auto cls = promoted_class(ins.op.type(), layout);
-      if (ret.cls && ret.cls != cls) return std::unexpected(MissedReason::MixedClasses);
+      if (ret.cls && ret.cls != cls) return std::unexpected(PromoteRemark::SlotMixedClasses);
       ret.cls = cls;
-    } else return std::unexpected(MissedReason::Escapes);
+    } else return std::unexpected(PromoteRemark::SlotEscapes);
     const u32 bytes = load_store_size(ins);
-    if (access_size && access_size != bytes) return std::unexpected(MissedReason::MixedSizes);
+    if (access_size && access_size != bytes) return std::unexpected(PromoteRemark::SlotMixedSizes);
     access_size = bytes;
   }
   // An extending load becomes an Ext, which accepts only an integer operand.
-  if (extended && ret.cls && !is_integer(*ret.cls)) return std::unexpected(MissedReason::ExtendsFloat);
+  if (extended && ret.cls && !is_integer(*ret.cls)) return std::unexpected(PromoteRemark::SlotExtendsFloat);
   return ret;
 }
 
-void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, std::string_view slot,
-                 MissedReason reason) {
-  const auto &remark = missed_remarks[std::to_underlying(reason)];
-  context.remark(fn, remarks::RemarkType::Missed, std::string(remark.name),
-                 fmt::format("%{} stays in memory because {}", slot, remark.reason), alloc.location());
-}
 } // namespace
 
 void promote(Function &fn, const Module &module, PassContext &context) {
@@ -127,11 +105,11 @@ void promote(Function &fn, const Module &module, PassContext &context) {
     const TmpID slot = ins.to.tmp_id();
     const auto info = analyze_slot(lists, module.layout, slot);
     if (!info) {
-      if (context.keeps_remarks()) remark_missed(context, fn, ins, names.tmp(slot), info.error());
+      if (context.keeps_remarks()) context.remark(fn, info.error(), {std::string(names.tmp(slot))}, ins.location());
     } else {
       if (info->load && !info->cls && context.keeps_remarks())
-        context.remark(fn, remarks::RemarkType::Analysis, "SlotNeverStored",
-                       fmt::format("%{} is read but never stored to", names.tmp(slot)), info->load->ins()->location());
+        context.remark(fn, PromoteRemark::SlotNeverStored, {std::string(names.tmp(slot))},
+                       info->load->ins()->location());
       slots.emplace_back(&ins, *info);
     }
   }
@@ -161,8 +139,7 @@ void promote(Function &fn, const Module &module, PassContext &context) {
   for (const auto &[alloc, info] : slots)
     if (liveness.live_in(entry).test(info.address.index)) {
       if (context.keeps_remarks())
-        context.remark(fn, remarks::RemarkType::Analysis, "MaybeUninitialized",
-                       fmt::format("%{} may be read before it is stored to", names.tmp(info.address.tmp_id())),
+        context.remark(fn, PromoteRemark::MaybeUninitialized, {std::string(names.tmp(info.address.tmp_id()))},
                        alloc->location());
       alloc->to = info.address;
       alloc->op = Opcode::Copy;

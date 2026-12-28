@@ -126,11 +126,10 @@ define internal @other(%q: i16 {byval = !pair}) { ^start: ret }
   CHECK(functions.size() == 10);
   const auto &caller = functions[0];
   CHECK(counter_value(caller, InlineFunctionsCounter::CallsInlined) == 0);
-  const auto remark_names = caller.remarks | std::views::transform(&pepp::tc::remarks::Remark::name);
-  CHECK(std::ranges::equal(remark_names,
-                           std::vector<std::string>{"Recursive", "CommonLinkage", "Variadic", "DynamicAlloc",
-                                                    "DynamicAlloc", "AggregateTooLarge", "SignatureMismatch",
-                                                    "SignatureMismatch", "SignatureMismatch"}));
+  using enum InlineFunctionsRemark;
+  CHECK(remark_names<InlineFunctionsRemark>(caller) == std::vector{Recursive, CommonLinkage, Variadic, DynamicAlloc,
+                                                                   DynamicAlloc, AggregateTooLarge, SignatureMismatch,
+                                                                   SignatureMismatch, SignatureMismatch});
 }
 
 TEST_CASE("IL inlining applies the cost threshold and removes inlined internal functions",
@@ -174,8 +173,10 @@ define @slots(%x: i16) {
   const auto names = functions | std::views::transform(&FunctionRecord::name);
   REQUIRE(std::ranges::equal(names, std::vector<std::string>{"main", "mixed", "taken", "a", "slots", "costly"}));
   std::vector<std::string> missed;
-  for (const auto &remark : functions[0].remarks)
-    if (remark.type == pepp::tc::remarks::RemarkType::Missed) missed.push_back(remark.message);
+  for (const auto &remark : functions[0].remarks) {
+    const auto &info = remark_info(pepp::tc::Pass::InlineFunctions, remark.name);
+    if (info.type == pepp::tc::remarks::RemarkType::Missed) missed.push_back(format_message(remark, info));
+  }
   CHECK(missed == std::vector<std::string>{"@costly not inlined because its cost 16 exceeds the threshold 15"});
   CHECK(counter_value(functions[0], InlineFunctionsCounter::CallsInlined) == 6);
   // The count includes the call of @c inlined into @b.

@@ -17,7 +17,6 @@
 
 #include "core/compile/ir_ssa/transforms/inline_functions.hpp"
 #include <algorithm>
-#include <array>
 #include <iterator>
 #include <optional>
 #include <ranges>
@@ -33,37 +32,12 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
-#include "fmt/format.h"
 
 namespace pepp::tc::ssa {
 namespace {
 
 // The largest inline_cost() of an inlined callee which is external, address-taken or called more than once.
 constexpr u32 inline_threshold = 15;
-
-enum class MissedReason : u8 {
-  Recursive,
-  CommonLinkage,
-  Variadic,
-  SignatureMismatch,
-  AggregateTooLarge,
-  DynamicAlloc,
-  TooCostly,
-};
-
-// Indexed by MissedReason. Each reason completes "@<callee> not inlined because ...", and replacement fields receive
-// the cost, then the threshold.
-constexpr std::array missed_remarks{
-    MissedRemark{"Recursive", "it is recursive"},
-    MissedRemark{"CommonLinkage", "the linker may pick another common definition"},
-    MissedRemark{"Variadic", "it takes variable arguments"},
-    MissedRemark{"SignatureMismatch", "the call's signature differs from the definition's"},
-    MissedRemark{"AggregateTooLarge", "an aggregate is too large for one blit"},
-    MissedRemark{"DynamicAlloc", "it has a non-static alloc"},
-    MissedRemark{"TooCostly", "its cost {} exceeds the threshold {}"},
-};
-static_assert(missed_remarks.size() == std::to_underlying(MissedReason::TooCostly) + 1,
-              "inline: give every MissedReason a remark");
 
 struct InlineFunctionInfo {
   const CallGraph &graph;
@@ -111,36 +85,26 @@ bool is_sole_call_to_internal(const CallGraph &graph, const Function &callee) {
 }
 
 // Returns nullopt if a copy of the callee's body can replace the direct call.
-std::optional<MissedReason> missed_reason(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
+std::optional<InlineFunctionsRemark> missed_reason(const InlineFunctionInfo &info, const Ins &call,
+                                                   const Function &callee) {
   const Signature &call_signature = call_site(info.caller, call).signature;
-  if (info.graph.is_recursive(callee)) return MissedReason::Recursive;
-  else if (callee.linkage == Linkage::Common) return MissedReason::CommonLinkage;
-  else if (callee.signature.variadic) return MissedReason::Variadic;
-  else if (!same_signature(call_signature, callee.signature)) return MissedReason::SignatureMismatch;
-  else if (!aggregates_fit_blit(info.module, callee.signature)) return MissedReason::AggregateTooLarge;
-  else if (!has_only_static_allocs(callee)) return MissedReason::DynamicAlloc;
+  if (info.graph.is_recursive(callee)) return InlineFunctionsRemark::Recursive;
+  else if (callee.linkage == Linkage::Common) return InlineFunctionsRemark::CommonLinkage;
+  else if (callee.signature.variadic) return InlineFunctionsRemark::Variadic;
+  else if (!same_signature(call_signature, callee.signature)) return InlineFunctionsRemark::SignatureMismatch;
+  else if (!aggregates_fit_blit(info.module, callee.signature)) return InlineFunctionsRemark::AggregateTooLarge;
+  else if (!has_only_static_allocs(callee)) return InlineFunctionsRemark::DynamicAlloc;
   else if (!is_sole_call_to_internal(info.graph, callee) && info.costs.at(&callee) > inline_threshold)
-    return MissedReason::TooCostly;
+    return InlineFunctionsRemark::TooCostly;
   return std::nullopt;
 }
 
-void remark_missed(const InlineFunctionInfo &info, const Ins &call, const Function &callee, MissedReason reason) {
-  const auto &remark = missed_remarks[std::to_underlying(reason)];
-  // A recursive callee may lack a cost.
-  const u32 cost = reason == MissedReason::TooCostly ? info.costs.at(&callee) : 0;
-  info.context.remark(info.caller, remarks::RemarkType::Missed, std::string(remark.name),
-                      fmt::format("@{} not inlined because {}", info.module.names.text(callee.name),
-                                  fmt::format(fmt::runtime(remark.reason), cost, inline_threshold)),
+void remark_call(const InlineFunctionInfo &info, const Ins &call, const Function &callee, InlineFunctionsRemark name) {
+  // A recursive callee may lack a cost, but the Recursive message omits it.
+  const auto found = info.costs.find(&callee);
+  const u32 cost = found != info.costs.end() ? found->second : 0;
+  info.context.remark(info.caller, name, {std::string(info.module.names.text(callee.name)), cost, inline_threshold},
                       call.location());
-}
-
-void remark_inlined(const InlineFunctionInfo &info, const Ins &call, const Function &callee) {
-  const std::string_view name = info.module.names.text(callee.name);
-  const u32 cost = info.costs.at(&callee);
-  std::string message = is_sole_call_to_internal(info.graph, callee)
-                            ? fmt::format("@{} inlined with cost {} as its only use", name, cost)
-                            : fmt::format("@{} inlined with cost {} and threshold {}", name, cost, inline_threshold);
-  info.context.remark(info.caller, remarks::RemarkType::Passed, "Inlined", std::move(message), call.location());
 }
 
 // Returns the block's size if it has no call to inline. Reports a missed remark for each call kept on the way.
@@ -150,7 +114,7 @@ std::size_t find_call_to_inline(const InlineFunctionInfo &info, const Block &blo
     if (!callee) continue;
     const auto reason = missed_reason(info, block.ins[i], *callee);
     if (!reason) return i;
-    else if (info.context.keeps_remarks()) remark_missed(info, block.ins[i], *callee, *reason);
+    else if (info.context.keeps_remarks()) remark_call(info, block.ins[i], *callee, *reason);
   }
   return block.ins.size();
 }
@@ -319,7 +283,10 @@ std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
     else {
       const Ins &call = block.ins[ins_index];
       const Function &callee = *info.graph.direct_callee(caller, call);
-      if (info.context.keeps_remarks()) remark_inlined(info, call, callee);
+      if (info.context.keeps_remarks())
+        remark_call(info, call, callee,
+                    is_sole_call_to_internal(info.graph, callee) ? InlineFunctionsRemark::InlinedSoleCall
+                                                                 : InlineFunctionsRemark::Inlined);
       inlined.push_back(&callee);
       // Skips the copied blocks, since the pass kept their calls while visiting the callee.
       block_index = inline_call(info, block_index, ins_index, callee);

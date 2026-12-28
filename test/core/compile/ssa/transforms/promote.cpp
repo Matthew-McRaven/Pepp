@@ -15,9 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/ir_ssa/transforms/promote.hpp"
-#include <algorithm>
 #include <catch/catch.hpp>
-#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,8 +51,8 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 }
 )");
   CHECK(counter_value(record, PromoteCounter::SlotsPromoted) == 3);
-  const auto remark_names = record.remarks | std::views::transform(&pepp::tc::remarks::Remark::name);
-  CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotEscapes", "SlotMixedSizes"}));
+  using enum PromoteRemark;
+  CHECK(remark_names<PromoteRemark>(record) == std::vector{SlotEscapes, SlotEscapes, SlotMixedSizes});
   CHECK(counter_value(record, IlCounter::Instructions) == 14);
   CHECK(definition(*record.text, "%x") == "copy 1");
   CHECK(definition(*record.text, "%h") == "copy 2");
@@ -74,8 +72,7 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 }
 )");
   CHECK(counter_value(never_stored, PromoteCounter::SlotsPromoted) == 1);
-  REQUIRE(never_stored.remarks.size() == 1);
-  CHECK(never_stored.remarks[0].name == "SlotNeverStored");
+  CHECK(remark_names<PromoteRemark>(never_stored) == std::vector{SlotNeverStored});
   CHECK(counter_value(never_stored, IlCounter::Instructions) == 2);
   CHECK(never_stored.text->contains("%a = copy undef : (i32) -> i32\n  %b = copy undef : (f32) -> f32\n"));
 
@@ -107,8 +104,8 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 }
 )");
   CHECK(counter_value(undef_slot, PromoteCounter::BlockParamsInserted) == 1);
-  REQUIRE(undef_slot.remarks.size() == 1);
-  CHECK(undef_slot.remarks[0].message == "%s may be read before it is stored to");
+  REQUIRE(remark_names<PromoteRemark>(undef_slot) == std::vector{PromoteRemark::MaybeUninitialized});
+  CHECK(undef_slot.remarks[0].arguments[0] == pepp::tc::remarks::Argument{"s"});
   CHECK(counter_value(undef_slot, IlCounter::Instructions) == 3);
   CHECK(definition(*undef_slot.text, "%s") == "copy undef");
   CHECK(definition(*undef_slot.text, "%s.1") == "copy 1");

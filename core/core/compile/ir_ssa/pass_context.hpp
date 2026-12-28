@@ -16,8 +16,7 @@
  */
 #pragma once
 
-#include <string>
-#include <string_view>
+#include <array>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -36,12 +35,6 @@ namespace pepp::tc::ssa {
 struct Function;
 struct Module;
 
-struct MissedRemark {
-  std::string_view name;
-  // Completes a message ending in "because".
-  std::string_view reason;
-};
-
 // The counters and remarks of the running pass. finish_pass() moves them into the log.
 class PassContext {
 public:
@@ -58,16 +51,21 @@ public:
   void count(const Function &fn, Counter counter, u64 amount = 1) {
     count(fn, std::to_underlying(counter), amount);
   }
-  // If false, remark() throws, so check before formatting a message.
+  // If false, remark() throws, so check before copying a name into an argument.
   bool keeps_remarks() const noexcept { return _keeps_remarks; }
-  void remark(const Function &fn, remarks::RemarkType type, std::string name, std::string message,
-              SourceLocationID location);
+  // The enumerator must be one of the pass's own, as listed by remark_info().
+  template <typename Name>
+    requires std::is_enum_v<Name>
+  void remark(const Function &fn, Name name, std::array<remarks::Argument, 3> arguments, SourceLocationID location) {
+    remark(fn, std::to_underlying(name), std::move(arguments), location);
+  }
   // Moves the pass's counters and remarks into the run, summing counters over the module. Call after record_run(),
   // since the run must list the functions in module order.
   void finish_pass(remarks::PassRun &run, const Module &module);
 
 private:
   void count(const Function &fn, u32 counter, u64 amount);
+  void remark(const Function &fn, u32 name, std::array<remarks::Argument, 3> arguments, SourceLocationID location);
 
   struct FunctionEntry {
     // Index 0 holds counter first_pass_counter.

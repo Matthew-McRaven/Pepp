@@ -16,8 +16,11 @@
  */
 #pragma once
 
+#include <array>
+#include <utility>
 #include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -30,6 +33,38 @@ enum class InlineFunctionsCounter : u32 {
 };
 
 inline constexpr auto inline_functions_counter_names = pass_counter_names<InlineFunctionsCounter>("calls_inlined");
+
+enum class InlineFunctionsRemark : u32 {
+  Inlined,
+  // The callee is internal, and the call is its only use.
+  InlinedSoleCall,
+  Recursive,
+  CommonLinkage,
+  Variadic,
+  SignatureMismatch,
+  AggregateTooLarge,
+  DynamicAlloc,
+  TooCostly,
+  Count,
+};
+
+// Indexed by InlineFunctionsRemark. The arguments are the callee's name, its cost and the cost threshold.
+inline constexpr auto inline_functions_remark_infos = std::to_array<remarks::RemarkInfo>({
+    {remarks::RemarkType::Passed, "Inlined", "@{} inlined with cost {} and threshold {}"},
+    {remarks::RemarkType::Passed, "Inlined", "@{} inlined with cost {} as its only use"},
+    {remarks::RemarkType::Missed, "Recursive", "@{} not inlined because it is recursive"},
+    {remarks::RemarkType::Missed, "CommonLinkage",
+     "@{} not inlined because the linker may pick another common definition"},
+    {remarks::RemarkType::Missed, "Variadic", "@{} not inlined because it takes variable arguments"},
+    {remarks::RemarkType::Missed, "SignatureMismatch",
+     "@{} not inlined because the call's signature differs from the definition's"},
+    {remarks::RemarkType::Missed, "AggregateTooLarge",
+     "@{} not inlined because an aggregate is too large for one blit"},
+    {remarks::RemarkType::Missed, "DynamicAlloc", "@{} not inlined because it has a non-static alloc"},
+    {remarks::RemarkType::Missed, "TooCostly", "@{} not inlined because its cost {} exceeds the threshold {}"},
+});
+static_assert(inline_functions_remark_infos.size() == std::to_underlying(InlineFunctionsRemark::Count),
+              "inline_functions: give every InlineFunctionsRemark an entry");
 
 // Inlines calls, after LLVM's inliner. Inlines an internal function used by one call at any size, and other callees up
 // to a cost threshold. Removes each internal function once it inlines every use.

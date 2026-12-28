@@ -87,6 +87,7 @@ struct PassInfo {
   std::optional<IlForm> output = {};
   void (*run)(Module &, PassContext &) = nullptr;
   std::span<const std::string_view> counter_names = {};
+  std::span<const remarks::RemarkInfo> remark_infos = {};
   // If false, PassRunOptions::verify_each rejects the pass for adding undef operands to a function.
   bool adds_undef_uses = false;
 };
@@ -125,6 +126,7 @@ constexpr std::array pass_infos{
              .inputs = general_or_ssa,
              .run = inline_functions,
              .counter_names = inline_functions_counter_names,
+             .remark_infos = inline_functions_remark_infos,
              // Each inlined call repeats the callee's undef operands.
              .adds_undef_uses = true},
     PassInfo{.pass = Pass::LowerSwitches, .inputs = mask({IlForm::SSA}), .run = run_on_functions<lower_switches>},
@@ -133,6 +135,7 @@ constexpr std::array pass_infos{
              .inputs = general_or_ssa,
              .run = run_on_functions<promote>,
              .counter_names = promote_counter_names,
+             .remark_infos = promote_remark_infos,
              // A load on a path with no earlier store reads undef.
              .adds_undef_uses = true},
     PassInfo{.pass = Pass::SROA,
@@ -251,6 +254,13 @@ std::string_view counter_name(Pass pass, u32 index) noexcept {
   if (index < first_pass_counter) return il_counter_name(index);
   const auto *info = find_pass_info(pass);
   return info ? pass_counter_name(info->counter_names, index) : std::string_view{};
+}
+
+const remarks::RemarkInfo &remark_info(Pass pass, u32 name) {
+  const auto *info = find_pass_info(pass);
+  if (!info || name >= info->remark_infos.size())
+    throw std::logic_error(fmt::format("remark_info: {} has no remark {}", to_string(pass), name));
+  return info->remark_infos[name];
 }
 
 std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form) {

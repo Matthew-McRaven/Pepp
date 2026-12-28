@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/remarks/pass_log.hpp"
+#include <fmt/args.h>
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 #include <utility>
@@ -30,9 +31,16 @@ std::string_view to_string(RemarkType type) noexcept {
   return "<<UNKNOWN REMARK TYPE>>";
 }
 
-std::string to_string(const Remark &remark) {
+std::string format_message(const Remark &remark, const RemarkInfo &info) {
+  fmt::dynamic_format_arg_store<fmt::format_context> arguments;
+  for (const auto &argument : remark.arguments)
+    std::visit([&](const auto &value) { arguments.push_back(value); }, argument);
+  return fmt::vformat(info.message, arguments);
+}
+
+std::string to_string(const Remark &remark, const RemarkInfo &info) {
   const auto where = remark.location ? fmt::format(" at {}:{}", remark.location->file, remark.location->line) : "";
-  return fmt::format("{} {}{}: {}", to_string(remark.type), remark.name, where, remark.message);
+  return fmt::format("{} {}{}: {}", to_string(info.type), info.name, where, format_message(remark, info));
 }
 
 namespace {
@@ -48,15 +56,17 @@ nlohmann::json counters_json(const std::vector<u64> &counters, Pass pass, Counte
   return json;
 }
 
-nlohmann::json remark_json(const Remark &remark) {
-  nlohmann::json json = {{"type", to_string(remark.type)}, {"name", remark.name}, {"message", remark.message}};
+nlohmann::json remark_json(const Remark &remark, const RemarkInfo &info) {
+  nlohmann::json json = {
+      {"type", to_string(info.type)}, {"name", info.name}, {"message", format_message(remark, info)}};
   if (remark.location) json["location"] = {{"file", remark.location->file}, {"line", remark.location->line}};
   return json;
 }
 
-nlohmann::json function_json(const FunctionRecord &function, Pass pass, CounterName counter_name) {
+nlohmann::json function_json(const FunctionRecord &function, Pass pass, CounterName counter_name,
+                             const RemarkInfo &(*remark_info)(Pass, u32)) {
   auto remarks = nlohmann::json::array();
-  for (const auto &remark : function.remarks) remarks.push_back(remark_json(remark));
+  for (const auto &remark : function.remarks) remarks.push_back(remark_json(remark, remark_info(pass, remark.name)));
   nlohmann::json json = {{"name", function.name},
                         {"counters", counters_json(function.counters, pass, counter_name)},
                         {"changed", function.changed},
@@ -67,11 +77,13 @@ nlohmann::json function_json(const FunctionRecord &function, Pass pass, CounterN
 
 } // namespace
 
-nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name) {
+nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name,
+                             const RemarkInfo &(*remark_info)(Pass, u32)) {
   auto runs = nlohmann::json::array();
   for (const auto &run : log.runs) {
     auto functions = nlohmann::json::array();
-    for (const auto &function : run.functions) functions.push_back(function_json(function, run.pass, counter_name));
+    for (const auto &function : run.functions)
+      functions.push_back(function_json(function, run.pass, counter_name, remark_info));
     nlohmann::json json = {{"index", runs.size()},
                            {"pass", to_string(run.pass)},
                            {"counters", counters_json(run.counters, run.pass, counter_name)},
