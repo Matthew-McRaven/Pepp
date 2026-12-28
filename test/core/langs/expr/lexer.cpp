@@ -39,71 +39,75 @@ TEST_CASE("Expression lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]
     using Identifiers = pepp::tc::expr::Options::Identifiers;
     // Disabled
     CHECK(reprs("a.b .") ==
-          std::vector<std::string>{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "EoF()"});
+          std::vector<std::string>{"Identifier(a)", "Invalid(.)", "Identifier(b)", "Invalid(.)", "Eof()"});
     // Only leading, so a lone . is the location counter and .Lx a GNU local label.
     CHECK(reprs("a.b . .Lx %hi", {.identifiers = Identifiers::LeadingDot, .percent_identifiers = true}) ==
-          std::vector<std::string>{"Identifier(a)", "Identifier(.b)", "Literal(.)", "Identifier(.Lx)",
-                                   "Identifier(%hi)", "EoF()"});
+          std::vector<std::string>{"Identifier(a)", "Identifier(.b)", "Punctuator(.)", "Identifier(.Lx)",
+                                   "Identifier(%hi)", "Eof()"});
     // main.0 is a static local in GCC's output.
     CHECK(reprs("main.0 .L1 . a.b+1 x$ $x é2", {.identifiers = Identifiers::Gas}) ==
-          std::vector<std::string>{"Identifier(main.0)", "Identifier(.L1)", "Literal(.)", "Identifier(a.b)",
-                                   "Literal(+)", "Integer(1)", "Identifier(x$)", "Identifier($x)", "Identifier(é2)",
-                                   "EoF()"});
+          std::vector<std::string>{"Identifier(main.0)", "Identifier(.L1)", "Punctuator(.)", "Identifier(a.b)",
+                                   "Punctuator(+)", "IntegerConstant(1)", "Identifier(x$)", "Identifier($x)",
+                                   "Identifier(é2)", "Eof()"});
   }
   SECTION("% may start an identifier depending on lexer options") {
     CHECK(reprs("%hi a%b", {.percent_identifiers = true}) ==
-          std::vector<std::string>{"Identifier(%hi)", "Identifier(a)", "Identifier(%b)", "EoF()"});
-    // When free standing or percent is not in identifiers, % is a literal
-    CHECK(reprs("%hi a % b") == std::vector<std::string>{"Literal(%)", "Identifier(hi)", "Identifier(a)", "Literal(%)",
-                                                         "Identifier(b)", "EoF()"});
+          std::vector<std::string>{"Identifier(%hi)", "Identifier(a)", "Identifier(%b)", "Eof()"});
+    // Without percent_identifiers, % is a punctuator.
+    CHECK(reprs("%hi a % b") == std::vector<std::string>{"Punctuator(%)", "Identifier(hi)", "Identifier(a)",
+                                                         "Punctuator(%)", "Identifier(b)", "Eof()"});
   }
   SECTION("Various integers") {
-    CHECK(reprs("0 42 0x1F 0XfF") ==
-          std::vector<std::string>{"Integer(0)", "Integer(42)", "Integer(0x1F)", "Integer(0xFF)", "EoF()"});
+    CHECK(reprs("0 42 0x1F 0XfF") == std::vector<std::string>{"IntegerConstant(0)", "IntegerConstant(42)",
+                                                              "IntegerConstant(0x1F)", "IntegerConstant(0xFF)",
+                                                              "Eof()"});
     CHECK(reprs("18446744073709551615 0xFFFFFFFFFFFFFFFF") ==
-          std::vector<std::string>{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
+          std::vector<std::string>{"IntegerConstant(18446744073709551615)", "IntegerConstant(0xFFFFFFFFFFFFFFFF)",
+                                   "Eof()"});
     // Signs are operators, not part of the integer.
-    CHECK(reprs("-5 +5") == std::vector<std::string>{"Literal(-)", "Integer(5)", "Literal(+)", "Integer(5)", "EoF()"});
+    CHECK(reprs("-5 +5") == std::vector<std::string>{"Punctuator(-)", "IntegerConstant(5)", "Punctuator(+)",
+                                                     "IntegerConstant(5)", "Eof()"});
     // Like the assembler's lexer, a digit run ends at the first non-digit.
-    CHECK(reprs("12ab") == std::vector<std::string>{"Integer(12)", "Identifier(ab)", "EoF()"});
+    CHECK(reprs("12ab") == std::vector<std::string>{"IntegerConstant(12)", "Identifier(ab)", "Eof()"});
   }
   SECTION("All operators") {
     CHECK(reprs("<< >> <= >= == != && || + - * / % < > & ^ | ~ ! ( ) ,") ==
-          std::vector<std::string>{"Literal(<<)", "Literal(>>)", "Literal(<=)", "Literal(>=)", "Literal(==)",
-                                   "Literal(!=)", "Literal(&&)", "Literal(||)", "Literal(+)",  "Literal(-)",
-                                   "Literal(*)",  "Literal(/)",  "Literal(%)",  "Literal(<)",  "Literal(>)",
-                                   "Literal(&)",  "Literal(^)",  "Literal(|)",  "Literal(~)",  "Literal(!)",
-                                   "Literal(()",  "Literal())",  "Literal(,)",  "EoF()"});
+          std::vector<std::string>{"Punctuator(<<)", "Punctuator(>>)", "Punctuator(<=)", "Punctuator(>=)",
+                                   "Punctuator(==)", "Punctuator(!=)", "Punctuator(&&)", "Punctuator(||)",
+                                   "Punctuator(+)",  "Punctuator(-)",  "Punctuator(*)",  "Punctuator(/)",
+                                   "Punctuator(%)",  "Punctuator(<)",  "Punctuator(>)",  "Punctuator(&)",
+                                   "Punctuator(^)",  "Punctuator(|)",  "Punctuator(~)",  "Punctuator(!)",
+                                   "Punctuator(()",  "Punctuator())",  "Punctuator(,)",  "Eof()"});
     CHECK(reprs("a<<<b") ==
-          std::vector<std::string>{"Identifier(a)", "Literal(<<)", "Literal(<)", "Identifier(b)", "EoF()"});
+          std::vector<std::string>{"Identifier(a)", "Punctuator(<<)", "Punctuator(<)", "Identifier(b)", "Eof()"});
     CHECK(reprs("a&&&b") ==
-          std::vector<std::string>{"Identifier(a)", "Literal(&&)", "Literal(&)", "Identifier(b)", "EoF()"});
+          std::vector<std::string>{"Identifier(a)", "Punctuator(&&)", "Punctuator(&)", "Identifier(b)", "Eof()"});
   }
   SECTION("Identifiers and character constants") {
     CHECK(reprs("foo _bar x2") ==
-          std::vector<std::string>{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "EoF()"});
+          std::vector<std::string>{"Identifier(foo)", "Identifier(_bar)", "Identifier(x2)", "Eof()"});
     // The token holds the text between the quotes; escapes are decoded by bits::escaped_to_byte().
     CHECK(reprs(R"('a' '\n' '\x41' '\'')") ==
           std::vector<std::string>{"CharacterConstant(a)", R"(CharacterConstant(\n))", R"(CharacterConstant(\x41))",
-                                   R"(CharacterConstant(\'))", "EoF()"});
+                                   R"(CharacterConstant(\'))", "Eof()"});
     CHECK(reprs(R"('\"' '\f')") ==
-          std::vector<std::string>{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "EoF()"});
+          std::vector<std::string>{R"(CharacterConstant(\"))", R"(CharacterConstant(\f))", "Eof()"});
   }
   SECTION("An assortment of invalid tokens") {
     CHECK(reprs(R"(; " = $ #)") ==
-          std::vector<std::string>{"Invalid(;)", "Invalid(\")", "Invalid(=)", "Invalid($)", "Invalid(#)", "EoF()"});
-    CHECK(reprs("0x") == std::vector<std::string>{"Invalid(0x)", "EoF()"});
+          std::vector<std::string>{"Invalid(;)", "Invalid(\")", "Invalid(=)", "Invalid($)", "Invalid(#)", "Eof()"});
+    CHECK(reprs("0x") == std::vector<std::string>{"Invalid(0x)", "Eof()"});
     CHECK(reprs("18446744073709551616") ==
-          std::vector<std::string>{"Invalid(18446744073709551616)", "EoF()"}); // Exceeds 64 bits.
-    CHECK(reprs("'ab'") == std::vector<std::string>{"Invalid(')", "Identifier(ab)", "Invalid(')", "EoF()"});
+          std::vector<std::string>{"Invalid(18446744073709551616)", "Eof()"}); // Exceeds 64 bits.
+    CHECK(reprs("'ab'") == std::vector<std::string>{"Invalid(')", "Identifier(ab)", "Invalid(')", "Eof()"});
     // No name may contain a no-break space, a curly quote, or a truncated UTF-8 sequence, so each byte becomes Invalid.
     CHECK(reprs("\xC2\xA0 \xE2\x80\x99 \xC3", {.identifiers = pepp::tc::expr::Options::Identifiers::Gas}) ==
           std::vector<std::string>{"Invalid(\xC2)", "Invalid(\xA0)", "Invalid(\xE2)", "Invalid(\x80)", "Invalid(\x99)",
-                                   "Invalid(\xC3)", "EoF()"});
+                                   "Invalid(\xC3)", "Eof()"});
   }
   SECTION("Whitespace and newlines") {
-    CHECK(reprs("") == std::vector<std::string>{"EoF()"});
-    CHECK(reprs(" \t a \r\n b ") == std::vector<std::string>{"Identifier(a)", "Newline()", "Identifier(b)", "EoF()"});
+    CHECK(reprs("") == std::vector<std::string>{"Eof()"});
+    CHECK(reprs(" \t a \r\n b ") == std::vector<std::string>{"Identifier(a)", "Newline()", "Identifier(b)", "Eof()"});
   }
   SECTION("Locations are relative to the start of the input") {
     Lexer lexer(SeekableData("  ab+0x10", Location(2, 5)));

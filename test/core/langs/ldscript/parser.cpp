@@ -64,7 +64,7 @@ std::vector<Reported> reported(const pepp::tc::DiagnosticTable &diag) {
   return ret;
 }
 
-// Return the token_repr() of each token that the expression lexer produces up to EoF.
+// Return the token_repr() of each token that the expression lexer produces up to Eof.
 std::vector<std::string> reprs(std::string text) {
   expr::Lexer lexer(SeekableData(text), expression_options());
   std::vector<std::string> ret;
@@ -78,14 +78,14 @@ TEST_CASE("ld script expressions", "[scope:core][scope:core.langs][kind:unit][ar
   SECTION("Words") {
     // Each word is lexed whole, as a number, or as a name unless it starts with a digit.
     CHECK(reprs("$10K 1bh 12b") ==
-          std::vector<std::string>{"Integer(0x4000)", "Integer(0x1B)", "Invalid(12b)", "EoF()"});
+          std::vector<std::string>{"IntegerConstant(0x4000)", "IntegerConstant(0x1B)", "Invalid(12b)", "Eof()"});
     CHECK(reprs("bad fade . .text a.b __global_pointer$ _start-2") ==
-          std::vector<std::string>{"Identifier(bad)", "Identifier(fade)", "Literal(.)", "Identifier(.text)",
+          std::vector<std::string>{"Identifier(bad)", "Identifier(fade)", "Punctuator(.)", "Identifier(.text)",
                                    "Identifier(a.b)", "Identifier(__global_pointer$)", "Identifier(_start)",
-                                   "Literal(-)", "Integer(2)", "EoF()"});
-    CHECK(reprs("'a'") == std::vector<std::string>{"Invalid(')", "Identifier(a)", "Invalid(')", "EoF()"});
+                                   "Punctuator(-)", "IntegerConstant(2)", "Eof()"});
+    CHECK(reprs("'a'") == std::vector<std::string>{"Invalid(')", "Identifier(a)", "Invalid(')", "Eof()"});
     // An unclosed comment is invalid.
-    CHECK(reprs("a /* x") == std::vector<std::string>{"Identifier(a)", "Invalid(/* x)", "EoF()"});
+    CHECK(reprs("a /* x") == std::vector<std::string>{"Identifier(a)", "Invalid(/* x)", "Eof()"});
   }
   SECTION("Expressions span lines and comments") {
     const auto options = expression_options();

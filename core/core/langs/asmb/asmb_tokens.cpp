@@ -19,14 +19,13 @@
 
 std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
   switch (tok.category) {
-  case TokenCategory::Newline: return "Empty()";
-  case category_of(AsmbCategory::Directive): return fmt::format("DotCommand({})", tok.text);
-  case TokenCategory::Comment: return fmt::format("InlineComment({})", tok.text);
+  case category_of(AsmbCategory::Directive): return fmt::format("Directive({})", tok.text);
+  case TokenCategory::Comment: return fmt::format("Comment({})", tok.text);
   case TokenCategory::Int:
-    if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
-    return fmt::format("Integer({})", tok.value);
-  case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("Symbol({})", tok.text);
-  case category_of(AsmbCategory::MacroArgument): return fmt::format("MacroPlaceholder({})", tok.text);
+    if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);
+    return fmt::format("IntegerConstant({})", tok.value);
+  case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("SymbolDeclaration({})", tok.text);
+  case category_of(AsmbCategory::MacroArgument): return fmt::format("MacroArgument({})", tok.text);
   default: return token_repr(static_cast<const TokenHeader &>(tok));
   }
 }

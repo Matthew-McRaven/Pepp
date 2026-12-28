@@ -28,7 +28,7 @@ namespace {
 using pepp::tc::lex::AsmbLexer;
 using pepp::tc::lex::AsmbOptions;
 
-// The token_repr() of each token up to and including EoF.
+// The token_repr() of each token up to and including Eof.
 std::vector<std::string> reprs(std::string text, AsmbOptions options) {
   AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
   std::vector<std::string> ret;
@@ -42,81 +42,81 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
   const auto p10 = pepp::tc::lex::PepLexer::options();
   const auto rv = pepp::langs::RISCVLexer::options();
   SECTION("Whitespace, newlines, and punctuation") {
-    CHECK(reprs("   \n  ", p10) == std::vector<std::string>{"Empty()", "EoF()"});
-    CHECK(reprs("   ,\n,  ", p10) == std::vector<std::string>{"Literal(,)", "Empty()", "Literal(,)", "EoF()"});
+    CHECK(reprs("   \n  ", p10) == std::vector<std::string>{"Newline()", "Eof()"});
+    CHECK(reprs("   ,\n,  ", p10) == std::vector<std::string>{"Punctuator(,)", "Newline()", "Punctuator(,)", "Eof()"});
     // Operators belong to the expression lexer.
-    CHECK(reprs("   *\n&  ", p10) == std::vector<std::string>{"Invalid(*)", "Empty()", "Invalid(&)", "EoF()"});
-    CHECK(reprs("+1 -", p10) == std::vector<std::string>{"Invalid(+)", "Integer(1)", "Invalid(-)", "EoF()"});
-    CHECK(reprs("(,)", p10) == std::vector<std::string>{"Invalid(()", "Literal(,)", "Invalid())", "EoF()"});
-    CHECK(reprs("(,)", rv) == std::vector<std::string>{"Literal(()", "Literal(,)", "Literal())", "EoF()"});
+    CHECK(reprs("   *\n&  ", p10) == std::vector<std::string>{"Invalid(*)", "Newline()", "Invalid(&)", "Eof()"});
+    CHECK(reprs("+1 -", p10) == std::vector<std::string>{"Invalid(+)", "IntegerConstant(1)", "Invalid(-)", "Eof()"});
+    CHECK(reprs("(,)", p10) == std::vector<std::string>{"Invalid(()", "Punctuator(,)", "Invalid())", "Eof()"});
+    CHECK(reprs("(,)", rv) == std::vector<std::string>{"Punctuator(()", "Punctuator(,)", "Punctuator())", "Eof()"});
   }
   SECTION("Macro placeholders") {
     CHECK(reprs("\\@\\+\\()", p10) ==
-          std::vector<std::string>{"MacroPlaceholder(@)", "MacroPlaceholder(+)", "MacroPlaceholder(())", "EoF()"});
-    CHECK(reprs("\\foo\\bar", p10) ==
-          std::vector<std::string>{"MacroPlaceholder(foo)", "MacroPlaceholder(bar)", "EoF()"});
+          std::vector<std::string>{"MacroArgument(@)", "MacroArgument(+)", "MacroArgument(())", "Eof()"});
+    CHECK(reprs("\\foo\\bar", p10) == std::vector<std::string>{"MacroArgument(foo)", "MacroArgument(bar)", "Eof()"});
   }
   SECTION("Comment") {
-    CHECK(reprs(" ;Comment here\n", p10) ==
-          std::vector<std::string>{"InlineComment(Comment here)", "Empty()", "EoF()"});
-    CHECK(reprs(" #Comment here\n", rv) == std::vector<std::string>{"InlineComment(Comment here)", "Empty()", "EoF()"});
+    CHECK(reprs(" ;Comment here\n", p10) == std::vector<std::string>{"Comment(Comment here)", "Newline()", "Eof()"});
+    CHECK(reprs(" #Comment here\n", rv) == std::vector<std::string>{"Comment(Comment here)", "Newline()", "Eof()"});
   }
   SECTION("Identifiers") {
     CHECK(reprs("a bCd b0 b9 a_word ", p10) == std::vector<std::string>{"Identifier(a)", "Identifier(bCd)",
                                                                         "Identifier(b0)", "Identifier(b9)",
-                                                                        "Identifier(a_word)", "EoF()"});
+                                                                        "Identifier(a_word)", "Eof()"});
     CHECK(reprs("a b.C.d b.0 b.9 a_w.ord ", rv) == std::vector<std::string>{"Identifier(a)", "Identifier(b.C.d)",
                                                                             "Identifier(b.0)", "Identifier(b.9)",
-                                                                            "Identifier(a_w.ord)", "EoF()"});
+                                                                            "Identifier(a_w.ord)", "Eof()"});
     // Macro invocations.
     CHECK(reprs("@a @bCd @b0 @b9 @a_word", p10) == std::vector<std::string>{"Identifier(@a)", "Identifier(@bCd)",
                                                                             "Identifier(@b0)", "Identifier(@b9)",
-                                                                            "Identifier(@a_word)", "EoF()"});
+                                                                            "Identifier(@a_word)", "Eof()"});
   }
   SECTION("Symbols") {
     CHECK(reprs("a: bCd: b0: b9: a_word:", p10) ==
-          std::vector<std::string>{"Symbol(a)", "Symbol(bCd)", "Symbol(b0)", "Symbol(b9)", "Symbol(a_word)", "EoF()"});
+          std::vector<std::string>{"SymbolDeclaration(a)", "SymbolDeclaration(bCd)", "SymbolDeclaration(b0)",
+                                   "SymbolDeclaration(b9)", "SymbolDeclaration(a_word)", "Eof()"});
     // Only ".L" followed by a colon is a local symbol. .local still parses as a directive.
     CHECK(reprs(".Lloop: .L1: .local", rv) ==
-          std::vector<std::string>{"Symbol(.Lloop)", "Symbol(.L1)", "DotCommand(local)", "EoF()"});
-    CHECK(reprs(".Lloop", p10) == std::vector<std::string>{"DotCommand(Lloop)", "EoF()"});
+          std::vector<std::string>{"SymbolDeclaration(.Lloop)", "SymbolDeclaration(.L1)", "Directive(local)", "Eof()"});
+    CHECK(reprs(".Lloop", p10) == std::vector<std::string>{"Directive(Lloop)", "Eof()"});
   }
   SECTION("Integers") {
-    CHECK(reprs("0 00 000 10 65537", p10) ==
-          std::vector<std::string>{"Integer(0)", "Integer(0)", "Integer(0)", "Integer(10)", "Integer(65537)", "EoF()"});
-    CHECK(reprs("0x0 0x00 0x000 0x10 0x10000", p10) == std::vector<std::string>{"Integer(0x0)", "Integer(0x0)",
-                                                                                "Integer(0x0)", "Integer(0x10)",
-                                                                                "Integer(0x10000)", "EoF()"});
-    CHECK(reprs("0x", p10) == std::vector<std::string>{"Invalid(0x)", "EoF()"});
+    CHECK(reprs("0 00 000 10 65537", p10) == std::vector<std::string>{"IntegerConstant(0)", "IntegerConstant(0)",
+                                                                      "IntegerConstant(0)", "IntegerConstant(10)",
+                                                                      "IntegerConstant(65537)", "Eof()"});
+    CHECK(reprs("0x0 0x00 0x000 0x10 0x10000", p10) ==
+          std::vector<std::string>{"IntegerConstant(0x0)", "IntegerConstant(0x0)", "IntegerConstant(0x0)",
+                                   "IntegerConstant(0x10)", "IntegerConstant(0x10000)", "Eof()"});
+    CHECK(reprs("0x", p10) == std::vector<std::string>{"Invalid(0x)", "Eof()"});
     // Literals past 64 bits saturate rather than becoming 0.
     CHECK(reprs("18446744073709551616 0x10000000000000000", p10) ==
-          std::vector<std::string>{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
+          std::vector<std::string>{"IntegerConstant(18446744073709551615)", "IntegerConstant(0xFFFFFFFFFFFFFFFF)",
+                                   "Eof()"});
   }
   SECTION("Directives") {
-    CHECK(reprs(".a .bCd .b0 .b9 .a_word ", p10) == std::vector<std::string>{"DotCommand(a)", "DotCommand(bCd)",
-                                                                             "DotCommand(b0)", "DotCommand(b9)",
-                                                                             "DotCommand(a_word)", "EoF()"});
-    CHECK(reprs(".", p10) == std::vector<std::string>{"Invalid(.)", "EoF()"});
-    CHECK(reprs(".0", p10) == std::vector<std::string>{"Invalid(.)", "Integer(0)", "EoF()"});
+    CHECK(reprs(".a .bCd .b0 .b9 .a_word ", p10) == std::vector<std::string>{"Directive(a)", "Directive(bCd)",
+                                                                             "Directive(b0)", "Directive(b9)",
+                                                                             "Directive(a_word)", "Eof()"});
+    CHECK(reprs(".", p10) == std::vector<std::string>{"Invalid(.)", "Eof()"});
+    CHECK(reprs(".0", p10) == std::vector<std::string>{"Invalid(.)", "IntegerConstant(0)", "Eof()"});
   }
   SECTION("Characters") {
-    CHECK(reprs("'H'", p10) == std::vector<std::string>{"CharacterConstant(H)", "EoF()"});
-    CHECK(reprs("'\"'", p10) == std::vector<std::string>{"CharacterConstant(\")", "EoF()"});
+    CHECK(reprs("'H'", p10) == std::vector<std::string>{"CharacterConstant(H)", "Eof()"});
+    CHECK(reprs("'\"'", p10) == std::vector<std::string>{"CharacterConstant(\")", "Eof()"});
     CHECK(reprs("''", p10).front() == "Invalid(')");
     CHECK(reprs("'aa'", p10).front() == "Invalid(')");
     for (const std::string escape : {"\\n", "\\r", "\\t", "\\b", "\\\\", "\\0", "\\x7f"})
-      CHECK(reprs("'" + escape + "'", p10) == std::vector<std::string>{"CharacterConstant(" + escape + ")", "EoF()"});
+      CHECK(reprs("'" + escape + "'", p10) == std::vector<std::string>{"CharacterConstant(" + escape + ")", "Eof()"});
   }
   SECTION("Strings") {
-    CHECK(reprs("\"Hello World\"", p10) == std::vector<std::string>{"StringConstant(Hello World)", "EoF()"});
-    CHECK(reprs("\"\\\"\"", p10) == std::vector<std::string>{"StringConstant(\\\")", "EoF()"});
-    CHECK(reprs(".SECTION \".text\", \"rw\"", p10) == std::vector<std::string>{"DotCommand(SECTION)",
-                                                                               "StringConstant(.text)", "Literal(,)",
-                                                                               "StringConstant(rw)", "EoF()"});
+    CHECK(reprs("\"Hello World\"", p10) == std::vector<std::string>{"StringLiteral(Hello World)", "Eof()"});
+    CHECK(reprs("\"\\\"\"", p10) == std::vector<std::string>{"StringLiteral(\\\")", "Eof()"});
+    CHECK(reprs(".SECTION \".text\", \"rw\"", p10) == std::vector<std::string>{"Directive(SECTION)",
+                                                                               "StringLiteral(.text)", "Punctuator(,)",
+                                                                               "StringLiteral(rw)", "Eof()"});
     CHECK(reprs("\"\\q\"", p10).front() == "Invalid(\")");
     for (const std::string escape : {"\\n", "\\r", "\\t", "\\b", "\\\\", "\\0", "\\x7f"})
-      CHECK(reprs("\"hi" + escape + "\"", p10) ==
-            std::vector<std::string>{"StringConstant(hi" + escape + ")", "EoF()"});
+      CHECK(reprs("\"hi" + escape + "\"", p10) == std::vector<std::string>{"StringLiteral(hi" + escape + ")", "Eof()"});
   }
   SECTION("Locations and resuming after an expression") {
     using pepp::tc::lex::TokenCategory;

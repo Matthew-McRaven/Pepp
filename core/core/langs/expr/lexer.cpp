@@ -148,8 +148,8 @@ std::optional<BinaryOp> binary_op(Punct p) noexcept {
 
 std::string token_repr(const Token &tok) {
   if (tok.category != lex::TokenCategory::Int) return lex::token_repr(tok);
-  else if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("Integer(0x{:X})", tok.value);
-  else return fmt::format("Integer({})", tok.value);
+  else if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);
+  else return fmt::format("IntegerConstant({})", tok.value);
 }
 
 Lexer::Lexer(support::SeekableData &&data, Options options) : LexerWithArena(std::move(data)), _options(options) {}

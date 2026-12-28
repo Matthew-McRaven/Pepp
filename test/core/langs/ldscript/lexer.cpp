@@ -27,7 +27,7 @@ using pepp::tc::ldscript::Lexer;
 using pepp::tc::ldscript::token_repr;
 using pepp::tc::support::SeekableData;
 
-// Return the token_repr() of each token up to EoF.
+// Return the token_repr() of each token up to Eof.
 std::vector<std::string> reprs(std::string text) {
   Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
@@ -38,12 +38,13 @@ std::vector<std::string> reprs(std::string text) {
 
 TEST_CASE("ld script lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CHECK(reprs("x=1 *(.text.*) -lc # c\n/* d\n */ \"a b\" {}") ==
-        std::vector<std::string>{"Identifier(x)", "Literal(=)", "Identifier(1)", "Identifier(*)", "Literal(()",
-                                 "Identifier(.text.*)", "Literal())", "Identifier(-lc)", "InlineComment( c)",
-                                 "BlockComment( d\n )", "StringConstant(a b)", "Literal({)", "Literal(})", "EoF()"});
+        std::vector<std::string>{"Identifier(x)", "Punctuator(=)", "Identifier(1)", "Identifier(*)", "Punctuator(()",
+                                 "Identifier(.text.*)", "Punctuator())", "Identifier(-lc)", "InlineComment( c)",
+                                 "BlockComment( d\n )", "StringLiteral(a b)", "Punctuator({)", "Punctuator(})",
+                                 "Eof()"});
   // An unclosed string or comment consumes the rest of the input.
-  CHECK(reprs("a \"b c") == std::vector<std::string>{"Identifier(a)", "Invalid(\"b c)", "EoF()"});
-  CHECK(reprs("a /* b") == std::vector<std::string>{"Identifier(a)", "Invalid(/* b)", "EoF()"});
+  CHECK(reprs("a \"b c") == std::vector<std::string>{"Identifier(a)", "Invalid(\"b c)", "Eof()"});
+  CHECK(reprs("a /* b") == std::vector<std::string>{"Identifier(a)", "Invalid(/* b)", "Eof()"});
   CHECK(pepp::tc::ldscript::is_unquoted_identifier(".text.*"));
   CHECK(!pepp::tc::ldscript::is_unquoted_identifier("a b"));
 }
@@ -63,5 +64,5 @@ TEST_CASE("ld script lexer preserves the source span of an expression",
   CHECK(token_repr(placeholder) == "ExpressionPlaceholder(1+2)");
   CHECK(placeholder.location.span.lower() == first.location());
   CHECK(buffer.end_location() == parsed->after.location());
-  CHECK(token_repr(buffer.advance()) == "Literal(;)");
+  CHECK(token_repr(buffer.advance()) == "Punctuator(;)");
 }
