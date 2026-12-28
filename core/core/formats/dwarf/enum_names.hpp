@@ -28,4 +28,5 @@ std::string to_string(UnitTypes value);
 std::string to_string(Languages value);
 std::string to_string(BaseTypeEncodings value);
 std::string to_string(Operations value);
+std::string to_string(CallFrameOpcodes value);
 } // namespace pepp::bts

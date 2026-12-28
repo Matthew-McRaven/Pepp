@@ -17,6 +17,7 @@
 // FuzzTest's <elf.h> macros replace enumerators in these headers, so include them first.
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/abbrev.hpp"
+#include "core/formats/dwarf/call_frame.hpp"
 #include "core/formats/dwarf/die_cu.hpp"
 #include "core/formats/dwarf/die_tree.hpp"
 #include "core/formats/dwarf/print.hpp"
@@ -42,13 +43,16 @@ std::string read_abbreviation_tables(Bytes abbrev) {
   return {};
 }
 
+std::string_view register_name(u64 number) { return number == 0 ? "a" : ""; }
+
 template <ElfEndian E> std::string read_entries(const DebugInfoEntryReader<E> &unit, size_t unit_offset) {
   u32 next_max_depth = 0;
   for (const auto &entry : unit) {
     if (!entry) return entry.error();
     EXPECT_LE(entry->depth, next_max_depth);
     next_max_depth = entry->depth + (entry->has_children ? 1 : 0);
-    for (const auto &attribute : entry->attributes) attribute_string<E>(attribute, unit_offset, unit.address_size());
+    for (const auto &attribute : entry->attributes)
+      attribute_string<E>(attribute, unit_offset, unit.address_size(), register_name);
   }
   return {};
 }
@@ -65,6 +69,21 @@ template <ElfEndian E> std::string read_units(Bytes info, Bytes abbrev) {
   return symbols ? std::string{} : symbols.error();
 }
 
+template <ElfEndian E> std::string read_frames(Bytes frame) {
+  for (const auto &entry : CallFrameReader<E>(frame)) {
+    if (!entry) return entry.error();
+    const auto &cie = entry->cie;
+    u64 location = entry->initial_location();
+    for (const auto &instruction : CallFrameInstructionReader<E>(entry->instructions(), cie.address_size)) {
+      if (!instruction) return instruction.error();
+      location = next_location(*instruction, cie, location);
+      const auto expression = expression_string<E>(instruction->expression, cie.address_size, register_name);
+      call_frame_instruction_string(*instruction, cie, location, expression, register_name);
+    }
+  }
+  return {};
+}
+
 // The readers must not throw or crash on any bytes.
 void ReadsAnySections(const std::string &info_text, const std::string &abbrev_text) {
   const auto info = bytes_of(info_text), abbrev = bytes_of(abbrev_text);
@@ -72,6 +91,13 @@ void ReadsAnySections(const std::string &info_text, const std::string &abbrev_te
   read_abbreviation_tables(abbrev);
   read_units<ElfEndian::le>(info, abbrev);
   read_units<ElfEndian::be>(info, abbrev);
+}
+
+void ReadsAnyFrames(const std::string &text) {
+  const auto frame = bytes_of(text);
+  fuzz_asm::print_input(".debug_frame: " + block_string(frame));
+  read_frames<ElfEndian::le>(frame);
+  read_frames<ElfEndian::be>(frame);
 }
 
 // Returns a .debug_info and .debug_abbrev to mutate, since random bytes rarely form a unit.
@@ -102,6 +128,25 @@ template <ElfEndian E> std::tuple<std::string, std::string> valid_sections() {
   const auto info_bytes = info.get(0, info.size()), abbrev_bytes = abbrev.get(0, abbrev.size());
   return {{info_bytes.begin(), info_bytes.end()}, {abbrev_bytes.begin(), abbrev_bytes.end()}};
 }
+
+// Returns a .debug_frame to mutate.
+template <ElfEndian E> std::string valid_frames() {
+  using enum CallFrameOpcodes;
+  BlockStorage out;
+  const CommonInformationEntry cie{.address_size = 4, .data_alignment_factor = -4, .return_address_register = 1};
+  CallFrameEntryWriter<E>(out, cie).append({DW_CFA_def_cfa, {2, 0}});
+  {
+    CallFrameEntryWriter<E> fde(out, cie, {.initial_location = 0x100, .address_range = 0x80});
+    fde.append_advance_loc(4);
+    fde.append({DW_CFA_def_cfa_offset, {16}});
+    fde.append({DW_CFA_offset, {1, 1}});
+    fde.append_advance_loc(0x60);
+    const u8 expression[] = {::bits::to_underlying(Operations::DW_OP_lit0)};
+    fde.append({.opcode = DW_CFA_val_expression, .operands = {8}, .expression = expression});
+  }
+  const auto bytes = out.get(0, out.size());
+  return {bytes.begin(), bytes.end()};
+}
 } // namespace
 
 // Readers stop at the first error, so each seed must read with no error.
@@ -111,9 +156,15 @@ TEST(DwarfReaderSeeds, ReadWithoutErrors) {
   EXPECT_EQ(read_units<ElfEndian::le>(bytes_of(le_info), bytes_of(le_abbrev)), "");
   const auto [be_info, be_abbrev] = valid_sections<ElfEndian::be>();
   EXPECT_EQ(read_units<ElfEndian::be>(bytes_of(be_info), bytes_of(be_abbrev)), "");
+  EXPECT_EQ(read_frames<ElfEndian::le>(bytes_of(valid_frames<ElfEndian::le>())), "");
+  EXPECT_EQ(read_frames<ElfEndian::be>(bytes_of(valid_frames<ElfEndian::be>())), "");
 }
 
 FUZZ_TEST(DwarfReader, ReadsAnySections)
     .WithDomains(fuzztest::Arbitrary<std::string>().WithMaxSize(4096),
                  fuzztest::Arbitrary<std::string>().WithMaxSize(1024))
     .WithSeeds({valid_sections<ElfEndian::le>(), valid_sections<ElfEndian::be>()});
+
+FUZZ_TEST(DwarfReader, ReadsAnyFrames)
+    .WithDomains(fuzztest::Arbitrary<std::string>().WithMaxSize(1024))
+    .WithSeeds({valid_frames<ElfEndian::le>(), valid_frames<ElfEndian::be>()});

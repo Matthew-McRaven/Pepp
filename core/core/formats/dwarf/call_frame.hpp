@@ -92,12 +92,18 @@ struct CallFrameEntry {
   CommonInformationEntry cie;
   // nullopt for a CIE.
   std::optional<FrameDescriptionEntry> fde;
+
+  // For an FDE, excludes the initial instructions of its CIE.
+  bits::span<const u8> instructions() const { return fde ? fde->instructions : cie.initial_instructions; }
+  // Returns 0 for a CIE.
+  u64 initial_location() const { return fde ? fde->initial_location : 0; }
 };
 
-namespace detail {
 // Section 7.24.
 inline constexpr u32 cie_id = 0xffffffff;
 inline constexpr u8 cie_version = 4;
+
+namespace detail {
 inline constexpr u8 primary_opcode_mask = 0xc0, primary_operand_mask = 0x3f;
 
 // How Table 7.29 encodes the operands of an instruction.
@@ -183,6 +189,7 @@ u64 next_location(const CallFrameInstruction &instruction, const CommonInformati
 // A CIE or an FDE being written into .debug_frame (Section 6.4.1). Destroying it pads the entry and patches its length.
 template <ElfEndian E> class CallFrameEntryWriter {
 public:
+  // Callers must pass the storage of the whole section.
   CallFrameEntryWriter(AStorage &out, const CommonInformationEntry &cie);
   // Callers must pass the CIE written at fde.cie_pointer.
   CallFrameEntryWriter(AStorage &out, const CommonInformationEntry &cie, const FrameDescriptionEntry &fde);
@@ -190,9 +197,9 @@ public:
   CallFrameEntryWriter(const CallFrameEntryWriter &) = delete;
   CallFrameEntryWriter &operator=(const CallFrameEntryWriter &) = delete;
 
-  // Offset of the entry in storage. An FDE's cie_pointer holds the offset of its CIE.
+  // Offset of the entry in .debug_frame.
   size_t offset() const noexcept { return _entry; }
-  // Offsets in storage of an FDE's fields, so that a caller can relocate them.
+  // Offsets of an FDE's fields in .debug_frame, so that a caller can relocate them.
   size_t cie_pointer_field() const noexcept { return _entry + offsetof(PackedFrameDescriptionEntry<E>, CIE_pointer); }
   size_t initial_location_field() const noexcept { return _entry + sizeof(PackedFrameDescriptionEntry<E>); }
 
@@ -213,8 +220,8 @@ template <ElfEndian E>
 CallFrameEntryWriter<E>::CallFrameEntryWriter(AStorage &out, const CommonInformationEntry &cie)
     : _out(out), _address_size(cie.address_size), _code_alignment_factor(cie.code_alignment_factor) {
   PackedCommonInformationEntry<E> packed{};
-  packed.CIE_id = detail::cie_id;
-  packed.version = detail::cie_version;
+  packed.CIE_id = cie_id;
+  packed.version = cie_version;
   packed.address_size = cie.address_size;
   _entry = _out.append(packed);
   _out.append_uleb(cie.code_alignment_factor);
@@ -301,7 +308,7 @@ auto CallFrameReader<E>::entry_at(size_t offset, size_t &next) const -> std::opt
   ByteCursor c{*bytes};
   const auto header = c.fixed<PackedFrameDescriptionEntry<E>>();
   if (!c.ok()) return std::unexpected(c.error);
-  const bool is_cie = header.CIE_pointer == detail::cie_id;
+  const bool is_cie = header.CIE_pointer == cie_id;
   const auto cie_bytes = is_cie ? bytes : entry_bytes(header.CIE_pointer);
   if (!cie_bytes) return std::unexpected(cie_bytes.error());
   const auto cie = detail::read_common_information_entry<E>(*cie_bytes);
