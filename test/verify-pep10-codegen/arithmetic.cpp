@@ -22,25 +22,11 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "../core/compile/backend/pep10/run_main.hpp"
 #include "../core/compile/ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "selector_fixture.hpp"
 
-TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  check_main(R"(define @main() -> i16 {
-^start:
-  ret 5
-}
-)");
-  // The alloc gives the function a frame, so the prologue and epilogue adjust SP.
-  check_main(R"(define @main() -> i16 {
-^start:
-  %x = alloc 4 {align = 2} : (i16) -> i16
-  ret -3
-}
-)");
-
+TEST_CASE("Pep/10 copy selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // %e and %g exist only to keep %a and %b live past the copy to %d.
   constexpr std::string_view moves = R"(define @f(%a: i16, %b: i16, %c: i16) -> i16 {{
 ^start:
@@ -60,10 +46,10 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
          ADDSP   4,i
          RET
 )";
-  constexpr ralloc::RegisterID a = backend::pep10::register_a, x = backend::pep10::register_x, none{};
+  constexpr regalloc::RegisterID a = backend::pep10::register_a, x = backend::pep10::register_x, none{};
   // TmpID 0 is unused, and %a, %b, %c, %d, %e and %g follow. Under the first assignment, both registers hold live
   // values at the copy of %c.
-  const std::array<std::vector<ralloc::RegisterID>, 3> assignments{{
+  const std::array<std::vector<regalloc::RegisterID>, 3> assignments{{
       {none, x, a, none, none, none, none},
       {none, none, none, none, none, none, none},
       {none, a, none, none, x, none, none},
@@ -75,8 +61,7 @@ TEST_CASE("Pep/10 instruction selection", "[scope:core][scope:core.compile][kind
     const ssa::Function &fn = parse_function(fmt::format(fmt::runtime(moves), returned), module, sources);
     for (std::size_t i = 0; i < assignments.size(); ++i) {
       CAPTURE(returned, i);
-      const auto source = std::string(caller) + select_source(fn, module, {assignments[i]});
-      CHECK(run_main(source).a == expected);
+      check_code(caller, select_code(fn, module, {assignments[i]}), module, expected);
     }
   }
 }

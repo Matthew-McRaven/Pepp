@@ -36,7 +36,7 @@ static constexpr u64 pep_address_space_size =
     u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
 
 struct PeppSectionAnalysisResults {
-  std::vector<std::pair<SectionDescriptor, IRProgram>> grouped_ir;
+  std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
   std::vector<std::string> system_calls;
   std::vector<IO> mmios;
 };
@@ -48,13 +48,13 @@ struct PeppSectionAnalysisResults {
 //
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
-PeppSectionAnalysisResults pepp_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+PeppSectionAnalysisResults pepp_split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
                                                   const pepp::core::symbol::LeafTable &symtab,
                                                   SectionDescriptor initial_section = default_descriptor);
 
 // Lay out sections using assign_addresses.
-IRMemoryAddressTable<PeppAddress> pepp_assign_addresses(DiagnosticTable &diag,
-                                                        std::vector<std::pair<SectionDescriptor, IRProgram>> &prog);
+IRMemoryAddressTable<PeppAddress>
+pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog);
 
 // The constraint for a line's argument.
 std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line);
@@ -62,15 +62,14 @@ std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line
 // Object code larger than the address space is an error, and produces no object code. Undefined symbols are left as
 // relocations.
 ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &,
-                                            std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                            std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                             const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
-ElfResult pepp_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+ElfResult pepp_to_elf(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                       const IRMemoryAddressTable<PeppAddress> &addrs, const ProgramObjectCodeResult &object_code,
                       const pepp::core::symbol::LeafTable &symbols, const std::vector<IO> &mmios,
-                      const DebugLineFiles &files = {},
-                      const std::vector<const InlineMacroDefinition *> &macros = {},
+                      const DebugLineFiles &files = {}, const std::vector<const InlineMacroDefinition *> &macros = {},
                       pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,
                       bits::span<const Listing> listings = {});
 } // namespace pepp::tc

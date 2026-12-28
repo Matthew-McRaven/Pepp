@@ -89,7 +89,8 @@ const FixupRule *find_fixup(const pepp::tc::MachineIR &line, const std::optional
 }
 } // namespace
 
-pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(DiagnosticTable &diag, IRProgram &prog,
+pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(DiagnosticTable &diag,
+                                                                      std::vector<MachineIR *> &prog,
                                                                       const pepp::core::symbol::LeafTable &symtab,
                                                                       SectionDescriptor initial_section) {
   PeppSectionAnalysisResults ret;
@@ -97,7 +98,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
   // Only create sections as-needed.
   decltype(&grouped_ir[0]) active = nullptr;
   // Blank / comment lines should not force a section to exist but should still be emitted in source order.
-  pepp::tc::IRProgram pending;
+  std::vector<pepp::tc::MachineIR *> pending;
   const auto contributes_nothing = [](const auto &line) {
     return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
            line->type() == static_cast<int>(MachineIR::Type::Comment);
@@ -224,7 +225,8 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
 }
 
 pepp::tc::IRMemoryAddressTable<pepp::tc::PeppAddress>
-pepp::tc::pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
+pepp::tc::pepp_assign_addresses(DiagnosticTable &diag,
+                                std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog) {
   static const auto f = [](const pepp::tc::MachineIR *line) -> pepp::core::symbol::Type {
     return line->type() == PepInstructionLine::TYPE ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
@@ -395,7 +397,7 @@ std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line
 }
 
 ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &addresses,
-                                            std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                            std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                             const pepp::core::symbol::LeafTable &symtab) {
   // Every section shares the 16-bit address space, so their sizes are summed, NOBITS included.
   u64 total = 0;
@@ -412,14 +414,13 @@ ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemor
 
 } // namespace pepp::tc
 
-pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                           const IRMemoryAddressTable<PeppAddress> &addrs,
                                           const ProgramObjectCodeResult &object_code,
-                                          const pepp::core::symbol::LeafTable &symbols,
-                                          const std::vector<IO> &mmios, const DebugLineFiles &files,
+                                          const pepp::core::symbol::LeafTable &symbols, const std::vector<IO> &mmios,
+                                          const DebugLineFiles &files,
                                           const std::vector<const InlineMacroDefinition *> &macros,
-                                          pepp::bts::ElfMachineType machine,
-                                          bits::span<const Listing> listings) {
+                                          pepp::bts::ElfMachineType machine, bits::span<const Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating pep ELF");
   auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols);

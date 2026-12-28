@@ -16,7 +16,6 @@
  */
 #include "core/compile/backend/pep10/peephole.hpp"
 #include <algorithm>
-#include <string_view>
 #include <variant>
 #include <vector>
 #include "core/arch/pepx/isa/pep10.hpp"
@@ -30,14 +29,17 @@ namespace {
 
 static_assert(PeepholeTarget<Pep10Target>);
 
-consteval u8 opcode_of(std::string_view mnemonic, pep::AddrMode mode) {
-  return pep::encode(*pep::row_of(pep::pep10::instructions, mnemonic), mode);
-}
-consteval u8 immediate_opcode(std::string_view mnemonic) { return opcode_of(mnemonic, pep::AddrMode::I); }
-consteval u8 stack_relative_opcode(std::string_view mnemonic) { return opcode_of(mnemonic, pep::AddrMode::S); }
-constexpr u8 add_sp = immediate_opcode("ADDSP"), sub_sp = immediate_opcode("SUBSP"), br = immediate_opcode("BR");
+using enum pep::SharedOpBehavior;
 
-// Combines two stack adjustments into one, or deletes both if they cancel.
+consteval u8 opcode_of(pep::SharedOpBehavior behavior, pep::Register target, pep::AddrMode mode) {
+  return pep::encode(*pep::pep10::row_of(behavior, target), mode);
+}
+consteval u8 immediate_opcode(pep::SharedOpBehavior behavior, pep::Register target = pep::Register::INVALID) {
+  return opcode_of(behavior, target, pep::AddrMode::I);
+}
+constexpr u8 add_sp = immediate_opcode(ADDSP), sub_sp = immediate_opcode(SUBSP), br = immediate_opcode(BR);
+
+// Combines two stack adjustments into one, or deletes both if they cancel, after GCC's csa pass (combine-stack-adj.cc).
 std::vector<PeepholeEdit<Pep10Target>> combine_stack_adjustments(const PeepholeMatch<Pep10Target> &match,
                                                                  AsmbContext &ctx) {
   const PepInstruction &first = match.lines[0]->instruction, &second = match.lines[1]->instruction;
@@ -56,7 +58,7 @@ std::vector<PeepholeEdit<Pep10Target>> combine_stack_adjustments(const PeepholeM
 
 // Returns each sequence of an operation writing N, Z and a register, then a compare of that register.
 std::vector<std::vector<u8>> redundant_compare_sequences() {
-  constexpr u8 compares[] = {immediate_opcode("CPWA"), immediate_opcode("CPWX")};
+  constexpr u8 compares[] = {immediate_opcode(CPW, pep::Register::A), immediate_opcode(CPW, pep::Register::X)};
   std::vector<std::vector<u8>> ret;
   for (std::size_t opcode = 0; opcode < pep::pep10::opcode_plane.size(); ++opcode) {
     const pep::Operation operation = pep::pep10::opcode_plane[opcode];
@@ -70,7 +72,8 @@ std::vector<std::vector<u8>> redundant_compare_sequences() {
   return ret;
 }
 
-// The first line already sets the N and Z of a compare with 0, so removing the compare changes only V and C.
+// Deletes a compare with 0, after GCC's cmpelim pass (compare-elim.cc). The first line already sets the compare's N and
+// Z, so only V and C change.
 std::vector<PeepholeEdit<Pep10Target>> remove_redundant_compare(const PeepholeMatch<Pep10Target> &match,
                                                                 AsmbContext &) {
   constexpr u8 vc_bits = pep::mask_of(pep::StatusBit::V) | pep::mask_of(pep::StatusBit::C);
@@ -80,10 +83,11 @@ std::vector<PeepholeEdit<Pep10Target>> remove_redundant_compare(const PeepholeMa
 
 // Omits STWX and STBX, since folding drops the sum they store.
 std::vector<std::vector<u8>> indexed_access_sequences() {
-  constexpr u8 additions[] = {immediate_opcode("ADDX"), stack_relative_opcode("ADDX")};
   using enum pep::AddrMode;
-  constexpr u8 accesses[] = {opcode_of("LDWA", X), opcode_of("LDBA", X), opcode_of("LDWX", X),
-                             opcode_of("LDBX", X), opcode_of("STWA", X), opcode_of("STBA", X)};
+  constexpr u8 additions[] = {opcode_of(ADD, pep::Register::X, I), opcode_of(ADD, pep::Register::X, S)};
+  constexpr u8 accesses[] = {opcode_of(LDW, pep::Register::A, X), opcode_of(LDB, pep::Register::A, X),
+                             opcode_of(LDW, pep::Register::X, X), opcode_of(LDB, pep::Register::X, X),
+                             opcode_of(STW, pep::Register::A, X), opcode_of(STB, pep::Register::A, X)};
   std::vector<std::vector<u8>> ret;
   for (const u8 addition : additions)
     for (const u8 access : accesses) ret.push_back({addition, access});
@@ -98,7 +102,7 @@ std::vector<PeepholeEdit<Pep10Target>> fold_into_addr_mode(const PeepholeMatch<P
   if (!is_zero(access.instruction.operand) || !match.is_dead(addx_only_bits)) return {};
   PepInstruction folded = access.instruction;
   folded.operand = addition.instruction.operand;
-  folded.mode = addition.instruction.mode == pep::AddrMode::I ? pep::AddrMode::X : pep::AddrMode::SFX;
+  folded.mode = pep::indexed_memory_modes[static_cast<u8>(addition.instruction.mode)];
   return {{.index = 0}, {.index = 1, .replacement = ctx.make_line<PepInstructionLine>(folded)}};
 }
 

@@ -18,13 +18,27 @@
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include <catch/catch.hpp>
 #include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "lowering_info.hpp"
+
+namespace {
+using namespace pepp::tc;
+
+// Checks the offset of each listed temporary, and that no other temporary has one.
+void check_offsets(const ssa::Function &fn, const ssa::Module &module, const backend::pep10::FrameLayout &frame,
+                   const std::vector<std::pair<std::string_view, u32>> &offsets) {
+  std::vector<std::optional<u32>> expected(fn.tmps.size());
+  for (const auto &[name, offset] : offsets) expected[find_tmp(fn, module, name).value] = offset;
+  CHECK(frame.offsets == expected);
+}
+} // namespace
 
 TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  using namespace pepp::tc;
-  using ralloc::RegisterID;
+  using regalloc::RegisterID;
 
   ssa::Module module;
   support::SourceFileTable sources;
@@ -49,19 +63,16 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 }
 )",
                                            module, sources);
-  // The parser numbers temporaries from 1 as they first appear. The order here is %a, %b, %s, %byte, %word, %p, %wide,
-  // %reg, %unread, %rec, %big and %late.
-  ralloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
-  assignment.registers[2] = backend::pep10::register_x;
-  assignment.registers[8] = backend::pep10::register_a;
-  const backend::pep10::FrameLayout frame =
-      backend::pep10::compute_frame_layout({.fn = fn, .module = module}, assignment);
+  regalloc::RegisterAssignment assignment{std::vector<RegisterID>(fn.tmps.size())};
+  assignment.registers[find_tmp(fn, module, "b").value] = backend::pep10::register_x;
+  assignment.registers[find_tmp(fn, module, "reg").value] = backend::pep10::register_a;
+  const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment);
   // The stack arguments %b and %s lie above the frame and the return address. The call result %rec has memory after the
   // allocs, although nothing reads it. %late shares %a's slot. %big is an i32, so it shares %wide's slot rather than
   // %a's.
-  const std::vector<std::optional<u32>> expected{std::nullopt, 8, 16, 18, 0, 2, std::nullopt, 10, std::nullopt,
-                                                 std::nullopt, 4, 10, 8};
-  CHECK(frame.offsets == expected);
+  check_offsets(
+      fn, module, frame,
+      {{"byte", 0}, {"word", 2}, {"rec", 4}, {"a", 8}, {"late", 8}, {"wide", 10}, {"big", 10}, {"b", 16}, {"s", 18}});
   CHECK(frame.size == 14);
 
   // %copy shares the slot of %x, which it is copied from twice. The first copy is from %w, and slot 0 is free too.
@@ -90,6 +101,6 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 )",
                                                 copy_module, sources);
   const backend::pep10::FrameLayout copy_frame = backend::pep10::compute_frame_layout(
-      {.fn = copy_fn, .module = copy_module}, {std::vector<RegisterID>(copy_fn.tmps.size())});
-  CHECK(copy_frame.offsets == std::vector<std::optional<u32>>{std::nullopt, 4, 2, 0, 2});
+      lowering_info(copy_fn, copy_module), {std::vector<RegisterID>(copy_fn.tmps.size())});
+  check_offsets(copy_fn, copy_module, copy_frame, {{"w", 4}, {"x", 2}, {"y", 0}, {"copy", 2}});
 }

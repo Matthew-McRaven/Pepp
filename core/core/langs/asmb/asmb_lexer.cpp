@@ -60,6 +60,10 @@ std::size_t macro_argument_length(std::string_view rest) noexcept {
 }
 } // namespace
 
+bool is_symbol_name(std::string_view text) noexcept {
+  return !text.empty() && name_length(text, expr::name_start_length(text, symbols)) == text.size();
+}
+
 AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options, support::SourceFileID file)
     : LexerWithArena(std::move(data), file), _opts(std::move(options)) {}
 

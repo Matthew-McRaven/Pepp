@@ -27,7 +27,7 @@
 #include <utility>
 #include <vector>
 #include "core/compile/ir_machine/line_function.hpp"
-#include "core/compile/peephole/machine_liveness.hpp"
+#include "core/compile/ir_machine/machine_liveness.hpp"
 #include "core/ds/aho_corasick.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/context.hpp"

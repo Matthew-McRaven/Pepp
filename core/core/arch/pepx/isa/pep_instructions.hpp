@@ -111,6 +111,8 @@ constexpr bool is_unary(const InstructionDefinition &row) {
   return low_bit_mode(row.low_bits, 0) == AddrMode::Unary;
 }
 
+constexpr u8 size_in_bytes(const InstructionDefinition &row) { return is_unary(row) ? 1 : 3; }
+
 // Returns the instruction specifier with the mode packed into the low bits, if the row has any. Throws for NNN, which
 // holds no mode.
 constexpr u8 encode(const InstructionDefinition &row, AddrMode mode) {

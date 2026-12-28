@@ -73,7 +73,7 @@ private:
   struct Expansion {
     // Where errors in the expansion are reported.
     support::SourceLocation root;
-    IRProgram lines;
+    std::vector<MachineIR *> lines;
   };
   using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
   Operand argument();
@@ -122,8 +122,8 @@ private:
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.
-IRProgram flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program, bool macro_comments,
-                         bool definitions = false);
+std::vector<MachineIR *> flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program, bool macro_comments,
+                                        bool definitions = false);
 } // namespace parser
 } // namespace tc
 } // namespace pepp

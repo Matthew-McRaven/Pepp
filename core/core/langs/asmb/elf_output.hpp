@@ -57,7 +57,7 @@ struct ElfResult {
 // symbol can name exists. Shared by every architecture, since only the file header differs between them.
 // The file is an ET_REL, so every section's address is 0.
 ElfResult sections_to_elf(pepp::bts::ElfBits bits, pepp::bts::ElfEndian endian, pepp::bts::ElfMachineType machine,
-                          const std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                          const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                           const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols);
 
 // Lay the file out and return its bytes. Empty if there is no file.

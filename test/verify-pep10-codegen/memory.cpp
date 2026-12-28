@@ -21,50 +21,8 @@
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
 
-TEST_CASE("Pep/10 memory selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // %hi sign-extends the high byte of the negative %a, and %w reads a word partly overwritten by store.i8.
-  constexpr std::string_view il = R"(@g = global <{ i16 1000, i16 2000 }>
-define @f(%a: i16, %b: i16) -> i16 {
-^start:
-  %x = alloc 6 {align = 2} : (i16) -> i16
-  %p = add %x, 2 : (i16, i16) -> i16
-  store %a, %p : (i16, i16) -> ()
-  %hi = load.s8 %p : (i16) -> i16
-  %q = add %x, 3 : (i16, i16) -> i16
-  %lo = load.u8 %q : (i16) -> i16
-  store %b, %x : (i16, i16) -> ()
-  store.i8 %a, %x : (i16, i16) -> ()
-  %w = load %x : (i16) -> i16
-  %r = add %x, 4 : (i16, i16) -> i16
-  store 4321, %r : (i16, i16) -> ()
-  %c = load %r : (i16) -> i16
-  %d = load @g+2 : (i16) -> i16
-  %e = add %d, %b : (i16, i16) -> i16
-  store %e, @g+2 : (i16, i16) -> ()
-  %h = load @g+2 : (i16) -> i16
-  %s = sub %hi, %lo : (i16, i16) -> i16
-  %t = add %s, %w : (i16, i16) -> i16
-  %u = add %t, %c : (i16, i16) -> i16
-  %v = add %u, %h : (i16, i16) -> i16
-  ret %v
-}
-define @main() -> i16 {
-^start:
-  %r = call @f(-16657, 23161) : (i16, i16) -> i16
-  ret %r
-}
-)";
-  constexpr std::string_view caller = R"(main:    LDWA    0x5A79,i
-         SUBSP   2,i
-         STWA    0,s
-         LDWA    0xBEEF,i
-         CALL    f
-         ADDSP   2,i
-         RET
-)";
-  check_random_assignments(il, caller);
-
-  // Nothing reads the loaded values, so of the loads only the volatile ones place code.
+TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // Nothing reads the loaded values, so the selector appends code only for the volatile loads.
   ssa::Module module;
   support::SourceFileTable sources;
   const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
@@ -80,7 +38,7 @@ define @main() -> i16 {
 )",
                                            module, sources);
   SelectorFixture fixture(fn, module);
-  const ralloc::RegisterAssignment assignment = in_memory(fn);
+  const regalloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
   CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) != 0);
@@ -90,10 +48,10 @@ define @main() -> i16 {
 
   selector.select_function(assignment.registers);
   std::vector<std::string_view> volatile_mnemonics;
-  for (const MachineIR *line : fixture.ctx.lines())
+  for (const MachineIR *line : fixture.ctx->lines())
     if (const auto *code = dynamic_cast<const PepInstructionLine *>(line); code && code->instruction.is_volatile)
       volatile_mnemonics.push_back(code->instruction.row->mnemonic);
-  // %x loads one word, and %z loads two. The trial of %z just above must not mark the prologue, which reserves %a.
+  // %x loads one word, and %z loads two. The dry run of %z must clear its volatile flag before the prologue.
   CHECK(volatile_mnemonics == std::vector<std::string_view>{"LDWA", "LDWA", "LDWA"});
 }
 
@@ -222,10 +180,10 @@ define @main() -> i16 {
   support::SourceFileTable sources;
   parse_module("form tac\n" + std::string(il), module, sources);
   const ssa::Function &fn = *module.functions[0];
-  ralloc::RegisterAssignment assignment = in_memory(fn);
-  CHECK(select_source(fn, module, assignment).contains(",sx"));
+  regalloc::RegisterAssignment assignment = in_memory(fn);
+  CHECK(context_source(*select_code(fn, module, assignment)).contains(",sx"));
   assignment.registers[find_tmp(fn, module, "p9").value] = backend::pep10::register_x;
-  CHECK(select_source(fn, module, assignment).contains("8,x"));
+  CHECK(context_source(*select_code(fn, module, assignment)).contains("8,x"));
 }
 
 TEST_CASE("Pep/10 equivalent memory selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -280,5 +238,5 @@ define @main() -> i16 {
   support::SourceFileTable sources;
   parse_module("form tac\n" + std::string(il), module, sources);
   const ssa::Function &fn = *module.functions[0];
-  CHECK(select_source(fn, module, in_memory(fn)).contains("LDBA    g+2,d"));
+  CHECK(context_source(*select_code(fn, module, in_memory(fn))).contains("LDBA    g+2,d"));
 }

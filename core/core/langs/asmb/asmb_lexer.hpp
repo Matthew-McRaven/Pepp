@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
@@ -66,6 +67,8 @@ using AsmbCursor = TokenBuffer<AsmbToken, AsmbLexer>;
 std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
 std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
 std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind);
+// Returns true if declarations and operands both accept the text as a symbol. Excludes local labels (e.g., .L1).
+bool is_symbol_name(std::string_view text) noexcept;
 // Consume a newline or the end of input, and return false without consuming anything if neither is next.
 bool match_line_end(AsmbCursor &cursor);
 // Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or consume nothing and return false.

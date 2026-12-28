@@ -20,7 +20,7 @@
 #include <fmt/ranges.h>
 #include <string>
 #include <utility>
-#include "core/compile/backend/pep10/codegen_options.hpp"
+#include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
@@ -55,8 +55,8 @@ void compile_module(std::string source, ssa::OptimizationLevel level, observe::P
   ssa::run_passes(module, ssa::legalization_passes(layout), log, pass_context);
   ssa::run_passes(module, ssa::codegen_prepare_passes(level, layout), log, pass_context);
 
-  const auto object = c::lower_to_object(module, {.source = source_name}, {.source = true},
-                                         backend::pep10::default_codegen_options(level));
+  const auto object =
+      c::lower_to_object(module, {.source = source_name}, {.source = true}, backend::default_codegen_options(level));
   if (!object) {
     output.diagnostics += QString::fromStdString(format_diagnostics(object.error(), ctx.sources(), source_name));
     return;

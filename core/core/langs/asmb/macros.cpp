@@ -102,9 +102,10 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbCursor &cursor, lex::AsmbLexer 
   return {};
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
-                                                     std::optional<MacroComments> comments) {
-  IRProgram ret;
+std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_macros(AsmbContext &ctx,
+                                                                    std::span<MachineIR *const> program,
+                                                                    std::optional<MacroComments> comments) {
+  std::vector<MachineIR *> ret;
   // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
   std::deque<MachineIR *> work_queue(program.begin(), program.end());
   // The leader only reserves the comment's column, since the comment line adds its own.
@@ -164,8 +165,8 @@ pepp::tc::IRProgram pepp::tc::parser::flatten_macros(AsmbContext &ctx, std::span
   return ret;
 }
 
-pepp::tc::IRProgram pepp::tc::parser::flatten_functions(std::span<MachineIR *const> program) {
-  IRProgram ret;
+std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_functions(std::span<MachineIR *const> program) {
+  std::vector<MachineIR *> ret;
   for (auto *line : program) {
     if (line->type() != MachineFunction::TYPE) ret.emplace_back(line);
     else ret.insert(ret.end(), line->children().begin(), line->children().end());

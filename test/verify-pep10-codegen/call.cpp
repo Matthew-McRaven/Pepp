@@ -19,6 +19,7 @@
 #include <string_view>
 #include "selector_fixture.hpp"
 
+// The assembly follows the calling convention described at locate_arguments() in calling_convention.hpp.
 TEST_CASE("Pep/10 call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // @f calls itself %n levels deep with %a and %b swapped, moving each into the other's register or slot. The callee
   // stores through the slot address passed last. A second call discards its result, so only its store matters. The
@@ -106,6 +107,7 @@ define @main() -> i16 {
   constexpr std::string_view caller = R"(main:    CALL    f
          ADDA    sum,d
          RET
+.EXPORT g
 g:       ADDA    2,s
          RET
 )";
@@ -191,6 +193,10 @@ define @main() -> i16 {
          CALL    f
          ADDSP   2,i
          RET
+.EXPORT g
+.EXPORT h
+.EXPORT k
+.EXPORT r
 g:       SUBA    2,s
          RET
 h:       ASLA

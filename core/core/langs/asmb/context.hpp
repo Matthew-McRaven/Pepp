@@ -49,7 +49,8 @@ struct SectionDescriptor {
   u16 section_index = section_base_index;
 };
 
-inline const SectionDescriptor default_descriptor = {.name = ".text", .flags = SectionFlags(true, true, true, false)};
+inline const SectionDescriptor default_descriptor = {.name = ".text",
+                                                     .flags = SectionFlags({.r = true, .w = true, .x = true})};
 
 // Create one context per assembly.
 class AsmbContext {
@@ -80,8 +81,7 @@ public:
     return _arena.make<Line>(std::forward<Args>(args)...);
   }
   // Move the lines from an index onward into a function node, and return it. Throws std::logic_error if the index is
-  // past the end. Callers must not release() a mark taken between appending the line at that index and this call, since
-  // doing so frees the node.
+  // past the end.
   MachineFunction *make_function(std::size_t first);
   // Defines and returns the first free `.L<N>` at or after the next local number.
   core::symbol::Entry *local_symbol();
@@ -89,16 +89,6 @@ public:
   // Returns the top-level lines in source order.
   std::span<MachineIR *const> lines() const noexcept;
   void append_line(MachineIR *line);
-
-  // The line count and arena position restored by release().
-  struct Mark {
-    bts::ObjectArena::Mark arena;
-    std::size_t line_count;
-  };
-  Mark mark() const noexcept;
-  // Remove the lines and arena objects added after the mark. Throws std::logic_error if an earlier release() or arena
-  // reset freed the marked position.
-  void release(const Mark &mark);
 
 private:
   // Must precede _sources, which may bind to this table.
@@ -111,7 +101,7 @@ private:
   std::shared_ptr<MacroRegistry> _macros = std::make_shared<MacroRegistry>();
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
-  IRProgram _lines;
+  std::vector<MachineIR *> _lines;
 };
 
 // Returns true if the symbol has Local binding and a ".L" prefix.

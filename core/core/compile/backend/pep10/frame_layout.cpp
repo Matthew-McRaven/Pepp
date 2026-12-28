@@ -17,11 +17,9 @@
 
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include <algorithm>
-#include <map>
 #include <stdexcept>
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/ralloc/conflict_graph.hpp"
-#include "core/ds/graph/chaitin_coloring.hpp"
+#include "core/compile/backend/stack_slot_coloring.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -46,7 +44,7 @@ ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::Tmp
 }
 } // namespace
 
-FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc::RegisterAssignment &assignment) {
+FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regalloc::RegisterAssignment &assignment) {
   const ssa::Function &fn = info.fn;
   const ssa::Module &module = info.module;
   const u32 max_align = module.layout.max_align;
@@ -74,24 +72,20 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const ralloc:
     if (!locations.arguments[i].reg)
       stack_offsets[fn.start()->params.at(i).value] = locations.arguments[i].stack_offset;
 
-  // Maps a size in bytes to its temporaries needing a slot.
-  std::map<u32, std::vector<ssa::TmpID>> in_memory;
+  std::vector<ssa::TmpID> in_memory;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
     const ssa::TmpID id{tmp};
     if (!stack_offsets[tmp] && !info.use_defs.uses(id).empty() && !assignment.registers[tmp] &&
         !info.base_offsets.find(id) && !info.equivalent_memory[tmp])
-      in_memory[ssa::size_of(fn.tmps[tmp].cls)].push_back(id);
+      in_memory.push_back(id);
   }
-  // Give each color one slot, as LLVM's StackSlotColoring does. Temporaries of different sizes never share one, since
-  // selection may store one word of a result before it reads the next word of an operand. Equal slots pack without
-  // padding, since a size is a multiple of its alignment.
-  for (const auto &[size, tmps] : in_memory) {
-    const std::vector<u32> colors =
-        bts::chaitin_coloring(ralloc::build_tmp_conflict_graph(fn, info.instruction_cfg, info.liveness, tmps),
-                              ralloc::find_copy_hints(fn, info.loops, tmps));
-    const u32 first_slot = bits::align_up(ret.size, std::min(size, max_align));
-    for (std::size_t i = 0; i < tmps.size(); ++i) ret.offsets[tmps[i].value] = first_slot + colors[i] * size;
-    ret.size = first_slot + (std::ranges::max(colors) + 1) * size;
+  const std::vector<std::vector<ssa::TmpID>> slots =
+      color_slots(fn, info.instruction_cfg, info.liveness, info.loops, in_memory);
+  for (const std::vector<ssa::TmpID> &slot : slots) {
+    const u32 size = ssa::size_of(fn.tmps[slot.front().value].cls);
+    const u32 offset = bits::align_up(ret.size, std::min(size, max_align));
+    for (const ssa::TmpID tmp : slot) ret.offsets[tmp.value] = offset;
+    ret.size = offset + size;
   }
   ret.size = bits::align_up(ret.size, max_align);
 

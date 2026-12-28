@@ -140,8 +140,8 @@ TEST_CASE("Pep/10 wide shift selection", "[scope:core][scope:core.compile][kind:
   for (int count = 0; count < 32; ++count) counts.push_back(count);
   check_wide_shifts({0xB3A5, 0x6C9E}, {0x5A3C, 0x96E1}, counts, "-19088744");
 
-  // place_pair_shift() reverses above 8, so test 8 and 9, and also 0, 1 and 15, after each number of whole words from 0
-  // to 3.
+  // append_wide_shift() reverses above 8, so test 8 and 9, and also 0, 1 and 15, after each number of whole words from
+  // 0 to 3.
   counts.clear();
   for (int word_shift = 0; word_shift < 4; ++word_shift)
     for (const int bit_shift : {0, 1, 8, 9, 15}) counts.push_back(16 * word_shift + bit_shift);

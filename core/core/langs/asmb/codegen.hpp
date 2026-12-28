@@ -59,7 +59,7 @@ inline bool is_org(const MachineIR &line) {
 // before the next .ORG or the end of the section then the target will be nullptr and we will need special handling in
 // assign_addresses. If a label is placed at the end of a section that is re-opened later, the symbol-only line should
 // target lines in the re-opened section.
-inline void link_symbol_lines(IRProgram &section) {
+inline void link_symbol_lines(std::vector<MachineIR *> &section) {
   // Symbol-only lines since the last line which generated object code.
   std::vector<SymbolLine *> waiting;
   const auto resolve = [&](const MachineIR *target) {
@@ -91,14 +91,14 @@ inline void suppress_object_code(MachineIR &line) {
 }
 
 // Hide all "Z" sections object code from the listing.
-inline void suppress_zeroed_object_code(std::vector<std::pair<SectionDescriptor, IRProgram>> &prog) {
+inline void suppress_zeroed_object_code(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog) {
   for (auto &[desc, ir] : prog)
     if (desc.flags.z)
       for (auto &line : ir) suppress_object_code(*line);
 }
 
 // Hide the object code of every line before the first .BURN, in program order.
-inline void suppress_object_code_before_burn(IRProgram &prog) {
+inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
   const auto is_burn = [](const auto &line) {
     return line->type() == DotOrg::TYPE && static_cast<const DotOrg &>(*line).behavior == DotOrg::Behavior::BURN;
   };
@@ -110,9 +110,9 @@ inline void suppress_object_code_before_burn(IRProgram &prog) {
 // Each section's IR lines are asigned addresses in program order from 0, so an address is an offset into its section.
 // Each section has an independent location counter and .ORG is only allowed to move the location counter forward.
 template <typename Address>
-IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
-                                               std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
-                                               LineToSymbolType line_to_symbol) {
+IRMemoryAddressTable<Address>
+assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                 LineToSymbolType line_to_symbol) {
   using addr_t = typename Address::Type;
   static const auto max_address = std::numeric_limits<addr_t>::max();
   static const u64 MODULUS = static_cast<u64>(max_address) + 1;
@@ -125,7 +125,7 @@ IRMemoryAddressTable<Address> assign_addresses(DiagnosticTable &diag,
   i64 size = 0;
   for (const auto &[desc, ir] : prog) size += ir.size();
   // ITEMS ARE NOT INSERTED IN SORTED ORDER. DO NOT USE AS A MAP UNTIL SORTING.
-  // Since all IR lines across all PepIRProgram have unique (C++) addresses, we can blindly append and sort later.
+  // Since all IR lines across all sections have unique (C++) addresses, we can blindly append and sort later.
   // This gives O(1) insert rather than  n* O(nlgn) with the requirement for a manual sort before returning.
   IRMemoryAddressTable<Address> ret;
   ret.container.reserve(size);
@@ -313,7 +313,7 @@ using LinesByAddress = fc::vector_map<u32, const MachineIR *>;
 // Values which do not fit their field are reported to diag, and their bytes are left as zeros.
 template <typename Address, typename Visitor, typename... Extra>
 ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<Address> &addresses,
-                                       std::vector<std::pair<SectionDescriptor, IRProgram>> &prog,
+                                       std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                                        const Extra &...extra) {
   ProgramObjectCodeResult ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});

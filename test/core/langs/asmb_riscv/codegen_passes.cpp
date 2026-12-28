@@ -259,7 +259,7 @@ TEST_CASE("RISCV ASM code generator relocations",
     // Keep the context alive after parsing: its arena owns the lines' attributes, and relocations point into its symbol
     // table. Heap-allocated because AsmbContext cannot move.
     std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
-    IRProgram program;
+    std::vector<MachineIR *> program;
     RISCVSectionAnalysisResults split;
     IRMemoryAddressTable<RISCVAddress> addresses;
     ProgramObjectCodeResult code;

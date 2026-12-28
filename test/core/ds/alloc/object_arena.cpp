@@ -88,33 +88,6 @@ TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
     CHECK(arena.capacity() < before);
     CHECK(*arena.make<int>(7) == 7);
   }
-  SECTION("release frees the objects allocated after a mark") {
-    // The outer finalizer node is allocated first, yet heads the list.
-    struct Nesting : Counted {
-      Nesting(ObjectArena &arena, int &live, std::vector<int> &order) : Counted(live, &order, 1) {
-        (void)arena.allocate(128);
-        arena.make<Counted>(live, &order, 2);
-      }
-    };
-    int live = 0;
-    std::vector<int> order;
-    ObjectArena arena(128);
-    const auto empty_mark = arena.mark();
-    arena.make<Counted>(live, &order, 0);
-    const auto mark = arena.mark();
-    const auto generation = arena.generation();
-    const auto before = arena.capacity();
-    int *p = arena.make<int>(1);
-    arena.make<Nesting>(arena, live, order);
-    arena.release(mark);
-    CHECK(order == std::vector<int>{1, 2});
-    CHECK(arena.generation() != generation);
-    CHECK(arena.capacity() == before);
-    CHECK(arena.make<int>(3) == p);
-    arena.release(empty_mark);
-    CHECK(live == 0);
-    CHECK(arena.capacity() == 0);
-  }
   SECTION("copy_array copies items and tolerates an empty array") {
     ObjectArena arena;
     std::vector<int> source{1, 2, 3};
@@ -132,17 +105,12 @@ TEST_CASE("ObjectArena", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
     CHECK(arena.copy_texts({}).empty());
   }
 #ifdef PEPP_ASAN
-  SECTION("ASan poisons memory freed by reset and release") {
+  SECTION("ASan poisons memory freed by reset") {
     ObjectArena arena;
     int *p = arena.make<int>(1);
     CHECK(!__asan_address_is_poisoned(p));
     arena.reset();
     CHECK(__asan_address_is_poisoned(p));
-    const auto mark = arena.mark();
-    int *q = arena.make<int>(2);
-    CHECK(!__asan_address_is_poisoned(q));
-    arena.release(mark);
-    CHECK(__asan_address_is_poisoned(q));
   }
 #endif
 }

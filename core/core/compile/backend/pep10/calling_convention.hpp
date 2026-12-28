@@ -17,17 +17,24 @@
 #pragma once
 
 #include <vector>
+#include "core/arch/pepx/isa/pep_registers.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/signature.hpp"
-#include "core/compile/ralloc/register_assignment.hpp"
+#include "core/compile/regalloc/register_assignment.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::backend::pep10 {
 
 // The registers that can hold a value, numbered for register allocation.
-inline constexpr ralloc::RegisterID register_a{1}, register_x{2};
+inline constexpr regalloc::RegisterID register_a{1}, register_x{2};
 inline constexpr u8 register_count = 2;
+
+constexpr pep::Register register_of(regalloc::RegisterID reg) {
+  if (reg == register_a) return pep::Register::A;
+  else if (reg == register_x) return pep::Register::X;
+  else return pep::Register::INVALID;
+}
 
 inline constexpr u8 word_bytes = 2;
 
@@ -37,7 +44,7 @@ inline constexpr u32 return_address_bytes = 2;
 // Where the caller leaves one argument.
 struct ArgumentLocation {
   // Null for an argument on the stack.
-  ralloc::RegisterID reg;
+  regalloc::RegisterID reg;
   // The bytes from the stack pointer just before CALL to the argument. 0 for an argument in a register.
   u32 stack_offset = 0;
   bool operator==(const ArgumentLocation &) const = default;
@@ -50,13 +57,15 @@ struct ArgumentLocations {
   u32 stack_bytes = 0;
 };
 
-// Returns true for an aggregate result or one wider than 4 bytes, for which the caller passes a hidden pointer to
-// memory. Otherwise the result is in A, and a 4-byte one has its high word in X, so truncation to int reads A alone.
+// Returns true for an aggregate result or one wider than A and X together.
 bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout);
 
-// A first argument of at most 2 bytes goes in A, unless it is byval or the function is variadic. The rest go on the
-// stack, after any hidden pointer at offset 0, most significant word first as in memory. Callers must pass the module
-// holding the signature's aggregate types.
+// Returns where the caller leaves each argument under the Pep/10 calling convention. The first argument goes in A if it
+// fits a word, is not byval and the function is not variadic. The others go on the stack in order from the lowest
+// address, each in whole words with the most significant word first, as in memory. If the result is returned in memory,
+// a hidden pointer to that memory comes before the stack arguments, at offset 0. Otherwise the result is in A, and a
+// 4-byte one has its high word in X, so truncation to int reads A alone. Callers must pass the module holding the
+// signature's aggregate types.
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module);
 
 } // namespace pepp::tc::backend::pep10

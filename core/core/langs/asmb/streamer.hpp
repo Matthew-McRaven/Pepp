@@ -49,15 +49,14 @@ public:
   void set_current_location(support::SourceLocation location) noexcept;
   support::SourceLocation current_location() const noexcept;
 
-  // Throws std::logic_error if the symbol is null. During a trial, also throws if it is not a local label.
+  // Throws std::logic_error if the symbol is null.
   SymbolLine *append_label(core::symbol::Entry *symbol);
-  // Throws std::logic_error if the symbol is null. During a trial, also throws if it is not a local label.
+  // Throws std::logic_error if the symbol is null.
   DotEquate *append_equate(core::symbol::Entry *symbol, Operand operand);
   DotSection *append_section(std::string_view name, SectionFlags flags);
   DotLiteral *append_data(DotLiteral::Which which, Operand operand);
   CommentLine *append_comment(std::string_view text);
-  // Append a line without stamping the current location. Throws std::logic_error if the line is null. During a trial,
-  // also throws if the line declares a non-local label.
+  // Append a line without stamping the current location. Throws std::logic_error if the line is null.
   MachineIR *append_line(MachineIR *line);
   // Allocate a Line in the context's arena, set the current location, and append it.
   template <typename Line, typename... Args> Line *allocate_line(Args &&...args) {
@@ -67,35 +66,9 @@ public:
     return line;
   }
 
-  class Checkpoint;
-  bool in_trial() const noexcept;
-
 private:
   AsmbContext &_ctx;
   support::SourceLocation _current_location;
-  bool _in_trial = false;
-};
-
-// A trial closed by commit() or rollback(). Destroying an open trial commits it. The constructor throws
-// std::logic_error if the writer is already in a trial.
-class StreamerBase::Checkpoint {
-public:
-  explicit Checkpoint(StreamerBase &streamer);
-  ~Checkpoint() noexcept;
-  Checkpoint(const Checkpoint &) = delete;
-  Checkpoint &operator=(const Checkpoint &) = delete;
-
-  // Keep the trial's changes and close the checkpoint. Throws std::logic_error if the checkpoint is already closed.
-  void commit();
-  // Revert changes to lines, location, and arena state since the checkpoint was created. Throws std::logic_error if
-  // this checkpoint is already closed.
-  void rollback();
-
-private:
-  // Null once closed.
-  StreamerBase *_streamer;
-  AsmbContext::Mark _mark;
-  support::SourceLocation _location;
 };
 
 // Writer producing assembler IR lines into an AsmbContext.

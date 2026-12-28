@@ -631,7 +631,7 @@ TEST_CASE("Pepp ASM parser with macros instantiations",
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
     // c for a comment line, b for a .BYTE.
-    const auto lines = [](const IRProgram &program) {
+    const auto lines = [](const std::vector<MachineIR *> &program) {
       std::string ret;
       for (const auto &line : program)
         if (dynamic_cast<CommentLine *>(line)) ret += 'c';

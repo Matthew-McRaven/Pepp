@@ -378,7 +378,9 @@ define @main() -> i16 {{
   ret %s
 }}
 )";
-  constexpr std::string_view callees = R"(g:       LDWX    2,s
+  constexpr std::string_view callees = R"(.EXPORT g
+.EXPORT h
+g:       LDWX    2,s
          LDWA    4,s
          RET
 h:       LDWX    2,s

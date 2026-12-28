@@ -16,7 +16,6 @@
  */
 
 #include "core/ds/alloc/object_arena.hpp"
-#include <algorithm>
 #include "core/ds/alloc/asan.hpp"
 
 pepp::bts::ObjectArena::ObjectArena(std::size_t chunk_size) : _chunk_size(chunk_size) {}
@@ -37,36 +36,22 @@ void *pepp::bts::ObjectArena::allocate(std::size_t size, std::size_t align) {
   return bump(size, align);
 }
 
-void pepp::bts::ObjectArena::reset() noexcept { release({.chunk_count = std::min<std::size_t>(_chunks.size(), 1)}); }
-
-void pepp::bts::ObjectArena::release(const Mark &mark) noexcept {
-  // make() allocates each finalizer node before its object, so those allocated after a mark head the list.
-  Finalizer *f = _finalizers;
-  for (; f && mark_of(f) >= mark; f = f->next) f->destroy(f->object);
-  _finalizers = f;
-  // Unpoison before erasing, since the allocator reuses this memory.
+void pepp::bts::ObjectArena::reset() noexcept {
+  for (const Finalizer *f = _finalizers; f; f = f->next) f->destroy(f->object);
+  _finalizers = nullptr;
+  if (!_chunks.empty()) {
+    // Unpoison before erasing, since the allocator reuses this memory.
 #ifdef PEPP_ASAN
-  for (auto i = mark.chunk_count; i < _chunks.size(); i++) PEPP_ASAN_UNPOISON(_chunks[i].data.get(), _chunks[i].size);
+    for (std::size_t i = 1; i < _chunks.size(); i++) PEPP_ASAN_UNPOISON(_chunks[i].data.get(), _chunks[i].size);
 #endif
-  _chunks.erase(_chunks.begin() + mark.chunk_count, _chunks.end());
-  std::byte *const base = _chunks.empty() ? nullptr : _chunks.back().data.get();
-  _cursor = base + mark.offset;
-  _end = base ? base + _chunks.back().size : nullptr;
+    _chunks.erase(_chunks.begin() + 1, _chunks.end());
+    _cursor = _chunks.front().data.get();
+    _end = _cursor + _chunks.front().size;
 #ifdef PEPP_ASAN
-  PEPP_ASAN_POISON(_cursor, static_cast<std::size_t>(_end - _cursor));
+    PEPP_ASAN_POISON(_cursor, _chunks.front().size);
 #endif
+  }
   ++_generation.value;
-}
-
-pepp::bts::ObjectArena::Mark pepp::bts::ObjectArena::mark_of(const void *p) const noexcept {
-  const auto address = reinterpret_cast<std::uintptr_t>(p);
-  const auto base = [this](std::size_t count) {
-    return reinterpret_cast<std::uintptr_t>(_chunks[count - 1].data.get());
-  };
-  auto count = _chunks.size();
-  // Subtraction wraps an address below the chunk to a large offset, so one comparison tests both bounds.
-  while (address - base(count) >= _chunks[count - 1].size) --count;
-  return {count, address - base(count)};
 }
 
 std::size_t pepp::bts::ObjectArena::capacity() const {

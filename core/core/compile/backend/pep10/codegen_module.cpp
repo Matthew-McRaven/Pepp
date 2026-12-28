@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/compile/backend/pep10/codegen_module.hpp"
+#include <fmt/format.h>
+#include <stdexcept>
+#include "core/compile/backend/pep10/codegen_function.hpp"
+#include "core/compile/backend/pep10/peephole.hpp"
+#include "core/compile/backend/pep10/redundant_loads.hpp"
+#include "core/compile/backend/pep10/slot_labels.hpp"
+#include "core/compile/backend/pep10/static_data.hpp"
+#include "core/compile/backend/pep10/symbols.hpp"
+
+namespace pepp::tc::backend::pep10 {
+
+void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+                    const CodeGenOptions &options) {
+  using namespace bits;
+  using enum CodeGenOptimizations;
+  define_symbols(streamer.context(), module);
+  const auto slot_names = find_slot_names(module);
+  // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
+  for (const auto &fn : module.functions) {
+    if (ssa::is_declaration_for_linker(fn->linkage)) continue;
+    try {
+      const auto first = streamer.context().lines().size();
+      codegen_function(*fn, module, streamer, options, slot_names);
+      auto *function = streamer.context().make_function(first);
+      if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
+      if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
+    } catch (const std::runtime_error &error) {
+      diagnostics.add_message(support::SourceLocation{},
+                              fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
+                              Severity::Error);
+    }
+  }
+  try {
+    append_data(module, streamer);
+  } catch (const std::runtime_error &error) {
+    diagnostics.add_message(support::SourceLocation{}, error.what(), Severity::Error);
+  }
+}
+
+} // namespace pepp::tc::backend::pep10

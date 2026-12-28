@@ -376,6 +376,7 @@ define @main() -> i16 {
          ADDA    18,s
          ADDSP   20,i
          RET
+.EXPORT g
 g:       STWA    2,sf
          ASLA
          LDWX    2,i
