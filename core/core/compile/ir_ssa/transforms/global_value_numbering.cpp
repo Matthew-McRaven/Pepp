@@ -39,6 +39,7 @@
 
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <optional>
 #include <ranges>
@@ -109,14 +110,10 @@ struct ValueNumbering {
   std::vector<const Ins *> definitions = std::vector<const Ins *>(fn.tmps.size());
   // Keyed by TmpID.
   std::unordered_map<u32, std::vector<BranchFact>> facts{};
-  u64 instructions_merged = 0;
-  u64 copies_replaced = 0;
-  u64 block_params_replaced = 0;
-  u64 instructions_folded = 0;
-  u64 instructions_simplified = 0;
-  u64 instructions_reassociated = 0;
-  u64 jumps_folded = 0;
-  u64 equalities_propagated = 0;
+  // Indexed by a GlobalValueNumberingCounter's distance from first_pass_counter.
+  std::array<u64, global_value_numbering_counter_names.size()> counts{};
+
+  u64 &count(GlobalValueNumberingCounter counter) { return counts[std::to_underlying(counter) - first_pass_counter]; }
 
   Ref resolve(Ref ref) const {
     while (ref.is_tmp() && replacements[ref.index]) ref = replacements[ref.index];
@@ -146,7 +143,7 @@ Ref value_in(const ValueNumbering &numbering, Ref ref, const Block &block) {
 
 void rewrite_operand(ValueNumbering &numbering, Ref &arg, const Block &block) {
   const Ref value = value_in(numbering, arg, block);
-  if (value != numbering.resolve(arg)) ++numbering.equalities_propagated;
+  if (value != numbering.resolve(arg)) ++numbering.count(GlobalValueNumberingCounter::EqualitiesPropagated);
   arg = value;
 }
 
@@ -231,7 +228,7 @@ bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, cons
     if (!value || value == undef) value = earlier_param(numbering, edges, block, i);
     if (!value) continue;
     numbering.replacements[block.params[i].value] = value;
-    ++numbering.block_params_replaced;
+    ++numbering.count(GlobalValueNumberingCounter::BlockParamsReplaced);
     replaced = true;
   }
   return replaced;
@@ -251,7 +248,7 @@ void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
       fold_constants(ins.op, ins.cls, numbering.fn.cons[inner->args[1].index], numbering.fn.cons[rhs.index]);
   if (!constant) return;
   ins.args = {inner->args[0], numbering.fn.get_con(*constant)};
-  ++numbering.instructions_reassociated;
+  ++numbering.count(GlobalValueNumberingCounter::InstructionsReassociated);
 }
 
 // Folds an eq or ne between 0 and a value known nonzero in the block. Returns null for other instructions.
@@ -272,7 +269,7 @@ void merge(ValueNumbering &numbering, Ins &ins) {
   Ins &kept = **found;
   if (kept.location() != ins.location()) kept.set_location({});
   numbering.replacements[ins.to.index] = kept.to;
-  ++numbering.instructions_merged;
+  ++numbering.count(GlobalValueNumberingCounter::InstructionsMerged);
 }
 
 // Rewrites the operands, then records a replacement for the result of a copy or foldable instruction, except a copy of
@@ -285,19 +282,19 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
   // Keeps a copy of undef, since two reads of undef may differ.
   if (ins.op.opcode == Opcode::Copy && ins.args[0] != undef) {
     numbering.replacements[ins.to.index] = ins.args[0];
-    ++numbering.copies_replaced;
+    ++numbering.count(GlobalValueNumberingCounter::CopiesReplaced);
   } else if (const std::optional<Con> constant = fold_instruction(fn, ins)) {
     numbering.replacements[ins.to.index] = fn.get_con(*constant);
-    ++numbering.instructions_folded;
+    ++numbering.count(GlobalValueNumberingCounter::InstructionsFolded);
   } else if (!is_pinned(fn, ins)) {
     canonicalize_constants(fn, ins, numbering.layout);
     reassociate(numbering, ins, block);
     if (const Ref result = fold_nonzero_compare(numbering, ins, block)) {
       numbering.replacements[ins.to.index] = result;
-      ++numbering.instructions_folded;
+      ++numbering.count(GlobalValueNumberingCounter::InstructionsFolded);
     } else if (const Ref operand = simplify_instruction(fn, ins, numbering.widths)) {
       numbering.replacements[ins.to.index] = operand;
-      ++numbering.instructions_simplified;
+      ++numbering.count(GlobalValueNumberingCounter::InstructionsSimplified);
     } else merge(numbering, ins);
   }
 }
@@ -313,7 +310,7 @@ void rewrite_terminator(ValueNumbering &numbering, Block &block) {
   if (constant && (terminator.op == TerminatorOp::Brif || terminator.op == TerminatorOp::Switch)) {
     // A constant has no class, so take the class of the unresolved operand.
     fold_terminator(terminator, static_cast<u64>(*constant), class_of(numbering.fn, terminator.arg));
-    ++numbering.jumps_folded;
+    ++numbering.count(GlobalValueNumberingCounter::JumpsFolded);
   } else if (terminator.op != TerminatorOp::Switch || value.kind != RefKind::Con) terminator.arg = value;
 }
 
@@ -375,15 +372,9 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
   } while (replaced);
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
-  if (numbering.jumps_folded > 0) hoist_needed_definitions(fn, cfg.rpo);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
-  context.count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
-  context.count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
-  context.count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
-  context.count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
+  if (numbering.count(GlobalValueNumberingCounter::JumpsFolded) > 0) hoist_needed_definitions(fn, cfg.rpo);
+  for (u32 i = 0; i < numbering.counts.size(); ++i)
+    context.count(fn, static_cast<GlobalValueNumberingCounter>(first_pass_counter + i), numbering.counts[i]);
 }
 
 } // namespace pepp::tc::ssa
