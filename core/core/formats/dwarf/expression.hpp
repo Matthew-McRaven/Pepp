@@ -26,6 +26,7 @@
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/enums_ops.hpp"
 #include "core/formats/dwarf/forms.hpp"
+#include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
@@ -78,6 +79,25 @@ template <ElfEndian E> u64 read_operand(ByteCursor &c, OperandEncoding encoding,
   case sleb: return static_cast<u64>(c.sleb());
   }
   throw std::logic_error("read_operand: unknown encoding");
+}
+
+template <ElfEndian E> void write_operand(AStorage &out, OperandEncoding encoding, u8 address_size, u64 value) {
+  using enum OperandEncoding;
+  switch (encoding) {
+  case none: return;
+  case address: return write_address<E>(out, address_size, value);
+  case size1: [[fallthrough]];
+  case signed_size1: out.append(static_cast<u8>(value)); return;
+  case size2: [[fallthrough]];
+  case signed_size2: out.append(U16<E>(static_cast<u16>(value))); return;
+  case size4: [[fallthrough]];
+  case signed_size4: out.append(U32<E>(static_cast<u32>(value))); return;
+  case size8: [[fallthrough]];
+  case signed_size8: out.append(U64<E>(value)); return;
+  case uleb: out.append_uleb(value); return;
+  case sleb: out.append_sleb(static_cast<i64>(value)); return;
+  }
+  throw std::logic_error("write_operand: unknown encoding");
 }
 } // namespace detail
 

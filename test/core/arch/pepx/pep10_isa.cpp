@@ -81,3 +81,7 @@ TEST_CASE("New Pep/10 architeture definition matches old definitions") {
     CHECK(pep::pep10::dialect().mnemonics.find("LDWA")->second.row == ldwa);
   }
 }
+
+TEST_CASE("DWARF number of an invalid Pep register", "[scope:core][scope:core.arch][kind:unit][arch:*][!throws]") {
+  CHECK_THROWS_AS(pep::dwarf_register_number(pep::Register::INVALID), std::logic_error);
+}
