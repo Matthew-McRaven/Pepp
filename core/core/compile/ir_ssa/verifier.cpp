@@ -356,6 +356,12 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
             report(VerifierErrorCode::Argument_Mismatch, terminator_index, names.tmp(successor.args[i].tmp_id()));
     }
   }
+  // An invalid terminator can make other blocks unreachable, so check reachability only in an otherwise valid function.
+  if (!ret.empty()) return ret;
+  const bts::DynamicBitset reachable = find_reachable_blocks(fn);
+  for (const Block *block : fn.blocks)
+    if (!reachable.test(block->id))
+      ret.push_back({VerifierErrorCode::Block_Unreachable, block, std::string(names.block(block))});
   return ret;
 }
 
@@ -467,6 +473,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A block is null, or a successor is not a block of the function";
   case VerifierErrorCode::BlockID_Invalid: return "A block's number is not its position in the function";
+  case VerifierErrorCode::Block_Unreachable: return fmt::format("No path from the entry block reaches ^{}", argument);
   case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
   case VerifierErrorCode::EntrySuccessor_Unexpected:
     return fmt::format("The entry block ^{} cannot be a successor", argument);

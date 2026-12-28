@@ -109,7 +109,7 @@ attribute-value ::= integer-literal | string-literal | type-alias | bare-id
 //   thread_local   none                                                    data-def
 //   volatile       none                                                    load, store
 
-// Blocks. No block repeats a parameter.
+// Blocks. Each is reachable from the entry block, and none repeats a parameter.
 entry-block     ::= caret-id `:` instruction* terminator
 block           ::= block-label instruction* terminator
 block-label     ::= caret-id block-arg-list? `:`

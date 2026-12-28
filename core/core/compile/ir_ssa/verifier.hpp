@@ -30,6 +30,7 @@ namespace pepp::tc::ssa {
 enum class VerifierErrorCode : u8 {
   Block_Invalid,
   BlockID_Invalid,
+  Block_Unreachable, // Argument is the block's name without its sigil.
   // An operand, result, argument or parameter is out of range or of the wrong kind.
   Value_Invalid,
   // For the next two, the argument is the successor's name without its sigil.
