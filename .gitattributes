@@ -12,3 +12,5 @@ test/binutils/**/*.o binary
 test/binutils/**/*.expected binary
 test/binutils/ar/*/members/** binary
 test/corpus/programs/*.bin binary
+test/core/**/cases/** text eol=lf
+test/term/cc/ast/*.expected.ast text eol=lf
