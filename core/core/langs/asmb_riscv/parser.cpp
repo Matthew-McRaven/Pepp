@@ -21,19 +21,15 @@
 #include <utility>
 #include "core/arch/riscv/asmb/rv_directives.hpp"
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
-#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
-#include "core/macros.hpp"
 #include "core/math/bitmanip/log2.hpp"
-#include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace {
@@ -111,27 +107,6 @@ const expr::Options options{.default_type = {32, expr::Signedness::Signed},
                             .identifiers = expr::Options::Identifiers::Gas,
                             .percent_identifiers = true,
                             .functions = functions};
-
-// Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
-bool condition_holds(const pepp::tc::Operand &arg, const pepp::core::symbol::LeafTable &symtab,
-                     pepp::tc::support::LocationInterval location) {
-  if (const auto value = pepp::tc::parser::equate_value(arg, symtab, location); !value)
-    throw ParserError(UnaryError::Expression_Invalid, {{}, value.error().location}, value.error().message());
-  else if (!*value) throw ParserError(NullaryError::Conditional_NotConstant, {{}, location});
-  else return (**value & bits::mask(4)) != 0;
-}
-
-NullaryError conditional_error(pepp::tc::parser::Conditionals::Error error) {
-  using E = pepp::tc::parser::Conditionals::Error;
-  switch (error) {
-  case E::UnmatchedElseif: return NullaryError::Conditional_UnmatchedElseif;
-  case E::UnmatchedElse: return NullaryError::Conditional_UnmatchedElse;
-  case E::MultipleElse: return NullaryError::Conditional_MultipleElse;
-  case E::UnmatchedEndif: return NullaryError::Conditional_UnmatchedEndif;
-  }
-  PEPP_UNREACHABLE();
-}
-
 
 } // namespace
 
@@ -263,7 +238,6 @@ pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(c
 
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
-  auto &lexer = active_lexer();
   auto dot = match(cursor, lex::AsmbCategory::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
@@ -302,19 +276,16 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
     return _ctx.make_line<DotSymbol>(w, Argument{arg});
   }
 
-  case D::ASCII: {
-    const Argument arg{string_operand(_ctx.arena(), parse_string_argument())};
-    return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
-  }
+  case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
     const Argument arg{string_operand(_ctx.arena(), text)};
     return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
   }
-  case D::BLOCK: return _ctx.make_line<DotBlock>(Argument{parse_numeric_argument()});
-  case D::BYTE: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{parse_literal_argument()});
-  case D::HALF: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{parse_literal_argument()});
-  case D::WORD: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte4, Argument{parse_literal_argument()});
+  case D::BLOCK: return parse_block();
+  case D::BYTE: return parse_literal(DotLiteral::Which::Byte1);
+  case D::HALF: return parse_literal(DotLiteral::Which::Byte2);
+  case D::WORD: return parse_literal(DotLiteral::Which::Byte4);
   case D::EQUATE: {
     auto arg = parse_argument();
     if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
@@ -324,76 +295,21 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
     // s: .EQUATE x+y requires that x and y be previously defined constants.
     if (const auto *reference = std::get_if<SymbolReference>(&arg)) {
       (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, reference->target.symbol);
-    } else if (const auto value = equate_value(arg, *_symtab, matched_interval(cursor)); !value) {
-      throw error(value.error());
-    } else if (!*value) {
-      throw error(NullaryError::Argument_SymbolicEquate);
     } else {
-      (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(**value, 4);
+      const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
+      (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 4);
     }
     return _ctx.make_line<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
-  case D::IF: {
-    auto arg = parse_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    _conditionals.on_if(condition_holds(arg, *_symtab, matched_interval(cursor)));
-    return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
-  }
-  case D::ELSEIF: {
-    auto arg = parse_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    const auto holds = [&] { return condition_holds(arg, *_symtab, matched_interval(cursor)); };
-    if (const auto ok = _conditionals.on_elseif(holds); !ok) throw error(conditional_error(ok.error()));
-    return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
-  }
-  case D::ELSE: {
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
-    return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
-  }
-  case D::ENDIF: {
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
-    return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
-  }
+  case D::IF: return parse_if(symbol);
+  case D::ELSEIF: return parse_elseif(symbol);
+  case D::ELSE: return parse_else(symbol);
+  case D::ENDIF: return parse_endif(symbol);
   case D::USER_ERROR: throw error(UnaryError::Dot_UserError, parse_string_argument());
-  case D::MACRO: {
-    auto name = match(cursor, lex::TokenCategory::Ident);
-    if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
-    // Token index of the start of the macro's arguments.
-    lex::AsmbCursor::Checkpoint arguments(cursor);
-    // Consume tokens until the EoL is reached, then attempt to split into arguments.
-    skip_to_line_end(cursor, false);
-    auto *definition = _ctx.make_line<InlineMacroDefinition>(
-        _ctx.arena().copy_text(name->text),
-        _ctx.arena().copy_texts(split_arguments(cursor.matched_after(arguments.token_index()), lexer)));
-    // The body follows, and is read once this line is parsed.
-    _macro_capture.begin(definition);
-    return definition;
-  }
+  case D::MACRO: return parse_macro_definition();
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
-  case D::ORG: {
-    auto arg = parse_hex_argument();
-    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
-  }
-  case D::SECTION: {
-    if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
-      throw error(NullaryError::Section_StringName);
-    else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
-    else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
-      throw error(NullaryError::Section_StringFlags);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    else {
-      auto flags = bits::to_lower(maybeFlags->text);
-      using bits::contains;
-      bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-      return _ctx.make_line<DotSection>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
-                                        SectionFlags({.r = r, .w = w, .x = x, .z = z}));
-    }
-  }
+  case D::ORG: return parse_org(symbol);
+  case D::SECTION: return parse_section(symbol);
   case D::TEXT: {
     static const std::string name = ".text";
     SectionFlags flags({.r = true, .x = true});
@@ -457,4 +373,3 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(Diagnostic
   after_name.rollback();
   return parse_macro_instantiation(diag, macro_name, text, mismatch_error);
 }
-

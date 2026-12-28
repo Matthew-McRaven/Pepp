@@ -26,6 +26,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/conditionals.hpp"
@@ -74,6 +75,18 @@ protected:
   virtual MachineIR *parse_directive(OptionalSymbol symbol) = 0;
   // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
+  // Directives shared by the assemblers. A function taking a symbol throws if the line declares one.
+  MachineIR *parse_ascii();
+  MachineIR *parse_literal(DotLiteral::Which width);
+  MachineIR *parse_block();
+  MachineIR *parse_org(OptionalSymbol symbol);
+  MachineIR *parse_section(OptionalSymbol symbol);
+  MachineIR *parse_if(OptionalSymbol symbol);
+  MachineIR *parse_elseif(OptionalSymbol symbol);
+  MachineIR *parse_else(OptionalSymbol symbol);
+  MachineIR *parse_endif(OptionalSymbol symbol);
+  // Parse a .MACRO line. The parser captures the body from the lines that follow.
+  MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
                                        const std::optional<ParserError> &operand_error);
@@ -85,42 +98,44 @@ protected:
   Operand parse_argument();
   // The parse_*_argument functions below throw a ParserError for a missing or mistyped argument.
   Operand parse_numeric_argument();
-  // Accepts a number, symbol, character or expression.
-  Operand parse_literal_argument();
   Operand parse_hex_argument();
   Operand parse_identifier_argument();
   // The view is valid until the cursor releases the string's token.
   std::string_view parse_string_argument();
+  // Returns the value of an argument, or throws the given error if a symbol in it is not yet a constant.
+  u64 constant_value(const Operand &arg, NullaryError not_constant);
   // Returns an error at the matched tokens.
   ParserError error(ParserErrorCode code, std::string_view argument = {});
   // Returns an Expression_Invalid error at the expression parser's location.
   ParserError error(const expr::Error &err);
-  u8 address_size() const { return _options.expressions.default_type.bits / 8; }
 
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
   lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
   lex::AsmbLexer &active_lexer() { return *_lexer_stack.top().first; }
 
   AsmbContext &_ctx;
-  const Options _options;
   std::shared_ptr<core::symbol::LeafTable> _symtab;
   std::shared_ptr<MacroRegistry> _macros;
-  parser::MacroCapture _macro_capture;
-  parser::Conditionals _conditionals;
 
 private:
+  u8 address_size() const { return _options.expressions.default_type.bits / 8; }
   // The name of this line's location counter, created on first use.
   std::string location_counter();
   MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
   MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // Accepts a number, symbol, character or expression.
+  Operand parse_literal_argument();
+  // Returns true for a nonzero condition. Evaluate conditions while parsing, since they choose which lines to parse.
+  bool condition_holds(const Operand &arg);
   // Substitutes the arguments into a macro's body, and returns the instantiation holding its parsed lines.
   MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
   void push_lexer(support::SeekableData &&data, support::SourceFileID file = {});
   // Skip to the end of the line after an error.
   void synchronize();
 
+  const Options _options;
   StreamerBase _streamer;
   std::stack<std::pair<std::shared_ptr<lex::AsmbLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
@@ -130,6 +145,8 @@ private:
   MacroCounters _counters;
   // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
   std::vector<parser::ExpressionResult> _expressions;
+  parser::MacroCapture _macro_capture;
+  parser::Conditionals _conditionals;
   // Depth of conditionals opened outside the current macro body.
   std::size_t _conditional_floor = 0;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.

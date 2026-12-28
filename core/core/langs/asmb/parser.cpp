@@ -22,7 +22,6 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
@@ -32,11 +31,12 @@
 #include "core/compile/symbol/value.hpp"
 #include "core/ds/unicode/utf8.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 pepp::tc::asmb::Parser::Parser(AsmbContext &ctx, support::SeekableData &&data, Options options,
                                support::SourceFileID file)
-    : _ctx(ctx), _options(std::move(options)), _symtab(ctx.symbol_table()), _macros(ctx.macros()), _streamer(ctx) {
+    : _ctx(ctx), _symtab(ctx.symbol_table()), _macros(ctx.macros()), _options(std::move(options)), _streamer(ctx) {
   push_lexer(std::move(data), file);
 }
 
@@ -52,6 +52,17 @@ namespace {
 using pepp::tc::asmb::NullaryError;
 using pepp::tc::asmb::ParserError;
 using pepp::tc::asmb::UnaryError;
+
+NullaryError conditional_error(pepp::tc::parser::Conditionals::Error error) {
+  using E = pepp::tc::parser::Conditionals::Error;
+  switch (error) {
+  case E::UnmatchedElseif: return NullaryError::Conditional_UnmatchedElseif;
+  case E::UnmatchedElse: return NullaryError::Conditional_UnmatchedElse;
+  case E::MultipleElse: return NullaryError::Conditional_MultipleElse;
+  case E::UnmatchedEndif: return NullaryError::Conditional_UnmatchedEndif;
+  }
+  PEPP_UNREACHABLE();
+}
 
 ParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error, pepp::tc::support::SourceFileID file) {
   using K = pepp::tc::parser::MacroCapture::Error::Kind;
@@ -241,6 +252,97 @@ pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(ParserErrorCode code, 
 
 pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(const expr::Error &err) {
   return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_ascii() {
+  const Argument arg{parser::string_operand(_ctx.arena(), parse_string_argument())};
+  return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_literal(DotLiteral::Which width) {
+  return _ctx.make_line<DotLiteral>(width, Argument{parse_literal_argument()});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
+  return _ctx.make_line<DotBlock>(Argument{parse_numeric_argument()});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(OptionalSymbol symbol) {
+  auto arg = parse_hex_argument();
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_section(OptionalSymbol symbol) {
+  auto &cursor = active_cursor();
+  if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
+    throw error(NullaryError::Section_StringName);
+  else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
+  else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
+    throw error(NullaryError::Section_StringFlags);
+  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else {
+    auto flags = bits::to_lower(maybeFlags->text);
+    using bits::contains;
+    bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
+    return _ctx.make_line<DotSection>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
+                                      SectionFlags({.r = r, .w = w, .x = x, .z = z}));
+  }
+}
+
+u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
+  const auto value = parser::equate_value(arg, *_symtab, matched_interval(active_cursor()));
+  if (!value) throw error(value.error());
+  else if (!*value) throw error(not_constant);
+  return **value;
+}
+
+bool pepp::tc::asmb::Parser::condition_holds(const Operand &arg) {
+  return (constant_value(arg, NullaryError::Conditional_NotConstant) & bits::mask(address_size())) != 0;
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(OptionalSymbol symbol) {
+  auto arg = parse_argument();
+  if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
+  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  _conditionals.on_if(condition_holds(arg));
+  return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(OptionalSymbol symbol) {
+  auto arg = parse_argument();
+  if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
+  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  if (const auto ok = _conditionals.on_elseif([&] { return condition_holds(arg); }); !ok)
+    throw error(conditional_error(ok.error()));
+  return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(OptionalSymbol symbol) {
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
+  return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(OptionalSymbol symbol) {
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
+  return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
+  auto &cursor = active_cursor();
+  // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
+  auto name = match(cursor, lex::TokenCategory::Ident);
+  if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
+  // Token index of the start of the macro's arguments.
+  lex::AsmbCursor::Checkpoint arguments(cursor);
+  skip_to_line_end(cursor, false);
+  auto *definition = _ctx.make_line<InlineMacroDefinition>(
+      _ctx.arena().copy_text(name->text),
+      _ctx.arena().copy_texts(parser::split_arguments(cursor.matched_after(arguments.token_index()), active_lexer())));
+  _macro_capture.begin(definition);
+  return definition;
 }
 
 pepp::tc::MachineIR *
