@@ -46,7 +46,7 @@ std::optional<Punct> punct_of(char c) noexcept {
 
 MicroLexer::MicroLexer(support::SeekableData &&data) : LexerWithArena(std::move(data)) {}
 
-MicroToken MicroLexer::read_integer(support::Location start, std::string_view rest) noexcept {
+MicroToken MicroLexer::lex_integer(support::Location start, std::string_view rest) noexcept {
   // A bare 0x is a decimal zero followed by an identifier.
   const bool is_hex = (rest.starts_with("0x") || rest.starts_with("0X")) && rest.size() > 2 &&
                       bits::is_ascii_xdigit(rest[2]);
@@ -63,9 +63,9 @@ MicroToken MicroLexer::read_integer(support::Location start, std::string_view re
   return tok;
 }
 
-MicroToken *MicroLexer::next_token() { return token_arena().make<MicroToken>(read_token()); }
+MicroToken *MicroLexer::next_token() { return token_arena().make<MicroToken>(lex_token()); }
 
-MicroToken MicroLexer::read_token() {
+MicroToken MicroLexer::lex_token() {
   while (input_remains() && _cursor.peek() != '\n' && std::isspace(static_cast<unsigned char>(_cursor.peek())))
     _cursor.skip(1);
   const auto start = _cursor.location();
@@ -93,7 +93,7 @@ MicroToken MicroLexer::read_token() {
       else if (ci_name == ci_sv{"UnitPost"}) ret = make_token(category_of(MicroCategory::UnitPost), start, text);
       else ret = make_token(category_of(MicroCategory::SymbolDeclaration), start, text.substr(0, text.size() - 1));
     } else ret = make_token(TokenCategory::Ident, start, text);
-  } else if (bits::is_ascii_digit(rest[0])) ret = read_integer(start, rest);
+  } else if (bits::is_ascii_digit(rest[0])) ret = lex_integer(start, rest);
   else if (rest.starts_with("//")) {
     const auto newline = rest.find('\n');
     _cursor.advance(newline == rest.npos ? rest.size() : newline);

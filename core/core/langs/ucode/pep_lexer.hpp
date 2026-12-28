@@ -28,8 +28,8 @@ public:
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
-  MicroToken read_token();
-  MicroToken read_integer(support::Location start, std::string_view rest) noexcept;
+  MicroToken lex_token();
+  MicroToken lex_integer(support::Location start, std::string_view rest) noexcept;
 };
 
 } // namespace pepp::tc::lex

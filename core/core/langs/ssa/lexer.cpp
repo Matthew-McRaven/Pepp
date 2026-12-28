@@ -168,7 +168,7 @@ std::string_view to_string(Keyword k) noexcept {
   return {};
 }
 
-std::optional<Keyword> classify_keyword(std::string_view name) noexcept {
+std::optional<Keyword> find_keyword(std::string_view name) noexcept {
   for (const auto &keyword : keywords)
     if (keyword.text == name) return keyword.kind;
   return std::nullopt;
@@ -196,7 +196,7 @@ Token *Lexer::next_token() {
   const auto before = _cursor.location();
   skip_blanks();
   const bool has_space = _cursor.location() != before;
-  auto *ret = token_arena().make<Token>(read_token());
+  auto *ret = token_arena().make<Token>(lex_token());
   ret->set_flag(lex::TokenFlag::HasSpace, has_space);
   return ret;
 }
@@ -212,22 +212,22 @@ Token Lexer::take(lex::TokenCategory category, std::size_t length) {
   return make_token(category, start, _cursor.select());
 }
 
-Token Lexer::read_punct(Punct kind, std::size_t length) {
+Token Lexer::lex_punct(Punct kind, std::size_t length) {
   auto ret = take(lex::TokenCategory::Punct, length);
   ret.set_subcategory(kind);
   return ret;
 }
 
-Token Lexer::read_word(std::size_t length) {
+Token Lexer::lex_word(std::size_t length) {
   auto ret = take(lex::TokenCategory::Ident, length);
-  if (const auto keyword = classify_keyword(ret.text)) {
+  if (const auto keyword = find_keyword(ret.text)) {
     ret.category = lex::category_of(Category::Keyword);
     ret.set_subcategory(*keyword);
   }
   return ret;
 }
 
-Token Lexer::read_int(std::size_t length) {
+Token Lexer::lex_int(std::size_t length) {
   auto ret = take(lex::TokenCategory::Int, length);
   const std::optional<u64> value = ret.text.starts_with('-') ? std::optional<u64>(bits::from_chars_exact<i64>(ret.text))
                                                              : bits::from_chars_exact<u64>(ret.text);
@@ -237,7 +237,7 @@ Token Lexer::read_int(std::size_t length) {
   return ret;
 }
 
-Token Lexer::read_string(std::size_t sigil_length) {
+Token Lexer::lex_string(std::size_t sigil_length) {
   const auto rest = _cursor.rest();
   const auto length = string_length(rest.substr(sigil_length));
   if (!length) return take(lex::TokenCategory::Invalid, std::min(rest.find('\n'), rest.size()));
@@ -247,7 +247,7 @@ Token Lexer::read_string(std::size_t sigil_length) {
   return ret;
 }
 
-std::optional<Token> Lexer::read_name(Category category, bool (*predicate)(char) noexcept) {
+std::optional<Token> Lexer::lex_name(Category category, bool (*predicate)(char) noexcept) {
   const auto length = length_while(_cursor.rest().substr(1), predicate);
   if (length == 0) return std::nullopt;
   auto ret = take(lex::category_of(category), 1 + length);
@@ -255,7 +255,7 @@ std::optional<Token> Lexer::read_name(Category category, bool (*predicate)(char)
   return ret;
 }
 
-Token Lexer::read_token() {
+Token Lexer::lex_token() {
   using lex::TokenCategory;
   const auto rest = _cursor.rest();
   if (rest.empty()) return take(TokenCategory::Eof, 0);
@@ -266,24 +266,24 @@ Token Lexer::read_token() {
   if (!magnitude.empty() && bits::is_ascii_digit(magnitude.front())) {
     const auto number = read_number(magnitude);
     if (number.is_float) return take(lex::category_of(Category::Float), sign + number.length);
-    else return read_int(sign + number.length);
+    else return lex_int(sign + number.length);
   } else if (const auto nonfinite = nonfinite_length(magnitude)) {
     return take(lex::category_of(Category::Float), sign + nonfinite);
   } else if (bits::is_ascii_alpha(first) || first == '_') {
-    return read_word(length_while(rest, is_ident_char));
+    return lex_word(length_while(rest, is_ident_char));
   } else if (const std::size_t sigil = rest.starts_with("@\"") ? 1 : 0; sigil || first == '"') {
-    return read_string(sigil);
+    return lex_string(sigil);
   } else if (first == '%') {
-    if (const auto name = read_name(Category::ValueId, is_suffix_char)) return *name;
+    if (const auto name = lex_name(Category::ValueId, is_suffix_char)) return *name;
   } else if (first == '^') {
-    if (const auto name = read_name(Category::CaretId, is_suffix_char)) return *name;
+    if (const auto name = lex_name(Category::CaretId, is_suffix_char)) return *name;
   } else if (first == '@') {
-    if (const auto name = read_name(Category::SymbolRefId, is_ident_char)) return *name;
+    if (const auto name = lex_name(Category::SymbolRefId, is_ident_char)) return *name;
   } else if (first == '!') {
-    if (const auto name = read_name(Category::TypeAlias, is_suffix_char)) return *name;
+    if (const auto name = lex_name(Category::TypeAlias, is_suffix_char)) return *name;
   } else {
     for (const Punct punct : puncts)
-      if (const auto text = to_string(punct); rest.starts_with(text)) return read_punct(punct, text.size());
+      if (const auto text = to_string(punct); rest.starts_with(text)) return lex_punct(punct, text.size());
   }
   // A character that starts no token takes its whole UTF-8 sequence.
   const auto decoded = bts::decode_utf8(rest);
