@@ -16,6 +16,7 @@
  */
 #include "core/langs/c/parse/expression_compound_literal.hpp"
 #include "core/langs/c/parse/expression_postfix.hpp"
+#include "core/langs/c/parse/initialization.hpp"
 #include "core/langs/c/parse/initializer.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_name.hpp"
