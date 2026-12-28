@@ -25,12 +25,21 @@ class PassContext;
 struct Module;
 
 enum class StrengthReductionCounter : u32 {
+  // The sum of the counters below.
   StrengthReductions = first_pass_counter,
+  // Includes remainders, and divisors of 1.
+  Pow2DivisionsExpanded,
+  Pow2MulsShifted,
+  MulsDecomposed,
+  RemaindersDecomposed,
+  // Loads and exts that became zero-extensions or copies.
+  DemandedBitsSimplified,
   Count,
 };
 
-inline constexpr auto strength_reduction_counter_names =
-    pass_counter_names<StrengthReductionCounter>("strength_reductions");
+inline constexpr auto strength_reduction_counter_names = pass_counter_names<StrengthReductionCounter>(
+    "strength_reductions", "pow2_divisions_expanded", "pow2_muls_shifted", "muls_decomposed", "remainders_decomposed",
+    "demanded_bits_simplified");
 
 // Rewrites mul by a constant as shifts, adds and subs, and div and rem by powers of two as cheaper instructions.
 // Rewrites loads and exts as zero-extensions or copies where only their low bits matter, after LLVM's InstCombine.
