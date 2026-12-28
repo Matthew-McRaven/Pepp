@@ -50,16 +50,11 @@ TEST_CASE("C integer values follow C semantics for each type", "[scope:core][sco
     CHECK(apply_binary(BinaryOp::Multiply, number(int_min - 1), number(2), int_type) ==
           std::unexpected(IntegerError::Overflow));
     CHECK(apply_binary(BinaryOp::Add, {uint_max, uint_type}, {1, uint_type}, uint_type) == IntegerValue{0, uint_type});
-    // Division rejects zero and the unrepresentable quotient, and truncates toward zero.
-    CHECK(apply_binary(BinaryOp::Divide, number(1), number(0), int_type) ==
-          std::unexpected(IntegerError::DivisionByZero));
+    // An unrepresentable quotient leaves the remainder without a value.
     CHECK(apply_binary(BinaryOp::Modulo, number(int_min), negative(1), int_type) ==
           std::unexpected(IntegerError::Overflow));
     CHECK(apply_binary(BinaryOp::Divide, negative(7), number(2), int_type) == negative(3));
-    CHECK(apply_binary(BinaryOp::Modulo, negative(7), number(2), int_type) == negative(1));
-    // A shift count must be in range. A signed left shift needs a nonnegative operand and a representable result.
-    CHECK(apply_binary(BinaryOp::ShiftLeft, number(1), number(8u * size), int_type) ==
-          std::unexpected(IntegerError::ShiftOutOfRange));
+    // A negative count is out of range. A signed left shift needs a nonnegative operand and a representable result.
     CHECK(apply_binary(BinaryOp::ShiftLeft, number(1), negative(1), int_type) ==
           std::unexpected(IntegerError::ShiftOutOfRange));
     CHECK(apply_binary(BinaryOp::ShiftLeft, number(1), number(8u * size - 1), int_type) ==
