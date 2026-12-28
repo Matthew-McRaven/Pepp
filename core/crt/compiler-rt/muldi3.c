@@ -22,20 +22,7 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-// Signed and unsigned multiplication agree in the low 64 bits of the product.
-long long __muldi3(long long a, long long b) {
-  unsigned long long multiplicand = (unsigned long long)a, multiplier = (unsigned long long)b, product = 0;
-  // The loop runs once per bit up to the multiplier's highest set bit, so multiply by the smaller operand. A negative
-  // operand has its highest bit set, and would take every iteration.
-  if (multiplier > multiplicand) {
-    unsigned long long larger = multiplier;
-    multiplier = multiplicand;
-    multiplicand = larger;
-  }
-  while (multiplier) {
-    if (multiplier & 1) product += multiplicand;
-    multiplicand <<= 1;
-    multiplier >>= 1;
-  }
-  return (long long)product;
-}
+#define fixint_t long long
+#define fixuint_t unsigned long long
+#define __mulXi3 __muldi3
+#include "int_mul_impl.inc"

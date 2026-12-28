@@ -22,12 +22,8 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-#include "int_lib.h"
-
-// The remainder takes the sign of the dividend.
-int __modhi3(int a, int b) {
-  const unsigned magnitude_a = a < 0 ? 0u - (unsigned)a : (unsigned)a;
-  const unsigned magnitude_b = b < 0 ? 0u - (unsigned)b : (unsigned)b;
-  const unsigned remainder = __udivmodhi4(magnitude_a, magnitude_b, 1);
-  return a < 0 ? (int)(0u - remainder) : (int)remainder;
-}
+#define fixint_t int
+#define fixuint_t unsigned
+#define __modXi3 __modhi3
+#define __udivmodXi4 __udivmodhi4
+#include "int_mod_impl.inc"

@@ -22,12 +22,8 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-#include "int_lib.h"
-
-// The quotient truncates toward zero.
-long long __divdi3(long long a, long long b) {
-  const unsigned long long magnitude_a = a < 0 ? 0ull - (unsigned long long)a : (unsigned long long)a;
-  const unsigned long long magnitude_b = b < 0 ? 0ull - (unsigned long long)b : (unsigned long long)b;
-  const unsigned long long quotient = __udivmoddi4(magnitude_a, magnitude_b, 0);
-  return (a < 0) != (b < 0) ? (long long)(0ull - quotient) : (long long)quotient;
-}
+#define fixint_t long long
+#define fixuint_t unsigned long long
+#define __divXi3 __divdi3
+#define __udivmodXi4 __udivmoddi4
+#include "int_div_impl.inc"
