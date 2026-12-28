@@ -24,7 +24,7 @@
 #include <vector>
 #include "core/arch/pepx/uarch/pep10.hpp"
 #include "core/arch/pepx/uarch/pep9.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
+#include "core/langs/ucode/parser.hpp"
 #include "core/sim/clocktree.hpp"
 #include "core/sim/cores/cpu/pep/pep_unit_tests.hpp"
 #include "core/sim/memory/io/state.hpp"

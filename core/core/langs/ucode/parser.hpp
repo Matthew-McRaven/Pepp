@@ -18,7 +18,7 @@
 #include <string>
 #include <string_view>
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
-#include "core/langs/ucode/pep_ir.hpp"
+#include "core/langs/ucode/ir.hpp"
 
 namespace pep::ucode {
 // Parse microcode source for a datapath.

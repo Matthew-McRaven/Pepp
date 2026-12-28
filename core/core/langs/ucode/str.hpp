@@ -18,7 +18,7 @@
 #pragma once
 #include <string>
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
-#include "core/langs/ucode/pep_ir.hpp"
+#include "core/langs/ucode/ir.hpp"
 
 namespace pep::ucode {
 // Return signals in Signal order, with clocks after a semicolon (e.g., A=1, C=2; NCk, SCk).

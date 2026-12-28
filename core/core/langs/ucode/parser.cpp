@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/ucode/pep_parser.hpp"
+#include "core/langs/ucode/parser.hpp"
 #include <fmt/format.h>
 #include <optional>
 #include <utility>
@@ -22,11 +22,16 @@
 #include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/ds/string_compare.hpp"
-#include "core/langs/ucode/pep_lexer.hpp"
+#include "core/langs/ucode/lexer.hpp"
 
 namespace {
-using namespace pepp::tc::lex;
 using pep::uarch::SignalKind;
+using pep::ucode::MicroCategory;
+using pep::ucode::MicroLexer;
+using pep::ucode::MicroToken;
+using pepp::tc::lex::Punct;
+using pepp::tc::lex::TokenBuffer;
+using pepp::tc::lex::TokenCategory;
 
 // Signals before the semicolon form group 0, and clocks after it form group 1.
 constexpr int group_of(SignalKind kind) { return kind == SignalKind::Clock ? 1 : 0; }

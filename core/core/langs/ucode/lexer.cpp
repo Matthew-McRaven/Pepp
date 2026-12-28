@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/ucode/pep_lexer.hpp"
+#include "core/langs/ucode/lexer.hpp"
 #include <cctype>
 #include <optional>
 #include <system_error>
@@ -22,8 +22,12 @@
 #include "core/ds/string_compare.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-namespace pepp::tc::lex {
+namespace pep::ucode {
 namespace {
+using pepp::tc::lex::category_of;
+using pepp::tc::lex::Punct;
+using pepp::tc::lex::TokenCategory;
+
 // Length of the identifier at the start of rest, or 0 if there is none.
 std::size_t identifier_length(std::string_view rest) noexcept {
   if (rest.empty() || !(bits::is_ascii_alpha(rest[0]) || rest[0] == '_')) return 0;
@@ -44,9 +48,9 @@ std::optional<Punct> punct_of(char c) noexcept {
 }
 } // namespace
 
-MicroLexer::MicroLexer(support::SeekableData &&data) : LexerWithArena(std::move(data)) {}
+MicroLexer::MicroLexer(pepp::tc::support::SeekableData &&data) : LexerWithArena(std::move(data)) {}
 
-MicroToken MicroLexer::lex_integer(support::Location start, std::string_view rest) noexcept {
+MicroToken MicroLexer::lex_integer(pepp::tc::support::Location start, std::string_view rest) noexcept {
   // A bare 0x is a decimal zero followed by an identifier.
   const bool is_hex = (rest.starts_with("0x") || rest.starts_with("0X")) && rest.size() > 2 &&
                       bits::is_ascii_xdigit(rest[2]);
@@ -87,7 +91,7 @@ MicroToken MicroLexer::lex_token() {
     const auto text = _cursor.select();
     if (has_colon) {
       const auto name = rest.substr(0, len);
-      using ci_sv = std::basic_string_view<char, bts::ci_char_traits>;
+      using ci_sv = std::basic_string_view<char, pepp::bts::ci_char_traits>;
       const ci_sv ci_name{name.data(), name.size()};
       if (ci_name == ci_sv{"UnitPre"}) ret = make_token(category_of(MicroCategory::UnitPre), start, text);
       else if (ci_name == ci_sv{"UnitPost"}) ret = make_token(category_of(MicroCategory::UnitPost), start, text);
@@ -106,4 +110,4 @@ MicroToken MicroLexer::lex_token() {
   return ret;
 }
 
-} // namespace pepp::tc::lex
+} // namespace pep::ucode

@@ -20,8 +20,8 @@
 #include <ranges>
 #include <string>
 #include <vector>
-#include "core/langs/ucode/pep_parser.hpp"
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/parser.hpp"
+#include "core/langs/ucode/str.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "core/resources/figures/figure.hpp"

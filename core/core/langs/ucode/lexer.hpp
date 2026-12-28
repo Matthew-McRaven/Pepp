@@ -16,20 +16,20 @@
  */
 #pragma once
 #include "core/compile/lex/lexer_base.hpp"
-#include "core/langs/ucode/pep_tokens.hpp"
+#include "core/langs/ucode/tokens.hpp"
 
-namespace pepp::tc::lex {
+namespace pep::ucode {
 
-class MicroLexer : public LexerWithArena<MicroToken> {
+class MicroLexer : public pepp::tc::lex::LexerWithArena<MicroToken> {
 public:
-  explicit MicroLexer(support::SeekableData &&data);
+  explicit MicroLexer(pepp::tc::support::SeekableData &&data);
   // Returns the next token, valid until release_tokens() frees it.
   MicroToken *next_token();
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
   MicroToken lex_token();
-  MicroToken lex_integer(support::Location start, std::string_view rest) noexcept;
+  MicroToken lex_integer(pepp::tc::support::Location start, std::string_view rest) noexcept;
 };
 
-} // namespace pepp::tc::lex
+} // namespace pep::ucode

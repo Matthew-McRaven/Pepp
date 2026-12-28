@@ -19,22 +19,22 @@
 #include "core/compile/lex/token_header.hpp"
 #include "core/math/bitmanip/radix.hpp"
 
-namespace pepp::tc::lex {
+namespace pep::ucode {
 
 // The kinds of token specific to microcode.
 enum class MicroCategory : u8 {
   // A line number (e.g., 12.), stored in value.
-  LineNumber = static_cast<u8>(TokenCategory::FirstUser),
+  LineNumber = static_cast<u8>(pepp::tc::lex::TokenCategory::FirstUser),
   UnitPre,
   UnitPost,
   SymbolDeclaration,
 };
 
 // A token of microcode. A symbol declaration omits its colon, and a comment keeps its //.
-struct MicroToken : TokenHeader {
+struct MicroToken : pepp::tc::lex::TokenHeader {
   constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
 };
 
 static_assert(std::is_trivially_destructible_v<MicroToken>);
 
-} // namespace pepp::tc::lex
+} // namespace pep::ucode

@@ -21,8 +21,8 @@
 #include <spdlog/spdlog.h>
 #include <system_error>
 #include "core/arch/pepx/uarch/pep9.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/parser.hpp"
+#include "core/langs/ucode/str.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 MicroAsmTask::MicroAsmTask(int ed, std::string in, int busWidth) : ed(ed), busWidth(busWidth), in(in) {}

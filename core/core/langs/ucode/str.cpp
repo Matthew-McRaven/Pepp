@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/str.hpp"
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <variant>

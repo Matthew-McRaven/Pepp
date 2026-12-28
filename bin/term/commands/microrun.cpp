@@ -17,8 +17,8 @@
 #include "microrun.hpp"
 #include <QtCore>
 #include <memory>
-#include "core/langs/ucode/pep_parser.hpp"
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/parser.hpp"
+#include "core/langs/ucode/str.hpp"
 #include "sim3/api/device.hpp"
 #include "sim3/api/memory_address.hpp"
 #include "sim3/cores/pep/traced_pep9_mc2.hpp"
