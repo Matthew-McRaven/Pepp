@@ -99,6 +99,12 @@ TEST_CASE("C parser declares no library function for a __builtin_ name",
   check_messages(ctx, to_string(UnknownIdentifier, "abort"));
 }
 
+TEST_CASE("C parser declares __func__ only inside functions, as an array",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  check_messages("const char *name = __func__;\nvoid f(void) { char copy[] = __func__; __func__[0] = 'g'; }\n",
+                 to_string(UnknownIdentifier, "__func__"), ArrayInitializerNotList, NotAssignable);
+}
+
 TEST_CASE("C parser diagnoses invalid uses of the variadic built-ins",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("void fixed(__builtin_va_list ap) { __builtin_va_start(ap); }\n"

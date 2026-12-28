@@ -35,3 +35,7 @@ void variadic(int n, ...) {
   __builtin_va_arg(copy, const long *const);
   __builtin_va_end(copy);
 }
+
+// Every use in one function designates one array, and the other function has its own.
+unsigned own_name(void) { return __func__ == __FUNCTION__ ? sizeof __func__ : 0; }
+const char *other_name(void) { return __func__; }

@@ -14,6 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <string>
 #include <variant>
 #include <vector>
 #include "core/langs/c/lex/literal_encoding.hpp"
@@ -103,10 +104,8 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
   return {type, ValueCategory::RValue, token, IntegerConstant{token.value}};
 }
 
-// Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
-// 6.5.1p4, 6.4.5p6).
-Expression parse_string_literal(Cursor &tokens, CompileContext &ctx) {
-  const auto joined = join_string_literals(parse_string_literals(tokens, ctx), ctx);
+// Returns the lvalue array of the code units, ending with a zero unit (C23 6.5.1p4, 6.4.5p6).
+Expression string_literal(const AdjacentStringLiterals &joined, CompileContext &ctx) {
   const QualifiedType element{ctx.builtin_types().code_unit_type(joined.encoding), {}};
   const auto count = joined.bytes.size() / code_unit_size(joined.encoding, ctx.layout());
   const QualifiedType type = derive_array_type(element, count, joined.site, ctx);
@@ -124,6 +123,32 @@ void expand_embed(ParserState &parser) {
     constants.push_back(make_synthetic_int(arena, embed, static_cast<u8>(byte)));
   }
   parser.tokens.split(0, constants);
+}
+
+// Returns the array 'static const char __func__[] = "function-name";' (C23 6.4.2.2p1).
+Expression create_function_name_array(IdentID function, SourceSite site, CompileContext &ctx) {
+  std::string name(ctx.idents().text(function));
+  name += '\0';
+  const auto value = string_literal({ctx.long_arena().copy_text(name), LiteralEncoding::None, site}, ctx);
+  const QualifiedType element{ctx.builtin_types().code_unit_type(LiteralEncoding::None), {.is_const = true}};
+  const CompoundLiteral node{.initializer = ctx.long_arena().make<Initializer>(value),
+                             .entity = ctx.next_entity_id(),
+                             .duration = StorageDuration::Static,
+                             .storage = StorageClass::Static,
+                             .alignment = 0,
+                             .named_constant = nullptr};
+  return Expression{derive_array_type(element, name.size(), site, ctx), ValueCategory::LValue, site, node};
+}
+
+// Returns the enclosing function's '__func__' array, created at its first use.
+Expression function_name_reference(const Token &token, ParserState &parser) {
+  if (!parser.function_name) throw error_at(ParseErrorCode::UnknownIdentifier, token);
+  else if (!parser.function_name_array)
+    parser.function_name_array =
+        parser.ctx.long_arena().make<Expression>(create_function_name_array(parser.function_name, token, parser.ctx));
+  Expression ret = *parser.function_name_array;
+  ret.site = token;
+  return ret;
 }
 
 // Returns the library function's entity, recorded in a closed block for later declarations to share (C23 6.2.2p2).
@@ -191,12 +216,15 @@ Expression parse_primary_expression(ParserState &parser) {
   else if (next_is_embed(parser.tokens)) {
     expand_embed(parser);
     return parse_primary_expression(parser);
-  } else if (next_is_string(parser.tokens)) return parse_string_literal(parser.tokens, parser.ctx);
+  } else if (next_is_string(parser.tokens))
+    return string_literal(join_string_literals(parse_string_literals(parser.tokens, parser.ctx), parser.ctx),
+                          parser.ctx);
   else if (!is_diagnosed && keyword == Keyword::Generic) return parse_generic_selection(parser);
   else if (!is_diagnosed && keyword && is_variadic_builtin(*keyword)) return parse_variadic_builtin(parser);
   else if (!is_diagnosed && keyword == Keyword::Offsetof) return parse_builtin_offsetof(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
+  else if (!is_diagnosed && keyword == Keyword::Func) return function_name_reference(parser.tokens.advance(), parser);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an
   // unconsumed typedef name.
   else if (next_is_name(parser.tokens, parser.ctx)) return identifier_reference(parser.tokens.advance(), parser);

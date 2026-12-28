@@ -53,6 +53,7 @@ void parse_function_body(ParserState &parser, Declaration &function, const Scope
                                .inline_function = is_external_inline ? function.name : IdentID{}};
   ParserState body_parser = parser;
   body_parser.function_type = type;
+  body_parser.function_name = function.name;
   function.body = parse_compound_statement(body_parser, info);
   report_undeclared_labels(parser.ctx, labels);
 }

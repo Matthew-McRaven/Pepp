@@ -80,6 +80,28 @@ TranslationUnit
 |   `-ExpressionStatement <36:3>
 |     `-VaEndExpression <36:3> 'void'
 |       `-IdentifierReference <36:20> 'void *' lvalue 'copy' #23
+|-Declaration <40:10> 'own_name' #24 'unsigned int (void)' linkage=external definition
+| `-CompoundStatement
+|   `-ReturnStatement <40:27>
+|     `-ConditionalExpression <40:59> 'unsigned int'
+|       |-BinaryExpression <40:43> 'int' '=='
+|       | |-Conversion <40:34> 'const char *' <decay>
+|       | | `-CompoundLiteral <40:34> 'const char[9]' lvalue #25 duration=static static
+|       | |   `-StringLiteral <40:34> 'char[9]' lvalue "own_name\000" unit='char'
+|       | `-Conversion <40:46> 'const char *' <decay>
+|       |   `-CompoundLiteral <40:46> 'const char[9]' lvalue #25 duration=static static
+|       |     `-StringLiteral <40:34> 'char[9]' lvalue "own_name\000" unit='char'
+|       |-SizeofAlignofExpression <40:61> 'unsigned int' sizeof 'const char[9]' 9
+|       | `-CompoundLiteral <40:68> 'const char[9]' lvalue #25 duration=static static
+|       |   `-StringLiteral <40:34> 'char[9]' lvalue "own_name\000" unit='char'
+|       `-Conversion <40:79> 'unsigned int' <implicit>
+|         `-IntegerConstant <40:79> 'int' 0
+|-Declaration <41:13> 'other_name' #26 'const char *(void)' linkage=external definition
+| `-CompoundStatement
+|   `-ReturnStatement <41:32>
+|     `-Conversion <41:39> 'const char *' <decay>
+|       `-CompoundLiteral <41:39> 'const char[11]' lvalue #27 duration=static static
+|         `-StringLiteral <41:39> 'char[11]' lvalue "other_name\000" unit='char'
 |-tentative_definition: Declaration <13:6> 'bound' #12 'char[2]' linkage=external duration=static definition
 |-tentative_definition: Declaration <16:5> 'arr' #13 'int[3]' linkage=external duration=static definition
 |-tentative_definition: Declaration <18:8> 'd' #15 'double' linkage=external duration=static definition

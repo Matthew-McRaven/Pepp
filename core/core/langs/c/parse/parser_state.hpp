@@ -31,6 +31,10 @@ struct ParserState {
   const AlignPackStack &pack;
   // The type of the enclosing function definition, or null at file scope. The result is void or a complete object type.
   const FunctionType *function_type = nullptr;
+  // The name of the enclosing function definition, or falsey at file scope.
+  IdentID function_name{};
+  // The array designated by '__func__', or null before its first use. Owned by the long arena.
+  const Expression *function_name_array = nullptr;
 };
 
 } // namespace pepp::tc::c
