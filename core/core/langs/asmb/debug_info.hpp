@@ -31,10 +31,12 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
+#include "core/langs/asmb/debug_frame.hpp"
 #include "core/langs/asmb/debug_info_tree.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
+#include "core/langs/asmb/sized_function.hpp"
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::core::symbol {
@@ -147,8 +149,7 @@ void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, s
   detail::describe_unit(out, unit, name);
 }
 
-// Fills debugSections, or writes nothing if debug info is off. Returns the source's line table in section offsets
-// either way.
+// Returns the source's line table in section offsets. If debug info is on, also fills the DWARF sections.
 template <typename Address>
 std::vector<pepp::bts::LineRange>
 write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
@@ -163,12 +164,12 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
   auto rows = detail::source_line_rows(prog, addrs, file_table);
   if (!files.debug_info) return rows;
   const auto assembly_rows = detail::assembly_line_rows(prog, addrs, files, rows);
+  std::vector<detail::SizedFunction> functions;
+  if (files.context) functions = detail::sized_functions(files.context->lines(), addrs);
   std::optional<pepp::bts::DebugInfoTree> compiled_tree;
   std::vector<detail::DefinedSymbol> symbols;
   if (!files.entries) symbols = detail::defined_symbols(prog, file_table);
-  else
-    compiled_tree = detail::resolve_values(*files.entries, table, detail::function_sizes(files.context->lines(), addrs),
-                                           file_table);
+  else compiled_tree = detail::resolve_values(*files.entries, table, functions, file_table);
   for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {
     if (!file) return;
@@ -188,6 +189,7 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
     // Must follow the source's unit, since LLDB and addr2line report the first unit covering an address.
     if (!assembly_rows.empty()) write_lines(assembly_file(files), assembly_rows);
     for (const auto &listing : listings) write_lines(listing.file, listing.rows);
+    if (files.cie) write_call_frames(out, *files.cie, functions, addrs);
     out.relocate();
   };
   std::visit(f, elf);

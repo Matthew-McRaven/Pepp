@@ -78,7 +78,7 @@ template <typename Instruction, typename Line = typename Instruction::Line> clas
 public:
   using StreamerBase::StreamerBase;
 
-  void append_instruction(Instruction instruction) { allocate_line<Line>(std::move(instruction)); }
+  Line *append_instruction(Instruction instruction) { return allocate_line<Line>(std::move(instruction)); }
 };
 
 } // namespace pepp::tc::asmb

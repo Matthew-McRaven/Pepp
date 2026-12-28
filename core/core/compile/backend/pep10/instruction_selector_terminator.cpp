@@ -326,8 +326,7 @@ void select_terminator(const VirtRegMap &vrm, MachineIRBuilder &builder, const t
     if (terminator.arg &&
         (terminator.arg != tac::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
       append_return_value(vrm, builder, terminator.arg);
-    if (vrm.frame_size() != 0) builder.append_instruction(ADDSP, pep::AddrMode::I, word_immediate(vrm.frame_size()));
-    return builder.append_instruction(RET);
+    return builder.append_epilogue(vrm.frame_size());
   case tac::TerminatorOp::Jump: return append_jump(builder, *terminator.successors[0].block, next);
   case tac::TerminatorOp::Brif: {
     const tac::Block &if_true = *terminator.successors[0].block, &if_false = *terminator.successors[1].block;

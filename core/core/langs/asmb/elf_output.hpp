@@ -37,6 +37,7 @@
 
 namespace pepp::bts {
 class DebugInfoTree;
+struct CommonInformationEntry;
 }
 
 namespace pepp::tc::asmb {
@@ -52,6 +53,8 @@ struct DebugLineFiles {
   const Context *context = nullptr;
   // A compiler's entries for the source. Callers must also set context. If null, the assembler describes its symbols.
   const pepp::bts::DebugInfoTree *entries = nullptr;
+  // The CIE shared by a compiler's functions. Callers must also set context. If null, the file gets no .debug_frame.
+  const pepp::bts::CommonInformationEntry *cie = nullptr;
   // Selects the name and numbering of the assembly's compile unit. Preprocessed text has no file, so it gets no unit.
   AssemblyOrigin origin = AssemblyOrigin::File;
   // If true, a compiler writes .file and .loc directives into its assembly.
@@ -67,7 +70,7 @@ struct ElfResult {
 };
 
 // Returns an ET_REL with one section per entry of the program, each at address 0. If debug info is on, callers must
-// then fill debugSections with write_debug_info().
+// then call write_debug_info().
 ElfResult sections_to_elf(pepp::bts::ElfBits bits, pepp::bts::ElfEndian endian, pepp::bts::ElfMachineType machine,
                           const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                           const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,

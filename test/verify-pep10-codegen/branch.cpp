@@ -21,6 +21,8 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
+#include "core/compile/backend/pep10/target.hpp"
 #include "core/compile/ir_tac/predicate.hpp"
 #include "selector_fixture.hpp"
 
@@ -209,4 +211,37 @@ define @main() -> i16 {
          RET
 )";
   check_random_assignments(switches, counter_caller);
+}
+
+TEST_CASE("Pep/10 switch with X live",
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:int][arch:pep10]") {
+  constexpr std::string_view il = R"(form out_of_ssa
+define @f(%i: i16, %r: i16) -> i16 {
+^start:
+  switch %i, ^a, [0: ^b, 1: ^a, 2: ^b, 3: ^a]
+^a:
+  ret %r
+^b:
+  ret %i
+}
+)";
+  tac::Module module;
+  support::SourceFileTable sources;
+  const tac::Function &fn = parse_function(il, module, sources);
+  regalloc::RegisterAssignment assignment = in_memory(fn);
+  assignment.registers[fn.entry()->params.at(1).value] = backend::pep10::register_x;
+  const auto ctx = select_code(fn, module, assignment);
+
+  // The CFA offsets of each RET and the next instruction, with 0 if no instruction follows.
+  std::vector<std::pair<u16, u16>> offsets;
+  bool after_return = false;
+  for (const MachineIR *line : ctx->lines()) {
+    const auto *instruction = as_instruction<backend::pep10::Pep10Target>(*line);
+    if (!instruction) continue;
+    if (after_return) offsets.back().second = instruction->cfa_offset;
+    after_return = instruction->instruction.row->behavior == pep::SharedOpBehavior::RET;
+    if (after_return) offsets.emplace_back(instruction->cfa_offset, 0);
+  }
+  // The frame holds %i in 2 bytes. The first RET pops the address of ^a or ^b.
+  CHECK(offsets == std::vector<std::pair<u16, u16>>{{6, 4}, {2, 4}, {2, 0}});
 }

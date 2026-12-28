@@ -29,6 +29,7 @@
 #include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
+#include "core/formats/dwarf/call_frame.hpp"
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/c/context.hpp"
@@ -48,6 +49,26 @@ std::vector<std::pair<u64, u32>> rows_of(const std::vector<pepp::bts::LineRange>
   std::vector<std::pair<u64, u32>> ret;
   for (const auto &row : table)
     if (row.file == file) ret.emplace_back(row.start, row.line);
+  return ret;
+}
+
+// Returns the location and offset of each DW_CFA_def_cfa_offset, grouped by FDE.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::vector<std::vector<std::pair<u64, u64>>> frame_rows(const pepp::bts::PackedElf<B, E> &elf) {
+  std::vector<std::vector<std::pair<u64, u64>>> ret;
+  for (const auto &entry : pepp::bts::CallFrameReader<E>(pepp::bts::section_bytes(elf, ".debug_frame"))) {
+    REQUIRE(entry.has_value());
+    if (!entry->fde) continue;
+    auto &rows = ret.emplace_back();
+    u64 location = entry->initial_location();
+    for (const auto &instruction :
+         pepp::bts::CallFrameInstructionReader<E>(entry->instructions(), entry->cie.address_size)) {
+      REQUIRE(instruction.has_value());
+      location = pepp::bts::next_location(*instruction, entry->cie, location);
+      if (instruction->opcode == pepp::bts::CallFrameOpcodes::DW_CFA_def_cfa_offset)
+        rows.emplace_back(location, instruction->operands[0]);
+    }
+  }
   return ret;
 }
 } // namespace
@@ -125,6 +146,20 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
   CHECK(assembly[0] == tables[1]);
   std::erase_if(text, [](const std::string &line) { return line.contains(".LOC") || line.contains(".FILE"); });
   CHECK(text == plain.formatted_source);
+}
+
+TEST_CASE("Call frame information of a C program", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+  const std::string source = "int g(int, int);\nint f(int n) {\n  if (n) return g(n, 1);\n  return 0;\n}\n"
+                             "int h(void) { return 1; }\n";
+  auto compiled = compile_string(source, {.debug_files = {.source = "main.c"}});
+  REQUIRE(compiled.elf() != nullptr);
+  const auto file = pepp::bts::to_input_elf(compiled.elf()->elf);
+  const auto rows = std::visit([](const auto &elf) { return frame_rows(*elf); }, file);
+  REQUIRE(rows.size() == 2);
+  // The rows follow the frame's SUBSP, the push and pop around the call, and the epilogue of each return.
+  CHECK(rows[0] == std::vector<std::pair<u64, u64>>{{3, 4}, {15, 6}, {30, 4}, {33, 2}, {34, 4}, {40, 2}});
+  // h has no frame, so the CIE describes all of it.
+  CHECK(rows[1].empty());
 }
 
 TEST_CASE("C driver errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {

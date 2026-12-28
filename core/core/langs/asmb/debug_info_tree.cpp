@@ -17,6 +17,7 @@
 
 #include "core/langs/asmb/debug_info_tree.hpp"
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include "core/compile/symbol/entry.hpp"
@@ -42,12 +43,14 @@ const pepp::core::symbol::Entry *pepp::tc::asmb::detail::find_placed_symbol(cons
 
 pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,
                                                                 const pepp::core::symbol::LeafTable &table,
-                                                                const std::map<std::string_view, u64> &sizes,
+                                                                bits::span<const SizedFunction> functions,
                                                                 DebugFileTable &file_table) {
   const auto lacks_address = [&](const pepp::bts::DebugInfoTree::Attribute &attribute) {
     const auto symbol = symbol_of(attribute.value);
     return !symbol.empty() && !find_placed_symbol(table, symbol);
   };
+  std::unordered_map<std::string_view, u64> sizes;
+  for (const auto &function : functions) sizes.emplace(function.symbol->name, function.size);
   for (auto &entry : tree.entries()) {
     std::erase_if(entry.attributes, lacks_address);
     for (auto &attribute : entry.attributes) {

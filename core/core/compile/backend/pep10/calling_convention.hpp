@@ -24,6 +24,10 @@
 #include "core/compile/target/data_layout.hpp"
 #include "core/integers.h"
 
+namespace pepp::bts {
+struct CommonInformationEntry;
+}
+
 namespace pepp::tc::backend::pep10 {
 
 // The registers that can hold a value, numbered for register allocation.
@@ -40,6 +44,9 @@ inline constexpr u8 word_bytes = 2;
 
 // CALL pushes the return address between the arguments and the callee's frame.
 inline constexpr u32 return_address_bytes = 2;
+
+// Returns the CIE shared by every function (DWARF 5 Section 6.4.1).
+const pepp::bts::CommonInformationEntry &common_information_entry();
 
 // Where the caller leaves one argument.
 struct ArgumentLocation {

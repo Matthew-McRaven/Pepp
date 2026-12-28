@@ -72,6 +72,7 @@ TEST_CASE("PeepholeOptimizer rewrites lines, then matches the result",
   u32 file_id = 0;
   const auto append = [&](MachineIR *line) {
     line->location.file = support::SourceFileID{++file_id};
+    line->cfa_offset = file_id;
     ctx.append_line(line);
     return line;
   };
@@ -112,6 +113,7 @@ TEST_CASE("PeepholeOptimizer rewrites lines, then matches the result",
   CHECK(folded->opcode == E);
   CHECK(std::array{folded->rd, folded->rs1, folded->rs2} == std::array<u8, 3>{1, 2, 3});
   CHECK(folded->location == first_b->location);
+  CHECK(folded->cfa_offset == first_b->cfa_offset);
 }
 
 TEST_CASE("PeepholeOptimizer stops rules that undo each other", "[scope:core][scope:core.compile][kind:unit][arch:*]") {

@@ -16,47 +16,25 @@
  */
 
 #pragma once
-#include <map>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/die_tree.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
-#include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/sized_function.hpp"
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::tc::asmb {
 namespace detail {
-// Returns the byte size of each MachineFunction, keyed by the first symbol declared in it.
-template <typename Address>
-std::map<std::string_view, u64> function_sizes(bits::span<MachineIR *const> program,
-                                               const IRMemoryAddressTable<Address> &addrs) {
-  std::map<std::string_view, u64> ret;
-  for (const auto *line : program) {
-    if (line->type() != MachineFunction::TYPE) continue;
-    std::string_view name;
-    u64 size = 0;
-    for (auto *child : line->children()) {
-      const auto *declaration = child->template typed_attribute<SymbolDeclaration>();
-      if (name.empty() && declaration && declaration->entry) name = declaration->entry->name;
-      if (const auto it = addrs.find(child); it != addrs.cend()) size += it->second.size;
-    }
-    ret.emplace(name, size);
-  }
-  return ret;
-}
-
 // Returns the entry of a symbol with an address in the program, or null if there is none (e.g., after inlining).
 const pepp::core::symbol::Entry *find_placed_symbol(const pepp::core::symbol::LeafTable &table, std::string_view name);
 
 // Fills in each symbol's offset or size and each file number. Omits the attributes of symbols without an address.
 pepp::bts::DebugInfoTree resolve_values(pepp::bts::DebugInfoTree tree, const pepp::core::symbol::LeafTable &table,
-                                        const std::map<std::string_view, u64> &sizes, DebugFileTable &file_table);
+                                        bits::span<const SizedFunction> functions, DebugFileTable &file_table);
 } // namespace detail
 
 // Write a tree from detail::resolve_values() as a compile unit, adding the attributes of Section 3.1.1.

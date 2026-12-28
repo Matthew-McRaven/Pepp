@@ -21,21 +21,29 @@
 #include <catch/catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <functional>
 #include <memory>
 #include <random>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/codegen_function.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
+#include "core/compile/backend/pep10/peephole.hpp"
+#include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
+#include "core/compile/backend/pep10/target.hpp"
+#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/machine_cfg.hpp"
 #include "core/compile/ir_tac/interpret/interpreter.hpp"
 #include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -68,6 +76,34 @@ inline std::string context_source(const asmb::Context &ctx) {
   return fmt::format("{}", fmt::join(asmb_pep::format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
 }
 
+// Checks each instruction's CFA offset against the ADDSP and SUBSP on every path to it.
+inline void check_cfa_offsets(std::span<MachineIR *const> lines) {
+  using backend::pep10::Pep10Target;
+  using Line = asmb_pep::InstructionLine;
+  const MachineCFG graph = MachineCFG::from_lines<Pep10Target>(lines);
+  std::vector<std::vector<const Line *>> blocks;
+  for (const MachineBlock &block : graph.blocks()) {
+    auto &instructions = blocks.emplace_back();
+    for (u32 i = block.lines.lower(); i <= block.lines.upper(); ++i)
+      if (const auto *line = as_instruction<Pep10Target>(*lines[i])) instructions.push_back(line);
+  }
+  const auto offset_follows = [](const Line *line, const Line *next) {
+    const pep::SharedOpBehavior behavior = line->instruction.row->behavior;
+    const bool is_add = behavior == pep::SharedOpBehavior::ADDSP;
+    if (!is_add && behavior != pep::SharedOpBehavior::SUBSP) return next->cfa_offset == line->cfa_offset;
+    const i64 bytes = std::get<asmb::Immediate>(line->instruction.operand).value;
+    return next->cfa_offset == static_cast<u16>(line->cfa_offset + (is_add ? -bytes : bytes));
+  };
+  REQUIRE(!blocks.empty());
+  CHECK(blocks.front().front()->cfa_offset == backend::pep10::return_address_bytes);
+  for (u32 block = 0; block < blocks.size(); ++block) {
+    CAPTURE(block);
+    CHECK(std::ranges::adjacent_find(blocks[block], std::not_fn(offset_follows)) == blocks[block].end());
+    for (const u32 successor : graph.successors(block))
+      CHECK(offset_follows(blocks[block].back(), blocks[successor].front()));
+  }
+}
+
 // Returns true for a copy within one slot, which final selection drops and a dry run counts in full.
 inline bool is_copy_within_slot(const tac::Ins &ins, const backend::pep10::FrameLayout &frame,
                                 const regalloc::RegisterAssignment &assignment) {
@@ -92,6 +128,7 @@ inline std::unique_ptr<asmb::Context> select_code(const tac::Function &fn, const
   u32 code_size = 0;
   for (const MachineIR *line : fixture.ctx->lines()) code_size += static_cast<u32>(line->object_size(0).value_or(0));
   CHECK(dry_run_size == code_size);
+  check_cfa_offsets(fixture.ctx->lines());
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);
   return std::move(fixture.ctx);
 }
@@ -134,6 +171,15 @@ inline void check_main(std::string_view il) {
   check_code({}, select_code(fn, module, in_memory(fn)), module, expected);
 }
 
+// Returns the function's code from codegen_function().
+inline std::unique_ptr<asmb::Context> compile_function(const tac::Function &fn, const tac::Module &module) {
+  auto ctx = std::make_unique<asmb::Context>();
+  asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
+  backend::pep10::define_symbols(*ctx, module);
+  backend::pep10::codegen_function(fn, module, streamer);
+  return ctx;
+}
+
 // Calls @f without arguments.
 inline constexpr std::string_view call_f = R"(main:    CALL    f
          RET
@@ -157,9 +203,12 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
     CAPTURE(seed);
     check_code(assembly, select_code(fn, module, random_assignment(fn, conflicts, seed)), module, expected);
   }
-  auto ctx = std::make_unique<asmb::Context>();
-  asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
-  backend::pep10::define_symbols(*ctx, module);
-  backend::pep10::codegen_function(fn, module, streamer);
-  check_code(assembly, std::move(ctx), module, expected);
+  check_code(assembly, compile_function(fn, module), module, expected);
+
+  // Check the offsets again after the passes that delete or replace instructions.
+  const auto optimized = compile_function(fn, module);
+  MachineFunction *function = optimized->make_function(0);
+  backend::pep10::remove_redundant_loads(*function, *optimized);
+  backend::pep10::run_peephole(*function, *optimized);
+  check_cfa_offsets(function->lines);
 }

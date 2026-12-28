@@ -23,6 +23,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/codegen_module.hpp"
 #include "core/compile/ir_tac/pass_context.hpp"
 #include "core/compile/ir_tac/pass_manager.hpp"
@@ -87,6 +88,7 @@ lower_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_fil
   if (debug_files.loc_directives) insert_loc_directives(*context);
   auto files = debug_files;
   files.origin = asmb::AssemblyOrigin::Compiler;
+  files.cie = &backend::pep10::common_information_entry();
   return assemble_pep10(files, formatting, std::move(context));
 }
 

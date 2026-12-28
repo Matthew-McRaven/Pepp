@@ -391,7 +391,7 @@ void InstructionSelector::set_current_location(tac::SourceLocationID id) {
 }
 
 void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
-  if (_frame.size != 0) _builder.append_instruction(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
+  _builder.append_prologue(_frame.size);
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
   for (std::size_t i = 0; i < locations.arguments.size(); ++i) {

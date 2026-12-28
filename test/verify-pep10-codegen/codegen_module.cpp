@@ -92,6 +92,8 @@ define @twice(%x: i32) -> i32 {
     DiagnosticTable diagnostics;
     backend::pep10::codegen_module(diagnostics, module, streamer, options);
     REQUIRE(diagnostics.count() == 0);
+    for (const MachineIR *line : ctx.lines())
+      if (line->type() == MachineFunction::TYPE) check_cfa_offsets(line->children());
     std::string text = context_source(ctx);
     CHECK(run_main(text).a == static_cast<u16>(expected));
     CHECK(!text.contains("thrice"));

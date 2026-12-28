@@ -60,7 +60,7 @@ template <PeepholeTarget Target> struct PeepholeMatch {
 template <PeepholeTarget Target> struct PeepholeEdit {
   // The line's index in PeepholeMatch::lines.
   std::size_t index;
-  // Null deletes the line. Any other line must come from make_line(), and takes the location of the line it replaces.
+  // Null deletes the line. Others must come from make_line(), and take the replaced line's location and CFA offset.
   typename Target::Line *replacement = nullptr;
 };
 
@@ -157,7 +157,10 @@ PeepholeOptimizer<Target>::find_rewrite(const MachineLiveness<Target> &liveness,
     if (const auto edits = _rules[sequence.rule_index].rewrite(match, ctx); !edits.empty()) {
       std::vector<Line *> edited_lines = matched;
       for (const auto &[index, replacement] : edits) {
-        if (replacement) replacement->location = matched.at(index)->location;
+        if (replacement) {
+          replacement->location = matched.at(index)->location;
+          replacement->cfa_offset = matched.at(index)->cfa_offset;
+        }
         edited_lines.at(index) = replacement;
       }
       std::erase(edited_lines, nullptr);

@@ -222,10 +222,12 @@ build(ElfMachineType machine,
   }
   // write_symbols() adds a symbol for each section, so reserve the sections filled later by write_debug_info().
   if (files.debug_info) {
-    for (const auto *name : pepp::tc::asmb::debugSections) {
+    const auto reserve = [&](std::string_view name) {
       const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
       elf->section_headers[index].sh_addralign = 1;
-    }
+    };
+    for (const auto *name : pepp::tc::asmb::debugSections) reserve(name);
+    if (files.cie) reserve(pepp::tc::asmb::debugFrameSection);
   }
   const auto written = write_symbols(*elf, symbols, preserved_symbols(object_code, machine));
   write_relocations(*elf, prog, object_code, written, machine);

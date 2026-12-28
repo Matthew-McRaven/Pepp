@@ -92,6 +92,8 @@ struct MachineIR {
   }
   support::SourceLocation location;
   Flags line_flags{};
+  // The canonical frame address minus SP before a compiled instruction runs (DWARF 5 Section 6.4). 0 for other lines.
+  u16 cfa_offset = 0;
   // Head of linked list of additional attributes
   AAttributeListNode *extended_attributes = nullptr;
 

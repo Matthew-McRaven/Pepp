@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+#include <optional>
+#include "core/compile/symbol/entry.hpp"
+#include "core/compile/symbol/value.hpp"
+#include "core/formats/dwarf/call_frame.hpp"
+#include "core/integers.h"
+#include "core/langs/asmb/debug_sections.hpp"
+#include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/sized_function.hpp"
+#include "core/math/bitmanip/span.hpp"
+
+namespace pepp::tc::asmb {
+// Write a CIE and an FDE per function, with a row at each change of MachineIR::cfa_offset (Section 6.4).
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E, typename Address>
+void write_call_frames(DwarfOutput<B, E> &out, const pepp::bts::CommonInformationEntry &cie,
+                       bits::span<const detail::SizedFunction> functions, const IRMemoryAddressTable<Address> &addrs) {
+  using enum pepp::bts::CallFrameOpcodes;
+  using Writer = pepp::bts::CallFrameEntryWriter<E>;
+  auto &frame = out.frame.value();
+  const auto cie_offset = Writer(frame.data, cie).offset();
+  for (const auto &[symbol, size, lines] : functions) {
+    const u64 start = symbol->value->value()();
+    Writer entry(frame.data, cie, {.cie_pointer = cie_offset, .initial_location = start, .address_range = size});
+    frame.relocations.push_back({entry.cie_pointer_field(), frame.index, cie_offset, out.offset_relocation});
+    frame.relocations.push_back({entry.initial_location_field(), symbol->section_index, start, out.address_relocation});
+    u64 row = start;
+    // The CIE already gives the first instruction its CFA offset.
+    std::optional<u16> cfa_offset;
+    for (auto *line : lines) {
+      if (line->cfa_offset == 0) continue;
+      else if (cfa_offset && line->cfa_offset != *cfa_offset) {
+        const u64 address = addrs.at(line).address;
+        entry.append_advance_loc(address - row);
+        entry.append({.opcode = DW_CFA_def_cfa_offset, .operands = {line->cfa_offset}});
+        row = address;
+      }
+      cfa_offset = line->cfa_offset;
+    }
+  }
+}
+} // namespace pepp::tc::asmb
