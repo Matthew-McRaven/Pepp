@@ -27,6 +27,7 @@
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
+#include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -34,10 +35,10 @@
 
 namespace pepp::tc::c {
 
-struct Declaration;
-
 // Returns the IL linkage of a file-scope definition. Callers must give an inline definition AvailableExternally.
-ssa::Linkage definition_linkage(const Declaration &declaration);
+inline ssa::Linkage definition_linkage(const Declaration &declaration) {
+  return declaration.linkage == Linkage::Internal ? ssa::Linkage::Internal : ssa::Linkage::External;
+}
 
 // A function defined or used in the unit.
 struct UsedFunction {
