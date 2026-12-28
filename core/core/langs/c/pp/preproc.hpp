@@ -77,7 +77,6 @@ public:
   std::span<const Dependency> dependencies() const noexcept { return _directives.dependencies().files(); }
   // Returns the next expanded token of the open file in the short arena, or an Eof token once preprocessing ends.
   Token *next_token();
-  bts::ObjectArena &token_arena() noexcept { return _ctx.short_arena(); }
   // The returned tokens, and the text of any copy, may dangle afterward.
   void release_tokens() { _sources.release_tokens(); }
 
