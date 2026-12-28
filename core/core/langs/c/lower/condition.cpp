@@ -116,14 +116,18 @@ tac::Ref lower_logical_operator(FunctionState &state, const Expression &expressi
 
 tac::Ref lower_conditional_operator(FunctionState &state, const Expression &expression,
                                     const ConditionalExpression &conditional) {
-  const auto cls = require_value_class(state, expression);
   tac::Block *join = state.fn.new_block({});
-  const tac::Ref result = state.builder.append_block_param(join, cls);
+  tac::Ref result;
+  if (is_record(expression.type.type))
+    result = state.builder.append_block_param(join, tac::pointer_class(state.layout()).value());
+  else if (!is_void(expression.type.type))
+    result = state.builder.append_block_param(join, require_value_class(state, expression));
   const auto operands = branch_to_operands(state, conditional);
   for (const auto &[block, operand] : operands) {
     state.builder.switch_to_block(block);
-    const auto value = lower_lvalue_conversion(state, *operand);
-    state.builder.set_jump(join, {value});
+    const tac::Ref value = lower_any_expression(state, *operand);
+    if (result) state.builder.set_jump(join, {value});
+    else state.builder.set_jump(join, {});
   }
   state.builder.switch_to_block(join);
   return result;

@@ -265,7 +265,7 @@ bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
   else return !from.is_signed && from.width < to.width;
 }
 
-// Returns the address of an lvalue of any object type, or of the function designated by '*'.
+// Returns the address of an lvalue, of a member of a record rvalue, or of the function designated by '*'.
 tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -280,9 +280,13 @@ tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
     return lower_lvalue_conversion(state, *indirection->operand);
   else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
     return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
-  else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node))
-    return append_offset_address(state, lower_lvalue_address(state, *access->operand), access->member->offset);
-  else if (std::holds_alternative<CompoundLiteral>(inner.node)) return lower_compound_literal(state, inner);
+  else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
+    // A record rvalue with an array member denotes an object with temporary lifetime (C23 6.2.4p8).
+    const bool is_lvalue = access->operand->category == ValueCategory::LValue;
+    const tac::Ref record =
+        is_lvalue ? lower_lvalue_address(state, *access->operand) : lower_record_value(state, *access->operand);
+    return append_offset_address(state, record, access->member->offset);
+  } else if (std::holds_alternative<CompoundLiteral>(inner.node)) return lower_compound_literal(state, inner);
   else throw unimplemented(inner);
 }
 
@@ -535,8 +539,15 @@ tac::Ref lower_expression(FunctionState &state, const Expression &expression) {
     return lower_va_arg(state, expression, *fetch);
   else if (const auto *end = std::get_if<VaEndExpression>(&expression.node)) return lower_va_end(state, *end);
   else if (const auto *copy = std::get_if<VaCopyExpression>(&expression.node)) return lower_va_copy(state, *copy);
+  // A void expression has no value to load (C23 6.3.2.2p1).
+  else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node);
+           indirection && is_void(expression.type.type)) {
+    lower_any_expression(state, *indirection->operand);
+    return {};
+  }
   // nullptr has the object representation of a null void * (C23 7.21.2p3). That is all bits zero on our targets.
-  else if (std::holds_alternative<NullptrConstant>(expression.node)) return tac::zero_con;
+  else if (std::holds_alternative<NullptrConstant>(expression.node))
+    return tac::zero_con;
   else throw unimplemented(expression);
 }
 
@@ -550,7 +561,8 @@ tac::Ref lower_record_value(FunctionState &state, const Expression &expression) 
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
              std::holds_alternative<CallExpression>(value->node) ||
              std::holds_alternative<VaArgExpression>(value->node) ||
-             std::holds_alternative<CommaExpression>(value->node))
+             std::holds_alternative<CommaExpression>(value->node) ||
+             std::holds_alternative<ConditionalExpression>(value->node))
     return lower_expression(state, *value);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node))
     return append_offset_address(state, lower_record_value(state, *access->operand), access->member->offset);
@@ -574,6 +586,7 @@ tac::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand
 
 tac::Ref lower_any_expression(FunctionState &state, const Expression &expression) {
   if (is_record(expression.type.type)) return lower_record_value(state, expression);
+  else if (expression.category == ValueCategory::FunctionDesignator) return lower_address_of(state, expression);
   else if (is_array(expression.type.type) && expression.category == ValueCategory::LValue)
     return lower_lvalue_address(state, expression);
   else return lower_lvalue_conversion(state, expression);

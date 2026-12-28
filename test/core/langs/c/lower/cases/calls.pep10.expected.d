@@ -1,9 +1,11 @@
 target pep10
 form ssa
+!struct\.pair = .*
 declare @f\(i16, i16, i16\) -> i16
 declare @e\(i16\) -> i16
 declare @apply\(i16\) -> i16
 declare @twice\(i16\) -> i16
+declare @make\(\) -> !struct\.pair
 define @g\(\) -> i16 \{
 \^bb0:
   %0 = call @f\(1, 2, 3\) : \(i16, i16, i16\) -> i16
@@ -43,3 +45,11 @@ define @d\(\) -> i16 \{
   %5 = add %2, %4 : .*
   %6 = call @twice\(3\) : \(i16\) -> i16
 #...
+define @n\(\) -> i16 \{
+\^bb0:
+  %0 = call @make\(\) : .*
+  %1 = add %0, 2 : .*
+  %2 = add %1, 2 : .*
+  %3 = load %2 : .*
+  ret %3
+\}

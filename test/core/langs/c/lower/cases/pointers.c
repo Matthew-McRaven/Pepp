@@ -13,6 +13,9 @@ int *a(void) { return &*p; }
 // A store through a pointer to volatile is volatile, but the load of the pointer is not.
 void v(void) { *out = 1; }
 
+// '*' on a pointer to void evaluates its operand and loads nothing.
+void w(int flag, void *(*get)(void)) { flag ? *get() : (void)0; }
+
 // p[i] is *(p + i), so lowering multiplies the index by the size of int.
 int g(void) { return p[i]; }
 
