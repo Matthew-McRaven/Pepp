@@ -160,6 +160,10 @@ void promote(Function &fn, const Module &module, PassContext &context) {
   const Liveness liveness(fn, ControlFlowGraph(fn));
   for (const auto &[alloc, info] : slots)
     if (liveness.live_in(entry).test(info.address.index)) {
+      if (context.keeps_remarks())
+        context.remark(fn, observe::RemarkType::Analysis, "MaybeUninitialized",
+                       fmt::format("%{} may be read before it is stored to", names.tmp(info.address.tmp_id())),
+                       alloc->location());
       alloc->to = info.address;
       alloc->op = Opcode::Copy;
       alloc->cls = *info.cls;

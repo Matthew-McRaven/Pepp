@@ -127,6 +127,8 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 }
 )");
   CHECK(counter_value(undef_slot, PromoteCounter::BlockParamsInserted) == 1);
+  REQUIRE(undef_slot.remarks.size() == 1);
+  CHECK(undef_slot.remarks[0].message == "%s may be read before it is stored to");
   CHECK(*undef_slot.text == R"(define @k(%c: i16) -> i16 {
 ^start:
   %s = copy undef : (i16) -> i16
