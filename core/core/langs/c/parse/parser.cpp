@@ -16,7 +16,6 @@
  */
 
 #include "core/langs/c/parse/parser.hpp"
-#include <algorithm>
 #include <span>
 #include <variant>
 #include <vector>
@@ -35,12 +34,6 @@ QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
   if (!is_incomplete_array(type.type)) return type;
   // The element of an array type is complete, so array_of always succeeds.
   else return {*ctx.types().array_of(std::get<const ArrayType *>(type.type)->element, 1), type.qualifiers};
-}
-
-// Order names by first declaration, since entity IDs increase with it. Needed because a scope lists them in no
-// particular order.
-void sort_by_entity(std::vector<std::pair<IdentID, OrdinaryIdentifier>> &names) {
-  std::ranges::sort(names, {}, [](const auto &entry) { return entity_of(entry.second); });
 }
 
 } // namespace
@@ -70,10 +63,9 @@ std::optional<Declaration> Parser::next_declaration() {
 
 std::vector<Declaration> Parser::tentative_definitions() {
   std::vector<Declaration> definitions;
-  auto file_scope = _symbols.copy_innermost_scope().ordinary;
-  sort_by_entity(file_scope);
-  for (const auto &[name, identifier] : file_scope) {
-    const auto *object = std::get_if<ObjectName>(&identifier);
+  for (const IdentID name : _symbols.names_with_linkage()) {
+    // The file scope lacks a name declared only inside functions, so get_if receives null.
+    const auto *object = std::get_if<ObjectName>(_symbols.lookup_innermost(name));
     if (!object || object->definition != DefinitionKind::TentativeDefinition) continue;
     const auto type = completed_array(object->type, _ctx);
     if (is_complete_object(type.type))
@@ -98,10 +90,8 @@ std::vector<Declaration> Parser::tentative_definitions() {
 }
 
 void Parser::report_undefined_inline_functions() {
-  auto names = _symbols.copy_external_scope();
-  sort_by_entity(names);
-  for (const auto &[name, identifier] : names) {
-    const auto *function = std::get_if<FunctionName>(&identifier);
+  for (const IdentID name : _symbols.names_with_linkage()) {
+    const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
     if (function && function->linkage == Linkage::External && function->is_inline && !function->is_defined)
       report_parse_error(
           _ctx,

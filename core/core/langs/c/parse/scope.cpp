@@ -60,7 +60,8 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) cons
 
 void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &identifier) {
   _ordinary.define(name, identifier);
-  if (linkage_of(identifier) != Linkage::None) _external_scope.insert_or_assign(name, identifier);
+  if (linkage_of(identifier) == Linkage::None) return;
+  else if (_external_scope.insert_or_assign(name, identifier).second) _names_with_linkage.push_back(name);
 }
 
 const OrdinaryIdentifier *ScopedSymbolTable::lookup_external_scope(IdentID name) const {
@@ -68,9 +69,7 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_external_scope(IdentID name)
   return found != _external_scope.end() ? &found->second : nullptr;
 }
 
-std::vector<std::pair<IdentID, OrdinaryIdentifier>> ScopedSymbolTable::copy_external_scope() const {
-  return {_external_scope.begin(), _external_scope.end()};
-}
+std::span<const IdentID> ScopedSymbolTable::names_with_linkage() const { return _names_with_linkage; }
 
 void ScopedSymbolTable::record_inline_static(const InlineStatic &candidate) { _inline_statics.push_back(candidate); }
 

@@ -84,8 +84,8 @@ public:
   void define(IdentID name, const OrdinaryIdentifier &identifier);
   // Returns the name's latest declaration with linkage, even from a closed scope, or null.
   const OrdinaryIdentifier *lookup_external_scope(IdentID name) const;
-  // Returns each name's latest declaration with linkage, in no particular order.
-  std::vector<std::pair<IdentID, OrdinaryIdentifier>> copy_external_scope() const;
+  // Returns each name declared with linkage, ordered by the first such declaration.
+  std::span<const IdentID> names_with_linkage() const;
   // Keep the candidate for report_inline_statics, past the scope of the function's body.
   void record_inline_static(const InlineStatic &candidate);
   // Returns the candidates in the order recorded.
@@ -103,6 +103,8 @@ private:
   bts::ScopedMap<IdentID, TagDecl> _tags;
   // Each name's latest declaration with linkage, kept after the scope closes.
   std::unordered_map<IdentID, OrdinaryIdentifier, bts::handle_hash<IdentID>> _external_scope;
+  // The keys of _external_scope, in the order added.
+  std::vector<IdentID> _names_with_linkage;
   std::vector<InlineStatic> _inline_statics;
   // Hiding scopes open now, excluded from the depth that at_file_scope reads.
   std::size_t _open_hiding_scopes = 0;
