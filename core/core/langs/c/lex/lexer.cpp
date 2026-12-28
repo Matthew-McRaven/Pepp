@@ -171,20 +171,20 @@ Token Lexer::make_invalid(LexError error) {
 }
 
 Token Lexer::make_punct(Punct punct) {
-  auto out = make_token(lex::TokenCategory::Punct);
+  auto out = make_token(lex::TokenCategory::Punctuator);
   out.set_subcategory(punct);
   return out;
 }
 
 Token Lexer::make_string(LiteralEncoding enc, std::string_view decoded) {
-  auto out = make_token(lex::TokenCategory::String);
+  auto out = make_token(lex::TokenCategory::StringLiteral);
   out.set_subcategory(enc);
   out.decoded_str = decoded;
   return out;
 }
 
 Token Lexer::make_char(LiteralEncoding enc, u64 val) {
-  auto out = make_token(lex::TokenCategory::Char);
+  auto out = make_token(lex::TokenCategory::CharacterConstant);
   out.set_subcategory(enc);
   out.value = val;
   return out;
@@ -195,7 +195,7 @@ std::optional<Token> Lexer::lex_identifier() {
   if (ident.length == 0) return std::nullopt;
   _cursor.advance(ident.length);
   if (!ident.valid) return make_invalid(LexError::InvalidIdentifier);
-  auto out = make_token(lex::TokenCategory::Ident);
+  auto out = make_token(lex::TokenCategory::Identifier);
   // A universal character name and its UTF-8 form are one identifier, so intern the decoded text.
   out.value = _ctx.idents().intern(ident.has_ucn ? expand_ucns(out.text) : out.text).value;
   return out;

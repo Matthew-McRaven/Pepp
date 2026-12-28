@@ -94,7 +94,7 @@ Token Lexer::make_comment(CommentKind kind, support::Location start, std::string
 }
 
 Token Lexer::make_punct(Punct kind, support::Location start, std::string_view text) const noexcept {
-  Token tok = make_token(lex::TokenCategory::Punct, start, text);
+  Token tok = make_token(lex::TokenCategory::Punctuator, start, text);
   tok.set_subcategory(kind);
   return tok;
 }
@@ -127,7 +127,7 @@ Token Lexer::lex_token() {
     if (end < rest.size() && rest[end] == '"') {
       _cursor.advance(end + 1);
       const auto text = _cursor.select();
-      ret = make_token(TokenCategory::String, start, text.substr(1, text.size() - 2));
+      ret = make_token(TokenCategory::StringLiteral, start, text.substr(1, text.size() - 2));
     } else {
       // An unclosed string consumes the rest of the input.
       _cursor.advance(rest.size());
@@ -137,7 +137,7 @@ Token Lexer::lex_token() {
     std::size_t len = 1;
     while (len < rest.size() && is_ident_char(rest[len])) ++len;
     _cursor.advance(len);
-    ret = make_token(TokenCategory::Ident, start, _cursor.select());
+    ret = make_token(TokenCategory::Identifier, start, _cursor.select());
   } else {
     _cursor.advance(1);
     ret = make_token(TokenCategory::Invalid, start, _cursor.select());

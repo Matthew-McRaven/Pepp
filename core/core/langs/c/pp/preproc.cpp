@@ -59,7 +59,7 @@ struct PragmaOperand {
 PragmaOperand read_pragma_operand(SourceStack &sources) {
   constexpr bool (*predicates[])(const Token &) = {
       [](const Token &tok) { return tok.is_punct(Punct::LParen); },
-      [](const Token &tok) { return tok.category == lex::TokenCategory::String; },
+      [](const Token &tok) { return tok.category == lex::TokenCategory::StringLiteral; },
       [](const Token &tok) { return tok.is_punct(Punct::RParen); },
   };
   PragmaOperand operand;

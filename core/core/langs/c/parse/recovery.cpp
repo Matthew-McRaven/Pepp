@@ -27,7 +27,7 @@ namespace {
 
 // Update the open brackets. Returns true if the token is a ';' or '}' outside all brackets.
 bool track_brackets(const Token &token, std::vector<Punct> &closers) {
-  if (token.category != lex::TokenCategory::Punct) return false;
+  if (token.category != lex::TokenCategory::Punctuator) return false;
   switch (const auto punct = token.punct()) {
   case Punct::LParen: closers.push_back(Punct::RParen); return false;
   case Punct::LBrack: closers.push_back(Punct::RBrack); return false;

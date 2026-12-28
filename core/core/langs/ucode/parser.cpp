@@ -112,7 +112,7 @@ bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
     else if (match_punct(_cursor, Punct::Semi)) {
       _signals_in_group = 0;
       if (++_group >= group_count) return error = "Unexpected semicolon", false;
-    } else if (const auto *id = match(_cursor, TokenCategory::Ident)) {
+    } else if (const auto *id = match(_cursor, TokenCategory::Identifier)) {
       const auto def = pep::uarch::find_signal(_desc, id->text);
       if (!def) return error = fmt::format("Unknown signal: {}", id->text), false;
       else if (!parse_signal(line, *def, error)) return false;
@@ -143,8 +143,8 @@ bool Parser::parse_signal(pep::ucode::Line &line, const pep::uarch::SignalDefini
   }
 
   if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after signal", false;
-  else if (match(_cursor, TokenCategory::Ident)) return error = "Signal does not allow symbolic argument", false;
-  const auto *value = match(_cursor, TokenCategory::Int);
+  else if (match(_cursor, TokenCategory::Identifier)) return error = "Signal does not allow symbolic argument", false;
+  const auto *value = match(_cursor, TokenCategory::IntegerConstant);
   if (!value || value->radix() != bits::Radix::Decimal) return error = "Expected value for signal", false;
   else if (value->value >= (1u << def.bit_width)) return error = "Signal value too large", false;
   line.controls.set(def.signal, static_cast<u8>(value->value));
@@ -152,18 +152,18 @@ bool Parser::parse_signal(pep::ucode::Line &line, const pep::uarch::SignalDefini
 }
 
 bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
-  const auto *id = match(_cursor, TokenCategory::Ident);
+  const auto *id = match(_cursor, TokenCategory::Identifier);
   if (!id) return error = "Expected identifier after pre/post unit", false;
   // Mem[address]=value
   if (pepp::bts::ci_eq{}(id->text, "mem")) {
     if (!match_punct(_cursor, Punct::LBrack)) return error = "Expected '[' after 'Mem'", false;
-    const auto *address = match(_cursor, TokenCategory::Int);
+    const auto *address = match(_cursor, TokenCategory::IntegerConstant);
     if (!address) return error = "Expected address after '['", false;
     else if (address->radix() != bits::Radix::Hexadecimal) return error = "Address must be hexadecimal", false;
     else if (address->value > 0xFFFF) return error = "Address out of range", false;
     else if (!match_punct(_cursor, Punct::RBrack)) return error = "Expected ']' after address", false;
     else if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after Mem", false;
-    const auto *value = match(_cursor, TokenCategory::Int);
+    const auto *value = match(_cursor, TokenCategory::IntegerConstant);
     if (!value) return error = "Expected value after '='", false;
     else if (value->value > 0xFFFF) return error = "Value too large", false;
     // Infer the size from the value, not its digits.
@@ -178,7 +178,7 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   const std::optional<u8> bit = reg ? std::nullopt : pep::uarch::find_status_bit(_desc, id->text);
   if (!reg && !bit) return error = fmt::format("Unknown register: {}", id->text), false;
   else if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after register", false;
-  const auto *value = match(_cursor, TokenCategory::Int);
+  const auto *value = match(_cursor, TokenCategory::IntegerConstant);
   if (!value) return error = "Expected value after '='", false;
   else if (bit) {
     if (value->radix() != bits::Radix::Decimal || value->value > 1) return error = "Status bit must be 0 or 1", false;

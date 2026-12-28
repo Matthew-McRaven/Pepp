@@ -61,7 +61,7 @@ using Cursor = lex::TokenBuffer<Token, PragmaFilter>;
 
 // Pass only expanded tokens, since keywords may be macro names.
 inline std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
-  if (token.category != lex::TokenCategory::Ident) return std::nullopt;
+  if (token.category != lex::TokenCategory::Identifier) return std::nullopt;
   else return ctx.keywords().classify(token.ident_id(), ctx.options());
 }
 
@@ -127,7 +127,7 @@ template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) {
 // Returns true if the next token is a non-keyword identifier without a preprocessing diagnostic.
 inline bool next_is_name(Cursor &tokens, const CompileContext &ctx) {
   const auto &token = tokens.peek();
-  return token.category == lex::TokenCategory::Ident && !token.has_flag(TokenFlag::Diagnosed) &&
+  return token.category == lex::TokenCategory::Identifier && !token.has_flag(TokenFlag::Diagnosed) &&
          !keyword_at(token, ctx);
 }
 

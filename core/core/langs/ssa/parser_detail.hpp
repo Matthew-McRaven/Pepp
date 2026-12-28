@@ -44,7 +44,7 @@ Con literal_con(const Token &tok, std::optional<ValueClass> cls);
 
 // Returns true for a bare-id, keywords included.
 inline bool is_bare_id(const Token &tok) noexcept {
-  return tok.category == TokenCategory::Ident || tok.is_category(Category::Keyword);
+  return tok.category == TokenCategory::Identifier || tok.is_category(Category::Keyword);
 }
 
 // Returns true for define or declare.

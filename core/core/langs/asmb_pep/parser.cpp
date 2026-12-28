@@ -117,7 +117,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTa
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   lex::AsmbCursor::Checkpoint cp(cursor);
-  const auto name = match(cursor, lex::TokenCategory::Ident);
+  const auto name = match(cursor, lex::TokenCategory::Identifier);
   if (!name) return cp.rollback(), nullptr;
 
   // Determine if this matches an instruction and/or a macro. Names containing @ are never instructions.

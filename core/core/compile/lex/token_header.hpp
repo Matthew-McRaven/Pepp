@@ -29,11 +29,11 @@ namespace pepp::tc::lex {
 enum class TokenCategory : u8 {
   Invalid,
   Eof,
-  Ident,
-  Punct,
-  Int,
-  Char,
-  String,
+  Identifier,
+  Punctuator,
+  IntegerConstant,
+  CharacterConstant,
+  StringLiteral,
   Comment,
   Newline,
   ExpressionPlaceholder,
@@ -76,7 +76,7 @@ struct TokenHeader {
   // Returns true if this is punctuation of the given kind.
   template <bits::EnumFittingIn<u16> Enum>
   constexpr bool is_punct(Enum kind) const noexcept {
-    return category == TokenCategory::Punct && subcategory<Enum>() == kind;
+    return category == TokenCategory::Punctuator && subcategory<Enum>() == kind;
   }
 
   template <bits::ByteEnum Enum>

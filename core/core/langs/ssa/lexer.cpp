@@ -175,20 +175,15 @@ std::optional<Keyword> find_keyword(std::string_view name) noexcept {
 }
 
 std::string token_repr(const Token &tok) {
-  using lex::TokenCategory;
   switch (tok.category) {
-  case TokenCategory::Eof: return "EoF()";
-  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
-  case TokenCategory::Int: return fmt::format("Integer({})", tok.text);
-  case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
-  case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
+  case lex::TokenCategory::IntegerConstant: return fmt::format("IntegerConstant({})", tok.text);
   case lex::category_of(Category::Keyword): return fmt::format("Keyword({})", tok.text);
   case lex::category_of(Category::ValueId): return fmt::format("ValueId({})", tok.text);
   case lex::category_of(Category::CaretId): return fmt::format("CaretId({})", tok.text);
   case lex::category_of(Category::SymbolRefId): return fmt::format("SymbolRefId({})", tok.text);
   case lex::category_of(Category::TypeAlias): return fmt::format("TypeAlias({})", tok.text);
   case lex::category_of(Category::Float): return fmt::format("Float({})", tok.text);
-  default: return fmt::format("Invalid({})", tok.text);
+  default: return lex::token_repr(tok);
   }
 }
 
@@ -213,13 +208,13 @@ Token Lexer::take(lex::TokenCategory category, std::size_t length) {
 }
 
 Token Lexer::lex_punct(Punct kind, std::size_t length) {
-  auto ret = take(lex::TokenCategory::Punct, length);
+  auto ret = take(lex::TokenCategory::Punctuator, length);
   ret.set_subcategory(kind);
   return ret;
 }
 
 Token Lexer::lex_word(std::size_t length) {
-  auto ret = take(lex::TokenCategory::Ident, length);
+  auto ret = take(lex::TokenCategory::Identifier, length);
   if (const auto keyword = find_keyword(ret.text)) {
     ret.category = lex::category_of(Category::Keyword);
     ret.set_subcategory(*keyword);
@@ -228,7 +223,7 @@ Token Lexer::lex_word(std::size_t length) {
 }
 
 Token Lexer::lex_int(std::size_t length) {
-  auto ret = take(lex::TokenCategory::Int, length);
+  auto ret = take(lex::TokenCategory::IntegerConstant, length);
   const std::optional<u64> value = ret.text.starts_with('-') ? std::optional<u64>(bits::from_chars_exact<i64>(ret.text))
                                                              : bits::from_chars_exact<u64>(ret.text);
   // A negative literal must fit i64, and any other must fit u64.
@@ -241,7 +236,7 @@ Token Lexer::lex_string(std::size_t sigil_length) {
   const auto rest = _cursor.rest();
   const auto length = string_length(rest.substr(sigil_length));
   if (!length) return take(lex::TokenCategory::Invalid, std::min(rest.find('\n'), rest.size()));
-  const auto category = sigil_length ? lex::category_of(Category::SymbolRefId) : lex::TokenCategory::String;
+  const auto category = sigil_length ? lex::category_of(Category::SymbolRefId) : lex::TokenCategory::StringLiteral;
   auto ret = take(category, sigil_length + length);
   ret.text = ret.text.substr(sigil_length + 1, length - 2);
   return ret;

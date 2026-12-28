@@ -86,7 +86,7 @@ AsmbToken AsmbLexer::lex_token() {
     return make_token(category, start, text.substr(drop_front, text.size() - drop_front - drop_back));
   };
   const auto punct = [&](Punct kind) {
-    auto ret = token(TokenCategory::Punct, 1);
+    auto ret = token(TokenCategory::Punctuator, 1);
     ret.set_subcategory(kind);
     return ret;
   };
@@ -103,26 +103,26 @@ AsmbToken AsmbLexer::lex_token() {
   else if (_opts.allow_parens && rest[0] == ')') ret = punct(Punct::RParen);
   else if ((len = macro_argument_length(rest))) ret = token(category_of(AsmbCategory::MacroArgument), len, 1);
   else if ((len = symbol_length(rest))) ret = token(category_of(AsmbCategory::SymbolDeclaration), len, 0, 1);
-  else if ((len = identifier_length(rest))) ret = token(TokenCategory::Ident, len);
+  else if ((len = identifier_length(rest))) ret = token(TokenCategory::Identifier, len);
   else if ((len = directive_length(rest))) ret = token(category_of(AsmbCategory::Directive), len, 1);
   else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
   else if (rest.starts_with("0x") || rest.starts_with("0X")) {
     // 0x without digits is invalid.
     if ((len = bits::c_integer_length(rest)) == 2) ret = token(TokenCategory::Invalid, len);
     else {
-      ret = token(TokenCategory::Int, len);
+      ret = token(TokenCategory::IntegerConstant, len);
       ret.value = bits::saturating_u64(ret.text.substr(2), 16);
       ret.set_subcategory(bits::Radix::Hexadecimal);
     }
   } else if (bits::is_ascii_digit(rest[0])) {
-    ret = token(TokenCategory::Int, bits::c_integer_length(rest));
+    ret = token(TokenCategory::IntegerConstant, bits::c_integer_length(rest));
     ret.value = bits::saturating_u64(ret.text, 10);
     ret.set_subcategory(bits::Radix::Decimal);
   } else if (rest.starts_with(_opts.line_comment_leader)) {
     const auto newline = rest.find('\n');
     ret = token(TokenCategory::Comment, newline == rest.npos ? rest.size() : newline, _opts.line_comment_leader.size());
-  } else if ((len = char_constant_length(rest))) ret = token(TokenCategory::Char, len, 1, 1);
-  else if ((len = string_constant_length(rest))) ret = token(TokenCategory::String, len, 1, 1);
+  } else if ((len = char_constant_length(rest))) ret = token(TokenCategory::CharacterConstant, len, 1, 1);
+  else if ((len = string_constant_length(rest))) ret = token(TokenCategory::StringLiteral, len, 1, 1);
   else ret = token(TokenCategory::Invalid, 1);
   _cursor.skip(0);
   return ret;
@@ -138,11 +138,11 @@ bool match_line_marker(AsmbCursor &cursor, AsmbContext &ctx) {
   AsmbCursor::Checkpoint cp(cursor);
   const auto hash = match(cursor, TokenCategory::Invalid);
   if (!hash || hash->text != "#" || hash->location.span.lower().column != 0) return cp.rollback(), false;
-  const auto number = match(cursor, TokenCategory::Int);
+  const auto number = match(cursor, TokenCategory::IntegerConstant);
   if (!number) return cp.rollback(), false;
-  const auto name = match(cursor, TokenCategory::String);
+  const auto name = match(cursor, TokenCategory::StringLiteral);
   if (!name) return cp.rollback(), false;
-  while (match(cursor, TokenCategory::Int)) {
+  while (match(cursor, TokenCategory::IntegerConstant)) {
   }
   if (!match_line_end(cursor)) return cp.rollback(), false;
   // A macro expansion has no file to renumber.

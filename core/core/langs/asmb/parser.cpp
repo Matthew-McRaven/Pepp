@@ -206,7 +206,7 @@ pepp::tc::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expression) 
 pepp::tc::Operand pepp::tc::asmb::Parser::parse_argument() {
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
   if (const auto expression = parse_expression(); expression) return lower(*expression);
-  else if (const auto string = match(active_cursor(), lex::TokenCategory::String); string)
+  else if (const auto string = match(active_cursor(), lex::TokenCategory::StringLiteral); string)
     return parser::string_operand(_ctx.arena(), string->text);
   return {};
 }
@@ -236,7 +236,7 @@ pepp::tc::Operand pepp::tc::asmb::Parser::parse_identifier_argument() {
 }
 
 std::string_view pepp::tc::asmb::Parser::parse_string_argument() {
-  const auto string = match(active_cursor(), lex::TokenCategory::String);
+  const auto string = match(active_cursor(), lex::TokenCategory::StringLiteral);
   if (!string) throw error(NullaryError::Argument_ExpectedString);
   return string->text;
 }
@@ -275,10 +275,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(OptionalSymbol symbol) {
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_section(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
-  if (auto maybeSecName = match(cursor, lex::TokenCategory::String); !maybeSecName)
+  if (auto maybeSecName = match(cursor, lex::TokenCategory::StringLiteral); !maybeSecName)
     throw error(NullaryError::Section_StringName);
   else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
-  else if (auto maybeFlags = match(cursor, lex::TokenCategory::String); !maybeFlags)
+  else if (auto maybeFlags = match(cursor, lex::TokenCategory::StringLiteral); !maybeFlags)
     throw error(NullaryError::Section_StringFlags);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else {
@@ -333,7 +333,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(OptionalSymbol symbol) 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
   auto &cursor = active_cursor();
   // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
-  auto name = match(cursor, lex::TokenCategory::Ident);
+  auto name = match(cursor, lex::TokenCategory::Identifier);
   if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
   lex::AsmbCursor::Checkpoint parameters(cursor);
   skip_to_line_end(cursor, false);

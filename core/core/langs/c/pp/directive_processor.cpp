@@ -96,7 +96,7 @@ std::expected<LineDirective, PPError> read_line_directive(std::span<const Token>
   if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));
 
   const Token &file = token_at(tokens, 1);
-  if (file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
+  if (file.category == TokenCategory::StringLiteral && file.encoding() == LiteralEncoding::None)
     return LineDirective{*value, file.decoded_str};
   return LineDirective{*value, std::nullopt};
 }
@@ -212,7 +212,7 @@ void DirectiveProcessor::run_if(SpanCursor &cursor) { _conditionals.on_if(evalua
 
 void DirectiveProcessor::run_ifdef(const Token &hash, SpanCursor &cursor, bool negated) {
   bool val = false;
-  if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
+  if (const Token *name = match(cursor, TokenCategory::Identifier)) val = _macros.contains(*name);
   else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterIfdef});
   _conditionals.on_if(negated ? !val : val);
 }
@@ -224,7 +224,7 @@ void DirectiveProcessor::run_elif(const Token &hash, SpanCursor &cursor, Directi
   const auto holds = [&]() -> bool {
     if (has_expression) return evaluate_directive_expression(cursor);
     bool val = false;
-    if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
+    if (const Token *name = match(cursor, TokenCategory::Identifier)) val = _macros.contains(*name);
     else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterElifdef});
     return negated ? !val : val;
   };

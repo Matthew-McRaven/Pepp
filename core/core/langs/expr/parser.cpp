@@ -48,7 +48,7 @@ public:
     if (!lhs) return std::nullopt;
     while (true) {
       const auto token = _cursor.peek();
-      if (token.category != TokenCategory::Punct) break;
+      if (token.category != TokenCategory::Punctuator) break;
       const auto op = binary_op(token.punct());
       if (!op || precedence(*op) < min_precedence) break;
       _cursor.advance();
@@ -74,7 +74,7 @@ private:
 
   std::optional<NodeId> unary() {
     const auto token = _cursor.peek();
-    if (token.category == TokenCategory::Punct) {
+    if (token.category == TokenCategory::Punctuator) {
       if (const auto op = unary_op(token.punct()); op) {
         _cursor.advance();
         const auto operand = unary();
@@ -88,15 +88,15 @@ private:
   std::optional<NodeId> primary() {
     const auto token = _cursor.peek();
     const auto location = token.location.span;
-    if (token.category == TokenCategory::Int) {
+    if (token.category == TokenCategory::IntegerConstant) {
       _cursor.advance();
       return add(Integer{token.value, token.radix()}, location);
-    } else if (token.category == TokenCategory::Char) {
+    } else if (token.category == TokenCategory::CharacterConstant) {
       _cursor.advance();
       const auto value = bits::escaped_to_byte(token.text);
       if (!value) throw Error{location, NullaryError::Syntax_InvalidCharacter};
       return add(Character{*value, std::string(token.text)}, location);
-    } else if (token.category == TokenCategory::Ident) {
+    } else if (token.category == TokenCategory::Identifier) {
       _cursor.advance();
       const auto name = token.text;
       if (std::ranges::find(_options.functions, name, &Function::name) != _options.functions.end())

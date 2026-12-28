@@ -54,7 +54,7 @@ Token *read_defined(CompileContext &ctx, SourceStack &sources, const MacroTable 
   auto name = sources.read();
   const bool has_paren = name.tok->is_punct(Punct::LParen);
   if (has_paren) name = sources.read();
-  const bool has_name = name.tok->category == TokenCategory::Ident;
+  const bool has_name = name.tok->category == TokenCategory::Identifier;
   if (!has_name) {
     report_error(ctx, {defined_tok, PPNullaryError::ExpectedMacroNameAfterDefined});
     sources.put_back(name);
@@ -89,7 +89,7 @@ std::vector<Token> Preprocessor::expand_until_eof(std::span<const Token> tokens,
 }
 
 bool Preprocessor::try_expand(Token *tok) {
-  if (tok->category != TokenCategory::Ident || tok->dont_expand()) return false;
+  if (tok->category != TokenCategory::Identifier || tok->dont_expand()) return false;
   Macro *macro = _macros.find(*tok);
   if (!macro) return false;
   if (macro->disabled) {

@@ -37,22 +37,23 @@ std::vector<std::string> reprs(std::string text) {
 
 TEST_CASE("IL lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CHECK(reprs("{}()[]:,=+ - -> ... ; c\r\n define cmp.slt sNaN") ==
-        std::vector<std::string>{"Literal({)", "Literal(})", "Literal(()", "Literal())", "Literal([)", "Literal(])",
-                                 "Literal(:)", "Literal(,)", "Literal(=)", "Literal(+)", "Literal(-)", "Literal(->)",
-                                 "Literal(...)", "Keyword(define)", "Identifier(cmp.slt)", "Identifier(sNaN)",
-                                 "EoF()"});
+        std::vector<std::string>{"Punctuator({)", "Punctuator(})", "Punctuator(()", "Punctuator())", "Punctuator([)",
+                                 "Punctuator(])", "Punctuator(:)", "Punctuator(,)", "Punctuator(=)", "Punctuator(+)",
+                                 "Punctuator(-)", "Punctuator(->)", "Punctuator(...)", "Keyword(define)",
+                                 "Identifier(cmp.slt)", "Identifier(sNaN)", "Eof()"});
   CHECK(reprs("%x.1 ^bb0 @f @\"a b\" \"c\" @a+4 @a-4 !t") ==
         std::vector<std::string>{"ValueId(x.1)", "CaretId(bb0)", "SymbolRefId(f)", "SymbolRefId(a b)",
-                                 "StringConstant(c)", "SymbolRefId(a)", "Literal(+)", "Integer(4)", "SymbolRefId(a)",
-                                 "Integer(-4)", "TypeAlias(t)", "EoF()"});
+                                 "StringLiteral(c)", "SymbolRefId(a)", "Punctuator(+)", "IntegerConstant(4)",
+                                 "SymbolRefId(a)", "IntegerConstant(-4)", "TypeAlias(t)", "Eof()"});
   CHECK(reprs("2 -0 1.5 -1e+16 Inf -Inf NaN NaN:0x1 -sNaN:0x1") ==
-        std::vector<std::string>{"Integer(2)", "Integer(-0)", "Float(1.5)", "Float(-1e+16)", "Float(Inf)",
-                                 "Float(-Inf)", "Float(NaN)", "Float(NaN:0x1)", "Float(-sNaN:0x1)", "EoF()"});
+        std::vector<std::string>{"IntegerConstant(2)", "IntegerConstant(-0)", "Float(1.5)", "Float(-1e+16)",
+                                 "Float(Inf)", "Float(-Inf)", "Float(NaN)", "Float(NaN:0x1)", "Float(-sNaN:0x1)",
+                                 "Eof()"});
   CHECK(reprs("18446744073709551616 ! \u00e9 % x") == std::vector<std::string>{"Invalid(18446744073709551616)",
                                                                                "Invalid(!)", "Invalid(\u00e9)",
-                                                                               "Invalid(%)", "Keyword(x)", "EoF()"});
+                                                                               "Invalid(%)", "Keyword(x)", "Eof()"});
   CHECK(reprs("\"a\\q\" x\n@\"b\ny") ==
-        std::vector<std::string>{"Invalid(\"a\\q\" x)", "Invalid(@\"b)", "Identifier(y)", "EoF()"});
+        std::vector<std::string>{"Invalid(\"a\\q\" x)", "Invalid(@\"b)", "Identifier(y)", "Eof()"});
 
   const std::string numbers = "-4 18446744073709551615";
   Lexer integers{SeekableData(numbers)};

@@ -333,7 +333,7 @@ support::SourceLocation Parser::parse_terminator_location() {
 
 u32 Parser::parse_alignment() {
   const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::Int || !std::has_single_bit(next.value) ||
+  if (next.category != TokenCategory::IntegerConstant || !std::has_single_bit(next.value) ||
       next.value > std::numeric_limits<u32>::max())
     throw missing(NullaryError::Alignment_Expected);
   return static_cast<u32>(_cursor.advance().value);
@@ -341,14 +341,14 @@ u32 Parser::parse_alignment() {
 
 u32 Parser::parse_size() {
   const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::Int || next.value > Operation::max_size)
+  if (next.category != TokenCategory::IntegerConstant || next.value > Operation::max_size)
     throw missing(NullaryError::Size_Expected);
   return static_cast<u32>(_cursor.advance().value);
 }
 
 support::SourceLocation Parser::parse_source_location() {
   expect_punct(Punct::LBrack);
-  const Token file = expect(TokenCategory::String, NullaryError::String_Expected);
+  const Token file = expect(TokenCategory::StringLiteral, NullaryError::String_Expected);
   expect_punct(Punct::Comma);
   const u32 line = parse_line_or_column();
   expect_punct(Punct::Comma);
@@ -361,7 +361,7 @@ support::SourceLocation Parser::parse_source_location() {
 u32 Parser::parse_line_or_column() {
   const Token &next = _cursor.peek();
   // An Int stores a negative value in two's complement, which exceeds Location::MAX.
-  if (next.category != TokenCategory::Int || next.value == 0 || next.value > support::Location::MAX)
+  if (next.category != TokenCategory::IntegerConstant || next.value == 0 || next.value > support::Location::MAX)
     throw missing(NullaryError::LineColumn_Expected);
   return static_cast<u32>(_cursor.advance().value);
 }
@@ -384,7 +384,7 @@ std::pair<std::vector<AbiParam>, AbiParam> Parser::parse_function_type() {
 
 void Parser::parse_terminator(Body &body, Block *block) {
   const Token &next = _cursor.peek();
-  const auto op = next.category == TokenCategory::Ident ? find_terminator_op(next.text) : std::nullopt;
+  const auto op = next.category == TokenCategory::Identifier ? find_terminator_op(next.text) : std::nullopt;
   if (!op) throw missing(NullaryError::Terminator_Expected);
   _cursor.advance();
   Terminator terminator{*op};
@@ -413,7 +413,7 @@ void Parser::parse_terminator(Body &body, Block *block) {
 void Parser::parse_switch_cases(Body &body, Block *block, Terminator &terminator) {
   expect_punct(Punct::Comma);
   parse_bracketed_or_empty([&] {
-    const Token value = expect(TokenCategory::Int, NullaryError::Constant_Expected);
+    const Token value = expect(TokenCategory::IntegerConstant, NullaryError::Constant_Expected);
     terminator.case_values.push_back(static_cast<i64>(value.value));
     expect_punct(Punct::Colon);
     const std::size_t index = terminator.successors.size();
@@ -458,13 +458,13 @@ Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
 i64 Parser::parse_offset() {
   const Token &next = _cursor.peek();
   if (next.has_space()) return 0;
-  else if (next.category == TokenCategory::Int && next.text.starts_with('-'))
+  else if (next.category == TokenCategory::IntegerConstant && next.text.starts_with('-'))
     return static_cast<i64>(_cursor.advance().value);
   else if (!next.is_punct(Punct::Plus)) return 0;
   _cursor.advance();
   const Token &digits = _cursor.peek();
   // An integer above the i64 range turns negative in this cast.
-  if (digits.has_space() || digits.category != TokenCategory::Int || digits.text.starts_with('-') ||
+  if (digits.has_space() || digits.category != TokenCategory::IntegerConstant || digits.text.starts_with('-') ||
       static_cast<i64>(digits.value) < 0)
     throw missing(NullaryError::Offset_Expected);
   return static_cast<i64>(_cursor.advance().value);
@@ -546,7 +546,7 @@ bool Parser::at_operand() {
 
 bool Parser::at_literal() {
   const Token &next = _cursor.peek();
-  return next.category == TokenCategory::Int || next.is_category(Category::Float);
+  return next.category == TokenCategory::IntegerConstant || next.is_category(Category::Float);
 }
 
 } // namespace pepp::tc::ssa::detail

@@ -167,7 +167,8 @@ TypeID Parser::parse_type_alias() {
 
 Token Parser::parse_array_length() {
   const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::Int || next.text.starts_with('-')) throw missing(NullaryError::Length_Expected);
+  if (next.category != TokenCategory::IntegerConstant || next.text.starts_with('-'))
+    throw missing(NullaryError::Length_Expected);
   const Token ret = _cursor.advance();
   expect_keyword(Keyword::X);
   return ret;
@@ -221,13 +222,13 @@ DataItem Parser::parse_data_item() {
   const Token length = parse_array_length();
   // i8 is a data type, not a keyword.
   const Token &element = _cursor.peek();
-  if (element.category != TokenCategory::Ident || element.text != "i8")
+  if (element.category != TokenCategory::Identifier || element.text != "i8")
     throw ParserError(UnaryError::Token_Expected, element.location, "i8");
   _cursor.advance();
   expect_punct(Punct::RBrack);
   if (match_keyword(Keyword::Zeroinitializer)) return DataZeros{length.value};
   expect_keyword(Keyword::C);
-  const std::string bytes = expect(TokenCategory::String, NullaryError::String_Expected).string_value();
+  const std::string bytes = expect(TokenCategory::StringLiteral, NullaryError::String_Expected).string_value();
   if (bytes.size() != length.value) throw ParserError(UnaryError::Length_Mismatch, length.location, length.text);
   return DataString{_module.names.intern(bytes)};
 }
@@ -236,7 +237,7 @@ Con Parser::parse_constant(DataType type, ValueClass cls) {
   if (!at_operand() || _cursor.peek().is_category(Category::ValueId)) throw missing(NullaryError::Constant_Expected);
   const Operand operand = parse_operand();
   const Token &tok = operand.token;
-  if (tok.category == TokenCategory::Int && is_integer(cls) &&
+  if (tok.category == TokenCategory::IntegerConstant && is_integer(cls) &&
       !bits::fits_signed_or_unsigned(tok.value, tok.text.starts_with('-'), type.bits))
     throw ParserError(UnaryError::Literal_OutOfRange, tok.location, tok.text);
   return operand_con(operand, cls);
@@ -244,7 +245,7 @@ Con Parser::parse_constant(DataType type, ValueClass cls) {
 
 bool Parser::parse_section_attribute(AttributeKey key, Section &section) {
   if (key != AttributeKey::Section && key != AttributeKey::SectionFlags) return false;
-  const Token value = expect(TokenCategory::String, NullaryError::String_Expected);
+  const Token value = expect(TokenCategory::StringLiteral, NullaryError::String_Expected);
   auto &field = key == AttributeKey::Section ? section.name : section.flags;
   field = _module.names.intern(value.string_value());
   return true;
@@ -293,7 +294,7 @@ AbiParam Parser::parse_result_type() {
 std::pair<DataType, ValueClass> Parser::parse_data_type() {
   const Token &next = _cursor.peek();
   const auto type = ssa::parse_data_type(next.text);
-  if (next.category != TokenCategory::Ident || !type) throw missing(NullaryError::Type_Expected);
+  if (next.category != TokenCategory::Identifier || !type) throw missing(NullaryError::Type_Expected);
   _cursor.advance();
   return {*type, promoted_class(*type, _module.layout).value()};
 }
@@ -301,7 +302,7 @@ std::pair<DataType, ValueClass> Parser::parse_data_type() {
 ValueClass Parser::parse_value_class() {
   const Token &next = _cursor.peek();
   const auto cls = find_value_class(next.text);
-  if (next.category != TokenCategory::Ident || !cls) throw missing(NullaryError::Class_Expected);
+  if (next.category != TokenCategory::Identifier || !cls) throw missing(NullaryError::Class_Expected);
   _cursor.advance();
   return *cls;
 }

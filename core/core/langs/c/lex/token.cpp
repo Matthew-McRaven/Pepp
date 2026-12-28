@@ -44,16 +44,10 @@
 namespace pepp::tc::c {
 
 std::string token_repr(const Token &tok) {
-  using lex::TokenCategory;
   switch (tok.category) {
-  case TokenCategory::Eof: return "EoF()";
-  case TokenCategory::Ident: return fmt::format("Ident({})", tok.text);
-  case TokenCategory::Punct: return fmt::format("Punct({})", tok.text);
   case lex::category_of(Category::PPNumber): return fmt::format("PPNumber({})", tok.text);
   case lex::category_of(Category::Embed): return fmt::format("Embed({})", tok.text);
-  case TokenCategory::String: return fmt::format("String({})", tok.text);
-  case TokenCategory::Char: return fmt::format("Char({})", tok.text);
-  default: return fmt::format("Invalid({})", tok.text);
+  default: return lex::token_repr(tok);
   }
 }
 

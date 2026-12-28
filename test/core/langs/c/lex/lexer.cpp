@@ -56,14 +56,16 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     };
     const Case cases[] = {
         {"", {}},
-        {"x+++1e+2+3;", {"Ident(x)", "Punct(++)", "Punct(+)", "PPNumber(1e+2)", "Punct(+)", "PPNumber(3)", "Punct(;)"}},
-        {"<<=>>=...::.", {"Punct(<<=)", "Punct(>>=)", "Punct(...)", "Punct(::)", "Punct(.)"}},
-        {"\"a\nnext", {"Invalid(\"a)", "Ident(next)"}},
+        {"x+++1e+2+3;",
+         {"Identifier(x)", "Punctuator(++)", "Punctuator(+)", "PPNumber(1e+2)", "Punctuator(+)", "PPNumber(3)",
+          "Punctuator(;)"}},
+        {"<<=>>=...::.", {"Punctuator(<<=)", "Punctuator(>>=)", "Punctuator(...)", "Punctuator(::)", "Punctuator(.)"}},
+        {"\"a\nnext", {"Invalid(\"a)", "Identifier(next)"}},
         // No diagnostic yet, since the token may sit in a skipped #if group.
-        {"'\\x' next", {"Invalid('\\x')", "Ident(next)"}},
-        {"1\0b\0"s, {"PPNumber(1)", "Invalid(\0)"s, "Ident(b)", "Invalid(\0)"s}},
-        {"u8'x' u8\"x\"", {"Ident(u8)", "Char('x')", "String(u8\"x\")"}, LangStandard::C17},
-        {"<: @ \\ ", {"Punct(<)", "Punct(:)", "Invalid(@)", "Invalid(\\)"}, LangStandard::C89},
+        {"'\\x' next", {"Invalid('\\x')", "Identifier(next)"}},
+        {"1\0b\0"s, {"PPNumber(1)", "Invalid(\0)"s, "Identifier(b)", "Invalid(\0)"s}},
+        {"u8'x' u8\"x\"", {"Identifier(u8)", "CharacterConstant('x')", "StringLiteral(u8\"x\")"}, LangStandard::C17},
+        {"<: @ \\ ", {"Punctuator(<)", "Punctuator(:)", "Invalid(@)", "Invalid(\\)"}, LangStandard::C89},
     };
     for (const auto &[text, expected, standard] : cases) {
       CAPTURE(text);
@@ -124,15 +126,15 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
       LexError error = StrayCharacter;
     };
     constexpr Case cases[] = {
-        {"u8", Ident},
-        {"u8name", Ident},
-        {"Lvalue", Ident},
-        {"\"x\"", String},
-        {"u8\"x\"", String, Utf8},
-        {"u\"x\"", String, Utf16},
-        {"U\"x\"", String, Utf32},
-        {"L\"x\"", String, Wide},
-        {"u8'x'", Char, Utf8},
+        {"u8", Identifier},
+        {"u8name", Identifier},
+        {"Lvalue", Identifier},
+        {"\"x\"", StringLiteral},
+        {"u8\"x\"", StringLiteral, Utf8},
+        {"u\"x\"", StringLiteral, Utf16},
+        {"U\"x\"", StringLiteral, Utf32},
+        {"L\"x\"", StringLiteral, Wide},
+        {"u8'x'", CharacterConstant, Utf8},
         {"\"", Invalid, None, UnclosedString},
         {"'", Invalid, None, EmptyChar},
         {"u'a", Invalid, None, UnclosedChar},
@@ -150,7 +152,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
       const auto &token = tokens.front();
       CHECK(token.category == category);
       CHECK(token.text == text);
-      if (category == String || category == Char) CHECK(token.encoding() == encoding);
+      if (category == StringLiteral || category == CharacterConstant) CHECK(token.encoding() == encoding);
       if (category == Invalid) CHECK(token.lex_error() == error);
     }
   }
@@ -161,9 +163,9 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     auto toks = tokenize(ctx, lexer, "foo\\u03B1 foo\xCE\xB1\n");
     REQUIRE(!ctx.has_errors());
     REQUIRE(toks.size() == 3);
-    CHECK(toks[0].category == TokenCategory::Ident);
+    CHECK(toks[0].category == TokenCategory::Identifier);
     CHECK(toks[0].text == "foo\\u03B1");
-    CHECK(toks[1].category == TokenCategory::Ident);
+    CHECK(toks[1].category == TokenCategory::Identifier);
     CHECK(toks[1].text == "foo\xCE\xB1");
     CHECK(toks[0].ident_id() == toks[1].ident_id());
     CHECK(ctx.idents().text(toks[0].ident_id()) == "foo\xCE\xB1");

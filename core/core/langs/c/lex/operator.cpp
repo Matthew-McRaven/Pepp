@@ -24,12 +24,12 @@ bool is_increment_op(const Token &token) noexcept {
 }
 
 std::optional<expr::UnaryOp> unary_op_of(const Token &token) noexcept {
-  if (token.category != lex::TokenCategory::Punct) return std::nullopt;
+  if (token.category != lex::TokenCategory::Punctuator) return std::nullopt;
   else return expr::unary_op(token.punct());
 }
 
 std::optional<expr::BinaryOp> binary_op_of(const Token &token) noexcept {
-  if (token.category != lex::TokenCategory::Punct) return std::nullopt;
+  if (token.category != lex::TokenCategory::Punctuator) return std::nullopt;
   else return expr::binary_op(token.punct());
 }
 
@@ -39,7 +39,7 @@ bool is_assignment_op(const Token &token) noexcept {
 
 std::optional<expr::BinaryOp> compound_op_of(const Token &token) noexcept {
   using enum expr::BinaryOp;
-  if (token.category != lex::TokenCategory::Punct) return std::nullopt;
+  if (token.category != lex::TokenCategory::Punctuator) return std::nullopt;
   switch (token.punct()) {
   case Punct::StarEq: return Multiply;
   case Punct::SlashEq: return Divide;

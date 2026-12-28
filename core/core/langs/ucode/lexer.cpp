@@ -60,7 +60,8 @@ MicroToken MicroLexer::lex_integer(pepp::tc::support::Location start, std::strin
   const bool is_line_number = !is_hex && rest.substr(len).starts_with('.');
   _cursor.advance(len + is_line_number);
   const auto text = _cursor.select();
-  auto tok = make_token(is_line_number ? category_of(MicroCategory::LineNumber) : TokenCategory::Int, start, text);
+  auto tok =
+      make_token(is_line_number ? category_of(MicroCategory::LineNumber) : TokenCategory::IntegerConstant, start, text);
   const auto digits = is_line_number ? text.substr(0, len) : text.substr(prefix);
   tok.value = bits::saturating_u64(digits, bits::base_of(radix));
   if (!is_line_number) tok.set_subcategory(radix);
@@ -82,7 +83,7 @@ MicroToken MicroLexer::lex_token() {
     ret = make_token(TokenCategory::Newline, start, _cursor.select());
   } else if (const auto punct = punct_of(rest[0])) {
     _cursor.advance(1);
-    ret = make_token(TokenCategory::Punct, start, _cursor.select());
+    ret = make_token(TokenCategory::Punctuator, start, _cursor.select());
     ret.set_subcategory(*punct);
   } else if (const auto len = identifier_length(rest)) {
     // UnitPre: and UnitPost: look like symbol declarations.
@@ -96,7 +97,7 @@ MicroToken MicroLexer::lex_token() {
       if (ci_name == ci_sv{"UnitPre"}) ret = make_token(category_of(MicroCategory::UnitPre), start, text);
       else if (ci_name == ci_sv{"UnitPost"}) ret = make_token(category_of(MicroCategory::UnitPost), start, text);
       else ret = make_token(category_of(MicroCategory::SymbolDeclaration), start, text.substr(0, text.size() - 1));
-    } else ret = make_token(TokenCategory::Ident, start, text);
+    } else ret = make_token(TokenCategory::Identifier, start, text);
   } else if (bits::is_ascii_digit(rest[0])) ret = lex_integer(start, rest);
   else if (rest.starts_with("//")) {
     const auto newline = rest.find('\n');

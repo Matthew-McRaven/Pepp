@@ -186,7 +186,7 @@ template <typename Item> void Parser::parse_braced(Item &&item) {
 
 template <typename Predicate> std::optional<Token> Parser::match_keyword(Predicate &&matches) {
   const Token &identifier = _cursor.peek();
-  if (identifier.category != TokenCategory::Ident || !matches(identifier.text)) return std::nullopt;
+  if (identifier.category != TokenCategory::Identifier || !matches(identifier.text)) return std::nullopt;
   return _cursor.advance();
 }
 
@@ -227,7 +227,7 @@ std::optional<pepp::tc::ldscript::Script::Command> Parser::parse_command() {
       {"HIDDEN", &Parser::as_command<&Parser::parse_provide>},
   });
   const Token &keyword = _cursor.peek();
-  if (keyword.category == TokenCategory::Ident) {
+  if (keyword.category == TokenCategory::Identifier) {
     if (const auto rule = std::ranges::find(rules, keyword.text, &std::pair<std::string_view, Rule>::first);
         rule != rules.end()) {
       const Token command_keyword = _cursor.advance();

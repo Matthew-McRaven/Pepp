@@ -21,7 +21,7 @@ std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
   switch (tok.category) {
   case category_of(AsmbCategory::Directive): return fmt::format("Directive({})", tok.text);
   case TokenCategory::Comment: return fmt::format("Comment({})", tok.text);
-  case TokenCategory::Int:
+  case TokenCategory::IntegerConstant:
     if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);
     return fmt::format("IntegerConstant({})", tok.value);
   case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("SymbolDeclaration({})", tok.text);

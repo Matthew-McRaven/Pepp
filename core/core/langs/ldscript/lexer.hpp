@@ -31,11 +31,11 @@ enum class CommentKind : u16 {
 struct Token : lex::TokenHeader {
   constexpr lex::Punct punct() const noexcept { return subcategory<lex::Punct>(); }
   constexpr bool is_assignment() const noexcept {
-    return category == lex::TokenCategory::Punct && punct() >= lex::Punct::Eq && punct() <= lex::Punct::RAngle2Eq;
+    return category == lex::TokenCategory::Punctuator && punct() >= lex::Punct::Eq && punct() <= lex::Punct::RAngle2Eq;
   }
   constexpr CommentKind comment_kind() const noexcept { return subcategory<CommentKind>(); }
   constexpr bool is_name() const noexcept {
-    return category == lex::TokenCategory::Ident || category == lex::TokenCategory::String;
+    return category == lex::TokenCategory::Identifier || category == lex::TokenCategory::StringLiteral;
   }
 };
 

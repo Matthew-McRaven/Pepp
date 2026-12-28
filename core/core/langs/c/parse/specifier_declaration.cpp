@@ -378,7 +378,7 @@ std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileCon
 }
 
 std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols) {
-  if (token.category != lex::TokenCategory::Ident || token.has_flag(TokenFlag::Diagnosed)) return std::nullopt;
+  if (token.category != lex::TokenCategory::Identifier || token.has_flag(TokenFlag::Diagnosed)) return std::nullopt;
   const auto *found = std::get_if<TypedefName>(symbols.lookup(token.ident_id()));
   return found ? std::optional(found->type) : std::nullopt;
 }

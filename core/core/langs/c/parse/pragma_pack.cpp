@@ -93,7 +93,7 @@ std::expected<PackRequest, PackWarning> read_request(ConstSpanCursor &cursor, co
   else if (match_ident(cursor, PPIdent::Pop)) {
     if (!match(cursor, Punct::RParen)) return std::unexpected(PackWarning{PragmaPackWarning::MalformedPackPop, pack});
     else return PackRequest{PackOperation::Pop};
-  } else if (action.category == lex::TokenCategory::Ident)
+  } else if (action.category == lex::TokenCategory::Identifier)
     return std::unexpected(PackWarning{PragmaPackWarning::UnknownPackAction, action, action.text});
   else return std::unexpected(PackWarning{PragmaPackWarning::MalformedPack, pack});
 }

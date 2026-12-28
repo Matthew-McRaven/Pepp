@@ -36,7 +36,7 @@ TEST_CASE("An expression operand replays after a rollback", "[scope:core][scope:
   REQUIRE(second.has_value());
   CHECK(*second == *first);
   CHECK(cursor.matched().size() == 1);
-  CHECK(cursor.advance().category == lex::TokenCategory::Punct);
+  CHECK(cursor.advance().category == lex::TokenCategory::Punctuator);
 }
 
 TEST_CASE("An expression operand's token covers its parentheses", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

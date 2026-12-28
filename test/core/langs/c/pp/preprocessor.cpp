@@ -759,7 +759,7 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
                                                       ")", "\"x\"", "\"t\""});
   std::vector<std::string> decoded;
   for (const auto &tok : list)
-    if (tok.category == lex::TokenCategory::String) decoded.emplace_back(tok.decoded_str);
+    if (tok.category == lex::TokenCategory::StringLiteral) decoded.emplace_back(tok.decoded_str);
   CHECK(decoded == std::vector<std::string>{"x", "t"});
 }
 

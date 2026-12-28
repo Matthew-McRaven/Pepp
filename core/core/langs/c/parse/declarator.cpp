@@ -85,7 +85,7 @@ DeclaratorChunk parse_function_suffix(ParserState &parser, SourceSite open) {
 // name, there may be none.
 Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule) {
   if (!next_is(parser.tokens, Punct::LParen)) {
-    if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Ident)
+    if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Identifier)
       return Declarator{};
     return Declarator{expect_name(parser.tokens, parser.ctx), {}};
   }

@@ -338,7 +338,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
 pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
   lex::AsmbCursor::Checkpoint cp(cursor);
-  const auto name = match(cursor, lex::TokenCategory::Ident);
+  const auto name = match(cursor, lex::TokenCategory::Identifier);
   if (!name) return cp.rollback(), nullptr;
 
   // Determine if this matches an instruction and/or a macro.

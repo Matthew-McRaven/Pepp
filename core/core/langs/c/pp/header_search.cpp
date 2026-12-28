@@ -53,7 +53,7 @@ std::optional<HeaderName> read_header_name(SpanCursor &cursor) {
   auto trial = cursor;
   const Token &tok = trial.peek();
   // Preserve raw backslashes even when the lexer marks a quoted token invalid (e.g., "dir\x.h").
-  const bool quoted = (tok.category == TokenCategory::String && tok.encoding() == LiteralEncoding::None) ||
+  const bool quoted = (tok.category == TokenCategory::StringLiteral && tok.encoding() == LiteralEncoding::None) ||
                       tok.category == TokenCategory::Invalid;
   if (quoted && tok.text.size() >= 2 && tok.text.starts_with('"') && tok.text.ends_with('"')) {
     auto path = std::string(tok.text.substr(1, tok.text.size() - 2));

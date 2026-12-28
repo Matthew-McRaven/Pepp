@@ -72,12 +72,12 @@ std::expected<EmbedParameters, PPError> read_embed_parameters(SpanCursor &cursor
   EmbedParameters parameters;
   while (!cursor.at_end()) {
     const Token &name = cursor.advance();
-    if (name.category == TokenCategory::Ident && match(cursor, Punct::Colon2)) {
+    if (name.category == TokenCategory::Identifier && match(cursor, Punct::Colon2)) {
       const auto spelling = fmt::format("{}::{}", name.text, cursor.advance().text);
       return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, spelling));
     }
     const auto standard_name = strip_underscores(name.text);
-    auto *field = name.category == TokenCategory::Ident ? clause_of(parameters, standard_name) : nullptr;
+    auto *field = name.category == TokenCategory::Identifier ? clause_of(parameters, standard_name) : nullptr;
     if (!field) return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, name.text));
     else if (*field) return std::unexpected(PPError(name, PPUnaryError::DuplicateEmbedParameter, standard_name));
     else if (!cursor.peek().is_punct(Punct::LParen))

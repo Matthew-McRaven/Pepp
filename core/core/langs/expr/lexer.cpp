@@ -140,7 +140,7 @@ std::optional<BinaryOp> binary_op(Punct p) noexcept {
 }
 
 std::string token_repr(const Token &tok) {
-  if (tok.category != lex::TokenCategory::Int) return lex::token_repr(tok);
+  if (tok.category != lex::TokenCategory::IntegerConstant) return lex::token_repr(tok);
   else if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);
   else return fmt::format("IntegerConstant({})", tok.value);
 }
@@ -185,13 +185,13 @@ Token Lexer::lex_token() {
   } else if (_options.character_constants && (len = lex::char_constant_length(rest))) {
     _cursor.advance(len);
     // Omit open and close quotes.
-    ret = make_token(TokenCategory::Char, start, _cursor.select().substr(1, len - 2));
+    ret = make_token(TokenCategory::CharacterConstant, start, _cursor.select().substr(1, len - 2));
   } else if ((_options.percent_identifiers || rest[0] != '%') &&
              (len = identifier_length(rest, _options.identifiers))) {
     _cursor.advance(len);
     // ld also has numbers that start with a letter or $, such as ax and $1F.
     if (_options.integers == Integers::Ld) ret = integer(start);
-    if (ret.category != TokenCategory::Int) ret = name(start);
+    if (ret.category != TokenCategory::IntegerConstant) ret = name(start);
   } else if (const auto punct = lex::match_punct(rest, puncts)) {
     _cursor.advance(to_string(*punct).size());
     ret = make_punct(*punct, start);
@@ -207,7 +207,7 @@ Token Lexer::integer(support::Location start) const noexcept {
   const auto text = _cursor.select();
   const auto parsed = parse_integer(text, _options.integers);
   if (!parsed) return make_token(lex::TokenCategory::Invalid, start, text);
-  Token tok = make_token(lex::TokenCategory::Int, start, text);
+  Token tok = make_token(lex::TokenCategory::IntegerConstant, start, text);
   tok.value = parsed->value;
   tok.set_subcategory(parsed->radix);
   return tok;
@@ -217,11 +217,11 @@ Token Lexer::name(support::Location start) const noexcept {
   const auto text = _cursor.select();
   // The lexer only produces . where it is the location counter.
   if (text == ".") return make_punct(Punct::Dot, start);
-  return make_token(lex::TokenCategory::Ident, start, text);
+  return make_token(lex::TokenCategory::Identifier, start, text);
 }
 
 Token Lexer::make_punct(Punct kind, support::Location start) const noexcept {
-  Token tok = make_token(lex::TokenCategory::Punct, start, _cursor.select());
+  Token tok = make_token(lex::TokenCategory::Punctuator, start, _cursor.select());
   tok.set_subcategory(kind);
   return tok;
 }

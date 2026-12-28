@@ -69,7 +69,7 @@ bool would_paste(const Token &prev, const Token &tok) {
     return true;
   if (prev.is_category(Category::PPNumber) && (first_char == '.' || is_exponent_sign(first_char, last_char)))
     return true;
-  if (prev.category != TokenCategory::Punct) return false;
+  if (prev.category != TokenCategory::Punctuator) return false;
   if (last_char == '.' && (bits::is_ascii_digit(first_char) || first_char == '.')) return true;
   if (last_char == '/' && (first_char == '/' || first_char == '*')) return true;
   std::string joined(prev_text);
