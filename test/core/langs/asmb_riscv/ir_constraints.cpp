@@ -17,14 +17,15 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "../asmb/assemble.hpp"
 #include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb_riscv/codegen.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 
 namespace {
+using asmb_test::assemble;
 using pepp::tc::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
 } // namespace
@@ -54,12 +55,9 @@ TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs
 
 TEST_CASE("RISC-V data arguments are validated during codegen", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::CodegenError;
-  const auto assemble = [](const char *source) {
-    return pepp::tc::assemble_riscv(pepp::tc::RISCVDriverConfig{}, pepp::tc::FormattingConfig{}, source);
-  };
   for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined"}) {
     CAPTURE(source);
-    CHECK(assemble(source).ok());
+    CHECK(assemble<pepp::tc::RISCVDriverConfig>(source).ok());
   }
 
   using UE = E::UnaryError;
@@ -72,7 +70,7 @@ TEST_CASE("RISC-V data arguments are validated during codegen", "[scope:core][sc
            {".byte undefined", UE::Argument_AddressDoesNotFit, "8 bits"},
        }) {
     CAPTURE(source);
-    const auto result = assemble(source);
+    const auto result = assemble<pepp::tc::RISCVDriverConfig>(source);
     REQUIRE(result.diagnostics.count() == 1);
     CHECK(result.diagnostics.cbegin()->second.message == E::to_string(error, bits));
   }
@@ -81,15 +79,12 @@ TEST_CASE("RISC-V data arguments are validated during codegen", "[scope:core][sc
 TEST_CASE("RISC-V instruction arguments are validated at codegen",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::CodegenError;
-  const auto assemble = [](const char *source) {
-    return pepp::tc::assemble_riscv(pepp::tc::RISCVDriverConfig{}, pepp::tc::FormattingConfig{}, source);
-  };
   // An undefined target is only known once linked.
   for (const char *source : {"addi x1, x1, 2047", "addi x1, x1, -2048", "slli x1, x1, 31", "lui x1, 0xFFFFF",
                              "lui x1, %hi(0x12345678)", "l: beq x1, x2, l", "jal x1, undefined",
                              "l: auipc x1, %pcrel_hi(l)"}) {
     CAPTURE(source);
-    CHECK(assemble(source).ok());
+    CHECK(assemble<pepp::tc::RISCVDriverConfig>(source).ok());
   }
 
   using UE = E::UnaryError;
@@ -101,11 +96,11 @@ TEST_CASE("RISC-V instruction arguments are validated at codegen",
            {"l: addi x1, x1, l", UE::Argument_AddressDoesNotFit, "signed 12 bits"},
        }) {
     CAPTURE(source);
-    const auto result = assemble(source);
+    const auto result = assemble<pepp::tc::RISCVDriverConfig>(source);
     REQUIRE(result.diagnostics.count() == 1);
     CHECK(result.diagnostics.cbegin()->second.message == E::to_string(error, bits));
   }
-  const auto odd = assemble("beq x1, x2, 3");
+  const auto odd = assemble<pepp::tc::RISCVDriverConfig>("beq x1, x2, 3");
   REQUIRE(odd.diagnostics.count() == 1);
   CHECK(odd.diagnostics.cbegin()->second.message == E::to_string(E::NullaryError::Argument_OddOffset));
 }

@@ -16,15 +16,16 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "../asmb/assemble.hpp"
 #include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
-#include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
+using asmb_test::assemble;
 using pepp::tc::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
 } // namespace
@@ -48,9 +49,6 @@ TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs
 
 TEST_CASE("Pep/10 arguments are validated at codegen", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using E = pepp::tc::CodegenError;
-  const auto assemble = [](const char *source) {
-    return pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, pepp::tc::FormattingConfig{}, source);
-  };
   for (const char *source : {".BYTE 255", ".BYTE -128", ".WORD 0xFFFF", ".WORD -1", "LDWA 0xFFFF,i", "l: .BYTE l"}) {
     CAPTURE(source);
     CHECK(assemble(source).ok());
@@ -78,9 +76,6 @@ TEST_CASE("Pep/10 arguments are validated at codegen", "[scope:core][scope:core.
 
 TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using pepp::tc::Severity;
-  const auto assemble = [](const char *source) {
-    return pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, pepp::tc::FormattingConfig{}, source);
-  };
   for (const char *source : {"ADDSP 2,d", "SUBSP 2,s"}) {
     CAPTURE(source);
     const auto result = assemble(source);
@@ -94,7 +89,7 @@ TEST_CASE("Pep/10 codegen errors still produce a listing", "[scope:core][scope:c
   using E = pepp::tc::CodegenError;
   const auto source = "LDWA 1,i\n.BYTE 256\nRET\n";
   const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
-  auto result = pepp::tc::assemble_pep10(pepp::tc::Pep10DriverConfig{}, formatting, source);
+  auto result = assemble(source, formatting);
   REQUIRE(result.diagnostics.count() == 1);
   CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, "8 bits"));
   CHECK(result.diagnostics.cbegin()->second.severity == pepp::tc::Severity::Error);

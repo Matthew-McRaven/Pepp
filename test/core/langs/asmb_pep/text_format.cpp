@@ -20,15 +20,11 @@
 #include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
-#include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/source/seekable.hpp"
 #include "core/driver/executable.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
-using asmb_test::data;
 using asmb_test::parse;
 
 // The listing of a Pep/10 `source`, which must assemble without errors.
@@ -127,7 +123,6 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 
 TEST_CASE("Pepp ASM listing formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::PepParser;
   using namespace pepp::tc::lex;
   using pepp::tc::format_source;
   SECTION("Comment-only") {
@@ -151,31 +146,11 @@ ADDA 15,d ;hi)");
     CHECK(listing[2] == "      00");
   }
   SECTION(".END") {
-    const auto assemble = [](std::string txt) {
-      pepp::tc::DiagnosticTable diag;
-      // The lines and tables point into the context, so the caller keeps it.
-      auto context = std::make_unique<pepp::tc::AsmbContext>();
-      auto &ctx = *context;
-      auto p = Parser(ctx, data(txt));
-      auto r = p.parse(diag);
-      auto code = pepp::tc::parser::flatten_macros(ctx, r);
-      auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
-      auto addresses = pepp::tc::pepp_assign_addresses(diag, result.grouped_ir);
-      auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, result.grouped_ir, *ctx.symbol_table());
-      CHECK(diag.count() == 0);
-      return std::make_tuple(std::move(context), std::move(r), std::move(addresses), std::move(object_code));
-    };
-    auto [with_ctx, with_r, with_addresses, with_oc] = assemble("LDWA 5,i\nRET\n.END ;done");
-    auto [without_ctx, without_r, without_addresses, without_oc] = assemble("LDWA 5,i\nRET");
-    const auto bytes = [](const auto &oc) {
-      auto span = oc.object_code->get(0, oc.object_code->size());
-      return std::vector<u8>(span.begin(), span.end());
-    };
-    CHECK(bytes(with_oc) == bytes(without_oc));
-    REQUIRE(with_r.size() == 3);
     const auto listing = listing_of("LDWA 5,i\nRET\n.END ;done");
     REQUIRE(listing.size() == 3);
     CHECK(listing[2] == "                      .END                ;done");
+    // .END generates no object code.
+    CHECK(std::vector(listing.begin(), listing.begin() + 2) == listing_of("LDWA 5,i\nRET"));
   }
 }
 
