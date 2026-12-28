@@ -21,6 +21,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -70,15 +71,15 @@ std::vector<std::vector<std::size_t>> find_jump_tables(const Terminator &termina
   }
 
   std::vector<std::vector<std::size_t>> ret;
-  std::vector<bool> is_single(n);
+  bts::DynamicBitset is_single(n);
   for (std::size_t i = 0; i < n; i = last_element[i] + 1)
-    if (last_element[i] == i) is_single[cases[i].second] = true;
+    if (last_element[i] == i) is_single.set(cases[i].second);
     else {
       std::vector<std::size_t> &table = ret.emplace_back();
       for (std::size_t j = i; j <= last_element[i]; ++j) table.push_back(cases[j].second);
     }
   for (std::size_t i = 0; i < n; ++i)
-    if (is_single[i]) ret.push_back({i});
+    if (is_single.test(i)) ret.push_back({i});
   return ret;
 }
 

@@ -42,6 +42,7 @@
 #include <expected>
 #include <ranges>
 #include <span>
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -193,12 +194,12 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
   };
   inherit(block);
   // Indexed by Block::id.
-  std::vector<bool> searched(state.added_params.size());
+  bts::DynamicBitset searched(state.added_params.size());
   while (!worklist.empty()) {
     Block &next = *worklist.back();
     worklist.pop_back();
-    if (searched[next.id]) continue;
-    searched[next.id] = true;
+    if (searched.test(next.id)) continue;
+    searched.set(next.id);
     if (std::ranges::contains(load_preds, &next)) {
       ret.load_preds.push_back(&next);
       continue;

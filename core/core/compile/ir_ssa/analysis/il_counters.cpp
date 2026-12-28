@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include "core/compile/ir_ssa/runtime_libcalls.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -57,12 +58,12 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
   std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
   const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };
   counter(IlCounter::Blocks) = fn.blocks.size();
-  std::vector<bool> defined(fn.tmps.size());
+  bts::DynamicBitset defined(fn.tmps.size());
   for (const Block *block : fn.blocks) {
     counter(IlCounter::BlockParams) += block->params.size();
-    for (const TmpID param : block->params) defined[param.value] = true;
+    for (const TmpID param : block->params) defined.set(param.value);
     for (const Ins &ins : block->ins) {
-      if (ins.to) defined[ins.to.index] = true;
+      if (ins.to) defined.set(ins.to.index);
       ++counters[opcode_counter(ins.op.opcode)];
       if (ins.op.opcode == Opcode::Nop) continue;
       ++counter(IlCounter::Instructions);
@@ -76,7 +77,7 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
     }
     if (block->terminator.op != TerminatorOp::None) ++counters[terminator_counter(block->terminator.op)];
   }
-  counter(IlCounter::Tmps) = std::ranges::count(defined, true);
+  counter(IlCounter::Tmps) = defined.count();
   return counters;
 }
 

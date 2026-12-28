@@ -56,6 +56,7 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 #include "core/ds/hash/fnv.hpp"
 
 namespace pepp::tc::ssa {
@@ -331,9 +332,9 @@ void rewrite_uses(ValueNumbering &numbering) {
 // must pass the reverse postorder from before the folds.
 void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
   const ControlFlowGraph folded(fn);
-  std::vector<bool> needed(fn.tmps.size());
+  bts::DynamicBitset needed(fn.tmps.size());
   const auto need = [&](Ref ref) {
-    if (ref.is_tmp()) needed[ref.index] = true;
+    if (ref.is_tmp()) needed.set(ref.index);
   };
   for (const Block *block : folded.rpo) for_each_use(fn, *block, need);
   // One backward pass finds every needed definition, since each precedes its readers in rpo.
@@ -342,7 +343,7 @@ void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
     if (folded.is_reachable(block)) continue;
     for (std::size_t i = block->ins.size(); i-- > 0;) {
       Ins &ins = block->ins[i];
-      if (!ins.to || !needed[ins.to.index] || is_pinned(fn, ins)) continue;
+      if (!ins.to || !needed.test(ins.to.index) || is_pinned(fn, ins)) continue;
       for_each_operand(fn, ins, need);
       ins.set_location({});
       moved.push_back(ins);

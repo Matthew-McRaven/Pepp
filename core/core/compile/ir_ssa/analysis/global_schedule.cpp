@@ -43,19 +43,20 @@
 #include <stdexcept>
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns flags indexed by TmpID, true for the entry block's parameters and for temporaries read, even indirectly, by a
-// terminator or non-removable instruction. Parameters that only pass values to each other stay false.
-std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists) {
-  std::vector<bool> used(fn.tmps.size());
+// Returns a bit set indexed by TmpID, with the entry block's parameters and the temporaries read, even indirectly, by a
+// terminator or non-removable instruction. Omits parameters that only pass values to each other.
+bts::DynamicBitset find_used(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists) {
+  bts::DynamicBitset used(fn.tmps.size());
   std::vector<TmpID> work;
   const auto mark_used = [&](Ref ref) {
-    if (ref.is_tmp() && !used[ref.index]) {
-      used[ref.index] = true;
+    if (ref.is_tmp() && !used.test(ref.index)) {
+      used.set(ref.index);
       work.push_back(ref.tmp_id());
     }
   };
@@ -86,13 +87,13 @@ struct EarlyScheduler {
   const UseDefLists &lists;
   // Indexed by TmpID. Null until scheduled.
   std::vector<const Block *> blocks;
-  // Indexed by TmpID. True once schedule() enters the temporary, to detect a cycle.
-  std::vector<bool> visited;
+  // Indexed by TmpID. Set once schedule() enters the temporary, to detect a cycle.
+  bts::DynamicBitset visited;
 
   const Block *schedule(TmpID tmp) {
     if (blocks[tmp.value]) return blocks[tmp.value];
-    else if (visited[tmp.value]) throw std::logic_error("global_schedule: a definition depends on its own result");
-    visited[tmp.value] = true;
+    else if (visited.test(tmp.value)) throw std::logic_error("global_schedule: a definition depends on its own result");
+    visited.set(tmp.value);
     const Block *def_block = lists.def_block(tmp);
     if (!def_block) throw std::logic_error("global_schedule: an operand has no definition");
     const Ins *ins = lists.def_ins(tmp);
@@ -116,7 +117,7 @@ struct LateScheduler {
   const LoopInfo &loops;
   const UseDefLists &lists;
   // Indexed by TmpID.
-  const std::vector<bool> used;
+  const bts::DynamicBitset used;
   const std::vector<const Block *> &early_blocks;
   // Indexed by TmpID. Null until scheduled, and for a removed definition.
   std::vector<const Block *> &blocks;
@@ -125,7 +126,7 @@ struct LateScheduler {
   const Block *schedule(TmpID tmp) {
     if (blocks[tmp.value]) return blocks[tmp.value];
     const Ins *ins = lists.def_ins(tmp);
-    if (!used[tmp.value] && (!ins || is_removable(*ins))) return nullptr;
+    if (!used.test(tmp.value) && (!ins || is_removable(*ins))) return nullptr;
     // EarlyScheduler leaves a parameter or pinned instruction in its defining block.
     else if (!ins || is_pinned(fn, *ins)) return blocks[tmp.value] = early_blocks[tmp.value];
     const Block *latest = nullptr;
@@ -154,7 +155,7 @@ struct LateScheduler {
   bool passes_to_used_param(const Terminator &terminator, TmpID tmp) const {
     for (const BlockCall &successor : terminator.successors)
       for (std::size_t i = 0; i < successor.args.size(); ++i)
-        if (successor.args[i] == Ref::tmp(tmp) && used[successor.block->params.at(i).value]) return true;
+        if (successor.args[i] == Ref::tmp(tmp) && used.test(successor.block->params.at(i).value)) return true;
     return false;
   }
 
@@ -180,7 +181,7 @@ GlobalSchedule::GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, 
   if (cfg.rpo.size() != fn.blocks.size())
     throw std::logic_error("global_schedule: the function has an unreachable block");
   EarlyScheduler early{fn, dominators, lists, std::vector<const Block *>(fn.tmps.size()),
-                       std::vector<bool>(fn.tmps.size())};
+                       bts::DynamicBitset(fn.tmps.size())};
   // Visiting blocks in reverse postorder schedules most operands before their readers, keeping the recursion shallow.
   for (const Block *block : cfg.rpo) {
     for (const TmpID param : block->params) early.schedule(param);
