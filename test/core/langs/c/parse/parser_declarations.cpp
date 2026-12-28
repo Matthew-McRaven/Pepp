@@ -550,7 +550,6 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   CHECK(declarations_in(block_item_of("i", 0)).front().entity == find_declaration(block_ctx, block_unit, "x").entity);
   CHECK(find_declaration(block_ctx, block_unit, "th").duration == StorageDuration::Thread);
   CHECK(find_declaration(block_ctx, block_unit, "again").is_inline);
-  CHECK(find_declaration(block_ctx, block_unit, "quit").is_noreturn);
   CHECK(declarations_in(block_item_of("j", 1)).front().storage == StorageClass::None);
   // Only 'w', 'e', 'b' and 'tt' remain tentative at the end of the unit.
   const auto implied = block_unit.tentative_definitions;

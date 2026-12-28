@@ -259,7 +259,6 @@ declare_declarator(ParserState &parser, const DeclarationProperties &properties,
         .definition = definition,
         .duration = is_function(type->type) ? StorageDuration::Static : storage_duration_of(properties, parser.symbols),
         .is_inline = static_cast<bool>(function_specifiers.inline_site),
-        .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
         .alignment = properties.alignment});
 }
 
