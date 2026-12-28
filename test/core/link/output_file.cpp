@@ -56,18 +56,18 @@ SECTIONS {
   /DISCARD/ : { *(.gone) }
 })");
   REQUIRE(diag.count() == 0);
-  LinkConfig config;
-  config.entry = std::move(entry);
-  config.inputs.push_back({LinkInput::Script{std::move(script)}});
-  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
-                                        {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 4}},
-                                       {{"main", 2, 1}, {"value"}, {"none"}, {"dead"}}, {{2, 1, type, symbol, 2}})});
-  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 4, {4, 5}},
-                                        {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
-                                        {".none", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE},
-                                        {".gone", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {9}}},
-                                       {{"value", 3, 0}, {"none", 4, 0}, {"dead", 5, 0}})});
-  return do_link(std::move(config));
+  LinkOptions options;
+  options.entry = std::move(entry);
+  options.inputs.push_back({LinkInput::Script{std::move(script)}});
+  options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
+                                         {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 4}},
+                                        {{"main", 2, 1}, {"value"}, {"none"}, {"dead"}}, {{2, 1, type, symbol, 2}})});
+  options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 4, {4, 5}},
+                                         {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
+                                         {".none", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE},
+                                         {".gone", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {9}}},
+                                        {{"value", 3, 0}, {"none", 4, 0}, {"dead", 5, 0}})});
+  return do_link(std::move(options));
 }
 
 // Returns the entry point of a link's output.
@@ -186,13 +186,13 @@ TEST_CASE("Flattened segments of an executable", "[scope:core][scope:core.link][
   .bss : { *(.bss) }
 })");
   REQUIRE(diag.count() == 0);
-  LinkConfig config;
-  config.inputs.push_back({LinkInput::Script{std::move(script)}});
-  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
-                                        {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
-                                        {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 2}},
-                                       {})});
-  const auto result = do_link(std::move(config));
+  LinkOptions options;
+  options.inputs.push_back({LinkInput::Script{std::move(script)}});
+  options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
+                                         {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
+                                         {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 2}},
+                                        {})});
+  const auto result = do_link(std::move(options));
   for (const auto &diagnostic : result.diagnostics) UNSCOPED_INFO(describe(result, diagnostic));
   REQUIRE(result.diagnostics.empty());
   const auto elf = reread<ElfBits::b32, ElfEndian::le>(result);
@@ -214,15 +214,15 @@ TEST_CASE("Executable inputs", "[scope:core][scope:core.link][kind:int][arch:pep
     pepp::tc::DiagnosticTable diag;
     auto script = pepp::tc::ldscript::parse(diag, "SECTIONS { .text 0x100 : { *(.text) } }");
     REQUIRE(diag.count() == 0);
-    LinkConfig config;
-    config.inputs.push_back({LinkInput::Script{std::move(script)}});
-    config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}}},
-                                         {{"call"}}, {{2, 1, RelocationsPep::R_PEP10_ABS16, "call"}})});
-    config.inputs.push_back(
+    LinkOptions options;
+    options.inputs.push_back({LinkInput::Script{std::move(script)}});
+    options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}}},
+                                          {{"call"}}, {{2, 1, RelocationsPep::R_PEP10_ABS16, "call"}})});
+    options.inputs.push_back(
         {object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {7, 7, 7, 7}, 0x8000}}, symbols, {},
                      ElfFileType::ET_EXEC),
          just_symbols});
-    const auto result = do_link(std::move(config));
+    const auto result = do_link(std::move(options));
     CHECK(result.diagnostics.size() == 0);
     return reread<ElfBits::b32, ElfEndian::le>(result);
   };
@@ -253,7 +253,7 @@ TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link
   REQUIRE(diag.count() == 0);
   ExecutableSpec spec;
   const auto source = ".SECTION \"memvec\", \"rw\"\n.BURN 0xFFFF\n.WORD 1\n.WORD 2\n";
-  spec.sources.push_back(AssemblySource{"os.pep", Pep9DriverConfig{}, {}, source});
+  spec.sources.push_back(AssemblySource{"os.pep", Pep9DriverOptions{}, {}, source});
   spec.link.inputs.push_back({LinkInput::Script{std::move(script)}});
   auto result = assemble_and_link(std::move(spec));
   for (const auto &[_, diagnostic] : result.assemblies[0].diagnostics) UNSCOPED_INFO(diagnostic.message);
@@ -272,9 +272,9 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   const fs::path output = "link_errors.out";
   fs::remove(output);
   ExecutableSpec spec;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler}};
+  const FormattingOptions formatting{.listings = {ListingKind::Assembler}};
   spec.sources.push_back(
-      AssemblySource{"user.pep", Pep10DriverConfig{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
+      AssemblySource{"user.pep", Pep10DriverOptions{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
   spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep_user_script()}});
   spec.link.output = output;
   spec.link.noinhibit_exec = true;
@@ -318,14 +318,14 @@ TEST_CASE("Section address checks", "[scope:core][scope:core.link][kind:int][arc
   .top 0xFFFE : { *(.top) }
 })");
   REQUIRE(diag.count() == 0);
-  LinkConfig config;
-  config.inputs.push_back({LinkInput::Script{std::move(script)}});
-  config.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 4},
-                                        {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 1},
-                                        {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 2},
-                                        {".top", SHT_PROGBITS, SHF_ALLOC, 4}},
-                                       {})});
-  const auto result = do_link(std::move(config));
+  LinkOptions options;
+  options.inputs.push_back({LinkInput::Script{std::move(script)}});
+  options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 4},
+                                         {".bss", SHT_NOBITS, SHF_ALLOC | SHF_WRITE, 1},
+                                         {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 2},
+                                         {".top", SHT_PROGBITS, SHF_ALLOC, 4}},
+                                        {})});
+  const auto result = do_link(std::move(options));
   std::vector<Diagnostic> checked;
   for (const auto &diagnostic : result.diagnostics) UNSCOPED_INFO(describe(result, diagnostic));
   for (const auto &diagnostic : result.diagnostics)

@@ -20,7 +20,7 @@
 #include <string>
 #include <variant>
 #include "core/formats/elf/packed_input_group.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 
 namespace pepp::link {
 // Returns the name of a file matching ld's formatting. An in-memory file has no path and prints as <memory>.

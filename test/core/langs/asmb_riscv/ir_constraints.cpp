@@ -58,7 +58,7 @@ TEST_CASE("RISC-V data arguments are validated while generating object code",
   using E = pepp::tc::ObjectCodeError;
   for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined"}) {
     CAPTURE(source);
-    CHECK(assemble<pepp::tc::RISCVDriverConfig>(source).ok());
+    CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }
 
   using UE = E::UnaryError;
@@ -71,7 +71,7 @@ TEST_CASE("RISC-V data arguments are validated while generating object code",
            {".byte undefined", UE::Argument_AddressDoesNotFit, "8 bits"},
        }) {
     CAPTURE(source);
-    const auto result = assemble<pepp::tc::RISCVDriverConfig>(source);
+    const auto result = assemble<pepp::tc::RISCVDriverOptions>(source);
     REQUIRE(result.diagnostics.count() == 1);
     CHECK(result.diagnostics.cbegin()->second.message == E::to_string(error, bits));
   }
@@ -85,7 +85,7 @@ TEST_CASE("RISC-V instruction arguments are validated while generating object co
                              "lui x1, %hi(0x12345678)", "l: beq x1, x2, l", "jal x1, undefined",
                              "l: auipc x1, %pcrel_hi(l)"}) {
     CAPTURE(source);
-    CHECK(assemble<pepp::tc::RISCVDriverConfig>(source).ok());
+    CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
   }
 
   using UE = E::UnaryError;
@@ -97,11 +97,11 @@ TEST_CASE("RISC-V instruction arguments are validated while generating object co
            {"l: addi x1, x1, l", UE::Argument_AddressDoesNotFit, "signed 12 bits"},
        }) {
     CAPTURE(source);
-    const auto result = assemble<pepp::tc::RISCVDriverConfig>(source);
+    const auto result = assemble<pepp::tc::RISCVDriverOptions>(source);
     REQUIRE(result.diagnostics.count() == 1);
     CHECK(result.diagnostics.cbegin()->second.message == E::to_string(error, bits));
   }
-  const auto odd = assemble<pepp::tc::RISCVDriverConfig>("beq x1, x2, 3");
+  const auto odd = assemble<pepp::tc::RISCVDriverOptions>("beq x1, x2, 3");
   REQUIRE(odd.diagnostics.count() == 1);
   CHECK(odd.diagnostics.cbegin()->second.message == E::to_string(E::NullaryError::Argument_OddOffset));
 }

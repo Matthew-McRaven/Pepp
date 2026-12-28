@@ -33,39 +33,39 @@
 
 namespace pepp::tc {
 
-struct ListingConfig {
+struct ListingOptions {
   bool omit_false_conditionals = false;
   bool omit_debugging_directives = false;
   bool include_macro_expansions = false;
   bool list_macro_definitions = false;
 };
 // The produce outputs besides the ELF.
-struct FormattingConfig {
-  ListingConfig listing_config;
+struct FormattingOptions {
+  ListingOptions listing_options;
   // Format the IR as source code, unless parsing fails fatally.
   bool source = false;
   // Listings to produce, if assembly succeeds.
   std::set<ListingKind> listings;
 };
-FormattingConfig default_formatting(Architecture arch);
+FormattingOptions default_formatting(Architecture arch);
 
-// Per-architecture assembler configuration.
-struct RISCVDriverConfig {
+// Assembler options for one architecture.
+struct RISCVDriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
   std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   DebugLineFiles debug_files;
 };
-struct Pep10DriverConfig {
+struct Pep10DriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
   std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   DebugLineFiles debug_files;
 };
 // Pep/9 does not support macros.
-struct Pep9DriverConfig {
+struct Pep9DriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
   DebugLineFiles debug_files;
 };
-using DriverConfig = std::variant<RISCVDriverConfig, Pep10DriverConfig, Pep9DriverConfig>;
+using DriverOptions = std::variant<RISCVDriverOptions, Pep10DriverOptions, Pep9DriverOptions>;
 
 class DriverResult {
 public:
@@ -92,15 +92,15 @@ private:
 };
 
 // Dispatch to the assembler based on the target architecture.
-DriverResult assemble(const DriverConfig &config, const FormattingConfig &, std::string source);
+DriverResult assemble(const DriverOptions &options, const FormattingOptions &, std::string source);
 
 // Per-architecture entry points, for callers that already know the target.
-DriverResult assemble_riscv(const RISCVDriverConfig &config, const FormattingConfig &, std::string source);
-DriverResult assemble_pep10(const Pep10DriverConfig &config, const FormattingConfig &, std::string source);
+DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingOptions &, std::string source);
+DriverResult assemble_pep10(const Pep10DriverOptions &options, const FormattingOptions &, std::string source);
 // Assembles the lines held by the context. The result takes ownership of it.
-DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingConfig &,
+DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingOptions &,
                             std::unique_ptr<AsmbContext> context);
-DriverResult assemble_pep9(const Pep9DriverConfig &config, const FormattingConfig &, std::string source);
+DriverResult assemble_pep9(const Pep9DriverOptions &options, const FormattingOptions &, std::string source);
 
 // Defines each external symbol (e.g., from the command line) as a weak constant.
 void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,

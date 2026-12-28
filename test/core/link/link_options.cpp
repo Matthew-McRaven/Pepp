@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 #include <catch.hpp>
 #include <filesystem>
 #include <fstream>
@@ -31,8 +31,8 @@ namespace {
 using namespace link_test;
 using std::filesystem::path;
 
-LinkConfig config_of(auto &&...inputs) {
-  LinkConfig ret;
+LinkOptions options_of(auto &&...inputs) {
+  LinkOptions ret;
   (ret.inputs.push_back({std::forward<decltype(inputs)>(inputs)}), ...);
   return ret;
 }
@@ -49,15 +49,15 @@ std::vector<std::string> messages_of(const LinkContext &context) {
 TEST_CASE("e2e linking", "[scope:core][scope:core.link][kind:unit][arch:*]") {
   using enum SymbolBinding;
   using enum SymbolType;
-  write_bytes("link_config_a.o", bytes_of({{"main", true}, {"needed", false}, {"also", false}}));
-  write_bytes("link_config_lib.a", archive_bytes_of({{{"needed", true}, {"missing", false}}}));
+  write_bytes("link_options_a.o", bytes_of({{"main", true}, {"needed", false}, {"also", false}}));
+  write_bytes("link_options_lib.a", archive_bytes_of({{{"needed", true}, {"missing", false}}}));
   auto in_memory = archive_of({{{"also", true}}});
 
   // The class comes from the first input's member. a.o is linked twice.
-  const auto result = do_link(config_of(path("link_config_lib.a"), path("link_config_a.o"),
-                                        to_input_archive(in_memory).value(),
-                                        object_of({{"t", true, STB_GLOBAL, STT_TLS}}),
-                                        object_of({{"t", false, STB_GLOBAL, STT_OBJECT}}), path("link_config_a.o")));
+  const auto result =
+      do_link(options_of(path("link_options_lib.a"), path("link_options_a.o"), to_input_archive(in_memory).value(),
+                         object_of({{"t", true, STB_GLOBAL, STT_TLS}}),
+                         object_of({{"t", false, STB_GLOBAL, STT_OBJECT}}), path("link_options_a.o")));
   // Non-fatal errors do not stop the link, which still writes the in-memory output. The member's missing is not an
   // error, since no relocation uses it.
   CHECK(result.diagnostics.count(Severity::Fatal) == 0);
@@ -65,24 +65,24 @@ TEST_CASE("e2e linking", "[scope:core][scope:core.link][kind:unit][arch:*]") {
   CHECK(messages_of(result) ==
         std::vector<std::string>{
             "t: TLS definition in <memory> mismatches non-TLS reference in <memory>",
-            "link_config_a.o: multiple definition of `main'; link_config_a.o: first defined here"});
+            "link_options_a.o: multiple definition of `main'; link_options_a.o: first defined here"});
 
   // A fatal error stops the link.
-  const auto missing = do_link(config_of(object_of({{"a", true}}), path("link_config_missing.o")));
+  const auto missing = do_link(options_of(object_of({{"a", true}}), path("link_options_missing.o")));
   CHECK(entries_of(missing.diagnostics) ==
         std::vector<Diagnostic>{{Severity::Fatal, InputGroupError::Code::CannotOpen, ConfigInputID{1}}});
-  CHECK(messages_of(missing) == std::vector<std::string>{"link_config_missing.o: cannot open file"});
-  CHECK(messages_of(do_link(config_of(path("link_config_missing.o")))) ==
-        std::vector<std::string>{"link_config_missing.o: cannot open file"});
-  CHECK(messages_of(do_link(config_of())) == std::vector<std::string>{"no ELF input files"});
+  CHECK(messages_of(missing) == std::vector<std::string>{"link_options_missing.o: cannot open file"});
+  CHECK(messages_of(do_link(options_of(path("link_options_missing.o")))) ==
+        std::vector<std::string>{"link_options_missing.o: cannot open file"});
+  CHECK(messages_of(do_link(options_of())) == std::vector<std::string>{"no ELF input files"});
 }
 
 TEST_CASE("Existing files don't break the temporary+rewrite trick", "[scope:core][scope:core.link][kind:int][arch:*]") {
   namespace fs = std::filesystem;
   write_bytes("link_output_a.o", bytes_of({{"main", true}}));
-  LinkConfig config = config_of(path("link_output_a.o"));
-  config.output = path("link_output_a.o");
-  const auto result = do_link(std::move(config));
+  LinkOptions options = options_of(path("link_output_a.o"));
+  options.output = path("link_output_a.o");
+  const auto result = do_link(std::move(options));
   // The rename leaves no temporary output behind.
   for (const auto &entry : fs::directory_iterator(fs::current_path()))
     CHECK_FALSE(entry.path().extension() == ".pld");
@@ -99,7 +99,7 @@ TEST_CASE("linker scripts", "[scope:core][scope:core.link][kind:unit][arch:*]") 
   write_text("link_script_plain.ld", "INPUT(link_script_a.o)\nENTRY(a)");
 
   // A -T script and a plain script are each replaced INPUT/GROUP files.
-  const auto result = do_link(config_of(LinkInput::Script{path("link_script_t.ld")}, path("link_script_plain.ld")));
+  const auto result = do_link(options_of(LinkInput::Script{path("link_script_t.ld")}, path("link_script_plain.ld")));
   // Both objects define a; b.o must be linked first.
   CHECK(messages_of(result) ==
         std::vector<std::string>{"link_script_a.o: multiple definition of `a'; link_script_b.o: first defined here"});
@@ -113,7 +113,7 @@ TEST_CASE("linker scripts", "[scope:core][scope:core.link][kind:unit][arch:*]") 
   write_text("link_script_nested.ld", "y = 2; INPUT(link_script_a.o)");
   Diagnostics diagnostics;
   const auto parsed =
-      parse_scripts(diagnostics, config_of(path("link_script_b.o"), path("link_script_outer.ld")).inputs);
+      parse_scripts(diagnostics, options_of(path("link_script_b.o"), path("link_script_outer.ld")).inputs);
   CHECK(diagnostics.size() == 0);
   REQUIRE(parsed.inputs.size() == 2);
   CHECK(std::get<LinkInput::Opened>(parsed.inputs[1].source).path == path("link_script_a.o"));
@@ -122,6 +122,6 @@ TEST_CASE("linker scripts", "[scope:core][scope:core.link][kind:unit][arch:*]") 
 
 TEST_CASE("linker script errors", "[scope:core][scope:core.link][kind:unit][arch:*][!throws]") {
   write_text("link_script_bad.ld", "ENTRY(");
-  CHECK(messages_of(do_link(config_of(path("link_script_bad.ld")))) ==
+  CHECK(messages_of(do_link(options_of(path("link_script_bad.ld")))) ==
         std::vector<std::string>{"link_script_bad.ld:1:7: expected a name"});
 }

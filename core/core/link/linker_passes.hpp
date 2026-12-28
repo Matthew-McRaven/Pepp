@@ -28,8 +28,8 @@
 #include "core/link/diagnostics.hpp"
 #include "core/link/entry.hpp"
 #include "core/link/file_name.hpp"
-#include "core/link/link_config.hpp"
 #include "core/link/link_context.hpp"
+#include "core/link/link_options.hpp"
 #include "core/link/link_view.hpp"
 #include "core/link/map_file.hpp"
 #include "core/link/output_file.hpp"
@@ -40,9 +40,9 @@
 
 namespace pepp::link {
 
-// Run every step of the linker for a given config, stopping at the first Fatal diagnostic.
+// Run every step of the linker for the given options, stopping at the first Fatal diagnostic.
 // Check ok() before using the result.
-LinkContext do_link(LinkConfig &&config);
+LinkContext do_link(LinkOptions &&options);
 
 // Move the output from temporary to path and mark it executable if the link has no errors, or if keep_on_error and no
 // Fatal errors. Otherwise, delete it. An anonymous output (path is nullopt) stays as it is.
@@ -52,7 +52,7 @@ void close_output(LinkContext &context, const std::optional<std::filesystem::pat
 // The steps of do_link that run once the inputs are in a group.
 // TODO: still missing many steps.
 template <bts::ElfBits B, bts::ElfEndian E>
-void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &group, const LinkConfig &config) {
+void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &group, const LinkOptions &options) {
   auto &diagnostics = context.diagnostics;
   auto &inputs = context.inputs;
   auto &files = context.files;
@@ -130,11 +130,11 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     LinkView<B, E> link{group, files, inputs, context.symbols, *context.placements, outputs};
     link.definitions = (context.definitions = resolved_symbol_definitions(link));
     context.summary = std::make_unique<InputSummary>(summarize_inputs(link));
-    const auto entry = entry_address(diagnostics, link, context.script, config.entry, sections);
-    const auto temporary = config.output ? std::optional(temporary_output(*config.output)) : std::nullopt;
+    const auto entry = entry_address(diagnostics, link, context.script, options.entry, sections);
+    const auto temporary = options.output ? std::optional(temporary_output(*options.output)) : std::nullopt;
     context.output = create_executable_output(diagnostics, link, sections, entry, temporary);
-    if (config.map) write_link_map(context, *config.map);
-    close_output(context, config.output, temporary, config.noinhibit_exec);
+    if (options.map) write_link_map(context, *options.map);
+    close_output(context, options.output, temporary, options.noinhibit_exec);
   }
 }
 } // namespace pepp::link

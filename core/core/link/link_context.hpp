@@ -47,7 +47,7 @@ struct LinkContext {
   std::vector<OutputSymbolDefinition> definitions;
   // The output section of each placeable input section.
   std::optional<SectionPlacements> placements;
-  // The linked executable as a mapping of the file at LinkConfig::output, or an anonymous mapping
+  // The linked executable as a mapping of the file at LinkOptions::output, or an anonymous mapping
   // otherwise. May be read-only or read-write, but you should only
   // use it as-if read-only.
   std::shared_ptr<bts::MappedFile> output;

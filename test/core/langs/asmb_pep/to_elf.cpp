@@ -560,7 +560,7 @@ x:       .WORD   5
   const std::string name = "reopen.pep";
   pepp::tc::ExecutableSpec spec;
   spec.sources.push_back(pepp::tc::AssemblySource{
-      name, pepp::tc::Pep10DriverConfig{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
+      name, pepp::tc::Pep10DriverOptions{}, {.listings = {pepp::tc::ListingKind::Assembler}}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -585,7 +585,7 @@ x:       .WORD   5
 
 TEST_CASE("Listing line program rows match printout", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {
   using namespace pepp::tc;
-  auto result = assemble_pep9(Pep9DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(LDWA 1,i
+  auto result = assemble_pep9(Pep9DriverOptions{}, {.listings = {ListingKind::Assembler}}, R"(LDWA 1,i
 .BLOCK 6
 .BURN 0xFFFF
 RET
@@ -609,9 +609,9 @@ RET
 
 TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using namespace pepp::tc;
-  const FormattingConfig formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
-  auto result = assemble_pep10(Pep10DriverConfig{}, formatting,
-                               "LDWA 1,i ;Load one\n;Only a comment\n\nRET\n.BLOCK 5 ;five\n");
+  const FormattingOptions formatting{.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary}};
+  auto result =
+      assemble_pep10(Pep10DriverOptions{}, formatting, "LDWA 1,i ;Load one\n;Only a comment\n\nRET\n.BLOCK 5 ;five\n");
   REQUIRE(result.ok());
   // Each listing has its own line table, named after the source.
   const auto tables =
@@ -660,7 +660,7 @@ TEST_CASE("Relocatable assembler output", "[scope:core][scope:core.langs][kind:i
   const auto rel = ElfFileType::ET_REL;
 
   SECTION("Pep/10") {
-    auto result = assemble_pep10(Pep10DriverConfig{}, {.listings = {ListingKind::Assembler}}, R"(.SECTION ".text","rx"
+    auto result = assemble_pep10(Pep10DriverOptions{}, {.listings = {ListingKind::Assembler}}, R"(.SECTION ".text","rx"
 main:LDWA 1,i
 mid:
 loop:BR loop
@@ -789,7 +789,7 @@ RET
   }
   // RISC-V shares the writer. Validate that the output type is respected.
   SECTION("RISC-V") {
-    auto rv = assemble_riscv(RISCVDriverConfig{}, {}, R"(.SECTION ".text", "rx"
+    auto rv = assemble_riscv(RISCVDriverOptions{}, {}, R"(.SECTION ".text", "rx"
 addi x0, x0, 0
 .SECTION ".data", "rw"
 y: .word 1
@@ -803,7 +803,7 @@ y: .word 1
   // Absolute placement cannot be expressed in an ET_REL yet.
   SECTION("Allow .ORG and .BURN") {
     // .ORG pads its section with zeros up to an offset.
-    auto org = assemble_pep10(Pep10DriverConfig{}, {}, ".ORG 0x0004\nLDWA 1,i\n");
+    auto org = assemble_pep10(Pep10DriverOptions{}, {}, ".ORG 0x0004\nLDWA 1,i\n");
     REQUIRE(org.ok());
     auto org_elf = read_back(*org.elf());
     const auto *org_text = org_elf.sections[".text"];
@@ -812,7 +812,7 @@ y: .word 1
     CHECK(std::vector<u8>(org_text->get_data(), org_text->get_data() + 4) == std::vector<u8>{0, 0, 0, 0});
     CHECK(static_cast<u8>(org_text->get_data()[4]) == 0xC0);
     // A linker script reads the burn address from the absolute .BURN symbol.
-    auto burned = assemble_pep9(Pep9DriverConfig{}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
+    auto burned = assemble_pep9(Pep9DriverOptions{}, {}, "LDWA 1,i\n.BURN 0xFFFF\nRET\n");
     REQUIRE(burned.ok());
     auto burned_elf = read_back(*burned.elf());
     const auto burned_symbols = symbols_of(burned_elf);
@@ -820,7 +820,7 @@ y: .word 1
     CHECK(burn.shndx == ELFIO::SHN_ABS);
     CHECK(burn.bind == ELFIO::STB_GLOBAL);
     CHECK(burn.value == 0xFFFF);
-    auto rv_org = assemble_riscv(RISCVDriverConfig{}, {}, ".ORG 0x8\naddi x0, x0, 0\n");
+    auto rv_org = assemble_riscv(RISCVDriverOptions{}, {}, ".ORG 0x8\naddi x0, x0, 0\n");
     REQUIRE(rv_org.ok());
     auto rv_org_elf = read_back(*rv_org.elf());
     REQUIRE(rv_org_elf.sections[".text"] != nullptr);

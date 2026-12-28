@@ -23,20 +23,20 @@
 #include <system_error>
 #include "core/link/pass_populate_group.hpp"
 #include "core/link/script_inputs.hpp"
-#include "link_config.hpp"
+#include "link_options.hpp"
 
 using namespace pepp;
 using namespace pepp::link;
 
-pepp::link::LinkContext pepp::link::do_link(LinkConfig &&config) {
+pepp::link::LinkContext pepp::link::do_link(LinkOptions &&options) {
   LinkContext ret;
   // Parse scripts prior to creating group so that OUTPUT_* directives can determine ELF type.
   // Replace scripts with the files of their INPUT/GROUP commands, preserving input order.
-  auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(config.inputs), config.library_path);
+  auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(options.inputs), options.library_path);
   ret.script = std::move(script);
   for (const auto &input : inputs) ret.input_names.push_back(input_file_name(input.source));
   if (ret.diagnostics.count(Severity::Fatal) > 0) return ret;
-  // TODO: config's options other than inputs and entry are ignored until their passes exist.
+  // TODO: the options other than inputs and entry are ignored until their passes exist.
   /*
    * Construct PackedInputElfGroup
    */
@@ -51,7 +51,7 @@ pepp::link::LinkContext pepp::link::do_link(LinkConfig &&config) {
     ret.diagnostics.add({Severity::Fatal, LinkCode::NoInputs});
     return ret;
   }
-  std::visit([&](auto &ptr) { link_group(ret, *ptr, config); }, ret.group);
+  std::visit([&](auto &ptr) { link_group(ret, *ptr, options); }, ret.group);
   return ret;
 }
 

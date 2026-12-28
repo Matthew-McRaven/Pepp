@@ -25,7 +25,7 @@
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 
 TEST_CASE("Assembler symbols in .debug_info", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using namespace pepp::tc;
@@ -44,7 +44,7 @@ G:.EQUATE 0xFFFC
 )";
   ExecutableSpec spec;
   spec.sources.push_back(
-      AssemblySource{"symbols.pep", Pep10DriverConfig{.macros = std::make_shared<MacroTable>()}, {}, source});
+      AssemblySource{"symbols.pep", Pep10DriverOptions{.macros = std::make_shared<MacroTable>()}, {}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -78,7 +78,7 @@ G:.EQUATE 0xFFFC
 TEST_CASE("Line markers place debug symbols and macros", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using namespace pepp::tc;
   using namespace pepp::bts;
-  auto result = assemble_pep10(Pep10DriverConfig{}, {}, "# 7 \"b.inc\"\n.MACRO m\n.ENDM\nx:ASLA\n");
+  auto result = assemble_pep10(Pep10DriverOptions{}, {}, "# 7 \"b.inc\"\n.MACRO m\n.ENDM\nx:ASLA\n");
   REQUIRE(result.elf() != nullptr);
   const auto check = [](const auto &file) {
     const auto info = section_bytes(*file, find_named_section(*file, ".debug_info"));

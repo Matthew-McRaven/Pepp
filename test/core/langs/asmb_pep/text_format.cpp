@@ -30,9 +30,9 @@ using asmb_test::parse;
 // The listing of a Pep/10 `source`, which must assemble without errors.
 std::vector<std::string> listing_of(std::string source) {
   pepp::tc::ExecutableSpec spec;
-  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+  const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::ListingKind::Assembler}};
   spec.sources.push_back(
-      pepp::tc::AssemblySource{"listing.pep", pepp::tc::Pep10DriverConfig{}, formatting, std::move(source)});
+      pepp::tc::AssemblySource{"listing.pep", pepp::tc::Pep10DriverOptions{}, formatting, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());

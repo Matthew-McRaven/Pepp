@@ -38,14 +38,15 @@ int AsTask::run() {
     write_lines(_opts.file_errs, {"Error: " + prepared.error()}, std::cerr);
     return 1;
   }
-  auto &cfg = *prepared;
+  auto &options = *prepared;
   //  Provide names for .debug_line's units after the file parameters when they're not from standard io.
   pepp::tc::DebugLineFiles debug_files{.directory = term::current_directory()};
   if (_opts.file_sources.size() == 1 && _opts.file_sources[0] != "-") debug_files.source = _opts.file_sources[0];
   if (_opts.listing_enable && _opts.file_listing != "-") debug_files.listing = _opts.file_listing;
-  std::visit([&](auto &arch_cfg) { arch_cfg.debug_files = debug_files; }, cfg);
-  pepp::tc::FormattingConfig fmt_cfg{.listing_config = _opts.listing_config, .source = _opts.format_source_enable};
-  if (_opts.listing_enable) fmt_cfg.listings.insert(pepp::tc::ListingKind::Assembler);
+  std::visit([&](auto &arch_options) { arch_options.debug_files = debug_files; }, options);
+  pepp::tc::FormattingOptions formatting{.listing_options = _opts.listing_options,
+                                         .source = _opts.format_source_enable};
+  if (_opts.listing_enable) formatting.listings.insert(pepp::tc::ListingKind::Assembler);
 
   // Extract text for all input files...
   std::vector<std::string> sources;
@@ -82,7 +83,7 @@ int AsTask::run() {
     }
   }
 
-  auto result = pepp::tc::assemble(cfg, fmt_cfg, std::move(source_contents));
+  auto result = pepp::tc::assemble(options, formatting, std::move(source_contents));
   if (result.formatted_source) write_lines(_opts.file_fmt_source, *result.formatted_source);
   if (result.listings.contains(pepp::tc::ListingKind::Assembler)) {
     const auto listing = result.listing();
@@ -123,11 +124,11 @@ int AsTask::run() {
   return 0;
 }
 
-std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const RISCVOptions &) {
-  return pepp::tc::RISCVDriverConfig{.symdefs = _opts.symdefs};
+std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const RISCVOptions &) {
+  return pepp::tc::RISCVDriverOptions{.symdefs = _opts.symdefs};
 }
 
-std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Options &arch) {
+std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const PEP10Options &arch) {
   using pepp::tc::MacroTable;
   std::shared_ptr<MacroTable> macros = nullptr;
   if (arch.default_macros) {
@@ -143,9 +144,9 @@ std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Op
     if (!file_macros) return std::unexpected(path + ": " + file_macros.error());
     macros = std::move(*file_macros);
   }
-  return pepp::tc::Pep10DriverConfig{.symdefs = _opts.symdefs, .macros = macros};
+  return pepp::tc::Pep10DriverOptions{.symdefs = _opts.symdefs, .macros = macros};
 }
 
-std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP9Options &) {
-  return pepp::tc::Pep9DriverConfig{.symdefs = _opts.symdefs};
+std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const PEP9Options &) {
+  return pepp::tc::Pep9DriverOptions{.symdefs = _opts.symdefs};
 }

@@ -75,7 +75,7 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
 }
 
 std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg,
+lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingOptions &formatting,
                 const backend::CodeGenOptions &options, const support::SourceFileTable &sources) {
   auto context = std::make_unique<AsmbContext>();
   context->sources() = sources;
@@ -83,7 +83,7 @@ lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, co
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer, options);
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
-  return assemble_pep10(debug_files, fmtcfg, std::move(context));
+  return assemble_pep10(debug_files, formatting, std::move(context));
 }
 
 namespace {

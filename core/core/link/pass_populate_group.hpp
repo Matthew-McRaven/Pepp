@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/link/diagnostics.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 #include "core/link/symbol_resolution.hpp"
 
 namespace pepp::link {

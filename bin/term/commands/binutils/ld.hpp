@@ -23,65 +23,64 @@
 #include <vector>
 #include "../../shared.hpp"
 #include "../../task.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 
 class LdTask : public Task {
 public:
-  LdTask(pepp::link::LinkConfig &config);
+  LdTask(pepp::link::LinkOptions &options);
   int run() override;
 
 private:
-  pepp::link::LinkConfig &_config;
+  pepp::link::LinkOptions &_options;
 };
 
 void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
-  static pepp::link::LinkConfig config;
+  static pepp::link::LinkOptions options;
   static CLI::App *ld = app.add_subcommand("ld", "Link object files and archives.")->alias("pld");
   ld->add_option_function<std::string>(
-      "-o,--output", [](const std::string &path) { config.output = path; },
-      "Set output file name")
+        "-o,--output", [](const std::string &path) { options.output = path; }, "Set output file name")
       ->option_text("FILE");
   ld->add_option_function<std::string>(
-      "--Map", [](const std::string &path) { config.map = path; }, "Write a link map to FILE")
+        "--Map", [](const std::string &path) { options.map = path; }, "Write a link map to FILE")
       ->option_text("FILE");
-  ld->add_option("-e,--entry", config.entry, "Set start address")->option_text("ADDRESS");
-  ld->add_option("-m", config.emulation, "Set emulation")->option_text("EMULATION");
-  ld->add_flag("--noinhibit-exec", config.noinhibit_exec, "Create an output file even if errors occur");
+  ld->add_option("-e,--entry", options.entry, "Set start address")->option_text("ADDRESS");
+  ld->add_option("-m", options.emulation, "Set emulation")->option_text("EMULATION");
+  ld->add_flag("--noinhibit-exec", options.noinhibit_exec, "Create an output file even if errors occur");
   ld->add_option_function<std::vector<std::string>>(
       "--section-start",
       [](const std::vector<std::string> &args) {
         for (const auto &arg : args)
-          if (auto parsed = pepp::link::parse_section_start(arg)) config.section_start.push_back(std::move(*parsed));
+          if (auto parsed = pepp::link::parse_section_start(arg)) options.section_start.push_back(std::move(*parsed));
           else throw CLI::ValidationError("--section-start", arg + " is not name=address");
       },
       "Set address of named section")
       ->option_text("SECTION=ADDRESS")
       // One argument per use, so that repeatable options do not consume the input files after them.
       ->allow_extra_args(false);
-  ld->add_option("--exclude-libs", config.exclude_libs, "Exclude libraries from automatic export")
+  ld->add_option("--exclude-libs", options.exclude_libs, "Exclude libraries from automatic export")
       ->option_text("lib,lib,...")
       ->delimiter(',')
       ->allow_extra_args(false);
   ld->add_option_function<std::string>(
-      "--retain-symbols-file",
-      [](const std::string &path) {
-        config.retain_symbols = pepp::link::read_symbol_list(path);
-        if (!config.retain_symbols) throw CLI::ValidationError("--retain-symbols-file", path + ": cannot read file");
-      },
-      "Keep only symbols listed in FILE")
+        "--retain-symbols-file",
+        [](const std::string &path) {
+          options.retain_symbols = pepp::link::read_symbol_list(path);
+          if (!options.retain_symbols) throw CLI::ValidationError("--retain-symbols-file", path + ": cannot read file");
+        },
+        "Keep only symbols listed in FILE")
       ->option_text("FILE");
   // Trigger each option as it is parsed, so that -R files and -l libraries keep their order among the inputs.
   const auto input = [](bool just_symbols, std::string prefix = {}) {
     return [just_symbols, prefix](const std::vector<std::string> &paths) {
       for (const auto &path : paths)
-        config.inputs.push_back({.source = std::filesystem::path(prefix + path), .just_symbols = just_symbols});
+        options.inputs.push_back({.source = std::filesystem::path(prefix + path), .just_symbols = just_symbols});
     };
   };
   ld->add_option_function<std::vector<std::string>>(
       "-T,--script",
       [](const std::vector<std::string> &paths) {
         for (const auto &path : paths)
-          config.inputs.push_back({.source = pepp::link::LinkInput::Script{std::filesystem::path(path)}});
+          options.inputs.push_back({.source = pepp::link::LinkInput::Script{std::filesystem::path(path)}});
       },
       "Read linker script")
       ->option_text("FILE")
@@ -91,7 +90,7 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->option_text("FILE")
       ->allow_extra_args(false)
       ->trigger_on_parse();
-  ld->add_option("-L,--library-path", config.library_path, "Add DIRECTORY to library search path")
+  ld->add_option("-L,--library-path", options.library_path, "Add DIRECTORY to library search path")
       ->option_text("DIRECTORY")
       ->allow_extra_args(false);
   ld->add_option_function<std::vector<std::string>>("-l,--library", input(false, "-l"), "Search for library LIBNAME")
@@ -103,6 +102,6 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->trigger_on_parse();
   ld->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;
-    task = [&]() { return std::make_unique<LdTask>(config); };
+    task = [&]() { return std::make_unique<LdTask>(options); };
   });
 }

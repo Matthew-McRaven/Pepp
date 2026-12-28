@@ -48,7 +48,7 @@ struct LinkInput {
 };
 
 // Linker options shared between command line and library usage.
-struct LinkConfig {
+struct LinkOptions {
   std::vector<LinkInput> inputs;
   // -L. Directories in search order for each input whose path is -l<namespec>.
   std::vector<std::filesystem::path> library_path;

@@ -30,8 +30,8 @@
 #include "core/driver/c_driver.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/link/diagnostics_describe.hpp"
-#include "core/link/link_config.hpp"
 #include "core/link/link_context.hpp"
+#include "core/link/link_options.hpp"
 
 namespace pepp::tc {
 
@@ -39,8 +39,8 @@ namespace pepp::tc {
 struct AssemblySource {
   // Used in link diagnostics, the link map, and as the debug source name unless DebugLineFiles::source is set.
   std::string name;
-  DriverConfig config;
-  FormattingConfig formatting;
+  DriverOptions options;
+  FormattingOptions formatting;
   std::string source;
 };
 
@@ -58,7 +58,7 @@ struct CSource {
 // The inputs linked into one ET_EXEC.
 struct ExecutableSpec {
   std::vector<std::variant<AssemblySource, CSource>> sources;
-  link::LinkConfig link;
+  link::LinkOptions link;
 };
 
 // An assembler, compiler or linker message for the user.

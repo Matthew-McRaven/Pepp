@@ -44,13 +44,13 @@ std::string_view extension(ListingKind kind) {
 
 // Assembles the lines already in the result's context.
 DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, bts::ElfMachineType machine,
-                              const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg) {
+                              const DebugLineFiles &debug_files, const FormattingOptions &formatting) {
   auto &ctx = *result.context;
   const auto program = ctx.lines();
-  if (fmtcfg.source) result.formatted_source = format_source(dialect, program);
+  if (formatting.source) result.formatted_source = format_source(dialect, program);
 
-  const auto expanded =
-      parser::flatten_macros(ctx, program, !fmtcfg.listings.empty(), fmtcfg.listing_config.list_macro_definitions);
+  const auto expanded = parser::flatten_macros(ctx, program, !formatting.listings.empty(),
+                                               formatting.listing_options.list_macro_definitions);
   auto flattened = parser::flatten_functions(expanded);
   auto split = pepp_split_to_sections(result.diagnostics, flattened, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
@@ -61,7 +61,7 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [&](const MachineIR &line) { return format_source(dialect, &line); };
   std::vector<Listing> listings;
-  for (const auto kind : fmtcfg.listings)
+  for (const auto kind : formatting.listings)
     listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,
                                       addresses, format));
   auto files = debug_files;
@@ -76,7 +76,7 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
 // The pipeline shared by every Pep architecture.
 DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machine,
                           const std::vector<std::pair<std::string, u32>> &symdefs, std::shared_ptr<MacroTable> macros,
-                          const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg, std::string source) {
+                          const DebugLineFiles &debug_files, const FormattingOptions &formatting, std::string source) {
   DriverResult result;
   result.context = std::make_unique<AsmbContext>(std::move(macros));
   auto &ctx = *result.context;
@@ -86,25 +86,27 @@ DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machi
 
   pep_parser.parse(result.diagnostics);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  return assemble_context(std::move(result), dialect, machine, debug_files, fmtcfg);
+  return assemble_context(std::move(result), dialect, machine, debug_files, formatting);
 }
 } // namespace
 
-DriverResult assemble_pep10(const Pep10DriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
-  return assemble_pep(pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, cfg.symdefs, cfg.macros, cfg.debug_files,
-                      fmtcfg, std::move(source));
+DriverResult assemble_pep10(const Pep10DriverOptions &options, const FormattingOptions &formatting,
+                            std::string source) {
+  return assemble_pep(pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, options.symdefs, options.macros,
+                      options.debug_files, formatting, std::move(source));
 }
 
-DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg,
+DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingOptions &formatting,
                             std::unique_ptr<AsmbContext> context) {
   DriverResult result;
   result.context = std::move(context);
-  return assemble_context(std::move(result), pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, debug_files, fmtcfg);
+  return assemble_context(std::move(result), pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, debug_files,
+                          formatting);
 }
 
-DriverResult assemble_pep9(const Pep9DriverConfig &cfg, const FormattingConfig &fmtcfg, std::string source) {
-  return assemble_pep(pep::pep9::dialect(), bts::ElfMachineType::EM_PEP9, cfg.symdefs, nullptr, cfg.debug_files,
-                      fmtcfg, std::move(source));
+DriverResult assemble_pep9(const Pep9DriverOptions &options, const FormattingOptions &formatting, std::string source) {
+  return assemble_pep(pep::pep9::dialect(), bts::ElfMachineType::EM_PEP9, options.symdefs, nullptr, options.debug_files,
+                      formatting, std::move(source));
 }
 
 } // namespace pepp::tc

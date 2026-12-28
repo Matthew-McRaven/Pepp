@@ -166,7 +166,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
   using namespace pepp::tc;
   const auto source = ".macro inc reg\naddi \\reg, \\reg, 1\n.endm\ninc x5\n";
   ExecutableSpec spec;
-  spec.sources.push_back(AssemblySource{"macros.s", RISCVDriverConfig{}, {}, source});
+  spec.sources.push_back(AssemblySource{"macros.s", RISCVDriverOptions{}, {}, source});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   const auto input = result.open();
@@ -183,19 +183,19 @@ TEST_CASE("RISCV ASM object code symbol-only lines",
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
   // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
-  auto result = assemble<RISCVDriverConfig>(".SECTION \".text\", \"rwx\"\n"
-                                            "add x1, x2, x3\n"      // 0x0
-                                            "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
-                                            "sub x1, x2, x3\n"      // 0x4
-                                            "c:\n"                  // alias of d
-                                            "d: add x1, x2, x3\n"   // 0x8
-                                            "f:\ng:\n"              // Points to the trailing sub in re-opened section
-                                            ".SECTION \".data\", \"rw\"\n"
-                                            "e:\n"      // target is data, not code
-                                            ".WORD 5\n" // 0x0, since each section starts at 0
-                                            "h:\n"      // tail of B
-                                            ".SECTION \".text\", \"rwx\"\n"
-                                            "sub x1, x2, x3\n"); // 0xc, after the tail labels
+  auto result = assemble<RISCVDriverOptions>(".SECTION \".text\", \"rwx\"\n"
+                                             "add x1, x2, x3\n"      // 0x0
+                                             "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
+                                             "sub x1, x2, x3\n"      // 0x4
+                                             "c:\n"                  // alias of d
+                                             "d: add x1, x2, x3\n"   // 0x8
+                                             "f:\ng:\n"              // Points to the trailing sub in re-opened section
+                                             ".SECTION \".data\", \"rw\"\n"
+                                             "e:\n"      // target is data, not code
+                                             ".WORD 5\n" // 0x0, since each section starts at 0
+                                             "h:\n"      // tail of B
+                                             ".SECTION \".text\", \"rwx\"\n"
+                                             "sub x1, x2, x3\n"); // 0xc, after the tail labels
   REQUIRE(result.diagnostics.count() == 0);
   std::map<std::string, pepp::core::symbol::Entry *> symbols;
   for (const auto &line : result.context->lines())

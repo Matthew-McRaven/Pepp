@@ -32,9 +32,9 @@ namespace {
 
 // Returns the object assembled from the source.
 DriverResult build_object(AssemblySource &file) {
-  std::visit([&](auto &config) { config.debug_files.source = config.debug_files.source.value_or(file.name); },
-             file.config);
-  return assemble(file.config, file.formatting, std::move(file.source));
+  std::visit([&](auto &options) { options.debug_files.source = options.debug_files.source.value_or(file.name); },
+             file.options);
+  return assemble(file.options, file.formatting, std::move(file.source));
 }
 
 // Returns the Pep/10 object compiled from the source.

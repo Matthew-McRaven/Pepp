@@ -19,13 +19,13 @@
 #include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
 
-LdTask::LdTask(pepp::link::LinkConfig &config) : _config(config) {}
+LdTask::LdTask(pepp::link::LinkOptions &options) : _options(options) {}
 
 int LdTask::run() {
   using pepp::link::Severity;
-  if (!_config.output) _config.output = "a.out";
-  const bool noinhibit_exec = _config.noinhibit_exec;
-  const auto context = pepp::link::do_link(std::move(_config));
+  if (!_options.output) _options.output = "a.out";
+  const bool noinhibit_exec = _options.noinhibit_exec;
+  const auto context = pepp::link::do_link(std::move(_options));
   for (const auto &diagnostic : context.diagnostics)
     fmt::print("ld: {}{}\n", diagnostic.severity == Severity::Warning ? "warning: " : "",
                pepp::link::describe(context, diagnostic));

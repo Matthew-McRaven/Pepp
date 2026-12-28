@@ -90,7 +90,7 @@ TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.la
 TEST_CASE("Pep/10 object code errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
   using E = pepp::tc::ObjectCodeError;
   const auto source = "LDWA 1,i\n.BYTE 256\nRET\n";
-  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+  const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::ListingKind::Assembler}};
   auto result = assemble(source, formatting);
   REQUIRE(result.diagnostics.count() == 1);
   CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, "8 bits"));

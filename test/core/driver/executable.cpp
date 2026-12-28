@@ -19,7 +19,7 @@
 #include <catch/catch.hpp>
 #include <string>
 #include <utility>
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 
 TEST_CASE("C sources in an executable", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {
   using namespace pepp::tc;
@@ -34,7 +34,7 @@ int main(void) {
 )"};
     main_source.vfs.add_file("answer.h", std::move(header));
     ExecutableSpec spec;
-    spec.sources.push_back(AssemblySource{"start.pep", Pep10DriverConfig{}, {}, "CALL main\n"});
+    spec.sources.push_back(AssemblySource{"start.pep", Pep10DriverOptions{}, {}, "CALL main\n"});
     spec.sources.push_back(std::move(main_source));
     spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
     return assemble_and_link(std::move(spec));

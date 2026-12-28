@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 #include <charconv>
 #include <fstream>
 #include <iterator>

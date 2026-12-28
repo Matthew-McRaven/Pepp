@@ -25,7 +25,7 @@
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/langs/ldscript/parser.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
@@ -87,9 +87,9 @@ std::string pepp::tc::format_macro_definition(const MacroDefinition &definition)
 }
 
 namespace {
-pepp::tc::DriverConfig driver_config(pepp::Architecture arch, std::shared_ptr<pepp::tc::MacroTable> macros) {
-  if (arch == pepp::Architecture::PEP9) return pepp::tc::Pep9DriverConfig{};
-  return pepp::tc::Pep10DriverConfig{.macros = std::move(macros)};
+pepp::tc::DriverOptions driver_options(pepp::Architecture arch, std::shared_ptr<pepp::tc::MacroTable> macros) {
+  if (arch == pepp::Architecture::PEP9) return pepp::tc::Pep9DriverOptions{};
+  return pepp::tc::Pep10DriverOptions{.macros = std::move(macros)};
 }
 } // namespace
 
@@ -111,12 +111,12 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
   ExecutableSpec spec;
   auto formatting = default_formatting(arch);
   formatting.listings = {ListingKind::Assembler};
-  spec.sources.push_back(AssemblySource{std::move(name), driver_config(arch, macros), formatting, std::move(source)});
+  spec.sources.push_back(AssemblySource{std::move(name), driver_options(arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{std::move(script)}});
   return {arch, std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
 }
 
-pepp::tc::FormattingConfig pepp::tc::user_formatting(Architecture arch) {
+pepp::tc::FormattingOptions pepp::tc::user_formatting(Architecture arch) {
   auto ret = default_formatting(arch);
   ret.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary};
   return ret;
@@ -127,12 +127,12 @@ pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string
 }
 
 pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string source, const LinkedOS &os,
-                                                   const FormattingConfig &formatting) {
+                                                   const FormattingOptions &formatting) {
   // A fresh table per program, so that one program's .MACRO cannot leak into the next.
   auto macros = os.macros ? std::make_shared<MacroTable>(os.macros) : nullptr;
   ExecutableSpec spec;
   spec.sources.push_back(
-      AssemblySource{std::move(name), driver_config(os.arch, macros), formatting, std::move(source)});
+      AssemblySource{std::move(name), driver_options(os.arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{link::pep_user_script()}});
   // Like -R, take the OS's symbols without its sections.
   spec.link.inputs.push_back({os.executable->open(), true});

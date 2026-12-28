@@ -39,7 +39,7 @@ public:
     std::string file_elf = "a.out", file_listing = "-", file_fmt_source = "", file_errs = "-";
     bool listing_enable = false;
     bool format_source_enable = false;
-    pepp::tc::ListingConfig listing_config = {};
+    pepp::tc::ListingOptions listing_options = {};
     pepp::Architecture arch = pepp::Architecture::NO_ARCH;
     // The -march part of  after the family prefix, e.g. "imc" for "rv32imc"; empty for Pep
     std::string arch_variant = "";
@@ -60,10 +60,10 @@ public:
   int run() override;
 
 private:
-  // Returns an error message if the configuration's inputs cannot be read.
-  std::expected<pepp::tc::DriverConfig, std::string> prepare(const RISCVOptions &);
-  std::expected<pepp::tc::DriverConfig, std::string> prepare(const PEP10Options &);
-  std::expected<pepp::tc::DriverConfig, std::string> prepare(const PEP9Options &);
+  // Returns an error message if the options' inputs cannot be read.
+  std::expected<pepp::tc::DriverOptions, std::string> prepare(const RISCVOptions &);
+  std::expected<pepp::tc::DriverOptions, std::string> prepare(const PEP10Options &);
+  std::expected<pepp::tc::DriverOptions, std::string> prepare(const PEP9Options &);
   Options &_opts;
   ArchOptions _arch_opts;
 };
@@ -142,14 +142,14 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     else arch_opts = pep_opts;
 
     // -a flags adjust the architecture's default listing.
-    opts.listing_config = pepp::tc::default_formatting(opts.arch).listing_config;
+    opts.listing_options = pepp::tc::default_formatting(opts.arch).listing_options;
     // Handle listing options.
     if (!a_text.empty()) {
       const auto eq_pos = a_text.find('=');
       const std::string sub_flags = a_text.substr(0, eq_pos);
-      if (sub_flags.find('c') != std::string::npos) opts.listing_config.omit_false_conditionals = true;
-      if (sub_flags.find('d') != std::string::npos) opts.listing_config.omit_debugging_directives = true;
-      if (sub_flags.find('m') != std::string::npos) opts.listing_config.include_macro_expansions = true;
+      if (sub_flags.find('c') != std::string::npos) opts.listing_options.omit_false_conditionals = true;
+      if (sub_flags.find('d') != std::string::npos) opts.listing_options.omit_debugging_directives = true;
+      if (sub_flags.find('m') != std::string::npos) opts.listing_options.include_macro_expansions = true;
       if (eq_pos != std::string::npos) opts.file_listing = a_text.substr(eq_pos + 1);
     }
 
