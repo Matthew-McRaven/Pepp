@@ -42,13 +42,18 @@ class DebugInfoTree;
 namespace pepp::tc::asmb {
 class Context;
 
+// The producer of the assembly text.
+enum class AssemblyOrigin : u8 { File, Preprocessor, Compiler };
+
 // The inputs of debug info. File names are relative to the directory. A non-empty string replaces the default.
 struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
-  // Supplies the files and #line records of source lines. If null, every line is in the source.
+  // Supplies the source files and lines of the program. If null, there is one source and no assembly unit.
   const Context *context = nullptr;
   // A compiler's entries for the source. Callers must also set context. If null, the assembler describes its symbols.
   const pepp::bts::DebugInfoTree *entries = nullptr;
+  // Selects the name and numbering of the assembly's compile unit. Preprocessed text has no file, so it gets no unit.
+  AssemblyOrigin origin = AssemblyOrigin::File;
   // If true, a compiler writes .file and .loc directives into its assembly.
   bool loc_directives = false;
   // If false, write source lines only to ElfResult::source_lines.

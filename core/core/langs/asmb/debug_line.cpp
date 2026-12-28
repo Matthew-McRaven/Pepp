@@ -20,6 +20,7 @@
 #include <filesystem>
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/macros.hpp"
 
 pepp::tc::asmb::DeclarationCoordinates
 pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &location) {
@@ -42,6 +43,14 @@ u32 pepp::tc::asmb::DebugFileTable::file_number(support::SourceFileID file) {
   if (it == _names.end()) it = _names.emplace(it, name);
   // File 0 repeats the source, so a name's file number is one more than its index.
   return static_cast<u32>(it - _names.begin()) + 1;
+}
+
+std::unordered_map<const pepp::tc::MachineIR *, u32>
+pepp::tc::asmb::detail::compiled_line_numbers(std::span<MachineIR *const> program) {
+  std::unordered_map<const MachineIR *, u32> ret;
+  u32 number = 1;
+  for (const auto *line : formatted_lines(program)) ret.emplace(line, number++);
+  return ret;
 }
 
 pepp::bts::LineProgramHeader pepp::tc::asmb::detail::debug_line_header(u8 address_size, std::string_view directory,
@@ -70,4 +79,10 @@ std::string pepp::tc::asmb::listing_file(const DebugLineFiles &files, ListingKin
   if (has_listing && kind == ListingKind::Assembler) return *files.listing;
   std::filesystem::path ret(has_listing ? std::string_view(*files.listing) : source_unit_name(files));
   return ret.replace_extension(extension).string();
+}
+
+std::string pepp::tc::asmb::assembly_file(const DebugLineFiles &files) {
+  const auto source = source_unit_name(files);
+  if (files.origin != AssemblyOrigin::Compiler) return std::string(source);
+  else return std::filesystem::path(source).stem().string() + ".s";
 }

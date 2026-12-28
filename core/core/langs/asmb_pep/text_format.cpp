@@ -24,11 +24,11 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/object_code.hpp"
@@ -234,17 +234,6 @@ std::vector<std::string> pepp::tc::asmb_pep::format_source(const pep::Dialect &d
                                                            std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   ret.reserve(program.size());
-  using namespace bits;
-  for (const auto &line : program) {
-    if (any(line->line_flags & MachineIR::Flags::HiddenFromSource)) continue;
-    else if (line->type() == MachineFunction::TYPE) {
-      const auto body = format_source(dialect, line->children());
-      ret.insert(ret.end(), body.begin(), body.end());
-    } else {
-      SourceVisitor r(dialect);
-      accept(r, line);
-      ret.emplace_back(r.text);
-    }
-  }
+  for (const auto *line : asmb::formatted_lines(program)) ret.emplace_back(format_source(dialect, line));
   return ret;
 }

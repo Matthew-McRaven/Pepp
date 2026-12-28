@@ -43,7 +43,7 @@ class LeafTable;
 
 namespace pepp::tc::asmb {
 namespace detail {
-// The source unit, listing unit, label, variable, constant, and declaration abbreviations, in that order. The
+// The source unit, line-tables-only unit, label, variable, constant, and declaration abbreviations, in that order. The
 // variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a symbol's tag.
 extern const bits::span<const pepp::bts::Abbreviation> unit_abbreviations;
 
@@ -135,9 +135,10 @@ void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string
   for (const auto declaration : declarations) unit.child(detail::unit_abbreviations[5]).value({.string = declaration});
 }
 
-// Write a listing's compile unit. Unlike the source's unit, it has no DW_AT_ranges or DW_AT_macros.
+// Write a compile unit with a line table but no DW_AT_ranges or DW_AT_macros.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_listing_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit) {
+void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
+                                 size_t line_unit) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[1], out.address_size,
                                        static_cast<u32>(abbrev_offset));
   auto &relocations = out.info.relocations;
@@ -157,10 +158,11 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
                  const std::vector<const InlineMacroDefinition *> &macros = {}) {
   const auto source_name = source_unit_name(files);
   const auto directory = detail::name_or(files.directory, ".");
-  // Map every row, symbol, entry and macro before writing the line program's header, which lists the files.
+  // Map every row, symbol, entry and macro before writing the source's line program, whose header lists the files.
   DebugFileTable file_table(files);
   auto rows = detail::source_line_rows(prog, addrs, file_table);
   if (!files.debug_info) return rows;
+  const auto assembly_rows = detail::assembly_line_rows(prog, addrs, files, rows);
   std::optional<pepp::bts::DebugInfoTree> compiled_tree;
   std::vector<detail::DefinedSymbol> symbols;
   if (!files.entries) symbols = detail::defined_symbols(prog, file_table);
@@ -171,17 +173,21 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
   auto f = [&](auto &file) {
     if (!file) return;
     DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
-    const auto lines = write_line_units(out, file_table, listings, rows);
+    const auto line_program = write_line_program(out, source_name, file_table.names().subspan(1), rows);
     const auto range_list = write_range_list(out, prog);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, lines.source, range_list, table);
+    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, line_program, range_list, table);
     else {
-      const auto macro_unit = write_macro_unit(out, lines.source, file_table, macros);
+      const auto macro_unit = write_macro_unit(out, line_program, file_table, macros);
       const auto declarations = detail::undefined_symbols(table);
-      write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols, declarations);
+      write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_unit, symbols, declarations);
     }
-    for (size_t it = 0; it < listings.size(); ++it)
-      write_listing_unit(out, abbrev_offset, listings[it].file, lines.listings.at(it));
+    const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRange> line_table) {
+      write_line_tables_only_unit(out, abbrev_offset, name, write_line_program(out, name, {}, line_table));
+    };
+    // Must follow the source's unit, since LLDB and addr2line report the first unit covering an address.
+    if (!assembly_rows.empty()) write_lines(assembly_file(files), assembly_rows);
+    for (const auto &listing : listings) write_lines(listing.file, listing.rows);
     out.relocate();
   };
   std::visit(f, elf);

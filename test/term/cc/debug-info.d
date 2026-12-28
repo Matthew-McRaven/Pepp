@@ -4,6 +4,7 @@
 # The last level wins, and -gcolumn-info has no level.
 #run: cc -O1 -c -g0 -ggdb3 -gcolumn-info divide.c
 #run: addr2line -e divide.o 0x0
+#run: addr2line -e divide.o --listing divide.s 0x0
 #run: readelf --debug-dump=info divide.o
 #run: cc -c -gdwarf-5 return_one.pep
 #run: addr2line -e return_one.o 0x0
@@ -21,6 +22,7 @@ main:
  +\.LOC +1 22
 #...
 0000 => 22
+0000 => 5
 #...
  +<[0-9a-f]+> +DW_AT_language +: 29	\(C11\)
 #...

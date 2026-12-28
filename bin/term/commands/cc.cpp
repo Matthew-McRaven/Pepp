@@ -295,9 +295,13 @@ std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const Dat
     std::cerr << "error: " << macros.error() << '\n';
     return std::nullopt;
   }
+  const bool preprocessed = language_of(file) == InputLanguage::AssemblerWithCpp;
   const Pep10DriverOptions options{
       .macros = std::move(*macros),
-      .debug_files = {.source = file, .directory = term::current_directory(), .debug_info = opts.debug_info}};
+      .debug_files = {.source = file,
+                      .directory = term::current_directory(),
+                      .origin = preprocessed ? asmb::AssemblyOrigin::Preprocessor : asmb::AssemblyOrigin::File,
+                      .debug_info = opts.debug_info}};
   auto result = assemble_pep10(options, {}, std::move(*text));
   const auto presumed_location = [&result](const support::SourceLocation &where) {
     return result.context->line_directives().presumed_location(where.file, where.physical_line());

@@ -43,10 +43,10 @@ DriverResult compile_string(std::string source, const CDriverOptions &options) {
   return compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
 }
 
-// Returns the start address and line of each row of one file in a line table.
-std::vector<std::pair<u64, u32>> rows_of(DriverResult &result, const std::string &table, u32 file) {
+// Returns the start address and line of each row of one file.
+std::vector<std::pair<u64, u32>> rows_of(const std::vector<pepp::bts::LineRange> &table, u32 file) {
   std::vector<std::pair<u64, u32>> ret;
-  for (const auto &row : asmb_test::line_rows(result, table))
+  for (const auto &row : table)
     if (row.file == file) ret.emplace_back(row.start, row.line);
   return ret;
 }
@@ -70,7 +70,9 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   const auto file = pepp::bts::to_input_elf(described.elf()->elf);
   const auto units = std::visit([](const auto &elf) { return pepp::bts::read_symbols(*elf); }, file);
   REQUIRE(units.has_value());
-  REQUIRE(units->size() == 1);
+  // The second unit is the assembly's.
+  REQUIRE(units->size() == 2);
+  CHECK(units->back().symbols.empty());
   CHECK(units->front().declarations == std::vector<std::string_view>{"used"});
   const auto &symbols = units->front().symbols;
   REQUIRE(symbols.size() == 2);
@@ -100,7 +102,7 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
       "int g(int);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  return\n    sum;\n}\nint h(void) { return 1; }\n";
   CDriverOptions options{.debug_files = {.source = "main.c"}, .formatting = {.source = true}};
   auto plain = compile_string(source, options);
-  const auto rows = rows_of(plain, "main.c", 1);
+  const auto rows = rows_of(asmb_test::line_tables(plain, "main.c").at(0), 1);
   std::vector<u32> lines;
   for (const auto &[address, line] : rows)
     if (lines.empty() || lines.back() != line) lines.push_back(line);
@@ -109,12 +111,18 @@ TEST_CASE("Source lines of a C program", "[scope:core][scope:core.driver][kind:i
 
   options.debug_files.loc_directives = true;
   auto located = compile_string(source, options);
-  CHECK(rows_of(located, "main.c", 1) == rows);
+  CHECK(rows_of(asmb_test::line_tables(located, "main.c").at(0), 1) == rows);
   REQUIRE(located.formatted_source.has_value());
   auto text = *located.formatted_source;
   auto reassembled =
       assemble_pep10({.debug_files = {.source = "main.s"}}, {}, fmt::format("{}\n", fmt::join(text, "\n")));
-  CHECK(rows_of(reassembled, "main.s", 2) == rows);
+  const auto tables = asmb_test::line_tables(reassembled, "main.s");
+  REQUIRE(tables.size() == 2);
+  CHECK(rows_of(tables[0], 2) == rows);
+  // An object's assembly unit numbers the lines of the -S text.
+  const auto assembly = asmb_test::line_tables(located, "main.s");
+  REQUIRE(assembly.size() == 1);
+  CHECK(assembly[0] == tables[1]);
   std::erase_if(text, [](const std::string &line) { return line.contains(".LOC") || line.contains(".FILE"); });
   CHECK(text == plain.formatted_source);
 }
