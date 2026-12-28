@@ -14,9 +14,9 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <array>
-#include <catch.hpp>
 #include <fmt/format.h>
 #include <string>
+#include "../asmb/parser.hpp"
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
@@ -28,7 +28,7 @@
 #include "core/langs/asmb_riscv/text_format.hpp"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
 
 // Assemble a program, then list it from its ELF. Addresses are offsets in its only section.
 // Failure to assemble terminates test.

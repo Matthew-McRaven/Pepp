@@ -15,7 +15,6 @@
  */
 
 #include <algorithm>
-#include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <iterator>
 #include <optional>
@@ -24,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
@@ -97,7 +97,7 @@ const Symbol &symbol_named(const std::vector<Symbol> &symbols, std::string_view 
   return *it;
 }
 
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"

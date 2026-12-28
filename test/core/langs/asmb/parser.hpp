@@ -27,7 +27,8 @@ namespace asmb_test {
 
 using namespace pepp::tc;
 
-inline support::SeekableData data(std::string_view text) { return support::SeekableData{text}; }
+// A lambda, since argument-dependent lookup would pick std::data over a function for a std::string.
+inline constexpr auto data = [](std::string_view text) { return support::SeekableData{text}; };
 
 // Returns each diagnostic as "<line>: <message>", in source order.
 inline std::vector<std::string> diagnostics_in(const DiagnosticTable &diag) {
@@ -38,18 +39,30 @@ inline std::vector<std::string> diagnostics_in(const DiagnosticTable &diag) {
 }
 
 // Returns the lines of the text. The test fails if the parser reports a diagnostic.
-template <typename Parser> std::span<MachineIR *const> parse(AsmbContext &ctx, std::string_view text) {
+template <typename Parser, typename... Options>
+std::span<MachineIR *const> parse(AsmbContext &ctx, std::string_view text, const Options &...options) {
   DiagnosticTable diag;
-  const auto lines = Parser(ctx, data(text)).parse(diag);
+  const auto lines = Parser(ctx, data(text), options...).parse(diag);
   CAPTURE(text);
   REQUIRE(diagnostics_in(diag) == std::vector<std::string>{});
   return lines;
 }
 
+// Returns the only line of the text. The test fails unless it is a Line.
+template <typename Line, typename Parser> Line *parse_line(AsmbContext &ctx, std::string_view text) {
+  const auto lines = parse<Parser>(ctx, text);
+  CAPTURE(text);
+  REQUIRE(lines.size() == 1);
+  auto *line = dynamic_cast<Line *>(lines[0]);
+  REQUIRE(line);
+  return line;
+}
+
 // Returns the diagnostics reported for the text.
-template <typename Parser> std::vector<std::string> parse_errors(AsmbContext &ctx, std::string_view text) {
+template <typename Parser, typename... Options>
+std::vector<std::string> parse_errors(AsmbContext &ctx, std::string_view text, const Options &...options) {
   DiagnosticTable diag;
-  (void)Parser(ctx, data(text)).parse(diag);
+  (void)Parser(ctx, data(text), options...).parse(diag);
   return diagnostics_in(diag);
 }
 

@@ -16,20 +16,20 @@
  */
 
 #include "core/langs/asmb_pep/text_format.hpp"
-#include <catch.hpp>
+#include <fmt/format.h>
+#include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
-#include <fmt/format.h>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/source/seekable.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "spdlog/spdlog.h"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
+using asmb_test::parse;
 
 // The listing of a Pep/10 `source`, which must assemble without errors.
 std::vector<std::string> listing_of(std::string source) {
@@ -76,10 +76,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
         std::make_tuple(".end ;done", "         .END                ;done"),
         std::make_tuple(".ORG     0xfeed  ", "         .ORG    0xFEED"));
     CAPTURE(input);
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(input));
-    auto r = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto r = parse<Parser>(ctx, input);
     REQUIRE(r.size() == 1);
     CHECK(format_source(pep::pep10::dialect(), r[0]) == expected);
   }
@@ -105,11 +102,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 .BYTE 0
 .ENDM
 )";
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(txt));
-    auto r = p.parse(diag);
-    CHECK(diag.count() == 0);
-    for (const auto &d : diag) SPDLOG_WARN(" {}", d.second.message);
+    const auto r = parse<Parser>(ctx, txt);
     CHECK(r.size() == 1);
     auto source = format_source(pep::pep10::dialect(), r[0]);
 
@@ -120,15 +113,12 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
   }
   SECTION("Macro Instance") {
     static const auto txt = R"(execErr:   my_macro  ;comment)";
-    pepp::tc::DiagnosticTable diag;
     const auto mr = ctx.macros();
     auto md = std::make_shared<pepp::tc::MacroDefinition>();
     md->name = "my_macro";
     md->body = "";
     CHECK(mr->insert(md));
-    auto p = Parser(ctx, data(txt));
-    auto r = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto r = parse<Parser>(ctx, txt);
     CHECK(r.size() == 1);
     auto source = format_source(pep::pep10::dialect(), r[0]);
     CHECK(source == R"(execErr: my_macro             ;comment)");
@@ -195,10 +185,7 @@ TEST_CASE("Pepp ASM symbol-only line formatting",
   pepp::tc::AsmbContext ctx;
   // Symbol-only lines (with and without a comment) before code with a trailing label.
   static const auto txt = "a: ;hi\nb:\nLDWA 10,d\nend:";
-  pepp::tc::DiagnosticTable diag;
-  auto p = Parser(ctx, data(txt));
-  auto r = p.parse(diag);
-  CHECK(diag.count() == 0);
+  const auto r = parse<Parser>(ctx, txt);
   REQUIRE(r.size() == 4);
 
   const auto source = pepp::tc::format_source(pep::pep10::dialect(), r);

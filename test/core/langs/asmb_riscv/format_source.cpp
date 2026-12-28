@@ -13,38 +13,27 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb_riscv/text_format.hpp"
 #include <array>
-#include <catch.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <string>
-#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "../asmb/parser.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
+#include "core/langs/asmb_riscv/text_format.hpp"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
-
 // Parse one line and format it. Failure to parse terminates test.
 std::string parse_format(const std::string &source) {
-  pepp::tc::DiagnosticTable diag;
   pepp::tc::AsmbContext ctx;
-  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
-  auto lines = parser.parse(diag);
-  CAPTURE(source);
-  REQUIRE(diag.count() == 0);
+  const auto lines = asmb_test::parse<pepp::tc::parser::RISCVParser>(ctx, source);
   REQUIRE(lines.size() == 1);
   return pepp::tc::riscv_format_source(lines[0]);
 }
 
 // Parse a multi-line program and format every line, joined by '\n'.
 std::string parse_format_all(const std::string &source) {
-  pepp::tc::DiagnosticTable diag;
   pepp::tc::AsmbContext ctx;
-  auto parser = pepp::tc::parser::RISCVParser(ctx, data(source));
-  auto lines = parser.parse(diag);
-  CAPTURE(source);
-  REQUIRE(diag.count() == 0);
+  const auto lines = asmb_test::parse<pepp::tc::parser::RISCVParser>(ctx, source);
   std::string ret;
   for (size_t it = 0; it < lines.size(); it++) {
     if (it != 0) ret += '\n';

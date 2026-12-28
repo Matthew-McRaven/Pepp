@@ -14,12 +14,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch.hpp>
 #include <algorithm>
 #include <map>
 #include <memory>
 #include <sstream>
 #include <vector>
+#include "../asmb/parser.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -38,7 +38,7 @@
 #include "elfio/elfio.hpp"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
 } // namespace
 
 TEST_CASE("RISCV ASM code generator",

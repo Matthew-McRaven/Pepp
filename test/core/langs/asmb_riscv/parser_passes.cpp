@@ -14,9 +14,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch.hpp>
+#include "../asmb/parser.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
-#include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -30,43 +29,25 @@
 #include "core/langs/asmb_riscv/parser.hpp"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::parse;
+using asmb_test::parse_errors;
+using asmb_test::parse_line;
 } // namespace
 
 TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
   using Parser = pepp::tc::parser::RISCVParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
-  SECTION("No input") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(" "));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<EmptyLine *>(results[0]));
-  }
+  SECTION("No input") { CHECK(parse_line<EmptyLine, Parser>(ctx, " ")); }
   SECTION("R Type: add x1, x2, x3") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("add x1, x2, x3"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_r = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_r);
+    const auto *as_r = parse_line<IntegerInstruction, Parser>(ctx, "add x1, x2, x3");
     CHECK(as_r->mnemonic.mn == riscv::ADD);
     CHECK(as_r->rd == 1);
     CHECK(as_r->rs1 == 2);
     CHECK(as_r->rs2 == 3);
   }
   SECTION("I Type: lw x1, 0(x3)") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("lw x1, 0(x3)"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_i = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_i);
+    const auto *as_i = parse_line<IntegerInstruction, Parser>(ctx, "lw x1, 0(x3)");
     CHECK(as_i->mnemonic.mn == riscv::LW);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 3);
@@ -74,13 +55,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
   }
   SECTION("I Type: addi x1, x7, 0xfeed") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("addi x1, x7, 0xfeed"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_i = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_i);
+    const auto *as_i = parse_line<IntegerInstruction, Parser>(ctx, "addi x1, x7, 0xfeed");
     CHECK(as_i->mnemonic.mn == riscv::ADDI);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 7);
@@ -88,13 +63,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0xfeed);
   }
   SECTION("S Type: sw x1, 0(x3)") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("sw x1, 0xfeed(x3)"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_s = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_s);
+    const auto *as_s = parse_line<IntegerInstruction, Parser>(ctx, "sw x1, 0xfeed(x3)");
     CHECK(as_s->mnemonic.mn == riscv::SW);
     CHECK(as_s->rs2 == 1);
     CHECK(as_s->rs1 == 3);
@@ -102,13 +71,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_s->imm, *ctx.symbol_table()) == 0xfeed);
   }
   SECTION("B Type: BEQ x5, x7, 15") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("BEQ x5, x7, 15"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_b = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_b);
+    const auto *as_b = parse_line<IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
     CHECK(as_b->rs1 == 5);
     CHECK(as_b->rs2 == 7);
@@ -116,10 +79,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_b->imm, *ctx.symbol_table()) == 15);
   }
   SECTION("Local labels") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".Lloop: addi x1, x1, -1\nbne x1, x0, .Lloop\na.b: beq x0, x0, a.b"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, ".Lloop: addi x1, x1, -1\nbne x1, x0, .Lloop\na.b: beq x0, x0, a.b");
     REQUIRE(results.size() == 3);
     const auto declared = results[0]->typed_attribute<SymbolDeclaration>();
     REQUIRE(declared);
@@ -129,37 +89,22 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(to_string(branch->imm) == ".Lloop");
   }
   SECTION("J Type: JaL x31, -72") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("JaL x31, -72"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_j = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_j);
+    const auto *as_j = parse_line<IntegerInstruction, Parser>(ctx, "JaL x31, -72");
     CHECK(as_j->mnemonic.mn == riscv::JAL);
     CHECK(as_j->rd == 31);
     CHECK(!is_empty(as_j->imm));
     CHECK(value_as<i32>(as_j->imm, *ctx.symbol_table()) == -72);
   }
   SECTION("U Type: auipc x31, 0xcafe") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("auipc x31, 0xcafe"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto as_u = dynamic_cast<IntegerInstruction *>(results[0]);
-    CHECK(as_u);
+    const auto *as_u = parse_line<IntegerInstruction, Parser>(ctx, "auipc x31, 0xcafe");
     CHECK(as_u->mnemonic.mn == riscv::AUIPC);
     CHECK(as_u->rd == 31);
     CHECK(!is_empty(as_u->imm));
     CHECK(value_as<u32>(as_u->imm, *ctx.symbol_table()) == 0xcafe);
   }
   SECTION("Immediates may be expressions") {
-    pepp::tc::DiagnosticTable diag;
-    auto p =
-        Parser(ctx, data("addi x1, x2, 4 * 3 + 1\nlw x1, 8 + 4(x3)\naddi x1, x2, -1\nl: jal ra, l + 4\njal l + 4"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results =
+        parse<Parser>(ctx, "addi x1, x2, 4 * 3 + 1\nlw x1, 8 + 4(x3)\naddi x1, x2, -1\nl: jal ra, l + 4\njal l + 4");
     REQUIRE(results.size() == 5);
     const auto imm = [&](size_t index) { return dynamic_cast<IntegerInstruction *>(results[index])->imm; };
     CHECK(std::holds_alternative<Expression>(imm(0)));
@@ -180,183 +125,69 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(!ctx.symbol_table()->exists("x1"));
   }
   SECTION("Relocation modifiers") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("lui x1, %hi(0x12345FFF)\naddi x1, x1, %lo(0x12345FFF)"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "lui x1, %hi(0x12345FFF)\naddi x1, x1, %lo(0x12345FFF)");
     REQUIRE(results.size() == 2);
     // %hi rounds up, since %lo's lower 12 bits are sign-extended: 0x12346000 - 1 == 0x12345FFF.
     CHECK(value_as<u32>(dynamic_cast<IntegerInstruction *>(results[0])->imm, *ctx.symbol_table()) == 0x12346);
     CHECK(value_as<i32>(dynamic_cast<IntegerInstruction *>(results[1])->imm, *ctx.symbol_table()) == -1);
     // Only the known modifiers may be named with a %.
-    pepp::tc::DiagnosticTable unknown;
-    (void)Parser(ctx, data("addi x1, x1, %nope(1)")).parse(unknown);
-    CHECK(unknown.count() == 1);
+    CHECK(parse_errors<Parser>(ctx, "addi x1, x1, %nope(1)").size() == 1);
   }
   SECTION("Constant expressions are checked as they are parsed") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("addi x1, x2, 1 / 0"));
-    (void)p.parse(diag);
-    CHECK(diag.count() == 1);
+    CHECK(parse_errors<Parser>(ctx, "addi x1, x2, 1 / 0").size() == 1);
+  }
+  SECTION("Unknown mnemonics and missing operands") {
+    CHECK(parse_errors<Parser>(ctx, "foo x1\nadd x1") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Token_Invalid, "Identifier(foo)"),
+                                   "2: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedRS1)});
   }
 }
 
 TEST_CASE("RISCV ASM parser dot commands",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::RISCVParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
   SECTION(".ALIGN") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ALIGN 1"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto casted = dynamic_cast<DotAlign *>(results[0]);
-      CHECK(casted);
-      CHECK(casted->which == DotAlign::Which::Pow2);
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("s: .ALIGN 3"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotAlign *>(results[0]));
-    }
+    CHECK(parse_line<DotAlign, Parser>(ctx, ".ALIGN 1")->which == DotAlign::Which::Pow2);
+    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .ALIGN 3"));
   }
 
   SECTION(".BALIGN") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".BALIGN 1"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotAlign *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("s: .BALIGN 3"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotAlign *>(results[0]));
-    }
+    CHECK(parse_line<DotAlign, Parser>(ctx, ".BALIGN 1"));
+    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .BALIGN 3"));
   }
 
   SECTION(".P2ALIGN") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".P2ALIGN 1"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotAlign *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("s: .P2ALIGN 3"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotAlign *>(results[0]));
-    }
+    CHECK(parse_line<DotAlign, Parser>(ctx, ".P2ALIGN 1"));
+    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .P2ALIGN 3"));
   }
 
   SECTION(".ASCII") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ASCII \"hi\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ASCII \"\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    }
+    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCII \"hi\""));
+    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCII \"\""));
   }
 
   SECTION(".ASCIZ") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ASCIZ \"hi\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".STRING \"\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    }
+    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCIZ \"hi\""));
+    CHECK(parse_line<DotLiteral, Parser>(ctx, ".STRING \"\""));
   }
 
   SECTION(".BLOCK") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".BLOCK 7"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotBlock *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ZERO 7"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotBlock *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".skip 7"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotBlock *>(results[0]));
-    }
+    CHECK(parse_line<DotBlock, Parser>(ctx, ".BLOCK 7"));
+    CHECK(parse_line<DotBlock, Parser>(ctx, ".ZERO 7"));
+    CHECK(parse_line<DotBlock, Parser>(ctx, ".skip 7"));
   }
 
-  SECTION(".BYTE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".BYTE 255"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-  }
+  SECTION(".BYTE") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".BYTE 255")); }
 
-  SECTION(".BYTE 0") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".BYTE 0"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-  }
+  SECTION(".BYTE 0") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".BYTE 0")); }
 
   SECTION(".EQUATE") {
-    pepp::tc::DiagnosticTable diag;
     // Equates are as wide as a word.
-    auto p = Parser(ctx, data("s: .EQUATE 10\n"
-                              "w: .EQUATE 0x12345678"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "s: .EQUATE 10\n"
+                                            "w: .EQUATE 0x12345678");
     REQUIRE(results.size() == 2);
     CHECK(dynamic_cast<DotEquate *>(results[0]));
     auto masked = ctx.symbol_table()->get("s").value()->value->value();
@@ -364,59 +195,27 @@ TEST_CASE("RISCV ASM parser dot commands",
     CHECK(ctx.symbol_table()->get("w").value()->value->value()() == 0x12345678);
   }
 
-  SECTION(".HALF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".HALF 0xFFFF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-  }
+  SECTION(".HALF") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".HALF 0xFFFF")); }
 
-  SECTION(".ORG") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".ORG 0xfeed"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotOrg *>(results[0]));
-  }
+  SECTION(".ORG") { CHECK(parse_line<DotOrg, Parser>(ctx, ".ORG 0xfeed")); }
 
   SECTION(".SECTION") {
     {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".SECTION \".text\", \"rw\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
+      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".SECTION \".text\", \"rw\"");
       CHECK(r0->name.value == ".text");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
       CHECK(r0->flags.x == false);
     }
     {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".SECTION \".\", \"x\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
+      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".SECTION \".\", \"x\"");
       CHECK(r0->name.value == ".");
       CHECK(r0->flags.r == false);
       CHECK(r0->flags.w == false);
       CHECK(r0->flags.x == true);
     }
     {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".TEXT"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
+      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".TEXT");
       CHECK(r0->name.value == ".text");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == false);
@@ -424,13 +223,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(r0->flags.z == false);
     }
     {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".BSS"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
+      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".BSS");
       CHECK(r0->name.value == ".bss");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
@@ -438,13 +231,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(r0->flags.z == true);
     }
     {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".data"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
+      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".data");
       CHECK(r0->name.value == ".data");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
@@ -452,13 +239,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(r0->flags.z == false);
     }
     {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".rodata"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
+      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".rodata");
       CHECK(r0->name.value == ".rodata");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == false);
@@ -467,20 +248,10 @@ TEST_CASE("RISCV ASM parser dot commands",
     }
   }
 
-  SECTION(".WORD") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".WORD 0xFEEDBEEF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-  }
-  SECTION("Data and .EQUATE  allow expressions") {
-    pepp::tc::DiagnosticTable diag;
-    auto p =
-        Parser(ctx, data(".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+  SECTION(".WORD") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".WORD 0xFEEDBEEF")); }
+  SECTION("Data and .EQUATE allow expressions") {
+    const auto results =
+        parse<Parser>(ctx, ".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'");
     REQUIRE(results.size() == 6);
     const auto literal = [&](size_t index) { return dynamic_cast<DotLiteral *>(results[index])->argument.operand; };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
@@ -492,14 +263,8 @@ TEST_CASE("RISCV ASM parser dot commands",
   }
   SECTION("Expression constraints for assembler directives") {
     // Equates cannot reference labels.
-    for (const char *source : {"l: .WORD 0\nb: .EQUATE l + 1"}) {
-      CAPTURE(source);
-      pepp::tc::DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, data(source));
-      (void)p.parse(diag);
-      CHECK(diag.count() == 1);
-    }
+    CHECK(parse_errors<Parser>(ctx, "l: .WORD 0\nb: .EQUATE l + 1") ==
+          std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Argument_SymbolicEquate)});
   }
   SECTION("Constant-evaluated functions") {
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
@@ -516,12 +281,8 @@ TEST_CASE("RISCV ASM parser dot commands",
              {"%constant(l + 1)", 0},
          }) {
       CAPTURE(expression);
-      DiagnosticTable diag;
-      const std::string source = "k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:";
       pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, pepp::tc::support::SeekableData{source});
-      (void)p.parse(diag);
-      REQUIRE(diag.count() == 0);
+      (void)parse<Parser>(local_ctx, "k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:");
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
       // Arguments are not added to the symbol table.
       CHECK(!local_ctx.symbol_table()->exists("never"));
@@ -537,20 +298,18 @@ TEST_CASE("RISCV ASM parser dot commands",
              {"%bitwidth(0x100000000)", 33},
          }) {
       CAPTURE(expression);
-      DiagnosticTable diag;
-      const std::string source = "r: .equ " + expression;
       pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, pepp::tc::support::SeekableData{source});
-      (void)p.parse(diag);
-      REQUIRE(diag.count() == 0);
+      (void)parse<Parser>(local_ctx, "r: .equ " + expression);
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
     }
   }
   SECTION(".ERROR only triggers in taken branches") {
-    DiagnosticTable diag;
-    (void)Parser(ctx, data(".if 0\n.error \"skipped\"\n.endif\n.if 0x10000\n.error \"user text\"\n.endif")).parse(diag);
-    REQUIRE(diag.count() == 1);
-    CHECK(diag.cbegin()->second.message == "user text");
+    CHECK(parse_errors<Parser>(ctx, ".if 0\n.error \"skipped\"\n.endif\n.if 0x10000\n.error \"user text\"\n.endif") ==
+          std::vector<std::string>{"5: user text"});
+  }
+  SECTION(".ENDM requires a .MACRO") {
+    CHECK(parse_errors<Parser>(ctx, ".endm") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Macro_UnmatchedEndm)});
   }
 }
 
@@ -559,18 +318,15 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
-  pepp::tc::DiagnosticTable diag;
   // Symbol-only lines (with and without comments) interleaved with other line types.
-  auto p = Parser(ctx, data("a: # first\n"
-                            "b:\n"
-                            "# note\n"
-                            "\n"
-                            "c: add x1, x2, x3\n"
-                            "d:\n"
-                            ".WORD 0xFEEDBEEF\n"
-                            "e:"));
-  auto results = p.parse(diag);
-  CHECK(diag.count() == 0);
+  const auto results = parse<Parser>(ctx, "a: # first\n"
+                                          "b:\n"
+                                          "# note\n"
+                                          "\n"
+                                          "c: add x1, x2, x3\n"
+                                          "d:\n"
+                                          ".WORD 0xFEEDBEEF\n"
+                                          "e:");
   REQUIRE(results.size() == 8);
   const auto symbol_line = [&](size_t index, const char *name) {
     auto line = dynamic_cast<SymbolLine *>(results[index]);
@@ -597,10 +353,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
   SECTION("Multi-instruction pseudo-instructions expand as macros") {
-    DiagnosticTable diag;
-    auto p = Parser(ctx, data("sext.b x1, x2"));
-    const auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "sext.b x1, x2");
     REQUIRE(results.size() == 1);
     const auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
     REQUIRE(macro);
@@ -615,10 +368,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK((srai->rd == 1 && srai->rs1 == 1 && value_as<u32>(srai->imm, *ctx.symbol_table()) == 24));
   }
   SECTION("Global loads/stores") {
-    DiagnosticTable diag;
-    auto p = Parser(ctx, data("lw x5, msg\nsw x5, msg, x6\nlw x5, 0(x6)\nsw x5, 0(x6)"));
-    const auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "lw x5, msg\nsw x5, msg, x6\nlw x5, 0(x6)\nsw x5, 0(x6)");
     REQUIRE(results.size() == 4);
     const auto lines = [&](int index) {
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
@@ -642,29 +392,21 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK(dynamic_cast<IntegerInstruction *>(results[2]));
     CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
     // Only when we have a limited number of arguments do we choose the macro expansion.
-    DiagnosticTable wrong;
-    (void)Parser(ctx, data("sw x5, 0(x6), x7")).parse(wrong);
-    REQUIRE(wrong.count() == 1);
-    CHECK(wrong.cbegin()->second.message == asmb::to_string(asmb::NullaryError::Token_MissingNewline));
+    CHECK(parse_errors<Parser>(ctx, "sw x5, 0(x6), x7") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
   }
   SECTION("Pseudo-instructions are case-insensitive, like instructions") {
     for (const char *source : {"LI x5, 1", "SEXT.B x1, x2", "Lw x5, msg"}) {
       CAPTURE(source);
-      DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
-      const auto results = Parser(local_ctx, data(source)).parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<MacroInstantiation *>(results[0]));
+      CHECK(parse_line<MacroInstantiation, Parser>(local_ctx, source));
     }
   }
   SECTION("Load immediate") {
     // The (instruction) lines of the macro instantiation for li.
     pepp::tc::AsmbContext local_ctx;
     const auto expand = [&](const char *source) {
-      DiagnosticTable diag;
-      const auto results = Parser(local_ctx, data(source)).parse(diag);
-      REQUIRE(diag.count() == 0);
+      const auto results = parse<Parser>(local_ctx, source);
       const auto macro = dynamic_cast<MacroInstantiation *>(results.back());
       REQUIRE(macro);
       std::vector<IntegerInstruction *> ret;
@@ -698,21 +440,15 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, *local_ctx.symbol_table()) == -2048));
 
     for (const auto &[source, message] :
-         {std::pair{"li x5, l\nl:", "li requires a constant defined before use"},
-          std::pair{"li x5, 0x100000000", "li requires a value which fits in 32 bits"}}) {
+         {std::pair{"li x5, l\nl:", "1: li requires a constant defined before use"},
+          std::pair{"li x5, 0x100000000", "1: li requires a value which fits in 32 bits"}}) {
       CAPTURE(source);
-      DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
-      (void)Parser(local_ctx, data(source)).parse(diag);
-      REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->second.message == message);
+      CHECK(parse_errors<Parser>(local_ctx, source) == std::vector<std::string>{message});
     }
   }
-  SECTION("Flattened expansions have updates source intervals") {
-    DiagnosticTable diag;
-    const auto flattened =
-        parser::flatten_macros(ctx, Parser(ctx, data("add x1, x2, x3\nli x5, 0x12345678")).parse(diag));
-    REQUIRE(diag.count() == 0);
+  SECTION("Flattened expansions have updated source intervals") {
+    const auto flattened = parser::flatten_macros(ctx, parse<Parser>(ctx, "add x1, x2, x3\nli x5, 0x12345678"));
     // li needs to be lui+addi
     REQUIRE(flattened.size() >= 3);
     CHECK(flattened[0]->location.span.lower().row == 0);
@@ -720,10 +456,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     for (size_t it = 1; it < flattened.size(); ++it) CHECK(flattened[it]->location.span.lower().row == 1);
   }
   SECTION("Load address") {
-    DiagnosticTable diag;
-    auto p = Parser(ctx, data("lla x5, msg\nla x6, msg"));
-    const auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "lla x5, msg\nla x6, msg");
     REQUIRE(results.size() == 2);
     // Without .option pic, la is equivalent to lla.
     for (const auto &[index, rd] : {std::pair{0, 5}, std::pair{1, 6}}) {
@@ -742,10 +475,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     }
   }
   SECTION("Far control-flow transfers") {
-    DiagnosticTable diag;
-    auto p = Parser(ctx, data("call f\ncall x5, f\ntail f\njump f, x7"));
-    const auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "call f\ncall x5, f\ntail f\njump f, x7");
     REQUIRE(results.size() == 4);
     // call is chosen by its number of arguments, and call f links through ra (x1). tail uses t1 (x6), and neither tail
     // nor jump links (zero).

@@ -13,29 +13,26 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include <catch.hpp>
 #include <optional>
 #include <utility>
 #include <vector>
+#include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_registry.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
 #include "core/driver/asmb_driver.hpp"
+#include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
 using pepp::tc::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
-auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
 TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  pepp::tc::DiagnosticTable diag;
   pepp::tc::AsmbContext ctx;
-  auto p = pepp::tc::parser::PepParser(ctx, data(".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\""));
-  const auto lines = p.parse(diag);
-  REQUIRE(diag.count() == 0);
+  const auto lines =
+      asmb_test::parse<pepp::tc::parser::PepParser>(ctx, ".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\"");
   REQUIRE(lines.size() == 5);
   const std::vector<std::optional<ArgumentConstraint>> expected{
       ArgumentConstraint{8, Bits},

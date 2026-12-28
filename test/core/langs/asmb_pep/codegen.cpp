@@ -16,16 +16,15 @@
 
 #include "core/langs/asmb_pep/codegen.hpp"
 #include <algorithm>
-#include <catch.hpp>
 #include <string>
-#include <string_view>
+#include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"
