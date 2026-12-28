@@ -197,7 +197,7 @@ PPValue ConstExprEval::parse_primary() {
     return val;
   }
   const Token &tok = _cursor.advance();
-  if (tok.is_category(CCategory::PPNumber)) {
+  if (tok.is_category(Category::PPNumber)) {
     if (auto lit = parse_int_literal(tok.text, _ctx.layout(), _ctx.options()))
       return wrap(lit->value, lit->is_unsigned());
     report_error(_ctx, {tok, PPUnaryError::InvalidIntegerInIf, tok.text});
@@ -216,7 +216,7 @@ PPValue ConstExprEval::parse_primary() {
   }
   if (tok.category == TokenCategory::Ident) {
     // Per C23 6.10.1, true evaluates to 1; all other remaining identifiers evaluate to 0.
-    if (_ctx.options().std >= CStd::C23 && tok.text == "true") return {1, false};
+    if (_ctx.options().std >= LangStandard::C23 && tok.text == "true") return {1, false};
     return {0, false};
   }
   report_error(_ctx, {tok, PPUnaryError::UnexpectedTokenInIf, tok.text});

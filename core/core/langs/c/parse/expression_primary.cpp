@@ -155,7 +155,7 @@ Expression parse_primary_expression(ParserState &parser) {
   const bool is_diagnosed = token.has_flag(TokenFlag::Diagnosed);
   const auto keyword = keyword_at(token, parser.ctx);
   if (next_is(parser.tokens, Punct::LParen)) return parse_parenthesized_expression(parser);
-  else if (!is_diagnosed && token.is_category(CCategory::PPNumber))
+  else if (!is_diagnosed && token.is_category(Category::PPNumber))
     return number_constant(parser.tokens.advance(), parser.ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(parser.tokens.advance(), parser.ctx);

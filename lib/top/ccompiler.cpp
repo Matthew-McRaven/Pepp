@@ -39,16 +39,16 @@ void CCompiler::compile(const QString &source, int level) {
   _output = {};
   observe::PassLog log;
   std::string il;
-  const c::CDriverOptions options{.level = static_cast<ssa::OptimizationLevel>(level),
-                                  .debug_files = {.source = source_name},
-                                  .formatting = {.source = true},
-                                  .il = &il,
-                                  .log = &log};
+  const CDriverOptions options{.level = static_cast<ssa::OptimizationLevel>(level),
+                               .debug_files = {.source = source_name},
+                               .formatting = {.source = true},
+                               .il = &il,
+                               .log = &log};
   c::CompileContext ctx(pep10_data_layout());
   c::Preprocessor pp(ctx);
   // Passes throw on unsupported input, and any stage throws on a broken invariant.
   try {
-    const auto result = c::compile(ctx, pp, pp.open_string(source_name, source.toStdString()), options);
+    const auto result = pepp::tc::compile(ctx, pp, pp.open_string(source_name, source.toStdString()), options);
     _output.diagnostics =
         QString::fromStdString(format_diagnostics(result.diagnostics, result.context->sources(), source_name));
     if (result.formatted_source)

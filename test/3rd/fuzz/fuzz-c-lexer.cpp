@@ -85,7 +85,7 @@ void ReadSourceElement(const std::string &input) {
 }
 
 void MeasurePPNumber(const std::string &text) {
-  const auto length = pp_number_length(text, CStd::C23);
+  const auto length = pp_number_length(text, LangStandard::C23);
   ASSERT_LE(length, text.size());
   if (length == 0) return;
   const auto first_digit = text.starts_with('.') ? 1u : 0u;

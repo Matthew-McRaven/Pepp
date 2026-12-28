@@ -70,8 +70,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   c::Preprocessor pp(ctx);
   // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
-    return c::compile(ctx, pp, pp.open_file(path),
-                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
+    return compile(ctx, pp, pp.open_file(path),
+                   {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
   } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }

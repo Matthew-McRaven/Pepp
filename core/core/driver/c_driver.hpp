@@ -34,6 +34,9 @@ struct PassLog;
 
 namespace pepp::tc::c {
 class Preprocessor;
+}
+
+namespace pepp::tc {
 
 struct CDriverOptions {
   ssa::OptimizationLevel level = ssa::OptimizationLevel::O0;
@@ -59,7 +62,7 @@ struct CDriverOptions {
 
 // Appends the directory of the standard headers to the include search path. Call before opening the source. A resource
 // directory needs a VirtualFS fallback which reads the disk.
-void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir = {});
+void add_default_include_paths(c::CompileContext &ctx, const std::string &resource_dir = {});
 
 // Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have errors.
 // The object has source lines only if the table holds the module's files.
@@ -72,7 +75,7 @@ DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module
                             const CDriverOptions &options);
 
 // Targets Pep/10 and throws on unsupported input. The result's context->sources() holds the files of the diagnostics.
-DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
+DriverResult compile(c::CompileContext &ctx, c::Preprocessor &pp, const std::expected<void, c::PPError> &opened,
                      const CDriverOptions &options);
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc

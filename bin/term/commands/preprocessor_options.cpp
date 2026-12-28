@@ -35,16 +35,16 @@ using namespace pepp::tc::c;
 namespace {
 
 // Returns the standard for a GCC -std name (e.g., c17, gnu17), or nullopt if the name is unknown.
-std::optional<CStd> parse_std(std::string_view name) {
+std::optional<LangStandard> parse_std(std::string_view name) {
   if (name.starts_with("gnu")) name.remove_prefix(3);
   else if (name.starts_with('c')) name.remove_prefix(1);
   else return std::nullopt;
 
-  if (name == "89" || name == "90") return CStd::C89;
-  else if (name == "99" || name == "9x") return CStd::C99;
-  else if (name == "11" || name == "1x") return CStd::C11;
-  else if (name == "17" || name == "18") return CStd::C17;
-  else if (name == "23" || name == "2x") return CStd::C23;
+  if (name == "89" || name == "90") return LangStandard::C89;
+  else if (name == "99" || name == "9x") return LangStandard::C99;
+  else if (name == "11" || name == "1x") return LangStandard::C11;
+  else if (name == "17" || name == "18") return LangStandard::C17;
+  else if (name == "23" || name == "2x") return LangStandard::C23;
   return std::nullopt;
 }
 

@@ -34,7 +34,7 @@
 #include "core/langs/ssa/printer.hpp"
 #include "core/resources/crt/crt.hpp"
 
-namespace pepp::tc::c {
+namespace pepp::tc {
 
 DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,
                             const CDriverOptions &options) {
@@ -60,8 +60,8 @@ DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module
   return rejected;
 }
 
-void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir) {
-  std::string include_dir(builtin_include_dir);
+void add_default_include_paths(c::CompileContext &ctx, const std::string &resource_dir) {
+  std::string include_dir(c::builtin_include_dir);
   if (resource_dir.empty()) {
     const auto &sources = crt::sources();
     for (const auto &path : sources.enumerate_files("builtin")) {
@@ -89,20 +89,20 @@ lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, co
 namespace {
 
 // Returns nullopt after reporting an error, including a failure to open the source.
-std::optional<TranslationUnit> parse(CompileContext &ctx, Preprocessor &pp,
-                                     const std::expected<void, PPError> &opened) {
+std::optional<c::TranslationUnit> parse(c::CompileContext &ctx, c::Preprocessor &pp,
+                                        const std::expected<void, c::PPError> &opened) {
   if (!opened) {
     report_error(ctx, opened.error());
     return std::nullopt;
   }
-  auto unit = Parser(ctx, pp).parse_translation_unit();
+  auto unit = c::Parser(ctx, pp).parse_translation_unit();
   if (ctx.has_errors()) return std::nullopt;
   else return unit;
 }
 
 } // namespace
 
-DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
+DriverResult compile(c::CompileContext &ctx, c::Preprocessor &pp, const std::expected<void, c::PPError> &opened,
                      const CDriverOptions &options) {
   const auto unit = parse(ctx, pp, opened);
   if (unit && options.ast) *options.ast = to_string(*unit, ctx);
@@ -116,4 +116,4 @@ DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<
   return result;
 }
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc

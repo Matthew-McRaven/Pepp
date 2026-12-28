@@ -65,7 +65,7 @@ QualifiedType derive_function(QualifiedType result, const FunctionDeclarator &fu
   const auto &list = function.list;
   // C23 6.7.6.3p13 reads () as (void). Before C23, () declares no prototype.
   const auto prototype =
-      list.prototype == Prototype::None && ctx.options().std >= CStd::C23 ? Prototype::Fixed : list.prototype;
+      list.prototype == Prototype::None && ctx.options().std >= LangStandard::C23 ? Prototype::Fixed : list.prototype;
   std::vector<TypeRef> types;
   for (const auto &parameter : list.parameters) types.push_back(parameter.type.type);
   if (const auto type = ctx.types().function_of(result, types, prototype); !type)

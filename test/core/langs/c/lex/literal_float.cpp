@@ -28,7 +28,7 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
   using enum FloatLiteralErrorCode;
   const CompileOptions c23;
   CompileOptions c17;
-  c17.std = CStd::C17;
+  c17.std = LangStandard::C17;
 
   SECTION("values and suffixes") {
     struct Case {

@@ -107,7 +107,7 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 DeclaratorChunk parse_array_suffix(ParserState &parser) {
   ArrayDeclarator array{.site = parser.tokens.advance()};
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
-    if (parser.ctx.options().std < CStd::C99)
+    if (parser.ctx.options().std < LangStandard::C99)
       throw ParseError{ParseErrorCode::BracketKeywordRequiresC99, parser.tokens.peek()};
     else if (*keyword == Keyword::Static) array.is_static = true;
     else if (!add_qualifier(array.qualifiers, *keyword))

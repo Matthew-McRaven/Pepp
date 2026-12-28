@@ -95,7 +95,8 @@ ParameterList parse_parameter_type_list(ParserState &parser) {
   SourceSite void_site;
   do {
     // Before C23, a parameter must precede the ellipsis.
-    if ((!list.parameters.empty() || parser.ctx.options().std >= CStd::C23) && match(parser.tokens, Punct::Dot3))
+    if ((!list.parameters.empty() || parser.ctx.options().std >= LangStandard::C23) &&
+        match(parser.tokens, Punct::Dot3))
       list.prototype = Prototype::Variadic;
     else {
       const SourceSite start = parser.tokens.peek();

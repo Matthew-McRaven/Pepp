@@ -35,11 +35,11 @@ TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][scope:core.
     };
     for (const auto &[text, length] : cases) {
       CAPTURE(text);
-      CHECK(pp_number_length(text, CStd::C17) == length);
-      CHECK(pp_number_length(text, CStd::C23) == length);
+      CHECK(pp_number_length(text, LangStandard::C17) == length);
+      CHECK(pp_number_length(text, LangStandard::C23) == length);
     }
-    CHECK(pp_number_length("1'_a", CStd::C17) == 1);
-    CHECK(pp_number_length("1'_a", CStd::C23) == 4);
-    CHECK(pp_number_length("1'e+2", CStd::C23) == 3);
+    CHECK(pp_number_length("1'_a", LangStandard::C17) == 1);
+    CHECK(pp_number_length("1'_a", LangStandard::C23) == 4);
+    CHECK(pp_number_length("1'e+2", LangStandard::C23) == 3);
   }
 }

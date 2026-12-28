@@ -144,7 +144,7 @@ inline bool next_is_name_then(Cursor &tokens, const CompileContext &ctx, Punct p
 // Returns true if the next token is an #embed resource without a preprocessing diagnostic.
 inline bool next_is_embed(Cursor &tokens) {
   const auto &token = tokens.peek();
-  return token.is_category(CCategory::Embed) && !token.has_flag(TokenFlag::Diagnosed);
+  return token.is_category(Category::Embed) && !token.has_flag(TokenFlag::Diagnosed);
 }
 
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.

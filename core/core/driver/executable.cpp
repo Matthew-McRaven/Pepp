@@ -41,10 +41,10 @@ DriverResult build_object(AssemblySource &file) {
 DriverResult build_object(CSource &file) {
   c::CompileContext ctx(pep10_data_layout(), std::move(file.options));
   ctx.vfs() = std::move(file.vfs);
-  c::add_default_include_paths(ctx);
+  add_default_include_paths(ctx);
   c::Preprocessor pp(ctx);
   file.driver_options.debug_files.source = file.driver_options.debug_files.source.value_or(file.name);
-  return c::compile(ctx, pp, pp.open_string(file.name, std::move(file.source)), file.driver_options);
+  return compile(ctx, pp, pp.open_string(file.name, std::move(file.source)), file.driver_options);
 }
 
 } // namespace

@@ -137,7 +137,7 @@ enum class ParseErrorCode {
   ExpectedLeftParen,
   ExpectedStringLiteral,
   StaticAssertFailed,
-  StaticAssertMessageRequiresC23,
+  StaticAssertWithoutMessageRequiresC23,
   BitIntTooNarrow,
   BitIntTooWide,
   BitIntRequiresC23,

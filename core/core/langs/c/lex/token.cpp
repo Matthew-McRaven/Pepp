@@ -49,8 +49,8 @@ std::string token_repr(const Token &tok) {
   case TokenCategory::Eof: return "EoF()";
   case TokenCategory::Ident: return fmt::format("Ident({})", tok.text);
   case TokenCategory::Punct: return fmt::format("Punct({})", tok.text);
-  case lex::category_of(CCategory::PPNumber): return fmt::format("PPNumber({})", tok.text);
-  case lex::category_of(CCategory::Embed): return fmt::format("Embed({})", tok.text);
+  case lex::category_of(Category::PPNumber): return fmt::format("PPNumber({})", tok.text);
+  case lex::category_of(Category::Embed): return fmt::format("Embed({})", tok.text);
   case TokenCategory::String: return fmt::format("String({})", tok.text);
   case TokenCategory::Char: return fmt::format("Char({})", tok.text);
   default: return fmt::format("Invalid({})", tok.text);

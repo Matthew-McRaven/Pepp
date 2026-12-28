@@ -49,7 +49,7 @@ struct CSource {
   // Diagnostics and the link map show this name, and debug info does too unless DebugLineFiles::source is set.
   std::string name;
   c::CompileOptions options;
-  c::CDriverOptions driver_options;
+  CDriverOptions driver_options;
   // Files for #include besides the standard headers.
   bts::VirtualFS vfs;
   std::string source;

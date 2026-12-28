@@ -92,7 +92,7 @@ TEST_CASE("C record and enum compatibility follows the tag, the members and the 
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto standard : {CStd::C17, CStd::C23}) {
+  for (const auto standard : {LangStandard::C17, LangStandard::C23}) {
     CAPTURE(standard);
     CompileOptions options;
     options.std = standard;
@@ -117,7 +117,7 @@ TEST_CASE("C record and enum compatibility follows the tag, the members and the 
     const auto compatible = [&](TypeRef lhs, TypeRef rhs) { return are_compatible(lhs, rhs, types, builtins); };
 
     using enum StructOrUnion;
-    const bool is_c23 = standard == CStd::C23;
+    const bool is_c23 = standard == LangStandard::C23;
 
     // Returns a new defined enumeration. Every call uses the tag T and the same enumerator.
     const auto enumeration = [&] {

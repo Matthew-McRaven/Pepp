@@ -66,14 +66,14 @@ struct LiteralMatch {
   char quote;
 };
 
-std::optional<LiteralMatch> match_literal_prefix(std::string_view text, CStd standard) noexcept {
+std::optional<LiteralMatch> match_literal_prefix(std::string_view text, LangStandard standard) noexcept {
   using LM = LiteralMatch;
   for (const auto &[prefix, encoding] : literal_prefixes) {
     if (!text.starts_with(prefix)) continue;
     else if (const auto suffix = text.substr(prefix.size()); suffix.starts_with('"'))
       return LiteralMatch{encoding, prefix.size(), '"'};
     // C23 added u8 character literals.
-    else if (suffix.starts_with('\'') && (encoding != LiteralEncoding::Utf8 || standard >= CStd::C23))
+    else if (suffix.starts_with('\'') && (encoding != LiteralEncoding::Utf8 || standard >= LangStandard::C23))
       return LiteralMatch{encoding, prefix.size(), '\''};
   }
   return std::nullopt;
@@ -150,7 +150,7 @@ Token Lexer::lex_preprocessing_token() {
   // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
   if (const auto length = pp_number_length(_cursor.rest(), _ctx.options().std); length != 0) {
     _cursor.advance(length);
-    return make_token(lex::category_of(CCategory::PPNumber));
+    return make_token(lex::category_of(Category::PPNumber));
   } else if (auto tok = lex_literal()) return *tok;
   else if (auto tok = lex_identifier()) return *tok;
   else if (auto tok = lex_punctuator()) return *tok;
@@ -202,8 +202,8 @@ std::optional<Token> Lexer::lex_identifier() {
 }
 
 std::optional<Token> Lexer::lex_punctuator() {
-  // Amendment 1 (C94) added digraphs, and C99 is the first CStd that includes it.
-  const auto match = match_punct(_cursor.rest(), _ctx.options().std >= CStd::C99);
+  // Amendment 1 (C94) added digraphs, and C99 is the first LangStandard that includes it.
+  const auto match = match_punct(_cursor.rest(), _ctx.options().std >= LangStandard::C99);
   if (!match) return std::nullopt;
   _cursor.advance(match->second);
   return make_punct(match->first);

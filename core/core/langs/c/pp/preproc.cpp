@@ -110,7 +110,7 @@ void Preprocessor::define(std::string_view name, std::string_view body) {
   define_object_like_macro(_ctx, _macros, name, body);
 }
 
-void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
+void Preprocessor::undef(std::string_view name) { _macros.undef(name); }
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 

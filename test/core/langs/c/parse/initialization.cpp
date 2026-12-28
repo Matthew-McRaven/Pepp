@@ -279,7 +279,7 @@ TEST_CASE("C parser rejects enumeration constants outside int before C23",
     CAPTURE(layout.arch);
     // Before C23, every value must fit the target's int.
     CompileOptions options;
-    options.std = CStd::C17;
+    options.std = LangStandard::C17;
     CompileContext c17(layout, options);
     parse_source(c17, "enum { top = (int)(~0u >> 1), over }; enum { wide = ~0u };\n"
                       "enum { under = -(long long)(int)(~0u >> 1) - 2 };\n");

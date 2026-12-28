@@ -52,7 +52,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     struct Case {
       std::string text;
       std::vector<std::string> tokens;
-      CStd standard = CStd::C23;
+      LangStandard standard = LangStandard::C23;
     };
     const Case cases[] = {
         {"", {}},
@@ -62,8 +62,8 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
         // No diagnostic yet, since the token may sit in a skipped #if group.
         {"'\\x' next", {"Invalid('\\x')", "Ident(next)"}},
         {"1\0b\0"s, {"PPNumber(1)", "Invalid(\0)"s, "Ident(b)", "Invalid(\0)"s}},
-        {"u8'x' u8\"x\"", {"Ident(u8)", "Char('x')", "String(u8\"x\")"}, CStd::C17},
-        {"<: @ \\ ", {"Punct(<)", "Punct(:)", "Invalid(@)", "Invalid(\\)"}, CStd::C89},
+        {"u8'x' u8\"x\"", {"Ident(u8)", "Char('x')", "String(u8\"x\")"}, LangStandard::C17},
+        {"<: @ \\ ", {"Punct(<)", "Punct(:)", "Invalid(@)", "Invalid(\\)"}, LangStandard::C89},
     };
     for (const auto &[text, expected, standard] : cases) {
       CAPTURE(text);

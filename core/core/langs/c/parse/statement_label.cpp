@@ -94,7 +94,7 @@ Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &f
   const bool ends_block = next_is(parser.tokens, Punct::RBrace);
   if (!precedes_label && (ends_block || starts_declaration(next, parser.ctx, parser.symbols))) {
     // Only C23 lets a label precede a declaration or a '}' (C23 6.8.2p1).
-    if (parser.ctx.options().std >= CStd::C23) return label;
+    if (parser.ctx.options().std >= LangStandard::C23) return label;
     const auto code = ends_block ? ParseErrorCode::LabelEndOfCompoundStatementRequiresC23
                                  : ParseErrorCode::LabelFollowedByDeclarationRequiresC23;
     throw ParseError{code, next};

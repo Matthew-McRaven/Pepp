@@ -176,7 +176,8 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedStringLiteral: return "expected a string literal";
   case ParseErrorCode::StaticAssertFailed:
     return quoted_text.empty() ? "static assertion failed" : fmt::format("static assertion failed: {}", quoted_text);
-  case ParseErrorCode::StaticAssertMessageRequiresC23: return "a static assertion without a message requires C23";
+  case ParseErrorCode::StaticAssertWithoutMessageRequiresC23:
+    return "a static assertion without a message requires C23";
   case ParseErrorCode::BitIntTooNarrow: return "the width of a _BitInt must be at least 1, or 2 if signed";
   case ParseErrorCode::BitIntTooWide: return fmt::format("the width of a _BitInt cannot exceed {}", max_bit_int_width);
   case ParseErrorCode::BitIntRequiresC23: return "'_BitInt' requires C23";

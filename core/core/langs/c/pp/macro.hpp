@@ -115,11 +115,11 @@ public:
   bool contains(const Token &name) const { return find(name) != nullptr; }
   bool contains(std::string_view name) const;
   // Add a macro, replacing any existing macro with the same name.
-  void add(std::string_view name, const Macro &macro);
+  void define(std::string_view name, const Macro &macro);
   // Add a macro under the ID of an identifier token, so that a UCN and its UTF-8 form find the same macro.
-  void add(const Token &name, const Macro &macro);
-  void remove(const Token &name);
-  void remove(std::string_view name);
+  void define(const Token &name, const Macro &macro);
+  void undef(const Token &name);
+  void undef(std::string_view name);
 
 private:
   IdentID find_id(std::string_view name) const;

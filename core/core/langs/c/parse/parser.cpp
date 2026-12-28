@@ -105,7 +105,7 @@ void Parser::report_inline_statics() {
 
 void Parser::mark_inline_definitions(std::span<Declaration> declarations) {
   // GNU C89 exports a plain inline definition. TODO: export no 'extern inline' definition under GNU C89.
-  if (_ctx.options().std < CStd::C99) return;
+  if (_ctx.options().std < LangStandard::C99) return;
   for (Declaration &declaration : declarations) {
     if (!declaration.body) continue;
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(declaration.name));

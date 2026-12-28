@@ -33,17 +33,17 @@
 namespace {
 using namespace pepp::tc;
 
-DriverResult compile_string(std::string source, const c::CDriverOptions &options) {
+DriverResult compile_string(std::string source, const CDriverOptions &options) {
   c::CompileContext ctx(pep10_data_layout());
   c::Preprocessor pp(ctx);
-  return c::compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
+  return compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
 }
 } // namespace
 
 TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   const std::string source = "int f(int x) { int y = x; return y; }\n";
   std::string il;
-  c::CDriverOptions options{
+  CDriverOptions options{
       .level = ssa::OptimizationLevel::O1, .opt_bisect = {.intervals = pepp::core::IntervalSet<u32>{}}, .il = &il};
 
   auto unoptimized = compile_string(source, options);

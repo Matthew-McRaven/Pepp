@@ -35,7 +35,7 @@ TEST_CASE("C integer literals", "[scope:core][scope:core.langs][scope:core.langs
       const DataLayout &layout;
       u64 value;
       std::variant<IntKind, BitIntType> type;
-      CStd standard = CStd::C23;
+      LangStandard standard = LangStandard::C23;
     };
     const Case cases[] = {
         {"32767", pep, 32767, Int},
@@ -44,10 +44,10 @@ TEST_CASE("C integer literals", "[scope:core][scope:core.langs][scope:core.langs
         {"32768", rv, 32768, Int},
         {"2147483648", rv, 2147483648, LLong},
         // C89 tries unsigned long before long long for an unsuffixed decimal.
-        {"2147483648", rv, 2147483648, ULong, CStd::C89},
+        {"2147483648", rv, 2147483648, ULong, LangStandard::C89},
         // A decimal that fits no signed type becomes unsigned long long, as in GCC.
         {"18446744073709551615", rv, std::numeric_limits<u64>::max(), ULLong},
-        {"0b10", rv, 2, Int, CStd::C89},
+        {"0b10", rv, 2, Int, LangStandard::C89},
         {"0b1010'0101u", rv, 0xA5, UInt},
         {"0'17", rv, 15, Int},
         {"0o17", rv, 15, Int},

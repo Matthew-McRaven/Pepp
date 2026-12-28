@@ -153,10 +153,10 @@ constexpr IntKind radix_order[] = {IntKind::Int,   IntKind::UInt,  IntKind::Long
                                    IntKind::ULong, IntKind::LLong, IntKind::ULLong};
 
 // Returns the types to try, in order. Each l in the suffix skips the candidates of the next shorter length.
-std::span<const IntKind> candidate_kinds(const IntSuffix &suffix, bits::Radix radix, CStd standard) noexcept {
+std::span<const IntKind> candidate_kinds(const IntSuffix &suffix, bits::Radix radix, LangStandard standard) noexcept {
   if (suffix.is_unsigned) return std::span(unsigned_order).subspan(suffix.longs);
   else if (radix != bits::Radix::Decimal) return std::span(radix_order).subspan(suffix.longs * 2);
-  else if (standard == CStd::C89 && suffix.longs < 2) return std::span(c89_decimal_order).subspan(suffix.longs);
+  else if (standard == LangStandard::C89 && suffix.longs < 2) return std::span(c89_decimal_order).subspan(suffix.longs);
   else return std::span(decimal_order).subspan(suffix.longs);
 }
 
@@ -166,7 +166,7 @@ std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view te
                                                              const CompileOptions &options) {
   using enum IntLiteralError;
   if (text.empty() || !bits::is_ascii_digit(text.front())) return std::unexpected(NotInteger);
-  const bool allow_separators = options.std >= CStd::C23;
+  const bool allow_separators = options.std >= LangStandard::C23;
   const auto radix = read_radix_prefix(text, allow_separators);
   if (has_float_marker(text, radix)) return std::unexpected(NotInteger);
 
