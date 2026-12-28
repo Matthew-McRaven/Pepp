@@ -16,35 +16,13 @@
  */
 
 #pragma once
-#include <ranges>
 #include <string_view>
 #include <vector>
 #include "core/formats/elf/packed_access_headers.hpp"
-#include "core/formats/elf/packed_access_symbol.hpp"
 
 namespace pepp::bts {
-// Extract the global symbols of an ELF file that contribute to the archive's symbol index.
-// Symbols that are defined, but not local or of type STT_FILE or STT_SECTION are extracted.
-// string_views are pointers into the elf's string table, so it must outlive the return value.
-template <ElfBits B, ElfEndian E> std::vector<std::string_view> defined_globals(const PackedElf<B, E> &elf) {
-  std::vector<std::string_view> ret;
-  for (u16 sec = 0; sec < elf.section_headers.size(); ++sec) {
-    const auto &shdr = elf.section_headers[sec];
-    if (shdr.sh_type != bits::to_underlying(SectionTypes::SHT_SYMTAB)) continue;
-    // Avoid accessing invalid string table for the symbol table.
-    else if (shdr.sh_link >= elf.section_headers.size()) break;
-    const PackedSymbolReader<B, E> symtab(elf, sec);
-    for (const auto sym : symtab | std::views::drop(1)) {
-      if (sym.st_bind() == SymbolBinding::STB_LOCAL || sym.is_undef()) continue;
-      else if (sym.st_type() == SymbolType::STT_FILE || sym.st_type() == SymbolType::STT_SECTION) continue;
-      const auto name = symtab.get_symbol_name(sym);
-      ret.emplace_back(name.data(), name.size());
-    }
-    // An object file has at most one SHT_SYMTAB.
-    break;
-  }
-  return ret;
-}
-
+// Returns the names of the defined global symbols, as views into the ELF file's string table.
 std::vector<std::string_view> defined_globals(const AnyInputElf &elf);
+// Like defined_globals, for the undefined symbols.
+std::vector<std::string_view> undefined_globals(const AnyInputElf &elf);
 } // namespace pepp::bts
