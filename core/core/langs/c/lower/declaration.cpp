@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <variant>
 #include "core/langs/c/lower/data.hpp"
+#include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/layout.hpp"
@@ -27,12 +28,13 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the entry block,
-// where promote looks for allocs.
+// Returns the address of a new slot for the entity's object.
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
-  const ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
+  ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
+  alloc.set_location(state.builder.current_location());
+  // promote looks for allocs at the front of the entry block.
   auto &ins = state.entry->ins;
   ins.insert(ins.begin() + state.allocations, alloc);
   ++state.allocations;
@@ -106,6 +108,7 @@ void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
 } // namespace
 
 void lower_parameter(FunctionState &state, const Parameter &parameter) {
+  const ApplyDebugLocation location(state, parameter.site);
   if (is_record(parameter.type.type)) return lower_record_parameter(state, parameter);
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
@@ -136,6 +139,7 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &sta
 }
 
 std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state, const Declaration &declaration) {
+  const ApplyDebugLocation location(state, declaration.name_site);
   // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
   if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return {};
   else if (declaration.duration != StorageDuration::Automatic)

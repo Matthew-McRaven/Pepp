@@ -24,6 +24,7 @@
 #include "core/langs/c/lower/call.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/data.hpp"
+#include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -510,6 +511,7 @@ std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ss
 }
 
 std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, const Expression &expression) {
+  const ApplyDebugLocation location(state, expression.site);
   if (const auto *constant = std::get_if<IntegerConstant>(&expression.node))
     return lower_integer_constant(state, expression, constant->value);
   else if (const auto *enumeration_constant = std::get_if<EnumerationConstant>(&expression.node))

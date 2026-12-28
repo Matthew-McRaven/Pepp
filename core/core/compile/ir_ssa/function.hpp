@@ -16,10 +16,10 @@
  */
 #pragma once
 
+#include <map>
 #include <optional>
 #include <variant>
 #include <vector>
-#include "core/compile/source/source_table.hpp"
 #include "core/compile/ir_ssa/block.hpp"
 #include "core/compile/ir_ssa/call_site.hpp"
 #include "core/compile/ir_ssa/constant.hpp"
@@ -27,6 +27,7 @@
 #include "core/compile/ir_ssa/ref.hpp"
 #include "core/compile/ir_ssa/signature.hpp"
 #include "core/compile/ir_ssa/tmp.hpp"
+#include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 
@@ -50,6 +51,8 @@ struct Function {
   std::vector<CallSite> calls{CallSite{}};
   // Indexed by SourceLocationID. Entry 0 means no location.
   std::vector<support::SourceLocation> locations{support::SourceLocation{}};
+  // The inverse of locations. Only get_location() may add to either.
+  std::map<support::SourceLocation, SourceLocationID> location_ids{{support::SourceLocation{}, SourceLocationID{}}};
 
   // Callers must place the block (e.g., with Builder::switch_to_block()).
   Block *new_block(bts::StringID name);

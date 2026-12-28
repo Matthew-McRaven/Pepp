@@ -57,9 +57,12 @@ const BlockCall &taken_successor(const Terminator &terminator, u64 value, ValueC
   return terminator.successors[static_cast<std::size_t>(index)];
 }
 
+void replace_with_jump(Terminator &terminator, BlockCall successor) {
+  terminator = {.op = TerminatorOp::Jump, .successors = {std::move(successor)}, .location = terminator.location};
+}
+
 void fold_terminator(Terminator &terminator, u64 value, ValueClass cls) {
-  const BlockCall taken = taken_successor(terminator, value, cls);
-  terminator = {TerminatorOp::Jump, {}, {taken}};
+  replace_with_jump(terminator, taken_successor(terminator, value, cls));
 }
 
 } // namespace pepp::tc::ssa

@@ -43,6 +43,7 @@ struct Printer {
   const Function &fn;
   const Module &module;
   const support::SourceFileTable &sources;
+  PrintOptions options;
   // Indexed by TmpID. Index 0 is unused.
   std::vector<std::string> tmp_names;
   // Indexed by Block::id.
@@ -128,6 +129,15 @@ std::string dictionary(std::span<const std::string> entries) {
   return fmt::format("{{{}}}", fmt::join(entries, ", "));
 }
 
+// Returns a loc entry, or an empty string if the ID is 0 or the options omit locations.
+std::string location_entry(const Printer &printer, SourceLocationID id) {
+  if (!id || !printer.options.debug_info) return "";
+  const auto *at = printer.fn.find_location(id, printer.sources);
+  if (!at) return fmt::format("loc = {}", null_value);
+  const auto column = at->span.lower().column + 1;
+  return fmt::format("loc = [{}, {}, {}]", string_literal(printer.sources.name(at->file)), at->physical_line(), column);
+}
+
 // Includes a leading space. Returns an empty string if there are no attributes.
 std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
@@ -135,13 +145,8 @@ std::string attributes(const Printer &printer, const Ins &ins) {
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
   else if (format == OperationFormat::Size) entries.push_back(fmt::format("size = {}", ins.op.size()));
   if (is_volatile(ins.op)) entries.push_back("volatile");
-  if (const SourceLocationID id = ins.location(); id) {
-    if (const auto *at = printer.fn.find_location(id, printer.sources)) {
-      const auto file = printer.sources.name(at->file);
-      const auto column = at->span.lower().column + 1;
-      entries.push_back(fmt::format("loc = [{}, {}, {}]", string_literal(file), at->physical_line(), column));
-    } else entries.push_back(fmt::format("loc = {}", null_value));
-  }
+  if (auto location = location_entry(printer, ins.location()); !location.empty())
+    entries.push_back(std::move(location));
   return entries.empty() ? "" : " " + dictionary(entries);
 }
 
@@ -274,7 +279,9 @@ std::string to_string(const Printer &printer, const Terminator &terminator) {
                                                         : unlinked_block);
   if (info.has_cases || terminator.successors.size() > info.successor_count || !terminator.case_values.empty())
     operands.push_back(case_list(printer, terminator));
-  return fmt::format("  {}{}\n", terminator.op == TerminatorOp::None ? null_value : info.name, operand_list(operands));
+  const auto location = location_entry(printer, terminator.location);
+  return fmt::format("  {}{}{}\n", terminator.op == TerminatorOp::None ? null_value : info.name, operand_list(operands),
+                     location.empty() ? "" : " " + dictionary(std::array{location}));
 }
 
 std::string typed_param(std::string_view name, std::string_view type) { return fmt::format("{}: {}", name, type); }
@@ -391,8 +398,9 @@ std::string define_line(const Printer &printer) {
 }
 } // namespace
 
-std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources) {
-  const Printer printer{fn, module, sources, tmp_names(fn, module), block_names(fn, module)};
+std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources,
+                      PrintOptions options) {
+  const Printer printer{fn, module, sources, options, tmp_names(fn, module), block_names(fn, module)};
   std::vector<std::string> blocks;
   for (const Block *block : fn.blocks)
     blocks.push_back(block ? to_string(printer, *block) : fmt::format("{}\n", unlinked_block));
@@ -417,10 +425,10 @@ std::string module_preamble(const Module &module) {
   return fmt::format("{}", fmt::join(items, "\n"));
 }
 
-std::string to_string(const Module &module, const support::SourceFileTable &sources) {
+std::string to_string(const Module &module, const support::SourceFileTable &sources, PrintOptions options) {
   std::vector<std::string> items;
   if (auto preamble = module_preamble(module); !preamble.empty()) items.push_back(std::move(preamble));
-  for (const auto &fn : module.functions) items.push_back(to_string(*fn, module, sources));
+  for (const auto &fn : module.functions) items.push_back(to_string(*fn, module, sources, options));
   return fmt::format("{}", fmt::join(items, "\n"));
 }
 

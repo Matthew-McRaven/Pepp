@@ -102,7 +102,7 @@ attribute-value ::= integer-literal | string-literal | type-alias | bare-id
 //   Key            Value                                                   Accepted by
 //   align          a power of two below 2^32                               type-def, data-def, alloc
 //   byval          type-alias                                              abi-param
-//   loc            [string-literal, line, column], line and column from 1  every instruction
+//   loc            [string-literal, line, column], line and column from 1  every instruction and terminator
 //   section        string-literal                                          function, data-def
 //   section_flags  string-literal                                          function, data-def
 //   size           a positive integer below 2^24                           blit
@@ -138,7 +138,8 @@ function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(
 // form, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp` instruction. A
 // switch value is a temporary of an integer class, and its case values are distinct and fit that class as a signed or
 // unsigned integer. The first successor of a switch is its default.
-terminator      ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
+terminator      ::= terminator-body dictionary-attribute?
+terminator-body ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
                   | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
 condition       ::= operand | operation operand-list `:` `(` value-class (`,` value-class)* `)`
 switch-case     ::= integer-literal `:` successor

@@ -38,6 +38,7 @@ struct ReturnStatement {
 struct CompoundStatement {
   // In source order. Owned by the long arena.
   std::span<const Statement> statements;
+  SourceSite rbrace_site;
 };
 
 // A declaration in a compound statement or in clause-1 of a 'for' statement (C23 6.8.2p1, 6.8.5p1).

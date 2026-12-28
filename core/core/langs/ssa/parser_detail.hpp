@@ -165,6 +165,8 @@ private:
              std::array<Ref, 2> args, const support::SourceLocation &location);
   // Accepts align only on alloc, size only on blit, and volatile only on a load or store.
   Attributes read_instruction_attributes(Opcode opcode);
+  // <dictionary-attribute>?. Accepts only loc.
+  support::SourceLocation read_terminator_location();
   u32 read_alignment();
   // Reads a byte count below 2^24.
   u32 read_size();

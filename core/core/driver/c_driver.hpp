@@ -26,6 +26,7 @@
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
+#include "core/langs/ssa/printer.hpp"
 
 namespace pepp::tc::observe {
 struct PassLog;
@@ -51,6 +52,7 @@ struct CDriverOptions {
   bool verify_each = false;
   // If set, receives the IL before code generation.
   std::string *il = nullptr;
+  ssa::PrintOptions il_options;
   // If set, receives IL counts and remarks. The log must be empty.
   observe::PassLog *log = nullptr;
 };
@@ -60,10 +62,10 @@ struct CDriverOptions {
 void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir = {});
 
 // Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have errors.
-std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
-                                                             const DebugLineFiles &debug_files,
-                                                             const FormattingConfig &,
-                                                             const backend::CodeGenOptions &options = {});
+// The object has source lines only if the table holds the module's files.
+std::expected<DriverResult, DiagnosticTable>
+lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingConfig &,
+                const backend::CodeGenOptions &options = {}, const support::SourceFileTable &sources = {});
 
 // Runs the passes on a module in general or SSA form, then lowers it to a Pep/10 object. Throws on unsupported input.
 DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,

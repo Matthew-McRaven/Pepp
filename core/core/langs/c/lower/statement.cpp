@@ -21,6 +21,7 @@
 #include <variant>
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/langs/c/lower/condition.hpp"
+#include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
@@ -63,9 +64,10 @@ std::expected<void, Unimplemented> lower_expression_statement(FunctionState &sta
   return lower_discarded_expression(state, *statement.expression);
 }
 
-// Jump from the current block to a block. Does nothing if no block is current.
+// Places a jump if a block is current. No source statement causes the jump, so it has no location.
 void branch_to(FunctionState &state, ssa::Block *block) {
-  if (state.builder.current()) state.builder.place_terminator({ssa::TerminatorOp::Jump, {}, {ssa::BlockCall{block}}});
+  const ApplyDebugLocation no_location(state, {});
+  if (state.builder.current()) state.builder.place_jump(block);
 }
 
 // Jump from the current block, if any, to a block, then make that block current.
@@ -228,6 +230,7 @@ const BreakContinue &innermost_break_continue(const FunctionState &state) {
 } // namespace
 
 std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement) {
+  const ApplyDebugLocation location(state, statement.site);
   // A label or compound statement needs no block of its own, so it comes before the guard below.
   if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
     return lower_labeled_statement(state, *labeled);
@@ -248,16 +251,16 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
   else if (const auto *for_statement = std::get_if<ForStatement>(&statement.node))
     return lower_for(state, *for_statement);
   else if (std::holds_alternative<BreakStatement>(statement.node)) {
-    branch_to(state, innermost_break_continue(state).break_block);
+    state.builder.place_jump(innermost_break_continue(state).break_block);
     return {};
   } else if (std::holds_alternative<ContinueStatement>(statement.node)) {
-    branch_to(state, innermost_break_continue(state).continue_block);
+    state.builder.place_jump(innermost_break_continue(state).continue_block);
     return {};
   } else if (const auto *switch_statement = std::get_if<SwitchStatement>(&statement.node))
     return lower_switch(state, *switch_statement);
   else if (const auto *go_to = std::get_if<GotoStatement>(&statement.node)) {
     // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
-    branch_to(state, label_block(state, go_to->label));
+    state.builder.place_jump(label_block(state, go_to->label));
     return {};
   } else return std::unexpected(Unimplemented{statement.site, "this statement"});
 }

@@ -167,7 +167,9 @@ void jump_to_header(const Function &fn, Block &block, Opcode opcode, Block *head
   const std::span<const Ref> args = call_site(fn, *call).args;
   std::vector<Ref> jump_args(args.begin(), args.end());
   if (next_accumulator) jump_args.push_back(next_accumulator);
-  block.terminator = {.op = TerminatorOp::Jump, .successors = {{.block = header, .args = std::move(jump_args)}}};
+  block.terminator = {.op = TerminatorOp::Jump,
+                      .successors = {{.block = header, .args = std::move(jump_args)}},
+                      .location = call->location()};
   *call = nop;
 }
 

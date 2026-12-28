@@ -66,6 +66,7 @@ struct Terminator {
   Operation comparison = Opcode::Nop;
   // Null without a comparison.
   Ref rhs;
+  SourceLocationID location;
 
   bool has_comparison() const noexcept { return comparison.opcode != Opcode::Nop; }
   // Returns the comparison as an Ins with a null `to`. Its class is I16, not None, as the terminator reads the value.
@@ -74,6 +75,9 @@ struct Terminator {
 
 // Compares the value in the width of the class. Throws std::logic_error unless the terminator is a brif or switch.
 const BlockCall &taken_successor(const Terminator &terminator, u64 value, ValueClass cls);
+
+// Replaces the terminator by a jump at the same location.
+void replace_with_jump(Terminator &terminator, BlockCall successor);
 
 // Replaces a brif or switch by a jump to the successor taken on the value.
 void fold_terminator(Terminator &terminator, u64 value, ValueClass cls);

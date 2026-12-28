@@ -22,13 +22,19 @@
 
 namespace pepp::tc::ssa {
 
+struct PrintOptions {
+  // If false, omit source locations.
+  bool debug_info = true;
+};
+
 // The Module must hold the function's names, and its layout sets the class of each non-temporary pointer operand.
-std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources);
+std::string to_string(const Function &fn, const Module &module, const support::SourceFileTable &sources,
+                      PrintOptions options = {});
 
 // Returns the IL text preceding the function definitions.
 std::string module_preamble(const Module &module);
 
 // Omits the target if data_layout_name() returns an empty string.
-std::string to_string(const Module &module, const support::SourceFileTable &sources);
+std::string to_string(const Module &module, const support::SourceFileTable &sources, PrintOptions options = {});
 
 } // namespace pepp::tc::ssa

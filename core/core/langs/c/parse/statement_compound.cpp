@@ -80,8 +80,9 @@ CompoundStatement parse_compound_statement(ParserState &parser, const FunctionSc
                   error.code);
     }
   }
+  const SourceSite rbrace_site = parser.tokens.peek();
   expect_punct(parser.tokens, Punct::RBrace);
-  return CompoundStatement{parser.ctx.long_arena().copy_array(std::span<const Statement>(statements))};
+  return CompoundStatement{parser.ctx.long_arena().copy_array(std::span<const Statement>(statements)), rbrace_site};
 }
 
 } // namespace pepp::tc::c

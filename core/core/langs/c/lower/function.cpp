@@ -18,6 +18,7 @@
 #include "core/langs/c/lower/function.hpp"
 #include <string_view>
 #include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
+#include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"
@@ -55,8 +56,10 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
   if (const auto lowered = lower_compound_statement(state, *declaration.body); !lowered)
     return std::unexpected(lowered.error());
   // Control reaches the closing brace if a block is still current.
-  else if (state.builder.current())
+  else if (state.builder.current()) {
+    const ApplyDebugLocation location(state, declaration.body->rbrace_site);
     state.builder.place_terminator({ssa::TerminatorOp::Ret, end_value(module.names.text(fn->name), type.result)});
+  }
 
   ssa::remove_unreachable_blocks(*fn);
   return fn;

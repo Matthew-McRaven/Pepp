@@ -66,7 +66,7 @@ define internal @clamp(%x: i16) -> i16 {
   brif %big, ^high, ^low(%v)
 
 ^high:
-  ret 10
+  ret 10 {loc = ["f.c", 4, 3]}
 
 ^low(%y: i16):
   ret %y
@@ -87,7 +87,7 @@ define internal @clamp(%x: i16) -> i16 {
   brif %big, ^high, ^low(%v)
 
 ^high:
-  jump ^loop.1(10)
+  jump ^loop.1(10) {loc = ["f.c", 4, 3]}
 
 ^low(%y: i16):
   jump ^loop.1(%y)

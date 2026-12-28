@@ -43,9 +43,10 @@ void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module, Str
       if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
       if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
     } catch (const std::runtime_error &error) {
-      diagnostics.add_message(support::SourceLocation{},
+      diagnostics.add_message(streamer.current_location(),
                               fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
                               Severity::Error);
+      streamer.set_current_location({});
     }
   }
   try {

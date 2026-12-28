@@ -98,7 +98,12 @@ Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {
 void Builder::place_terminator(const Terminator &terminator) {
   if (!_current) throw std::logic_error("place_terminator: no current block");
   _current->terminator = terminator;
+  if (!terminator.location) _current->terminator.location = _current_location;
   _current = nullptr;
+}
+
+void Builder::place_jump(Block *target, std::vector<Ref> args) {
+  place_terminator({TerminatorOp::Jump, {}, {BlockCall{target, std::move(args)}}});
 }
 
 } // namespace pepp::tc::ssa

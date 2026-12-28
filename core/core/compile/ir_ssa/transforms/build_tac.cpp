@@ -40,8 +40,9 @@ void place_copies(Function &fn, Block &pred, BlockCall &successor, std::span<con
     Builder builder(fn);
     Block *split = fn.new_block(successor.block->name);
     builder.switch_to_block(split);
+    builder.set_current_location(pred.terminator.location);
     for (const Ins &copy : copies) builder.place(copy);
-    builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{successor.block}}});
+    builder.place_jump(successor.block);
     successor.block = split;
   }
 }

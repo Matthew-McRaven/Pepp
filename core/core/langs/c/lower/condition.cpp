@@ -19,6 +19,7 @@
 #include <array>
 #include <string_view>
 #include <variant>
+#include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 
@@ -42,6 +43,7 @@ std::expected<void, Unimplemented> branch_on_value(FunctionState &state, const E
     return std::unexpected(cls.error());
   const auto value = lower_operand(state, condition);
   if (!value) return std::unexpected(value.error());
+  const ApplyDebugLocation location(state, condition.site);
   state.builder.place_terminator({ssa::TerminatorOp::Brif, *value, {on_true, on_false}});
   return {};
 }
@@ -134,7 +136,7 @@ std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState 
     state.builder.switch_to_block(block);
     const auto value = lower_operand(state, *operand);
     if (!value) return value;
-    state.builder.place_terminator({ssa::TerminatorOp::Jump, {}, {ssa::BlockCall{join, {*value}}}});
+    state.builder.place_jump(join, {*value});
   }
   state.builder.switch_to_block(join);
   return result;

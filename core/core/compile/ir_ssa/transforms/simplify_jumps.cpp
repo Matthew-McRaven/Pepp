@@ -34,7 +34,7 @@ void simplify_jumps(Function &fn) {
     for (BlockCall &successor : successors) successor.block = fn.blocks[ends.find(successor.block->id)];
     Block *const first = successors.empty() ? nullptr : successors.front().block;
     if (first && std::ranges::all_of(successors, [&](const BlockCall &successor) { return successor.block == first; }))
-      block->terminator = {TerminatorOp::Jump, {}, {BlockCall{first}}};
+      replace_with_jump(block->terminator, BlockCall{first});
   }
   remove_unreachable_blocks(fn);
 }

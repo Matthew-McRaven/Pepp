@@ -309,3 +309,38 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
   store %n, %n.addr : (i16, i16) -> ()
 )"));
 }
+
+TEST_CASE("C lowering records source locations", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  CompileContext ctx(pep10_data_layout());
+  ssa::Module module;
+  lower_to_ssa(ctx,
+               parse_source(ctx, "#define TWICE(x) ((x) * 2)\n"
+                                 "int f(int n) {\n"
+                                 "  int y = n;\n"
+                                 "  y = TWICE(y)\n"
+                                 "      + 1;\n"
+                                 "#line 40 \"renamed.c\"\n"
+                                 "  return y;\n"
+                                 "}\n"
+                                 "void g(void) {\n"
+                                 "}\n"),
+               module);
+  // The multiplication takes the location of TWICE, and #line sets the file and line of the last load.
+  CHECK(ssa::to_string(*module.functions[0], module, ctx.sources()) == R"(define @f(%n: i16) -> i16 {
+^bb0:
+  %n.addr = alloc 2 {align = 2, loc = ["main.c", 2, 11]} : (i16) -> i16
+  %y = alloc 2 {align = 2, loc = ["main.c", 3, 7]} : (i16) -> i16
+  store %n, %n.addr {loc = ["main.c", 2, 11]} : (i16, i16) -> ()
+  %0 = load %n.addr {loc = ["main.c", 3, 11]} : (i16) -> i16
+  store %0, %y {loc = ["main.c", 3, 7]} : (i16, i16) -> ()
+  %1 = load %y {loc = ["main.c", 4, 7]} : (i16) -> i16
+  %2 = mul %1, 2 {loc = ["main.c", 4, 7]} : (i16, i16) -> i16
+  %3 = add %2, 1 {loc = ["main.c", 5, 7]} : (i16, i16) -> i16
+  store %3, %y {loc = ["main.c", 4, 5]} : (i16, i16) -> ()
+  %4 = load %y {loc = ["renamed.c", 40, 10]} : (i16) -> i16
+  ret %4 {loc = ["renamed.c", 40, 3]}
+}
+)");
+  // The implicit return of g takes the location of its closing brace.
+  CHECK(ssa::to_string(*module.functions[1], module, ctx.sources()).contains(R"(ret {loc = ["renamed.c", 43, 1]})"));
+}

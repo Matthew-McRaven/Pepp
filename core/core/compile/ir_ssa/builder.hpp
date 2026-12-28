@@ -44,6 +44,8 @@ public:
 
   // Adds a new location to Function::locations. A default SourceLocation clears the current location.
   void set_current_location(const support::SourceLocation &location);
+  void set_current_location(SourceLocationID location) noexcept { _current_location = location; }
+  SourceLocationID current_location() const noexcept { return _current_location; }
   // The first call for a block appends it to Function::blocks and sets its id. The first block appended is the entry
   // block. Throws std::logic_error if the block is null.
   void switch_to_block(Block *block);
@@ -59,8 +61,9 @@ public:
   void place_blit(u32 size, Ref source, Ref destination);
   // Returns the address a number of bytes past another. Places an add only if that number is nonzero.
   Ref place_offset_address(ValueClass pointer, Ref base, i64 offset);
-  // Ends the current block with the terminator. Throws std::logic_error if no block is current.
+  // Ends the current block with the terminator, giving it the current location if it has none.
   void place_terminator(const Terminator &terminator);
+  void place_jump(Block *target, std::vector<Ref> args = {});
 
 private:
   Function &_fn;
@@ -75,7 +78,7 @@ template <typename F> void rewrite_instructions(Function &fn, Builder &builder, 
     const std::vector<Ins> old = std::exchange(block->ins, {});
     builder.switch_to_block(block);
     for (Ins ins : old) {
-      builder.set_current_location(fn.locations[ins.location().value]);
+      builder.set_current_location(ins.location());
       f(ins);
     }
   }

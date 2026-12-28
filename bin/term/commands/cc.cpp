@@ -213,6 +213,8 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   std::string ast, il;
   if (!is_il && !opts.ast_file.empty()) driver_options.ast = &ast;
   if (!opts.il_file.empty()) driver_options.il = &il;
+  // Like Clang without -g, omit locations from the IL of a C file.
+  driver_options.il_options.debug_info = is_il;
   std::optional<DriverResult> result;
   std::optional<std::string> exception_message;
   try {

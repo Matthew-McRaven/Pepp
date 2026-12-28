@@ -360,6 +360,8 @@ void InstructionSelector::select_function(std::span<const regalloc::RegisterID> 
   if (fn.section.name) unsupported("a function in a non-default section");
   append_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
 
+  // The prologue takes the first location recorded in the function (e.g., a parameter's).
+  set_current_location(ssa::SourceLocationID{1});
   append_prologue(vrm);
   for (const ssa::Block *block : _info.block_order) {
     if (core::symbol::Entry *label = _builder.block_label(*block)) _builder.append_label(label);
@@ -375,6 +377,11 @@ u32 InstructionSelector::size_in_bytes(ssa::ProgramPoint point, std::span<const 
 u32 InstructionSelector::prologue_size_in_bytes(std::span<const regalloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
   return _builder.dry_run_size_in_bytes([&] { append_prologue(vrm); });
+}
+
+void InstructionSelector::set_current_location(ssa::SourceLocationID id) {
+  if (const auto *location = _info.fn.find_location(id, _builder.context().sources()))
+    _builder.streamer().set_current_location(*location);
 }
 
 void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
@@ -395,6 +402,7 @@ void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
 }
 
 void InstructionSelector::select(const VirtRegMap &vrm, ssa::ProgramPoint point) {
+  set_current_location(point.location());
   _builder.set_volatile(point.ins() && ssa::is_volatile(point.ins()->op));
   if (!point.ins())
     return select_terminator(vrm, _builder, point.block->terminator, point, _next_blocks[point.block->id]);

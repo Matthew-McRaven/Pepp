@@ -20,6 +20,7 @@
 #include "core/compile/source/source_table.hpp"
 #include "core/integers.h"
 #include "core/langs/c/expansion_table.hpp"
+#include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
 
@@ -34,8 +35,8 @@ public:
   const Expansion &expansion(ExpansionID id) const;
   // Returns the outermost ancestor of an expansion, or the expansion itself if it has none.
   ExpansionID root_expansion(ExpansionID id) const;
-  // Returns the outermost invocation site of the token's expansion, or its location if it has none.
-  support::SourceLocation expansion_location(const Token &tok) const;
+  // Returns the location of the outermost macro invocation, or the site's own outside any macro.
+  support::SourceLocation expansion_location(const SourceSite &site) const;
   // Apply line control to the token's expansion location.
   support::PresumedLocation presumed_location(const Token &tok) const;
   support::PresumedLocation presumed_location(const support::SourceLocation &location) const;
