@@ -16,15 +16,19 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
+#include <string>
 #include <string_view>
 #include <utility>
+#include "../../support/case_files.hpp"
 #include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/observe/pass_log.hpp"
+#include "core/compile/pass.hpp"
 #include "core/integers.h"
 #include "parse_function.hpp"
 
@@ -55,4 +59,37 @@ template <typename Counter> u64 counter_value(const pepp::tc::observe::FunctionR
   const auto index = std::to_underlying(counter);
   REQUIRE(index < record.counters.size());
   return record.counters[index];
+}
+
+// Returns the printed definition of a temporary, up to its trailing type (e.g., copy %v).
+inline std::string definition(std::string_view text, std::string_view name) {
+  const std::string prefix = "\n  " + std::string(name) + " = ";
+  CAPTURE(name);
+  const auto start = text.find(prefix);
+  REQUIRE(start != std::string_view::npos);
+  const auto rest = text.substr(start + prefix.size());
+  return std::string(rest.substr(0, rest.find(" : ")));
+}
+
+// Runs the pass in the first line of an input (`; RUN: il --passes=<pass>`), and returns the log.
+inline pepp::tc::observe::PassLog run_case(const std::string &input, pepp::tc::ssa::Module &module,
+                                           pepp::tc::support::SourceFileTable &sources) {
+  constexpr std::string_view command = "; RUN: il --passes=";
+  const std::string text = case_files::read(input);
+  REQUIRE(text.starts_with(command));
+  const auto pass = pepp::tc::find_pass(text.substr(command.size(), text.find('\n') - command.size()));
+  REQUIRE(pass);
+  parse_module(text, module, sources);
+  return run_module_pass(module, sources, *pass, module.form);
+}
+
+// Runs transforms/cases/<name>.ssa like run_case(), but returns the record of one function.
+inline pepp::tc::observe::FunctionRecord run_case_function(std::string_view name, std::string_view function) {
+  pepp::tc::ssa::Module module;
+  pepp::tc::support::SourceFileTable sources;
+  auto log = run_case("compile/ssa/transforms/cases/" + std::string(name) + ".ssa", module, sources);
+  auto &functions = log.runs.back().functions;
+  const auto found = std::ranges::find(functions, function, &pepp::tc::observe::FunctionRecord::name);
+  REQUIRE(found != functions.end());
+  return std::move(*found);
 }

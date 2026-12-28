@@ -1,0 +1,29 @@
+target pep10
+form ssa
+
+define @merge(%c: i16, %v: i16, %w: i16) {
+^start:
+  store %v, @g : (i16, i16) -> ()
+  brif %c, ^a, ^b
+
+^a:
+  store %w, @g : (i16, i16) -> ()
+  %a.byte = load.s8 @g+2 : (i16) -> i16
+  brif %c, ^join(1, %w, %a.byte), ^join(2, %w, %a.byte)
+
+^b:
+  %b.byte = load.s8 @g+2 : (i16) -> i16
+  jump ^join(3, %v, %b.byte)
+
+^join(%k: i16, %0: i16, %1: i16):
+  brif %c, ^k, ^l
+
+^k:
+  %x = copy %0 : (i16) -> i16
+  %x.byte = copy %1 : (i16) -> i16
+  ret
+
+^l:
+  %y = copy %0 : (i16) -> i16
+  ret
+}

@@ -84,67 +84,7 @@ TEST_CASE("IL scalar replacement of aggregates chooses the locals to split",
 }
 
 TEST_CASE("IL scalar replacement of aggregates splits blits", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // The byval argument stops the split of %whole, so the pass adds offsets to it.
-  // The split blit into %c copies an i32, the type of its load, not the f32 stored to %a.
-  const auto record = rewrite(R"(!bytes = { [12 x i8] }
-define @fields(%f: f32, %v: i16) -> i32 {
-^start:
-  %a = alloc 12 {align = 2} : (i16) -> i16  %b = alloc 12 {align = 2} : (i16) -> i16
-  %whole = alloc 12 {align = 2} : (i16) -> i16  %c = alloc 4 {align = 2} : (i16) -> i16
-  store %f, %a : (f32, i16) -> ()
-  %a4 = add %a, 4 : (i16, i16) -> i16  store.i8 %v, %a4 : (i16, i16) -> ()  %n = load.u8 %a4 : (i16) -> i16
-  %a8 = add %a, 8 : (i16, i16) -> i16  %u = load %a8 : (i16) -> i16
-  blit %a, %b {size = 12} : (i16, i16) -> ()
-  blit %b, %whole {size = 7} : (i16, i16) -> ()  call @by(%whole) : (i16 {byval = !bytes}) -> ()
-  blit %a, %c {size = 4} : (i16, i16) -> ()  %x = load %c : (i16) -> i32
-  ret %x
-}
-)");
-  CHECK(*record.text == R"(define @fields(%f: f32, %v: i16) -> i32 {
-^start:
-  %a = alloc 4 {align = 2} : (i16) -> i16
-  %a.1 = alloc 1 {align = 1} : (i16) -> i16
-  %a.2 = alloc 3 {align = 1} : (i16) -> i16
-  %a.3 = alloc 2 {align = 2} : (i16) -> i16
-  %a.4 = alloc 2 {align = 1} : (i16) -> i16
-  nop : () -> ()
-  %b = alloc 4 {align = 2} : (i16) -> i16
-  %b.1 = alloc 1 {align = 1} : (i16) -> i16
-  %b.2 = alloc 3 {align = 1} : (i16) -> i16
-  %b.3 = alloc 2 {align = 2} : (i16) -> i16
-  %b.4 = alloc 2 {align = 1} : (i16) -> i16
-  nop : () -> ()
-  %whole = alloc 12 {align = 2} : (i16) -> i16
-  %c = alloc 4 {align = 2} : (i16) -> i16
-  nop : () -> ()
-  store %f, %a : (f32, i16) -> ()
-  nop : () -> ()
-  store.i8 %v, %a.1 : (i16, i16) -> ()
-  %n = load.u8 %a.1 : (i16) -> i16
-  nop : () -> ()
-  %u = load %a.3 : (i16) -> i16
-  %0 = load %a : (i16) -> f32
-  store %0, %b : (f32, i16) -> ()
-  %1 = load.u8 %a.1 : (i16) -> i16
-  store.i8 %1, %b.1 : (i16, i16) -> ()
-  blit %a.2, %b.2 {size = 3} : (i16, i16) -> ()
-  %2 = load %a.3 : (i16) -> i16
-  store %2, %b.3 : (i16, i16) -> ()
-  blit %a.4, %b.4 {size = 2} : (i16, i16) -> ()
-  %3 = load %b : (i16) -> f32
-  store %3, %whole : (f32, i16) -> ()
-  %4 = load.u8 %b.1 : (i16) -> i16
-  %5 = add %whole, 4 : (i16, i16) -> i16
-  store.i8 %4, %5 : (i16, i16) -> ()
-  %6 = add %whole, 5 : (i16, i16) -> i16
-  blit %b.2, %6 {size = 2} : (i16, i16) -> ()
-  call @by(%whole) : (i16 {byval = !bytes}) -> ()
-  %7 = load %a : (i16) -> i32
-  store %7, %c : (i32, i16) -> ()
-  %x = load %c : (i16) -> i32
-  ret %x
-}
-)");
+  const auto record = run_case_function("sroa", "fields");
   CHECK(counter_value(record, SROACounter::SlotsSplit) == 3);
   CHECK(counter_value(record, SROACounter::BlitsSplit) == 3);
 }

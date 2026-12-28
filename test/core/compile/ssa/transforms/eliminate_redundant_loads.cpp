@@ -29,15 +29,6 @@ pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
   return run_pass(text, pepp::tc::Pass::EliminateRedundantLoads);
 }
 
-// Returns the printed definition of a temporary, up to its trailing type (e.g., copy %v).
-std::string definition(std::string_view text, std::string_view name) {
-  const std::string prefix = "\n  " + std::string(name) + " = ";
-  const auto start = text.find(prefix);
-  REQUIRE(start != std::string_view::npos);
-  const auto rest = text.substr(start + prefix.size());
-  return std::string(rest.substr(0, rest.find(" : ")));
-}
-
 // Runs the pass over a function holding the instructions, and returns the definition of %r.
 std::string definition_after_pass(std::string_view body) {
   // @a, @b and @c are internal, so a store to one cannot clobber a load of another.
@@ -140,55 +131,7 @@ TEST_CASE("IL redundant load elimination across blocks", "[scope:core][scope:cor
 
 TEST_CASE("IL redundant load elimination adds parameters at joins",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  const auto record = rewrite(R"(define @merge(%c: i16, %v: i16, %w: i16) {
-^start:
-  store %v, @g : (i16, i16) -> ()
-  brif %c, ^a, ^b
-^a:
-  store %w, @g : (i16, i16) -> ()
-  %a.byte = load.s8 @g+2 : (i16) -> i16
-  brif %c, ^join(1), ^join(2)
-^b:
-  %b.byte = load.s8 @g+2 : (i16) -> i16
-  jump ^join(3)
-^join(%k: i16):
-  brif %c, ^k, ^l
-^k:
-  %x = load @g : (i16) -> i16
-  %x.byte = load.s8 @g+2 : (i16) -> i16
-  ret
-^l:
-  %y = load @g : (i16) -> i16
-  ret
-}
-)");
-  CHECK(*record.text == R"(define @merge(%c: i16, %v: i16, %w: i16) {
-^start:
-  store %v, @g : (i16, i16) -> ()
-  brif %c, ^a, ^b
-
-^a:
-  store %w, @g : (i16, i16) -> ()
-  %a.byte = load.s8 @g+2 : (i16) -> i16
-  brif %c, ^join(1, %w, %a.byte), ^join(2, %w, %a.byte)
-
-^b:
-  %b.byte = load.s8 @g+2 : (i16) -> i16
-  jump ^join(3, %v, %b.byte)
-
-^join(%k: i16, %0: i16, %1: i16):
-  brif %c, ^k, ^l
-
-^k:
-  %x = copy %0 : (i16) -> i16
-  %x.byte = copy %1 : (i16) -> i16
-  ret
-
-^l:
-  %y = copy %0 : (i16) -> i16
-  ret
-}
-)");
+  const auto record = run_case_function("eliminate_redundant_loads", "merge");
   CHECK(counter_value(record, EliminateRedundantLoadsCounter::BlockParamsInserted) == 2);
 }
 

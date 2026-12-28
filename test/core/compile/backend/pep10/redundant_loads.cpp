@@ -74,52 +74,7 @@ done:
          RET)");
 }
 
-TEST_CASE("Pep/10 redundant load removal follows the control flow",
+TEST_CASE("Pep/10 redundant load removal prints the recorded text",
           "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
-  // The loop overwrites the slot held by A. The caller also enters at top. Nothing reaches the lines after BR top.
-  CHECK(optimize(remove_redundant_loads, R"(top:
-         LDWX    3,i
-         STWA    0,s
-loop:
-         LDWA    0,s
-         STWX    0,s
-         CPWX    0,i
-         BRNE    loop
-         LDWX    3,i
-         LDWA    1,i
-         BREQ    other
-         LDWA    4,i
-         LDWX    5,i
-         BR      join
-other:
-         LDWA    4,i
-join:
-         LDWA    4,i
-         LDWX    5,i
-         LDWX    3,i
-         BR      top
-         LDWA    6,i
-         LDWA    6,i
-         RET)") == R"(top:
-         LDWX    3,i
-         STWA    0,s
-loop:
-         LDWA    0,s
-         STWX    0,s
-         CPWX    0,i
-         BRNE    loop
-         LDWA    1,i
-         BREQ    other
-         LDWA    4,i
-         LDWX    5,i
-         BR      join
-other:
-         LDWA    4,i
-join:
-         LDWX    5,i
-         LDWX    3,i
-         BR      top
-         LDWA    6,i
-         LDWA    6,i
-         RET)");
+  check_cases(remove_redundant_loads, "redundant_loads");
 }

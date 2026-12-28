@@ -1,0 +1,22 @@
+target pep10
+form ssa
+
+define @f(%x: i32) -> i32 {
+^start:
+  %y = add %x, 1 : (i32, i32) -> i32
+  %p = copy 5 : (i32) -> i32
+  %z = add %y, %p {loc = ["f.c", 3, 5]} : (i32, i32) -> i32
+  ret %z
+}
+
+define @g(%c: i32) {
+^start:
+  %p = copy %c : (i32) -> i32
+  brif %p, ^loop, ^done
+
+^loop:
+  jump ^loop
+
+^done:
+  ret
+}

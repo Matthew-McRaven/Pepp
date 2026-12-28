@@ -20,6 +20,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "../../../support/case_files.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
@@ -42,4 +43,14 @@ inline std::string optimize(void (*pass)(pepp::tc::MachineFunction &, pepp::tc::
   MachineFunction *function = ctx.make_function(0);
   pass(*function, ctx);
   return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), function->lines), "\n"));
+}
+
+// Runs the pass on each cases/<directory>/<name>.pep, and compares the result with <name>.expected.pep.
+inline void check_cases(void (*pass)(pepp::tc::MachineFunction &, pepp::tc::AsmbContext &),
+                        const std::string &directory) {
+  for (const auto &input : case_files::list("compile/backend/pep10/cases/" + directory, ".pep")) {
+    DYNAMIC_SECTION(input) {
+      case_files::check_text(case_files::expected_path(input), optimize(pass, case_files::read(input)) + "\n");
+    }
+  }
 }

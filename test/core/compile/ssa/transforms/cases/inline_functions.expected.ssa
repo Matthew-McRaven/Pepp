@@ -1,0 +1,33 @@
+target pep10
+form ssa
+
+declare @sink(i16)
+
+define @main() -> i16 {
+^start:
+  %slot = alloc 2 {align = 2} : (i16) -> i16
+  jump ^loop(0, 0)
+
+^loop(%i: i16, %sum: i16):
+  %next = add %i, 1 : (i16, i16) -> i16
+  %x = copy %next {loc = ["f.c", 9, 5]} : (i16) -> i16
+  store %x, %slot : (i16, i16) -> ()
+  call @sink(%x) {loc = ["f.c", 2, 3]} : (i16) -> ()
+  %v = load %slot : (i16) -> i16
+  %big = cmp.sgt %v, 10 : (i16, i16) -> i16
+  brif %big, ^high, ^low(%v)
+
+^high:
+  jump ^loop.1(10) {loc = ["f.c", 4, 3]}
+
+^low(%y: i16):
+  jump ^loop.1(%y)
+
+^loop.1(%c: i16):
+  %total = add %sum, %c : (i16, i16) -> i16
+  %more = cmp.slt %next, 20 : (i16, i16) -> i16
+  brif %more, ^loop(%next, %total), ^done
+
+^done:
+  ret %total
+}

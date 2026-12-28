@@ -56,7 +56,11 @@ std::string_view read_line(std::string_view &text) {
 
 std::vector<std::string> case_files::list(const std::string &directory, const std::string &extension) {
   auto paths = embedded_cases().enumerate_files(directory);
-  std::erase_if(paths, [&](const std::string &path) { return !path.ends_with(extension); });
+  std::erase_if(paths, [&](const std::string &path) {
+    return !path.ends_with(extension) || path.ends_with(".expected" + extension);
+  });
+  INFO(directory);
+  REQUIRE(!paths.empty());
   std::ranges::sort(paths);
   return paths;
 }
@@ -67,6 +71,11 @@ std::optional<std::string> case_files::expected_path(const std::string &input, s
   const auto path = fmt::format("{}.{}.expected.{}", stem, target, extension);
   if (embedded_cases().read_file(path)) return path;
   else return std::nullopt;
+}
+
+std::string case_files::expected_path(const std::string &input) {
+  const auto dot = input.rfind('.');
+  return input.substr(0, dot) + ".expected" + input.substr(dot);
 }
 
 std::string case_files::read(const std::string &path) {

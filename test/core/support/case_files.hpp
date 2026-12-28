@@ -25,11 +25,15 @@
 // `PEPP_TEST_RECORD=test/core test-core "<test name>"` at the repository root. Review the diff before committing.
 namespace case_files {
 
-// Returns the paths of the directory's files with the extension, in alphabetical order. Paths start at test/core.
+// Returns the paths of the directory's inputs with the extension, in alphabetical order. Paths start at test/core.
+// Fails the test if there is no input.
 std::vector<std::string> list(const std::string &directory, const std::string &extension);
 
 // Returns the path of the input's expected file for the target (e.g., sizeof.rv32.expected.ast), or nullopt if none.
 std::optional<std::string> expected_path(const std::string &input, std::string_view target, std::string_view extension);
+
+// Returns the path of the expected file of an input without targets (e.g., sroa.expected.ssa).
+std::string expected_path(const std::string &input);
 
 // Fails the test if the file does not exist.
 std::string read(const std::string &path);

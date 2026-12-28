@@ -1,0 +1,32 @@
+target pep10
+form ssa
+
+define @f(%i: i16, %j: i16) -> i16 {
+^start:
+  %array = alloc 16 {align = 2} : (i16) -> i16
+  %field = add %array, 2 : (i16, i16) -> i16
+  %cold = add %array, %j : (i16, i16) -> i16
+  %passed = add %array, %j : (i16, i16) -> i16
+  call @g(%passed) : (i16) -> ()
+  jump ^loop(%i)
+
+^loop(%n: i16):
+  %0 = add %array, 2 : (i16, i16) -> i16
+  %1 = add %0, %n : (i16, i16) -> i16
+  %x = load %1 : (i16) -> i16
+  %2 = add %array, 6 : (i16, i16) -> i16
+  %3 = add %2, %n : (i16, i16) -> i16
+  store %x, %3 : (i16, i16) -> ()
+  %y = load %cold : (i16) -> i16
+  store %y, %passed : (i16, i16) -> ()
+  %4 = add %array, %i : (i16, i16) -> i16
+  %w = load %4 : (i16) -> i32
+  %more = cmp.slt %y, %j : (i16, i16) -> i16
+  brif %more, ^loop(%y), ^done
+
+^done:
+  %5 = add %array, 2 : (i16, i16) -> i16
+  %6 = add %5, %n : (i16, i16) -> i16
+  store %y, %6 : (i16, i16) -> ()
+  ret %x
+}
