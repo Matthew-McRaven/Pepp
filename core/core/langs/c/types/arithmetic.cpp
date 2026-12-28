@@ -257,7 +257,7 @@ TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) n
   else return type;
 }
 
-std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept {
+std::optional<TypeRef> common_real_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept {
   const auto lhs_integer = integer_operand(lhs);
   const auto rhs_integer = integer_operand(rhs);
   const auto *lhs_float = floating_type(lhs);
@@ -309,10 +309,10 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   using enum expr::BinaryOp;
   if (is_pointer(lhs) || is_pointer(rhs) || is_nullptr_t(lhs) || is_nullptr_t(rhs))
     return pointer_operand_types(op, lhs, rhs, types, builtins);
-  // '*', '/', '%', '+', '-', '&', '^', '|' and the comparisons convert both operands to their usual arithmetic type
+  // '*', '/', '%', '+', '-', '&', '^', '|' and the comparisons convert both operands to their common real type
   // (C23 6.5.5p4, 6.5.6p5, 6.5.8p4, 6.5.9p5, 6.5.10p3 to 6.5.12p3). All but the comparisons also yield that type (C23
   // 6.3.1.8p1).
-  const auto common = usual_arithmetic_type(lhs, rhs, builtins);
+  const auto common = common_real_type(lhs, rhs, builtins);
   if (!common) return std::nullopt;
   const bool are_integers = is_integer(lhs) && is_integer(rhs);
   switch (op) {
@@ -390,8 +390,8 @@ std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef conditi
                                                                  const BuiltinTypes &builtins) {
   // The condition must have scalar type (C23 6.5.15p2).
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
-  // Arithmetic operands take their usual arithmetic type (C23 6.5.15p6).
-  else if (const auto common = usual_arithmetic_type(when_true, when_false, builtins)) return *common;
+  // Arithmetic operands take their common real type (C23 6.5.15p6).
+  else if (const auto common = common_real_type(when_true, when_false, builtins)) return *common;
   // Two void or two nullptr_t operands keep their type (C23 6.5.15p6, p7).
   else if (is_void(when_true) && is_void(when_false)) return when_true;
   else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;

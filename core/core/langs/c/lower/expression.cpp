@@ -237,7 +237,7 @@ std::expected<ssa::Ref, Unimplemented> place_binary_operation(FunctionState &sta
 }
 
 // Returns the Ref of applying a binary operator to integers, or of comparing pointers. An arithmetic or bitwise
-// operator converts both operands to the usual arithmetic type, which is also its result type (C23 6.5.5p4, 6.5.6p5,
+// operator converts both operands to the common real type, which is also its result type (C23 6.5.5p4, 6.5.6p5,
 // 6.5.10p3 to 6.5.12p3). A shift promotes each operand separately, and its result has the promoted type of the left
 // operand (C23 6.5.7p3). A comparison converts integer operands like an arithmetic operator and yields an int (C23
 // 6.5.8p4, 6.5.8p7, 6.5.9p4, 6.5.9p5). '&&' and '||' go to lower_logical_operator.

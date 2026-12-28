@@ -36,8 +36,8 @@ TypeRef bit_field_promotion(TypeRef type, u16 width, const BuiltinTypes &builtin
 // Return any other type unchanged.
 TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept;
 
-// Return the common type of two arithmetic operands, or an empty result for invalid operands.
-std::optional<TypeRef> usual_arithmetic_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept;
+// Returns the common real type of two arithmetic operands (C23 6.3.1.8p1), or nullopt if either is not arithmetic.
+std::optional<TypeRef> common_real_type(TypeRef lhs, TypeRef rhs, const BuiltinTypes &builtins) noexcept;
 
 // The representation of an integer type.
 struct IntegerTraits {

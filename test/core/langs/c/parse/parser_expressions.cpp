@@ -105,7 +105,7 @@ TEST_CASE("C parser types binary expressions", "[scope:core][scope:core.langs][k
     CHECK(init("cmp").type == int_type);
     CHECK(init("shl").type == int_type);
     const auto &compared = std::get<BinaryExpression>(init("cmp").node);
-    const auto common = usual_arithmetic_type(builtins.get(IntKind::UInt), builtins.get(IntKind::Long), builtins);
+    const auto common = common_real_type(builtins.get(IntKind::UInt), builtins.get(IntKind::Long), builtins);
     CHECK(compared.lhs->type.type == *common);
     CHECK(compared.rhs->type.type == *common);
     CHECK(std::get<Conversion>(compared.lhs->node).operand->type.type == TypeRef{builtins.get(IntKind::UInt)});
