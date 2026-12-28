@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <bit>
 #include <optional>
+#include "core/arch/target_transform_info.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/arithmetic.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
@@ -91,16 +92,6 @@ struct SignedDigits {
   u64 positive, negative;
 };
 
-// Returns the most add and sub instructions worth placing instead of a mul of the value class.
-int max_mul_adds(Architecture arch, ValueClass cls) {
-  switch (arch) {
-  case Architecture::PEP8: [[fallthrough]];
-  case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return cls == ValueClass::I16 ? 3 : cls == ValueClass::I32 ? 1 : 0;
-  default: return 0;
-  }
-}
-
 // Returns the non-adjacent form of a constant truncated to the class's width, but with a leading 1 0 -1 as the shorter
 // 1 1. Returns nullopt for any other value, if the highest digit is not 1, or if the adds and subs exceed the limit.
 std::optional<SignedDigits> multiplier_digits(const Function &fn, Ref ref, ValueClass cls, int max_adds) {
@@ -140,18 +131,18 @@ bool rewrite_as_shifts(Builder &builder, Function &fn, Ins &ins, Ref x, SignedDi
 
 // Returns false unless it rewrites a mul by a constant as shifts, adds and subs. Callers must pass an integer
 // instruction and place it after this call, which places its new operands.
-bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, Architecture arch) {
+bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, const TargetTransformInfo &target) {
   if (ins.op.opcode != Opcode::Mul) return false;
   for (std::size_t i = 0; i < 2; ++i)
-    if (const auto digits = multiplier_digits(fn, ins.args[i], ins.cls, max_mul_adds(arch, ins.cls)))
+    if (const auto digits = multiplier_digits(fn, ins.args[i], ins.cls, target.max_mul_adds[size_of(ins.cls)]))
       return rewrite_as_shifts(builder, fn, ins, ins.args[1 - i], *digits);
   return false;
 }
 
 // Returns false unless it rewrites a rem or urem to reuse an earlier quotient. Callers must place it after this call.
-bool decompose_remainder(Builder &builder, Function &fn, Ins &ins, Architecture arch) {
+bool decompose_remainder(Builder &builder, Function &fn, Ins &ins, const TargetTransformInfo &target) {
   if (ins.op.opcode != Opcode::Rem && ins.op.opcode != Opcode::Urem) return false;
-  const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, max_mul_adds(arch, ins.cls));
+  const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, target.max_mul_adds[size_of(ins.cls)]);
   // Skip an undef dividend, since two reads of it may differ.
   if (!digits || ins.args[0] == undef) return false;
   const Opcode division_opcode = ins.op.opcode == Opcode::Rem ? Opcode::Div : Opcode::Udiv;
@@ -256,13 +247,14 @@ u64 rewrite_extensions(Function &fn) {
 } // namespace
 
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
+  const TargetTransformInfo target = find_target_transform_info(module.layout.arch);
   Builder builder(fn);
   // The walk below empties the blocks, so rewrite the extensions first.
   u64 strength_reductions = rewrite_extensions(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
-    if (is_integer(ins.cls) && (strength_reduce_unsigned(fn, ins) || strength_reduce_signed(builder, fn, ins) ||
-                                strength_reduce_mul(builder, fn, ins, module.layout.arch) ||
-                                decompose_remainder(builder, fn, ins, module.layout.arch)))
+    if (is_integer(ins.cls) &&
+        (strength_reduce_unsigned(fn, ins) || strength_reduce_signed(builder, fn, ins) ||
+         strength_reduce_mul(builder, fn, ins, target) || decompose_remainder(builder, fn, ins, target)))
       ++strength_reductions;
     builder.place(ins);
   });
