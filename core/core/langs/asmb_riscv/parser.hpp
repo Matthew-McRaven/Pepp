@@ -58,12 +58,6 @@ struct RISCVParser : asmb::Parser {
   RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
 private:
-  Operand parse_argument();
-  Operand parse_numeric_argument();
-  // A number, symbol, character or expression, as .byte, .half and .word accept.
-  Operand parse_literal_argument();
-  Operand parse_hex_argument();
-  Operand parse_identifier_argument();
   // Every operand written after a mnemonic, each parsed as an expression.
   std::vector<RISCVOperand> parse_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.

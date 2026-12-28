@@ -49,43 +49,6 @@ pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, support::SeekableData &
              {.lexer = lex::PepLexer::options(), .expressions = expression_options, .max_symbol_length = 8}, file),
       _dialect(&dialect) {}
 
-pepp::tc::Operand pepp::tc::parser::PepParser::parse_argument() {
-  auto &cursor = active_cursor();
-  const auto counter = [this] { return location_counter(); };
-  // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
-  if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
-    throw error(expr.error());
-  else if (*expr) {
-    if (const auto value = lower(_ctx.arena(), **expr, *_symtab, expression_options.default_type, 2); !value)
-      throw error(value.error());
-    else return *value;
-  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
-    return string_operand(_ctx.arena(), maybeStr->text);
-  else return {};
-}
-
-pepp::tc::Operand pepp::tc::parser::PepParser::parse_numeric_argument() {
-  auto arg = parse_argument();
-  return is_integer(arg) ? arg : Operand{};
-}
-
-pepp::tc::Operand pepp::tc::parser::PepParser::parse_literal_argument() {
-  auto arg = parse_argument();
-  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg)
-             ? arg
-             : Operand{};
-}
-
-pepp::tc::Operand pepp::tc::parser::PepParser::parse_hex_argument() {
-  auto arg = parse_argument();
-  return is_hexadecimal(arg) ? arg : Operand{};
-}
-
-pepp::tc::Operand pepp::tc::parser::PepParser::parse_identifier_argument() {
-  auto arg = parse_argument();
-  return is_symbol(arg) ? arg : Operand{};
-}
-
 namespace {
 // Conditionals choose which lines are parsed, so like equates they are evaluated as they are parsed.
 bool condition_holds(const pepp::tc::Operand &arg, const pepp::core::symbol::LeafTable &symtab,
@@ -186,14 +149,10 @@ std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::Mnem
 } // namespace
 
 std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::parse_operands() {
-  auto &cursor = active_cursor();
-  const auto counter = [this] { return location_counter(); };
   std::vector<ExpressionResult> ret;
   // Operands are comma-separated, and only an addressing mode follows a comma.
-  while (ret.empty() || match_punct(cursor, lex::Punct::Comma)) {
-    if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, expression_options, counter); !expr)
-      throw error(expr.error());
-    else if (*expr) ret.push_back(*expr);
+  while (ret.empty() || match_punct(active_cursor(), lex::Punct::Comma)) {
+    if (auto expression = parse_expression(); expression) ret.push_back(std::move(expression));
     else if (ret.empty()) break;
     else throw error(NullaryError::AddressingMode_Missing);
   }
@@ -208,11 +167,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::match_alternative(const pep::M
   for (const auto operand : mn.operands()) {
     const auto &op = ops[next++];
     switch (operand) {
-    case OT::Value:
-      if (auto value = lower(_ctx.arena(), *op, *_symtab, expression_options.default_type, 2); !value)
-        throw error(value.error());
-      else instruction.operand = *value;
-      break;
+    case OT::Value: instruction.operand = lower(*op); break;
     case OT::AddressingMode: instruction.mode = *_dialect->parse_addressing_mode(*identifier_of(op)); break;
     case OT::None: break;
     }
@@ -285,28 +240,16 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   switch (*directive) {
   case D::ALIGN: {
     auto arg = parse_numeric_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     const auto value = value_as<u16>(arg, *_symtab);
     if (!(value == 1 || value == 2 || value == 4 || value == 8)) throw error(NullaryError::Argument_ExpectedPowerOfTwo);
     return _ctx.make_line<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
   }
   case D::ASCII: {
-    if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
-      throw error(NullaryError::Argument_ExpectedString);
-    else {
-      const Argument arg{string_operand(_ctx.arena(), maybeStr->text)};
-      return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
-    }
+    const Argument arg{string_operand(_ctx.arena(), parse_string_argument())};
+    return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
   }
-  case D::BLOCK: {
-    auto arg = parse_numeric_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    return _ctx.make_line<DotBlock>(Argument{arg});
-  }
-  case D::BYTE: {
-    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
-  }
+  case D::BLOCK: return _ctx.make_line<DotBlock>(Argument{parse_numeric_argument()});
+  case D::BYTE: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{parse_literal_argument()});
   case D::EQUATE: {
     auto arg = parse_argument();
     if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
@@ -325,34 +268,29 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   }
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     entry->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
   }
   case D::ORG: {
     auto arg = parse_hex_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedHex);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
   case D::OUTPUT: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
   }
   case D::SCALL: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::SCALL, Argument{arg});
   }
   case D::SECTION: {
@@ -370,10 +308,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
                                         SectionFlags({.r = r, .w = w, .x = x, .z = z}));
     }
   }
-  case D::WORD: {
-    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
-  }
+  case D::WORD: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{parse_literal_argument()});
   case D::IF: {
     auto arg = parse_argument();
     if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
@@ -419,13 +354,11 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   }
   case D::ADDRSS: {
     auto ident = parse_identifier_argument();
-    if (is_empty(ident)) throw error(NullaryError::Argument_ExpectedIdentifier);
     return _ctx.make_line<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
   }
   case D::BURN: {
     auto arg = parse_hex_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedHex);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto burn = _symtab->define(".BURN");

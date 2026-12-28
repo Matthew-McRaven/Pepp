@@ -142,44 +142,6 @@ pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableDa
   riscv_insert_pseudo_instructions(*_macros);
 }
 
-pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_argument() {
-  auto &cursor = active_cursor();
-  const auto counter = [this] { return location_counter(); };
-  const auto constant_of = constants_of(*_symtab, options.default_type);
-
-  if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, options, counter, constant_of); !expr)
-    throw error(expr.error());
-  else if (*expr) {
-    if (const auto value = lower(_ctx.arena(), **expr, *_symtab, options.default_type, 4); !value)
-      throw error(value.error());
-    else return *value;
-  } else if (auto maybeStr = match(cursor, lex::TokenCategory::String))
-    return string_operand(_ctx.arena(), maybeStr->text);
-  else return {};
-}
-
-pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_numeric_argument() {
-  auto arg = parse_argument();
-  return is_integer(arg) ? arg : Operand{};
-}
-
-pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_literal_argument() {
-  auto arg = parse_argument();
-  return std::holds_alternative<Immediate>(arg) || is_symbol(arg) || std::holds_alternative<Expression>(arg)
-             ? arg
-             : Operand{};
-}
-
-pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_hex_argument() {
-  auto arg = parse_argument();
-  return is_hexadecimal(arg) ? arg : Operand{};
-}
-
-pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_identifier_argument() {
-  auto arg = parse_argument();
-  return is_symbol(arg) ? arg : Operand{};
-}
-
 namespace {
 using D = riscv::Operand::Destination;
 
@@ -264,18 +226,14 @@ std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
 } // namespace
 
 std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::parse_operands() {
-  auto &cursor = active_cursor();
-  const auto counter = [this] { return location_counter(); };
-  const auto constant_of = constants_of(*_symtab, options.default_type);
   std::vector<RISCVOperand> ret;
   bool comma = false;
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
   // previous one without a comma, as (x3) does in 0(x3).
   while (true) {
-    if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, options, counter, constant_of); !expr)
-      throw error(expr.error());
-    else if (*expr) ret.push_back({*expr, std::exchange(comma, false)});
-    else if (!comma && match_punct(cursor, lex::Punct::Comma)) comma = true;
+    if (auto expression = parse_expression(); expression)
+      ret.push_back({std::move(expression), std::exchange(comma, false)});
+    else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
     else break;
   }
   if (comma) throw error(NullaryError::Argument_ExpectedIdentNumeric);
@@ -297,11 +255,7 @@ pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(c
       break;
     }
     case OT::Fence: store_value(values, operand.destination, *fence_ordering_of(expression.tree)); break;
-    case OT::Immediate:
-      if (auto value = lower(_ctx.arena(), expression, *_symtab, options.default_type, 4); !value)
-        throw error(value.error());
-      else values.imm = *value;
-      break;
+    case OT::Immediate: values.imm = lower(expression); break;
     default: break;
     }
   }
@@ -323,7 +277,6 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::P2ALIGN: [[fallthrough]];
   case D::BALIGN: {
     auto arg = parse_numeric_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
     DotAlign::Which w = (*directive == D::P2ALIGN) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
     return _ctx.make_line<DotAlign>(w, Argument{arg});
   }
@@ -332,7 +285,6 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::LOCAL: [[fallthrough]];
   case D::WEAK: {
     auto arg = parse_identifier_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     DotSymbol::Which w;
     if (*directive == D::GLOBAL) {
@@ -353,39 +305,18 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   }
 
   case D::ASCII: {
-    if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
-      throw error(NullaryError::Argument_ExpectedString);
-    else {
-      const Argument arg{string_operand(_ctx.arena(), maybeStr->text)};
-      return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
-    }
+    const Argument arg{string_operand(_ctx.arena(), parse_string_argument())};
+    return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
   }
   case D::ASCIZ: {
-    if (auto maybeStr = match(cursor, lex::TokenCategory::String); !maybeStr)
-      throw error(NullaryError::Argument_ExpectedString);
-    else {
-      const auto asStr = std::string{maybeStr->text} + '\0';
-      const Argument arg{string_operand(_ctx.arena(), asStr)};
-      return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
-    }
+    const auto text = std::string{parse_string_argument()} + '\0';
+    const Argument arg{string_operand(_ctx.arena(), text)};
+    return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
   }
-  case D::BLOCK: {
-    auto arg = parse_numeric_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    return _ctx.make_line<DotBlock>(Argument{arg});
-  }
-  case D::BYTE: {
-    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{arg});
-  }
-  case D::HALF: {
-    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{arg});
-  }
-  case D::WORD: {
-    if (auto arg = parse_literal_argument(); is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    else return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte4, Argument{arg});
-  }
+  case D::BLOCK: return _ctx.make_line<DotBlock>(Argument{parse_numeric_argument()});
+  case D::BYTE: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte1, Argument{parse_literal_argument()});
+  case D::HALF: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{parse_literal_argument()});
+  case D::WORD: return _ctx.make_line<DotLiteral>(DotLiteral::Which::Byte4, Argument{parse_literal_argument()});
   case D::EQUATE: {
     auto arg = parse_argument();
     if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
@@ -429,12 +360,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
     else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
     return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
   }
-  case D::USER_ERROR: {
-    // The message is user-provided.
-    if (auto message = match(cursor, lex::TokenCategory::String); !message)
-      throw error(NullaryError::Argument_ExpectedString);
-    else throw error(UnaryError::Dot_UserError, message->text);
-  }
+  case D::USER_ERROR: throw error(UnaryError::Dot_UserError, parse_string_argument());
   case D::MACRO: {
     auto name = match(cursor, lex::TokenCategory::Ident);
     if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
@@ -452,8 +378,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ORG: {
     auto arg = parse_hex_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedHex);
-    else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+    if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
   }
   case D::SECTION: {

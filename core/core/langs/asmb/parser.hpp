@@ -76,8 +76,20 @@ protected:
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
-  // The name of this line's location counter, created on first use.
-  std::string location_counter();
+  // Returns nullptr without consuming anything if no expression starts here.
+  parser::ExpressionResult parse_expression();
+  // Adds each identifier in the expression to the symbol table.
+  Operand lower(const expr::Parsed &expression);
+  // Returns an empty operand if there is no argument.
+  Operand parse_argument();
+  // The parse_*_argument functions below throw a ParserError for a missing or mistyped argument.
+  Operand parse_numeric_argument();
+  // Accepts a number, symbol, character or expression.
+  Operand parse_literal_argument();
+  Operand parse_hex_argument();
+  Operand parse_identifier_argument();
+  // The view is valid until the cursor releases the string's token.
+  std::string_view parse_string_argument();
   // Returns an error at the matched tokens.
   ParserError error(ParserErrorCode code, std::string_view argument = {});
   // Returns an Expression_Invalid error at the expression parser's location.
@@ -98,8 +110,6 @@ protected:
   std::deque<std::string> _expansion_text;
   // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
   std::optional<support::SourceLocation> _instantiation_location;
-  // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
-  std::vector<parser::ExpressionResult> _expressions;
   MacroCounters _counters;
   parser::MacroCapture _macro_capture;
   parser::Conditionals _conditionals;
@@ -107,12 +117,16 @@ protected:
   std::size_t _conditional_floor = 0;
 
 private:
+  // The name of this line's location counter, created on first use.
+  std::string location_counter();
   MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
   MachineIR *parse_statement(DiagnosticTable &);
   // Skip to the end of the line after an error.
   void synchronize();
 
   StreamerBase _streamer;
+  // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
+  std::vector<parser::ExpressionResult> _expressions;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
   std::shared_ptr<core::symbol::Entry> _location_counter;
 };

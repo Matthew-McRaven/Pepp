@@ -46,12 +46,6 @@ struct PepParser : asmb::Parser {
             support::SourceFileID file = {});
 
 private:
-  Operand parse_argument();
-  Operand parse_numeric_argument();
-  // A number, symbol, character or expression, as .BYTE and .WORD accept.
-  Operand parse_literal_argument();
-  Operand parse_hex_argument();
-  Operand parse_identifier_argument();
   std::vector<ExpressionResult> parse_operands();
   MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
   // Always treats a name containing @ as a macro.

@@ -169,6 +169,60 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, O
   return ret;
 }
 
+pepp::tc::parser::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
+  const auto &options = _options.expressions;
+  auto expression = parser::parse_expression(
+      active_cursor(), active_lexer(), _expressions, options, [this] { return location_counter(); },
+      constants_of(*_symtab, options.default_type));
+  if (!expression) throw error(expression.error());
+  return *std::move(expression);
+}
+
+pepp::tc::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expression) {
+  const auto operand =
+      parser::lower(_ctx.arena(), expression, *_symtab, _options.expressions.default_type, address_size());
+  if (!operand) throw error(operand.error());
+  return *operand;
+}
+
+pepp::tc::Operand pepp::tc::asmb::Parser::parse_argument() {
+  // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
+  if (const auto expression = parse_expression(); expression) return lower(*expression);
+  else if (const auto string = match(active_cursor(), lex::TokenCategory::String); string)
+    return parser::string_operand(_ctx.arena(), string->text);
+  return {};
+}
+
+pepp::tc::Operand pepp::tc::asmb::Parser::parse_numeric_argument() {
+  const auto arg = parse_argument();
+  if (!parser::is_integer(arg)) throw error(NullaryError::Argument_ExpectedInteger);
+  return arg;
+}
+
+pepp::tc::Operand pepp::tc::asmb::Parser::parse_literal_argument() {
+  const auto arg = parse_argument();
+  if (is_empty(arg) || std::holds_alternative<String>(arg)) throw error(NullaryError::Argument_ExpectedInteger);
+  return arg;
+}
+
+pepp::tc::Operand pepp::tc::asmb::Parser::parse_hex_argument() {
+  const auto arg = parse_argument();
+  if (!parser::is_hexadecimal(arg)) throw error(NullaryError::Argument_ExpectedHex);
+  return arg;
+}
+
+pepp::tc::Operand pepp::tc::asmb::Parser::parse_identifier_argument() {
+  const auto arg = parse_argument();
+  if (!parser::is_symbol(arg)) throw error(NullaryError::Argument_ExpectedIdentifier);
+  return arg;
+}
+
+std::string_view pepp::tc::asmb::Parser::parse_string_argument() {
+  const auto string = match(active_cursor(), lex::TokenCategory::String);
+  if (!string) throw error(NullaryError::Argument_ExpectedString);
+  return string->text;
+}
+
 std::string pepp::tc::asmb::Parser::location_counter() {
   if (!_location_counter) _location_counter = _symtab->location_counter();
   return std::string{_location_counter->name};
