@@ -25,13 +25,8 @@ namespace pepp::tc::c {
 
 // Returns a constant expression of the type for an arithmetic 'constexpr' object, or the checked initializer for a
 // pointer, nullptr_t, structure or union (C23 6.6p7). Returns an error for an initializer rejected by C23 6.7.1p5
-// (e.g., a value not exactly representable in the type). Callers must pass the unconverted initializer.
-std::expected<Initializer, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type,
-                                                                  const DataLayout &layout);
-
-// Returns the result of evaluate_named_constant for the initializer of a 'constexpr' scalar or of a subobject of one,
-// after looking through an implicit conversion at the top. Callers must pass the initializer converted to the type.
-std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &converted,
+// (e.g., a value not exactly representable in the type). Callers must pass the initializer converted to the type.
+std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &expression,
                                                                               TypeRef type, const DataLayout &layout);
 
 // The object or function entity, or the string or compound literal expression, that an address constant is offset from.

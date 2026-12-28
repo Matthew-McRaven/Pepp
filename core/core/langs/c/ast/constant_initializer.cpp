@@ -178,8 +178,12 @@ std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Ex
   else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
 }
 
-std::expected<Initializer, ConstantError> evaluate_named_constant(const Expression &initializer, TypeRef type,
-                                                                  const DataLayout &layout) {
+std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &expression,
+                                                                              TypeRef type, const DataLayout &layout) {
+  // Test the value before conversion, so look through an implicit conversion added by convert_for_assignment.
+  const auto *conversion = std::get_if<Conversion>(&expression.node);
+  const auto &initializer =
+      conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : expression;
   if (is_pointer(type)) {
     if (is_null_pointer_constant(initializer)) return initializer;
     else return constant_error(ConstantErrorCode::NotNullPointerConstant, initializer);
@@ -198,16 +202,6 @@ std::expected<Initializer, ConstantError> evaluate_named_constant(const Expressi
     if (const auto integer = evaluate_integer_constant(initializer); !integer) return std::unexpected(integer.error());
   }
   return constant_of(*converted, type, initializer.site);
-}
-
-std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &converted,
-                                                                              TypeRef type, const DataLayout &layout) {
-  // evaluate_named_constant tests the value before conversion, so look through the implicit conversion that
-  // convert_for_assignment adds.
-  const auto *conversion = std::get_if<Conversion>(&converted.node);
-  const auto &initializer =
-      conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : converted;
-  return evaluate_named_constant(initializer, type, layout);
 }
 
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer, const DataLayout &layout) {

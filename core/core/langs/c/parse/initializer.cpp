@@ -342,6 +342,30 @@ bool initializes_whole_object(const Expression &value, QualifiedType type, Compi
   else return true;
 }
 
+// Returns a string literal with the type of the initialized array (C23 6.7.10p15, p16). If the size is unknown, the
+// literal sets the bound. Rejects any other expression, an incompatible code unit type or an overlong literal, and
+// reports the error at the caller's token. Callers must pass an array type.
+std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
+                                                                 const Token &token, CompileContext &ctx) {
+  const auto &array = *std::get<const ArrayType *>(type.type);
+  const auto &operand = ignore_parens(value);
+  if (!std::holds_alternative<StringLiteral>(operand.node))
+    return std::unexpected(ParseError{ParseErrorCode::ArrayInitializerNotList, token});
+  const auto &literal_type = *std::get<const ArrayType *>(operand.type.type);
+  const auto element = array.element.type;
+  const auto unit = literal_type.element.type;
+  if (!(is_character(element) && is_character(unit)) &&
+      !are_compatible(element, unit, ctx.types(), ctx.builtin_types()))
+    return std::unexpected(ParseError{string_mismatch_code(element, unit, ctx), token});
+  // The terminating null needs no room in the array (C23 6.7.10p15, p16).
+  else if (array.count && *literal_type.count - 1 > *array.count)
+    return std::unexpected(ParseError{ParseErrorCode::InitializerStringTooLong, token});
+  Expression result = operand;
+  // The array's element type is complete, so array_of always succeeds.
+  result.type = array.count ? type : QualifiedType{*ctx.types().array_of(array.element, literal_type.count), {}};
+  return result;
+}
+
 // Returns a string literal retyped to the array's type, or the value converted by simple assignment (C23 6.7.10p12,
 // p14). Reports an error at the caller's token if simple assignment forbids the conversion (C23 6.5.16.1p1) or a
 // non-constant value has static or thread storage duration (C23 6.7.10p5).
@@ -428,6 +452,11 @@ struct RemainingItems {
 std::expected<void, ParseError> convert_subobjects(TypeRef object, std::span<const u64> indexes,
                                                    StorageDuration duration, std::vector<InitializerElement> &elements,
                                                    RemainingItems &items, CompileContext &ctx);
+
+// Returns the initializer converted to the type of its object (C23 6.7.10). The object must be a scalar, an array or a
+// complete structure or union.
+std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
+                                                                  StorageDuration duration, CompileContext &ctx);
 
 // Returns the byte count stored from the front #embed run as one array element, or nullopt if the object is not an
 // integer array or a designator remains. A _Bool array takes each byte as a scalar.
@@ -555,29 +584,15 @@ std::expected<Initializer, ParseError> convert_braced_initializer(const ParsedIn
   else return initializer;
 }
 
-} // namespace
-
-std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
-                                                                 const Token &token, CompileContext &ctx) {
-  const auto &array = *std::get<const ArrayType *>(type.type);
-  const auto &operand = ignore_parens(value);
-  if (!std::holds_alternative<StringLiteral>(operand.node))
-    return std::unexpected(ParseError{ParseErrorCode::ArrayInitializerNotList, token});
-  const auto &literal_type = *std::get<const ArrayType *>(operand.type.type);
-  const auto element = array.element.type;
-  const auto unit = literal_type.element.type;
-  if (!(is_character(element) && is_character(unit)) &&
-      !are_compatible(element, unit, ctx.types(), ctx.builtin_types()))
-    return std::unexpected(ParseError{string_mismatch_code(element, unit, ctx), token});
-  // The terminating null needs no room in the array (C23 6.7.10p15, p16).
-  else if (array.count && *literal_type.count - 1 > *array.count)
-    return std::unexpected(ParseError{ParseErrorCode::InitializerStringTooLong, token});
-  Expression result = operand;
-  // The array's element type is complete, so array_of always succeeds.
-  result.type = array.count ? type : QualifiedType{*ctx.types().array_of(array.element, literal_type.count), {}};
-  return result;
+std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
+                                                                  StorageDuration duration, CompileContext &ctx) {
+  if (const auto *value = std::get_if<Expression>(&parsed.value))
+    return convert_expression_initializer(*value, type, duration, parsed.start, ctx);
+  else return convert_braced_initializer(parsed, type, duration, ctx);
 }
 
+// Returns the type completed with the bound set by the initializer (C23 6.7.10p15, p16, p23), or InvalidArrayBound at
+// the reported token for an empty list (C23 6.7.10p4). Callers must pass an array of unknown size.
 std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &initializer, QualifiedType type,
                                                              const Token &start, CompileContext &ctx) {
   u64 bound = 0;
@@ -591,6 +606,9 @@ std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &
   else return derive_array_type(std::get<const ArrayType *>(type.type)->element, bound, start, ctx);
 }
 
+// Returns an error for the first scalar subobject with a non-constant initializer, or one not exactly representable in
+// its type (C23 6.7.1p5). Each code unit of a string literal must be representable too. Callers must pass the converted
+// initializer.
 std::expected<void, ParseError> check_constexpr_initializer(const Initializer &initializer, QualifiedType type,
                                                             CompileContext &ctx) {
   if (const auto *list = std::get_if<InitializerList>(&initializer)) {
@@ -608,6 +626,9 @@ std::expected<void, ParseError> check_constexpr_initializer(const Initializer &i
   else return {};
 }
 
+// Returns the named constant (C23 6.6p7) of a 'constexpr' object or compound literal. For an array, structure or
+// union, checks each scalar subobject (C23 6.7.1p5) and returns the initializer. For a scalar, returns a constant
+// expression of its value, or the empty list for '{}' (C23 6.7.10p11).
 std::expected<Initializer, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
                                                            CompileContext &ctx) {
   if (is_array(type.type) || is_record(type.type)) {
@@ -623,6 +644,8 @@ std::expected<Initializer, ParseError> make_named_constant(const Initializer &in
     return std::unexpected(to_parse_error(constant.error()));
   else return *constant;
 }
+
+} // namespace
 
 std::expected<Expression, ParseError> scalar_initializer_expression(const ParsedInitializer &parsed) {
   if (const auto *value = std::get_if<Expression>(&parsed.value)) return *value;
@@ -645,13 +668,6 @@ std::expected<ParsedInitializer, ParseError> parse_initializer_without_tags(Pars
   if (parsed && parser.ctx.types().tag_type_count() != tag_type_count)
     return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, site});
   else return parsed;
-}
-
-std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
-                                                                  StorageDuration duration, CompileContext &ctx) {
-  if (const auto *value = std::get_if<Expression>(&parsed.value))
-    return convert_expression_initializer(*value, type, duration, parsed.start, ctx);
-  else return convert_braced_initializer(parsed, type, duration, ctx);
 }
 
 std::expected<InitializedObject, ParseError> initialize_object(const ParsedInitializer &parsed, QualifiedType type,

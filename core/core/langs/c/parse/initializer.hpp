@@ -29,29 +29,6 @@
 
 namespace pepp::tc::c {
 
-// Returns a string literal with the type of the initialized array (C23 6.7.10p15, p16). If the size is unknown, the
-// literal sets the bound. Rejects any other expression, an incompatible code unit type or an overlong literal, and
-// reports the error at the caller's token. Callers must pass an array type.
-std::expected<Expression, ParseError> convert_string_initializer(const Expression &value, QualifiedType type,
-                                                                 const Token &token, CompileContext &ctx);
-
-// Returns an error for the first scalar subobject with a non-constant initializer, or one not exactly representable in
-// its type (C23 6.7.1p5). Each code unit of a string literal must be representable too. Callers must pass the converted
-// initializer.
-std::expected<void, ParseError> check_constexpr_initializer(const Initializer &initializer, QualifiedType type,
-                                                            CompileContext &ctx);
-
-// Returns the type completed with the bound set by the initializer (C23 6.7.10p15, p16, p23), or InvalidArrayBound at
-// the reported token for an empty list (C23 6.7.10p4). Callers must pass an array of unknown size.
-std::expected<QualifiedType, ParseError> complete_array_type(const Initializer &initializer, QualifiedType type,
-                                                             const Token &start, CompileContext &ctx);
-
-// Returns the named constant (C23 6.6p7) of a 'constexpr' object or compound literal. For an array, structure or
-// union, checks each scalar subobject (C23 6.7.1p5) and returns the initializer. For a scalar, returns a constant
-// expression of its value, or the empty list for '{}' (C23 6.7.10p11).
-std::expected<Initializer, ParseError> make_named_constant(const Initializer &initializer, QualifiedType type,
-                                                           CompileContext &ctx);
-
 // The subscript of a '[' designator.
 struct ArraySubscript {
   u64 value;
@@ -85,11 +62,6 @@ std::expected<ParsedInitializer, ParseError> parse_initializer(ParserState &pars
 // Reads an initializer like parse_initializer, but returns an error at the caller's site if it declares a tag, which an
 // underspecified declaration forbids (C23 6.7p5).
 std::expected<ParsedInitializer, ParseError> parse_initializer_without_tags(ParserState &parser, SourceSite site);
-
-// Returns the initializer converted to the type of its object (C23 6.7.10). The object must be a scalar, an array or a
-// complete structure or union.
-std::expected<Initializer, ParseError> convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type,
-                                                                  StorageDuration duration, CompileContext &ctx);
 
 // An object after initialization (C23 6.7.10).
 struct InitializedObject {
