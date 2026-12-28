@@ -45,20 +45,23 @@ class LeafTable;
 
 namespace pepp::tc::asmb {
 namespace detail {
-// The source unit, line-tables-only unit, label, variable, constant, and declaration abbreviations, in that order. The
-// variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a symbol's tag.
+// The source unit, line-tables-only unit, label, variable, constant, declaration and function abbreviations, in that
+// order. The variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a
+// symbol's tag.
 extern const bits::span<const pepp::bts::Abbreviation> unit_abbreviations;
 
 // A symbol defined by a source line.
 struct DefinedSymbol {
   // Points into the symbol table.
   std::string_view name;
-  // DW_TAG_label, DW_TAG_variable, or DW_TAG_constant.
+  // DW_TAG_subprogram, DW_TAG_label, DW_TAG_variable, or DW_TAG_constant.
   pepp::bts::Tags tag;
   // The declaration coordinates of the defining line.
   u32 file, line;
-  // The offset of a label or variable within its section, or the value of a constant.
+  // The offset of a function, label or variable within its section, or the value of a constant.
   u64 value;
+  // In bytes, set by .SIZE, or 0.
+  u64 size;
   u16 section;
   bool external;
 };
@@ -78,7 +81,7 @@ void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter
   unit.value({.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
 }
 
-// Write a child of unit for symbol. Relocate the address of a label or variable against its section.
+// Write a child of unit for symbol. Relocate the address of a function, label or variable against its section.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, const DefinedSymbol &symbol) {
   using enum pepp::bts::Tags;
@@ -94,9 +97,12 @@ void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<
     out.info.relocations.push_back({offset, symbol.section, symbol.value, out.address_relocation});
   };
   if (symbol.tag == DW_TAG_constant) child.value({.number = symbol.value});
-  else if (symbol.tag == DW_TAG_label) relocate(child.value({.number = symbol.value}));
+  else if (symbol.tag == DW_TAG_label || symbol.tag == DW_TAG_subprogram)
+    relocate(child.value({.number = symbol.value}));
   else relocate(child.address_location(symbol.value));
   child.value({.number = symbol.external});
+  // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (Section 2.17.2).
+  if (symbol.tag == DW_TAG_subprogram) child.value({.number = symbol.size});
 }
 } // namespace detail
 

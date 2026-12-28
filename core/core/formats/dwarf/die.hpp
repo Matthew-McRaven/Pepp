@@ -54,6 +54,8 @@ struct DebugInfoEntry {
   bool has_children = false;
   std::vector<DebugInfoAttribute> attributes;
   // Returns null if the entry has no attribute name.
+  const DebugInfoAttribute *find_attribute(AttributeNames name) const;
+  // Like find_attribute(), but returns the attribute's value.
   const FormValue *find(AttributeNames name) const;
 };
 

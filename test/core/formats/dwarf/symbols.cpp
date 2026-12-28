@@ -41,7 +41,10 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
        {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_declaration, DW_FORM_flag_present}}},
       {7, DW_TAG_structure_type, DW_CHILDREN_no,
        {{DW_AT_name, DW_FORM_string}, {DW_AT_declaration, DW_FORM_flag_present}}},
-      {8, DW_TAG_subprogram, DW_CHILDREN_no, {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}}},
+      {8, DW_TAG_subprogram, DW_CHILDREN_no,
+       {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_high_pc, DW_FORM_udata}}},
+      {9, DW_TAG_subprogram, DW_CHILDREN_no,
+       {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_high_pc, DW_FORM_addr}}},
   };
   const auto op = [](Operations o) { return bits::to_underlying(o); };
   const std::vector<u8> address_location{op(Operations::DW_OP_addr), 0x03, 0x04};
@@ -72,7 +75,8 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
     entry(unit, abbreviations[5], {{.string = "declared"}, {.number = 0x0708}});
     // An incomplete type declares no symbol.
     entry(unit, abbreviations[6], {{.string = "S"}});
-    entry(unit, abbreviations[7], {{.string = "f"}, {.number = 0x090A}});
+    entry(unit, abbreviations[7], {{.string = "f"}, {.number = 0x090A}, {.number = 6}});
+    entry(unit, abbreviations[8], {{.string = "g"}, {.number = 0x0910}, {.number = 0x0918}});
   }
   {
     CompileUnitWriter<ElfEndian::be> unit(info, abbreviations[0], address_size, 0);
@@ -91,6 +95,7 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
                                    {.name = "buffer", .tag = DW_TAG_variable, .value = 0x0304, .line = 7},
                                    {.name = "DECI", .tag = DW_TAG_constant, .value = 0xFFFC, .external = true},
                                    {.name = "inner", .tag = DW_TAG_label, .value = 0x0506},
-                                   {.name = "f", .tag = DW_TAG_subprogram, .value = 0x090A},
+                                   {.name = "f", .tag = DW_TAG_subprogram, .value = 0x090A, .size = 6},
+                                   {.name = "g", .tag = DW_TAG_subprogram, .value = 0x0910, .size = 8},
                                });
 }

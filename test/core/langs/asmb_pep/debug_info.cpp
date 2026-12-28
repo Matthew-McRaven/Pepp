@@ -36,6 +36,7 @@ ADDSP 1,i
 .SECTION "text","rx"
 main:LDWA count,d
 sub:pop1
+.SIZE sub, .-sub
 .SECTION "data","rw"
 count:.WORD 3
 K:.EQUATE 5
@@ -65,10 +66,10 @@ G:.EQUATE 0xFFFC
     // A label on a macro invocation (i.e., sub) still gets one entry.
     const std::vector<DebugSymbol> expected{
         {.name = "main", .tag = DW_TAG_label, .value = address_of("main"), .line = 5},
-        {.name = "sub", .tag = DW_TAG_label, .value = address_of("sub"), .line = 6},
-        {.name = "count", .tag = DW_TAG_variable, .value = address_of("count"), .line = 8},
-        {.name = "K", .tag = DW_TAG_constant, .value = 5, .line = 9},
-        {.name = "G", .tag = DW_TAG_constant, .value = 0xFFFC, .external = true, .line = 10},
+        {.name = "sub", .tag = DW_TAG_subprogram, .value = address_of("sub"), .line = 6, .size = 3},
+        {.name = "count", .tag = DW_TAG_variable, .value = address_of("count"), .line = 9},
+        {.name = "K", .tag = DW_TAG_constant, .value = 5, .line = 10},
+        {.name = "G", .tag = DW_TAG_constant, .value = 0xFFFC, .external = true, .line = 11},
     };
     CHECK((*units)[0].symbols == expected);
   };

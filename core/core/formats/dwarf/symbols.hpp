@@ -45,6 +45,8 @@ struct DebugSymbol {
   bool external = false;
   // From DW_AT_decl_line (Section 2.14). 0 if the entry has none.
   u64 line = 0;
+  // The bytes of a function's code, or 0 if the entry gives no contiguous range (Section 2.17.2).
+  u64 size = 0;
   bool operator==(const DebugSymbol &) const = default;
 };
 
@@ -61,6 +63,16 @@ namespace detail {
 constexpr bool describes_symbol(Tags tag) {
   using enum Tags;
   return tag == DW_TAG_subprogram || tag == DW_TAG_label || tag == DW_TAG_variable || tag == DW_TAG_constant;
+}
+
+// Returns the bytes from DW_AT_low_pc to DW_AT_high_pc, or 0 if the entry lacks one of them.
+inline u64 code_size(const DebugInfoEntry &entry) {
+  const auto *low_pc = entry.find(AttributeNames::DW_AT_low_pc);
+  const auto *high_pc = entry.find_attribute(AttributeNames::DW_AT_high_pc);
+  if (!low_pc || !high_pc) return 0;
+  // A high PC is an address or an offset from the low PC (Section 2.17.2).
+  else if (high_pc->form == AttributeForms::DW_FORM_addr) return high_pc->value.number - low_pc->number;
+  else return high_pc->value.number;
 }
 } // namespace detail
 
@@ -114,7 +126,8 @@ std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<con
                               .tag = entry.tag,
                               .value = *value,
                               .external = external && external->number != 0,
-                              .line = line ? line->number : 0});
+                              .line = line ? line->number : 0,
+                              .size = entry.tag == Tags::DW_TAG_subprogram ? detail::code_size(entry) : 0});
     }
   }
   return ret;

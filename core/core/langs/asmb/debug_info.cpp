@@ -48,7 +48,7 @@ constexpr auto listing_unit_attributes = std::to_array<pepp::bts::AttributeSpeci
     {pepp::bts::AttributeNames::DW_AT_producer, pepp::bts::AttributeForms::DW_FORM_string},
     {pepp::bts::AttributeNames::DW_AT_language, pepp::bts::AttributeForms::DW_FORM_data2},
 });
-// Returns the attributes of a symbol's entry. Only the value attribute and its form vary by tag.
+// Returns the attributes shared by all symbol entries. The value attribute and its form vary by tag.
 std::vector<pepp::bts::AttributeSpecification> symbol_attributes(pepp::bts::AttributeNames value,
                                                                  pepp::bts::AttributeForms form) {
   using enum pepp::bts::AttributeNames;
@@ -58,6 +58,12 @@ std::vector<pepp::bts::AttributeSpecification> symbol_attributes(pepp::bts::Attr
           {DW_AT_decl_line, DW_FORM_udata},
           {value, form},
           {DW_AT_external, DW_FORM_flag}};
+}
+// Returns the attributes of an assembly function's entry.
+std::vector<pepp::bts::AttributeSpecification> function_attributes() {
+  auto ret = symbol_attributes(pepp::bts::AttributeNames::DW_AT_low_pc, pepp::bts::AttributeForms::DW_FORM_addr);
+  ret.push_back({pepp::bts::AttributeNames::DW_AT_high_pc, pepp::bts::AttributeForms::DW_FORM_udata});
+  return ret;
 }
 const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
     {1, pepp::bts::Tags::DW_TAG_compile_unit, pepp::bts::ChildrenDetermination::DW_CHILDREN_yes,
@@ -78,6 +84,8 @@ const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
      {{pepp::bts::AttributeNames::DW_AT_name, pepp::bts::AttributeForms::DW_FORM_string},
       {pepp::bts::AttributeNames::DW_AT_external, pepp::bts::AttributeForms::DW_FORM_flag_present},
       {pepp::bts::AttributeNames::DW_AT_declaration, pepp::bts::AttributeForms::DW_FORM_flag_present}}},
+    // Sections 3.3.1 and 3.3.3.
+    {7, pepp::bts::Tags::DW_TAG_subprogram, pepp::bts::ChildrenDetermination::DW_CHILDREN_no, function_attributes()},
 });
 } // namespace
 
@@ -108,13 +116,16 @@ pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescr
     if (!seen.insert(entry).second) continue;
     const auto [file, line] = file_table.coordinates(location);
     const auto type = entry->value->type();
+    const u64 size = entry->size.value_or(0);
     ret.push_back({.name = entry->name,
                    .tag = type == Type::Constant ? DW_TAG_constant
-                          : type == Type::Code   ? DW_TAG_label
-                                                 : DW_TAG_variable,
+                          : type != Type::Code   ? DW_TAG_variable
+                          : size != 0            ? DW_TAG_subprogram
+                                                 : DW_TAG_label,
                    .file = file,
                    .line = line,
                    .value = entry->value->value()(),
+                   .size = size,
                    .section = entry->section_index,
                    .external = entry->binding != Binding::Local});
   }
