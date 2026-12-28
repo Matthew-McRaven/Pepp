@@ -92,6 +92,13 @@ TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
                  to_string(InvalidOperand, "~"), ExpectedRightParen);
 }
 
+TEST_CASE("C parser declares no library function for a __builtin_ name",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  CompileContext ctx(rv32_data_layout());
+  parse_source(ctx, "void f(void) { __builtin_abort(); abort(); }\n");
+  check_messages(ctx, to_string(UnknownIdentifier, "abort"));
+}
+
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());

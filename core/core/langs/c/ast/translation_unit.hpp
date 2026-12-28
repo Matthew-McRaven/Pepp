@@ -64,9 +64,8 @@ struct Declaration {
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
   // A function has Static duration.
   StorageDuration duration;
-  // The function specifiers written in this declaration (C23 6.7.4p1).
+  // Set only by 'inline' on this declaration.
   bool is_inline = false;
-  bool is_noreturn = false;
   // Set by parse_translation_unit(), since a later declaration can make an inline definition external (C23 6.7.4p7).
   // next_declaration() leaves it false.
   bool is_inline_definition = false;

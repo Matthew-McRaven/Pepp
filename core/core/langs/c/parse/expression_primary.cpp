@@ -24,6 +24,7 @@
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/builtin_function.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
@@ -69,13 +70,16 @@ Expression number_constant(const Token &token, CompileContext &ctx) {
   else throw error_at(ParseErrorCode::InvalidNumber, token);
 }
 
-// Returns an expression that refers to the entity declared for the token's name.
-Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
+// Returns an expression at the token that refers to the entity declared for the name.
+Expression reference_to(QualifiedType type, ValueCategory category, const Token &token, IdentID name,
                         const OrdinaryIdentifier &identifier) {
   const auto *object = std::get_if<ObjectName>(&identifier);
-  const IdentifierReference node{token.ident_id(), entity_of(identifier),
-                                 object ? object->duration : StorageDuration::Static,
-                                 object ? object->named_constant : nullptr};
+  const auto *function = std::get_if<FunctionName>(&identifier);
+  const IdentifierReference node{.name = name,
+                                 .entity = entity_of(identifier),
+                                 .duration = object ? object->duration : StorageDuration::Static,
+                                 .named_constant = object ? object->named_constant : nullptr,
+                                 .is_noreturn = function && function->is_noreturn};
   return {type, category, token, node};
 }
 
@@ -122,17 +126,42 @@ void expand_embed(ParserState &parser) {
   parser.tokens.split(0, constants);
 }
 
+// Returns the library function's entity, recorded in a closed block for later declarations to share (C23 6.2.2p2).
+EntityID library_function_entity(IdentID name, const FunctionName &function, ScopedSymbolTable &symbols) {
+  if (const auto *declared = symbols.lookup_external_scope(name)) return entity_of(*declared);
+  const ParseScope block(symbols);
+  symbols.define(name, function);
+  return function.entity;
+}
+
+// Returns the designator of the library function for a "__builtin_" name.
+Expression library_function_reference(const Token &token, const BuiltinFunction &builtin, ParserState &parser) {
+  auto &ctx = parser.ctx;
+  const QualifiedType type{function_type_of(builtin, ctx.types(), ctx.builtin_types()), {}};
+  const IdentID name = ctx.idents().intern(builtin.name);
+  FunctionName function{.type = type,
+                        .site = token,
+                        .linkage = Linkage::External,
+                        .entity = ctx.next_entity_id(),
+                        .allows_inline_definition = true,
+                        .is_noreturn = builtin.is_noreturn};
+  function.entity = library_function_entity(name, function, parser.symbols);
+  return reference_to(type, ValueCategory::FunctionDesignator, token, name, function);
+}
+
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
 // undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
 // (C23 6.2.1p7).
-Expression identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
-  const auto *identifier = symbols.lookup(token.ident_id());
-  if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
+Expression identifier_reference(const Token &token, ParserState &parser) {
+  const auto *identifier = parser.symbols.lookup(token.ident_id());
+  const auto *builtin = identifier ? nullptr : find_builtin_function(token.text);
+  if (builtin) return library_function_reference(token, *builtin, parser);
+  else if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
   else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)
     throw error_at(ParseErrorCode::AppearsInOwnInitializer, token);
-  else if (object) return reference_to(object->type, ValueCategory::LValue, token, *identifier);
+  else if (object) return reference_to(object->type, ValueCategory::LValue, token, token.ident_id(), *identifier);
   else if (const auto *function = std::get_if<FunctionName>(identifier))
-    return reference_to(function->type, ValueCategory::FunctionDesignator, token, *identifier);
+    return reference_to(function->type, ValueCategory::FunctionDesignator, token, token.ident_id(), *identifier);
   else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
     return Expression{constant->type, ValueCategory::RValue, token,
                       EnumerationConstant{token.ident_id(), constant->value}};
@@ -168,8 +197,7 @@ Expression parse_primary_expression(ParserState &parser) {
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an
   // unconsumed typedef name.
-  else if (next_is_name(parser.tokens, parser.ctx))
-    return identifier_reference(parser.tokens.advance(), parser.symbols);
+  else if (next_is_name(parser.tokens, parser.ctx)) return identifier_reference(parser.tokens.advance(), parser);
   // Leave any other token unconsumed for recovery.
   else throw missing_syntax_at_next(ParseErrorCode::ExpectedExpression, parser.tokens);
 }

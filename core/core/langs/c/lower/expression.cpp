@@ -304,6 +304,7 @@ std::optional<tac::Ref> function_address(FunctionState &state, const Expression 
   const auto *type = std::get_if<const FunctionType *>(&inner.type.type);
   if (!reference || !type) return std::nullopt;
   const auto symbol = state.module_state.get_or_create_function_symbol(reference->entity, reference->name, **type);
+  if (reference->is_noreturn) state.module_state.noreturn_functions.insert(symbol);
   return symbol_address(state, symbol);
 }
 

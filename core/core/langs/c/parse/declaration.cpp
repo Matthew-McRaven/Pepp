@@ -121,7 +121,8 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                         .entity = entity,
                         .is_defined = definition == DefinitionKind::Definition,
                         .is_inline = is_inline,
-                        .allows_inline_definition = allows_inline_definition};
+                        .allows_inline_definition = allows_inline_definition,
+                        .is_noreturn = static_cast<bool>(specifiers.function_specifiers.noreturn_site)};
   } else
     return ObjectName{.type = type,
                       .site = site,
@@ -252,7 +253,6 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
         .definition = definition,
         .duration = is_function(type.type) ? StorageDuration::Static : storage_duration_of(specifiers, parser.symbols),
         .is_inline = static_cast<bool>(function_specifiers.inline_site),
-        .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
         .alignment = specifiers.alignment});
 }
 

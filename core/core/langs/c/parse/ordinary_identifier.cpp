@@ -96,7 +96,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                           .is_defined = earlier.is_defined || function.is_defined,
                           .is_inline = earlier.is_inline || function.is_inline,
                           .allows_inline_definition =
-                              earlier.allows_inline_definition && function.allows_inline_definition};
+                              earlier.allows_inline_definition && function.allows_inline_definition,
+                          .is_noreturn = earlier.is_noreturn || function.is_noreturn};
   }
 }
 

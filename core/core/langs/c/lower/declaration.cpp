@@ -119,7 +119,6 @@ tac::Ref lower_compound_literal(FunctionState &state, const Expression &expressi
 
 void lower_local_declaration(FunctionState &state, const Declaration &declaration) {
   const ApplyDebugLocation location(state, declaration.name_site);
-  state.module_state.record_noreturn(declaration);
   // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
   if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return;
   else if (declaration.duration != StorageDuration::Automatic)

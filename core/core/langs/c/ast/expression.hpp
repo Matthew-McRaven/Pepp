@@ -86,6 +86,8 @@ struct IdentifierReference {
   // type for an arithmetic object, or the checked initializer for an array, structure, union, pointer or nullptr_t
   // object (C23 6.6p7). An empty list holds zero (C23 6.7.10p11). Owned by the long arena.
   const Initializer *named_constant;
+  // True for a function that never returns (C23 6.7.4p8).
+  bool is_noreturn = false;
 };
 
 // A compound literal, an lvalue for the unnamed object it provides (C23 6.5.2.5p5, p6). An array of unknown size takes

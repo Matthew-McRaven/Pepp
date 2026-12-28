@@ -40,6 +40,7 @@
 
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
+#include "core/langs/c/types/builtin_function.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
@@ -97,11 +98,16 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
     auto call = collect_operand(_sources, *tok);
     return has_embed(tok, call);
   }
+  case BuiltinMacro::HasBuiltin: {
+    const auto call = collect_operand(_sources, *tok);
+    // A one-token operand makes four tokens, with the operand at index 2.
+    const bool has_builtin = call.size() == 4 && find_builtin_function(call[2].text);
+    return make_synthetic_int(_ctx.short_arena(), *tok, has_builtin);
+  }
   case BuiltinMacro::HasAttribute: [[fallthrough]];
-  case BuiltinMacro::HasStdAttribute: [[fallthrough]];
-  case BuiltinMacro::HasBuiltin:
+  case BuiltinMacro::HasStdAttribute:
     collect_operand(_sources, *tok);
-    // These macros give 0 until the compiler supports attributes and built-in functions.
+    // Answer 0 until the compiler supports attributes.
     return make_synthetic_int(_ctx.short_arena(), *tok, 0);
   default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
   }

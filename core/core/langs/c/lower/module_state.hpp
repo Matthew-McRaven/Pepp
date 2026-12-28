@@ -85,10 +85,6 @@ struct ModuleState {
     return get_or_create_symbol(entity, name).first;
   }
 
-  void record_noreturn(const Declaration &declaration) {
-    if (declaration.is_noreturn) noreturn_functions.insert(intern_name(declaration.name));
-  }
-
   CompileContext &ctx;
   tac::Module &module;
   std::unordered_map<EntityID, bts::StringID, bts::handle_hash<EntityID>> symbols;
@@ -103,7 +99,7 @@ struct ModuleState {
   std::unordered_map<EntityID, const Declaration *, bts::handle_hash<EntityID>> declarations;
   // In order of first use.
   std::vector<UsedFunction> used_functions;
-  // The symbols of the functions declared with '_Noreturn' so far.
+  // The symbols of the non-returning functions used so far.
   std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> noreturn_functions;
 };
 
