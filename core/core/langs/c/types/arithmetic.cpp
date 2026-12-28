@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <compare>
-#include <utility>
 #include "core/langs/c/types/arithmetic.hpp"
+#include <compare>
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -89,7 +89,7 @@ const BuiltinType *unsigned_counterpart(StandardIntRank rank, const BuiltinTypes
   case StandardIntRank::Long: return builtins.get(IntKind::ULong);
   case StandardIntRank::LongLong: return builtins.get(IntKind::ULLong);
   // A signed bit-precise type with higher rank has a wider width and can represent the unsigned range.
-  default: std::unreachable();
+  default: PEPP_UNREACHABLE();
   }
 }
 
@@ -235,7 +235,7 @@ std::optional<BinaryOperandTypes> pointer_operand_types(expr::BinaryOp op, TypeR
   case ShiftLeft: [[fallthrough]];
   case ShiftRight: return std::nullopt;
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 } // namespace
@@ -301,7 +301,7 @@ std::optional<UnaryOperandTypes> unary_operand_types(expr::UnaryOp op, TypeRef o
     if (is_scalar(operand)) return UnaryOperandTypes{operand, TypeRef{builtins.get(IntKind::Int)}};
     else return std::nullopt;
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
@@ -346,7 +346,7 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
   case LogicalAnd: [[fallthrough]];
   case LogicalOr: return BinaryOperandTypes{lhs, rhs, TypeRef{builtins.get(IntKind::Int)}};
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,

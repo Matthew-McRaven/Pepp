@@ -18,10 +18,10 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
-#include <utility>
 #include <variant>
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
@@ -177,7 +177,7 @@ std::expected<IntegerValue, IntegerError> apply_unary(expr::UnaryOp op, IntegerV
   case BitNot: return make(~operand.bits, result);
   case LogicalNot: return make(operand.bits == 0, result);
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 std::expected<IntegerValue, IntegerError> apply_binary(expr::BinaryOp op, IntegerValue lhs, IntegerValue rhs,
@@ -203,7 +203,7 @@ std::expected<IntegerValue, IntegerError> apply_binary(expr::BinaryOp op, Intege
   case LogicalAnd: return make(lhs.bits != 0 && rhs.bits != 0, result);
   case LogicalOr: return make(lhs.bits != 0 || rhs.bits != 0, result);
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 } // namespace pepp::tc::c

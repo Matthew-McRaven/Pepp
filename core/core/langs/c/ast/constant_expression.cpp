@@ -17,10 +17,10 @@
 #include "core/langs/c/ast/constant_expression.hpp"
 #include <algorithm>
 #include <optional>
-#include <utility>
 #include <variant>
 #include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
+#include "core/macros.hpp"
 #include "core/type_traits.hpp"
 
 namespace pepp::tc::c {
@@ -41,7 +41,7 @@ ConstantErrorCode code_of(IntegerError error) noexcept {
   case IntegerError::Overflow: return ConstantErrorCode::Overflow;
   case IntegerError::ShiftOutOfRange: return ConstantErrorCode::ShiftOutOfRange;
   }
-  std::unreachable();
+  PEPP_UNREACHABLE();
 }
 
 // Returns true for an explicit cast of a floating or named constant (C23 6.6p8). Looks through parentheses and generic

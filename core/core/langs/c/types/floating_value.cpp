@@ -18,9 +18,9 @@
 #include <cfloat>
 #include <cmath>
 #include <limits>
-#include <utility>
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/macros.hpp"
 
 namespace pepp::tc::c {
 
@@ -66,7 +66,7 @@ ArithmeticValue apply_unary(expr::UnaryOp op, FloatValue operand, TypeRef result
   // rounded() replaces every NaN with a positive one, so return the negation unrounded.
   case Minus: return FloatValue{-operand.value, result};
   case LogicalNot: return IntegerValue{operand.value == 0, result};
-  default: std::unreachable();
+  default: PEPP_UNREACHABLE();
   }
 }
 
@@ -86,7 +86,7 @@ ArithmeticValue apply_binary(expr::BinaryOp op, FloatValue lhs, FloatValue rhs, 
   case GreaterEqual: return IntegerValue{left >= right, result};
   case Equal: return IntegerValue{left == right, result};
   case NotEqual: return IntegerValue{left != right, result};
-  default: std::unreachable();
+  default: PEPP_UNREACHABLE();
   }
 }
 
