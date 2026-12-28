@@ -144,9 +144,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
 // Appends the elements of an array's initializer list. An #embed element covers one subscript per byte.
 void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array, const InitializerList &list,
                   SourceSite site) {
-  const auto element_layout = object_layout(array.element.type, state.ctx.layout());
-  if (!element_layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
-  const u64 element_size = element_layout->size;
+  const u64 element_size = complete_object_layout(array.element.type, state.ctx.layout()).size;
   for (const InitializerElement &element : list.elements) {
     const u64 element_offset = offset + element.index * element_size;
     const auto *expression = std::get_if<Expression>(&element.value);
@@ -180,7 +178,7 @@ void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Rec
   const auto *expression = std::get_if<Expression>(&initializer);
   // An empty list leaves a scalar zero (C23 6.7.10p11).
   if (!expression) return;
-  const u64 declared_size = object_layout(member.type.type, layout).value().size;
+  const u64 declared_size = complete_object_layout(member.type.type, layout).size;
   const auto value = scalar_value(state, *expression, member.type.type, declared_size);
   if (value) {
     const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
@@ -211,9 +209,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
     const auto *literal = expression ? std::get_if<StringLiteral>(&expression->node) : nullptr;
     if (list) return append_array(state, data, offset, **array, *list, site);
     else if (literal) {
-      const auto layout = object_layout(type.type, state.ctx.layout());
-      if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
-      append_bytes(state, data, offset, literal->bytes, layout->size);
+      append_bytes(state, data, offset, literal->bytes, complete_object_layout(type.type, state.ctx.layout()).size);
       return;
     } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
@@ -225,10 +221,9 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
   // An empty list leaves a scalar zero (C23 6.7.10p11).
   else if (list)
     return;
-  const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
-  const auto value = scalar_value(state, *expression, type.type, layout->size);
-  if (value) append_item(data, offset, *value, layout->size);
+  const u64 size = complete_object_layout(type.type, state.ctx.layout()).size;
+  const auto value = scalar_value(state, *expression, type.type, size);
+  if (value) append_item(data, offset, *value, size);
   else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
   else if (!value_class_of(type.type, state.ctx.layout()))
     throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
@@ -243,12 +238,11 @@ struct DefinitionItems {
 // Returns the object's layout and items, zeros included. Appends each non-constant element to the vector, if not null.
 DefinitionItems create_definition_items(ModuleState &state, QualifiedType type, const Initializer *initializer,
                                         SourceSite site, std::vector<NonConstantElement> *non_constant) {
-  const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
+  const auto layout = complete_object_layout(type.type, state.ctx.layout());
   DataItems data{.non_constant = non_constant};
   if (initializer) append_object(state, data, 0, type, *initializer, site);
-  append_zeros(data, layout->size - data.end);
-  return DefinitionItems{state.module.arena.copy_array<tac::DataItem>(data.items), *layout};
+  append_zeros(data, layout.size - data.end);
+  return DefinitionItems{state.module.arena.copy_array<tac::DataItem>(data.items), layout};
 }
 
 tac::StorageDuration data_duration(StorageDuration duration) {
@@ -272,9 +266,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
 
 bts::StringID get_or_create_string_symbol(ModuleState &module_state, const StringLiteral &literal) {
   tac::Module &module = module_state.module;
-  const auto unit_layout = object_layout(literal.unit, module_state.ctx.layout());
-  if (!unit_layout) throw std::logic_error("get_or_create_string_symbol: the code unit has no layout");
-  const u32 alignment = unit_layout->align;
+  const u32 alignment = complete_object_layout(literal.unit, module_state.ctx.layout()).align;
   const bts::StringID bytes = module.names.intern(literal.bytes);
   const auto [entry, inserted] = module_state.string_symbols.try_emplace(std::pair{bytes, alignment});
   if (!inserted) return entry->second;

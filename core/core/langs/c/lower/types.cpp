@@ -48,6 +48,12 @@ std::optional<ByteRange> covering_range(ByteRange bytes, u64 size_limit, u64 rec
 
 } // namespace
 
+ObjectLayout complete_object_layout(TypeRef type, const DataLayout &layout) {
+  const auto ret = object_layout(type, layout);
+  if (!ret) throw std::logic_error("complete_object_layout: the type has no layout");
+  return *ret;
+}
+
 std::optional<tac::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept {
   // nullptr_t has the size and alignment of a pointer to a character type (C23 7.21.2p3).
   if (is_pointer(type) || is_nullptr_t(type)) return tac::pointer_class(layout);

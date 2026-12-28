@@ -28,7 +28,6 @@ enum class LowerErrorCode {
   Condition,
   SwitchCondition,
   Expression,
-  ObjectWithoutSize,
   ObjectWithoutValueClass,
   ObjectWithoutDataType,
   AggregateCopySize,

@@ -27,7 +27,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::Condition: return "this condition";
   case LowerErrorCode::SwitchCondition: return "this switch condition";
   case LowerErrorCode::Expression: return "this expression";
-  case LowerErrorCode::ObjectWithoutSize: return "an object with no size";
   case LowerErrorCode::ObjectWithoutValueClass: return "an object of a type with no value class";
   case LowerErrorCode::ObjectWithoutDataType: return "an object of a size with no data type";
   case LowerErrorCode::AggregateCopySize: return "a type with no layout or a size of 2^24 bytes or more";

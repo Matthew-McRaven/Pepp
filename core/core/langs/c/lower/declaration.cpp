@@ -73,10 +73,9 @@ void lower_object_initializer(FunctionState &state, tac::Ref slot, QualifiedType
 }
 
 void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
-  const auto layout = object_layout(declaration.type.type, state.layout());
-  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, declaration.name_site};
+  const auto layout = complete_object_layout(declaration.type.type, state.layout());
   const tac::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
-                                     *layout, declaration.alignment);
+                                     layout, declaration.alignment);
   if (declaration.initializer)
     lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
 }
@@ -109,10 +108,9 @@ tac::Ref lower_compound_literal(FunctionState &state, const Expression &expressi
   const auto &literal = std::get<CompoundLiteral>(expression.node);
   if (literal.duration != StorageDuration::Automatic)
     return symbol_address(state, get_or_create_compound_literal_symbol(state.module_state, expression));
-  const auto layout = object_layout(expression.type.type, state.layout());
-  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, expression.site};
+  const auto layout = complete_object_layout(expression.type.type, state.layout());
   const bts::StringID name = state.module_state.module.names.intern("compoundliteral");
-  const tac::Ref slot = declare_slot(state, literal.entity, name, *layout, literal.alignment);
+  const tac::Ref slot = declare_slot(state, literal.entity, name, layout, literal.alignment);
   lower_object_initializer(state, slot, expression.type, *literal.initializer, expression.site);
   return slot;
 }
