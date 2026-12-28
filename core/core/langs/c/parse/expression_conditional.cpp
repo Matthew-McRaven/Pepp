@@ -40,7 +40,7 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
   if (!type) {
     const auto code = type.error() == ConditionalError::Condition ? ParseErrorCode::InvalidCondition
                                                                   : ParseErrorCode::InvalidConditionalOperands;
-    return std::unexpected(ParseError{.code = code, .site = question});
+    return std::unexpected(ParseError{code, question});
   }
   auto &arena = ctx.long_arena();
   const ConditionalExpression node{arena.make<Expression>(value),

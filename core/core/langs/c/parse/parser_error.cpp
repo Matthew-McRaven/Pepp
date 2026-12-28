@@ -275,9 +275,13 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   PEPP_UNREACHABLE();
 }
 
-ParseError to_parse_error(const ConstantError &error) {
-  return ParseError{.code = code_of(error.code), .site = error.site};
+ParseError missing_syntax(ParseErrorCode code, SourceSite site) {
+  ParseError error(code, site);
+  error.prefer_token_diagnostic = true;
+  return error;
 }
+
+ParseError to_parse_error(const ConstantError &error) { return ParseError{code_of(error.code), error.site}; }
 
 SourceSite site_after_token(SourceSite site) {
   site.location.span = support::LocationInterval(site.location.span.upper());
@@ -299,8 +303,8 @@ void report_parse_error(CompileContext &ctx, const ParseError &error, const Toke
   std::vector<DiagnosticNote> notes;
   if (error.previous_site)
     notes.push_back(
-        {error.previous_site.location, fmt::format("previous declaration of '{}' is here", error.quoted_text)});
-  report_diagnostic(ctx, error.site, Severity::Error, to_string(error.code, error.quoted_text), std::move(notes));
+        {error.previous_site.location, fmt::format("previous declaration of '{}' is here", error.argument)});
+  report_diagnostic(ctx, error.site(), Severity::Error, to_string(error.code, error.argument), std::move(notes));
 }
 
 } // namespace pepp::tc::c

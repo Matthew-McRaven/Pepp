@@ -27,7 +27,7 @@ namespace {
 std::expected<Expression, ParseError> accessed_record(const Token &op, const Expression &operand, CompileContext &ctx) {
   const auto record = op.is_punct(Punct::Arrow) ? apply_indirection(op, operand, ctx) : operand;
   if (!record || !is_record(record->type.type) || !is_complete_object(record->type.type))
-    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidMemberAccess, .site = op});
+    return std::unexpected(ParseError{ParseErrorCode::InvalidMemberAccess, op});
   else return record;
 }
 

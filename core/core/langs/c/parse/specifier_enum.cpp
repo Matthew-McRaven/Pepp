@@ -81,8 +81,7 @@ std::expected<IntegerValue, ParseError> parse_enumerator_value(ParserState &pars
   if (!value) return std::unexpected(to_parse_error(value.error()));
   // A fixed underlying type must represent the value (C23 6.7.2.2p3).
   else if (has_fixed_type && !fits(*value, enumerated_type))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::EnumeratorTooLarge, .site = expression->site, .quoted_text = name.text});
+    return std::unexpected(ParseError{ParseErrorCode::EnumeratorTooLarge, expression->site, name.text});
   else if (has_fixed_type) return convert_integer(*value, enumerated_type);
   else if (fits(*value, int_type)) return convert_integer(*value, int_type);
   else return *value;

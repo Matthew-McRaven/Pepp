@@ -30,9 +30,7 @@ std::expected<std::span<Token *const>, ParseError> parse_message(Cursor &tokens,
   if (!next_is_string(tokens)) {
     const auto &token = tokens.peek();
     if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedStringLiteral, tokens));
-    else
-      return std::unexpected(
-          ParseError{.code = ParseErrorCode::ExpectedStringLiteral, .site = token, .prefer_token_diagnostic = true});
+    else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedStringLiteral, token));
   }
   const auto literals = parse_string_literals(tokens, ctx);
   if (const auto joined = join_string_literals(literals, ctx); !joined) return std::unexpected(joined.error());
@@ -57,9 +55,8 @@ std::expected<void, ParseError> parse_static_assert_declaration(ParserState &par
   // C23 6.7.11p3 rejects a zero condition.
   else if (value->bits == 0)
     return std::unexpected(
-        ParseError{.code = ParseErrorCode::StaticAssertFailed,
-                   .site = condition->site,
-                   .quoted_text = message->empty() ? std::string_view{} : joined_source_text(*message, parser.ctx)});
+        ParseError{ParseErrorCode::StaticAssertFailed, condition->site,
+                   message->empty() ? std::string_view{} : joined_source_text(*message, parser.ctx)});
   else return expect_punct(parser.tokens, Punct::Semi);
 }
 

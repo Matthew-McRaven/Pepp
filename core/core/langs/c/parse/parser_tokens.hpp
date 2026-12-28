@@ -74,17 +74,15 @@ inline bool next_is(Cursor &tokens, Punct punct) {
 
 // Returns an error for syntax missing just past the last consumed token, which must exist.
 inline ParseError missing_syntax(ParseErrorCode code, const Cursor &tokens) {
-  return {.code = code, .site = site_after_token(*tokens.matched().back()), .prefer_token_diagnostic = true};
+  return missing_syntax(code, site_after_token(*tokens.matched().back()));
 }
 
 // Returns an error located at the token and quoting its text.
-inline ParseError error_at(ParseErrorCode code, const Token &token) {
-  return {.code = code, .site = token, .quoted_text = token.text};
-}
+inline ParseError error_at(ParseErrorCode code, const Token &token) { return {code, token, token.text}; }
 
 // Returns an error located at the token and quoting its text, with a note at an earlier declaration.
 inline ParseError error_at(ParseErrorCode code, const Token &token, SourceSite previous_site) {
-  return {.code = code, .site = token, .quoted_text = token.text, .previous_site = previous_site};
+  return {code, token, token.text, previous_site};
 }
 
 // Consume the punctuator and return its token. Return null if it is missing.
@@ -139,8 +137,7 @@ inline std::expected<Token, ParseError> expect_name(Cursor &tokens, const Compil
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, tokens));
   else if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) ||
            keyword_at(token, ctx))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExpectedName, .site = token, .prefer_token_diagnostic = true});
+    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, token));
   tokens.advance();
   return token;
 }

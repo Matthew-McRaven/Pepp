@@ -292,9 +292,7 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
   else if (const auto *inferring = find_inferring_auto(specifiers, standard))
     return BaseType{{ctx.builtin_types().get(BuiltinKind::Void), {}}, inferring->site};
   else if (type_specifiers.empty() && standard != CStd::C89)
-    return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedType,
-                                      .site = site_after_token(specifiers.last_site),
-                                      .prefer_token_diagnostic = true});
+    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedType, site_after_token(specifiers.last_site)));
   const auto site = first_type_site ? first_type_site : specifiers.keywords.front().site;
   if (!type_specifiers.is_bit_int()) return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
   else if (const auto bit_int = select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx); !bit_int)
@@ -366,8 +364,7 @@ std::expected<Specifiers, ParseError> parse_nonempty_specifiers(ParserState &par
   auto specifiers = parse_specifiers(parser);
   if (!specifiers) return specifiers;
   else if (specifiers->keywords.empty() && !specifiers->type)
-    return std::unexpected(ParseError{
-        .code = ParseErrorCode::ExpectedSpecifier, .site = parser.tokens.peek(), .prefer_token_diagnostic = true});
+    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedSpecifier, parser.tokens.peek()));
   else return specifiers;
 }
 

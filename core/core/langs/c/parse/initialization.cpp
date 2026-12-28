@@ -165,7 +165,7 @@ std::expected<void, ParseError> check_string_units(const Expression &string, Com
   const bool all_fit = std::ranges::all_of(
       string_code_units(string, ctx), [&](u64 value) { return fits(IntegerValue{value, unit}, array.element.type); });
   if (all_fit) return {};
-  else return std::unexpected(ParseError{.code = ParseErrorCode::ConstexprNotRepresentable, .site = string.site});
+  else return std::unexpected(ParseError{ParseErrorCode::ConstexprNotRepresentable, string.site});
 }
 
 // Returns an error if a byte of the run is not representable in the element type (C23 6.7.1p5).
@@ -174,7 +174,7 @@ std::expected<void, ParseError> check_run_bytes(const Expression &run, TypeRef e
     return fits(IntegerValue{static_cast<u8>(byte), run.type.type}, element);
   });
   if (all_fit) return {};
-  else return std::unexpected(ParseError{.code = ParseErrorCode::ConstexprNotRepresentable, .site = run.site});
+  else return std::unexpected(ParseError{ParseErrorCode::ConstexprNotRepresentable, run.site});
 }
 
 // Appends the indexes leading to the member with the name, outermost first, and returns its type, or none if the record
@@ -197,7 +197,7 @@ ParseError inapplicable_designator(const Designator &designator) {
 // Returns the error for an item after the last subobject (C23 6.7.10p3). The message quotes the kind of the initialized
 // object (i.e., array, struct, union or scalar).
 ParseError excess_initializer(const ParsedInitializer &item, std::string_view kind) {
-  return {.code = ParseErrorCode::ExcessInitializers, .site = item.start, .quoted_text = kind};
+  return {ParseErrorCode::ExcessInitializers, item.start, kind};
 }
 
 // Returns an error for a subscript at or beyond the array's bound (C23 6.7.10p3), or beyond what size_t can count if
@@ -292,9 +292,7 @@ std::expected<Expression, ParseError> convert_expression_initializer(const Expre
 std::expected<Expression, ParseError> braced_expression(const ParsedInitializer &braced, std::string_view kind) {
   const auto &items = std::get<std::vector<ParsedInitializer>>(braced.value);
   if (items.empty())
-    return std::unexpected(ParseError{.code = ParseErrorCode::ExpectedExpression,
-                                      .site = site_after_token(braced.start),
-                                      .prefer_token_diagnostic = true});
+    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, site_after_token(braced.start)));
   const auto &first = items.front();
   // A scalar has no subobject, so reject any designator (C23 6.7.10p7, p8).
   if (!first.designators.empty()) return std::unexpected(inapplicable_designator(first.designators.front()));

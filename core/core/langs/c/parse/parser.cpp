@@ -81,10 +81,8 @@ std::vector<Declaration> Parser::tentative_definitions() {
                              .alignment = object->alignment});
     // declare_declarator already reported an incomplete type with internal linkage.
     else if (object->linkage != Linkage::Internal)
-      report_parse_error(
-          _ctx,
-          {.code = ParseErrorCode::UnknownStorageSize, .site = object->site, .quoted_text = _ctx.idents().text(name)},
-          _tokens.peek());
+      report_parse_error(_ctx, {ParseErrorCode::UnknownStorageSize, object->site, _ctx.idents().text(name)},
+                         _tokens.peek());
   }
   return definitions;
 }
@@ -93,10 +91,8 @@ void Parser::report_undefined_inline_functions() {
   for (const IdentID name : _symbols.names_with_linkage()) {
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
     if (function && function->linkage == Linkage::External && function->is_inline && !function->is_defined)
-      report_parse_error(
-          _ctx,
-          {.code = ParseErrorCode::UndefinedInline, .site = function->site, .quoted_text = _ctx.idents().text(name)},
-          _tokens.peek());
+      report_parse_error(_ctx, {ParseErrorCode::UndefinedInline, function->site, _ctx.idents().text(name)},
+                         _tokens.peek());
   }
 }
 

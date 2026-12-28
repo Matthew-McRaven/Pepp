@@ -174,9 +174,7 @@ std::optional<ParseError> not_initializable_error(const Declaration &declaration
   const auto element_type = strip_array_types(declaration.type).type;
   if (is_function(declaration.type.type)) return ParseError{ParseErrorCode::NotInitializable, equal};
   else if (is_record(element_type) && !is_complete_object(element_type))
-    return ParseError{.code = ParseErrorCode::UnknownStorageSize,
-                      .site = declaration.name_site,
-                      .quoted_text = ctx.idents().text(declaration.name)};
+    return ParseError{ParseErrorCode::UnknownStorageSize, declaration.name_site, ctx.idents().text(declaration.name)};
   else return std::nullopt;
 }
 

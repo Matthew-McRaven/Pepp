@@ -46,11 +46,9 @@ ParseError float_error(const Token &token, const FloatLiteralError &error) {
   switch (error.code) {
   case FloatLiteralErrorCode::InvalidDigits: return error_at(ParseErrorCode::InvalidNumber, token);
   case FloatLiteralErrorCode::InvalidSuffix:
-    return {.code = ParseErrorCode::InvalidFloatSuffix,
-            .site = site_from_offset(token, error.offset),
-            .quoted_text = token.text.substr(error.offset)};
+    return {ParseErrorCode::InvalidFloatSuffix, site_from_offset(token, error.offset), token.text.substr(error.offset)};
   case FloatLiteralErrorCode::OutOfRange: return error_at(ParseErrorCode::FloatOutOfRange, token);
-  case FloatLiteralErrorCode::UnsupportedFormat: return {.code = ParseErrorCode::UnsupportedFloatFormat, .site = token};
+  case FloatLiteralErrorCode::UnsupportedFormat: return {ParseErrorCode::UnsupportedFloatFormat, token};
   }
   PEPP_UNREACHABLE();
 }
@@ -178,9 +176,7 @@ std::expected<Expression, ParseError> parse_primary_expression(ParserState &pars
   else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword)
     return identifier_reference(parser.tokens.advance(), parser.symbols);
   // Leave any other token unconsumed for recovery.
-  else
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::ExpectedExpression, .site = token, .prefer_token_diagnostic = true});
+  else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, token));
 }
 
 } // namespace pepp::tc::c

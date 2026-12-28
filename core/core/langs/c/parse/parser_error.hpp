@@ -22,6 +22,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include "core/compile/diagnostic/parse_error.hpp"
 #include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
@@ -211,21 +212,26 @@ enum class ParseErrorCode {
   UndeclaredLabel,
 };
 
-// Messages that include an identifier, a number, an operator, or a keyword quote the given text.
+// Returns the diagnostic's message. Some messages insert the given text (e.g., a redeclared identifier).
 std::string to_string(ParseErrorCode code, std::string_view quoted_text = {});
 
-struct ParseError {
-  ParseErrorCode code;
-  SourceSite site;
-  // If set, an invalid token's lexical diagnostic replaces this error.
-  bool prefer_token_diagnostic = false;
-  // The text quoted by the message (e.g., a redeclared identifier), as written. Empty for other errors.
-  std::string_view quoted_text = {};
+// A C syntax or constraint error.
+struct ParseError : pepp::tc::ParseError<ParseErrorCode> {
+  ParseError(ParseErrorCode code, SourceSite site, std::string_view argument = {}, SourceSite previous_site = {})
+      : pepp::tc::ParseError<ParseErrorCode>(code, site.location, argument), expansion(site.expansion),
+        previous_site(previous_site) {}
+  SourceSite site() const { return {location, expansion}; }
+
+  ExpansionID expansion;
   // The name's earlier declaration or definition. Set only for a redeclaration, a redefinition, or a duplicate
   // parameter or member.
   SourceSite previous_site;
+  // If set, an invalid token's lexical diagnostic replaces this error.
+  bool prefer_token_diagnostic = false;
 };
 
+// Returns an error for syntax missing at the site, with prefer_token_diagnostic set.
+ParseError missing_syntax(ParseErrorCode code, SourceSite site);
 ParseError to_parse_error(const ConstantError &error);
 
 template <class T> T value_or_throw(std::expected<T, ParseError> result) {

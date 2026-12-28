@@ -40,7 +40,7 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
                                                                CompileContext &ctx) {
   if (!op) {
     const auto converted = convert_for_assignment(value, target.type, ctx);
-    if (!converted) return std::unexpected(ParseError{.code = ParseErrorCode::InvalidAssignment, .site = token});
+    if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, token});
     else return AssignmentOperands{*converted, {}, {}};
   }
   const auto types = compound_assignment_types(*op, bit_field_promoted_type(target, ctx),
@@ -55,8 +55,7 @@ std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<exp
 std::expected<Expression, ParseError> apply_assignment(const Token &token, const Expression &target,
                                                        const Expression &value, CompileContext &ctx) {
   // The left operand must be a modifiable lvalue (C23 6.5.16p2).
-  if (!is_modifiable_lvalue(target))
-    return std::unexpected(ParseError{.code = ParseErrorCode::NotAssignable, .site = token});
+  if (!is_modifiable_lvalue(target)) return std::unexpected(ParseError{ParseErrorCode::NotAssignable, token});
   const auto op = compound_op_of(token);
   const auto operands = convert_operands(op, token, target, value, ctx);
   if (!operands) return std::unexpected(operands.error());

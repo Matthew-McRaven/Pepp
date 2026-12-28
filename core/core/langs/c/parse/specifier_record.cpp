@@ -58,11 +58,9 @@ std::expected<void, ParseError> add_member_names(const CompileContext &ctx, Memb
       if (const auto added = add_member_names(ctx, list, inner, site); !added) return added;
   } else if (member.name) {
     if (const auto [previous, added] = list.sites.try_emplace(member.name, site); !added)
-      return std::unexpected(
-          ParseError{.code = ParseErrorCode::DuplicateMember,
-                     .site = site,
-                     .quoted_text = quoted_text.empty() ? ctx.idents().text(member.name) : quoted_text,
-                     .previous_site = previous->second});
+      return std::unexpected(ParseError{ParseErrorCode::DuplicateMember, site,
+                                        quoted_text.empty() ? ctx.idents().text(member.name) : quoted_text,
+                                        previous->second});
   }
   return {};
 }
@@ -74,8 +72,7 @@ std::expected<void, ParseError> add_member(const CompileContext &ctx, MemberList
                                            SourceSite site, std::string_view quoted_text = {}) {
   if (list.flexible_name) return std::unexpected(error_at(ParseErrorCode::FlexibleArrayNotAtEnd, *list.flexible_name));
   else if (list.kind == StructOrUnion::Struct && has_flexible_array_member(member.type.type))
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::FlexibleArrayInStruct, .site = site, .quoted_text = quoted_text});
+    return std::unexpected(ParseError{ParseErrorCode::FlexibleArrayInStruct, site, quoted_text});
   else if (const auto added = add_member_names(ctx, list, member, site, quoted_text); !added) return added;
   list.members.push_back(member);
   return {};
@@ -130,8 +127,7 @@ std::expected<u16, ParseError> parse_bit_field_width(ParserState &parser, const 
     return std::unexpected(ParseError{ParseErrorCode::BitFieldWidthExceedsTypeWidth, width->site});
   // A bit-field of width 0 must have no declarator (C23 6.7.2.1p4).
   else if (value->bits == 0 && declarator.name)
-    return std::unexpected(ParseError{
-        .code = ParseErrorCode::BitFieldHasZeroWidth, .site = width->site, .quoted_text = declarator.name->text});
+    return std::unexpected(ParseError{ParseErrorCode::BitFieldHasZeroWidth, width->site, declarator.name->text});
   else return static_cast<u16>(value->bits);
 }
 

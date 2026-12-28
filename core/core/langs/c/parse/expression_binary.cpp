@@ -50,9 +50,7 @@ std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, c
   const auto lhs_operand = is_equality ? convert_null_pointer(decayed_lhs, decayed_rhs.type.type, ctx) : decayed_lhs;
   const auto rhs_operand = is_equality ? convert_null_pointer(decayed_rhs, decayed_lhs.type.type, ctx) : decayed_rhs;
   const auto types = chosen_operand_types(op, lhs_operand, rhs_operand, ctx);
-  if (!types)
-    return std::unexpected(
-        ParseError{.code = ParseErrorCode::InvalidOperands, .site = token, .quoted_text = expr::to_string(op)});
+  if (!types) return std::unexpected(ParseError{ParseErrorCode::InvalidOperands, token, expr::to_string(op)});
   auto &arena = ctx.long_arena();
   const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(lhs_operand, types->lhs, ctx)),
                               arena.make<Expression>(convert_implicitly(rhs_operand, types->rhs, ctx))};

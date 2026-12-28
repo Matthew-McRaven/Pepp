@@ -36,8 +36,7 @@ std::expected<Expression, ParseError> subscript(const Token &open, const Express
   const auto sum = apply_binary_operator(expr::BinaryOp::Add, open, operand, index, ctx);
   // The sum is a pointer only if, after array decay, one operand points to a complete object type and the other is an
   // integer (C23 6.5.2.1p1).
-  if (!sum || !is_pointer(sum->type.type))
-    return std::unexpected(ParseError{.code = ParseErrorCode::InvalidSubscript, .site = open});
+  if (!sum || !is_pointer(sum->type.type)) return std::unexpected(ParseError{ParseErrorCode::InvalidSubscript, open});
   else return apply_indirection(open, *sum, ctx);
 }
 
