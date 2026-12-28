@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include <catch/catch.hpp>
 #include <stdexcept>
 #include <vector>

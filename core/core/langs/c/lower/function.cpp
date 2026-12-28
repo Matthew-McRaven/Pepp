@@ -17,7 +17,7 @@
 
 #include "core/langs/c/lower/function.hpp"
 #include <string_view>
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"

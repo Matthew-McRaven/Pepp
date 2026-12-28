@@ -24,12 +24,12 @@ namespace pepp::tc::ssa {
 class PassContext;
 
 // A caller's count includes the count of each callee inlined into it.
-enum class InlineCounter : u32 {
+enum class InlineFunctionsCounter : u32 {
   CallsInlined = first_pass_counter,
   Count,
 };
 
-inline constexpr auto inline_counter_names = pass_counter_names<InlineCounter>("calls_inlined");
+inline constexpr auto inline_functions_counter_names = pass_counter_names<InlineFunctionsCounter>("calls_inlined");
 
 // Inlines calls, after LLVM's inliner. Inlines an internal function used by one call at any size, and other callees up
 // to a cost threshold. Removes each internal function once it inlines every use.

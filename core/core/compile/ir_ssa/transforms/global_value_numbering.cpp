@@ -56,7 +56,7 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
 #include "core/ds/hash/fnv.hpp"

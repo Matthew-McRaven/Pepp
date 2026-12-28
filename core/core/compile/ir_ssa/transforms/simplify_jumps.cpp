@@ -18,7 +18,7 @@
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include <algorithm>
 #include <span>
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/ds/disjoint_set.hpp"
 
 namespace pepp::tc::ssa {

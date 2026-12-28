@@ -350,8 +350,8 @@ void sroa(Function &fn, const Module &module, PassContext &context) {
     ++slots_split;
   }
   const u32 blits_split = rewrite(builder, fn, layout, candidates);
-  context.count(fn, SroaCounter::SlotsSplit, slots_split);
-  context.count(fn, SroaCounter::BlitsSplit, blits_split);
+  context.count(fn, SROACounter::SlotsSplit, slots_split);
+  context.count(fn, SROACounter::BlitsSplit, blits_split);
 }
 
 } // namespace pepp::tc::ssa

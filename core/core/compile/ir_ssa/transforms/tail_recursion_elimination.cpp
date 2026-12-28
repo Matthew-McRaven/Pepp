@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
+#include "core/compile/ir_ssa/transforms/tail_recursion_elimination.hpp"
 #include <algorithm>
 #include <optional>
 #include <span>
@@ -30,7 +30,7 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 
 namespace pepp::tc::ssa {
@@ -184,7 +184,7 @@ void accumulate_returns(Function &fn, Opcode opcode, Ref accumulator) {
 
 } // namespace
 
-void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context) {
+void tail_recursion_elimination(Function &fn, const Module &module, PassContext &context) {
   const auto [blocks, accumulator_opcode] = find_recursive_call_blocks(fn, module.layout);
   if (!blocks.empty()) {
     Block *entry = fn.entry();
@@ -201,8 +201,8 @@ void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &c
     remove_unreachable_blocks(fn);
     if (accumulator_opcode != Opcode::Nop) accumulate_returns(fn, accumulator_opcode, accumulator);
   }
-  context.count(fn, TailRecursionCounter::TailCallsEliminated, blocks.size());
-  context.count(fn, TailRecursionCounter::AccumulatorsAdded, accumulator_opcode != Opcode::Nop);
+  context.count(fn, TailRecursionEliminationCounter::TailCallsEliminated, blocks.size());
+  context.count(fn, TailRecursionEliminationCounter::AccumulatorsAdded, accumulator_opcode != Opcode::Nop);
 }
 
 } // namespace pepp::tc::ssa

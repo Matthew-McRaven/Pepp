@@ -45,15 +45,15 @@ namespace pepp::tc::ssa {
 
 class PassContext;
 
-enum class RedundantLoadsCounter : u32 {
+enum class EliminateRedundantLoadsCounter : u32 {
   LoadsReplaced = first_pass_counter,
   BlockParamsInserted,
   LoadsInserted,
   Count,
 };
 
-inline constexpr auto redundant_loads_counter_names =
-    pass_counter_names<RedundantLoadsCounter>("loads_replaced", "block_params_inserted", "loads_inserted");
+inline constexpr auto eliminate_redundant_loads_counter_names =
+    pass_counter_names<EliminateRedundantLoadsCounter>("loads_replaced", "block_params_inserted", "loads_inserted");
 
 // Replaces each load whose value is already available on every path, after QBE's loadopt. Joins differing values with
 // block parameters. If only the paths entering a loop lack the value, loads it before the loop. Keeps volatile loads.

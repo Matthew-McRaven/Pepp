@@ -37,7 +37,7 @@
  * SOFTWARE.
  */
 
-#include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
+#include "core/compile/ir_ssa/transforms/eliminate_redundant_loads.hpp"
 #include <algorithm>
 #include <optional>
 #include <span>
@@ -195,9 +195,9 @@ void replace_function_loads(Function &fn, const DataLayout &layout, const Global
       if (const auto location = location_of(state.search, *read_access(ins)))
         replace_load(fn, state, layout, {block, i, *location});
     }
-  context.count(fn, RedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
-  context.count(fn, RedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
-  context.count(fn, RedundantLoadsCounter::LoadsInserted, state.loads_inserted);
+  context.count(fn, EliminateRedundantLoadsCounter::LoadsReplaced, state.loads_replaced);
+  context.count(fn, EliminateRedundantLoadsCounter::BlockParamsInserted, state.params_inserted);
+  context.count(fn, EliminateRedundantLoadsCounter::LoadsInserted, state.loads_inserted);
 }
 
 } // namespace

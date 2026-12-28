@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
+#include "core/compile/ir_ssa/transforms/eliminate_redundant_loads.hpp"
 #include <catch/catch.hpp>
 #include <span>
 #include <string>
@@ -189,7 +189,7 @@ TEST_CASE("IL redundant load elimination adds parameters at joins",
   ret
 }
 )");
-  CHECK(counter_value(record, RedundantLoadsCounter::BlockParamsInserted) == 2);
+  CHECK(counter_value(record, EliminateRedundantLoadsCounter::BlockParamsInserted) == 2);
 }
 
 TEST_CASE("IL redundant load elimination moves loads out of loops",
@@ -210,9 +210,9 @@ TEST_CASE("IL redundant load elimination moves loads out of loops",
   CHECK(definition(*bound.text, "%n") == "copy %0");
   CHECK(definition(*bound.text, "%m") == "copy %2");
   CHECK(definition(*bound.text, "%again") == "copy %0");
-  CHECK(counter_value(bound, RedundantLoadsCounter::LoadsReplaced) == 3);
-  CHECK(counter_value(bound, RedundantLoadsCounter::LoadsInserted) == 2);
-  CHECK(counter_value(bound, RedundantLoadsCounter::BlockParamsInserted) == 0);
+  CHECK(counter_value(bound, EliminateRedundantLoadsCounter::LoadsReplaced) == 3);
+  CHECK(counter_value(bound, EliminateRedundantLoadsCounter::LoadsInserted) == 2);
+  CHECK(counter_value(bound, EliminateRedundantLoadsCounter::BlockParamsInserted) == 0);
 
   // An untyped i16 load would read two bytes, so the inserted load is a load.s8.
   const auto stored = rewrite(R"(define @stored(%n: i16) {
@@ -227,9 +227,9 @@ TEST_CASE("IL redundant load elimination moves loads out of loops",
   CHECK(stored.text->contains("  %0 = load.s8 @g : (i16) -> i16\n  jump ^loop(%0)\n"));
   CHECK(stored.text->contains("  brif %more, ^loop(%next), ^exit\n"));
   CHECK(definition(*stored.text, "%x") == "ext.s8 %1");
-  CHECK(counter_value(stored, RedundantLoadsCounter::LoadsReplaced) == 1);
-  CHECK(counter_value(stored, RedundantLoadsCounter::LoadsInserted) == 1);
-  CHECK(counter_value(stored, RedundantLoadsCounter::BlockParamsInserted) == 1);
+  CHECK(counter_value(stored, EliminateRedundantLoadsCounter::LoadsReplaced) == 1);
+  CHECK(counter_value(stored, EliminateRedundantLoadsCounter::LoadsInserted) == 1);
+  CHECK(counter_value(stored, EliminateRedundantLoadsCounter::BlockParamsInserted) == 1);
 
   // The pass moves %x out of one loop at a time.
   const auto nested = rewrite(R"(define @nested(%n: i16) {
@@ -248,7 +248,7 @@ TEST_CASE("IL redundant load elimination moves loads out of loops",
   CHECK(nested.text->contains("  %0 = load.s8 @g : (i16) -> i32\n  jump ^outer(0)\n"));
   CHECK(definition(*nested.text, "%1") == "copy %0");
   CHECK(definition(*nested.text, "%x") == "copy %1");
-  CHECK(counter_value(nested, RedundantLoadsCounter::LoadsReplaced) == 2);
-  CHECK(counter_value(nested, RedundantLoadsCounter::LoadsInserted) == 2);
-  CHECK(counter_value(nested, RedundantLoadsCounter::BlockParamsInserted) == 0);
+  CHECK(counter_value(nested, EliminateRedundantLoadsCounter::LoadsReplaced) == 2);
+  CHECK(counter_value(nested, EliminateRedundantLoadsCounter::LoadsInserted) == 2);
+  CHECK(counter_value(nested, EliminateRedundantLoadsCounter::BlockParamsInserted) == 0);
 }

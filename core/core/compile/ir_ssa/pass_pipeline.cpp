@@ -61,8 +61,8 @@ std::vector<Pass> optimization_passes(OptimizationLevel level) {
   // inline runs first, so later passes optimize inlined bodies with their caller. sroa splits aggregates for promote.
   // The first gvn gives equal addresses one temporary, so loadopt matches more loads. loadopt needs the dominance
   // repaired by gcm. tail_recursion_elimination needs the first gvn and gcm to remove the copies before a ret.
-  return {Pass::Inline,
-          Pass::ScalarReplacementOfAggregates,
+  return {Pass::InlineFunctions,
+          Pass::SROA,
           Pass::Promote,
           Pass::GlobalValueNumbering,
           Pass::GlobalCodeMotion,

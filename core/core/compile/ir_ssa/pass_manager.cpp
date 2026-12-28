@@ -30,20 +30,20 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
+#include "core/compile/ir_ssa/transforms/eliminate_redundant_loads.hpp"
+#include "core/compile/ir_ssa/transforms/expand_libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include "core/compile/ir_ssa/transforms/inline_functions.hpp"
-#include "core/compile/ir_ssa/transforms/libcalls.hpp"
 #include "core/compile/ir_ssa/transforms/lower_switches.hpp"
 #include "core/compile/ir_ssa/transforms/place_blocks.hpp"
 #include "core/compile/ir_ssa/transforms/promote.hpp"
-#include "core/compile/ir_ssa/transforms/redundant_loads.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include "core/compile/ir_ssa/transforms/simplify_jumps.hpp"
 #include "core/compile/ir_ssa/transforms/sink_addresses.hpp"
 #include "core/compile/ir_ssa/transforms/sroa.hpp"
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
-#include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
+#include "core/compile/ir_ssa/transforms/tail_recursion_elimination.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
@@ -115,7 +115,7 @@ constexpr std::array pass_infos{
     PassInfo{.pass = Pass::EliminateRedundantLoads,
              .inputs = mask({IlForm::SSA}),
              .run = eliminate_redundant_loads,
-             .counter_names = redundant_loads_counter_names},
+             .counter_names = eliminate_redundant_loads_counter_names},
     PassInfo{.pass = Pass::ExpandLibcalls,
              .inputs = general_or_ssa,
              .run = [](Module &module, PassContext &) { expand_libcalls(module); }},
@@ -129,10 +129,10 @@ constexpr std::array pass_infos{
              .output = IlForm::SSADominanceBroken,
              .run = run_on_functions<global_value_numbering>,
              .counter_names = global_value_numbering_counter_names},
-    PassInfo{.pass = Pass::Inline,
+    PassInfo{.pass = Pass::InlineFunctions,
              .inputs = general_or_ssa,
              .run = inline_functions,
-             .counter_names = inline_counter_names,
+             .counter_names = inline_functions_counter_names,
              .introduces_undef = true},
     PassInfo{.pass = Pass::LowerSwitches, .inputs = mask({IlForm::SSA}), .run = run_on_functions<lower_switches>},
     PassInfo{.pass = Pass::PlaceBlocks, .inputs = mask({IlForm::TAC}), .run = run_on_functions<place_blocks>},
@@ -141,7 +141,7 @@ constexpr std::array pass_infos{
              .run = run_on_functions<Pass::Promote, promote>,
              .counter_names = promote_counter_names,
              .introduces_undef = true},
-    PassInfo{.pass = Pass::ScalarReplacementOfAggregates,
+    PassInfo{.pass = Pass::SROA,
              .inputs = general_or_ssa,
              .run = run_on_functions<sroa>,
              .counter_names = sroa_counter_names},
@@ -157,8 +157,8 @@ constexpr std::array pass_infos{
              .counter_names = strength_reduction_counter_names},
     PassInfo{.pass = Pass::TailRecursionElimination,
              .inputs = mask({IlForm::SSA}),
-             .run = run_on_functions<eliminate_tail_recursion>,
-             .counter_names = tail_recursion_counter_names},
+             .run = run_on_functions<tail_recursion_elimination>,
+             .counter_names = tail_recursion_elimination_counter_names},
 };
 static_assert(bits::in_enum_order(pass_infos, &PassInfo::pass));
 static_assert(pass_infos.size() == std::to_underlying(Pass::Count));
