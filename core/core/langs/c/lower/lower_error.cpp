@@ -22,8 +22,7 @@ namespace pepp::tc::c {
 
 std::string_view to_string(LowerErrorCode code) {
   switch (code) {
-  case LowerErrorCode::VariadicDefinition: return "a variadic function definition";
-  case LowerErrorCode::NoFixedPrototype: return "a call of a function with no fixed prototype";
+  case LowerErrorCode::NoPrototype: return "a call of a function without a prototype";
   case LowerErrorCode::FunctionTypeWithoutValueClass: return "a function type with no value class";
   case LowerErrorCode::Condition: return "this condition";
   case LowerErrorCode::SwitchCondition: return "this switch condition";

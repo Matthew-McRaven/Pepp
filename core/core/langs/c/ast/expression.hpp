@@ -235,6 +235,32 @@ struct CallExpression {
   std::span<const Expression *const> arguments;
 };
 
+// A va_start expression, which has type void (C23 7.16.1.4p1).
+struct VaStartExpression {
+  // The va_list lvalue to initialize. Never null. Owned by the long arena.
+  const Expression *list;
+};
+
+// A va_arg expression, which has the type written as its second argument (C23 7.16.1.1p2).
+struct VaArgExpression {
+  // The va_list lvalue to read and advance. Never null. Owned by the long arena.
+  const Expression *list;
+};
+
+// A va_end expression, which has type void (C23 7.16.1.3p1).
+struct VaEndExpression {
+  // The va_list lvalue. Never null. Owned by the long arena.
+  const Expression *list;
+};
+
+// A va_copy expression, which has type void (C23 7.16.1.2p1).
+struct VaCopyExpression {
+  // The va_list lvalue to initialize. Never null. Owned by the long arena.
+  const Expression *destination;
+  // The va_list value. Never null. Owned by the long arena.
+  const Expression *source;
+};
+
 // An implicit conversion comes from an operator or assignment (C23 6.3), an explicit conversion from a cast
 // (C23 6.5.4), and a decay from an array or function designator operand (C23 6.3.2.1p3, p4).
 enum class ConversionKind : u8 { Implicit, Explicit, Decay };
@@ -251,8 +277,9 @@ using ExpressionNode =
     std::variant<IntegerConstant, EnumerationConstant, FloatingConstant, NullptrConstant, StringLiteral,
                  EmbedExpression, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
                  ConditionalExpression, AssignmentExpression, CommaExpression, SizeofAlignofExpression,
-                 AddressOfExpression, IndirectionExpression, MemberAccessExpression, CallExpression,
-                 IncrementExpression, Conversion, GenericSelectionExpression, CompoundLiteral>;
+                 AddressOfExpression, IndirectionExpression, MemberAccessExpression, CallExpression, VaStartExpression,
+                 VaArgExpression, VaEndExpression, VaCopyExpression, IncrementExpression, Conversion,
+                 GenericSelectionExpression, CompoundLiteral>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

@@ -135,6 +135,8 @@ public:
   ValueLocation slot_location(tac::TmpID tmp, i64 offset = 0) const;
   // Returns the location of the hidden result pointer passed by the caller.
   ValueLocation hidden_pointer_location() const;
+  // Returns the address of the first unnamed argument of a variadic function.
+  ValueLocation unnamed_arguments_address() const;
   // Returns null for a temporary in memory.
   regalloc::RegisterID assigned_register(tac::TmpID tmp) const { return _registers[tmp.value]; }
   bool has_slot_label(tac::TmpID tmp) const { return _labels[tmp.value]; }

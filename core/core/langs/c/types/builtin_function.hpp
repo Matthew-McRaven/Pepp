@@ -19,12 +19,11 @@
 #include <array>
 #include <string_view>
 #include "core/integers.h"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
 class BuiltinTypes;
-struct FunctionType;
-class TypeTable;
 
 // The type of a result or parameter in a library function's prototype.
 enum class PrototypeType : u8 { None, Void, Int, Size, Pointer, ConstPointer, String, ConstString };
@@ -41,6 +40,8 @@ struct BuiltinFunction {
 
 // Returns the function for a built-in name (e.g., __builtin_abort), or null for any other name.
 const BuiltinFunction *find_builtin_function(std::string_view name) noexcept;
+// Returns the type of va_list, a pointer to the next argument on every target.
+TypeRef va_list_type(TypeTable &types, const BuiltinTypes &builtins);
 const FunctionType *function_type_of(const BuiltinFunction &function, TypeTable &types, const BuiltinTypes &builtins);
 
 } // namespace pepp::tc::c

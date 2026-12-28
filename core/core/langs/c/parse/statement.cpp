@@ -38,7 +38,7 @@ Statement parse_nested_block(ParserState &parser, const FunctionScopeInfo &funct
 Statement parse_statement(ParserState &parser, const FunctionScopeInfo &function) {
   if (next_is(parser.tokens, Punct::LBrace)) return parse_nested_block(parser, function);
   else if (const auto keyword = keyword_at(parser.tokens.peek(), parser.ctx); keyword == Keyword::Return)
-    return parse_return_statement(parser, function);
+    return parse_return_statement(parser);
   else if (keyword == Keyword::If) return parse_if_statement(parser, function);
   else if (keyword == Keyword::Switch) return parse_switch_statement(parser, function);
   else if (keyword == Keyword::While) return parse_while_statement(parser, function);

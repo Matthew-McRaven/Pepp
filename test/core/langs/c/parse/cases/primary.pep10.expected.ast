@@ -57,6 +57,29 @@ TranslationUnit
 |-Declaration <27:8> 'selected_double' #19 'double' linkage=external duration=static definition
 | `-GenericSelectionExpression <27:26> 'double'
 |   `-FloatingConstant <27:43> 'double' 2.5
+|-Declaration <30:6> 'variadic' #21 'void (int, ...)' linkage=external definition
+| |-Parameter <30:19> 'n' #20 'int'
+| `-CompoundStatement
+|   |-DeclarationStatement <31:3>
+|   | |-Declaration <31:21> 'list' #22 'void *' linkage=none duration=automatic definition
+|   | `-Declaration <31:27> 'copy' #23 'void *' linkage=none duration=automatic definition
+|   |-ExpressionStatement <32:3>
+|   | `-VaStartExpression <32:3> 'void'
+|   |   `-IdentifierReference <32:22> 'void *' lvalue 'list' #22
+|   |-ExpressionStatement <33:3>
+|   | `-VaStartExpression <33:3> 'void'
+|   |   `-IdentifierReference <33:22> 'void *' lvalue 'list' #22
+|   |-ExpressionStatement <34:3>
+|   | `-VaCopyExpression <34:3> 'void'
+|   |   |-IdentifierReference <34:21> 'void *' lvalue 'copy' #23
+|   |   `-Conversion <34:27> 'void *' <implicit>
+|   |     `-IdentifierReference <34:27> 'void *' lvalue 'list' #22
+|   |-ExpressionStatement <35:3>
+|   | `-VaArgExpression <35:3> 'const long *'
+|   |   `-IdentifierReference <35:20> 'void *' lvalue 'copy' #23
+|   `-ExpressionStatement <36:3>
+|     `-VaEndExpression <36:3> 'void'
+|       `-IdentifierReference <36:20> 'void *' lvalue 'copy' #23
 |-tentative_definition: Declaration <13:6> 'bound' #12 'char[2]' linkage=external duration=static definition
 |-tentative_definition: Declaration <16:5> 'arr' #13 'int[3]' linkage=external duration=static definition
 |-tentative_definition: Declaration <18:8> 'd' #15 'double' linkage=external duration=static definition

@@ -100,6 +100,6 @@ Statement parse_break_statement(Cursor &tokens, const FunctionScopeInfo &functio
 
 // 'return' [<expression>] ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'return'.
-Statement parse_return_statement(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_return_statement(ParserState &parser);
 
 } // namespace pepp::tc::c

@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_table.hpp"
@@ -92,6 +93,11 @@ void CompileContext::reset() {
 void CompileContext::seed_identifiers() {
   for (const auto &entry : pp_idents) _idents.intern(entry.text);
   _keywords.seed_identifiers();
+}
+
+std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
+  if (token.category != lex::TokenCategory::Identifier) return std::nullopt;
+  else return ctx.keywords().classify(token.ident_id(), ctx.options());
 }
 
 } // namespace pepp::tc::c

@@ -85,6 +85,11 @@ std::vector<Token> collect_operand(SourceStack &sources, const Token &name) {
   return list;
 }
 
+bool has_builtin(const Token &name, const CompileContext &ctx) {
+  const auto keyword = keyword_at(name, ctx);
+  return (keyword && is_variadic_builtin(*keyword)) || find_builtin_function(name.text);
+}
+
 } // namespace
 
 Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
@@ -101,8 +106,7 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
   case BuiltinMacro::HasBuiltin: {
     const auto call = collect_operand(_sources, *tok);
     // A one-token operand makes four tokens, with the operand at index 2.
-    const bool has_builtin = call.size() == 4 && find_builtin_function(call[2].text);
-    return make_synthetic_int(_ctx.short_arena(), *tok, has_builtin);
+    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_builtin(call[2], _ctx));
   }
   case BuiltinMacro::HasAttribute: [[fallthrough]];
   case BuiltinMacro::HasStdAttribute:

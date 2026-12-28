@@ -158,7 +158,8 @@ struct Evaluate {
   // Neither integer nor arithmetic constant expressions allow these nodes (C23 6.6p3, p8, p10).
   template <typename Node>
     requires is_one_of<Node, NullptrConstant, StringLiteral, EmbedExpression, AssignmentExpression, CommaExpression,
-                       AddressOfExpression, IndirectionExpression, CallExpression, IncrementExpression>
+                       AddressOfExpression, IndirectionExpression, CallExpression, VaStartExpression, VaArgExpression,
+                       VaEndExpression, VaCopyExpression, IncrementExpression>
   std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
     return constant_error(ConstantErrorCode::NotConstant, expression);
   }

@@ -85,4 +85,6 @@ std::optional<ValueClass> promoted_class(DataType type, const DataLayout &layout
   return value_class(type);
 }
 
+u32 promoted_size(DataType type, const DataLayout &layout) { return size_of(promoted_class(type, layout).value()); }
+
 } // namespace pepp::tc::tac

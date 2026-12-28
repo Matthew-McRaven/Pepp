@@ -23,8 +23,7 @@
 namespace pepp::tc::c {
 
 enum class LowerErrorCode {
-  VariadicDefinition,
-  NoFixedPrototype,
+  NoPrototype,
   FunctionTypeWithoutValueClass,
   Condition,
   SwitchCondition,

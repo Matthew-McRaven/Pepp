@@ -86,6 +86,10 @@ enum class Keyword : u16 {
   Defer,
   Func,
   Label,
+  VaStart,
+  VaArg,
+  VaEnd,
+  VaCopy,
 
   // Keep Void through AutoType contiguous, since is_type_keyword tests the range.
   Void,
@@ -142,5 +146,7 @@ enum class TokenFlag : u8 {
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, bool allow_digraphs) noexcept;
 
 bool is_type_keyword(Keyword kind) noexcept;
+// Returns true for the keyword of a built-in behind a <stdarg.h> macro (e.g., __builtin_va_arg).
+bool is_variadic_builtin(Keyword kind) noexcept;
 
 } // namespace pepp::tc::c

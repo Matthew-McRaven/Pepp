@@ -28,8 +28,7 @@ TEST_CASE("C lowering reports unimplemented constructs",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   using enum LowerErrorCode;
   constexpr std::pair<LowerErrorCode, std::string_view> sources[] = {
-      {VariadicDefinition, "void f(int n, ...) {}"},
-      {NoFixedPrototype, "int g(int, ...); void f(void) { g(1); }"},
+      {NoPrototype, "int g(); void f(void) { g(1); }"},
       {FunctionTypeWithoutValueClass, "void f(double x) {}"},
       {Condition, "void f(void) { if (1.0) {} }"},
       {SwitchCondition, "void f(void) { switch ((_BitInt(9))1) {} }"},
@@ -52,6 +51,8 @@ TEST_CASE("C lowering reports unimplemented constructs",
     INFO(source);
     // Only RV32 can hold a 2^24-byte record, and only Pep/10 gives _BitInt(40) a size with no data type.
     CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
+    // Only before C23 does () declare a function without a prototype.
+    if (code == NoPrototype) ctx.options().std = LangStandard::C17;
     ctx.vfs().add_file("/r.bin", "a");
     tac::Module module;
     lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);

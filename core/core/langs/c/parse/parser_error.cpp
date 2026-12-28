@@ -141,6 +141,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::TooFewArguments: return "too few arguments in function call";
   case ParseErrorCode::TooManyArguments: return "too many arguments in function call";
   case ParseErrorCode::InvalidArgument: return "incompatible argument type in function call";
+  case ParseErrorCode::NotVaList: return fmt::format("operand of '{}' is not a modifiable va_list", quoted_text);
+  case ParseErrorCode::VaStartInFixedFunction: return "'va_start' used in function with fixed arguments";
+  case ParseErrorCode::InvalidVaArgType: return "'va_arg' requires a complete object type other than an array";
   case ParseErrorCode::ExpectedTypeName: return "expected a type name";
   case ParseErrorCode::StorageInTypeName: return "a type name cannot have a storage-class specifier";
   case ParseErrorCode::NameInTypeName: return fmt::format("unexpected name '{}' in a type name", quoted_text);

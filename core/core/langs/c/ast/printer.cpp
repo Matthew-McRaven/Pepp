@@ -289,6 +289,14 @@ private:
     for (const auto *argument : call.arguments) text.children.push_back(tree_of(argument));
     return text;
   }
+  NodeText text_of(const VaStartExpression &start, TypeRef) const {
+    return {"VaStartExpression", "", {tree_of(start.list)}};
+  }
+  NodeText text_of(const VaArgExpression &node, TypeRef) const { return {"VaArgExpression", "", {tree_of(node.list)}}; }
+  NodeText text_of(const VaEndExpression &end, TypeRef) const { return {"VaEndExpression", "", {tree_of(end.list)}}; }
+  NodeText text_of(const VaCopyExpression &copy, TypeRef) const {
+    return {"VaCopyExpression", "", {tree_of(copy.destination), tree_of(copy.source)}};
+  }
   NodeText text_of(const IncrementExpression &increment, TypeRef) const {
     return {"IncrementExpression",
             fmt::format(" {}{}", to_string(increment.op),

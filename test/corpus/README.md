@@ -69,7 +69,7 @@ A list may omit programs.
 | `goto` | `jsmn`, `divmnu64`, `parse_ubx`, `umm_malloc` |
 | `do` loops | `load_pre`, `picojpeg`, `regex` |
 | Comma operator | `edn`, `ndes`, `lift` |
-| Variadic functions | none |
+| Variadic functions | `variadic` |
 | Bit-fields | `bit_fields` |
 | `volatile` records and arrays | none |
 | Floating point | none |

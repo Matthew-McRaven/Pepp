@@ -147,7 +147,7 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::In
   u32 discarded_result_bytes = 0;
   if (discards_result) {
     const u32 size = result_type ? vrm.info().module.types.at(result_type.value).layout.size
-                                 : promoted_size(call.signature.result.type, layout);
+                                 : tac::promoted_size(call.signature.result.type, layout);
     discarded_result_bytes = bits::align_up(size, word_bytes);
   }
   // CALL indexes only by X, and MOVSPA writes only A, so a call through a pointer copies SP to X through a scratch
@@ -174,7 +174,7 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::In
       first_argument_reg == register_a && !uses_a_before_call ? register_x : register_a;
   for (std::size_t i = 0; i < call.args.size(); ++i)
     if (needs_store(i) && !params[i].is_byval() && !vrm.location_of(call.args[i]).reg) {
-      const u32 size = promoted_size(params[i].type, layout);
+      const u32 size = tac::promoted_size(params[i].type, layout);
       if (size <= word_bytes) {
         load(vrm, builder, call.args[i], scratch_reg);
         store_argument(i, scratch_reg);
@@ -228,7 +228,7 @@ void append_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::
   const tac::Signature &signature = vrm.info().fn.signature;
   if (signature.result.aggregate) return append_result_copy(vrm, builder, value);
 
-  const u32 size = promoted_size(signature.result.type, vrm.info().module.layout);
+  const u32 size = tac::promoted_size(signature.result.type, vrm.info().module.layout);
   if (returns_in_memory(signature, vrm.info().module.layout)) {
     // No mode addresses memory through A, so hold the hidden pointer in X.
     builder.append_instruction(LDW, register_x, vrm.hidden_pointer_location());

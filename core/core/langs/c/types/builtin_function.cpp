@@ -69,6 +69,8 @@ const BuiltinFunction *find_builtin_function(std::string_view name) noexcept {
   return function == std::ranges::end(builtin_functions) ? nullptr : function;
 }
 
+TypeRef va_list_type(TypeTable &types, const BuiltinTypes &builtins) { return type_of(Pointer, types, builtins); }
+
 const FunctionType *function_type_of(const BuiltinFunction &function, TypeTable &types, const BuiltinTypes &builtins) {
   std::vector<TypeRef> parameters;
   for (const PrototypeType parameter : function.parameters)

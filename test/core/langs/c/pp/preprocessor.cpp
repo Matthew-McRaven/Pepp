@@ -845,8 +845,8 @@ TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
 TEST_CASE("C Preprocessor __has_attribute and __has_builtin leave the next token pending",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n"
-                  "__has_builtin(__builtin_abort) __has_builtin(abort)\n") ==
-        std::vector<std::string>{"0", "x", "0", "tail", "1", "0"});
+                  "__has_builtin(__builtin_abort) __has_builtin(abort) __has_builtin(__builtin_va_arg)\n") ==
+        std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1"});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",

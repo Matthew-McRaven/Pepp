@@ -230,6 +230,43 @@ define @null() -> i16 {
   CHECK(out_of_ssa_result->value == factorial->value);
 }
 
+TEST_CASE("IL interpreter passes unnamed arguments", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::tac;
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  // @unnamed returns 16 times the low word of its i32 argument, plus the second member of its pair argument.
+  parse_module(R"(target pep10
+!pair = { i16, i16 }
+
+define @unnamed(%n: i16, ...) -> i16 {
+^start:
+  %list = alloc 2 {align = 2} : (i16) -> i16
+  vastart %list : (i16) -> ()
+  %first = load %list : (i16) -> i16
+  %low_address = add %first, 2 : (i16, i16) -> i16
+  %low = load %low_address : (i16) -> i16
+  %second_address = add %first, 6 : (i16, i16) -> i16
+  %second = load %second_address : (i16) -> i16
+  %scaled = shl %low, 4 : (i16, i16) -> i16
+  %r = add %scaled, %second : (i16, i16) -> i16
+  ret %r
+}
+
+define @main() -> i16 {
+^start:
+  %in = alloc 4 {align = 2} : (i16) -> i16
+  %in_second = add %in, 2 : (i16, i16) -> i16
+  store 4, %in_second : (i16, i16) -> ()
+  %r = call @unnamed(1, 3, %in) : (i16, i32, i16 {byval = !pair}, ...) -> i16
+  ret %r
+}
+)",
+               module, sources);
+  const auto result = run(module, "main");
+  REQUIRE(result);
+  CHECK(result->value == std::optional<i64>{0x34});
+}
+
 TEST_CASE("IL interpreter links modules", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::tac;
   Module program, library;

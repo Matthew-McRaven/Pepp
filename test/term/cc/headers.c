@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <iso646.h>
+#include <stdarg.h>
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -29,6 +30,14 @@ char letter;
 noreturn void halt(void) {
   for (;;) {
   }
+}
+
+int next(va_list ap) {
+  va_list copy;
+  va_copy(copy, ap);
+  int first = va_arg(copy, int);
+  va_end(copy);
+  return first;
 }
 
 int main(void) {

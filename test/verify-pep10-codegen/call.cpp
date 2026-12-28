@@ -79,6 +79,62 @@ define @main() -> i16 {
   check_random_assignments(il, caller);
 }
 
+TEST_CASE("Pep/10 vastart selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  // Each term of the result has a distinct weight. %a and %b stay live across each vastart, and %p but not %q does.
+  constexpr std::string_view il = R"(@ap = global <{ i16 0 }>
+define @f(%a: i16, %p: i16, %q: i16, ...) -> i16 {
+^start:
+  %local = alloc 2 {align = 2} : (i16) -> i16
+  %b = add %a, 1 : (i16, i16) -> i16
+  vastart %p : (i16) -> ()
+  vastart %local : (i16) -> ()
+  vastart %q : (i16) -> ()
+  %l1 = load %p : (i16) -> i16
+  %l2 = load %local : (i16) -> i16
+  %l3 = load @ap : (i16) -> i16
+  %x1 = load %l1 : (i16) -> i16
+  %n2 = add %l2, 2 : (i16, i16) -> i16
+  %x2 = load %n2 : (i16) -> i16
+  %n3 = add %l3, 4 : (i16, i16) -> i16
+  %x3 = load %n3 : (i16) -> i16
+  %h1 = add %x1, %x1 : (i16, i16) -> i16
+  %h = add %h1, %x2 : (i16, i16) -> i16
+  %h2 = add %h, %h : (i16, i16) -> i16
+  %h = add %h2, %x3 : (i16, i16) -> i16
+  %h3 = add %h, %h : (i16, i16) -> i16
+  %h = add %h3, %b : (i16, i16) -> i16
+  %h4 = add %h, %h : (i16, i16) -> i16
+  %h = add %h4, %a : (i16, i16) -> i16
+  ret %h
+}
+define @main() -> i16 {
+^start:
+  %list = alloc 2 {align = 2} : (i16) -> i16
+  %r = call @f(-16657, %list, @ap, 1000, 200, 30) : (i16, i16, i16, i16, i16, i16, ...) -> i16
+  ret %r
+}
+)";
+  constexpr std::string_view caller = R"(main:    SUBSP   14,i
+         LDWA    0xBEEF,i
+         STWA    0,s
+         MOVSPA
+         ADDA    12,i
+         STWA    2,s
+         LDWA    ap,i
+         STWA    4,s
+         LDWA    1000,i
+         STWA    6,s
+         LDWA    200,i
+         STWA    8,s
+         LDWA    30,i
+         STWA    10,s
+         CALL    f
+         ADDSP   14,i
+         RET
+)";
+  check_random_assignments(il, caller);
+}
+
 TEST_CASE("Pep/10 extends a narrow undef", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // The first call of @g leaves stale bits in A and in its stack argument, and @g would add them if the second call
   // passed nothing. @f returns undef while A holds the sum, so an unplaced result would make @main add the sum twice.

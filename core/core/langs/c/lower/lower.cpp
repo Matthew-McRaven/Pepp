@@ -53,8 +53,7 @@ void declare_undefined_functions(ModuleState &module_state) {
       const auto info = arrange_free_function_type(module_state, *type, {});
       const std::span<tac::AbiParam> params = module.arena.copy_array<tac::AbiParam>(info.params);
       module.declarations.push_back(
-          {.name = symbol,
-           .signature = {.params = params, .result = info.result, .variadic = type->prototype == Prototype::Variadic}});
+          {.name = symbol, .signature = {.params = params, .result = info.result, .variadic = info.variadic}});
     } catch (const LowerError &) {
       // lower_call reports this error at each call. A use of only the address reports nothing.
     }

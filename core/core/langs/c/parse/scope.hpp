@@ -148,8 +148,6 @@ struct LabelNames {
 
 // The function, loops and switches enclosing the statements being read.
 struct FunctionScopeInfo {
-  // Unqualified, and void or a complete object type.
-  TypeRef result;
   // True where a 'break' may appear (C23 6.8.6.3p1).
   bool break_scope = false;
   // True where a 'continue' may appear (C23 6.8.6.2p1).

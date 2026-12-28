@@ -25,8 +25,8 @@ namespace pepp::tc::c {
 
 tac::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call) {
   const FunctionType &type = *pointee_function_of(call.callee->type.type);
-  if (type.prototype != Prototype::Fixed) throw LowerError{LowerErrorCode::NoFixedPrototype, expression.site};
-  auto info = arrange_free_function_type(state.module_state, type, expression.site);
+  if (type.prototype == Prototype::None) throw LowerError{LowerErrorCode::NoPrototype, expression.site};
+  auto info = arrange_free_function_call(state.module_state, type, call.arguments, expression.site);
 
   // The evaluations of the callee and the arguments are unsequenced (C23 6.5p3), so we lower the callee first, then the
   // arguments left to right.
@@ -36,7 +36,7 @@ tac::Ref lower_call(FunctionState &state, const Expression &expression, const Ca
   const auto *callee = tac::symbol_address(state.fn, target);
   if (callee && state.module_state.noreturn_functions.contains(callee->symbol))
     state.noreturn_blocks.insert(state.builder.current());
-  const tac::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result}});
+  const tac::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result, info.variadic}});
   const tac::Operation call_operation{tac::Opcode::Call};
   const auto cls = tac::promoted_class(info.result.type, state.layout());
   if (cls) return state.builder.append_instruction(call_operation, *cls, {target, call_site});

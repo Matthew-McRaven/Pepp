@@ -27,7 +27,8 @@
 namespace pepp::tc::c {
 
 // <primary-expression> ::=
-//     <identifier> | <constant> | <string-literal> | '(' <expression> ')' | <generic-selection> (C23 6.5.1)
+//     <identifier> | <constant> | <string-literal> | '(' <expression> ')' | <generic-selection>
+//     | <variadic-builtin> (C23 6.5.1)
 // Returns the expression.
 Expression parse_primary_expression(ParserState &parser);
 
@@ -36,6 +37,14 @@ Expression parse_primary_expression(ParserState &parser);
 // <generic-association> ::= (<type-name> | 'default') ':' <assignment-expression> (C23 6.5.1.1)
 // Returns a generic selection, sited at the keyword. The next token must be the keyword.
 Expression parse_generic_selection(ParserState &parser);
+
+// <variadic-builtin> ::= '__builtin_va_start' '(' <va-list> [',' <assignment-expression>] ')'
+//     | '__builtin_va_arg' '(' <va-list> ',' <type-name> ')'
+//     | '__builtin_va_end' '(' <va-list> ')'
+//     | '__builtin_va_copy' '(' <va-list> ',' <assignment-expression> ')' (C23 7.16.1)
+// <va-list> ::= <assignment-expression>
+// Returns an rvalue sited at the keyword. The next token must be a keyword accepted by is_variadic_builtin.
+Expression parse_variadic_builtin(ParserState &parser);
 
 // <postfix-expression> ::= (<primary-expression> | <compound-literal>) <postfix-suffix>* (C23 6.5.2)
 // <postfix-suffix> ::= '[' <expression> ']' | '(' [<argument-expression-list>] ')' | ('.' | '->') <identifier>

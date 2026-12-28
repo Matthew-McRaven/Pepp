@@ -78,4 +78,8 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view text, 
 
 bool is_type_keyword(Keyword kind) noexcept { return kind >= Keyword::Void && kind <= Keyword::AutoType; }
 
+bool is_variadic_builtin(Keyword kind) noexcept {
+  return kind == Keyword::VaStart || kind == Keyword::VaArg || kind == Keyword::VaEnd || kind == Keyword::VaCopy;
+}
+
 } // namespace pepp::tc::c

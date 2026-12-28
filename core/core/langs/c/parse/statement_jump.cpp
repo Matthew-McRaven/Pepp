@@ -69,9 +69,9 @@ Statement parse_continue_statement(Cursor &tokens, const FunctionScopeInfo &func
   else return parse_jump_semicolon(tokens, keyword, ContinueStatement{});
 }
 
-Statement parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
+Statement parse_return_statement(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
-  const auto value = parse_return_value(parser, keyword, function.result);
+  const auto value = parse_return_value(parser, keyword, parser.function_type->result);
   return parse_jump_semicolon(parser.tokens, keyword, ReturnStatement{value});
 }
 

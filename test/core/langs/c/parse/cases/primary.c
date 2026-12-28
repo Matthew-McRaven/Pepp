@@ -25,3 +25,13 @@ void selections(void) {
 char selected_bound[_Generic(one++, int: 2, default: 1 / 0)];
 int *selected_null = _Generic(1, int: 0, default: one);
 double selected_double = _Generic(1, int: 2.5, default: 3.5);
+
+// The tree drops va_start's second argument, which is optional.
+void variadic(int n, ...) {
+  __builtin_va_list list, copy;
+  __builtin_va_start(list, n);
+  __builtin_va_start(list);
+  __builtin_va_copy(copy, list);
+  __builtin_va_arg(copy, const long *const);
+  __builtin_va_end(copy);
+}

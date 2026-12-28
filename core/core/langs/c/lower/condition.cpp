@@ -30,7 +30,7 @@ namespace {
 // Returns the value class of an integer or pointer expression.
 tac::ValueClass require_value_class(const FunctionState &state, const Expression &expression) {
   const auto cls = value_class_of(expression.type.type, state.layout());
-  if (!cls) throw LowerError{LowerErrorCode::Expression, expression.site};
+  if (!cls) throw unimplemented(expression);
   return *cls;
 }
 

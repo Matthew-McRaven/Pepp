@@ -90,7 +90,8 @@ enum class Opcode : u8 {
   Blit,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
-  // Initializes the argument list pointed to by the operand.
+  // Stores the first unnamed argument's address at the operand. The others follow in order. Each starts at a multiple
+  // of its alignment, and its size is rounded up to a multiple of a pointer's.
   Vastart,
   // Calls the first operand. The second is a call site. For a callee returning an aggregate, the result points to the
   // aggregate.

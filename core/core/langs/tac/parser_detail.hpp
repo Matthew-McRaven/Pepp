@@ -176,8 +176,8 @@ private:
   u32 parse_line_or_column();
   // <value-class> | '(' ')'. Returns nullopt for '(' ')'.
   std::optional<ValueClass> parse_result_class();
-  // <function-type>. The result has zero bits for '(' ')'.
-  std::pair<std::vector<AbiParam>, AbiParam> parse_function_type();
+  // <function-type>
+  Signature parse_function_type();
   // Also sets the terminator.
   void parse_terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?

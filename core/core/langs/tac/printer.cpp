@@ -201,22 +201,30 @@ std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
   return ret;
 }
 
+// Returns the parameters or their types in parentheses, with '...' last for a variadic signature.
+std::string param_list(std::vector<std::string> params, bool variadic) {
+  if (variadic) params.emplace_back("...");
+  return fmt::format("({})", fmt::join(params, ", "));
+}
+
 // Returns " : (operand types) -> type". For a call, uses the callee's signature, which keeps the data types (e.g., s8)
 // lost in value classes. If the second operand is not a call site, returns a marker as the operand types.
 std::string trailing_type(const Printer &printer, const Ins &ins) {
   const auto &info = opcode_info(ins.op.opcode);
   std::vector<std::string> operands;
   std::string result = to_string(ins.cls);
+  bool variadic = false;
   if (info.second_operand == OperandConstraint::CallSite) {
     const Ref site = ins.args[1];
     if (site.kind != RefKind::Call || !printer.fn.is_valid(site)) operands = {unknown_value};
     else {
       const Signature &signature = printer.fn.calls[site.index].signature;
       operands = param_types(signature, printer.module);
+      variadic = signature.variadic;
       result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
     }
   } else operands = operand_types(printer, ins);
-  return fmt::format(" : ({}) -> {}", fmt::join(operands, ", "), result);
+  return fmt::format(" : {} -> {}", param_list(std::move(operands), variadic), result);
 }
 
 std::string operand_list(std::span<const std::string> operands) {
@@ -313,12 +321,6 @@ std::string_view linkage_prefix(Linkage linkage) {
   case Linkage::AvailableExternally: return "available_externally ";
   }
   return "";
-}
-
-// Returns the parameters in parentheses, with '...' last for a variadic signature.
-std::string param_list(std::vector<std::string> params, bool variadic) {
-  if (variadic) params.emplace_back("...");
-  return fmt::format("({})", fmt::join(params, ", "));
 }
 
 // Returns " -> type", or an empty string if there is no result.

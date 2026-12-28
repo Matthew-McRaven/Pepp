@@ -99,6 +99,24 @@ TEST_CASE("C parser declares no library function for a __builtin_ name",
   check_messages(ctx, to_string(UnknownIdentifier, "abort"));
 }
 
+TEST_CASE("C parser diagnoses invalid uses of the variadic built-ins",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  check_messages("void fixed(__builtin_va_list ap) { __builtin_va_start(ap); }\n"
+                 "void f(const __builtin_va_list constant, __builtin_va_list ap, int n, ...) {\n"
+                 "  __builtin_va_end(n);\n"
+                 "  __builtin_va_end((void *)0);\n"
+                 "  __builtin_va_arg(constant, int);\n"
+                 "  __builtin_va_copy(ap, n);\n"
+                 "  __builtin_va_arg(ap, void);\n"
+                 "  __builtin_va_arg(ap, int[2]);\n"
+                 "  __builtin_va_arg(ap, short);\n"
+                 "}\n",
+                 VaStartInFixedFunction, to_string(NotVaList, "__builtin_va_end"),
+                 to_string(NotVaList, "__builtin_va_end"), to_string(NotVaList, "__builtin_va_arg"), InvalidAssignment,
+                 InvalidVaArgType, InvalidVaArgType,
+                 std::string{"'short' is promoted to 'int' when passed through '...'"});
+}
+
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());

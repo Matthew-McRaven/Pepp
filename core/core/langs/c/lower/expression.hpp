@@ -41,6 +41,8 @@ tac::Ref lower_any_expression(FunctionState &state, const Expression &expression
 
 tac::Ref symbol_address(FunctionState &state, bts::StringID symbol);
 
+LowerError unimplemented(const Expression &expression);
+
 // Appends an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 appends nothing.
 tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset);
 
@@ -61,6 +63,12 @@ struct LValue {
   tac::MemFlags flags;
   std::optional<BitFieldAccess> bit_field = std::nullopt;
 };
+
+// Appends the computation of a scalar lvalue's address.
+LValue lower_lvalue(FunctionState &state, const Expression &lvalue);
+
+// Returns the Ref of a load from the object designated by an lvalue.
+tac::Ref append_load(FunctionState &state, const LValue &lvalue);
 
 // Appends a Store to an lvalue. Returns the stored value, which a bit-field truncates to its width.
 tac::Ref append_store(FunctionState &state, tac::Ref value, const LValue &target);

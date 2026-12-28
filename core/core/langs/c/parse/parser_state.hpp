@@ -29,6 +29,8 @@ struct ParserState {
   CompileContext &ctx;
   ScopedSymbolTable &symbols;
   const AlignPackStack &pack;
+  // The type of the enclosing function definition, or null at file scope. The result is void or a complete object type.
+  const FunctionType *function_type = nullptr;
 };
 
 } // namespace pepp::tc::c

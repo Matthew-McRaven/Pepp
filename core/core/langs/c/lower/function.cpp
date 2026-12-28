@@ -62,16 +62,13 @@ bool is_end_reachable(const FunctionState &state) {
 std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const Declaration &declaration) {
   tac::Module &module = module_state.module;
   const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
-  if (type.prototype == Prototype::Variadic)
-    throw LowerError{LowerErrorCode::VariadicDefinition, declaration.name_site};
   const auto info = arrange_free_function_type(module_state, type, declaration.name_site);
 
   auto fn = std::make_unique<tac::Function>();
   fn->name = module_state.get_or_create_function_symbol(declaration.entity, declaration.name, type);
   // An inline definition provides no external definition (C23 6.7.4p7).
   fn->linkage = declaration.is_inline_definition ? tac::Linkage::AvailableExternally : definition_linkage(declaration);
-  fn->signature.params = fn->arena.copy_array<tac::AbiParam>(info.params);
-  fn->signature.result = info.result;
+  fn->signature = {fn->arena.copy_array<tac::AbiParam>(info.params), info.result, info.variadic};
   FunctionState state(module_state, *fn);
   for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
   lower_compound_statement(state, *declaration.body);

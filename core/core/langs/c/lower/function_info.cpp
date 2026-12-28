@@ -50,8 +50,16 @@ tac::AbiParam classify_return_type(ModuleState &state, TypeRef type, SourceSite 
 } // namespace
 
 FunctionInfo arrange_free_function_type(ModuleState &state, const FunctionType &type, SourceSite site) {
-  FunctionInfo info{{}, classify_return_type(state, type.result, site)};
+  FunctionInfo info{{}, classify_return_type(state, type.result, site), type.prototype == Prototype::Variadic};
   for (const TypeRef parameter : type.parameters) info.params.push_back(classify_argument_type(state, parameter, site));
+  return info;
+}
+
+FunctionInfo arrange_free_function_call(ModuleState &state, const FunctionType &type,
+                                        std::span<const Expression *const> arguments, SourceSite site) {
+  FunctionInfo info = arrange_free_function_type(state, type, site);
+  for (const Expression *argument : arguments.subspan(info.params.size()))
+    info.params.push_back(classify_argument_type(state, argument->type.type, argument->site));
   return info;
 }
 

@@ -100,6 +100,12 @@ ValueLocation VirtRegMap::hidden_pointer_location() const {
   return {{}, pep::AddrMode::S, word_immediate(_frame.size + return_address_bytes)};
 }
 
+ValueLocation VirtRegMap::unnamed_arguments_address() const {
+  // The signature lists only the named parameters, so the unnamed arguments start where its stack arguments end.
+  const u32 stack_bytes = locate_arguments(_info.fn.signature, _info.module).stack_bytes;
+  return {.slot_address = word_immediate(_frame.size + return_address_bytes + stack_bytes)};
+}
+
 bool VirtRegMap::is_register_used(regalloc::RegisterID reg, tac::ProgramPoint point) const {
   // Ignore the result, since the instruction writes it last. Callers must push an operand sharing the result's register
   // before overwriting that register.

@@ -591,6 +591,11 @@
       "name": "bit_fields",
       "source": "programs/bit_fields.c",
       "result": 844
+    },
+    {
+      "name": "variadic",
+      "source": "programs/variadic.c",
+      "result": 4258
     }
   ]
 }
