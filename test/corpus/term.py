@@ -22,7 +22,10 @@ import re
 import subprocess
 import sys
 
-CRT = pathlib.Path(__file__).resolve().parents[2] / "core" / "crt"
+HERE = pathlib.Path(__file__).resolve().parent
+CRT = HERE.parents[1] / "core" / "crt"
+# Defines _exit for tacemu, since the only other definition is Pep/10 assembly.
+EXIT_MODULE = HERE / "_exit.pept"
 LEVELS = [0, 1, 2]
 
 
@@ -50,16 +53,16 @@ def run_pepp(pepp_term, arguments, quiet=False):
     return ran
 
 
-def build_libc(out, arguments):
-    """Compiles the C library to IL under a directory's libc/, and returns the IL files. Exits if cc fails."""
+def build_libc(out, arguments, *flags):
+    """Returns _exit.pept and the C library compiled to IL under a directory's libc/. Exits if cc fails."""
     libc = out / "libc"
     libc.mkdir(parents=True, exist_ok=True)
-    modules = []
+    modules = [EXIT_MODULE]
     for source in sorted((CRT / "libc").glob("*.c")):
         modules.append(libc / f"{source.stem}.pept")
         # cc builds its library archive at -O2 without the user's flags.
         try:
-            run_pepp(arguments.pepp_term, ["cc", "-O2", "--emit-tac", modules[-1], source], quiet=True)
+            run_pepp(arguments.pepp_term, ["cc", "-O2", *flags, "--emit-tac", modules[-1], source], quiet=True)
         except CommandFailed as error:
             sys.exit(f"corpus: {error}")
     return modules
