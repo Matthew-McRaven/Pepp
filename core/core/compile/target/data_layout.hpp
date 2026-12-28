@@ -24,6 +24,7 @@
 
 namespace pepp::tc {
 
+// DataLayout::to_unsigned() needs each unsigned type directly after its signed type.
 enum class IntKind : u8 {
   SChar,
   UChar,
@@ -80,6 +81,12 @@ struct DataLayout {
 
   PrimitiveSpec int_spec(IntKind kind) const noexcept;
   static bool is_signed(IntKind kind) noexcept;
+  static IntKind to_unsigned(IntKind kind) noexcept;
+  u64 max_value(IntKind kind) const noexcept;
+  // Returns the type chosen by GCC's newlib-stdint.h for intN_t and int_leastN_t of 1, 2, 4 or 8 bytes.
+  IntKind exact_width_type(u8 bytes) const noexcept;
+  // Returns the type chosen by GCC's newlib-stdint.h for int_fastN_t of 1, 2, 4 or 8 bytes.
+  IntKind fastest_type(u8 bytes) const noexcept;
 };
 
 DataLayout pep10_data_layout() noexcept;

@@ -9,7 +9,7 @@ TranslationUnit
 |   `-IntegerConstant <2:40> 'unsigned short' 99
 |-Declaration <2:46> 'utf32' #4 'int' linkage=external duration=static definition
 | `-Conversion <2:54> 'int' <implicit>
-|   `-IntegerConstant <2:54> 'unsigned int' 100
+|   `-IntegerConstant <2:54> 'unsigned long' 100
 |-Declaration <2:60> 'wide' #5 'int' linkage=external duration=static definition
 | `-IntegerConstant <2:67> 'int' 101
 |-Declaration <5:7> 'from_integer' #6 'float' linkage=external duration=static definition

@@ -103,6 +103,10 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
                                 " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__",
                                 pep10_data_layout());
     CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2"});
+    // short is as wide as int, so an unsigned short promotes to unsigned int.
+    const auto limits = pp_tokens("__INT_MAX__ __UINT16_MAX__ __INT32_MAX__ __INT_FAST16_MAX__ __INT_FAST32_MAX__",
+                                  pep10_data_layout());
+    CHECK(limits == std::vector<std::string>{"0x7fff", "0xffffU", "0x7fffffffL", "0x7fff", "0x7fffffffL"});
   }
 
   SECTION("RV32 ILP32 little-endian target with atomics") {

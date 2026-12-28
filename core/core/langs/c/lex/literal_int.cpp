@@ -44,7 +44,6 @@
 #include <span>
 #include <string>
 #include "core/langs/c/lex/literal_digits.hpp"
-#include "core/math/bitmanip/mask.hpp"
 #include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -176,11 +175,8 @@ std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view te
   if (!suffix) return std::unexpected(InvalidSuffix);
   if (suffix->bit_precise) return bit_precise_literal(*value, suffix->is_unsigned);
 
-  for (const IntKind kind : candidate_kinds(*suffix, radix, options.std)) {
-    const u8 bytes = layout.int_spec(kind).size;
-    const u64 limit = DataLayout::is_signed(kind) ? bits::max_signed(bytes) : bits::mask(bytes);
-    if (*value <= limit) return IntLiteral{*value, kind};
-  }
+  for (const IntKind kind : candidate_kinds(*suffix, radix, options.std))
+    if (*value <= layout.max_value(kind)) return IntLiteral{*value, kind};
   return std::unexpected(TooLarge);
 }
 

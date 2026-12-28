@@ -16,6 +16,8 @@
  */
 
 #include "core/compile/target/data_layout.hpp"
+#include <utility>
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc {
 
@@ -49,6 +51,24 @@ bool DataLayout::is_signed(IntKind kind) noexcept {
   case IntKind::ULLong: return false;
   }
   return false;
+}
+
+IntKind DataLayout::to_unsigned(IntKind kind) noexcept { return static_cast<IntKind>(std::to_underlying(kind) | 1); }
+
+u64 DataLayout::max_value(IntKind kind) const noexcept {
+  const u8 bytes = int_spec(kind).size;
+  return is_signed(kind) ? bits::max_signed(bytes) : bits::mask(bytes);
+}
+
+IntKind DataLayout::exact_width_type(u8 bytes) const noexcept {
+  constexpr IntKind kinds[] = {IntKind::SChar, IntKind::Short, IntKind::Long, IntKind::Int};
+  for (const IntKind kind : kinds)
+    if (int_spec(kind).size == bytes) return kind;
+  return IntKind::LLong;
+}
+
+IntKind DataLayout::fastest_type(u8 bytes) const noexcept {
+  return int_t.size >= bytes ? IntKind::Int : exact_width_type(bytes);
 }
 
 namespace {

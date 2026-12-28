@@ -38,9 +38,15 @@
  * SOFTWARE.
  */
 
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
+#include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/macro.hpp"
+#include "core/langs/c/pp/span_cursor.hpp"
+#include "core/langs/c/types/bit_int.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"
 
@@ -61,6 +67,105 @@ std::string_view int_kind_name(IntKind kind) noexcept {
   case IntKind::ULLong: return "long long unsigned int";
   }
   return "int";
+}
+
+// Returns the suffix that gives an integer constant the promoted type (e.g., UL).
+std::string_view literal_suffix(const DataLayout &layout, IntKind kind) noexcept {
+  switch (kind) {
+  // An unsigned type narrower than int promotes to int.
+  case IntKind::UChar: [[fallthrough]];
+  case IntKind::UShort: return layout.int_spec(kind).size < layout.int_t.size ? "" : "U";
+  case IntKind::UInt: return "U";
+  case IntKind::Long: return "L";
+  case IntKind::ULong: return "UL";
+  case IntKind::LLong: return "LL";
+  case IntKind::ULLong: return "ULL";
+  default: return "";
+  }
+}
+
+// Defines a macro from the text after #define (e.g., F(x) x ## L).
+void define_function_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition) {
+  auto tokens = lex_text(ctx, definition, ctx.long_arena());
+  SpanCursor cursor(tokens, {});
+  if (!read_macro_definition(ctx, macros, cursor))
+    throw std::logic_error("define_function_like_macro: a predefined macro is malformed");
+}
+
+// The macros derived from an integer type (e.g., __INTMAX_MAX__).
+struct IntegerTypeMacros {
+  void define(std::string_view type, std::string_view property, std::string_view body) {
+    define_object_like_macro(ctx, macros, fmt::format("__{}_{}__", type, property), body);
+  }
+  void define_max(std::string_view type, IntKind kind) {
+    define(type, "MAX", fmt::format("{:#x}{}", layout.max_value(kind), literal_suffix(layout, kind)));
+  }
+  void define_width(std::string_view type, IntKind kind) {
+    define(type, "WIDTH", fmt::to_string(layout.int_spec(kind).size * 8));
+  }
+  void define_type_and_max(std::string_view type, IntKind kind) {
+    define(type, "TYPE", int_kind_name(kind));
+    define_max(type, kind);
+  }
+  void define_signed_and_unsigned(std::string_view type, IntKind kind) {
+    define_type_and_max(type, kind);
+    define_type_and_max(fmt::format("U{}", type), DataLayout::to_unsigned(kind));
+  }
+  void define_with_width(std::string_view type, IntKind kind) {
+    define_signed_and_unsigned(type, kind);
+    define_width(type, kind);
+  }
+  // Defines a macro adding the type's suffix to a constant (e.g., __INT64_C).
+  void define_constant(std::string_view type, IntKind kind) {
+    const auto suffix = literal_suffix(layout, kind);
+    const auto paste = suffix.empty() ? "" : " ## ";
+    define_function_like_macro(ctx, macros, fmt::format("__{}_C(c) c{}{}", type, paste, suffix));
+  }
+  void define_signed_and_unsigned_constants(std::string_view type, IntKind kind) {
+    define_constant(type, kind);
+    define_constant(fmt::format("U{}", type), DataLayout::to_unsigned(kind));
+  }
+
+  CompileContext &ctx;
+  MacroTable &macros;
+  const DataLayout &layout;
+};
+
+// Defines the limit, type, width and integer constant macros read by <limits.h> and <stdint.h>.
+void define_integer_type_macros(CompileContext &ctx, MacroTable &macros) {
+  const auto &layout = ctx.layout();
+  IntegerTypeMacros type_macros{ctx, macros, layout};
+
+  constexpr std::pair<std::string_view, IntKind> standard_types[] = {{"SCHAR", IntKind::SChar},
+                                                                     {"SHRT", IntKind::Short},
+                                                                     {"INT", IntKind::Int},
+                                                                     {"LONG", IntKind::Long},
+                                                                     {"LONG_LONG", IntKind::LLong}};
+  for (const auto &[type, kind] : standard_types) {
+    type_macros.define_max(type, kind);
+    type_macros.define_width(type, kind);
+  }
+
+  const std::pair<std::string_view, IntKind> stddef_types[] = {
+      {"SIZE", layout.size_type}, {"PTRDIFF", layout.ptrdiff_type}, {"WCHAR", layout.wchar_type}};
+  for (const auto &[type, kind] : stddef_types) {
+    type_macros.define_type_and_max(type, kind);
+    type_macros.define_width(type, kind);
+  }
+  type_macros.define("WCHAR", "MIN", DataLayout::is_signed(layout.wchar_type) ? "(-__WCHAR_MAX__ - 1)" : "0U");
+
+  type_macros.define_with_width("INTMAX", layout.intmax_type);
+  type_macros.define_with_width("INTPTR", layout.ptrdiff_type);
+  type_macros.define_signed_and_unsigned_constants("INTMAX", layout.intmax_type);
+  for (const u8 bytes : {1, 2, 4, 8}) {
+    const int width = bytes * 8;
+    const IntKind exact = layout.exact_width_type(bytes);
+    // GCC defines no width macro for the exact types.
+    type_macros.define_signed_and_unsigned(fmt::format("INT{}", width), exact);
+    type_macros.define_signed_and_unsigned_constants(fmt::format("INT{}", width), exact);
+    type_macros.define_with_width(fmt::format("INT_LEAST{}", width), exact);
+    type_macros.define_with_width(fmt::format("INT_FAST{}", width), layout.fastest_type(bytes));
+  }
 }
 
 } // namespace
@@ -107,9 +212,9 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   define("__SIZEOF_SIZE_T__", fmt::to_string(layout.int_spec(layout.size_type).size));
   define("__SIZEOF_PTRDIFF_T__", fmt::to_string(layout.int_spec(layout.ptrdiff_type).size));
   define("__SIZEOF_WCHAR_T__", fmt::to_string(layout.int_spec(layout.wchar_type).size));
-  define("__SIZE_TYPE__", int_kind_name(layout.size_type));
-  define("__PTRDIFF_TYPE__", int_kind_name(layout.ptrdiff_type));
-  define("__WCHAR_TYPE__", int_kind_name(layout.wchar_type));
+  if (!layout.char_is_signed) define("__CHAR_UNSIGNED__", "1");
+  define_integer_type_macros(ctx, macros);
+  define("__BITINT_MAXWIDTH__", fmt::to_string(max_bit_int_width));
 
   switch (layout.arch) {
   case Architecture::PEP10: define("__pep10__", "1"); break;
