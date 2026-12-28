@@ -34,7 +34,8 @@ DebugInfo::DebugInfo(CompileContext &ctx) : _ctx(ctx), _types(ctx, _tree) {
 }
 
 void DebugInfo::append_function(const Declaration &declaration, std::string_view symbol) {
-  const auto &type = *std::get<const FunctionType *>(declaration.type.type);
+  const TypeRef desugared = _ctx.types().desugared_type(declaration.type_as_written).type;
+  const auto &type = *std::get<const FunctionType *>(desugared);
   _function_entry = create_entry(_tree.root(), DW_TAG_subprogram, declaration);
   _types.append_function_type(_function_entry, type);
   _tree.append_attribute(_function_entry, DW_AT_low_pc, DW_FORM_addr, bts::SymbolAddress{std::string{symbol}});
@@ -44,8 +45,8 @@ void DebugInfo::append_function(const Declaration &declaration, std::string_view
   for (const Parameter &parameter : declaration.parameters) {
     const auto entry = _tree.append_child(_function_entry, DW_TAG_formal_parameter);
     _types.append_name(entry, parameter.name);
-    append_coordinates(entry, parameter.site);
-    _types.append_type(entry, parameter.type);
+    _types.append_coordinates(entry, parameter.site);
+    _types.append_type(entry, parameter.type_as_written);
   }
   if (type.prototype == Prototype::Variadic) _tree.append_child(_function_entry, DW_TAG_unspecified_parameters);
 }
@@ -60,10 +61,11 @@ void DebugInfo::append_static_local(const Declaration &declaration, std::string_
 
 void DebugInfo::append_declaration(const Declaration &declaration) {
   if (_described_entities.contains(declaration.entity)) return;
-  const auto *function = std::get_if<const FunctionType *>(&declaration.type.type);
+  const auto type = _ctx.types().desugared_type(declaration.type_as_written).type;
+  const auto *function = std::get_if<const FunctionType *>(&type);
   const auto entry = create_entry(_tree.root(), function ? DW_TAG_subprogram : DW_TAG_variable, declaration);
   if (function) _types.append_function_type(entry, **function);
-  else _types.append_type(entry, declaration.type);
+  else _types.append_type(entry, declaration.type_as_written);
   // DWARF 5 2.13.1.
   _tree.append_flag(entry, DW_AT_declaration);
 }
@@ -72,24 +74,15 @@ DebugInfoTreeID DebugInfo::create_entry(DebugInfoTreeID parent, bts::Tags tag, c
   _described_entities.insert(declaration.entity);
   const auto ret = _tree.append_child(parent, tag);
   _types.append_name(ret, declaration.name);
-  append_coordinates(ret, declaration.name_site);
+  _types.append_coordinates(ret, declaration.name_site);
   // DWARF 5 3.3.1, and 4.1 item 2.
   if (declaration.linkage == Linkage::External) _tree.append_flag(ret, DW_AT_external);
   return ret;
 }
 
-// DWARF 5 2.14.
-void DebugInfo::append_coordinates(DebugInfoTreeID entry, SourceSite site) {
-  const auto &sources = _ctx.locations();
-  const auto [file, line] = sources.presumed_location(sources.expansion_location(site));
-  if (!file || line == 0) return;
-  _tree.append_attribute(entry, DW_AT_decl_file, DW_FORM_udata, bts::SourceFile{file.value});
-  _tree.append_attribute(entry, DW_AT_decl_line, DW_FORM_udata, u64{line});
-}
-
 void DebugInfo::append_variable(DebugInfoTreeID parent, const Declaration &declaration, std::string_view symbol) {
   const auto entry = create_entry(parent, DW_TAG_variable, declaration);
-  _types.append_type(entry, declaration.type);
+  _types.append_type(entry, declaration.type_as_written);
   // Omit a thread-local object's location, since DW_OP_addr gives one address for all threads.
   if (declaration.duration != StorageDuration::Thread)
     _tree.append_attribute(entry, DW_AT_location, DW_FORM_exprloc, bts::SymbolAddress{std::string{symbol}});

@@ -46,7 +46,6 @@ public:
 private:
   // Also records the entity, so that append_declaration() skips it.
   bts::DebugInfoTreeID create_entry(bts::DebugInfoTreeID parent, bts::Tags tag, const Declaration &declaration);
-  void append_coordinates(bts::DebugInfoTreeID entry, SourceSite site);
   void append_variable(bts::DebugInfoTreeID parent, const Declaration &declaration, std::string_view symbol);
 
   CompileContext &_ctx;

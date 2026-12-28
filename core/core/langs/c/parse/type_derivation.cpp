@@ -80,7 +80,7 @@ QualifiedType derive_function(QualifiedType result, const FunctionDeclarator &fu
   std::vector<TypeRef> types;
   // A variable size in a prototype counts as '*' (C23 6.7.6.2p5).
   for (const auto &parameter : list.parameters)
-    types.push_back(ctx.types().with_unspecified_sizes(parameter.type.type));
+    types.push_back(ctx.types().with_unspecified_sizes(parameter.type_as_written.type));
   if (const auto type = ctx.types().function_of(result, types, prototype); !type)
     throw ParseError{ParseErrorCode::InvalidReturnType, function.site};
   else return QualifiedType{*type, {}};
@@ -116,8 +116,9 @@ ParameterType derive_parameter_type(QualifiedType base, std::span<const Declarat
   auto derived = derive_type(base, chunks.subspan(outermost ? 1 : 0), ctx);
   if (outermost) derived = derive_array(derived, *outermost, ctx);
   const auto adjusted = ctx.types().adjust_parameter(derived);
-  const auto *variable_length_array =
-      is_variable_length_array(derived.type) ? std::get<const ArrayType *>(derived.type) : nullptr;
+  const auto *variable_length_array = is_variable_length_array(derived.type)
+                                          ? std::get<const ArrayType *>(ctx.types().canonical_type(derived).type)
+                                          : nullptr;
   // derive_array rejects an array of functions, so the adjusted type points to an object and qualify cannot fail.
   return {outermost ? *ctx.types().qualify(adjusted, outermost->qualifiers) : adjusted, variable_length_array};
 }

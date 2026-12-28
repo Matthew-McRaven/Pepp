@@ -83,6 +83,15 @@ void TypeEntries::append_name(DebugInfoTreeID entry, IdentID name) {
   if (name) _tree.append_attribute(entry, DW_AT_name, DW_FORM_string, std::string{_ctx.idents().text(name)});
 }
 
+// DWARF 5 2.14.
+void TypeEntries::append_coordinates(DebugInfoTreeID entry, SourceSite site) {
+  const auto &sources = _ctx.locations();
+  const auto [file, line] = sources.presumed_location(sources.expansion_location(site));
+  if (!file || line == 0) return;
+  _tree.append_attribute(entry, DW_AT_decl_file, DW_FORM_udata, bts::SourceFile{file.value});
+  _tree.append_attribute(entry, DW_AT_decl_line, DW_FORM_udata, u64{line});
+}
+
 // DWARF 5 3.3.1 and 3.3.2 for a subprogram, 5.10 for a function type.
 void TypeEntries::append_function_type(DebugInfoTreeID entry, const FunctionType &type) {
   if (type.prototype != Prototype::None) _tree.append_flag(entry, DW_AT_prototyped);
@@ -173,7 +182,7 @@ DebugInfoTreeID TypeEntries::create_type(const RecordType *type) {
 void TypeEntries::append_member(DebugInfoTreeID record, const Member &member) {
   const auto entry = _tree.append_child(record, DW_TAG_member);
   append_name(entry, member.name);
-  append_type(entry, member.type);
+  append_type(entry, member.type_as_written);
   if (!member.width) {
     _tree.append_attribute(entry, DW_AT_data_member_location, DW_FORM_udata, member.offset);
     return;
@@ -199,6 +208,15 @@ DebugInfoTreeID TypeEntries::create_type(const EnumType *type) {
                              bits::sign_extend(enumerator.value, underlying->spec.size));
     else _tree.append_attribute(entry, DW_AT_const_value, DW_FORM_udata, enumerator.value);
   }
+  return ret;
+}
+
+// DWARF 5 5.4.
+DebugInfoTreeID TypeEntries::create_type(const TypedefType *type) {
+  const auto ret = create_entry({type, {}}, DW_TAG_typedef);
+  append_name(ret, type->name);
+  append_coordinates(ret, type->site);
+  append_type(ret, type->type);
   return ret;
 }
 

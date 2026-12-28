@@ -38,7 +38,7 @@ std::string types_text(CompileContext &ctx, const std::string &source) {
     const auto variable = tree.append_child(tree.root(), Tags::DW_TAG_variable);
     tree.append_attribute(variable, DW_AT_name, AttributeForms::DW_FORM_string,
                           std::string{ctx.idents().text(declaration.name)});
-    types.append_type(variable, declaration.type);
+    types.append_type(variable, declaration.type_as_written);
   }
   REQUIRE_FALSE(ctx.has_errors());
   return children_text(tree, tree.root());

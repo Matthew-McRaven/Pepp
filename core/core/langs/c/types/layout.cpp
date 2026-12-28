@@ -70,6 +70,10 @@ std::expected<ObjectLayout, LayoutError> layout_of(const EnumType &type, const D
   else return layout_of(*type.underlying_type(), layout);
 }
 
+std::expected<ObjectLayout, LayoutError> layout_of(const TypedefType &type, const DataLayout &layout) noexcept {
+  return object_layout(type.type.type, layout);
+}
+
 // Returns the size and alignment of an object type or an array of unknown size. The array has size 0 and its element's
 // alignment, as a flexible array member does (C23 6.7.2.1p20).
 std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataLayout &layout) noexcept {

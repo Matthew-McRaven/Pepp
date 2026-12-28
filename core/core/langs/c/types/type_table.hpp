@@ -27,6 +27,7 @@
 #include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/pp_ident.hpp"
+#include "core/langs/c/source_site.hpp"
 
 namespace pepp::bts {
 class ObjectArena;
@@ -44,9 +45,12 @@ enum class LayoutError : u8;
 struct Expression;
 struct PointerType;
 class RecordType;
+struct TypedefType;
 
+// Only a type as written holds a TypedefType, at any level. TypeTable, TypeEntries and the predicates on variable
+// sizes accept types as written. Other functions require the result of TypeTable::canonical_type.
 using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *,
-                             const FunctionType *, const RecordType *, const EnumType *>;
+                             const FunctionType *, const RecordType *, const EnumType *, const TypedefType *>;
 
 struct TypeQualifiers {
   bool is_const = false;
@@ -122,6 +126,7 @@ struct Member {
   // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
   // from the most significant bit down. TypeTable::complete_record sets it and leaves 0 for any other member.
   u16 bit_position = 0;
+  QualifiedType type_as_written = {};
   EntityAttribute deprecated = {};
 
   // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
@@ -195,6 +200,15 @@ private:
   const BuiltinType *_underlying_type;
   bool _has_fixed_underlying_type;
   std::span<const Enumerator> _enumerators{};
+};
+
+// A type denoted by a typedef name (C23 6.7.8p3). Compare by address, since a name can denote different types in
+// different scopes.
+struct TypedefType {
+  IdentID name;
+  QualifiedType type;
+  // Where the name was first declared.
+  SourceSite site;
 };
 
 enum class TypeQualifierError : u8 { RestrictRequiresPointer, QualifiedFunction };
@@ -283,6 +297,8 @@ public:
   // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
   std::expected<const FunctionType *, FunctionTypeError>
   function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
+  // Copy the size of a canonical array to an array of unknown size. Returns any other type unchanged.
+  QualifiedType adopt_array_size(QualifiedType type, TypeRef sized_array);
   // Make an incomplete record, which lives until arena reset.
   RecordType *make_record(StructOrUnion kind, IdentID tag);
   // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must
@@ -298,7 +314,14 @@ public:
   // Complete and define the enumeration with an underlying type and a copy of the enumerators. For a fixed underlying
   // type, callers must pass that type. Callers must pass an undefined enumeration and at least one enumerator.
   void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
+  // Make a TypedefType, which lives until arena reset.
+  const TypedefType *make_typedef(IdentID name, QualifiedType type, SourceSite site);
+  // Returns the type without typedef names at any level.
+  QualifiedType canonical_type(QualifiedType type);
+  // Returns the type without its outermost typedef names.
+  QualifiedType desugared_type(QualifiedType type);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
+  // Callers must pass a type without outermost typedef names.
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns the type with '*' in place of each variable size, as at function prototype scope (C23 6.7.6.2p5).
   TypeRef with_unspecified_sizes(TypeRef type);

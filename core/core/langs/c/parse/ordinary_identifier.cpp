@@ -27,16 +27,17 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the typedef if it has the same type as the earlier one and the standard allows redefinition.
+// Returns the typedef with the earlier TypedefType if both have the same type and the standard allows redefinition.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const TypedefName &previous, const TypedefName &next,
-                                                                   LangStandard standard) {
+                                                                   CompileContext &ctx) {
   // A redefinition may not have a variably modified type (C23 6.7p3).
   if (is_variably_modified(next.type.type)) return std::unexpected(ParseErrorCode::VariablyModifiedTypedefRedefinition);
-  else if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
-  else if (standard < LangStandard::C11)
+  else if (ctx.types().canonical_type(previous.type) != ctx.types().canonical_type(next.type))
+    return std::unexpected(ParseErrorCode::ConflictingTypedef);
+  else if (ctx.options().std < LangStandard::C11)
     return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
   else
-    return TypedefName{.type = next.type,
+    return TypedefName{.type = previous.type,
                        .site = next.site,
                        .deprecated = previous.deprecated ? previous.deprecated : next.deprecated};
 }
@@ -48,7 +49,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
   if (previous.index() != next.index()) return std::unexpected(ParseErrorCode::RedeclaredKind);
   else if (const auto *typedef_name = std::get_if<TypedefName>(&next))
-    return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx.options().std);
+    return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx);
   // C23 6.7p3 forbids declaring an identifier without linkage twice in a scope.
   else if (linkage_of(previous) == Linkage::None) return std::unexpected(ParseErrorCode::Redefinition);
   else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
@@ -84,6 +85,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .alignment = std::max(earlier.alignment, object->alignment),
                         .definition = std::max(earlier.definition, object->definition),
                         .named_constant = earlier.named_constant,
+                        .type_as_written = object->type_as_written,
                         .deprecated = earlier.deprecated ? earlier.deprecated : object->deprecated};
   } else {
     const auto &function = std::get<FunctionName>(next);

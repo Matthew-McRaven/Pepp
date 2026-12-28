@@ -28,12 +28,16 @@ using namespace c_parser_test;
 
 TEST_CASE("C functions and objects become DWARF entries",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
-  const std::string input = "langs/c/debug_info/cases/unit.c";
-  CompileContext ctx(pep10_data_layout());
-  tac::Module module;
-  DebugInfo debug_info(ctx);
-  lower_to_tac(ctx, parse_source(ctx, case_files::read(input)), module, &debug_info);
-  REQUIRE_FALSE(ctx.has_errors());
-  const auto &tree = debug_info.tree();
-  case_files::check_text(*case_files::expected_path(input, "pep10", "dwarf"), children_text(tree, tree.root()));
+  for (const auto &input : case_files::list("langs/c/debug_info/cases", ".c")) {
+    const auto expected = case_files::expected_path(input, "pep10", "dwarf");
+    if (!expected) continue;
+    CAPTURE(input);
+    CompileContext ctx(pep10_data_layout());
+    tac::Module module;
+    DebugInfo debug_info(ctx);
+    lower_to_tac(ctx, parse_source(ctx, case_files::read(input)), module, &debug_info);
+    REQUIRE_FALSE(ctx.has_errors());
+    const auto &tree = debug_info.tree();
+    case_files::check_text(*expected, children_text(tree, tree.root()));
+  }
 }

@@ -43,7 +43,8 @@ Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
     : _ctx(ctx), _pragma_filter(preprocessor, ctx, _pack), _tokens(_pragma_filter) {
   _symbols.push_scope(); // File scope.
   const QualifiedType va_list{va_list_type(ctx.types(), ctx.builtin_types()), {}};
-  _symbols.define(ctx.idents().intern("__builtin_va_list"), TypedefName{.type = va_list, .site = {}});
+  const IdentID name = ctx.idents().intern("__builtin_va_list");
+  _symbols.define(name, TypedefName{.type = {ctx.types().make_typedef(name, va_list, {}), {}}, .site = {}});
 }
 
 std::optional<Declaration> Parser::next_declaration() {
@@ -75,6 +76,7 @@ std::vector<Declaration> Parser::tentative_definitions() {
     if (is_complete_object(type.type))
       definitions.push_back({.name = name,
                              .type = type,
+                             .type_as_written = _ctx.types().adopt_array_size(object->type_as_written, type.type),
                              .storage = StorageClass::None,
                              .linkage = object->linkage,
                              .type_site = object->site,

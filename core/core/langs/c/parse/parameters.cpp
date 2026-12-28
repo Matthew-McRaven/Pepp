@@ -74,22 +74,30 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   auto entity_attributes = specifiers.attributes.entity;
   entity_attributes.merge(declarator.attributes.entity);
   entity_attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
-  const auto [type, variable_length_array] = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
-  if (!declarator.name) return Parameter{{}, type, start, {}, variable_length_array, specifiers.typeof_operand};
+  const auto [type_as_written, variable_length_array] =
+      derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
+  Parameter parameter{.type = parser.ctx.types().canonical_type(type_as_written),
+                      .site = start,
+                      .variable_length_array = variable_length_array,
+                      .typeof_operand = specifiers.typeof_operand,
+                      .type_as_written = type_as_written};
+  if (!declarator.name) return parameter;
 
   const Token &name = *declarator.name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
   if (const auto *previous = parser.symbols.lookup_innermost(name.ident_id()))
     throw error_at(ParseErrorCode::DuplicateParameter, name, site_of(*previous));
-  const auto entity = parser.ctx.next_entity_id();
-  parser.symbols.define(name.ident_id(), ObjectName{.type = type,
+  parameter.name = name.ident_id();
+  parameter.site = name;
+  parameter.entity = parser.ctx.next_entity_id();
+  parser.symbols.define(name.ident_id(), ObjectName{.type = parameter.type,
                                                     .site = name,
                                                     .linkage = Linkage::None,
                                                     .storage = storage,
-                                                    .entity = entity,
+                                                    .entity = parameter.entity,
                                                     .duration = StorageDuration::Automatic,
                                                     .deprecated = entity_attributes.deprecated});
-  return Parameter{name.ident_id(), type, name, entity, variable_length_array, specifiers.typeof_operand};
+  return parameter;
 }
 
 // Returns true for a list of one unnamed, unqualified void (C23 6.7.6.3p9, J.2).

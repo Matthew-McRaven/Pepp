@@ -32,7 +32,7 @@ QualifiedType derive_type(QualifiedType base, std::span<const DeclaratorChunk> c
 
 struct ParameterType {
   QualifiedType type;
-  // The variable length array type replaced by the pointer type, or null.
+  // The variable length array type replaced by the pointer type, without typedef names, or null.
   const ArrayType *variable_length_array;
 };
 

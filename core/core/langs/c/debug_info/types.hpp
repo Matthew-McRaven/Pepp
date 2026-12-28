@@ -37,6 +37,8 @@ public:
   void append_type(bts::DebugInfoTreeID entry, const QualifiedType &type);
   // Appends a DW_AT_name, unless the ID is falsey.
   void append_name(bts::DebugInfoTreeID entry, IdentID name);
+  // Appends DW_AT_decl_file and DW_AT_decl_line, unless the site lacks a file or line.
+  void append_coordinates(bts::DebugInfoTreeID entry, SourceSite site);
   // Appends the result's DW_AT_type, and DW_AT_prototyped if the function has a prototype.
   void append_function_type(bts::DebugInfoTreeID entry, const FunctionType &type);
 
@@ -51,6 +53,7 @@ private:
   bts::DebugInfoTreeID create_type(const FunctionType *type);
   bts::DebugInfoTreeID create_type(const RecordType *type);
   bts::DebugInfoTreeID create_type(const EnumType *type);
+  bts::DebugInfoTreeID create_type(const TypedefType *type);
   void append_member(bts::DebugInfoTreeID record, const Member &member);
 
   CompileContext &_ctx;
