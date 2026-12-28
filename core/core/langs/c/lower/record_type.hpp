@@ -19,7 +19,7 @@
 
 #include <expected>
 #include "core/compile/ir_ssa/ref.hpp"
-#include "core/langs/c/lower/function_state.hpp"
+#include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/types/type_table.hpp"
 

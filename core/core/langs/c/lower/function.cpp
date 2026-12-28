@@ -41,7 +41,7 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
   ssa::Module &module = module_state.module;
   const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
   if (type.prototype == Prototype::Variadic)
-    return std::unexpected(Unimplemented{declaration.name_site, "a variadic function definition"});
+    return std::unexpected(Unimplemented{declaration.name_site, UnimplementedCode::VariadicDefinition});
   const auto info = arrange_free_function_type(module_state, type, declaration.name_site);
   if (!info) return std::unexpected(info.error());
 

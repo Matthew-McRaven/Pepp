@@ -203,7 +203,7 @@ void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::R
 // (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
 std::expected<void, Unimplemented> lower_switch(FunctionState &state, const SwitchStatement &statement) {
   const auto cls = value_class_of(statement.condition.type.type, state.layout());
-  if (!cls) return std::unexpected(Unimplemented{statement.condition.site, "this switch condition"});
+  if (!cls) return std::unexpected(Unimplemented{statement.condition.site, UnimplementedCode::SwitchCondition});
   const auto value = lower_operand(state, statement.condition);
   if (!value) return std::unexpected(value.error());
   ssa::Block *switch_block = state.builder.current();
@@ -262,7 +262,7 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
     // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
     state.builder.place_jump(label_block(state, go_to->label));
     return {};
-  } else return std::unexpected(Unimplemented{statement.site, "this statement"});
+  } else return std::unexpected(Unimplemented{statement.site, UnimplementedCode::Statement});
 }
 
 std::expected<void, Unimplemented> lower_compound_statement(FunctionState &state, const CompoundStatement &compound) {

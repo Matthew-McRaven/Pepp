@@ -27,7 +27,7 @@ std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Ex
                                                   const CallExpression &call) {
   const FunctionType &type = *pointee_function_of(call.callee->type.type);
   if (type.prototype != Prototype::Fixed)
-    return std::unexpected(Unimplemented{expression.site, "a call of a function with no fixed prototype"});
+    return std::unexpected(Unimplemented{expression.site, UnimplementedCode::NoFixedPrototype});
   auto info = arrange_free_function_type(state.module_state, type, expression.site);
   if (!info) return std::unexpected(info.error());
 

@@ -17,6 +17,9 @@
 
 #include <catch/catch.hpp>
 #include <string>
+#include <string_view>
+#include <utility>
+#include "core/langs/c/lower/lower_error.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
@@ -141,11 +144,42 @@ define @c() -> {1} {{
 {2})",
                                       data_layout_name(layout), int_class, conversions);
     CHECK(module_text(module) == expected);
+  }
+}
 
-    ssa::Module unlowered;
-    lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\nint v(int n, ...) { return n; }\n"), unlowered);
-    check_messages(ctx, std::string{"sorry, unimplemented: lowering a function type with no value class"},
-                   std::string{"sorry, unimplemented: lowering a variadic function definition"});
-    CHECK(unlowered.functions.empty());
+TEST_CASE("C lowering reports unimplemented constructs", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  using enum UnimplementedCode;
+  constexpr std::pair<UnimplementedCode, std::string_view> sources[] = {
+      {VariadicDefinition, "void f(int n, ...) {}"},
+      {NoFixedPrototype, "int g(int, ...); void f(void) { g(1); }"},
+      {FunctionTypeWithoutValueClass, "void f(double x) {}"},
+      {Condition, "void f(void) { if (1.0) {} }"},
+      {SwitchCondition, "void f(void) { switch ((_BitInt(9))1) {} }"},
+      {Expression, "void f(void) { 1.0; }"},
+      {ObjectWithoutValueClass, "void f(void) { double x; }"},
+      {ObjectWithoutDataType, "_BitInt(40) x = 1;"},
+      {AggregateCopySize, "struct s { char a[1 << 24]; }; void f(struct s *p) { *p = *p; }"},
+      {VolatileAggregate, "struct s { int a; }; volatile struct s v; void f(struct s x) { v = x; }"},
+      {VolatileRecord, "struct s { int a; }; volatile struct s v; void f(void) { struct s x = v; }"},
+      {VolatileAggregateInitializer, "void f(int n) { volatile struct { int a; } x = {n}; }"},
+      {BitFieldInitializer, "struct { int a : 3; } x = {1};"},
+      {FloatingInitializer, "double x = 1;"},
+      {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
+      {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
+      {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
+      {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
+      {BitFieldMember, "struct s { int a : 3; }; void f(struct s *p) { p->a = 1; }"},
+      {MemberWithoutSize, "struct s { int n, a[]; }; void f(struct s x) {}"},
+      {MemberType, "struct s { double a; }; void f(struct s x) {}"},
+  };
+  for (const auto &[code, source] : sources) {
+    INFO(source);
+    // Only RV32 can hold a 2^24-byte record, and only Pep/10 gives _BitInt(40) a size with no data type.
+    CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
+    ctx.vfs().add_file("/r.bin", "a");
+    ssa::Module module;
+    lower_to_ssa(ctx, parse_source(ctx, std::string(source)), module);
+    check_messages(ctx, fmt::format("sorry, unimplemented: lowering {}", to_string(code)));
+    CHECK(module.functions.empty());
   }
 }

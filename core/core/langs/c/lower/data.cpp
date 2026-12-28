@@ -95,12 +95,13 @@ std::expected<std::optional<ssa::DataValue>, Unimplemented> pointer_value(Module
                                                                           ssa::DataType type) {
   const auto address = evaluate_address_constant(expression, state.ctx.layout());
   if (!address && is_not_constant(address.error().code)) return std::nullopt;
-  else if (!address) return std::unexpected(Unimplemented{address.error().site, "an initializer that is not constant"});
+  else if (!address)
+    return std::unexpected(Unimplemented{address.error().site, UnimplementedCode::NotConstantInitializer});
   const i64 offset = static_cast<i64>(address->offset);
   if (std::holds_alternative<std::monostate>(address->base)) return ssa::DataValue{type, {offset}};
   else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
     const bts::StringID symbol = entity_symbol(state, *entity);
-    if (!symbol) return std::unexpected(Unimplemented{expression.site, "the address of an undeclared entity"});
+    if (!symbol) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::UndeclaredEntity});
     return ssa::DataValue{type, {ssa::SymbolAddress{symbol, offset}}};
   } else if (const auto *base = std::get_if<const Expression *>(&address->base)) {
     if (const auto *literal = std::get_if<StringLiteral>(&(*base)->node))
@@ -108,7 +109,7 @@ std::expected<std::optional<ssa::DataValue>, Unimplemented> pointer_value(Module
     const auto symbol = get_or_create_compound_literal_symbol(state, **base);
     if (!symbol) return std::unexpected(symbol.error());
     return ssa::DataValue{type, {ssa::SymbolAddress{*symbol, offset}}};
-  } else return std::unexpected(Unimplemented{expression.site, "an address constant with an unknown base"});
+  } else return std::unexpected(Unimplemented{expression.site, UnimplementedCode::UnknownAddressBase});
 }
 
 // Returns the value of an integer object. Returns nullopt if the expression is not constant, and Unimplemented for a
@@ -117,9 +118,9 @@ std::expected<std::optional<ssa::DataValue>, Unimplemented> integer_data_value(c
                                                                                ssa::DataType type) {
   const auto value = evaluate_arithmetic_constant(expression);
   if (!value && is_not_constant(value.error().code)) return std::nullopt;
-  else if (!value) return std::unexpected(Unimplemented{value.error().site, "an initializer that is not constant"});
+  else if (!value) return std::unexpected(Unimplemented{value.error().site, UnimplementedCode::NotConstantInitializer});
   const auto *integer = std::get_if<IntegerValue>(&*value);
-  if (!integer) return std::unexpected(Unimplemented{expression.site, "a floating initializer"});
+  if (!integer) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::FloatingInitializer});
   const auto traits = integer_traits(integer->type);
   return ssa::DataValue{type, {traits && traits->is_signed ? as_signed(*integer) : static_cast<i64>(integer->bits)}};
 }
@@ -131,7 +132,7 @@ std::expected<std::optional<ssa::DataValue>, Unimplemented> scalar_value(ModuleS
                                                                          u64 size) {
   const ssa::DataType data_type{ssa::Encoding::Bits, static_cast<u8>(8 * size)};
   if (!ssa::is_valid(data_type))
-    return std::unexpected(Unimplemented{expression.site, "an object of a size with no data type"});
+    return std::unexpected(Unimplemented{expression.site, UnimplementedCode::ObjectWithoutDataType});
   else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
   else return integer_data_value(expression, data_type);
 }
@@ -155,13 +156,14 @@ std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &
 std::expected<void, Unimplemented> append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array,
                                                 const InitializerList &list, SourceSite site) {
   const auto element_layout = object_layout(array.element.type, state.ctx.layout());
-  if (!element_layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+  if (!element_layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
   const u64 element_size = element_layout->size;
   for (const InitializerElement &element : list.elements) {
     const u64 element_offset = offset + element.index * element_size;
     const auto *expression = std::get_if<Expression>(&element.value);
     if (const auto *embed = expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr) {
-      if (element_size != 1) return std::unexpected(Unimplemented{expression->site, "an #embed run in a wide array"});
+      if (element_size != 1)
+        return std::unexpected(Unimplemented{expression->site, UnimplementedCode::EmbedInWideArray});
       append_bytes(state, data, element_offset, embed->bytes, embed->bytes.size());
     } else if (const auto appended = append_object(state, data, element_offset, array.element, element.value,
                                                    initializer_site(element.value, site));
@@ -178,7 +180,7 @@ std::expected<void, Unimplemented> append_record(ModuleState &state, DataItems &
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
-    if (member.width) return std::unexpected(Unimplemented{element_site, "a bit-field initializer"});
+    if (member.width) return std::unexpected(Unimplemented{element_site, UnimplementedCode::BitFieldInitializer});
     else if (const auto appended =
                  append_object(state, data, offset + member.offset, member.type, element.value, element_site);
              !appended)
@@ -197,26 +199,27 @@ std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &
     if (list) return append_array(state, data, offset, **array, *list, site);
     else if (literal) {
       const auto layout = object_layout(type.type, state.ctx.layout());
-      if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+      if (!layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
       append_bytes(state, data, offset, literal->bytes, layout->size);
       return {};
-    } else return std::unexpected(Unimplemented{site, "an array initialized by an expression"});
+    } else return std::unexpected(Unimplemented{site, UnimplementedCode::ArrayInitializedByExpression});
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
     if (list) return append_record(state, data, offset, **record, *list, site);
-    else if (!data.non_constant) return std::unexpected(Unimplemented{site, "a record initialized by an expression"});
+    else if (!data.non_constant)
+      return std::unexpected(Unimplemented{site, UnimplementedCode::RecordInitializedByExpression});
     else data.non_constant->push_back({offset, expression, type});
     return {};
   }
   // An empty list leaves a scalar zero (C23 6.7.10p11).
   else if (list) return {};
   const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+  if (!layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
   const auto value = scalar_value(state, *expression, type.type, layout->size);
   if (!value) return std::unexpected(value.error());
   else if (*value) append_item(data, offset, **value, layout->size);
-  else if (!data.non_constant) return std::unexpected(Unimplemented{site, "an initializer that is not constant"});
+  else if (!data.non_constant) return std::unexpected(Unimplemented{site, UnimplementedCode::NotConstantInitializer});
   else if (!value_class_of(type.type, state.ctx.layout()))
-    return std::unexpected(Unimplemented{site, "an initializer of a type with no value class"});
+    return std::unexpected(Unimplemented{site, UnimplementedCode::InitializerWithoutValueClass});
   else data.non_constant->push_back({offset, expression, type});
   return {};
 }
@@ -232,7 +235,7 @@ std::expected<DefinitionItems, Unimplemented> create_definition_items(ModuleStat
                                                                       const Initializer *initializer, SourceSite site,
                                                                       std::vector<NonConstantElement> *non_constant) {
   const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
+  if (!layout) return std::unexpected(Unimplemented{site, UnimplementedCode::ObjectWithoutSize});
   DataItems data{.non_constant = non_constant};
   if (initializer) {
     if (const auto appended = append_object(state, data, 0, type, *initializer, site); !appended)

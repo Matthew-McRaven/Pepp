@@ -66,7 +66,8 @@ std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state
   const auto *expression = std::get_if<Expression>(&initializer);
   if (const auto access = object_access(type.type, state.layout())) {
     const auto *list = std::get_if<InitializerList>(&initializer);
-    if (list && !list->elements.empty()) return std::unexpected(Unimplemented{site, "a braced initializer"});
+    if (list && !list->elements.empty())
+      return std::unexpected(Unimplemented{site, UnimplementedCode::BracedInitializer});
     // An empty initializer gives zero or a null pointer (C23 6.7.10p11).
     ssa::Ref value = ssa::zero_con;
     if (expression) {
@@ -77,7 +78,8 @@ std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state
     place_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
     return {};
   } else if (expression && is_record(type.type)) return lower_record_initializer(state, *expression, slot, type);
-  else if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile aggregate initializer"});
+  else if (type.qualifiers.is_volatile)
+    return std::unexpected(Unimplemented{site, UnimplementedCode::VolatileAggregateInitializer});
   const auto image = create_initializer_image(state.module_state, type, initializer, site);
   if (!image) return std::unexpected(image.error());
   const ssa::Ref image_address = state.fn.get_con({ssa::SymbolAddress{image->symbol}});
@@ -90,7 +92,7 @@ std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state
 
 std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, const Declaration &declaration) {
   const auto layout = object_layout(declaration.type.type, state.layout());
-  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no layout"});
+  if (!layout) return std::unexpected(Unimplemented{declaration.name_site, UnimplementedCode::ObjectWithoutLayout});
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      *layout, declaration.alignment);
   if (!declaration.initializer) return {};
@@ -129,7 +131,7 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &sta
     return state.fn.get_con({ssa::SymbolAddress{*symbol}});
   }
   const auto layout = object_layout(expression.type.type, state.layout());
-  if (!layout) return std::unexpected(Unimplemented{expression.site, "an object with no size"});
+  if (!layout) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::ObjectWithoutSize});
   const bts::StringID name = state.module_state.module.names.intern("compoundliteral");
   const ssa::Ref slot = declare_slot(state, literal.entity, name, *layout, literal.alignment);
   const auto initialized =
@@ -147,7 +149,7 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   else if (is_array(declaration.type.type) || is_record(declaration.type.type))
     return lower_local_alloca(state, declaration);
   const auto access = object_access(declaration.type.type, state.layout());
-  if (!access) return std::unexpected(Unimplemented{declaration.name_site, "an object of a type with no value class"});
+  if (!access) return std::unexpected(Unimplemented{declaration.name_site, UnimplementedCode::ObjectWithoutValueClass});
   const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      access->layout, declaration.alignment);
   if (!declaration.initializer) return {};

@@ -17,7 +17,6 @@
 
 #include "core/langs/c/lower/condition.hpp"
 #include <array>
-#include <string_view>
 #include <variant>
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/expression.hpp"
@@ -27,11 +26,10 @@ namespace pepp::tc::c {
 
 namespace {
 // Returns the value class of an integer or pointer expression, or Unimplemented for any other type.
-std::expected<ssa::ValueClass, Unimplemented> value_class_or_unimplemented(const FunctionState &state,
-                                                                            const Expression &expression,
-                                                                            std::string_view construct) {
+std::expected<ssa::ValueClass, Unimplemented>
+value_class_or_unimplemented(const FunctionState &state, const Expression &expression, UnimplementedCode code) {
   const auto cls = value_class_of(expression.type.type, state.layout());
-  if (!cls) return std::unexpected(Unimplemented{expression.site, construct});
+  if (!cls) return std::unexpected(Unimplemented{expression.site, code});
   return *cls;
 }
 
@@ -39,7 +37,7 @@ std::expected<ssa::ValueClass, Unimplemented> value_class_or_unimplemented(const
 // other type.
 std::expected<void, Unimplemented> branch_on_value(FunctionState &state, const Expression &condition,
                                                    const ssa::BlockCall &on_true, const ssa::BlockCall &on_false) {
-  if (const auto cls = value_class_or_unimplemented(state, condition, "this condition"); !cls)
+  if (const auto cls = value_class_or_unimplemented(state, condition, UnimplementedCode::Condition); !cls)
     return std::unexpected(cls.error());
   const auto value = lower_operand(state, condition);
   if (!value) return std::unexpected(value.error());
@@ -112,7 +110,7 @@ std::expected<void, Unimplemented> lower_condition(FunctionState &state, const E
 }
 
 std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &state, const Expression &expression) {
-  const auto cls = value_class_or_unimplemented(state, expression, "this expression");
+  const auto cls = value_class_or_unimplemented(state, expression, UnimplementedCode::Expression);
   if (!cls) return std::unexpected(cls.error());
   ssa::Block *join = state.fn.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);
@@ -126,7 +124,7 @@ std::expected<ssa::Ref, Unimplemented> lower_logical_operator(FunctionState &sta
 
 std::expected<ssa::Ref, Unimplemented> lower_conditional_operator(FunctionState &state, const Expression &expression,
                                                                   const ConditionalExpression &conditional) {
-  const auto cls = value_class_or_unimplemented(state, expression, "this expression");
+  const auto cls = value_class_or_unimplemented(state, expression, UnimplementedCode::Expression);
   if (!cls) return std::unexpected(cls.error());
   ssa::Block *join = state.fn.new_block({});
   const ssa::Ref result = state.builder.append_block_param(join, *cls);

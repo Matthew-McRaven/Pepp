@@ -36,7 +36,7 @@ std::expected<ssa::AbiParam, Unimplemented> classify_argument_type(ModuleState &
   if (const auto *record = std::get_if<const RecordType *>(&type))
     return classify_record(state, **record, ssa::ArgumentPurpose::StructArgument, site);
   const auto access = object_access(type, state.module.layout);
-  if (!access) return std::unexpected(Unimplemented{site, "a function type with no value class"});
+  if (!access) return std::unexpected(Unimplemented{site, UnimplementedCode::FunctionTypeWithoutValueClass});
   return ssa::AbiParam{abi_type(*access)};
 }
 

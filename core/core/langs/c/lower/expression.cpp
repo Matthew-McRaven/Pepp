@@ -36,7 +36,7 @@ namespace pepp::tc::c {
 
 namespace {
 std::unexpected<Unimplemented> unimplemented(const Expression &expression) {
-  return std::unexpected(Unimplemented{expression.site, "this expression"});
+  return std::unexpected(Unimplemented{expression.site, UnimplementedCode::Expression});
 }
 
 // Returns the Ref of the value extended by the signedness of the expression's type. The class of the instruction using
@@ -311,7 +311,7 @@ std::expected<ssa::Ref, Unimplemented> lower_lvalue_address(FunctionState &state
   else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
     return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
   else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
-    if (access->member->width) return std::unexpected(Unimplemented{inner.site, "a bit-field member"});
+    if (access->member->width) return std::unexpected(Unimplemented{inner.site, UnimplementedCode::BitFieldMember});
     const auto record = lower_lvalue_address(state, *access->operand);
     return record ? place_offset_address(state, *record, access->member->offset) : record;
   } else if (std::holds_alternative<CompoundLiteral>(inner.node)) return lower_compound_literal(state, inner);
@@ -437,7 +437,7 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_assignment(FunctionState &
 std::expected<ssa::Ref, Unimplemented> lower_rvalue_member(FunctionState &state, const Expression &expression,
                                                            const MemberAccessExpression &access) {
   const auto object = object_access(expression.type.type, state.layout());
-  if (access.member->width) return std::unexpected(Unimplemented{expression.site, "a bit-field member"});
+  if (access.member->width) return std::unexpected(Unimplemented{expression.site, UnimplementedCode::BitFieldMember});
   else if (!object) return unimplemented(expression);
   const auto record = lower_record_value(state, *access.operand);
   if (!record) return record;
@@ -502,10 +502,10 @@ ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset) {
 
 std::expected<void, Unimplemented> place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination,
                                                         QualifiedType type, SourceSite site) {
-  if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile aggregate"});
+  if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, UnimplementedCode::VolatileAggregate});
   const auto layout = object_layout(type.type, state.layout());
   if (!layout || layout->size > ssa::Operation::max_size)
-    return std::unexpected(Unimplemented{site, "a type with no layout or a size of 2^24 bytes or more"});
+    return std::unexpected(Unimplemented{site, UnimplementedCode::AggregateCopySize});
   state.builder.place_blit(static_cast<u32>(layout->size), source, destination);
   return {};
 }
@@ -550,7 +550,8 @@ std::expected<ssa::Ref, Unimplemented> lower_record_value(FunctionState &state, 
   const auto *conversion = std::get_if<Conversion>(&value->node);
   if (conversion && conversion->kind == ConversionKind::Implicit) value = &ignore_parens(*conversion->operand);
   if (value->category == ValueCategory::LValue) {
-    if (value->type.qualifiers.is_volatile) return std::unexpected(Unimplemented{value->site, "a volatile record"});
+    if (value->type.qualifiers.is_volatile)
+      return std::unexpected(Unimplemented{value->site, UnimplementedCode::VolatileRecord});
     return lower_lvalue_address(state, *value);
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
              std::holds_alternative<CallExpression>(value->node) ||

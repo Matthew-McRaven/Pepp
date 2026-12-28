@@ -20,7 +20,6 @@
 #include <initializer_list>
 #include <span>
 #include <stdexcept>
-#include <string>
 #include <unordered_set>
 #include <utility>
 #include "core/compile/ir_ssa/verifier.hpp"
@@ -29,6 +28,7 @@
 #include "core/langs/c/lower/function.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/lower/signature.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
 
@@ -72,7 +72,7 @@ void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module 
     for (const Declaration &declaration : declarations)
       if (const auto lowered = lower_declaration(module_state, declaration); !lowered)
         report_diagnostic(ctx, lowered.error().site, Severity::Error,
-                          "sorry, unimplemented: lowering " + std::string(lowered.error().construct));
+                          fmt::format("sorry, unimplemented: lowering {}", to_string(lowered.error().code)));
   declare_undefined_functions(module_state);
   if (const auto errors = ssa::verify(module); !errors.empty())
     throw std::logic_error("lower_to_ssa: " + ssa::to_string(errors.front().code, errors.front().argument));
