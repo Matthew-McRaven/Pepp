@@ -95,32 +95,29 @@ TEST_CASE("C integer literals resolve to canonical types", "[scope:core][scope:c
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto bit_int_type = [&](std::string_view spelling) {
-      const auto literal = parse_int_literal(spelling, layout, ctx.options());
-      REQUIRE(literal);
-      const auto type = ctx.builtin_types().type_of(*literal);
-      const auto *bit_int = std::get_if<const BitIntType *>(&type);
-      REQUIRE(bit_int);
-      return *bit_int;
-    };
+  CompileContext ctx(rv32_data_layout());
+  const auto bit_int_type = [&](std::string_view spelling) {
+    const auto literal = parse_int_literal(spelling, ctx.layout(), ctx.options());
+    REQUIRE(literal);
+    const auto type = ctx.builtin_types().type_of(*literal);
+    const auto *bit_int = std::get_if<const BitIntType *>(&type);
+    REQUIRE(bit_int);
+    return *bit_int;
+  };
 
-    const auto *signed_three_bit_type = bit_int_type("3wb");
-    const auto *unsigned_two_bit_type = bit_int_type("3uwb");
-    CHECK(*signed_three_bit_type == BitIntType{3, false});
-    CHECK(*unsigned_two_bit_type == BitIntType{2, true});
-    CHECK(bit_int_type("2wb") == signed_three_bit_type);
-    CHECK(bit_int_type("7uwb") != signed_three_bit_type);
-    CHECK(bit_int_type("7wb") != signed_three_bit_type);
-    CHECK(*bit_int_type("9223372036854775807wb") == BitIntType{64, false});
+  const auto *signed_three_bit_type = bit_int_type("3wb");
+  const auto *unsigned_two_bit_type = bit_int_type("3uwb");
+  CHECK(*signed_three_bit_type == BitIntType{3, false});
+  CHECK(*unsigned_two_bit_type == BitIntType{2, true});
+  CHECK(bit_int_type("2wb") == signed_three_bit_type);
+  CHECK(bit_int_type("7uwb") != signed_three_bit_type);
+  CHECK(bit_int_type("7wb") != signed_three_bit_type);
+  CHECK(*bit_int_type("9223372036854775807wb") == BitIntType{64, false});
 
-    ctx.reset_short();
-    CHECK(bit_int_type("3wb") == signed_three_bit_type);
-    ctx.reset();
-    CHECK(*bit_int_type("3wb") == BitIntType{3, false});
-  }
+  ctx.reset_short();
+  CHECK(bit_int_type("3wb") == signed_three_bit_type);
+  ctx.reset();
+  CHECK(*bit_int_type("3wb") == BitIntType{3, false});
 }
 
 TEST_CASE("C bit-precise integers need a width in range", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

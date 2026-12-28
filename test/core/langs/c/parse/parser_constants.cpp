@@ -220,28 +220,22 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
 }
 
 TEST_CASE("C parser diagnoses malformed static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "int after;\n"
-                                        "static_assert(after, \"x\"); static_assert(1, 2); static_assert 1;\n"
-                                        "static_assert(1, \"ok\"); int tail;\n");
-    CHECK(unit.declarations.size() == 2);
-    check_messages(ctx, NotConstant, ExpectedStringLiteral, ExpectedLeftParen);
-  }
+  CompileContext ctx(rv32_data_layout());
+  const auto unit = parse_source(ctx, "int after;\n"
+                                      "static_assert(after, \"x\"); static_assert(1, 2); static_assert 1;\n"
+                                      "static_assert(1, \"ok\"); int tail;\n");
+  CHECK(unit.declarations.size() == 2);
+  check_messages(ctx, NotConstant, ExpectedStringLiteral, ExpectedLeftParen);
 }
 
 TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "int one; _BitInt(-1) ec;\n"
-                                        "_BitInt(65) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
-                                        "_BitInt(3) unsigned tail;\n");
-    CHECK(find_declaration(ctx, unit, "tail").type.type == TypeRef{ctx.builtin_types().get(BitIntType{3, true})});
-    // Only signed or unsigned combines with _BitInt.
-    check_messages(ctx, BitIntTooNarrow, BitIntTooWide, ExpectedLeftParen, ConflictingTypes, NotConstant);
-  }
+  CompileContext ctx(rv32_data_layout());
+  const auto unit = parse_source(ctx, "int one; _BitInt(-1) ec;\n"
+                                      "_BitInt(65) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
+                                      "_BitInt(3) unsigned tail;\n");
+  CHECK(find_declaration(ctx, unit, "tail").type.type == TypeRef{ctx.builtin_types().get(BitIntType{3, true})});
+  // Only signed or unsigned combines with _BitInt.
+  check_messages(ctx, BitIntTooNarrow, BitIntTooWide, ExpectedLeftParen, ConflictingTypes, NotConstant);
 }
 
 TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {

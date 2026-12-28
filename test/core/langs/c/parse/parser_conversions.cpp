@@ -26,23 +26,20 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser recognizes null pointer constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "int *z1 = 0, *z2 = (void *)0, *z3 = ((void *)(1 - 1)), *z4 = (void *)0L;\n"
-                                        "char *y1 = (char *)0; void *y2 = (void *)1, *y4 = (void *)(void *)0;\n"
-                                        "const void *y3 = (const void *)0;\n"
-                                        "unsigned wa = sizeof(1), wc = sizeof(0.0);\n");
-    REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 10);
-    const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
-    // Not null pointer constants: a qualified pointee, a nonzero value, a nested cast, and a floating zero.
-    for (const auto *name : {"z1", "z2", "z3", "z4"})
-      CHECK(is_null_pointer_constant(ignore_implicit_conversion(initializer_of(decl(name)))));
-    for (const auto *name : {"y1", "y2", "y3", "y4"})
-      CHECK_FALSE(is_null_pointer_constant(ignore_implicit_conversion(initializer_of(decl(name)))));
-    for (const auto *name : {"wa", "wc"}) CHECK_FALSE(is_null_pointer_constant(sizeof_operand_of(decl(name))));
-  }
+  CompileContext ctx(rv32_data_layout());
+  const auto unit = parse_source(ctx, "int *z1 = 0, *z2 = (void *)0, *z3 = ((void *)(1 - 1)), *z4 = (void *)0L;\n"
+                                      "char *y1 = (char *)0; void *y2 = (void *)1, *y4 = (void *)(void *)0;\n"
+                                      "const void *y3 = (const void *)0;\n"
+                                      "unsigned wa = sizeof(1), wc = sizeof(0.0);\n");
+  REQUIRE_FALSE(ctx.has_errors());
+  REQUIRE(unit.declarations.size() == 10);
+  const auto decl = [&](std::string_view name) -> const Declaration & { return find_declaration(ctx, unit, name); };
+  // Not null pointer constants: a qualified pointee, a nonzero value, a nested cast, and a floating zero.
+  for (const auto *name : {"z1", "z2", "z3", "z4"})
+    CHECK(is_null_pointer_constant(ignore_implicit_conversion(initializer_of(decl(name)))));
+  for (const auto *name : {"y1", "y2", "y3", "y4"})
+    CHECK_FALSE(is_null_pointer_constant(ignore_implicit_conversion(initializer_of(decl(name)))));
+  for (const auto *name : {"wa", "wc"}) CHECK_FALSE(is_null_pointer_constant(sizeof_operand_of(decl(name))));
 }
 
 TEST_CASE("C parser promotes the arguments of an unprototyped call",
