@@ -118,7 +118,9 @@ TEST_CASE("linker scripts", "[scope:core][scope:core.link][kind:unit][arch:*]") 
   REQUIRE(parsed.inputs.size() == 2);
   CHECK(std::get<LinkInput::Opened>(parsed.inputs[1].source).path == path("link_script_a.o"));
   CHECK(to_string(parsed.script) == "y = 1;\nINPUT(link_script_nested.ld)\ny = 3;\ny = 2;\nINPUT(link_script_a.o)\n");
+}
 
+TEST_CASE("linker script errors", "[scope:core][scope:core.link][kind:unit][arch:*][!throws]") {
   write_text("link_script_bad.ld", "ENTRY(");
   CHECK(messages_of(do_link(config_of(path("link_script_bad.ld")))) ==
         std::vector<std::string>{"link_script_bad.ld:1:7: expected a name"});

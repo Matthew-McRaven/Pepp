@@ -30,14 +30,17 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 
-TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
-  using namespace pepp::tc;
+namespace {
+using namespace pepp::tc;
 
-  const auto compile_string = [](std::string source, const c::CDriverOptions &options) {
-    c::CompileContext ctx(pep10_data_layout());
-    c::Preprocessor pp(ctx);
-    return c::compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
-  };
+DriverResult compile_string(std::string source, const c::CDriverOptions &options) {
+  c::CompileContext ctx(pep10_data_layout());
+  c::Preprocessor pp(ctx);
+  return c::compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
+}
+} // namespace
+
+TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   const std::string source = "int f(int x) { int y = x; return y; }\n";
   std::string il;
   c::CDriverOptions options{
@@ -73,7 +76,9 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   auto without_object = compile_string(source, options);
   CHECK(without_object.ok());
   CHECK(without_object.elf() == nullptr);
+}
 
+TEST_CASE("C driver errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {
   auto rejected = compile_string("int f(void) { return x; }\n", {});
   CHECK_FALSE(rejected.ok());
   CHECK(rejected.unchecked_elf() == nullptr);

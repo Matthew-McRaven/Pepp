@@ -25,7 +25,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering reports unimplemented constructs",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   using enum LowerErrorCode;
   constexpr std::pair<LowerErrorCode, std::string_view> sources[] = {
       {VariadicDefinition, "void f(int n, ...) {}"},

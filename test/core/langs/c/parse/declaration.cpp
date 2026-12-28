@@ -74,15 +74,17 @@ TEST_CASE("C parser retains declarations and macro sites",
     REQUIRE(unit.declarations.size() == 1);
     CHECK(ctx.idents().text(unit.declarations.front().name) == "a");
   }
+}
 
-  SECTION("a hash from a macro starts no pragma") {
-    parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
-    check_messages(ctx, ExpectedSpecifier);
-  }
+TEST_CASE("C parser starts no pragma at a hash from a macro",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  CompileContext ctx(pep10_data_layout());
+  parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
+  check_messages(ctx, ExpectedSpecifier);
 }
 
 TEST_CASE("C parser rejects a typeof specifier beside another type",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(
       ctx, "typeof(int) long tl; typeof(int) typeof(long) tt; long typeof(int) lt; typeof(int) struct S s;\n");
@@ -109,7 +111,7 @@ TEST_CASE("C parser binds struct and union tags",
 }
 
 TEST_CASE("C parser diagnoses invalid tags and empty declarations",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "struct S; union S; void f(union S *);\n"
@@ -128,7 +130,7 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
 }
 
 TEST_CASE("C parser diagnoses invalid enum tags and constants",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   // 'enum { A };' and 'enum F { B };' need no declarator.
   const auto unit = parse_source(ctx, "enum { A }; enum F { B }; enum { C = C }; enum G; struct S; enum S { D };\n"
@@ -142,7 +144,7 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants",
 }
 
 TEST_CASE("C parser checks fixed underlying types",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   // The declarations through 'enum E7' come from C23 6.7.2.2p18, with ULLONG_MAX written as its value. The later ones
   // test other rules.
@@ -294,7 +296,7 @@ TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
 }
 
 TEST_CASE("C parser diagnoses invalid member lists",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "struct D { int a; }; struct D { long a; };\n"
@@ -337,7 +339,7 @@ TEST_CASE("C parser diagnoses invalid member lists",
 }
 
 TEST_CASE("C parser compares a repeated struct, union or enum definition",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   for (const auto standard : {CStd::C17, CStd::C23}) {
     CAPTURE(standard);
     CompileOptions options;
@@ -384,7 +386,7 @@ TEST_CASE("C parser compares a repeated struct, union or enum definition",
 }
 
 TEST_CASE("C parser diagnoses invalid declaration specifiers",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "short float bad; static extern int lost; inline int alias;\n"
                                       "typedef void V; typedef int T; typedef long T; T int y;\n"
@@ -420,7 +422,7 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers",
 }
 
 TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
@@ -483,7 +485,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
 }
 
 TEST_CASE("C parser diagnoses invalid initializers",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
@@ -505,7 +507,7 @@ TEST_CASE("C parser diagnoses invalid initializers",
 }
 
 TEST_CASE("C parser reads an underspecified initializer before declaring its identifier",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int c[2] = {sizeof c}; constexpr int sa[2] = {sizeof sa};\n"
                                       "constexpr int tb[1] = {sizeof(struct T { int x; })};\n");
@@ -516,7 +518,7 @@ TEST_CASE("C parser reads an underspecified initializer before declaring its ide
 }
 
 TEST_CASE("C parser requires a complete type for an object without linkage",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   // The type must be complete by the end of the declarator, or of the init-declarator if there is an initializer
   // (C23 6.7p8). 'extern' gives linkage, so 'c' is exempt.
   check_messages("struct S;\nvoid f(void) { int a[]; struct S s; static int b[]; extern int c[]; int d[] = {1}; }\n",
@@ -608,7 +610,10 @@ TEST_CASE("C parser reads braced initializers",
   CHECK(initializer_text(*local(0).initializer) == "?");
   CHECK(initializer_text(*local(1).initializer) == "{0:?,1:{0:4}}");
   CHECK(local(2).type == find_declaration(ctx, unit, "p1").type);
+}
 
+TEST_CASE("C parser diagnoses invalid braced initializers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("int x[2] = {1, 2, 3}; int y = {1, 2}; int yy = {{1}}; int nl[] = {};\n"
                  "static int q; static int sq[] = {q}; int *ip[] = {1}; int mb[] = {1 2};\n"
                  "struct P { int x, y; } p1; struct P bad = {1, 2, 3}; union U { int i; } ue = {1, 2};\n"
@@ -671,7 +676,10 @@ TEST_CASE("C parser reads #embed in initializers and expressions",
   const auto &call = std::get<CallExpression>(sizeof_operand_of(find_declaration(ctx, unit, "call")).node);
   REQUIRE(call.arguments.size() == 2);
   CHECK(std::get<IntegerConstant>(call.arguments[1]->node).value == 'B');
+}
 
+TEST_CASE("C parser diagnoses invalid #embed initializers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext bad_ctx(rv32_data_layout());
   bad_ctx.vfs().add_file("/r.bin", "ABCDEF");
   bad_ctx.vfs().add_file("/s.bin", std::string("A\x80", 2));
@@ -681,7 +689,7 @@ TEST_CASE("C parser reads #embed in initializers and expressions",
 }
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   SECTION("C89 permits an omitted type and rejects long long and bracket keywords") {
     CompileOptions options;
     options.std = CStd::C89;

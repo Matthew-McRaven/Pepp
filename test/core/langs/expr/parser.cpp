@@ -53,6 +53,12 @@ const std::array<Function, 5> functions{{
     {"%twice_now", Category::ConstEval, one_value, twice, nullptr},
 }};
 
+// Defines only k, as a constant.
+const ValueOf constant_of = [](const Identifier &id) -> EvaluatedSymbol {
+  if (id.name == "k") return {pepp::core::symbol::DefinitionState::Single, Value{5, {32, Signedness::Bits}}};
+  return {};
+};
+
 Parsed parsed(const ParseResult &result) {
   REQUIRE(std::holds_alternative<Parsed>(result));
   return std::get<Parsed>(result);
@@ -182,9 +188,6 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
 
     // . is conditionally enabled in the grammar
     CHECK(std::holds_alternative<NoExpression>(parse(".")));
-    const auto unnamed = parse(".", Location(0, 0), leading_dot);
-    REQUIRE(std::holds_alternative<Error>(unnamed));
-    CHECK(std::get<Error>(unnamed).matches(NullaryError::LocationCounter_Unavailable));
   }
   SECTION("Function calls") {
     const Options options{.percent_identifiers = true, .functions = functions};
@@ -197,24 +200,9 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     const auto &pair = parsed(call("%add(1, 2 * 3)")).tree;
     CHECK(to_infix(pair) == "%add(1, 2 * 3)");
     CHECK(to_postfix(pair) == "1 2 3 * %add");
-    const auto short_by_one_arg = call("%add(1)");
-    REQUIRE(std::holds_alternative<Error>(short_by_one_arg));
-    CHECK(std::get<Error>(short_by_one_arg).matches(UnaryError::Function_WrongArity, "%add"));
-    // Identifiers with % must be functions
-    const auto unknown = call("%nope(1)"), uncalled = call("%twice 1");
-    REQUIRE(std::holds_alternative<Error>(unknown));
-    CHECK(std::get<Error>(unknown).matches(UnaryError::Function_Unknown, "%nope"));
-    REQUIRE(std::holds_alternative<Error>(uncalled));
-    CHECK(std::get<Error>(uncalled).matches(NullaryError::Syntax_ExpectedOpenParen));
   }
   SECTION("ConstEval calls") {
-    using pepp::core::symbol::DefinitionState;
     const Options options{.percent_identifiers = true, .functions = functions};
-    // Only k is defined so far, as a constant.
-    const ValueOf constant_of = [](const Identifier &id) -> EvaluatedSymbol {
-      if (id.name == "k") return {DefinitionState::Single, Value{5, {32, Signedness::Bits}}};
-      return {};
-    };
     const auto call = [&](const char *source) { return parse(source, Location(0, 0), options, {}, constant_of); };
     // ConstEval calls evaluated as they are parsed
     const auto symbols = parsed(call("%defined(k) + %defined(m)"));
@@ -227,7 +215,57 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     CHECK(values.tree.kinds() == std::vector<Kind>{Kind::FoldedConstant});
     CHECK(to_infix(values.tree) == "%twice_now(k + 1)");
     CHECK(std::get<FoldedConstant>(values.tree[0]).value.bits == 12);
+  }
+  SECTION("Consume no input if the text does not start with an expression") {
+    for (const char *source :
+         {"", "   ", ",d", "\"str\"", ")", "\n", "*x", "; comment", "'ab'", "''", "99999999999999999999", "0x"}) {
+      CAPTURE(source);
+      CHECK(std::holds_alternative<NoExpression>(parse(source)));
+    }
+  }
+  SECTION("Locations are relative to the origin") {
+    const auto parse_result = parse("(a) + bb", Location(3, 10));
+    const auto &result = parsed(parse_result);
+    const auto &tree = result.tree;
+    const auto &locations = result.locations;
+    REQUIRE(locations.size() == tree.nodes().size());
+    CHECK(locations[tree.root()].lower() == Location(3, 10));
+    CHECK(locations[tree.root()].upper() == Location(3, 18));
+    const auto &sum = std::get<Binary>(tree[tree.root()]);
+    CHECK(locations[sum.rhs].lower() == Location(3, 16));
+    CHECK(locations[sum.rhs].upper() == Location(3, 18));
+    // A Parens node's span includes its parentheses, but its operand's does not.
+    CHECK(locations[sum.lhs].lower() == Location(3, 10));
+    CHECK(locations[sum.lhs].upper() == Location(3, 13));
+    const auto inner = std::get<Parens>(tree[sum.lhs]).inner;
+    CHECK(locations[inner].lower() == Location(3, 11));
+    CHECK(locations[inner].upper() == Location(3, 12));
+  }
+}
 
+TEST_CASE("Expression parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+  SECTION("location counter") {
+    const Options leading_dot{.identifiers = Options::Identifiers::LeadingDot};
+    const auto unnamed = parse(".", Location(0, 0), leading_dot);
+    REQUIRE(std::holds_alternative<Error>(unnamed));
+    CHECK(std::get<Error>(unnamed).matches(NullaryError::LocationCounter_Unavailable));
+  }
+  SECTION("Function calls") {
+    const Options options{.percent_identifiers = true, .functions = functions};
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options); };
+    const auto short_by_one_arg = call("%add(1)");
+    REQUIRE(std::holds_alternative<Error>(short_by_one_arg));
+    CHECK(std::get<Error>(short_by_one_arg).matches(UnaryError::Function_WrongArity, "%add"));
+    // Identifiers with % must be functions
+    const auto unknown = call("%nope(1)"), uncalled = call("%twice 1");
+    REQUIRE(std::holds_alternative<Error>(unknown));
+    CHECK(std::get<Error>(unknown).matches(UnaryError::Function_Unknown, "%nope"));
+    REQUIRE(std::holds_alternative<Error>(uncalled));
+    CHECK(std::get<Error>(uncalled).matches(NullaryError::Syntax_ExpectedOpenParen));
+  }
+  SECTION("ConstEval calls") {
+    const Options options{.percent_identifiers = true, .functions = functions};
+    const auto call = [&](const char *source) { return parse(source, Location(0, 0), options, {}, constant_of); };
     const auto error = [&](const char *source) {
       auto result = call(source);
       REQUIRE(std::holds_alternative<Error>(result));
@@ -245,13 +283,6 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
     const auto unavailable = parse("%defined(k)", Location(0, 0), options);
     REQUIRE(std::holds_alternative<Error>(unavailable));
     CHECK(std::get<Error>(unavailable).matches(UnaryError::Function_Unavailable, "%defined"));
-  }
-  SECTION("Consume no input if the text does not start with an expression") {
-    for (const char *source :
-         {"", "   ", ",d", "\"str\"", ")", "\n", "*x", "; comment", "'ab'", "''", "99999999999999999999", "0x"}) {
-      CAPTURE(source);
-      CHECK(std::holds_alternative<NoExpression>(parse(source)));
-    }
   }
   SECTION("Report true syntax errors") {
     struct Case {
@@ -275,23 +306,5 @@ TEST_CASE("Expression parser", "[scope:core][scope:core.langs][kind:unit][arch:*
       CHECK(error.location.upper() == Location(0, c.upper));
       CHECK(error.matches(c.code));
     }
-  }
-  SECTION("Locations are relative to the origin") {
-    const auto parse_result = parse("(a) + bb", Location(3, 10));
-    const auto &result = parsed(parse_result);
-    const auto &tree = result.tree;
-    const auto &locations = result.locations;
-    REQUIRE(locations.size() == tree.nodes().size());
-    CHECK(locations[tree.root()].lower() == Location(3, 10));
-    CHECK(locations[tree.root()].upper() == Location(3, 18));
-    const auto &sum = std::get<Binary>(tree[tree.root()]);
-    CHECK(locations[sum.rhs].lower() == Location(3, 16));
-    CHECK(locations[sum.rhs].upper() == Location(3, 18));
-    // A Parens node's span includes its parentheses, but its operand's does not.
-    CHECK(locations[sum.lhs].lower() == Location(3, 10));
-    CHECK(locations[sum.lhs].upper() == Location(3, 13));
-    const auto inner = std::get<Parens>(tree[sum.lhs]).inner;
-    CHECK(locations[inner].lower() == Location(3, 11));
-    CHECK(locations[inner].upper() == Location(3, 12));
   }
 }

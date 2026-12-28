@@ -82,7 +82,7 @@ static const std::array<Case, 30> CASES{{
 } // namespace
 
 TEST_CASE("RISCV ASM source formatting",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   SECTION("a line formats back to its canonical spelling") {
     // Source on the left, the text it must format to on the right. Columns are 9/8/18 wide, and
     // trailing space is trimmed, so a line with no comment ends at its last operand.
@@ -98,7 +98,7 @@ TEST_CASE("RISCV ASM source formatting",
 }
 
 TEST_CASE("RISCV ASM source formatting of symbol-only lines",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   // The comment starts in column 35 (9 + 8 + 18 wide columns)
   const std::string comment_pad(31, ' ');
   SECTION("lone symbol") {

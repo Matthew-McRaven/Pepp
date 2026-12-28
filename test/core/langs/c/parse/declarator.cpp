@@ -22,7 +22,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser diagnoses invalid derived types",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int f[n]; void v[2]; int z[0]; int h[1.5];\n"
                                       "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
@@ -34,7 +34,7 @@ TEST_CASE("C parser diagnoses invalid derived types",
 }
 
 TEST_CASE("C parser diagnoses invalid parameters",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "void d(int x, int x); void m(int, void); void s(static int);\n"
                                       "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"

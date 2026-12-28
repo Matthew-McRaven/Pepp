@@ -162,7 +162,7 @@ TEST_CASE("Allocator String Pooling", "[kind:unit][arch:*][!throws][tc2][scope:c
   }
 }
 
-TEST_CASE("String pool with null-termination", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("String pool with null-termination", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   SECTION("Null terminator included in length") {
     Pool p;
     auto handle = p.insert_null_terminated("main");
@@ -207,7 +207,7 @@ TEST_CASE("String pool with null-termination", "[kind:unit][arch:*][!throws][tc2
   }
 }
 
-TEST_CASE("String pool null-terminated sharing", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("String pool null-terminated sharing", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   SECTION("A tail shares the container's terminator") {
     Pool p;
     auto container = p.insert_null_terminated("mainCln"); // "mainCln\0"
@@ -261,7 +261,7 @@ TEST_CASE("String pool null-terminated sharing", "[kind:unit][arch:*][!throws][t
   }
 }
 
-TEST_CASE("String pool NullTerminated ordering", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("String pool NullTerminated ordering", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   // The comparator gained overloads that treat a trailing '\0' as present without it being stored.
   // They must order identically to the previous forms.
   SECTION("A NullTerminated key finds what the materialized form finds") {
@@ -288,7 +288,7 @@ TEST_CASE("String pool NullTerminated ordering", "[kind:unit][arch:*][!throws][t
   }
 }
 
-TEST_CASE("String pool comparator context", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("String pool comparator context", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   // Less holds a raw pointer to the pool it resolves handles against.
   SECTION("A default-constructed pool compares against itself") {
     Pool p;

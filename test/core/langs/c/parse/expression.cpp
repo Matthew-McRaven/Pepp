@@ -23,7 +23,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser diagnoses invalid numeric constants",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999;\n");
@@ -40,13 +40,13 @@ TEST_CASE("C parser diagnoses invalid numeric constants",
 }
 
 TEST_CASE("C parser rejects mixed string prefixes and unencodable literals",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("unsigned a = sizeof(u\"a\" U\"b\"); unsigned b = sizeof(\"\xC2\" L\"c\");\n", MixedStringPrefixes,
                  UnconvertibleString);
 }
 
 TEST_CASE("C parser diagnoses invalid compound literals",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("struct Pt { int x, y; }; int nc;\n"
                  "int fv = ((struct Pt){.x = 7}).x; int *bc = (int[]){nc};\n"
                  "int bi = (void){}; int be = (int){1, 2}; int ba = (_Alignas(1) int){1};\n"
@@ -56,7 +56,7 @@ TEST_CASE("C parser diagnoses invalid compound literals",
 }
 
 TEST_CASE("C parser diagnoses invalid compound literal storage classes",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("int fr = (register int){4}; constexpr int fc = (register int){4};\n"
                  "void g(int n) {\n"
                  "  int *ar = &(register int){5}; int tl = (thread_local int){6}; int sn = (static int){n};\n"
@@ -69,7 +69,7 @@ TEST_CASE("C parser diagnoses invalid compound literal storage classes",
 }
 
 TEST_CASE("C parser rejects a tag in a constexpr compound literal",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("void g(void) {\n"
                  "  int ct = (constexpr struct T { int a; }){1};\n"
                  "  int cb = (constexpr int){sizeof(struct U { int b; })};\n"
@@ -78,7 +78,7 @@ TEST_CASE("C parser rejects a tag in a constexpr compound literal",
 }
 
 TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "typedef int T; int re(int); float fv; float fq;\n"
                                       "int ua = nothing; int ub = T;\n"
@@ -93,7 +93,7 @@ TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
 }
 
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int re(int); float fv; const int cq = 1;\n"
                                       "int cb = (void)0 ? 1 : 2; int ca = 1 ? re : 2; int cc = 1 ? 2 3;\n"
@@ -113,7 +113,7 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
 }
 
 TEST_CASE("C parser diagnoses invalid increment expressions",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "const int cq = 1; void *vp;\n"
                                       "int inc_const = ++cq; int dec_const = cq--; int inc_void = vp++;\n"
@@ -125,7 +125,7 @@ TEST_CASE("C parser diagnoses invalid increment expressions",
 }
 
 TEST_CASE("C parser diagnoses invalid generic selections",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int dd = _Generic(1, default: 1, default: 2);\n"
                                       "int cc = _Generic(1, int: 1, signed int: 2);\n"
@@ -141,7 +141,7 @@ TEST_CASE("C parser diagnoses invalid generic selections",
 }
 
 TEST_CASE("C parser diagnoses invalid nullptr_t operands",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   // Reading n is not constant, although each of its three conversions is valid. No other type converts to nullptr_t,
   // and relational operators reject it.
@@ -154,7 +154,7 @@ TEST_CASE("C parser diagnoses invalid nullptr_t operands",
 }
 
 TEST_CASE("C parser rejects nullptr_t comparisons, conditionals and casts",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   check_messages("typeof(nullptr) n; int *p; int c;\n"
                  "unsigned a = sizeof(n == p); unsigned b = sizeof(n == 1); unsigned r = sizeof(n < n);\n"
                  "unsigned x = sizeof(c ? nullptr : 0); unsigned y = sizeof(c ? n : 0);\n"

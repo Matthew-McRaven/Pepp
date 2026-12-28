@@ -21,7 +21,7 @@
 #include <utility>
 #include "core/link/link_config.hpp"
 
-TEST_CASE("C sources in an executable", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+TEST_CASE("C sources in an executable", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {
   using namespace pepp::tc;
 
   const auto build = [](std::string header) {

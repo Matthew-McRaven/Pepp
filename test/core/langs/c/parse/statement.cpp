@@ -22,7 +22,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser rejects invalid function definitions and resumes",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "void v(void) { return 1; } int m(void) { return; }\n"
                                       "int *p(int q) { return 1; } int s(void) { goto 1; ) ; }\n"
@@ -44,7 +44,7 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
 }
 
 TEST_CASE("C parser rejects incomplete types in a function definition",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   // A prototype, unlike a definition, may name incomplete types.
   const auto unit = parse_source(ctx, "struct S; struct S d(struct S);\n"
@@ -55,7 +55,7 @@ TEST_CASE("C parser rejects incomplete types in a function definition",
 }
 
 TEST_CASE("C parser rejects invalid and unsupported block items",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(
       ctx, "int a(void) { { typedef int U; return; } } int k = sizeof U;\n"
@@ -83,7 +83,7 @@ TEST_CASE("C parser rejects invalid and unsupported block items",
 }
 
 TEST_CASE("C parser rejects invalid branches, loops and jumps",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "struct S { int i; } s;\n"
                     "void f(int x) {\n"

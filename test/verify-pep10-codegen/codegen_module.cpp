@@ -103,7 +103,7 @@ define @twice(%x: i32) -> i32 {
   CHECK(codegen({.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole}).size() < codegen({}).size());
 }
 
-TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {
   // The 2-byte return address and the 4-byte %wide bring the frame of @large_frame to 65536 bytes.
   constexpr std::string_view il = R"(form tac
 @local = global <{ i16 1 }> {thread_local}

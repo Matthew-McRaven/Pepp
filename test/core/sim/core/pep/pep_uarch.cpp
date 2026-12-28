@@ -231,7 +231,7 @@ TEST_CASE("Standard Pep microcode systems", "[scope:core][scope:core.sim][kind:i
   CHECK(run(*sys, *cpu, "A=0") == CycleStatus::Ok);
 }
 
-TEST_CASE("Pep microcode unit tests", "[scope:core][scope:core.sim][kind:int][arch:pep10]") {
+TEST_CASE("Pep microcode unit tests", "[scope:core][scope:core.sim][kind:int][arch:pep10][!throws]") {
   auto [sys, mem, cpu] = make_system(PepMicroCPU::ISA::Pep10, 1);
   const u8 a = offset(NamedRegister::A), x = offset(NamedRegister::X);
   // Copies X to A. IR is 3 bytes wide, and M1 is read-only.

@@ -235,38 +235,6 @@ TEST_CASE("tvm::Interpreter: STEPREG", "[scope:core][scope:core.dbg][kind:unit][
     CHECK(scan->read<u8>(hi) == 0x3);
   }
 
-  SECTION("A register the scan refuses to write sets F rather than stopping") {
-    RegisterScan::Register r{};
-    r.order = bits::Order::BigEndian;
-    r.byte_width = 2;
-    // Denied to the host as well as the guest: replay is a host write, so denying only the guest would let it
-    // through and there would be no refusal to observe.
-    r.guest_access = RegisterScan::Register::Access::Read;
-    r.host_access = RegisterScan::Register::Access::Read;
-    r.restore_on_step_back = false;
-    r.target = mem->id();
-    r.loc = Address{0x100};
-    r.name = "ro";
-    scan->expose(r);
-    auto ref = *scan->find("ro");
-
-    tb.begin(S);
-    body(StepRegI(access, ref.reg.value, ref.field.value).encode(std::array<u8, 1>{0x01}));
-    auto loc = tb.commit(S);
-
-    // A refused register is an F for a following BRF rather than a halt -- but reaching HALT soft-stops, and that
-    // clears F. So step the one instruction instead of running to completion, and read F while it still means
-    // something. The payload is immediate, so this needs no DP and can skip run()'s setup entirely.
-    auto blaster = sys->make_trace_interpreter();
-    blaster->update_ip(loc.code);
-    blaster->step();
-
-    CHECK(!blaster->stopped()); // the machine is still live: the write failed, the program did not
-    CHECK(blaster->csrs().F == 1);
-    // And the refusal really did stop the write from landing.
-    CHECK(scan->read<u16>(ref) == 0x0000);
-  }
-
   SECTION("An unknown register is refused") {
     tb.begin(S);
     body(StepRegI(access, 0xFFFF, 0).encode(std::array<u8, 1>{0x01}));
@@ -276,4 +244,45 @@ TEST_CASE("tvm::Interpreter: STEPREG", "[scope:core][scope:core.dbg][kind:unit][
     blaster->run(loc);
     CHECK(blaster->stop_cause() == tvm::StopCause::RegisterInvalid);
   }
+}
+
+TEST_CASE("tvm::Interpreter: STEPREG sets F if the scan refuses the write",
+          "[scope:core][scope:core.dbg][kind:unit][arch:pep10][!throws]") {
+  using namespace tvm::EncodedOp;
+  auto [sys, mem] = make_system();
+  tvm::TraceBuffer tb(sys->buffer_manager());
+  auto *scan = sys->register_scan();
+  const u16 access = Operation(Operation::Type::Standard, Operation::Kind::data, S).as_u16();
+
+  auto body = [&](auto enc) { tb.emit_body(S, {enc.data(), enc.size()}); };
+
+  RegisterScan::Register r{};
+  r.order = bits::Order::BigEndian;
+  r.byte_width = 2;
+  // Denied to the host as well as the guest: replay is a host write, so denying only the guest would let it
+  // through and there would be no refusal to observe.
+  r.guest_access = RegisterScan::Register::Access::Read;
+  r.host_access = RegisterScan::Register::Access::Read;
+  r.restore_on_step_back = false;
+  r.target = mem->id();
+  r.loc = Address{0x100};
+  r.name = "ro";
+  scan->expose(r);
+  auto ref = *scan->find("ro");
+
+  tb.begin(S);
+  body(StepRegI(access, ref.reg.value, ref.field.value).encode(std::array<u8, 1>{0x01}));
+  auto loc = tb.commit(S);
+
+  // A refused register is an F for a following BRF rather than a halt -- but reaching HALT soft-stops, and that
+  // clears F. So step the one instruction instead of running to completion, and read F while it still means
+  // something. The payload is immediate, so this needs no DP and can skip run()'s setup entirely.
+  auto blaster = sys->make_trace_interpreter();
+  blaster->update_ip(loc.code);
+  blaster->step();
+
+  CHECK(!blaster->stopped()); // the machine is still live: the write failed, the program did not
+  CHECK(blaster->csrs().F == 1);
+  // And the refusal really did stop the write from landing.
+  CHECK(scan->read<u16>(ref) == 0x0000);
 }

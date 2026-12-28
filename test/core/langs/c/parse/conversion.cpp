@@ -44,7 +44,7 @@ TEST_CASE("C parser recognizes null pointer constants",
 }
 
 TEST_CASE("C parser promotes the arguments of an unprototyped call",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileOptions options;
   options.std = CStd::C17;
   CompileContext ctx(rv32_data_layout(), options);
@@ -59,7 +59,7 @@ TEST_CASE("C parser promotes the arguments of an unprototyped call",
 }
 
 TEST_CASE("C parser diagnoses invalid sizeof and alignof operands and casts",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
                                       "int sz = alignof 4; int yz = (int)(void)1;\n"
@@ -72,7 +72,8 @@ TEST_CASE("C parser diagnoses invalid sizeof and alignof operands and casts",
                  to_string(SizeofTypeofBitField, "typeof"), to_string(InvalidOperand, "&"));
 }
 
-TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid calls",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int qa; int *nr; void nothing(void); int take(int, int *);\n"
@@ -88,7 +89,7 @@ TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][sc
 }
 
 TEST_CASE("C parser diagnoses invalid pointer operands",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int *nr;\n"
                                       "int ph = &1; int pi = *1;\n"

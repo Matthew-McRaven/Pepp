@@ -26,7 +26,7 @@
 using namespace c_parser_test;
 
 TEST_CASE("C parser resumes after malformed declarators",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int partial, ; int missing\nconst unsigned good;\n"
                                       "int (*p int a[3][] int b[2 int *_Atomic const q;\n"
@@ -49,7 +49,7 @@ TEST_CASE("C parser resumes after malformed declarators",
 }
 
 TEST_CASE("C parser resumes after a bad member",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   // Recovery skips from a bad member or enumerator through the ';' after the closing '}'.
   const auto unit = parse_source(ctx, "struct S { void v; int x; } const lost; int good;\n"
@@ -68,7 +68,7 @@ TEST_CASE("C parser resumes after a bad member",
 }
 
 TEST_CASE("C parser reports missing syntax after the last token",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "#define DECL(n) int n\nDECL(value)\n");
   REQUIRE(unit.declarations.size() == 1);
@@ -136,7 +136,7 @@ const MalformedDeclaration malformed_declarations[] = {
 } // namespace
 
 TEST_CASE("C parser reports a malformed declaration once and resumes",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   for (const auto &[rule, source, message, declaration_count, invocation_row] : malformed_declarations) {
     DYNAMIC_SECTION(rule) {
       CompileContext ctx(rv32_data_layout());

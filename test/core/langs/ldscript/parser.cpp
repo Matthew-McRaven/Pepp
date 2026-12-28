@@ -99,13 +99,19 @@ TEST_CASE("ld script expressions", "[scope:core][scope:core.langs][kind:unit][ar
     CHECK(result.after.rest() == ";\nnext");
     CHECK(result.after.location() == Location(1, 19));
     // The ALIGN overload is chosen by arity.
-    const auto one = parse_ld("ALIGN(4)"), two = parse_ld("ALIGN(., 4)"), three = parse_ld("ALIGN(1, 2, 3)");
+    const auto one = parse_ld("ALIGN(4)"), two = parse_ld("ALIGN(., 4)");
     const auto &one_tree = std::get<expr::Parsed>(one).tree, &two_tree = std::get<expr::Parsed>(two).tree;
     CHECK(std::get<expr::Call>(one_tree[one_tree.root()]).function->parameters.size() == 1);
     CHECK(std::get<expr::Call>(two_tree[two_tree.root()]).function->parameters.size() == 2);
-    REQUIRE(std::holds_alternative<expr::Error>(three));
-    CHECK(std::get<expr::Error>(three).matches(expr::UnaryError::Function_WrongArity, "ALIGN"));
   }
+}
+
+TEST_CASE("ld script expression errors", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+  const auto options = expression_options();
+  const expr::NameLocationCounter name = [] { return std::string("."); };
+  const auto three = expr::parse("ALIGN(1, 2, 3)", Location(0, 0), options, name);
+  REQUIRE(std::holds_alternative<expr::Error>(three));
+  CHECK(std::get<expr::Error>(three).matches(expr::UnaryError::Function_WrongArity, "ALIGN"));
 }
 
 TEST_CASE("ld script parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
@@ -176,26 +182,27 @@ SECTIONS
     const auto &assignment = std::get<Assignment>(inner[1]);
     CHECK(spans(assignment.source_interval, Location(1, 38), Location(1, 48)));
   }
-  SECTION("Failed parsing does not halt parsing") {
-    // Each line is a different form of failure. OUTPUT_FORMAT needs a ; because synchronize() looks for a } or ;.
-    const auto text = R"(OUTPUT_FORMAT(elf32-unknown);
+}
+
+TEST_CASE("ld script parser resumes after errors", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+  // Each line is a different form of failure. OUTPUT_FORMAT needs a ; because synchronize() looks for a } or ;.
+  const auto text = R"(OUTPUT_FORMAT(elf32-unknown);
 ENTRY(_start)
 x = (1;
 SECTIONS { .text : { *(.text } }
 y = 2;
 z = 4)";
-    pepp::tc::DiagnosticTable diag;
-    const auto script = parse(diag, text);
-    CHECK(to_string(script) == "ENTRY(_start)\ny = 2;\n");
-    const auto errors = reported(diag);
-    REQUIRE(errors.size() == 4);
-    CHECK(errors[0].message == to_string(UnaryError::Format_Unknown, "elf32-unknown"));
-    CHECK(errors[0].at == Location(0, 14));
-    CHECK(errors[1].message.starts_with("invalid expression"));
-    CHECK(errors[1].at.row == 2);
-    CHECK(errors[2].message == to_string(NullaryError::Name_Expected));
-    CHECK(errors[2].at.row == 3);
-    CHECK(errors[3].message == to_string(UnaryError::Token_Expected, ";"));
-    CHECK(errors[3].at == Location(5, 5));
-  }
+  pepp::tc::DiagnosticTable diag;
+  const auto script = parse(diag, text);
+  CHECK(to_string(script) == "ENTRY(_start)\ny = 2;\n");
+  const auto errors = reported(diag);
+  REQUIRE(errors.size() == 4);
+  CHECK(errors[0].message == to_string(UnaryError::Format_Unknown, "elf32-unknown"));
+  CHECK(errors[0].at == Location(0, 14));
+  CHECK(errors[1].message.starts_with("invalid expression"));
+  CHECK(errors[1].at.row == 2);
+  CHECK(errors[2].message == to_string(NullaryError::Name_Expected));
+  CHECK(errors[2].at.row == 3);
+  CHECK(errors[3].message == to_string(UnaryError::Token_Expected, ";"));
+  CHECK(errors[3].at == Location(5, 5));
 }
