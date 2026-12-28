@@ -114,6 +114,37 @@ g:       ADDA    2,s
   check_random_assignments(il, caller);
 }
 
+TEST_CASE("Pep/10 omits instructions for undef", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+  ssa::Module module;
+  support::SourceFileTable sources;
+  const ssa::Function &fn = parse_function(R"(form tac
+!pair = { i16, i16 }
+@w = global <{ i16 0 }>
+declare @h(i16, i16, i16 {byval = !pair})
+define @f() -> i16 {
+^start:
+  %x = copy undef : (i16) -> i16
+  store undef, @w : (i16, i16) -> ()
+  call @h(undef, undef, undef) : (i16, i16, i16 {byval = !pair}) -> ()
+  store %x, @w : (i16, i16) -> ()
+  ret undef
+}
+)",
+                                           module, sources);
+  // %x still has a slot, since the last store reads it.
+  CHECK(context_source(*select_code(fn, module, in_memory(fn))) == R"(         .EXPORT f
+f:
+         SUBSP   2,i
+         SUBSP   6,i
+         CALL    h
+         ADDSP   6,i
+         LDWA    .L0,s
+         STWA    w,d
+         ADDSP   2,i
+         RET
+.L0:     .EQUATE 0           ;x)");
+}
+
 TEST_CASE("Pep/10 indirect call selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // @f calls @g and @h through pointers loaded from a table, @r through the parameter %p, and @k through a pointer with
   // an unknown base. @h returns 2 * %a + %b, so passing %h as %a and subtracting %h twice from the result leaves %v2,
