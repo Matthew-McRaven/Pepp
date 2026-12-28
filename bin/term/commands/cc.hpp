@@ -67,6 +67,8 @@ public:
     pepp::tc::backend::CodeGenOptimizations enabled_optimizations{};
     pepp::tc::backend::CodeGenOptimizations disabled_optimizations{};
     term::PipelineOptions pipeline;
+    // Set by the -g options. Level 0 clears it.
+    bool debug_info = false;
   };
 
   explicit CcTask(Options opts);

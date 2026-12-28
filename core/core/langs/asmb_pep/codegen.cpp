@@ -421,7 +421,7 @@ pepp::tc::ElfResult pepp::tc::pepp_to_elf(std::vector<std::pair<SectionDescripto
                                           pepp::bts::ElfMachineType machine, bits::span<const Listing> listings) {
   using namespace pepp::bts;
   SPDLOG_INFO("Creating pep ELF");
-  auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols);
+  auto ret = sections_to_elf(ElfBits::b32, ElfEndian::be, machine, prog, object_code, symbols, files);
 
   // Pep/10 addresses are 2 bytes.
   const auto abs16 = bits::to_underlying(RelocationsPep::R_PEP10_ABS16);

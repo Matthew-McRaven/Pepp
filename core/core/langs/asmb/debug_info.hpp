@@ -145,9 +145,8 @@ void write_listing_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::strin
   detail::describe_unit(out, unit, name);
 }
 
-// Fills the sections of debugSections: the line programs, the source's range list and macros, and a compile unit for
-// each line program. Each listing gets a line program and a compile unit without DW_AT_ranges. Returns the source's
-// line table, in section offsets.
+// Fills debugSections, or writes nothing if debug info is off. Returns the source's line table in section offsets
+// either way.
 template <typename Address>
 std::vector<pepp::bts::LineRange>
 write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
@@ -160,6 +159,7 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
   // Map every row, symbol and macro before writing the line program's header, which lists the files.
   DebugFileTable file_table(files);
   auto rows = detail::source_line_rows(prog, addrs, file_table);
+  if (!files.debug_info) return rows;
   const auto symbols = detail::defined_symbols(prog, file_table);
   for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {

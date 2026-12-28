@@ -140,6 +140,15 @@ constexpr PassFOption pass_f_options[] = {{"gcse-after-reload", backend::CodeGen
                                           {"peephole2", backend::CodeGenOptimizations::Peephole},
                                           {"reorder-blocks", backend::CodeGenOptimizations::ReorderBlocks}};
 
+// Returns nullopt for a -g option that leaves debug info as it was (e.g., -gcolumn-info).
+std::optional<bool> debug_info_setting(std::string_view name) {
+  const auto level = name.starts_with("gdb") ? name.substr(3) : name;
+  if (level == "0") return false;
+  else if (level.empty() || level == "1" || level == "2" || level == "3") return true;
+  else if (name == "dwarf" || name.starts_with("dwarf-")) return true;
+  else return std::nullopt;
+}
+
 void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
   command
       .add_option_function<std::vector<std::string>>(
@@ -166,8 +175,13 @@ void add_gcc_options(CLI::App &command, CcTask::Options &opts) {
           "programs unchanged, and reject the rest")
       ->option_text("<name>")
       ->allow_extra_args(false);
-  command.add_option_function<std::vector<std::string>>(
-             "-g", [](const auto &) {}, "Ignored")
+  command
+      .add_option_function<std::vector<std::string>>(
+          "-g",
+          [&opts](const std::vector<std::string> &names) {
+            for (const auto &name : names) opts.debug_info = debug_info_setting(name).value_or(opts.debug_info);
+          },
+          "Write debug info, unless the level is 0. Ignore other -g options (e.g., -gcolumn-info)")
       ->option_text("<level>")
       ->allow_extra_args(false);
   command.add_flag_callback("-pipe", [] {}, "Ignored");
@@ -209,12 +223,13 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   if (!is_il) opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
   else if (!read_il(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
   const std::string source_name = term::display_name(input_file);
-  driver_options.debug_files = {.source = source_name, .directory = term::current_directory()};
+  driver_options.debug_files = {
+      .source = source_name, .directory = term::current_directory(), .debug_info = opts.debug_info};
   std::string ast, il;
   if (!is_il && !opts.ast_file.empty()) driver_options.ast = &ast;
   if (!opts.il_file.empty()) driver_options.il = &il;
-  // Like Clang without -g, omit locations from the IL of a C file.
-  driver_options.il_options.debug_info = is_il;
+  // An IL input keeps its locations without -g.
+  driver_options.il_options.debug_info = is_il || opts.debug_info;
   std::optional<DriverResult> result;
   std::optional<std::string> exception_message;
   try {
@@ -278,8 +293,9 @@ std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const Dat
     std::cerr << "error: " << macros.error() << '\n';
     return std::nullopt;
   }
-  const Pep10DriverConfig config{.macros = std::move(*macros),
-                                 .debug_files = {.source = file, .directory = term::current_directory()}};
+  const Pep10DriverConfig config{
+      .macros = std::move(*macros),
+      .debug_files = {.source = file, .directory = term::current_directory(), .debug_info = opts.debug_info}};
   auto result = assemble_pep10(config, {}, std::move(*text));
   const auto presumed_location = [&result](const support::SourceLocation &where) {
     return result.context->line_directives().presumed_location(where.file, where.physical_line());

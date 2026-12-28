@@ -71,7 +71,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
     return c::compile(ctx, pp, pp.open_file(path),
-                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
+                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
   } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
@@ -80,7 +80,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path) {
   auto source = files.read_file(path);
   if (!source) return std::unexpected(fmt::format("{} is missing", path));
-  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*source));
+  return assemble_pep10({.debug_files = {.source = path, .debug_info = false}}, {}, std::move(*source));
 }
 
 // Returns an ELF object built from C or assembly source.
