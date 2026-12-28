@@ -23,27 +23,29 @@ qt_add_qml_module(
   ui/blueprint/PinGridLines.qml
   ui/blueprint/BluePrintEditor.qml
   SOURCES
-  ui/blueprintlibrarymodel.hpp
-  ui/blueprintlibrarymodel.cpp
   ui/componentpropertymodel.hpp
   ui/componentpropertymodel.cpp
   ui/diagramproperty.hpp
   ui/diagramproperty.cpp
   ui/graphiccanvas.hpp
   ui/graphiccanvas.cpp
+  ui/blueprintlibrarymodel.hpp
+  ui/blueprintlibrarymodel.cpp
+  ui/blueprint/customgate.hpp
+  ui/blueprint/customgate.cpp
   ui/pixmaps/mipmappixmap.cpp
   ui/pixmaps/mipmapsource.cpp
   ui/pixmaps/mipmapstore.cpp
   ui/pixmaps/prerotatedpixmap.cpp
-  ui/schematic/component.cpp
   ui/schematic/blueprint.cpp
-  ui/schematic/net.cpp
   ui/schematic/blueprintlibrary.cpp
-  ui/schematic/circuitschematic.cpp
-  ui/schematic/orient.cpp
   ui/schematic/circuitproject.cpp
-    ui/blueprint/customgate.hpp
-    ui/blueprint/customgate.cpp
+  ui/schematic/circuitschematic.cpp
+  ui/schematic/component.cpp
+  ui/schematic/net.cpp
+  ui/schematic/orient.cpp
+  ui/schematic/pin.hpp
+  ui/schematic/pin.cpp
   DEPENDENCIES
   QtQuick)
 
