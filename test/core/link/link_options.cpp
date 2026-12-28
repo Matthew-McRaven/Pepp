@@ -70,7 +70,7 @@ TEST_CASE("e2e linking", "[scope:core][scope:core.link][kind:unit][arch:*]") {
   // A fatal error stops the link.
   const auto missing = do_link(options_of(object_of({{"a", true}}), path("link_options_missing.o")));
   CHECK(entries_of(missing.diagnostics) ==
-        std::vector<Diagnostic>{{Severity::Fatal, InputGroupError::Code::CannotOpen, ConfigInputID{1}}});
+        std::vector<Diagnostic>{{Severity::Fatal, InputGroupError::Code::CannotOpen, LinkInputID{1}}});
   CHECK(messages_of(missing) == std::vector<std::string>{"link_options_missing.o: cannot open file"});
   CHECK(messages_of(do_link(options_of(path("link_options_missing.o")))) ==
         std::vector<std::string>{"link_options_missing.o: cannot open file"});

@@ -39,10 +39,10 @@ template <class Group> struct Describe {
   std::string_view name_of(InputSymbolID id) const { return context.symbols.name(context.symbols.of(id)); }
 
   std::string operator()(std::monostate) const { return std::string(code()); }
-  std::string operator()(ConfigInputID input) const {
+  std::string operator()(LinkInputID input) const {
     return fmt::format("{}: {}", context.input_names.at(input.value), code());
   }
-  std::string operator()(const ConfigInputOffset &at) const {
+  std::string operator()(const LinkInputOffset &at) const {
     return fmt::format("{} at offset {}: {}", context.input_names.at(at.input.value), at.offset, code());
   }
   std::string operator()(const ScriptMessage &at) const {

@@ -35,7 +35,7 @@ struct LinkContext {
   // Null if the link stopped before reading its inputs, or after close_output() moved an error-free output to its file.
   bts::AnyElfGroup group;
   Diagnostics diagnostics;
-  // Indexed by ConfigInputID. Each input's path, or <memory>.
+  // Indexed by LinkInputID. Each input's path, or <memory>.
   std::vector<std::string> input_names;
   // Concatenated contents of parsed input linker scripts in input order.
   tc::ldscript::Script script;
