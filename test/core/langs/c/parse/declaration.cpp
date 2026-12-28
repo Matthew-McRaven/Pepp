@@ -207,7 +207,7 @@ TEST_CASE("C parser completes struct and union definitions",
                                         // C23 6.7.2.1 EXAMPLE 2 and EXAMPLE 4.
                                         "struct v { union { struct { int i, j; }; struct { long k, l; } w; };\n"
                                         "  int m; } v1; struct s { struct { int i; }; int a[]; } e4;\n"
-                                        "struct { unsigned a : 1; int : 0; _Bool b : 1; _BitInt(7) c : 7;\n"
+                                        "struct { unsigned a : 1; int : 0; enum { EB } b : 1; _BitInt(7) c : 7;\n"
                                         "  struct { int : 1; int : 1; int d; }; } bf;\n");
     REQUIRE_FALSE(ctx.has_errors());
     const auto record_of = [&](std::string_view name) {
@@ -358,9 +358,8 @@ TEST_CASE("C parser diagnoses invalid member lists",
                         "struct B { int n; union { struct F f; }; };\n"
                         "struct E { int n; int e[]; struct { int y; }; };\n"
                         "struct b1 { int a : 1.5; }; struct b2 { int : -1; }; struct b3 { _Bool b : 2; };\n"
-                        "struct b4 { int d : 0; }; struct b5 { short : 3; };\n"
-                        "struct b6 { int : 3; }; struct b7 { int : 3; int g[]; };\n"
-                        "struct b8 { enum { B } f : 1; };\n");
+                        "struct b4 { int d : 0; }; struct b5 { float : 3; };\n"
+                        "struct b6 { int : 3; }; struct b7 { int : 3; int g[]; };\n");
   CHECK(unit.declarations.empty());
   check_messages(ctx, to_string(IncompatibleRedefinition, "D"), to_string(DuplicateMember, "a"),
                  to_string(IncompleteMember, "self"), to_string(IncompleteMember, "v"), to_string(FunctionMember, "g"),
@@ -370,7 +369,7 @@ TEST_CASE("C parser diagnoses invalid member lists",
                  to_string(DuplicateMember, "k"), to_string(DuplicateMember, "l"), ExpectedName, ExpectedName,
                  FlexibleArrayInStruct, to_string(FlexibleArrayNotAtEnd, "e"), NotConstant, BitFieldHasNegativeWidth,
                  BitFieldWidthExceedsTypeWidth, to_string(BitFieldHasZeroWidth, "d"), NotIntegralTypeBitField,
-                 NoNamedMembers, to_string(FlexibleArrayEmptyStruct, "g"), NotIntegralTypeBitField);
+                 NoNamedMembers, to_string(FlexibleArrayEmptyStruct, "g"));
   // Each note points at the name in the earlier declaration.
   auto diagnostic = ctx.diagnostics().begin();
   REQUIRE(diagnostic->second.notes.size() == 1);

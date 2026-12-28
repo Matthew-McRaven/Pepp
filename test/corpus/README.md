@@ -70,7 +70,7 @@ A list may omit programs.
 | `do` loops | `load_pre`, `picojpeg`, `regex` |
 | Comma operator | `edn`, `ndes`, `lift` |
 | Variadic functions | none |
-| Bit-fields | none |
+| Bit-fields | `bit_fields` |
 | `volatile` records and arrays | none |
 | Floating point | none |
 | `printf` and `scanf` | none (the manifest skips the book figures calling them) |

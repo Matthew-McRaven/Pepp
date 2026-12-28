@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <optional>
 #include "core/compile/ir_tac/operation.hpp"
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
@@ -53,12 +54,15 @@ void lower_record_initializer(FunctionState &state, const Expression &initialize
 
 // The object designated by an lvalue (C23 6.3.2.1p1).
 struct LValue {
+  // For a bit-field, the address of the bytes to load and store.
   tac::Ref address;
+  // For a bit-field, the access of its declared type.
   ObjectAccess access;
   tac::MemFlags flags;
+  std::optional<BitFieldAccess> bit_field = std::nullopt;
 };
 
-// Appends a Store of a value to the object designated by an lvalue, with the size and flags of the access.
-void append_store(FunctionState &state, tac::Ref value, const LValue &target);
+// Appends a Store to an lvalue. Returns the stored value, which a bit-field truncates to its width.
+tac::Ref append_store(FunctionState &state, tac::Ref value, const LValue &target);
 
 } // namespace pepp::tc::c

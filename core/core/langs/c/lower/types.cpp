@@ -16,10 +16,37 @@
  */
 
 #include "core/langs/c/lower/types.hpp"
+#include <algorithm>
+#include <bit>
+#include <stdexcept>
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/layout.hpp"
+#include "core/math/bitmanip/log2.hpp"
 
 namespace pepp::tc::c {
+
+namespace {
+
+// A range of bytes in a record.
+struct ByteRange {
+  u64 offset;
+  u64 size;
+};
+
+// Returns a power-of-two range inside the record that covers the bytes, or nullopt if none does. Prefers an aligned
+// range no larger than the limit.
+std::optional<ByteRange> covering_range(ByteRange bytes, u64 size_limit, u64 record_size, u8 max_align) noexcept {
+  const u64 end = bytes.offset + bytes.size;
+  const u64 narrowest = std::bit_ceil(bytes.size);
+  for (u64 size = narrowest; size <= size_limit; size *= 2) {
+    const u64 offset = bits::align_down(bytes.offset, std::min<u64>(size, max_align));
+    if (end <= offset + size && offset + size <= record_size) return ByteRange{offset, size};
+  }
+  if (narrowest > record_size) return std::nullopt;
+  return ByteRange{std::min(bytes.offset, record_size - narrowest), narrowest};
+}
+
+} // namespace
 
 std::optional<tac::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept {
   // nullptr_t has the size and alignment of a pointer to a character type (C23 7.21.2p3).
@@ -68,6 +95,26 @@ std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout
   if (!cls || !size) return std::nullopt;
   const auto traits = integer_traits(type);
   return ObjectAccess{*cls, *size, integer_data_type(traits && traits->is_signed, static_cast<u8>(8 * size->size))};
+}
+
+std::optional<BitFieldAccess> bit_field_access(const RecordType &record, const Member &member,
+                                               const DataLayout &layout) {
+  if (!member.width) throw std::logic_error("bit_field_access: the member is not a bit-field");
+  const auto declared = object_access(member.type.type, layout);
+  if (!declared) return std::nullopt;
+  const u16 width = *member.width;
+  const u64 start = data_bit_offset(member, layout);
+  const u64 first_byte = start / 8;
+  const ByteRange bytes{first_byte, bits::ceil_div(start + width, 8) - first_byte};
+  const auto range = covering_range(bytes, declared->layout.size, record.layout().size, layout.max_align);
+  if (!range) return std::nullopt;
+  const tac::DataType load{declared->load.encoding, static_cast<u8>(8 * range->size)};
+  const ObjectLayout storage_layout{range->size, static_cast<u32>(std::min<u64>(range->size, layout.max_align))};
+  const u64 position = bit_position(start - 8 * range->offset, width, load.bits, layout);
+  return BitFieldAccess{.storage = {tac::promoted_class(load, layout).value(), storage_layout, load},
+                        .storage_offset = range->offset,
+                        .bit_position = static_cast<u16>(position),
+                        .width = width};
 }
 
 } // namespace pepp::tc::c

@@ -219,8 +219,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
                : fmt::format("a structure may not contain '{}', whose type has a flexible array member", quoted_text);
   case ParseErrorCode::FlexibleArrayInArray: return "an array element may not have a flexible array member";
   case ParseErrorCode::FlexibleArrayInitialization: return "initialization of a flexible array member";
-  case ParseErrorCode::NotIntegralTypeBitField:
-    return "a bit-field must have type 'bool', 'int', 'unsigned int' or '_BitInt'";
+  case ParseErrorCode::NotIntegralTypeBitField: return "a bit-field must have an integer type";
   case ParseErrorCode::BitFieldHasNegativeWidth: return "a bit-field cannot have a negative width";
   case ParseErrorCode::BitFieldWidthExceedsTypeWidth: return "a bit-field cannot be wider than its type";
   case ParseErrorCode::BitFieldHasZeroWidth: return fmt::format("bit-field '{}' cannot have a width of 0", quoted_text);

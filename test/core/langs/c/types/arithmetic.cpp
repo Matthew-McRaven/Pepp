@@ -60,6 +60,14 @@ TEST_CASE("C integer promotions use the target int range",
     CHECK(flag->has_fixed_underlying_type());
     CHECK(can_assign(flag, ctx.types().pointer_to({int_type, {}}), ctx.types(), builtins));
 
+    // The width decides whether a bit-field promotes, unless its type is bit-precise.
+    const auto int_width = static_cast<u16>(8 * layout.int_t.size);
+    const auto *ullong_type = builtins.get(IntKind::ULLong);
+    CHECK(bit_field_promotion(ullong_type, int_width - 1, builtins) == TypeRef{int_type});
+    CHECK(bit_field_promotion(ullong_type, int_width, builtins) == TypeRef{builtins.get(IntKind::UInt)});
+    CHECK(bit_field_promotion(ullong_type, int_width + 1, builtins) == TypeRef{ullong_type});
+    CHECK(bit_field_promotion(bit_int, 2, builtins) == TypeRef{bit_int});
+
     // The default argument promotions convert float to double, promote integers, and leave other types alone.
     const auto *double_type = builtins.get(BuiltinKind::Double);
     CHECK(default_argument_promotion(builtins.get(BuiltinKind::Float), builtins) == TypeRef{double_type});

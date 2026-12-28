@@ -30,7 +30,6 @@
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
-#include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 
@@ -98,19 +97,12 @@ MemberDeclarator parse_optional_declarator(ParserState &parser, const QualifiedT
   return MemberDeclarator{declarator.name, derive_type(base, declarator.chunks, parser.ctx)};
 }
 
-// Returns true for a type that C23 6.7.2.1p5 requires every implementation to accept. We reject the
-// implementation-defined types, such as enumerations.
-bool is_bit_field_type(TypeRef type) noexcept {
-  return is_builtin(type, BuiltinKind::Bool) || is_builtin(type, BuiltinKind::Int) ||
-         is_builtin(type, BuiltinKind::UInt) || std::holds_alternative<const BitIntType *>(type);
-}
-
 // <constant-expression> (C23 6.7.2.1)
-// Return a bit-field's width. Reject a bit-field type or width disallowed by C23 6.7.2.1p4 and p5. Callers must consume
-// the ':' first.
+// Return a bit-field's width (C23 6.7.2.1p4). Callers must consume the ':' first.
 u16 parse_bit_field_width(ParserState &parser, const MemberDeclarator &declarator, const Token &name_or_colon) {
   const auto width = parse_conditional_expression(parser);
-  if (!is_bit_field_type(declarator.type.type)) throw error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon);
+  // Accept every integer type, as GCC does. C23 6.7.2.1p5 permits implementation-defined types.
+  if (!is_integer(declarator.type.type)) throw error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon);
   const auto value = evaluate_integer_constant(width);
   if (!value) throw to_parse_error(value.error());
   else if (is_negative(*value)) throw ParseError{ParseErrorCode::BitFieldHasNegativeWidth, width.site};

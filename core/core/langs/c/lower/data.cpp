@@ -36,6 +36,7 @@
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/langs/c/types/type_table.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -46,7 +47,7 @@ struct DataItems {
   std::vector<tac::DataItem> items;
   // The byte offset just past the last item.
   u64 end = 0;
-  // Receives each non-constant element, whose bytes stay zero in the items. If null, such an element is an error.
+  // Receives each non-constant element, whose bits stay zero in the items. If null, such an element is an error.
   std::vector<NonConstantElement> *non_constant = nullptr;
 };
 
@@ -157,14 +158,47 @@ void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayTy
   }
 }
 
-// Appends the elements of a structure's or union's initializer list, each at its member's offset.
+// Appends a bit-field's constant at a bit offset in the object, merging it into a byte shared with an earlier one.
+void append_bits(DataItems &data, u64 start, u64 width, u64 value, const DataLayout &layout) {
+  const tac::DataType byte_type{tac::Encoding::Bits, 8};
+  const u64 end = start + width;
+  for (u64 offset = start / 8; 8 * offset < end; ++offset) {
+    const u64 first = std::max(start, 8 * offset);
+    const u64 count = std::min(end, 8 * offset + 8) - first;
+    const u64 piece =
+        (value >> bit_position(first - start, count, width, layout)) & bits::mask_bits(static_cast<u8>(count));
+    const auto byte = static_cast<i64>(piece << bit_position(first - 8 * offset, count, 8, layout));
+    if (offset < data.end) std::get<i64>(std::get<tac::DataValue>(data.items.back()).value.value) |= byte;
+    else append_item(data, offset, tac::DataValue{byte_type, {byte}}, 1);
+  }
+}
+
+// Appends a bit-field's initializer, given the offset of its record in the object.
+void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const RecordType &record, const Member &member,
+                      const Initializer &initializer, SourceSite site) {
+  const DataLayout &layout = state.ctx.layout();
+  const auto *expression = std::get_if<Expression>(&initializer);
+  // An empty list leaves a scalar zero (C23 6.7.10p11).
+  if (!expression) return;
+  const u64 declared_size = object_layout(member.type.type, layout).value().size;
+  const auto value = scalar_value(state, *expression, member.type.type, declared_size);
+  if (value) {
+    const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
+    return append_bits(data, 8 * offset + data_bit_offset(member, layout), *member.width, constant, layout);
+  } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
+  const auto field = bit_field_access(record, member, layout);
+  if (!field) throw LowerError{LowerErrorCode::BitFieldWithoutAccess, site};
+  data.non_constant->push_back({offset + field->storage_offset, expression, member.type, field});
+}
+
+// Appends the elements of a structure's or union's initializer list, each in its member's place.
 void append_record(ModuleState &state, DataItems &data, u64 offset, const RecordType &record,
                    const InitializerList &list, SourceSite site) {
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
-    if (member.width) throw LowerError{LowerErrorCode::BitFieldInitializer, element_site};
-    append_object(state, data, offset + member.offset, member.type, element.value, element_site);
+    if (member.width) append_bit_field(state, data, offset, record, member, element.value, element_site);
+    else append_object(state, data, offset + member.offset, member.type, element.value, element_site);
   }
 }
 

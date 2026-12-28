@@ -586,6 +586,11 @@
       "source": "programs/tarai.c",
       "result": 900,
       "benchmark": true
+    },
+    {
+      "name": "bit_fields",
+      "source": "programs/bit_fields.c",
+      "result": 844
     }
   ]
 }

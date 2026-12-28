@@ -36,7 +36,6 @@ enum class LowerErrorCode {
   VolatileAggregate,
   VolatileRecord,
   VolatileAggregateInitializer,
-  BitFieldInitializer,
   FloatingInitializer,
   NotConstantInitializer,
   InitializerWithoutValueClass,
@@ -44,7 +43,7 @@ enum class LowerErrorCode {
   EmbedInWideArray,
   UndeclaredEntity,
   IncompleteRecord,
-  BitFieldMember,
+  BitFieldWithoutAccess,
 };
 
 // The rejection of a construct not lowered yet. Any lowering function may throw it, and lower_to_tac() reports it.

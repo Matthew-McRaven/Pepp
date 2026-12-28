@@ -43,6 +43,13 @@ std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) 
 // 0 for any other incomplete type.
 u32 type_alignment(TypeRef type, const DataLayout &layout) noexcept;
 
+// Returns a bit-field's distance in bits from the least significant bit of an integer, given its distance from the bit
+// allocated first, or the reverse. Big-endian targets allocate from the most significant bit down.
+u64 bit_position(u64 distance, u64 width, u64 integer_bits, const DataLayout &layout) noexcept;
+
+// Returns the distance in bits from the start of a record to the first bit allocated to a bit-field member.
+u64 data_bit_offset(const Member &member, const DataLayout &layout);
+
 // Set each member's offset and each bit-field's bit position, and return the record's layout or why it has none. Every
 // target places bit-fields by the RISC-V psABI's rules, and a big-endian one allocates from the most significant bit.
 // An alignment specifier can raise a member's alignment above its type's. Callers must pass no bit-field wider than its

@@ -35,7 +35,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::VolatileAggregate: return "a volatile aggregate";
   case LowerErrorCode::VolatileRecord: return "a volatile record";
   case LowerErrorCode::VolatileAggregateInitializer: return "a volatile aggregate initializer";
-  case LowerErrorCode::BitFieldInitializer: return "a bit-field initializer";
   case LowerErrorCode::FloatingInitializer: return "a floating initializer";
   case LowerErrorCode::NotConstantInitializer: return "an initializer that is not constant";
   case LowerErrorCode::InitializerWithoutValueClass: return "an initializer of a type with no value class";
@@ -43,7 +42,7 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::EmbedInWideArray: return "an #embed run in a wide array";
   case LowerErrorCode::UndeclaredEntity: return "the address of an undeclared entity";
   case LowerErrorCode::IncompleteRecord: return "an incomplete record";
-  case LowerErrorCode::BitFieldMember: return "a bit-field member";
+  case LowerErrorCode::BitFieldWithoutAccess: return "a bit-field without a 1, 2, 4 or 8-byte access inside its record";
   }
   PEPP_UNREACHABLE();
 }

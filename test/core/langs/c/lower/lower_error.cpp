@@ -40,14 +40,13 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {VolatileAggregate, "struct s { int a; }; volatile struct s v; void f(struct s x) { v = x; }"},
       {VolatileRecord, "struct s { int a; }; volatile struct s v; void f(void) { struct s x = v; }"},
       {VolatileAggregateInitializer, "void f(int n) { volatile struct { int a; } x = {n}; }"},
-      {BitFieldInitializer, "struct { int a : 3; } x = {1};"},
       {FloatingInitializer, "double x = 1;"},
       {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
       {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
       {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
       {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
-      {BitFieldMember, "struct s { int a : 3; }; void f(struct s *p) { p->a = 1; }"},
+      {BitFieldWithoutAccess, "struct s { long long a : 40; }; int f(struct s *p) { return p->a; }"},
   };
   for (const auto &[code, source] : sources) {
     INFO(source);

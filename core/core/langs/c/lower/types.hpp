@@ -63,4 +63,20 @@ tac::DataType abi_type(const ObjectAccess &access) noexcept;
 // type.
 std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept;
 
+// The storage of a bit-field, and the field's place in it.
+struct BitFieldAccess {
+  // Signed or unsigned like the bit-field.
+  ObjectAccess storage;
+  // In bytes from the start of the record.
+  u64 storage_offset;
+  // The distance in bits from the least significant bit of the loaded integer to that of the bit-field.
+  u16 bit_position;
+  u16 width;
+};
+
+// Returns the access loading a bit-field from inside its record, or nullopt if no load of a power-of-two size fits
+// (e.g., 20 bits in a 3-byte record).
+std::optional<BitFieldAccess> bit_field_access(const RecordType &record, const Member &member,
+                                               const DataLayout &layout);
+
 } // namespace pepp::tc::c
