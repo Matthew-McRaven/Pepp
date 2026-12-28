@@ -19,7 +19,7 @@
 #include <bit>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/langs/c/types/layout.hpp"

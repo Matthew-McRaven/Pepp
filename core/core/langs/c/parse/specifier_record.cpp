@@ -25,7 +25,7 @@
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
-#include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/arithmetic.hpp"

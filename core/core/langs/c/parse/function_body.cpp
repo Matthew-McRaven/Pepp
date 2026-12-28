@@ -17,7 +17,7 @@
 #include "core/langs/c/parse/function_body.hpp"
 #include <unordered_set>
 #include "core/langs/c/parse/ordinary_identifier.hpp"
-#include "core/langs/c/parse/statement_compound.hpp"
+#include "core/langs/c/parse/statement.hpp"
 
 namespace pepp::tc::c {
 

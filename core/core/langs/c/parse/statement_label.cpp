@@ -14,12 +14,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/statement_label.hpp"
 #include <utility>
 #include "core/langs/c/ast/constant_expression.hpp"
-#include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/statement.hpp"
-#include "core/langs/c/parse/statement_compound.hpp"
 
 namespace pepp::tc::c {
 

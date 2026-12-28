@@ -14,16 +14,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_postfix.hpp"
 #include "core/langs/c/lex/operator.hpp"
-#include "core/langs/c/parse/expression_address.hpp"
-#include "core/langs/c/parse/expression_binary.hpp"
-#include "core/langs/c/parse/expression_call.hpp"
-#include "core/langs/c/parse/expression_comma.hpp"
-#include "core/langs/c/parse/expression_compound_literal.hpp"
-#include "core/langs/c/parse/expression_increment.hpp"
-#include "core/langs/c/parse/expression_member.hpp"
-#include "core/langs/c/parse/expression_primary.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 
 namespace pepp::tc::c {

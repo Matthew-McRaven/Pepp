@@ -14,7 +14,6 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/statement_compound.hpp"
 #include <span>
 #include <vector>
 #include "core/langs/c/parse/declaration.hpp"
@@ -22,7 +21,6 @@
 #include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/statement.hpp"
-#include "core/langs/c/parse/statement_label.hpp"
 
 namespace pepp::tc::c {
 

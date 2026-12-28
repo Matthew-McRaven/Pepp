@@ -14,8 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_compound_literal.hpp"
-#include "core/langs/c/parse/expression_postfix.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/initialization.hpp"
 #include "core/langs/c/parse/initializer.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
@@ -44,7 +43,7 @@ std::optional<ParseError> compound_literal_error(const TypeName &name, const Sou
   else return std::nullopt;
 }
 
-// '(' [<storage-class-specifiers>] <type-name> ')' <braced-initializer> (C23 6.5.2.5p1)
+// '(' [<storage-class-specifiers>] <type-name> ')' <braced-initializer> <postfix-suffix>* (C23 6.5.2.5p1)
 // Returns the postfix expression starting with the compound literal, reading the braced initializer at the next '{'.
 std::expected<Expression, ParseError> parse_compound_literal(ParserState &parser, const SourceSite &open,
                                                              const TypeName &name) {

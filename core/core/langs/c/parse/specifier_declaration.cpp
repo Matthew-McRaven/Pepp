@@ -46,8 +46,7 @@
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
-#include "core/langs/c/parse/expression_comma.hpp"
-#include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/specifier_alignment.hpp"
 #include "core/langs/c/parse/specifier_builtin.hpp"
 #include "core/langs/c/parse/specifier_enum.hpp"

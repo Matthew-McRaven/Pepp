@@ -14,9 +14,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_address.hpp"
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_cast.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/scope.hpp"
 

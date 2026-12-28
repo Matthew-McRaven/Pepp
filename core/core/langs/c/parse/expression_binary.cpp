@@ -14,11 +14,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_binary.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_cast.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_table.hpp"

@@ -14,15 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_primary.hpp"
 #include <variant>
 #include <vector>
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/adjacent_string_literals.hpp"
-#include "core/langs/c/parse/expression_comma.hpp"
-#include "core/langs/c/parse/expression_generic.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"

@@ -16,15 +16,7 @@
  */
 #include "core/langs/c/parse/statement.hpp"
 #include "core/langs/c/parse/conversion.hpp"
-#include "core/langs/c/parse/expression_comma.hpp"
-#include "core/langs/c/parse/statement_compound.hpp"
-#include "core/langs/c/parse/statement_expression.hpp"
-#include "core/langs/c/parse/statement_if.hpp"
-#include "core/langs/c/parse/statement_iteration.hpp"
-#include "core/langs/c/parse/statement_jump.hpp"
-#include "core/langs/c/parse/statement_label.hpp"
-#include "core/langs/c/parse/statement_return.hpp"
-#include "core/langs/c/parse/statement_switch.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {

@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/statement_jump.hpp"
+#include "core/langs/c/parse/statement.hpp"
 
 namespace pepp::tc::c {
 

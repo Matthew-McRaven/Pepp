@@ -38,9 +38,9 @@
  * SOFTWARE.
  */
 
-#include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declarator.hpp"
-#include "core/langs/c/parse/expression_conditional.hpp"
+#include "core/langs/c/lex/token_enum.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 
 namespace pepp::tc::c {

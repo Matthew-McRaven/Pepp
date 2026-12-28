@@ -14,9 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/expression_sizeof_alignof.hpp"
-#include "core/langs/c/parse/expression_compound_literal.hpp"
-#include "core/langs/c/parse/expression_unary.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/type_name.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/layout.hpp"
