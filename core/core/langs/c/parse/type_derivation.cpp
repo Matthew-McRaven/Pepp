@@ -77,6 +77,7 @@ QualifiedType derive_function(QualifiedType result, const FunctionDeclarator &fu
 
 QualifiedType derive_array_type(QualifiedType element, std::optional<u64> count, SourceSite site, CompileContext &ctx) {
   if (const auto type = ctx.types().array_of(element, count); !type) throw to_parse_error(type.error(), site);
+  // The size of a complete type is at most SIZE_MAX (C23 6.2.5p28).
   else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
     throw ParseError{ParseErrorCode::ArrayTooLarge, site};
   else return QualifiedType{*type, {}};

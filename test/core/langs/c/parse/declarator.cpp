@@ -16,8 +16,11 @@
  */
 
 #include <catch/catch.hpp>
+#include <string>
 #include "./parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/types/layout.hpp"
+#include "fmt/format.h"
 
 using namespace c_parser_test;
 
@@ -31,6 +34,15 @@ TEST_CASE("C parser diagnoses invalid derived types",
   CHECK(unit.declarations.empty());
   check_messages(ctx, to_string(UnknownIdentifier, "n"), IncompleteElement, InvalidArrayBound, NotConstant,
                  FunctionElement, InvalidReturnType, RestrictedObject, QualifiedFunction, ArrayTooLarge);
+
+  // The terminating null puts the second and third literals over SIZE_MAX bytes.
+  CompileContext pep10(pep10_data_layout());
+  const u64 limit = size_max(pep10.layout());
+  const auto literal_unit = parse_source(pep10, fmt::format("typeof(\"{}\") x; typeof(\"{}\") y; typeof(U\"{}\") z;",
+                                                            std::string(limit - 1, 'a'), std::string(limit, 'a'),
+                                                            std::string(limit / 4, 'a')));
+  CHECK(literal_unit.declarations.size() == 1);
+  check_messages(pep10, ArrayTooLarge, ArrayTooLarge);
 }
 
 TEST_CASE("C parser diagnoses invalid parameters",
