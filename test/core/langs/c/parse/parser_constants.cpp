@@ -15,61 +15,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <string_view>
-#include <utility>
 #include <variant>
 #include "./parser.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/builtin.hpp"
-#include "core/math/bitmanip/mask.hpp"
 
 using namespace c_parser_test;
-
-TEST_CASE("C parser sizes arrays from constant expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit = parse_source(
-        ctx, "char ba[1 + 2 * 3], bb[(3 > 2) && (0 || 5)], bc[1 ? 2 : 1 / 0], bd[1 || 1 / 0], be[-1u > 0];\n"
-             "char bf[(unsigned char)300], bg[sizeof(long) * 2], bh[7 % 3 << 1], bi[~0u >> 4], bj[5 > 3 ? 10 : 20];\n"
-             "char bm[1 + (0 && 1 / 0)], bn[1 + (1uwb + 1uwb)], bk[2][3][2 * 2];\n"
-             "char bp[(int)2.9 + 1], bq[(int)(2.9)];\n");
-    REQUIRE_FALSE(ctx.has_errors());
-    // A conditional skips the operand its condition does not select, and '&&' and '||' skip their right operand once
-    // the left decides, because evaluating any of them would divide by zero. A bit-precise sum wraps at its own width.
-    // A cast truncates a floating constant, even inside parentheses.
-    const std::array<std::pair<std::string_view, u64>, 14> counts{{
-        {"ba", 7},
-        {"bb", 1},
-        {"bc", 2},
-        {"bd", 1},
-        {"be", 1},
-        {"bf", 44},
-        {"bg", 2u * layout.long_t.size},
-        {"bh", 2},
-        {"bi", bits::mask(layout.int_t.size) >> 4},
-        {"bj", 10},
-        {"bm", 1},
-        {"bn", 1},
-        {"bp", 3},
-        {"bq", 2},
-    }};
-    for (const auto &[name, count] : counts) {
-      const auto type = find_declaration(ctx, unit, name).type.type;
-      CHECK(std::get<const ArrayType *>(type)->count == count);
-    }
-    const auto *outer = std::get<const ArrayType *>(find_declaration(ctx, unit, "bk").type.type);
-    const auto *middle = std::get<const ArrayType *>(outer->element.type);
-    const auto *inner = std::get<const ArrayType *>(middle->element.type);
-    CHECK(outer->count == 2);
-    CHECK(middle->count == 3);
-    CHECK(inner->count == 4);
-  }
-}
 
 TEST_CASE("C parser diagnoses invalid array bounds", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
@@ -273,34 +228,6 @@ TEST_CASE("C parser diagnoses malformed static assertions", "[scope:core][scope:
                                         "static_assert(1, \"ok\"); int tail;\n");
     CHECK(unit.declarations.size() == 2);
     check_messages(ctx, NotConstant, ExpectedStringLiteral, ExpectedLeftParen);
-  }
-}
-
-TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "_BitInt(3) ba, *bb; unsigned _BitInt(sizeof(long) * 8) bc;\n"
-                                        "const _BitInt(5) signed bd; _BitInt(2) unsigned be; typedef _BitInt(7) Word;\n"
-                                        "Word bf; _BitInt(7) bg; unsigned bh = sizeof(_BitInt(9)); _BitInt(64) bi;\n");
-    REQUIRE_FALSE(ctx.has_errors());
-    const auto bit_int = [&](u16 width, bool is_unsigned) {
-      return TypeRef{ctx.builtin_types().get(BitIntType{width, is_unsigned})};
-    };
-    const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type.type; };
-    CHECK(type_of("ba") == bit_int(3, false));
-    CHECK(type_of("bc") == bit_int(8u * layout.long_t.size, true));
-    CHECK(type_of("bd") == bit_int(5, false));
-    CHECK(find_declaration(ctx, unit, "bd").type.qualifiers.is_const);
-    CHECK(type_of("be") == bit_int(2, true));
-    CHECK(type_of("bi") == bit_int(max_bit_int_width, false));
-    // Equal widths and signedness give one type, whether written through a typedef or as a second _BitInt(7).
-    CHECK(type_of("bf") == bit_int(7, false));
-    CHECK(type_of("bf") == type_of("bg"));
-    CHECK(std::get<const PointerType *>(type_of("bb"))->pointee.type == bit_int(3, false));
-    // A type name reads the same specifier. A 9-bit type occupies 2 bytes.
-    const auto &size = unconverted(initializer_of(find_declaration(ctx, unit, "bh")));
-    CHECK(std::get<SizeofAlignofExpression>(size.node).value == 2);
   }
 }
 

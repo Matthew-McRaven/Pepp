@@ -1,0 +1,113 @@
+TranslationUnit
+|-Declaration <5:6> 'decayed' #1 'int *' linkage=external duration=static definition
+| `-Conversion <5:16> 'int *' <decay>
+|   `-CompoundLiteral <5:16> 'int[2]' lvalue #2 duration=static
+|     `-InitializerList
+|       |-[0]: IntegerConstant <5:24> 'int' 1
+|       `-[1]: IntegerConstant <5:27> 'int' 2
+|-Declaration <5:32> 'addressed' #3 'int *' linkage=external duration=static definition
+| `-AddressOfExpression <5:44> 'int *'
+|   `-CompoundLiteral <5:45> 'int' lvalue #4 duration=static
+|     `-IntegerConstant <5:51> 'int' 3
+|-Declaration <5:56> 'is_static' #5 'int *' linkage=external duration=static definition
+| `-Conversion <5:68> 'int *' <decay>
+|   `-CompoundLiteral <5:68> 'int[1]' lvalue #6 duration=static static
+|     `-InitializerList
+|       `-[0]: IntegerConstant <5:83> 'int' 1
+|-Declaration <6:10> 'size' #7 'unsigned int' linkage=external duration=static definition
+| `-SizeofAlignofExpression <6:17> 'unsigned int' sizeof 'int[1]' 4
+|   `-CompoundLiteral <6:23> 'int[1]' lvalue #8 duration=thread
+|     `-InitializerList
+|       `-[0]: IntegerConstant <6:44> 'int' 2
+|-Declaration <7:6> 'file_literal' #10 'int *' linkage=external duration=static definition
+| `-AddressOfExpression <7:21> 'int *'
+|   `-CompoundLiteral <7:22> 'int' lvalue #9 duration=static
+|     `-IntegerConstant <7:28> 'int' 4
+|-Declaration <9:6> 'automatic' #12 'void (int)' linkage=external definition
+| |-Parameter <9:20> 'n' #11 'int'
+| `-CompoundStatement
+|   |-DeclarationStatement <10:3>
+|   | `-Declaration <10:7> 'member' #13 'int' linkage=none duration=automatic definition
+|   |   `-Conversion <10:37> 'int' <implicit>
+|   |     `-MemberAccessExpression <10:37> 'int' lvalue 'x'
+|   |       `-ParenthesizedExpression <10:16> 'struct Pt' lvalue
+|   |         `-CompoundLiteral <10:17> 'struct Pt' lvalue #14 duration=automatic
+|   |           `-InitializerList
+|   |             `-[0]: IntegerConstant <10:34> 'int' 7
+|   |-DeclarationStatement <11:3>
+|   | `-Declaration <11:12> 'size' #15 'unsigned int' linkage=none duration=automatic definition
+|   |   `-SizeofAlignofExpression <11:19> 'unsigned int' sizeof 'int[3]' 12
+|   |     `-CompoundLiteral <11:25> 'int[3]' lvalue #16 duration=automatic
+|   |       `-InitializerList
+|   |         |-[0]: IntegerConstant <11:33> 'int' 1
+|   |         |-[1]: IntegerConstant <11:36> 'int' 2
+|   |         `-[2]: IntegerConstant <11:39> 'int' 3
+|   |-DeclarationStatement <12:3>
+|   | `-Declaration <12:8> 'not_constant' #17 'int *' linkage=none duration=automatic definition
+|   |   `-Conversion <12:23> 'int *' <decay>
+|   |     `-CompoundLiteral <12:23> 'int[2]' lvalue #18 duration=automatic
+|   |       `-InitializerList
+|   |         |-[0]: Conversion <12:31> 'int' <implicit>
+|   |         | `-IdentifierReference <12:31> 'int' lvalue 'n' #11
+|   |         `-[1]: IntegerConstant <12:34> 'int' 3
+|   |-DeclarationStatement <13:3>
+|   | `-Declaration <13:7> 'aligned' #19 'int' linkage=none duration=automatic definition
+|   |   `-Conversion <13:17> 'int' <implicit>
+|   |     `-CompoundLiteral <13:17> 'int' lvalue #20 duration=automatic align=8
+|   |       `-IntegerConstant <13:35> 'int' 1
+|   |-DeclarationStatement <14:3>
+|   | |-Declaration <14:7> 'subscripted' #21 'int' linkage=none duration=automatic definition
+|   | | `-Conversion <14:34> 'int' <implicit>
+|   | |   `-IndirectionExpression <14:34> 'int' lvalue
+|   | |     `-BinaryExpression <14:34> 'int *' '+'
+|   | |       |-Conversion <14:21> 'int *' <decay>
+|   | |       | `-CompoundLiteral <14:21> 'int[2]' lvalue #22 duration=automatic
+|   | |       |   `-InitializerList
+|   | |       |     |-[0]: IntegerConstant <14:29> 'int' 1
+|   | |       |     `-[1]: IntegerConstant <14:32> 'int' 2
+|   | |       `-IntegerConstant <14:35> 'int' 1
+|   | |-Declaration <14:39> 'postfix' #23 'int' linkage=none duration=automatic definition
+|   | | `-IncrementExpression <14:57> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   | |   `-CompoundLiteral <14:49> 'int' lvalue #24 duration=automatic
+|   | |     `-IntegerConstant <14:55> 'int' 1
+|   | `-Declaration <14:61> 'prefix' #25 'int' linkage=none duration=automatic definition
+|   |   `-IncrementExpression <14:70> 'int' prefix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   |     `-CompoundLiteral <14:72> 'int' lvalue #26 duration=automatic
+|   |       `-IntegerConstant <14:78> 'int' 1
+|   `-DeclarationStatement <15:3>
+|     `-Declaration <15:8> 'block_literal' #28 'int *' linkage=none duration=automatic definition
+|       `-AddressOfExpression <15:24> 'int *'
+|         `-CompoundLiteral <15:25> 'int' lvalue #27 duration=automatic
+|           `-IntegerConstant <15:31> 'int' 5
+`-Declaration <18:6> 'storage_classes' #29 'void (void)' linkage=external definition
+  `-CompoundStatement
+    |-DeclarationStatement <19:3>
+    | `-Declaration <19:15> 'static_pointer' #30 'int *' static linkage=none duration=static definition
+    |   `-Conversion <19:32> 'int *' <decay>
+    |     `-CompoundLiteral <19:32> 'int[1]' lvalue #31 duration=static static
+    |       `-InitializerList
+    |         `-[0]: IntegerConstant <19:47> 'int' 1
+    |-DeclarationStatement <20:3>
+    | |-Declaration <20:8> 'is_static' #32 'int *' linkage=none duration=automatic definition
+    | | `-Conversion <20:20> 'int *' <decay>
+    | |   `-CompoundLiteral <20:20> 'int[2]' lvalue #33 duration=static static
+    | |     `-InitializerList
+    | |       |-[0]: IntegerConstant <20:35> 'int' 1
+    | |       `-[1]: IntegerConstant <20:38> 'int' 2
+    | `-Declaration <20:43> 'is_thread' #34 'int *' linkage=none duration=automatic definition
+    |   `-Conversion <20:55> 'int *' <decay>
+    |     `-CompoundLiteral <20:55> 'int[1]' lvalue #35 duration=thread static
+    |       `-InitializerList
+    |         `-[0]: IntegerConstant <20:83> 'int' 7
+    |-DeclarationStatement <21:3>
+    | |-Declaration <21:7> 'is_register' #36 'int' linkage=none duration=automatic definition
+    | | `-Conversion <21:21> 'int' <implicit>
+    | |   `-CompoundLiteral <21:21> 'int' lvalue #37 duration=automatic register
+    | |     `-IntegerConstant <21:36> 'int' 5
+    | `-Declaration <21:40> 'is_constexpr' #38 'int' linkage=none duration=automatic definition
+    |   `-Conversion <21:55> 'int' <implicit>
+    |     `-CompoundLiteral <21:55> 'const int' lvalue #39 duration=static static constexpr
+    |       `-IntegerConstant <21:78> 'int' 1
+    |-DeclarationStatement <22:3>
+    |-DeclarationStatement <23:3>
+    `-DeclarationStatement <24:3>

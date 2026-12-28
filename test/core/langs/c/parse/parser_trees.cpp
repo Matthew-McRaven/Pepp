@@ -16,6 +16,7 @@
  */
 
 #include <catch/catch.hpp>
+#include <cstring>
 #include <string_view>
 #include <utility>
 #include "../../../support/case_files.hpp"
@@ -38,6 +39,9 @@ TEST_CASE("C parser builds the recorded syntax trees", "[scope:core][scope:core.
         CompileContext ctx(layout);
         const auto unit = parse_source(ctx, case_files::read(input));
         REQUIRE_FALSE(ctx.has_errors());
+        // A reset arena reuses its first chunk, so overwrite that chunk to expose any dangling view.
+        ctx.reset_short();
+        for (int i = 0; i < 16; ++i) std::memset(ctx.short_arena().allocate(512, 8), 0xAA, 512);
         case_files::check_text(*expected, to_string(unit, ctx));
       }
       CHECK(has_expected);

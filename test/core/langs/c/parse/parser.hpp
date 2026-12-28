@@ -88,22 +88,10 @@ inline const Expression &sizeof_operand_of(const Declaration &declaration) {
   return *std::get<ParenthesizedExpression>(sizeof_expression.operand->node).inner;
 }
 
-// Returns the operand of a conversion of any kind, or the expression itself.
-inline const Expression &unconverted(const Expression &expression) {
-  const auto *conversion = std::get_if<Conversion>(&expression.node);
-  return conversion ? *conversion->operand : expression;
-}
-
 // Returns the operand of an implicit conversion, or the expression itself.
 inline const Expression &ignore_implicit_conversion(const Expression &expression) {
   const auto *conversion = std::get_if<Conversion>(&expression.node);
   return conversion && conversion->kind == ConversionKind::Implicit ? *conversion->operand : expression;
-}
-
-// Returns the comma expression inside a parenthesized expression, which may carry a conversion.
-inline const CommaExpression &comma_in_parentheses(const Expression &expression) {
-  const auto &group = std::get<ParenthesizedExpression>(unconverted(expression).node);
-  return std::get<CommaExpression>(group.inner->node);
 }
 
 // The message of an expected diagnostic, given as text or as the code of an error without quoted text.

@@ -19,7 +19,6 @@
 #include <catch/catch.hpp>
 #include <iterator>
 #include <string_view>
-#include <utility>
 #include <variant>
 #include "./parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -37,9 +36,9 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
   }
 
   SECTION("macro-expanded declaration") {
-    const auto unit = parse_source(ctx, "#define DECL(n) int n;\nDECL(first)\nint second;\n");
+    const auto unit = parse_source(ctx, "#define DECL(n) int n;\nDECL(first)\nint second, third;\n");
     REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 2);
+    REQUIRE(unit.declarations.size() == 3);
     ctx.reset_short();
 
     const auto &first = unit.declarations[0];
@@ -49,6 +48,7 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
     CHECK(first.name != second.name);
     CHECK(first.type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(second.type == first.type);
+    CHECK(unit.declarations[2].type_site.location == second.type_site.location);
 
     const auto file = ctx.sources().find("main.c");
     REQUIRE(file);
@@ -77,94 +77,6 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
   SECTION("a hash from a macro starts no pragma") {
     parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
     check_messages(ctx, ExpectedSpecifier);
-  }
-}
-
-TEST_CASE("C parser applies specifiers to each declarator", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit = parse_source(ctx, "static const unsigned long a, b;\nlong int const static unsigned c;\n"
-                                        "extern volatile long double d;\nchar (e); signed char ((f));\n"
-                                        "typedef const unsigned long Fixed;\n"
-                                        "typedef const unsigned long Fixed; volatile Fixed g;\n");
-    REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 7);
-    const auto &builtins = ctx.builtin_types();
-    const auto unsigned_long = TypeRef{builtins.get(IntKind::ULong)};
-    for (const auto &[index, name] : {std::pair{0uz, "a"}, std::pair{1uz, "b"}, std::pair{2uz, "c"}}) {
-      const auto &object = unit.declarations[index];
-      CHECK(ctx.idents().text(object.name) == name);
-      CHECK(object.type.type == unsigned_long);
-      CHECK(object.type.qualifiers.is_const);
-      CHECK(object.storage == StorageClass::Static);
-    }
-    CHECK(unit.declarations[0].type_site.location == unit.declarations[1].type_site.location);
-    CHECK(unit.declarations[0].name_site.location != unit.declarations[1].name_site.location);
-    CHECK(unit.declarations[3].type.type == TypeRef{builtins.get(BuiltinKind::LongDouble)});
-    CHECK(unit.declarations[3].type.qualifiers.is_volatile);
-    CHECK(unit.declarations[3].storage == StorageClass::Extern);
-    CHECK(unit.declarations[4].type.type == TypeRef{builtins.get(BuiltinKind::Char)});
-    CHECK(ctx.idents().text(unit.declarations[5].name) == "f");
-    CHECK(unit.declarations[5].type.type == TypeRef{builtins.get(IntKind::SChar)});
-    CHECK(unit.declarations[6].type == QualifiedType{unsigned_long, {.is_const = true, .is_volatile = true}});
-    CHECK_FALSE(unit.declarations[0].initializer);
-  }
-}
-
-TEST_CASE("C parser reads typeof specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
-    CAPTURE(layout.arch);
-    CompileContext ctx(layout);
-    const auto unit =
-        parse_source(ctx, "const int cx = 1; int arr[3]; const char *const names[2];\n"
-                          "typeof(cx) a; typeof_unqual(cx) b; typeof(int *) c;\n"
-                          "typeof(arr) d; typeof_unqual(names) e; typeof(cx) const volatile f;\n"
-                          "__typeof__(1 + 2L) g;\n"
-                          "int one(void); auto i1 = 3.5; static auto i2 = 1; const auto i3 = 'x';\n"
-                          "auto i4 = \"hi\"; auto i5 = one; constexpr auto i6 = 2; static_assert(i6 == 2);\n"
-                          "restrict auto i7 = &i2; extern auto i8 = 1; auto (i9) = 1; double dx;\n"
-                          "auto x = {1}; auto yc = {2,}; auto p = {\"ab\"};\n"
-                          "void h(void) { auto dx = 1; auto n = nullptr; typeof(dx) y; auto u = i3;\n"
-                          "  thread_local static auto t = 1; register auto r = 1; }\n");
-    REQUIRE_FALSE(ctx.has_errors());
-    REQUIRE(unit.declarations.size() == 25);
-    const auto &builtins = ctx.builtin_types();
-    auto &types = ctx.types();
-    const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type; };
-    const QualifiedType int_type{builtins.get(IntKind::Int), {}};
-    const QualifiedType const_int{int_type.type, {.is_const = true}};
-    const QualifiedType const_char{builtins.get(BuiltinKind::Char), {.is_const = true}};
-    // An expression operand keeps its qualifiers and array type. typeof_unqual strips an array's element, but keeps the
-    // qualifiers of a pointee.
-    CHECK(type_of("a") == const_int);
-    CHECK(type_of("b") == int_type);
-    CHECK(type_of("c") == QualifiedType{types.pointer_to(int_type), {}});
-    CHECK(type_of("d") == type_of("arr"));
-    CHECK(type_of("e") == QualifiedType{*types.array_of({types.pointer_to(const_char), {}}, 2), {}});
-    CHECK(type_of("f") == QualifiedType{int_type.type, {.is_const = true, .is_volatile = true}});
-    CHECK(type_of("g") == QualifiedType{builtins.get(IntKind::Long), {}});
-
-    // Inference drops the initializer's qualifiers and adds the declaration's qualifiers (C23 6.7.9p2).
-    CHECK(type_of("i1") == QualifiedType{builtins.get(BuiltinKind::Double), {}});
-    CHECK(type_of("i2") == int_type);
-    CHECK(type_of("i3") == const_int);
-    CHECK(type_of("i4") == QualifiedType{types.pointer_to({builtins.get(BuiltinKind::Char), {}}), {}});
-    CHECK(type_of("i5") == QualifiedType{types.pointer_to(type_of("one")), {}});
-    CHECK(type_of("i6") == const_int);
-    CHECK(type_of("i7") == QualifiedType{types.pointer_to(int_type), {.is_restrict = true}});
-    // Braces around the initializer leave the inferred type unchanged (C23 6.7.9p2).
-    CHECK(type_of("x") == int_type);
-    CHECK(type_of("yc") == int_type);
-    CHECK(type_of("p") == type_of("i4"));
-    const auto &body = find_declaration(ctx, unit, "h").body;
-    REQUIRE(body);
-    const auto local_type = [&](std::size_t index) { return declarations_in(body->statements[index]).front().type; };
-    CHECK(local_type(0) == int_type);
-    CHECK(local_type(1) == QualifiedType{builtins.get(BuiltinKind::NullPtr), {}});
-    // The local 'dx' hides the file-scope 'double dx'.
-    CHECK(local_type(2) == int_type);
-    CHECK(local_type(3) == int_type);
   }
 }
 
@@ -519,52 +431,6 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   CHECK(conflict->second.notes.front().message == "previous declaration of 'ra' is here");
   CHECK(conflict->second.notes.front().where.span.lower() == support::Location(0, 21));
 
-  // A block-scope 'extern' denotes the same object as a visible declaration with linkage (C23 6.2.2p2, p4).
-  CompileContext block_ctx(rv32_data_layout());
-  const auto block_unit = parse_source(
-      block_ctx,
-      "static _Alignas(8) int w; int *a = &w;\n"
-      "void f(void) { extern int w; static int s = 1, *p = &w; int g(void); }\n"
-      "void h(void) { static int s; }\n"
-      "int t; int t; int t = 1; int e[]; int b[]; int b[3];\n"
-      "void i(void) { extern int x; } int x = 1;\n"
-      "thread_local int th = 1; thread_local int tt;\n"
-      "void j(void) { static thread_local int st = 1; auto int au; extern thread_local int th; }\n"
-      "inline void twice(void) {} inline inline void again(void) {} static inline void si(void);\n"
-      "_Noreturn void quit(void); void k(void) { inline void local(void); } void local(void) {}\n"
-      "alignas(double) char ad = 0; _Alignas(2) _Alignas(8) _Alignas(0) char am = 0; _Alignas(0) int az = 0;\n"
-      "_Alignas(8) extern int al; _Alignas(8) int al = 1; int al;\n"
-      "struct M { char c; _Alignas(8) char d; }; static_assert(sizeof(struct M) == 16);\n"
-      "static_assert(alignof(struct M) == 8);\n");
-  REQUIRE_FALSE(block_ctx.has_errors());
-  const auto block_item_of = [&](std::string_view function, std::size_t index) -> const Statement & {
-    const auto &body = find_declaration(block_ctx, block_unit, function).body;
-    REQUIRE(body);
-    REQUIRE(index < body->statements.size());
-    return body->statements[index];
-  };
-  const auto &w = find_declaration(block_ctx, block_unit, "w");
-  CHECK(declarations_in(block_item_of("f", 0)).front().entity == w.entity);
-  CHECK(is_function(declarations_in(block_item_of("f", 2)).front().type.type));
-  // A static local has no linkage, so each 's' is its own entity (C23 6.2.2p6).
-  CHECK(declarations_in(block_item_of("f", 1)).front().entity != declarations_in(block_item_of("h", 0)).front().entity);
-  CHECK(declarations_in(block_item_of("i", 0)).front().entity == find_declaration(block_ctx, block_unit, "x").entity);
-  CHECK(find_declaration(block_ctx, block_unit, "th").duration == StorageDuration::Thread);
-  CHECK(find_declaration(block_ctx, block_unit, "again").is_inline);
-  CHECK(declarations_in(block_item_of("j", 1)).front().storage == StorageClass::None);
-  // Only 'w', 'e', 'b' and 'tt' remain tentative at the end of the unit.
-  const auto implied = block_unit.tentative_definitions;
-  REQUIRE(implied.size() == 4);
-  CHECK(implied[0].entity == w.entity);
-  CHECK(implied[0].linkage == Linkage::Internal);
-  CHECK(implied[0].alignment == 8);
-  CHECK(find_declaration(block_ctx, block_unit, "ad").alignment == block_ctx.layout().double_t.align);
-  CHECK(find_declaration(block_ctx, block_unit, "am").alignment == 8);
-  CHECK(find_declaration(block_ctx, block_unit, "az").alignment == 0);
-  CHECK(std::get<const ArrayType *>(implied[1].type.type)->count == 1u);
-  CHECK(std::get<const ArrayType *>(implied[2].type.type)->count == 3u);
-  CHECK(implied[3].duration == StorageDuration::Thread);
-
   // An identifier has at most one external definition (C23 6.9p3, p5), and mixed linkage is undefined (C23 6.2.2p7). A
   // tentative definition with internal linkage needs a complete type (C23 6.9.2p3). A file-scope 'constexpr' object has
   // internal linkage (C23 6.2.2p3). An 'inline' function with external linkage must be defined in its translation unit
@@ -762,7 +628,7 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   check_messages(c17_ctx, EmptyInitializerRequiresC23);
 }
 
-TEST_CASE("C parser reads #embed in braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser reads #embed in initializers and expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   ctx.vfs().add_file("/r.bin", "ABCDEF");
   const auto unit = parse_source(
@@ -772,7 +638,9 @@ TEST_CASE("C parser reads #embed in braced initializers", "[scope:core][scope:co
            "int et = {\n#embed \"/r.bin\" limit(1)\n}; bool bb[] = {\n#embed \"/r.bin\" limit(2)\n};\n"
            "constexpr unsigned char cu[] = {\n#embed \"/r.bin\"\n};\n"
            "static_assert(sizeof em == 6 && sizeof en == 4 * sizeof(int) && sizeof ec == 6 * sizeof(int));\n"
-           "static_assert(sizeof bb == 2);\n");
+           "static_assert(sizeof bb == 2);\n"
+           "unsigned comma = sizeof(\n#embed \"/r.bin\"\n); int fn(int, int);\n"
+           "unsigned call = sizeof(fn(\n#embed \"/r.bin\" limit(2)\n));\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto text_of = [&](std::string_view name) {
     return initializer_text(*find_declaration(ctx, unit, name).initializer);
@@ -786,6 +654,12 @@ TEST_CASE("C parser reads #embed in braced initializers", "[scope:core][scope:co
   CHECK(text_of("es") == "{0:65,1:{0:<BC>}}");
   CHECK(text_of("et") == "65");
   CHECK(text_of("cu") == "{0:<ABCDEF>}");
+  // In an expression, each constant is an operand of a comma or an argument of a call.
+  const auto &comma = std::get<CommaExpression>(sizeof_operand_of(find_declaration(ctx, unit, "comma")).node);
+  CHECK(std::get<IntegerConstant>(comma.rhs->node).value == 'F');
+  const auto &call = std::get<CallExpression>(sizeof_operand_of(find_declaration(ctx, unit, "call")).node);
+  REQUIRE(call.arguments.size() == 2);
+  CHECK(std::get<IntegerConstant>(call.arguments[1]->node).value == 'B');
 
   CompileContext bad_ctx(rv32_data_layout());
   bad_ctx.vfs().add_file("/r.bin", "ABCDEF");

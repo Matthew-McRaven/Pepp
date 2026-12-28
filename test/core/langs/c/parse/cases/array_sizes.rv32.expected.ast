@@ -1,0 +1,16 @@
+TranslationUnit
+|-Declaration <2:13> 'ba' #1 'char[7]' extern linkage=external duration=static declaration
+|-Declaration <2:28> 'bb' #2 'char[1]' extern linkage=external duration=static declaration
+|-Declaration <2:53> 'bc' #3 'char[2]' extern linkage=external duration=static declaration
+|-Declaration <2:72> 'bd' #4 'char[1]' extern linkage=external duration=static declaration
+|-Declaration <2:88> 'be' #5 'char[1]' extern linkage=external duration=static declaration
+|-Declaration <3:13> 'bf' #6 'char[44]' extern linkage=external duration=static declaration
+|-Declaration <3:37> 'bg' #7 'char[8]' extern linkage=external duration=static declaration
+|-Declaration <3:59> 'bh' #8 'char[2]' extern linkage=external duration=static declaration
+|-Declaration <3:75> 'bi' #9 'char[268435455]' extern linkage=external duration=static declaration
+|-Declaration <3:89> 'bj' #10 'char[10]' extern linkage=external duration=static declaration
+|-Declaration <4:13> 'bk' #11 'char[2][3][4]' extern linkage=external duration=static declaration
+|-Declaration <4:30> 'bm' #12 'char[1]' extern linkage=external duration=static declaration
+|-Declaration <6:13> 'bn' #13 'char[1]' extern linkage=external duration=static declaration
+|-Declaration <8:13> 'bp' #14 'char[3]' extern linkage=external duration=static declaration
+`-Declaration <8:31> 'bq' #15 'char[2]' extern linkage=external duration=static declaration
