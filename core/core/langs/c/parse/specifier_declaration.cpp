@@ -243,10 +243,10 @@ FunctionSpecifiers select_function_specifiers(std::span<const Specifier> specifi
 QualifiedType select_bit_int(const Expression &width, bool is_unsigned, CompileContext &ctx) {
   const auto value = evaluate_integer_constant(width);
   if (!value) throw to_parse_error(value.error());
-  else if (is_negative(*value)) throw ParseError{ParseErrorCode::BitIntWidthTooSmall, width.site};
+  else if (is_negative(*value)) throw ParseError{ParseErrorCode::BitIntTooNarrow, width.site};
   else if (const auto type = make_bit_int(value->bits, is_unsigned); !type)
-    throw ParseError{type.error() == BitIntError::TooNarrow ? ParseErrorCode::BitIntWidthTooSmall
-                                                            : ParseErrorCode::BitIntWidthTooLarge,
+    throw ParseError{type.error() == BitIntError::TooNarrow ? ParseErrorCode::BitIntTooNarrow
+                                                            : ParseErrorCode::BitIntTooWide,
                      width.site};
   else return QualifiedType{ctx.builtin_types().get(*type), {}};
 }

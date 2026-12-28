@@ -42,7 +42,7 @@ AssignmentOperands convert_operands(std::optional<expr::BinaryOp> op, const Toke
   }
   const auto types = compound_assignment_types(*op, bit_field_promoted_type(target, ctx),
                                                bit_field_promoted_type(value, ctx), ctx.types(), ctx.builtin_types());
-  if (!types) throw error_at(ParseErrorCode::InvalidOperands, token);
+  if (!types) throw error_at(ParseErrorCode::InvalidBinaryOperands, token);
   // Convert the right operand to the right operand type of the binary operator (C23 6.5.16.2p4).
   return AssignmentOperands{convert_implicitly(value, types->rhs, ctx), types->lhs, types->result};
 }

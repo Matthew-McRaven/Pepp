@@ -188,7 +188,7 @@ std::optional<QualifiedType> append_member_indexes(const RecordType &record, Ide
 // needs a structure or union (C23 6.7.10p8).
 ParseError inapplicable_designator(const Designator &designator) {
   const bool is_subscript = std::holds_alternative<ArraySubscript>(designator.target);
-  return {is_subscript ? ParseErrorCode::DesignatorForScalar : ParseErrorCode::FieldNameNotInRecord, designator.site};
+  return {is_subscript ? ParseErrorCode::DesignatorForScalar : ParseErrorCode::MemberNotInRecord, designator.site};
 }
 
 // Returns the error for an item after the last subobject (C23 6.7.10p3). The message quotes the kind of the initialized

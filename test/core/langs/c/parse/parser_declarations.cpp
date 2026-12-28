@@ -451,8 +451,9 @@ TEST_CASE("C parser compares a repeated struct, union or enum definition",
                      to_string(Redefinition, "T"), to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
                      to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"), to_string(Redefinition, "X"),
                      to_string(Redefinition, "Y"), to_string(Redefinition, "Z"), to_string(Redefinition, "W"),
-                     to_string(Redefinition, "I"), to_string(Redefinition, "J"), to_string(EnumValueNotInt, "n0"),
-                     to_string(EnumValueNotInt, "v0"), to_string(EnumValueNotInt, "v0"), to_string(Redefinition, "T2"));
+                     to_string(Redefinition, "I"), to_string(Redefinition, "J"), to_string(EnumeratorNotInt, "n0"),
+                     to_string(EnumeratorNotInt, "v0"), to_string(EnumeratorNotInt, "v0"),
+                     to_string(Redefinition, "T2"));
     else
       check_messages(ctx, to_string(IncompatibleRedefinition, "foo"), to_string(IncompatibleRedefinition, "u"),
                      to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),
@@ -490,7 +491,7 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
                  ThreadLocalFunction, FileScopeAuto, to_string(AutoRequiresInitializer, "ax"), ParameterStorage,
                  StorageInTypeName, ConflictingStorage, ConflictingStorage, ConflictingStorage, ConflictingStorage,
                  ParameterStorage, StorageInTypeName, NoreturnNonFunction, NoreturnNonFunction, InlineNonFunction,
-                 InlineNonFunction, AlignmentNotPowerOfTwo, AlignmentTooBig, AlignasUnderaligned,
+                 InlineNonFunction, AlignmentNotPowerOfTwo, AlignmentTooLarge, AlignasUnderaligned,
                  to_string(InvalidSizeOperand, "_Alignas"), AlignasWrongDeclType, AlignasWrongDeclType, AlignasBitField,
                  AlignasUnderaligned, AlignasParameter, AlignasInTypeName, AlignasInTypeName, ConflictingStorage,
                  ParameterStorage, StorageInTypeName, AutoMultipleDeclarators, AutoRequiresIdentifier,
@@ -748,11 +749,11 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
                  ExpectedRightBrace, to_string(ExcessInitializers, "struct"), to_string(ExcessInitializers, "union"),
                  FlexibleArrayInitialization, to_string(UnknownStorageSize, "inc"), NotConstantInitializer,
                  UnsupportedInitializer, to_string(UnknownMember, "w"), to_string(ExcessInitializers, "array"),
-                 FieldNameNotInRecord, FieldNameNotInRecord, ArrayTooLarge, ArrayDesignatorTooLarge,
-                 ArrayDesignatorNegative, NotConstant, DesignatorForScalar, ExpectedEqualOrDesignator,
-                 UnsupportedInitializer, ArrayTooLarge, InitializerStringTooLong, NarrowStringIntoWideChar,
-                 WideStringIntoChar, IncompatibleWideStringIntoWideChar, ArrayInitializerNotList,
-                 ArrayInitializerNotList, to_string(ExcessInitializers, "array"));
+                 MemberNotInRecord, MemberNotInRecord, ArrayTooLarge, ArrayDesignatorTooLarge, ArrayDesignatorNegative,
+                 NotConstant, DesignatorForScalar, ExpectedEqualOrDesignator, UnsupportedInitializer, ArrayTooLarge,
+                 InitializerStringTooLong, NarrowStringIntoWideChar, WideStringIntoChar,
+                 IncompatibleWideStringIntoWideChar, ArrayInitializerNotList, ArrayInitializerNotList,
+                 to_string(ExcessInitializers, "array"));
 
   CompileOptions options;
   options.std = CStd::C17;

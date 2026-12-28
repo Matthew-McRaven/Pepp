@@ -43,7 +43,7 @@ u8 operand_alignment(const Expression &expression, const DataLayout &layout, con
   if (!value) throw to_parse_error(value.error());
   else if (is_negative(*value) || (value->bits != 0 && !std::has_single_bit(value->bits)))
     throw error_at(ParseErrorCode::AlignmentNotPowerOfTwo, keyword);
-  else if (value->bits > layout.max_align) throw error_at(ParseErrorCode::AlignmentTooBig, keyword);
+  else if (value->bits > layout.max_align) throw error_at(ParseErrorCode::AlignmentTooLarge, keyword);
   else return static_cast<u8>(value->bits);
 }
 

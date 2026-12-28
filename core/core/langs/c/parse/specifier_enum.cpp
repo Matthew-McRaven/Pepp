@@ -91,7 +91,7 @@ void parse_enumerator(ParserState &parser, const EnumType &enumeration, std::vec
   const auto name = expect_name(parser.tokens, parser.ctx);
   auto value = parse_enumerator_value(parser, enumeration, name, constants);
   if (parser.ctx.options().std < CStd::C23 && !fits(value, parser.ctx.builtin_types().get(IntKind::Int)))
-    throw error_at(ParseErrorCode::EnumValueNotInt, name);
+    throw error_at(ParseErrorCode::EnumeratorNotInt, name);
 
   // A redeclared constant keeps its previously declared type (C23 6.7.2.2p11). A value outside that type cannot match,
   // so leave it for check_redefinition to reject.

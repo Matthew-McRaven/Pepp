@@ -313,7 +313,7 @@ TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][
                                         "_BitInt(3) unsigned tail;\n");
     CHECK(find_declaration(ctx, unit, "tail").type.type == TypeRef{ctx.builtin_types().get(BitIntType{3, true})});
     // Only signed or unsigned combines with _BitInt.
-    check_messages(ctx, BitIntWidthTooSmall, BitIntWidthTooLarge, ExpectedLeftParen, ConflictingTypes, NotConstant);
+    check_messages(ctx, BitIntTooNarrow, BitIntTooWide, ExpectedLeftParen, ConflictingTypes, NotConstant);
   }
 }
 
@@ -345,8 +345,8 @@ TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs
     CompileContext c17(layout, options);
     parse_source(c17, "enum { top = (int)(~0u >> 1), over }; enum { wide = ~0u };\n"
                       "enum { under = -(long long)(int)(~0u >> 1) - 2 };\n");
-    check_messages(c17, to_string(EnumValueNotInt, "over"), to_string(EnumValueNotInt, "wide"),
-                   to_string(EnumValueNotInt, "under"));
+    check_messages(c17, to_string(EnumeratorNotInt, "over"), to_string(EnumeratorNotInt, "wide"),
+                   to_string(EnumeratorNotInt, "under"));
   }
 }
 

@@ -525,7 +525,7 @@ TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
   REQUIRE(unit.declarations.size() == 10);
   // A message quotes an identifier or operator as written.
   check_messages(ctx, to_string(UnknownIdentifier, "nothing"), to_string(TypedefAsExpression, "T"),
-                 to_string(InvalidOperands, "+"), to_string(InvalidOperands, "%"), ExpectedExpression,
+                 to_string(InvalidBinaryOperands, "+"), to_string(InvalidBinaryOperands, "%"), ExpectedExpression,
                  to_string(InvalidOperand, "~"), ExpectedRightParen);
 }
 
@@ -545,7 +545,7 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
   // The parser keeps every object and function, even if its initializer is invalid.
   REQUIRE(unit.declarations.size() == 25);
   check_messages(ctx, InvalidCondition, InvalidConditionalOperands, ExpectedColon, InvalidConditionalOperands,
-                 NotAssignable, NotAssignable, to_string(InvalidOperands, "%="), InvalidAssignment,
+                 NotAssignable, NotAssignable, to_string(InvalidBinaryOperands, "%="), InvalidAssignment,
                  InvalidConditionalOperands, NotAssignable, NotAssignable, NotAssignable, NotAssignable);
 }
 
@@ -584,7 +584,7 @@ TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:c
   // The parser keeps n and each object whose initializer is invalid.
   REQUIRE(unit.declarations.size() == 7);
   check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, InvalidAssignment,
-                 InvalidAssignment, to_string(InvalidOperands, "<"));
+                 InvalidAssignment, to_string(InvalidBinaryOperands, "<"));
 }
 
 TEST_CASE("C parser types nullptr_t comparisons, conditionals and casts",
@@ -616,6 +616,7 @@ TEST_CASE("C parser rejects nullptr_t comparisons, conditionals and casts",
                  "unsigned x = sizeof(c ? nullptr : 0); unsigned y = sizeof(c ? n : 0);\n"
                  "unsigned i = sizeof((int)n); unsigned z = sizeof((typeof(n))0);\n"
                  "unsigned w = sizeof((typeof(n))p);\n",
-                 to_string(InvalidOperands, "=="), to_string(InvalidOperands, "=="), to_string(InvalidOperands, "<"),
-                 InvalidConditionalOperands, InvalidConditionalOperands, InvalidCast, InvalidCast, InvalidCast);
+                 to_string(InvalidBinaryOperands, "=="), to_string(InvalidBinaryOperands, "=="),
+                 to_string(InvalidBinaryOperands, "<"), InvalidConditionalOperands, InvalidConditionalOperands,
+                 InvalidCast, InvalidCast, InvalidCast);
 }

@@ -67,7 +67,7 @@ Expression parse_operators(ParserState &parser, int min_precedence) {
     // 6.5p3, 6.5.5 to 6.5.14).
     const auto rhs = parse_operators(parser, expr::precedence(*op) + 1);
     const auto applied = apply_binary_operator(*op, token, lhs, rhs, parser.ctx);
-    if (!applied) throw ParseError{ParseErrorCode::InvalidOperands, token, expr::to_string(*op)};
+    if (!applied) throw ParseError{ParseErrorCode::InvalidBinaryOperands, token, expr::to_string(*op)};
     lhs = *applied;
   }
   return lhs;

@@ -99,7 +99,8 @@ TEST_CASE("C parser diagnoses invalid pointer operands", "[scope:core][scope:cor
                                       "int um = s.y; int ms = sizeof(qa->x); int mi = sizeof(fp->x);\n");
   // The parser keeps qa, nr, s, fp, and each object whose initializer is invalid.
   REQUIRE(unit.declarations.size() == 15);
-  check_messages(ctx, to_string(InvalidOperand, "&"), to_string(InvalidOperand, "*"), to_string(InvalidOperands, "+"),
-                 InvalidSubscript, ExpectedRightBracket, to_string(InvalidOperands, "=="), InvalidSubscript,
-                 InvalidSubscript, to_string(UnknownMember, "y"), InvalidMemberAccess, InvalidMemberAccess);
+  check_messages(ctx, to_string(InvalidOperand, "&"), to_string(InvalidOperand, "*"),
+                 to_string(InvalidBinaryOperands, "+"), InvalidSubscript, ExpectedRightBracket,
+                 to_string(InvalidBinaryOperands, "=="), InvalidSubscript, InvalidSubscript,
+                 to_string(UnknownMember, "y"), InvalidMemberAccess, InvalidMemberAccess);
 }
