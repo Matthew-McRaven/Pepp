@@ -27,6 +27,6 @@ namespace pepp::tc::c {
 
 // <postfix-expression> ::= <postfix-expression> '(' [<argument-expression-list>] ')' (C23 6.5.2)
 // Returns a call, sited at the '('. The next token must be the '('.
-std::expected<Expression, ParseError> read_call(ParserState &parser, const Expression &callee);
+std::expected<Expression, ParseError> parse_call(ParserState &parser, const Expression &callee);
 
 } // namespace pepp::tc::c

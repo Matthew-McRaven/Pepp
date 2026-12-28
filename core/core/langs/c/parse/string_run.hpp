@@ -41,7 +41,7 @@ bool next_is_string(ParserTokens &tokens);
 // Consume the adjacent string literals starting at the next token, including literals from different macro expansions,
 // and return them. Consume all of them even if their prefixes conflict. `next_is_string` must hold. The tokens and the
 // returned array live until the short arena resets.
-std::span<Token *const> read_string_literals(ParserTokens &tokens, CompileContext &ctx);
+std::span<Token *const> parse_string_literals(ParserTokens &tokens, CompileContext &ctx);
 
 // Concatenate the literals and append a zero code unit. A literal without a prefix takes the prefix of the others.
 // Return MixedStringPrefixes at the first prefixed literal whose prefix differs from an earlier one (C23 6.4.5p2), or

@@ -27,7 +27,7 @@ namespace pepp::tc::c {
 
 // <expression> ::= <assignment-expression> (',' <assignment-expression>)* (C23 6.5.17)
 // Returns a comma expression, or the lone assignment expression if no ',' follows. The buffer must hold a consumed
-// token, as for read_primary_expression.
-std::expected<Expression, ParseError> read_comma_expression(ParserState &parser);
+// token, as for parse_primary_expression.
+std::expected<Expression, ParseError> parse_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

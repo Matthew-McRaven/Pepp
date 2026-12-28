@@ -22,37 +22,37 @@ namespace {
 
 // ';' (C23 6.8.6)
 // Returns the jump statement. Recovery skips through the next ';', so callers must reject a misplaced jump first.
-std::expected<Statement, ParseError> read_jump_semicolon(ParserTokens &tokens, const Token &keyword,
-                                                         StatementNode node) {
+std::expected<Statement, ParseError> parse_jump_semicolon(ParserTokens &tokens, const Token &keyword,
+                                                          StatementNode node) {
   if (const auto closed = read_punct(tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return Statement{keyword, node};
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> read_goto_statement(ParserTokens &tokens, const CompileContext &ctx,
-                                                         const FunctionScopeInfo &function) {
+std::expected<Statement, ParseError> parse_goto_statement(ParserTokens &tokens, const CompileContext &ctx,
+                                                          const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
-  const auto jump = read_jump_semicolon(tokens, keyword, GotoStatement{name->ident_id()});
-  // A label may follow its 'goto', so read_function_body checks each target after the body.
+  const auto jump = parse_jump_semicolon(tokens, keyword, GotoStatement{name->ident_id()});
+  // A label may follow its 'goto', so parse_function_body checks each target after the body.
   if (jump) function.label_names->goto_labels.push_back(*name);
   return jump;
 }
 
-std::expected<Statement, ParseError> read_break_statement(ParserTokens &tokens, const FunctionScopeInfo &function) {
+std::expected<Statement, ParseError> parse_break_statement(ParserTokens &tokens, const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   // A 'break' must be in a switch body or loop body (C23 6.8.6.3p1).
   if (!function.break_scope) return std::unexpected(ParseError{ParseErrorCode::BreakNotInLoopOrSwitch, keyword});
-  else return read_jump_semicolon(tokens, keyword, BreakStatement{});
+  else return parse_jump_semicolon(tokens, keyword, BreakStatement{});
 }
 
-std::expected<Statement, ParseError> read_continue_statement(ParserTokens &tokens, const FunctionScopeInfo &function) {
+std::expected<Statement, ParseError> parse_continue_statement(ParserTokens &tokens, const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   // A 'continue' must be in a loop body (C23 6.8.6.2p1).
   if (!function.continue_scope) return std::unexpected(ParseError{ParseErrorCode::ContinueNotInLoop, keyword});
-  else return read_jump_semicolon(tokens, keyword, ContinueStatement{});
+  else return parse_jump_semicolon(tokens, keyword, ContinueStatement{});
 }
 
 } // namespace pepp::tc::c

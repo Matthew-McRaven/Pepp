@@ -28,15 +28,15 @@ namespace pepp::tc::c {
 
 // 'while' '(' <expression> ')' <secondary-block> (C23 6.8.5)
 // Returns the statement. The next token must be the 'while'.
-std::expected<Statement, ParseError> read_while_statement(ParserState &parser, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_while_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // 'do' <secondary-block> 'while' '(' <expression> ')' ';' (C23 6.8.5)
 // Returns the statement. The next token must be the 'do'.
-std::expected<Statement, ParseError> read_do_statement(ParserState &parser, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_do_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // 'for' '(' [<expression>] ';' [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
 // 'for' '(' <declaration> [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
 // Returns the statement. The next token must be the 'for'.
-std::expected<Statement, ParseError> read_for_statement(ParserState &parser, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_for_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

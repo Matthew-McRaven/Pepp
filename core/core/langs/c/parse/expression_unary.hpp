@@ -27,7 +27,7 @@ namespace pepp::tc::c {
 
 // <unary-expression> ::= <postfix-expression> | ('++' | '--') <unary-expression> | <unary-operator> <cast-expression>
 //     | 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3)
-// Returns the unary or postfix expression. The buffer must hold a consumed token, as for read_primary_expression.
-std::expected<Expression, ParseError> read_unary_expression(ParserState &parser);
+// Returns the unary or postfix expression. The buffer must hold a consumed token, as for parse_primary_expression.
+std::expected<Expression, ParseError> parse_unary_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

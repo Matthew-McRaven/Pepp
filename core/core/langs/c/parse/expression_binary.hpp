@@ -37,7 +37,7 @@ std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, c
 // <binary-operator> ::= '*' | '/' | '%' | '+' | '-' | '<<' | '>>' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&' | '^'
 //     | '|' | '&&' | '||'
 // Returns the expression, grouping operators by precedence. The buffer must hold a consumed token, as for
-// read_primary_expression.
-std::expected<Expression, ParseError> read_binary_expression(ParserState &parser);
+// parse_primary_expression.
+std::expected<Expression, ParseError> parse_binary_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

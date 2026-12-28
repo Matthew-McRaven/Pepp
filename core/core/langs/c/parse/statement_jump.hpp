@@ -27,15 +27,15 @@ namespace pepp::tc::c {
 
 // 'goto' <identifier> ';' (C23 6.8.6)
 // Returns the statement, and records the target label in the function. The next token must be the 'goto'.
-std::expected<Statement, ParseError> read_goto_statement(ParserTokens &tokens, const CompileContext &ctx,
-                                                         const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_goto_statement(ParserTokens &tokens, const CompileContext &ctx,
+                                                          const FunctionScopeInfo &function);
 
 // 'break' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'break'.
-std::expected<Statement, ParseError> read_break_statement(ParserTokens &tokens, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_break_statement(ParserTokens &tokens, const FunctionScopeInfo &function);
 
 // 'continue' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'continue'.
-std::expected<Statement, ParseError> read_continue_statement(ParserTokens &tokens, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_continue_statement(ParserTokens &tokens, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

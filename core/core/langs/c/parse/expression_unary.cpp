@@ -41,15 +41,15 @@ std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Tok
 
 } // namespace
 
-std::expected<Expression, ParseError> read_unary_expression(ParserState &parser) {
-  if (is_size_query(parser.tokens.peek(), parser.ctx)) return read_size_query_expression(parser);
+std::expected<Expression, ParseError> parse_unary_expression(ParserState &parser) {
+  if (is_size_query(parser.tokens.peek(), parser.ctx)) return parse_size_query_expression(parser);
   else if (next_is(parser.tokens, Punct::Amp) || next_is(parser.tokens, Punct::Star))
-    return read_address_expression(parser);
-  else if (is_increment_op(parser.tokens.peek())) return read_prefix_increment(parser);
+    return parse_address_expression(parser);
+  else if (is_increment_op(parser.tokens.peek())) return parse_prefix_increment(parser);
   const auto op = unary_op_of(parser.tokens.peek());
-  if (!op) return read_postfix_expression(parser);
+  if (!op) return parse_postfix_expression(parser);
   const Token &token = parser.tokens.advance();
-  const auto operand = read_cast_expression(parser);
+  const auto operand = parse_cast_expression(parser);
   if (!operand) return operand;
   else return apply_operator(*op, token, *operand, parser.ctx);
 }

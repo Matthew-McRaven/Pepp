@@ -28,7 +28,7 @@ namespace pepp::tc::c {
 // <assignment-expression> ::=
 //     <conditional-expression> | <unary-expression> <assignment-operator> <assignment-expression> (C23 6.5.16)
 // Returns an assignment, or only the conditional expression if no assignment operator follows. The buffer must hold a
-// consumed token, as for read_primary_expression.
-std::expected<Expression, ParseError> read_assignment_expression(ParserState &parser);
+// consumed token, as for parse_primary_expression.
+std::expected<Expression, ParseError> parse_assignment_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

@@ -142,17 +142,17 @@ bool starts_specifier(const Token &token, const CompileContext &ctx, const Scope
 // <declaration-specifiers> ::= <declaration-specifier>+ (C23 6.7)
 // Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations and an invalid _BitInt
 // width.
-std::expected<DeclarationProperties, ParseError> read_declaration_specifiers(ParserState &parser);
+std::expected<DeclarationProperties, ParseError> parse_declaration_specifiers(ParserState &parser);
 
 // <specifier-qualifier-list> ::= <type-specifier-qualifier>+ (C23 6.7.2.1)
-// Return the leading specifiers' properties as read_declaration_specifiers does, but reject a storage class and 'enum'
+// Return the leading specifiers' properties as parse_declaration_specifiers does, but reject a storage class and 'enum'
 // <identifier> <enum-type-specifier> without an enumerator list.
-std::expected<DeclarationProperties, ParseError> read_specifier_qualifier_list(ParserState &parser);
+std::expected<DeclarationProperties, ParseError> parse_specifier_qualifier_list(ParserState &parser);
 
 // [<storage-class-specifiers>] <specifier-qualifier-list> (C23 6.5.2.5p1)
-// Returns the properties of a type name's specifiers as read_specifier_qualifier_list does, but accepts leading
+// Returns the properties of a type name's specifiers as parse_specifier_qualifier_list does, but accepts leading
 // 'static', 'thread_local', 'register' or 'constexpr' (C23 6.5.2.5p5) and rejects any other storage-class specifier.
 // Callers must reject a leading storage-class specifier unless a compound literal follows.
-std::expected<DeclarationProperties, ParseError> read_compound_literal_specifiers(ParserState &parser);
+std::expected<DeclarationProperties, ParseError> parse_compound_literal_specifiers(ParserState &parser);
 
 } // namespace pepp::tc::c

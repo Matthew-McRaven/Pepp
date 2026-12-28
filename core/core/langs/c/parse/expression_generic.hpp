@@ -29,6 +29,6 @@ namespace pepp::tc::c {
 //     '_Generic' '(' <assignment-expression> ',' <generic-association> (',' <generic-association>)* ')' (C23 6.5.1.1)
 // <generic-association> ::= (<type-name> | 'default') ':' <assignment-expression> (C23 6.5.1.1)
 // Returns a generic selection, sited at the keyword. The next token must be the keyword.
-std::expected<Expression, ParseError> read_generic_selection(ParserState &parser);
+std::expected<Expression, ParseError> parse_generic_selection(ParserState &parser);
 
 } // namespace pepp::tc::c

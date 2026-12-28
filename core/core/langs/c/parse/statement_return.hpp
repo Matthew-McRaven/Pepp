@@ -28,6 +28,6 @@ namespace pepp::tc::c {
 
 // 'return' [<expression>] ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'return'.
-std::expected<Statement, ParseError> read_return_statement(ParserState &parser, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_return_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

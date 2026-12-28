@@ -53,16 +53,16 @@ bool is_defined(const TagType &type);
 // must consume the '{' first and pass the innermost scope's declaration, since a tag is in scope from its name
 // (C23 6.2.1p7).
 template <class ReadList, class Finish>
-std::expected<TagSpecifier, ParseError> read_tag_definition(const CompileContext &ctx, ScopedSymbolTable &symbols,
-                                                            const TagDecl &declared, const Token &name,
-                                                            ReadList read_list, Finish finish) {
+std::expected<TagSpecifier, ParseError> parse_tag_definition(const CompileContext &ctx, ScopedSymbolTable &symbols,
+                                                             const TagDecl &declared, const Token &name,
+                                                             ReadList parse_list, Finish finish) {
   const IdentID tag = name.ident_id();
   const ParseError redefinition = error_at(ParseErrorCode::Redefinition, name, declared.site);
   // Reject a tag redefined inside its own member or enumerator list (C23 6.7.2.3p1).
   if (declared.being_defined) return std::unexpected(redefinition);
   const bool was_defined = is_defined(declared.type);
   symbols.define_tag(tag, {.type = declared.type, .site = declared.site, .being_defined = true});
-  const auto list = read_list();
+  const auto list = parse_list();
   symbols.define_tag(tag, declared);
   if (!list) return std::unexpected(list.error());
   // Report errors inside the list before rejecting a redefinition, which only C23 allows.

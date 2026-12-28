@@ -28,7 +28,7 @@ namespace pepp::tc::c {
 
 // <expression-statement> ::= [<expression>] ';' (C23 6.8.3)
 // Returns the statement, with no expression for a lone ';'. The buffer must hold a consumed token, as for
-// read_primary_expression.
-std::expected<Statement, ParseError> read_expression_statement(ParserState &parser);
+// parse_primary_expression.
+std::expected<Statement, ParseError> parse_expression_statement(ParserState &parser);
 
 } // namespace pepp::tc::c

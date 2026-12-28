@@ -53,15 +53,15 @@ bool is_size_query(const Token &token, const CompileContext &ctx) {
   return keyword == Keyword::Sizeof || keyword == Keyword::Alignof;
 }
 
-std::expected<Expression, ParseError> read_size_query_expression(ParserState &parser) {
+std::expected<Expression, ParseError> parse_size_query_expression(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     if (keyword_at(keyword, parser.ctx) == Keyword::Alignof) {
-      const auto type = read_parenthesized_type_name(parser);
+      const auto type = parse_parenthesized_type_name(parser);
       if (!type) return std::unexpected(type.error());
       else return size_query(keyword, *type, nullptr, parser.ctx);
     }
-    const auto type_or_literal = read_type_name_or_compound_literal(parser);
+    const auto type_or_literal = parse_type_name_or_compound_literal(parser);
     if (!type_or_literal) return std::unexpected(type_or_literal.error());
     else if (const auto *literal = std::get_if<Expression>(&*type_or_literal))
       return size_of_operand(keyword, *literal, parser.ctx);
@@ -69,7 +69,7 @@ std::expected<Expression, ParseError> read_size_query_expression(ParserState &pa
   } else if (keyword_at(keyword, parser.ctx) == Keyword::Alignof)
     // 'alignof' takes only a parenthesized type name (C23 6.5.3p1).
     return std::unexpected(missing_syntax(ParseErrorCode::ExpectedTypeName, parser.tokens));
-  const auto operand = read_unary_expression(parser);
+  const auto operand = parse_unary_expression(parser);
   if (!operand) return operand;
   else return size_of_operand(keyword, *operand, parser.ctx);
 }

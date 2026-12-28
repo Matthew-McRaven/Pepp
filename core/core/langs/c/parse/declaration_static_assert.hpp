@@ -28,6 +28,6 @@ namespace pepp::tc::c {
 //     ('static_assert' | '_Static_assert') '(' <constant-expression> [',' <string-literal>] ')' ';' (C23 6.7.11)
 // Consume a static assertion starting at its keyword, declaring nothing. If the condition is zero, leave the ';' for
 // recovery.
-std::expected<void, ParseError> read_declaration_static_assert(ParserState &parser);
+std::expected<void, ParseError> parse_static_assert_declaration(ParserState &parser);
 
 } // namespace pepp::tc::c

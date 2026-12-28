@@ -42,9 +42,9 @@ std::expected<Expression, ParseError> subscript(const Token &open, const Express
 }
 
 // Read '[' <expression> ']' and return the operand subscripted by the expression.
-std::expected<Expression, ParseError> read_subscript(ParserState &parser, const Expression &operand) {
+std::expected<Expression, ParseError> parse_subscript(ParserState &parser, const Expression &operand) {
   const Token &open = parser.tokens.advance();
-  const auto index = read_comma_expression(parser);
+  const auto index = parse_expression(parser);
   if (!index) return index;
   else if (const auto close = read_punct(parser.tokens, Punct::RBrack); !close) return std::unexpected(close.error());
   else return subscript(open, operand, *index, parser.ctx);
@@ -63,31 +63,31 @@ bool starts_postfix_suffix(ParserTokens &tokens) {
 
 // Read the subscript, call, member access or increment at the next token, which must satisfy starts_postfix_suffix, and
 // return the extended operand.
-std::expected<Expression, ParseError> read_postfix_suffix(ParserState &parser, const Expression &operand) {
-  if (next_is(parser.tokens, Punct::LBrack)) return read_subscript(parser, operand);
-  else if (next_is(parser.tokens, Punct::LParen)) return read_call(parser, operand);
-  else if (starts_member_access(parser.tokens)) return read_member_access(parser.tokens, parser.ctx, operand);
-  else return read_postfix_increment(parser.tokens, parser.ctx, operand);
+std::expected<Expression, ParseError> parse_postfix_suffix(ParserState &parser, const Expression &operand) {
+  if (next_is(parser.tokens, Punct::LBrack)) return parse_subscript(parser, operand);
+  else if (next_is(parser.tokens, Punct::LParen)) return parse_call(parser, operand);
+  else if (starts_member_access(parser.tokens)) return parse_member_access(parser.tokens, parser.ctx, operand);
+  else return parse_postfix_increment(parser.tokens, parser.ctx, operand);
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> read_postfix_expression(ParserState &parser) {
+std::expected<Expression, ParseError> parse_postfix_expression(ParserState &parser) {
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     // A cast is no postfix expression, so a type name here must start a compound literal (C23 6.5.2.5p1).
-    const auto type_or_literal = read_type_name_or_compound_literal(parser);
+    const auto type_or_literal = parse_type_name_or_compound_literal(parser);
     if (!type_or_literal) return std::unexpected(type_or_literal.error());
     else if (const auto *literal = std::get_if<Expression>(&*type_or_literal)) return *literal;
     else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, parser.tokens));
   }
-  const auto operand = read_primary_expression(parser);
+  const auto operand = parse_primary_expression(parser);
   if (!operand) return operand;
-  else return read_postfix_suffixes(parser, *operand);
+  else return parse_postfix_suffixes(parser, *operand);
 }
 
-std::expected<Expression, ParseError> read_postfix_suffixes(ParserState &parser, Expression operand) {
+std::expected<Expression, ParseError> parse_postfix_suffixes(ParserState &parser, Expression operand) {
   std::expected<Expression, ParseError> extended = operand;
-  while (extended && starts_postfix_suffix(parser.tokens)) extended = read_postfix_suffix(parser, *extended);
+  while (extended && starts_postfix_suffix(parser.tokens)) extended = parse_postfix_suffix(parser, *extended);
   return extended;
 }
 

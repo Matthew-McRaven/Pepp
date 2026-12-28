@@ -54,7 +54,7 @@ bool next_is_string(ParserTokens &tokens) {
   return token.category == lex::TokenCategory::String && !token.has_flag(CTokenFlag::Diagnosed);
 }
 
-std::span<Token *const> read_string_literals(ParserTokens &tokens, CompileContext &ctx) {
+std::span<Token *const> parse_string_literals(ParserTokens &tokens, CompileContext &ctx) {
   std::size_t count = 0;
   for (; next_is_string(tokens); ++count) tokens.advance();
   // The buffer may move its array of tokens when it reads more, so keep the pointers in the arena.

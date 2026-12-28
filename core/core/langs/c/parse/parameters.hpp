@@ -62,6 +62,6 @@ struct ParameterList {
 // <parameter-declaration> ::= <declaration-specifiers> (<declarator> | [<abstract-declarator>]) (C23 6.7.6)
 // Consume an optional <parameter-type-list> and its ')', and return the parameter list. The caller must have consumed
 // the '('.
-std::expected<ParameterList, ParseError> read_parameter_list(ParserState &parser);
+std::expected<ParameterList, ParseError> parse_parameter_type_list(ParserState &parser);
 
 } // namespace pepp::tc::c

@@ -27,8 +27,8 @@ namespace {
 // <expression> (C23 6.5.17)
 // Returns the controlling expression as an rvalue of its promoted type, or an error for a non-integer type
 // (C23 6.8.4.2p1, p5).
-std::expected<Expression, ParseError> read_switch_condition(ParserState &parser) {
-  const auto expression = read_comma_expression(parser);
+std::expected<Expression, ParseError> parse_switch_condition(ParserState &parser) {
+  const auto expression = parse_expression(parser);
   if (!expression) return expression;
   // Compute a bit-field's promoted type before converting, since the conversion hides the field's width.
   const auto value = decay(*expression, parser.ctx);
@@ -39,18 +39,18 @@ std::expected<Expression, ParseError> read_switch_condition(ParserState &parser)
 
 } // namespace
 
-std::expected<Statement, ParseError> read_switch_statement(ParserState &parser, const FunctionScopeInfo &function) {
+std::expected<Statement, ParseError> parse_switch_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the switch statement, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
-  const auto condition = read_parenthesized(parser.tokens, [&] { return read_switch_condition(parser); });
+  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_switch_condition(parser); });
   if (!condition) return std::unexpected(condition.error());
   SwitchInfo switch_info{.type = condition->type.type};
   // The body accepts 'break' (C23 6.8.6.3p1), and inherits 'continue' from an enclosing loop (C23 6.8.6.2p1).
   FunctionScopeInfo body_function = function;
   body_function.break_scope = true;
   body_function.innermost_switch = &switch_info;
-  const auto body = read_secondary_block(parser, body_function);
+  const auto body = parse_secondary_block(parser, body_function);
   if (!body) return std::unexpected(body.error());
   return Statement{keyword, SwitchStatement{*condition, *body}};
 }

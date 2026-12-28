@@ -105,7 +105,7 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
 // Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
 // 6.5.1p4, 6.4.5p6).
 std::expected<Expression, ParseError> string_literal(ParserTokens &tokens, CompileContext &ctx) {
-  const auto run = join_string_literals(read_string_literals(tokens, ctx), ctx);
+  const auto run = join_string_literals(parse_string_literals(tokens, ctx), ctx);
   if (!run) return std::unexpected(run.error());
   const QualifiedType element{ctx.builtin_types().code_unit_type(run->encoding), {}};
   const auto count = run->bytes.size() / code_unit_size(run->encoding, ctx.layout());
@@ -148,7 +148,7 @@ std::expected<Expression, ParseError> identifier_reference(const Token &token, c
 // comes from the inner expression.
 std::expected<Expression, ParseError> parenthesized_expression(ParserState &parser) {
   const SourceSite open = parser.tokens.peek();
-  const auto inner = read_parenthesized(parser.tokens, [&] { return read_comma_expression(parser); });
+  const auto inner = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
   if (!inner) return inner;
   const ParenthesizedExpression node{parser.ctx.long_arena().make<Expression>(*inner)};
   return Expression{inner->type, inner->category, open, node};
@@ -156,7 +156,7 @@ std::expected<Expression, ParseError> parenthesized_expression(ParserState &pars
 
 } // namespace
 
-std::expected<Expression, ParseError> read_primary_expression(ParserState &parser) {
+std::expected<Expression, ParseError> parse_primary_expression(ParserState &parser) {
   const auto &token = parser.tokens.peek();
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   const auto keyword = keyword_at(token, parser.ctx);
@@ -168,9 +168,9 @@ std::expected<Expression, ParseError> read_primary_expression(ParserState &parse
     return character_constant(parser.tokens.advance(), parser.ctx);
   else if (!is_diagnosed && token.is_category(CCategory::Embed)) {
     expand_embed(parser);
-    return read_primary_expression(parser);
+    return parse_primary_expression(parser);
   } else if (next_is_string(parser.tokens)) return string_literal(parser.tokens, parser.ctx);
-  else if (!is_diagnosed && keyword == Keyword::Generic) return read_generic_selection(parser);
+  else if (!is_diagnosed && keyword == Keyword::Generic) return parse_generic_selection(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an

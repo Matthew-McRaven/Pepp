@@ -29,14 +29,14 @@ namespace pepp::tc::c {
 // <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
 // Returns the statements between the braces, reporting and omitting each failed item, or an error raised at EOF. The
 // next token must be the '{', and callers open the block's scope.
-std::expected<CompoundStatement, ParseError> read_compound_statement(ParserState &parser,
-                                                                     const FunctionScopeInfo &function);
+std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserState &parser,
+                                                                      const FunctionScopeInfo &function);
 
 // Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).
 bool starts_declaration(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
 // <declaration> (C23 6.7)
 // Returns a declaration statement, and adds its names to the innermost scope.
-std::expected<Statement, ParseError> read_declaration_statement(ParserState &parser);
+std::expected<Statement, ParseError> parse_declaration_statement(ParserState &parser);
 
 } // namespace pepp::tc::c

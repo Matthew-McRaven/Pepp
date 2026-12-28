@@ -25,11 +25,11 @@ namespace pepp::tc::c {
 namespace {
 
 // Read the comma-separated arguments, stopping at the ')'.
-std::expected<std::vector<Expression>, ParseError> read_arguments(ParserState &parser) {
+std::expected<std::vector<Expression>, ParseError> parse_argument_expression_list(ParserState &parser) {
   std::vector<Expression> arguments;
   if (next_is(parser.tokens, Punct::RParen)) return arguments;
   do {
-    const auto argument = read_assignment_expression(parser);
+    const auto argument = parse_assignment_expression(parser);
     if (!argument) return std::unexpected(argument.error());
     arguments.push_back(*argument);
   } while (match(parser.tokens, Punct::Comma));
@@ -83,7 +83,7 @@ std::expected<Expression, ParseError> apply_call(const Token &open, const Expres
 
 } // namespace
 
-std::expected<Expression, ParseError> read_call(ParserState &parser, const Expression &callee) {
+std::expected<Expression, ParseError> parse_call(ParserState &parser, const Expression &callee) {
   const Token &open = parser.tokens.advance();
   const auto function_pointer = convert_to_rvalue(callee, parser.ctx);
   const auto *function = pointee_function_of(function_pointer.type.type);
@@ -92,7 +92,7 @@ std::expected<Expression, ParseError> read_call(ParserState &parser, const Expre
   // The called function must return void or a complete object type (C23 6.5.2.2p1).
   else if (!is_void_or_complete_object(function->result))
     return std::unexpected(ParseError{ParseErrorCode::IncompleteReturn, open});
-  const auto arguments = read_arguments(parser);
+  const auto arguments = parse_argument_expression_list(parser);
   if (!arguments) return std::unexpected(arguments.error());
   else if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed)
     return std::unexpected(closed.error());

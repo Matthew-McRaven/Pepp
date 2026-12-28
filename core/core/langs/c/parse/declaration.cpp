@@ -142,11 +142,11 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // Returns the unconverted initializer of an underspecified declaration, which has no type specifier or is 'constexpr'
 // (C23 6.7p12). A temporary entry hides the declared identifier and any outer declaration of the same name
 // (C23 6.2.1p7).
-std::expected<ParsedInitializer, ParseError> read_underspecified_initializer(ParserState &parser, IdentID name,
-                                                                             SourceSite name_site) {
+std::expected<ParsedInitializer, ParseError> parse_underspecified_initializer(ParserState &parser, IdentID name,
+                                                                              SourceSite name_site) {
   const HidingScope scope(parser.symbols);
   parser.symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
-  return read_initializer_without_tags(parser, name_site);
+  return parse_initializer_without_tags(parser, name_site);
 }
 
 // Initialize the declared object with its scope entry's type, which has any bound from an earlier declaration
@@ -307,9 +307,9 @@ std::expected<DeclaratorInitializer, ParseError> infer_type(ParserTokens &tokens
 // Reads the '=' initializer of an underspecified declaration (C23 6.7p12), and infers an 'auto' declaration's type
 // from it.
 std::expected<DeclaratorInitializer, ParseError>
-read_underspecified_declarator_initializer(ParserState &parser, const DeclarationProperties &properties,
-                                           const Token &name, const Token &equal) {
-  const auto parsed = read_underspecified_initializer(parser, name.ident_id(), name);
+parse_underspecified_declarator_initializer(ParserState &parser, const DeclarationProperties &properties,
+                                            const Token &name, const Token &equal) {
+  const auto parsed = parse_underspecified_initializer(parser, name.ident_id(), name);
   if (!parsed) return std::unexpected(parsed.error());
   else if (properties.storage.auto_site) return infer_type(parser.tokens, parser.ctx, *parsed, equal, name, properties);
   else return DeclaratorInitializer{.initializer = *parsed, .properties = properties};
@@ -330,7 +330,7 @@ std::expected<Declaration *, ParseError> declare_with_initializer(ParserState &p
     return std::unexpected(ParseError{ParseErrorCode::BlockExternInitializer, name});
   std::optional<DeclaratorInitializer> pending;
   if (equal && (properties.storage.auto_site || properties.storage.constexpr_site)) {
-    auto value = read_underspecified_declarator_initializer(parser, properties, name, *equal);
+    auto value = parse_underspecified_declarator_initializer(parser, properties, name, *equal);
     if (!value) return std::unexpected(value.error());
     else pending = std::move(*value);
   }
@@ -341,7 +341,7 @@ std::expected<Declaration *, ParseError> declare_with_initializer(ParserState &p
   else if (const auto error = not_initializable_error(**declaration, *equal, parser.ctx))
     return std::unexpected(*error);
   if (!pending) {
-    auto value = read_initializer(parser);
+    auto value = parse_initializer(parser);
     if (!value) return std::unexpected(value.error());
     else pending = DeclaratorInitializer{.initializer = std::move(*value), .properties = properties};
   }
@@ -354,9 +354,9 @@ std::expected<Declaration *, ParseError> declare_with_initializer(ParserState &p
 
 // <init-declarator> ::= <declarator> ['=' <initializer>] (C23 6.7)
 // Appends the declared object or function to the declarations.
-std::expected<void, ParseError> read_init_declarator(ParserState &parser, const DeclarationProperties &properties,
-                                                     std::vector<Declaration> &declarations) {
-  const auto declarator = read_declarator(parser, DeclaratorName::Required);
+std::expected<void, ParseError> parse_init_declarator(ParserState &parser, const DeclarationProperties &properties,
+                                                      std::vector<Declaration> &declarations) {
+  const auto declarator = parse_declarator(parser, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
   const auto declaration = declare_with_initializer(parser, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
@@ -365,27 +365,27 @@ std::expected<void, ParseError> read_init_declarator(ParserState &parser, const 
 
 // <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
 // Stops at the first failed declarator, keeping the names and declarations of earlier ones.
-std::expected<void, ParseError> read_declarators(ParserState &parser, const DeclarationProperties &properties,
-                                                 std::vector<Declaration> &declarations) {
-  const auto declarator = read_declarator(parser, DeclaratorName::Required);
+std::expected<void, ParseError> parse_declarators(ParserState &parser, const DeclarationProperties &properties,
+                                                  std::vector<Declaration> &declarations) {
+  const auto declarator = parse_declarator(parser, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
   const auto declaration = declare_with_initializer(parser, properties, *declarator, declarations);
   if (!declaration) return std::unexpected(declaration.error());
   // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
   else if (*declaration && function_body_follows(parser.tokens, *declarator, parser.symbols))
-    return read_function_body(parser, **declaration, function_operation_of(*declarator)->list.prototype_scope);
+    return parse_function_body(parser, **declaration, function_operation_of(*declarator)->list.prototype_scope);
   else
-    return read_remaining_declarators(parser.tokens,
-                                      [&] { return read_init_declarator(parser, properties, declarations); });
+    return parse_remaining_declarators(parser.tokens,
+                                       [&] { return parse_init_declarator(parser, properties, declarations); });
 }
 
 } // namespace
 
-std::expected<void, ParseError> read_declaration(ParserState &parser, std::vector<Declaration> &declarations) {
+std::expected<void, ParseError> parse_declaration(ParserState &parser, std::vector<Declaration> &declarations) {
   if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
-    return read_declaration_static_assert(parser);
-  else if (starts_forward_declaration(parser.tokens, parser.ctx)) return read_forward_declaration(parser);
-  const auto properties = read_declaration_specifiers(parser);
+    return parse_static_assert_declaration(parser);
+  else if (starts_forward_declaration(parser.tokens, parser.ctx)) return parse_forward_declaration(parser);
+  const auto properties = parse_declaration_specifiers(parser);
   if (!properties) return std::unexpected(properties.error());
   else if (const auto error = file_scope_storage_error(*properties, parser.symbols)) return std::unexpected(*error);
   // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
@@ -409,7 +409,7 @@ std::expected<void, ParseError> read_declaration(ParserState &parser, std::vecto
   // Reject a declaration that declares nothing (C23 6.7p2).
   else if (next_is(parser.tokens, Punct::Semi))
     return std::unexpected(ParseError{ParseErrorCode::DeclaresNothing, properties->type_site});
-  else return read_declarators(parser, *properties, declarations);
+  else return parse_declarators(parser, *properties, declarations);
 }
 
 } // namespace pepp::tc::c

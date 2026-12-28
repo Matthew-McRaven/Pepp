@@ -55,8 +55,8 @@ std::optional<IntegerValue> increment(IntegerValue value, CompileContext &ctx) {
 // ['=' <constant-expression>] (C23 6.7.2.2)
 // Return the enumeration constant's value, in the type C23 6.7.2.2p11 gives a first declaration.
 std::expected<IntegerValue, ParseError>
-read_enumerator_value(ParserState &parser, const EnumType &enumeration, const Token &name,
-                      const std::vector<std::pair<IdentID, EnumerationConstantName>> &constants) {
+parse_enumerator_value(ParserState &parser, const EnumType &enumeration, const Token &name,
+                       const std::vector<std::pair<IdentID, EnumerationConstantName>> &constants) {
   const TypeRef int_type = parser.ctx.builtin_types().get(IntKind::Int);
   const TypeRef enumerated_type = &enumeration;
   const bool has_fixed_type = enumeration.has_fixed_underlying_type();
@@ -69,7 +69,7 @@ read_enumerator_value(ParserState &parser, const EnumType &enumeration, const To
     else if (!next) return std::unexpected(error_at(ParseErrorCode::EnumeratorIncrementTooLarge, name));
     else return *next;
   }
-  const auto expression = read_conditional_expression(parser);
+  const auto expression = parse_conditional_expression(parser);
   if (!expression) return std::unexpected(expression.error());
   // The expression must be an integer constant expression (C23 6.7.2.2p4).
   const auto value = evaluate_integer_constant(*expression);
@@ -85,11 +85,11 @@ read_enumerator_value(ParserState &parser, const EnumType &enumeration, const To
 
 // <enumerator> ::= <enumeration-constant> ['=' <constant-expression>] (C23 6.7.2.2)
 // Append the enumeration constant, and declare it unless the enumeration is already defined.
-std::expected<void, ParseError> read_enumerator(ParserState &parser, const EnumType &enumeration,
-                                                std::vector<std::pair<IdentID, EnumerationConstantName>> &constants) {
+std::expected<void, ParseError> parse_enumerator(ParserState &parser, const EnumType &enumeration,
+                                                 std::vector<std::pair<IdentID, EnumerationConstantName>> &constants) {
   const auto name = read_name(parser.tokens, parser.ctx);
   if (!name) return std::unexpected(name.error());
-  auto value = read_enumerator_value(parser, enumeration, *name, constants);
+  auto value = parse_enumerator_value(parser, enumeration, *name, constants);
   if (!value) return std::unexpected(value.error());
   else if (parser.ctx.options().std < CStd::C23 && !fits(*value, parser.ctx.builtin_types().get(IntKind::Int)))
     return std::unexpected(error_at(ParseErrorCode::EnumValueNotInt, *name));
@@ -157,10 +157,10 @@ define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols, EnumType &en
 // '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Return the enumeration constants in declaration order, consuming through the '}'. Callers must consume the '{' first.
 std::expected<std::vector<std::pair<IdentID, EnumerationConstantName>>, ParseError>
-read_enumerators(ParserState &parser, const EnumType &enumeration) {
+parse_enumerator_list(ParserState &parser, const EnumType &enumeration) {
   std::vector<std::pair<IdentID, EnumerationConstantName>> constants;
   do {
-    if (const auto enumerator = read_enumerator(parser, enumeration, constants); !enumerator)
+    if (const auto enumerator = parse_enumerator(parser, enumeration, constants); !enumerator)
       return std::unexpected(enumerator.error());
   } while (match_separator(parser.tokens));
   if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
@@ -187,8 +187,8 @@ check_redefinition(const EnumType &enumeration,
 }
 
 // Return the identifier after 'enum', or nullopt if '{' or a ':' starting an enum type specifier comes next.
-std::expected<std::optional<Token>, ParseError> read_optional_identifier(ParserTokens &tokens, CompileContext &ctx,
-                                                                         const ScopedSymbolTable &symbols) {
+std::expected<std::optional<Token>, ParseError> parse_optional_identifier(ParserTokens &tokens, CompileContext &ctx,
+                                                                          const ScopedSymbolTable &symbols) {
   if (next_is(tokens, Punct::LBrace) || starts_type_name_after(tokens, Punct::Colon, ctx, symbols)) return std::nullopt;
   else if (const auto name = read_name(tokens, ctx); !name) return std::unexpected(name.error());
   else return *name;
@@ -197,10 +197,10 @@ std::expected<std::optional<Token>, ParseError> read_optional_identifier(ParserT
 // <enum-type-specifier> ::= ':' <specifier-qualifier-list> (C23 6.7.2.2)
 // Return the fixed underlying type, or null if no enum type specifier starts here. A ':' not followed by a type belongs
 // to the enclosing construct (e.g., a '_Generic' association), so leave it unconsumed.
-std::expected<const BuiltinType *, ParseError> read_enum_type_specifier(ParserState &parser) {
+std::expected<const BuiltinType *, ParseError> parse_enum_type_specifier(ParserState &parser) {
   if (!starts_type_name_after(parser.tokens, Punct::Colon, parser.ctx, parser.symbols)) return nullptr;
   const Token &colon = parser.tokens.advance();
-  const auto properties = read_specifier_qualifier_list(parser);
+  const auto properties = parse_specifier_qualifier_list(parser);
   if (!properties) return std::unexpected(properties.error());
   // C23 6.7.5p2 excludes 'alignas' from an enum type specifier.
   else if (properties->alignas_site)
@@ -219,10 +219,10 @@ std::expected<const BuiltinType *, ParseError> read_enum_type_specifier(ParserSt
 
 // 'enum' [<enum-type-specifier>] '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Return a new, distinct enumerated type (C23 6.7.2.3p9). Callers must consume the '{' first.
-std::expected<TagSpecifier, ParseError> read_untagged_definition(ParserState &parser, SourceSite keyword_site,
-                                                                 const BuiltinType *fixed_underlying_type) {
+std::expected<TagSpecifier, ParseError> parse_untagged_definition(ParserState &parser, SourceSite keyword_site,
+                                                                  const BuiltinType *fixed_underlying_type) {
   EnumType *type = parser.ctx.types().make_enum({}, fixed_underlying_type);
-  const auto constants = read_enumerators(parser, *type);
+  const auto constants = parse_enumerator_list(parser, *type);
   if (!constants) return std::unexpected(constants.error());
   else if (const auto defined = define_enumeration(parser.ctx, parser.symbols, *type, *constants, keyword_site);
            !defined)
@@ -249,8 +249,8 @@ std::expected<TagDecl, ParseError> declare_enum_tag(CompileContext &ctx, ScopedS
 
 // 'enum' <identifier> (C23 6.7.2.2)
 // Return the tag's visible enumeration. Reject an undeclared tag or an incomplete enumeration (C23 6.7.2.3p2).
-std::expected<TagSpecifier, ParseError> read_tag_reference(ScopedSymbolTable &symbols, SourceSite keyword_site,
-                                                           const Token &name) {
+std::expected<TagSpecifier, ParseError> parse_tag_reference(ScopedSymbolTable &symbols, SourceSite keyword_site,
+                                                            const Token &name) {
   const auto declared = bind_tag(symbols, TagUse::Reference, Keyword::Enum, keyword_site, name, [&] {
     return std::unexpected(error_at(ParseErrorCode::ForwardReferenceToEnum, name));
   });
@@ -262,15 +262,15 @@ std::expected<TagSpecifier, ParseError> read_tag_reference(ScopedSymbolTable &sy
 
 } // namespace
 
-std::expected<TagSpecifier, ParseError> read_enum_specifier(ParserState &parser, SourceSite keyword_site) {
-  const auto name = read_optional_identifier(parser.tokens, parser.ctx, parser.symbols);
+std::expected<TagSpecifier, ParseError> parse_enum_specifier(ParserState &parser, SourceSite keyword_site) {
+  const auto name = parse_optional_identifier(parser.tokens, parser.ctx, parser.symbols);
   if (!name) return std::unexpected(name.error());
-  const auto type = read_enum_type_specifier(parser);
+  const auto type = parse_enum_type_specifier(parser);
   if (!type) return std::unexpected(type.error());
   const bool has_enumerator_list = match(parser.tokens, Punct::LBrace);
-  if (!*name && has_enumerator_list) return read_untagged_definition(parser, keyword_site, *type);
+  if (!*name && has_enumerator_list) return parse_untagged_definition(parser, keyword_site, *type);
   else if (!*name) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedLeftBrace, parser.tokens));
-  else if (!has_enumerator_list && !*type) return read_tag_reference(parser.symbols, keyword_site, **name);
+  else if (!has_enumerator_list && !*type) return parse_tag_reference(parser.symbols, keyword_site, **name);
 
   const auto declared = declare_enum_tag(parser.ctx, parser.symbols, keyword_site, **name, *type);
   if (!declared) return std::unexpected(declared.error());
@@ -278,8 +278,8 @@ std::expected<TagSpecifier, ParseError> read_enum_specifier(ParserState &parser,
   // An enumeration with a fixed underlying type is complete without an enumerator list (C23 6.7.2.3p6).
   if (!has_enumerator_list) return TagSpecifier{enumeration, TagUse::Declaration};
   else
-    return read_tag_definition(
-        parser.ctx, parser.symbols, *declared, **name, [&] { return read_enumerators(parser, *enumeration); },
+    return parse_tag_definition(
+        parser.ctx, parser.symbols, *declared, **name, [&] { return parse_enumerator_list(parser, *enumeration); },
         [&](const auto &constants) {
           return enumeration->is_defined()
                      ? check_redefinition(*enumeration, constants, **name, declared->site)

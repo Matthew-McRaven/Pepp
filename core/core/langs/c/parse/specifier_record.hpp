@@ -30,8 +30,8 @@ namespace pepp::tc::c {
 //                             | <struct-or-union> <identifier> (C23 6.7.2.1)
 // Return the specifier's record, declaring an unseen tag and completing the record from any member list. Callers must
 // consume the keyword first.
-std::expected<TagSpecifier, ParseError> read_struct_or_union_specifier(ParserState &parser, Keyword keyword,
-                                                                       SourceSite keyword_site);
+std::expected<TagSpecifier, ParseError> parse_struct_or_union_specifier(ParserState &parser, Keyword keyword,
+                                                                        SourceSite keyword_site);
 
 // Returns true if the next tokens are 'struct' or 'union', a tag and ';'. Consumes nothing.
 bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx);
@@ -39,6 +39,6 @@ bool starts_forward_declaration(ParserTokens &tokens, const CompileContext &ctx)
 // <struct-or-union> <identifier> ';' (C23 6.7.2.3)
 // Read a forward declaration, declaring the tag unless the innermost scope already has it. Callers must test
 // starts_forward_declaration first.
-std::expected<void, ParseError> read_forward_declaration(ParserState &parser);
+std::expected<void, ParseError> parse_forward_declaration(ParserState &parser);
 
 } // namespace pepp::tc::c

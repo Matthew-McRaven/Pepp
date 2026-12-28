@@ -31,6 +31,6 @@ namespace pepp::tc::c {
 // Returns the type name if no '{' follows it, otherwise the postfix expression starting with the compound literal. The
 // next token must be the '(' accepted by starts_parenthesized_type_name.
 std::expected<std::variant<QualifiedType, Expression>, ParseError>
-read_type_name_or_compound_literal(ParserState &parser);
+parse_type_name_or_compound_literal(ParserState &parser);
 
 } // namespace pepp::tc::c

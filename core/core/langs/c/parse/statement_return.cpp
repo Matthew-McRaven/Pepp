@@ -24,12 +24,12 @@ namespace {
 
 // Returns the expression converted to the result type, or nullopt for 'return;'. A void function accepts only
 // 'return;', and any other function requires an expression (C23 6.8.6.4p1).
-std::expected<std::optional<Expression>, ParseError> read_return_value(ParserState &parser, const Token &keyword,
-                                                                       TypeRef result) {
+std::expected<std::optional<Expression>, ParseError> parse_return_value(ParserState &parser, const Token &keyword,
+                                                                        TypeRef result) {
   if (next_is(parser.tokens, Punct::Semi)) {
     if (is_void(result)) return std::nullopt;
     else return std::unexpected(ParseError{ParseErrorCode::ReturnMissingExpression, keyword});
-  } else if (const auto value = read_comma_expression(parser); !value) return std::unexpected(value.error());
+  } else if (const auto value = parse_expression(parser); !value) return std::unexpected(value.error());
   else if (is_void(result)) return std::unexpected(ParseError{ParseErrorCode::ReturnHasExpression, keyword});
   // Convert as if by assignment (C23 6.8.6.4p3).
   else if (const auto converted = convert_for_assignment(*value, {result, {}}, parser.ctx); !converted)
@@ -39,9 +39,9 @@ std::expected<std::optional<Expression>, ParseError> read_return_value(ParserSta
 
 } // namespace
 
-std::expected<Statement, ParseError> read_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
+std::expected<Statement, ParseError> parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();
-  const auto value = read_return_value(parser, keyword, function.result);
+  const auto value = parse_return_value(parser, keyword, function.result);
   if (!value) return std::unexpected(value.error());
   else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
   else return Statement{keyword, ReturnStatement{*value}};

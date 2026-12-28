@@ -49,9 +49,9 @@ namespace pepp::tc::c {
 namespace {
 
 // Consume one parameter declaration and declare any name in the innermost scope. Returns the adjusted parameter.
-std::expected<Parameter, ParseError> read_parameter(ParserState &parser) {
+std::expected<Parameter, ParseError> parse_parameter_declaration(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
-  const auto properties = read_declaration_specifiers(parser);
+  const auto properties = parse_declaration_specifiers(parser);
   if (!properties) return std::unexpected(properties.error());
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(*properties)) return std::unexpected(*error);
@@ -66,7 +66,7 @@ std::expected<Parameter, ParseError> read_parameter(ParserState &parser) {
            site && properties->storage.specifier != StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
   const auto storage = storage_class_of(properties->storage.specifier);
-  const auto declarator = read_declarator(parser, DeclaratorName::Optional);
+  const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
   const auto type = derive_parameter_type(properties->type, declarator->operations, parser.ctx);
   if (!type) return std::unexpected(type.error());
@@ -91,7 +91,7 @@ bool is_sole_void(const ParameterList &list) {
 
 } // namespace
 
-std::expected<ParameterList, ParseError> read_parameter_list(ParserState &parser) {
+std::expected<ParameterList, ParseError> parse_parameter_type_list(ParserState &parser) {
   ParameterList list;
   if (match(parser.tokens, Punct::RParen)) return list;
   const ParseScope scope(parser.symbols);
@@ -103,7 +103,7 @@ std::expected<ParameterList, ParseError> read_parameter_list(ParserState &parser
       list.prototype = Prototype::Variadic;
     else {
       const SourceSite start = parser.tokens.peek();
-      const auto parameter = read_parameter(parser);
+      const auto parameter = parse_parameter_declaration(parser);
       if (!parameter) return std::unexpected(parameter.error());
       if (!void_site && is_void(parameter->type.type)) void_site = start;
       list.parameters.push_back(*parameter);

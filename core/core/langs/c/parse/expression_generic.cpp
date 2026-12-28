@@ -55,8 +55,8 @@ std::expected<void, ParseError> check_association_type(const Token &first, Quali
 }
 
 // Read the type name that starts an association and check it, or consume 'default' and return nullopt.
-std::expected<std::optional<QualifiedType>, ParseError> read_association_type(ParserState &parser,
-                                                                              const Selection &selection) {
+std::expected<std::optional<QualifiedType>, ParseError> parse_association_type(ParserState &parser,
+                                                                               const Selection &selection) {
   const Token &first = parser.tokens.peek();
   if (keyword_at(first, parser.ctx) == Keyword::Default) {
     // A generic selection has at most one 'default' association (C23 6.5.1.1p2).
@@ -64,7 +64,7 @@ std::expected<std::optional<QualifiedType>, ParseError> read_association_type(Pa
     parser.tokens.advance();
     return std::nullopt;
   }
-  const auto type = read_type_name(parser);
+  const auto type = parse_type_name(parser);
   if (!type) return std::unexpected(type.error());
   else if (const auto checked = check_association_type(first, *type, selection, parser.ctx); !checked)
     return std::unexpected(checked.error());
@@ -73,11 +73,11 @@ std::expected<std::optional<QualifiedType>, ParseError> read_association_type(Pa
 
 // Read one association, and keep its expression if it is the default or matches the controlling type. Every other
 // expression is dropped, since it is never evaluated (C23 6.5.1.1p3).
-std::expected<void, ParseError> read_association(ParserState &parser, Selection &selection) {
-  const auto type = read_association_type(parser, selection);
+std::expected<void, ParseError> parse_generic_association(ParserState &parser, Selection &selection) {
+  const auto type = parse_association_type(parser, selection);
   if (!type) return std::unexpected(type.error());
   else if (const auto colon = read_punct(parser.tokens, Punct::Colon); !colon) return colon;
-  const auto result = read_assignment_expression(parser);
+  const auto result = parse_assignment_expression(parser);
   if (!result) return std::unexpected(result.error());
   else if (!*type) selection.fallback = *result;
   else {
@@ -90,15 +90,16 @@ std::expected<void, ParseError> read_association(ParserState &parser, Selection 
 
 } // namespace
 
-std::expected<Expression, ParseError> read_generic_selection(ParserState &parser) {
+std::expected<Expression, ParseError> parse_generic_selection(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   if (const auto open = read_punct(parser.tokens, Punct::LParen); !open) return std::unexpected(open.error());
-  const auto controlling = read_assignment_expression(parser);
+  const auto controlling = parse_assignment_expression(parser);
   if (!controlling) return controlling;
   else if (const auto comma = read_punct(parser.tokens, Punct::Comma); !comma) return std::unexpected(comma.error());
   Selection selection{.controlling = convert_to_rvalue(*controlling, parser.ctx).type};
   do {
-    if (const auto read = read_association(parser, selection); !read) return std::unexpected(read.error());
+    if (const auto parsed = parse_generic_association(parser, selection); !parsed)
+      return std::unexpected(parsed.error());
   } while (match(parser.tokens, Punct::Comma));
   if (const auto close = read_punct(parser.tokens, Punct::RParen); !close) return std::unexpected(close.error());
   // Use the 'default' association only if no association type is compatible with the controlling type (C23 6.5.1.1p3).

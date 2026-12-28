@@ -185,8 +185,8 @@ std::expected<void, ParseError> check_run_bytes(const Expression &run, TypeRef e
 
 // '[' <constant-expression> ']' (C23 6.7.10p1)
 // Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
-std::expected<Designator, ParseError> read_array_designator(ParserState &parser, const Token &bracket) {
-  const auto expression = read_conditional_expression(parser);
+std::expected<Designator, ParseError> parse_array_designator(ParserState &parser, const Token &bracket) {
+  const auto expression = parse_conditional_expression(parser);
   if (!expression) return std::unexpected(expression.error());
   // A subscript must be an integer constant expression (C23 6.7.10p7).
   const auto value = evaluate_integer_constant(*expression);
@@ -214,8 +214,8 @@ std::optional<QualifiedType> append_member_indexes(const RecordType &record, Ide
 
 // '.' <identifier> (C23 6.7.10p1)
 // Returns the designator for a member name. Callers must consume the '.' first.
-std::expected<Designator, ParseError> read_member_designator(ParserTokens &tokens, CompileContext &ctx,
-                                                             const Token &dot) {
+std::expected<Designator, ParseError> parse_member_designator(ParserTokens &tokens, CompileContext &ctx,
+                                                              const Token &dot) {
   const auto name = read_name(tokens, ctx);
   if (!name) return std::unexpected(name.error());
   else return Designator{dot, *name};
@@ -223,12 +223,12 @@ std::expected<Designator, ParseError> read_member_designator(ParserTokens &token
 
 // <designation> ::= <designator-list> '=' (C23 6.7.10p1)
 // Returns the designators and consumes the '=' after them. Returns an empty list if no designator is next.
-std::expected<std::vector<Designator>, ParseError> read_designation(ParserState &parser) {
+std::expected<std::vector<Designator>, ParseError> parse_designation(ParserState &parser) {
   std::vector<Designator> designators;
   while (next_is_designator(parser.tokens)) {
     const Token &opener = parser.tokens.advance();
-    const auto designator = opener.is_punct(Punct::Dot) ? read_member_designator(parser.tokens, parser.ctx, opener)
-                                                        : read_array_designator(parser, opener);
+    const auto designator = opener.is_punct(Punct::Dot) ? parse_member_designator(parser.tokens, parser.ctx, opener)
+                                                        : parse_array_designator(parser, opener);
     if (!designator) return std::unexpected(designator.error());
     else designators.push_back(*designator);
   }
@@ -243,7 +243,7 @@ bool next_is_embed(ParserTokens &tokens) {
 }
 
 // Returns an initializer holding the bytes of the next token as one run. The next token must be an #embed resource.
-std::expected<ParsedInitializer, ParseError> read_embed_run(ParserState &parser) {
+std::expected<ParsedInitializer, ParseError> parse_embed_run(ParserState &parser) {
   const Token &embed = parser.tokens.advance();
   const QualifiedType type{parser.ctx.builtin_types().get(IntKind::Int), {}};
   return ParsedInitializer{
@@ -253,10 +253,10 @@ std::expected<ParsedInitializer, ParseError> read_embed_run(ParserState &parser)
 // [<designation>] <initializer> (C23 6.7.10p1)
 // Returns the initializer with the designators written before it. An #embed resource stands for one initializer per
 // byte (C23 6.10.3.1p6, p7).
-std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserState &parser) {
-  auto designators = read_designation(parser);
+std::expected<ParsedInitializer, ParseError> parse_designated_initializer(ParserState &parser) {
+  auto designators = parse_designation(parser);
   if (!designators) return std::unexpected(designators.error());
-  auto initializer = next_is_embed(parser.tokens) ? read_embed_run(parser) : read_initializer(parser);
+  auto initializer = next_is_embed(parser.tokens) ? parse_embed_run(parser) : parse_initializer(parser);
   if (!initializer) return initializer;
   initializer->designators = std::move(*designators);
   return initializer;
@@ -265,7 +265,7 @@ std::expected<ParsedInitializer, ParseError> read_designated_initializer(ParserS
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
 // <initializer-list> ::= [<designation>] <initializer> (',' [<designation>] <initializer>)*
 // Returns the items of the list, which are none for '{}'. The next token must be the '{'.
-std::expected<std::vector<ParsedInitializer>, ParseError> read_braced_initializer(ParserState &parser) {
+std::expected<std::vector<ParsedInitializer>, ParseError> parse_braced_initializer(ParserState &parser) {
   const Token &brace = parser.tokens.advance();
   std::vector<ParsedInitializer> items;
   if (match(parser.tokens, Punct::RBrace)) {
@@ -273,7 +273,7 @@ std::expected<std::vector<ParsedInitializer>, ParseError> read_braced_initialize
     else return std::unexpected(ParseError{ParseErrorCode::EmptyInitializerRequiresC23, brace});
   }
   do {
-    auto item = read_designated_initializer(parser);
+    auto item = parse_designated_initializer(parser);
     if (!item) return std::unexpected(item.error());
     else items.push_back(std::move(*item));
   } while (match_separator(parser.tokens));
@@ -629,19 +629,19 @@ std::expected<Expression, ParseError> scalar_initializer_expression(const Parsed
   else return braced_expression(parsed, "scalar");
 }
 
-std::expected<ParsedInitializer, ParseError> read_initializer(ParserState &parser) {
+std::expected<ParsedInitializer, ParseError> parse_initializer(ParserState &parser) {
   const Token &start = parser.tokens.peek();
   if (next_is(parser.tokens, Punct::LBrace)) {
-    auto items = read_braced_initializer(parser);
+    auto items = parse_braced_initializer(parser);
     if (!items) return std::unexpected(items.error());
     else return ParsedInitializer{.start = start, .value = std::move(*items)};
-  } else if (auto value = read_assignment_expression(parser); !value) return std::unexpected(value.error());
+  } else if (auto value = parse_assignment_expression(parser); !value) return std::unexpected(value.error());
   else return ParsedInitializer{.start = start, .value = std::move(*value)};
 }
 
-std::expected<ParsedInitializer, ParseError> read_initializer_without_tags(ParserState &parser, SourceSite site) {
+std::expected<ParsedInitializer, ParseError> parse_initializer_without_tags(ParserState &parser, SourceSite site) {
   const auto tag_type_count = parser.ctx.types().tag_type_count();
-  auto parsed = read_initializer(parser);
+  auto parsed = parse_initializer(parser);
   if (parsed && parser.ctx.types().tag_type_count() != tag_type_count)
     return std::unexpected(ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, site});
   else return parsed;

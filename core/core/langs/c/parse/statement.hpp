@@ -28,17 +28,17 @@ namespace pepp::tc::c {
 
 // <statement> ::= <labeled-statement> | <unlabeled-statement> (C23 6.8p1)
 // Returns the statement, or an error for a declaration. The buffer must hold a consumed token.
-std::expected<Statement, ParseError> read_statement(ParserState &parser, const FunctionScopeInfo &function);
+std::expected<Statement, ParseError> parse_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <secondary-block> ::= <statement> (C23 6.8p1)
 // Reads the statement in its own scope (C23 6.8p3) and returns it, stored in the long arena. The buffer must hold a
 // consumed token.
-std::expected<const Statement *, ParseError> read_secondary_block(ParserState &parser,
-                                                                  const FunctionScopeInfo &function);
+std::expected<const Statement *, ParseError> parse_secondary_block(ParserState &parser,
+                                                                   const FunctionScopeInfo &function);
 
 // <expression> (C23 6.5.17)
 // Returns the controlling expression as an rvalue, or an error for a non-scalar type (C23 6.8.4.1p1, 6.8.5p2). The
 // buffer must hold a consumed token.
-std::expected<Expression, ParseError> read_controlling_expression(ParserState &parser);
+std::expected<Expression, ParseError> parse_controlling_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

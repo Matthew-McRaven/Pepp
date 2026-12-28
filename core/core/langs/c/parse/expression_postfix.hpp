@@ -29,12 +29,12 @@ namespace pepp::tc::c {
 // <postfix-suffix> ::= '[' <expression> ']' | '(' [<argument-expression-list>] ')' | ('.' | '->') <identifier>
 //                    | '++' | '--'
 // Returns the primary expression with its suffixes applied from the left. The buffer must hold a consumed token, as for
-// read_primary_expression.
-std::expected<Expression, ParseError> read_postfix_expression(ParserState &parser);
+// parse_primary_expression.
+std::expected<Expression, ParseError> parse_postfix_expression(ParserState &parser);
 
 // <postfix-suffix>* (C23 6.5.2)
 // Returns the given expression with each following postfix suffix applied in turn, or the expression unchanged if none
 // follows.
-std::expected<Expression, ParseError> read_postfix_suffixes(ParserState &parser, Expression operand);
+std::expected<Expression, ParseError> parse_postfix_suffixes(ParserState &parser, Expression operand);
 
 } // namespace pepp::tc::c

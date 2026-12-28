@@ -55,7 +55,7 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
 }
 
 // Consume and return the leading pointers in source order. Reject an _Atomic qualifier.
-std::expected<std::vector<PointerOperation>, ParseError> read_pointers(ParserTokens &tokens,
+std::expected<std::vector<PointerOperation>, ParseError> parse_pointer(ParserTokens &tokens,
                                                                        const CompileContext &ctx) {
   std::vector<PointerOperation> pointers;
   while (const Token *star = match(tokens, Punct::Star)) {
@@ -78,15 +78,15 @@ bool starts_parameter_list(ParserTokens &tokens, const CompileContext &ctx, cons
 }
 
 // Consume the parameter list after a '(' and return a function operation located at that '('.
-std::expected<DeclaratorOperation, ParseError> read_function_suffix(ParserState &parser, SourceSite open) {
-  auto list = read_parameter_list(parser);
+std::expected<DeclaratorOperation, ParseError> parse_function_suffix(ParserState &parser, SourceSite open) {
+  auto list = parse_parameter_type_list(parser);
   if (!list) return std::unexpected(list.error());
   else return FunctionOperation{std::move(*list), open};
 }
 
 // Consume and return a name, a parenthesized declarator, or an abstract declarator's parameter list. With an optional
 // name, there may be none.
-std::expected<Declarator, ParseError> read_direct_declarator(ParserState &parser, DeclaratorName name_rule) {
+std::expected<Declarator, ParseError> parse_direct_declarator(ParserState &parser, DeclaratorName name_rule) {
   if (!next_is(parser.tokens, Punct::LParen)) {
     if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Ident)
       return Declarator{};
@@ -96,11 +96,11 @@ std::expected<Declarator, ParseError> read_direct_declarator(ParserState &parser
   }
   const SourceSite open = parser.tokens.advance();
   if (name_rule == DeclaratorName::Optional && starts_parameter_list(parser.tokens, parser.ctx, parser.symbols)) {
-    const auto function = read_function_suffix(parser, open);
+    const auto function = parse_function_suffix(parser, open);
     if (!function) return std::unexpected(function.error());
     else return Declarator{std::nullopt, {*function}};
   }
-  auto grouped = read_declarator(parser, name_rule);
+  auto grouped = parse_declarator(parser, name_rule);
   if (!grouped) return grouped;
   else if (const auto closed = read_punct(parser.tokens, Punct::RParen); !closed)
     return std::unexpected(closed.error());
@@ -114,7 +114,7 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 }
 
 // Consume one array suffix, rejecting _Atomic and 'static' without a bound (C23 6.7.6.2p3).
-std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserState &parser) {
+std::expected<DeclaratorOperation, ParseError> parse_array_suffix(ParserState &parser) {
   ArrayOperation array{.site = parser.tokens.advance()};
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
     if (parser.ctx.options().std < CStd::C99)
@@ -125,7 +125,7 @@ std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserState &pa
     parser.tokens.advance();
   }
   if (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrack)) {
-    auto bound = read_conditional_expression(parser);
+    auto bound = parse_conditional_expression(parser);
     if (!bound) return std::unexpected(bound.error());
     array.bound = parser.ctx.long_arena().make<Expression>(std::move(*bound));
   }
@@ -136,10 +136,10 @@ std::expected<DeclaratorOperation, ParseError> read_array_suffix(ParserState &pa
 }
 
 // Consume array and function suffixes, appending their operations left to right.
-std::expected<void, ParseError> read_suffixes(ParserState &parser, std::vector<DeclaratorOperation> &operations) {
+std::expected<void, ParseError> parse_suffixes(ParserState &parser, std::vector<DeclaratorOperation> &operations) {
   while (next_is(parser.tokens, Punct::LBrack) || next_is(parser.tokens, Punct::LParen)) {
-    const auto suffix = next_is(parser.tokens, Punct::LBrack) ? read_array_suffix(parser)
-                                                              : read_function_suffix(parser, parser.tokens.advance());
+    const auto suffix = next_is(parser.tokens, Punct::LBrack) ? parse_array_suffix(parser)
+                                                              : parse_function_suffix(parser, parser.tokens.advance());
     if (!suffix) return std::unexpected(suffix.error());
     operations.push_back(*suffix);
   }
@@ -148,12 +148,12 @@ std::expected<void, ParseError> read_suffixes(ParserState &parser, std::vector<D
 
 } // namespace
 
-std::expected<Declarator, ParseError> read_declarator(ParserState &parser, DeclaratorName name_rule) {
-  const auto pointers = read_pointers(parser.tokens, parser.ctx);
+std::expected<Declarator, ParseError> parse_declarator(ParserState &parser, DeclaratorName name_rule) {
+  const auto pointers = parse_pointer(parser.tokens, parser.ctx);
   if (!pointers) return std::unexpected(pointers.error());
-  auto declarator = read_direct_declarator(parser, name_rule);
+  auto declarator = parse_direct_declarator(parser, name_rule);
   if (!declarator) return declarator;
-  else if (const auto suffixes = read_suffixes(parser, declarator->operations); !suffixes)
+  else if (const auto suffixes = parse_suffixes(parser, declarator->operations); !suffixes)
     return std::unexpected(suffixes.error());
   // The last '*' is nearest to the name.
   declarator->operations.insert(declarator->operations.end(), pointers->rbegin(), pointers->rend());

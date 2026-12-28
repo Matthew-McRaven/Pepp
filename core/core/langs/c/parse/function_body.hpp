@@ -28,7 +28,7 @@ namespace pepp::tc::c {
 // <function-body> ::= <compound-statement> (C23 6.9.1)
 // Read the body with the identifiers and tags of the prototype scope visible, and store it in the definition. The
 // declaration must have a function type, and the next token must be the '{'.
-std::expected<void, ParseError> read_function_body(ParserState &parser, Declaration &function,
-                                                   const ScopeDeclarations &prototype_scope);
+std::expected<void, ParseError> parse_function_body(ParserState &parser, Declaration &function,
+                                                    const ScopeDeclarations &prototype_scope);
 
 } // namespace pepp::tc::c

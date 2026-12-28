@@ -120,10 +120,10 @@ inline std::expected<void, ParseError> read_punct(ParserTokens &tokens, Punct pu
 }
 
 // '(' <item> ')'
-// Return the reader's <item>, or the first error.
-template <class Read> auto read_parenthesized(ParserTokens &tokens, Read read) -> decltype(read()) {
+// Return the parsed <item>, or the first error.
+template <class Parse> auto parse_parenthesized(ParserTokens &tokens, Parse parse) -> decltype(parse()) {
   if (const auto open = read_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
-  auto item = read();
+  auto item = parse();
   if (!item) return item;
   else if (const auto closed = read_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
   else return item;

@@ -26,7 +26,7 @@ namespace pepp::tc::c {
 // <postfix-expression> ::= <postfix-expression> ('.' | '->') <identifier> (C23 6.5.2.3)
 // Returns the access to the named member, sited at the operator, through each anonymous member that contains it. The
 // next token must be the '.' or '->'.
-std::expected<Expression, ParseError> read_member_access(ParserTokens &tokens, CompileContext &ctx,
-                                                         const Expression &operand);
+std::expected<Expression, ParseError> parse_member_access(ParserTokens &tokens, CompileContext &ctx,
+                                                          const Expression &operand);
 
 } // namespace pepp::tc::c

@@ -46,8 +46,8 @@ Expression access_member(const Token &op, const Expression &record, const Member
 
 } // namespace
 
-std::expected<Expression, ParseError> read_member_access(ParserTokens &tokens, CompileContext &ctx,
-                                                         const Expression &operand) {
+std::expected<Expression, ParseError> parse_member_access(ParserTokens &tokens, CompileContext &ctx,
+                                                          const Expression &operand) {
   const Token &op = tokens.advance();
   const auto record = accessed_record(op, operand, ctx);
   if (!record) return record;

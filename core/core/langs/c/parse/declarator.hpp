@@ -96,6 +96,6 @@ enum class DeclaratorName : u8 { Required, Optional };
 //     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
 // Returns the declarator's operations and any identifier. Consume a token before calling, since errors for missing
 // syntax point just past it.
-std::expected<Declarator, ParseError> read_declarator(ParserState &parser, DeclaratorName name_rule);
+std::expected<Declarator, ParseError> parse_declarator(ParserState &parser, DeclaratorName name_rule);
 
 } // namespace pepp::tc::c

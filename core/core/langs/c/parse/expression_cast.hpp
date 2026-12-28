@@ -29,7 +29,7 @@ namespace pepp::tc::c {
 // Read a unary expression, or a parenthesized type name followed by a cast expression, as a cast to that type. A '{'
 // after the type name starts a compound literal instead (C23 6.5.2.5p1). A cast groups to the right. Return InvalidCast
 // at the '(' if the cast rules reject the conversion. Any other error comes from reading the type name or an operand.
-// The buffer must hold a consumed token, as for read_primary_expression.
-std::expected<Expression, ParseError> read_cast_expression(ParserState &parser);
+// The buffer must hold a consumed token, as for parse_primary_expression.
+std::expected<Expression, ParseError> parse_cast_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

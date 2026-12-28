@@ -28,6 +28,6 @@ namespace pepp::tc::c {
 // <primary-expression> ::=
 //     <identifier> | <constant> | <string-literal> | '(' <expression> ')' | <generic-selection> (C23 6.5.1)
 // Returns the expression. The buffer must hold a consumed token, since the error for missing input lies just past it.
-std::expected<Expression, ParseError> read_primary_expression(ParserState &parser);
+std::expected<Expression, ParseError> parse_primary_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

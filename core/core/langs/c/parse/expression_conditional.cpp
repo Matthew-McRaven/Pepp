@@ -51,15 +51,15 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
 
 } // namespace
 
-std::expected<Expression, ParseError> read_conditional_expression(ParserState &parser) {
-  const auto condition = read_binary_expression(parser);
+std::expected<Expression, ParseError> parse_conditional_expression(ParserState &parser) {
+  const auto condition = parse_binary_expression(parser);
   if (!condition || !next_is(parser.tokens, Punct::QMark)) return condition;
   const Token &question = parser.tokens.advance();
-  const auto when_true = read_comma_expression(parser);
+  const auto when_true = parse_expression(parser);
   if (!when_true) return when_true;
   else if (const auto colon = read_punct(parser.tokens, Punct::Colon); !colon) return std::unexpected(colon.error());
   // Recurse, so that '?:' groups to the right (C23 6.5p3, 6.5.15p1).
-  const auto when_false = read_conditional_expression(parser);
+  const auto when_false = parse_conditional_expression(parser);
   if (!when_false) return when_false;
   else return apply_conditional(question, *condition, *when_true, *when_false, parser.ctx);
 }

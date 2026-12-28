@@ -30,6 +30,6 @@ bool is_size_query(const Token &token, const CompileContext &ctx);
 
 // <unary-expression> ::= 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3.4)
 // Returns an rvalue size query of type size_t, sited at the keyword. The next token must be the keyword.
-std::expected<Expression, ParseError> read_size_query_expression(ParserState &parser);
+std::expected<Expression, ParseError> parse_size_query_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

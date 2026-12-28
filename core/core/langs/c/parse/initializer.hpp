@@ -80,11 +80,11 @@ struct ParsedInitializer {
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
 // Returns the initializer unconverted, since no type is needed. Rejects '{}' before C23.
-std::expected<ParsedInitializer, ParseError> read_initializer(ParserState &parser);
+std::expected<ParsedInitializer, ParseError> parse_initializer(ParserState &parser);
 
-// Reads an initializer like read_initializer, but returns an error at the caller's site if it declares a tag, which an
+// Reads an initializer like parse_initializer, but returns an error at the caller's site if it declares a tag, which an
 // underspecified declaration forbids (C23 6.7p5).
-std::expected<ParsedInitializer, ParseError> read_initializer_without_tags(ParserState &parser, SourceSite site);
+std::expected<ParsedInitializer, ParseError> parse_initializer_without_tags(ParserState &parser, SourceSite site);
 
 // Returns the initializer converted to the type of its object (C23 6.7.10). The object must be a scalar, an array or a
 // complete structure or union.

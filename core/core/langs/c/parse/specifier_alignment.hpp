@@ -36,7 +36,7 @@ struct AlignmentSpecifier {
 
 // <alignment-specifier> ::= 'alignas' '(' <type-name> ')' | 'alignas' '(' <constant-expression> ')' (C23 6.7.5p1)
 // Return the specifier. Callers must consume the 'alignas' or '_Alignas' first and pass its token.
-std::expected<AlignmentSpecifier, ParseError> read_alignment_specifier(ParserState &parser, const Token &keyword);
+std::expected<AlignmentSpecifier, ParseError> parse_alignment_specifier(ParserState &parser, const Token &keyword);
 
 // Returns the strictest alignment in bytes, or 0 if no operand is nonzero (C23 6.7.5p7). Rejects an operand that is
 // not a valid alignment.

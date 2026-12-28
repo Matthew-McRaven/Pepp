@@ -49,25 +49,25 @@
 
 namespace pepp::tc::c {
 
-// Run the reader after each ',', then require ';'. Stops at the first failure. The caller must have read the first
-// declarator.
-template <class Read> std::expected<void, ParseError> read_remaining_declarators(ParserTokens &tokens, Read read) {
+// Parse a declarator after each ',', then require ';'. Stops at the first failure. The caller must have parsed the
+// first declarator.
+template <class Parse> std::expected<void, ParseError> parse_remaining_declarators(ParserTokens &tokens, Parse parse) {
   std::expected<void, ParseError> result = {};
-  while (result && match(tokens, Punct::Comma)) result = read();
+  while (result && match(tokens, Punct::Comma)) result = parse();
   if (!result) return result;
   else return read_punct(tokens, Punct::Semi);
 }
 
 // <init-declarator-list> ';' and <member-declarator-list> ';' (C23 6.7, 6.7.2.1)
-// Run the reader for the first declarator and after each ',', then require ';'. Stops at the first failure.
-template <class Read> std::expected<void, ParseError> read_declarator_list(ParserTokens &tokens, Read read) {
-  if (const auto first = read(); !first) return first;
-  else return read_remaining_declarators(tokens, read);
+// Parse the first declarator and one after each ',', then require ';'. Stops at the first failure.
+template <class Parse> std::expected<void, ParseError> parse_declarator_list(ParserTokens &tokens, Parse parse) {
+  if (const auto first = parse(); !first) return first;
+  else return parse_remaining_declarators(tokens, parse);
 }
 
 // <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
 // <function-definition> ::= <declaration-specifiers> <declarator> <function-body> (C23 6.9.1)
 // Read either one, add its names to the innermost scope, and append any objects and functions.
-std::expected<void, ParseError> read_declaration(ParserState &parser, std::vector<Declaration> &declarations);
+std::expected<void, ParseError> parse_declaration(ParserState &parser, std::vector<Declaration> &declarations);
 
 } // namespace pepp::tc::c
