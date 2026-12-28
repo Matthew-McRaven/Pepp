@@ -18,6 +18,7 @@
 #include "core/math/bitmanip/log2.hpp"
 #include <bit>
 #include <iostream>
+#include <stdexcept>
 u8 bits::ceil_log2(u64 value) {
   if (value == 0) {
     static const char *const e = "Must be non-0";
@@ -31,4 +32,10 @@ u8 bits::ceil_log2(u64 value) {
 u64 bits::nearest_power_of_two(u64 value) {
   if (value == 0) return 1;
   return std::bit_ceil(value);
+}
+
+std::optional<u64> bits::checked_align_up(u64 x, u64 a, u64 limit) {
+  if (!std::has_single_bit(a)) throw std::logic_error("checked_align_up: alignment is not a power of two");
+  else if (x > align_down(limit, a)) return std::nullopt;
+  else return align_up(x, a);
 }

@@ -30,3 +30,10 @@ TEST_CASE("Logarithm bit ops", "[scope:core][scope:core.math][kind:unit][arch:*]
                                                                                  {"16", 16, 4}}));
   DYNAMIC_SECTION(_case) { CHECK(bits::ceil_log2(input) == output); }
 }
+
+TEST_CASE("Align up to a limit", "[scope:core][scope:core.math][kind:unit][arch:*]") {
+  CHECK(bits::checked_align_up(9, 8, 16) == 16);
+  CHECK(bits::checked_align_up(16, 8, 23) == 16);
+  CHECK_FALSE(bits::checked_align_up(17, 8, 23));
+  CHECK_FALSE(bits::checked_align_up(~u64{0}, 8, ~u64{0}));
+}

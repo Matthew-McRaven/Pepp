@@ -30,14 +30,6 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the offset rounded up to a multiple of the alignment, or nullopt if the result exceeds the limit. The
-// alignment must be a power of two.
-std::optional<u64> checked_align_up(u64 offset, u64 align, u64 limit) {
-  if (!std::has_single_bit(align)) throw std::logic_error("checked_align_up: alignment is not a power of two");
-  else if (offset > bits::align_down(limit, align)) return std::nullopt;
-  else return bits::align_up(offset, align);
-}
-
 std::expected<ObjectLayout, LayoutError> layout_of(const BuiltinType &type, const DataLayout &) noexcept {
   if (type.kind == BuiltinKind::Void) return std::unexpected(LayoutError::Unsized);
   else return ObjectLayout{type.spec.size, type.spec.align};
@@ -139,7 +131,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
       // next boundary. For a type aligned to its size, this moves a bit-field that would cross a boundary (RISC-V
       // psABI, "Bit-Fields"). A bit-field of width 0 always starts at a boundary, as a non-bit-field member does.
       const bool is_moved = width == 0 || end % align_bits + width > unit_bits;
-      const auto next = is_moved ? checked_align_up(end, align_bits, bit_limit) : end;
+      const auto next = is_moved ? bits::checked_align_up(end, align_bits, bit_limit) : end;
       if (!next || width > bit_limit - *next) return std::unexpected(LayoutError::TooLarge);
       start = *next;
     }
@@ -152,7 +144,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     end = std::max(end, start + width);
   }
   // Arrays have no gaps between elements, so pad the size to a multiple of the record's alignment.
-  const auto size = checked_align_up(bits::ceil_div(end, 8), record_align, limit);
+  const auto size = bits::checked_align_up(bits::ceil_div(end, 8), record_align, limit);
   if (!size) return std::unexpected(LayoutError::TooLarge);
   return ObjectLayout{*size, record_align};
 }
