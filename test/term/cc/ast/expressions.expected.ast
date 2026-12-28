@@ -1,0 +1,15 @@
+TranslationUnit
+|-Declaration <3:20> 'limit' #1 'const unsigned int' linkage=internal duration=static definition
+| `-Conversion <3:28> 'unsigned int' <implicit>
+|   `-IntegerConstant <3:28> 'int' 10
+|-Declaration <4:10> 'copy' #2 'unsigned int' linkage=external duration=static definition
+| `-Conversion <4:17> 'unsigned int' <implicit>
+|   `-IdentifierReference <4:17> 'const unsigned int' lvalue 'limit' #1 constexpr
+|-Declaration <5:6> 'text' #3 'char[4]' linkage=external duration=static definition
+| `-StringLiteral <5:15> 'char[4]' lvalue "a\"\012\000" unit='char'
+|-Declaration <6:21> 'data' #4 'const unsigned char[4]' linkage=external duration=static definition
+| `-InitializerList
+|   `-[0]: EmbedExpression <7:1> 'int' "// T"
+`-Declaration <9:12> 'color' #5 'enum Color' linkage=external duration=static definition
+  `-Conversion <9:20> 'enum Color' <implicit>
+    `-EnumerationConstant <9:20> 'int' 'GREEN' 0

@@ -41,8 +41,12 @@ struct CDriverOptions {
   ssa::OptBisect opt_bisect;
   DebugLineFiles debug_files;
   FormattingConfig formatting;
+  // If false, stop after parsing and return a result without an ELF file.
+  bool needs_il = true;
   // If false, stop before code generation and return a result without an ELF file.
   bool needs_object = true;
+  // If set, receives the printed syntax tree of a valid program.
+  std::string *ast = nullptr;
   // If set, receives the IL before code generation.
   std::string *il = nullptr;
   // If set, receives IL counts and remarks. The log must be empty.
@@ -52,11 +56,6 @@ struct CDriverOptions {
 // Appends the directory of the standard headers to the include search path. Call before opening the source. A resource
 // directory needs a VirtualFS fallback which reads the disk.
 void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir = {});
-
-// Parses the preprocessor's source and appends its IL to the module. Reports errors, including a failure to open the
-// source, in the context's diagnostics. If the context has errors, do not use the module.
-void compile_to_ssa(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
-                    ssa::Module &module);
 
 // Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have errors.
 std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
