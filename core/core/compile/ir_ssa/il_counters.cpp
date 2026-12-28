@@ -89,15 +89,15 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
   return counters;
 }
 
-void record_run(observe::PassLog &log, Pass pass, const Module &module) {
-  observe::PassRun run;
+void record_run(remarks::PassLog &log, Pass pass, const Module &module) {
+  remarks::PassRun run;
   run.pass = pass;
   run.functions.reserve(module.functions.size());
   for (const auto &fn : module.functions) run.functions.emplace_back().name = module.names.text(fn->name);
   log.runs.push_back(std::move(run));
 }
 
-void count_run(observe::PassRun &run, const Module &module) {
+void count_run(remarks::PassRun &run, const Module &module) {
   run.counters.resize(std::to_underlying(IlCounter::Count));
   for (std::size_t i = 0; i < module.functions.size(); ++i) {
     auto &counters = run.functions[i].counters;

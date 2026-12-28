@@ -23,8 +23,8 @@
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/ins.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::support {
@@ -60,11 +60,11 @@ public:
   }
   // If false, remark() throws, so check before formatting a message.
   bool keeps_remarks() const noexcept { return _keeps_remarks; }
-  void remark(const Function &fn, observe::RemarkType type, std::string name, std::string message,
+  void remark(const Function &fn, remarks::RemarkType type, std::string name, std::string message,
               SourceLocationID location);
   // Moves the pass's counters and remarks into the run, summing counters over the module. Call after record_run(),
   // since the run must list the functions in module order.
-  void finish_pass(observe::PassRun &run, const Module &module);
+  void finish_pass(remarks::PassRun &run, const Module &module);
 
 private:
   void count(const Function &fn, u32 counter, u64 amount);
@@ -72,7 +72,7 @@ private:
   struct FunctionEntry {
     // Index 0 holds counter first_pass_counter.
     std::vector<u64> counters;
-    std::vector<observe::Remark> remarks;
+    std::vector<remarks::Remark> remarks;
   };
 
   const support::SourceFileTable &_sources;

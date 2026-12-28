@@ -205,7 +205,7 @@ bool read_il(ssa::Module &module, support::SourceFileTable &sources, const std::
   if (!term::parse_il(module, sources, input_file, march)) return false;
   // The passes throw std::logic_error on TAC and ssa_dominance_broken IL.
   else if (module.form != ssa::IlForm::General && module.form != ssa::IlForm::SSA) {
-    std::cerr << fmt::format("{}: error: cannot compile IL in {} form\n", input_file, ssa::il_form_name(module.form));
+    std::cerr << fmt::format("{}: error: cannot compile IL in {} form\n", input_file, to_string(module.form));
     return false;
   }
   return true;

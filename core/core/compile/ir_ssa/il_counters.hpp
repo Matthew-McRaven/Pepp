@@ -24,8 +24,8 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/terminator.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::ssa {
@@ -84,8 +84,8 @@ u64 count_undef_uses(const Function &fn);
 // Compute all shared counters for a function.
 std::vector<u64> count_il(const Function &fn, const Module &module);
 // Appends an entry without counters, which count_run() adds. Call PassContext::finish_pass() last.
-void record_run(observe::PassLog &log, Pass pass, const Module &module);
+void record_run(remarks::PassLog &log, Pass pass, const Module &module);
 // Fill in the shared counters of a run and its functions. Call before PassContext::finish_pass().
-void count_run(observe::PassRun &run, const Module &module);
+void count_run(remarks::PassRun &run, const Module &module);
 
 } // namespace pepp::tc::ssa

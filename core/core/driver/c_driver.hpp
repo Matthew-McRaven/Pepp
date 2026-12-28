@@ -28,7 +28,7 @@
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/ssa/printer.hpp"
 
-namespace pepp::tc::observe {
+namespace pepp::tc::remarks {
 struct PassLog;
 }
 
@@ -57,7 +57,7 @@ struct CDriverOptions {
   std::string *il = nullptr;
   ssa::PrintOptions il_options;
   // If set, receives IL counts and remarks. The log must be empty.
-  observe::PassLog *log = nullptr;
+  remarks::PassLog *log = nullptr;
 };
 
 // Appends the directory of the standard headers to the include search path. Call before opening the source. A resource

@@ -51,7 +51,7 @@ define @g(%a: i16) -> i16 {
   // Tmps excludes a temporary without a definition.
   module.functions[0]->new_tmp(ValueClass::I16);
 
-  pepp::tc::observe::PassLog log;
+  pepp::tc::remarks::PassLog log;
   record_run(log, Pass::Input, module);
   count_run(log.runs.back(), module);
   REQUIRE(log.runs.size() == 1);

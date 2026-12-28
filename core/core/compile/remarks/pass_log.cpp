@@ -14,16 +14,16 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 #include <utility>
 
-namespace pepp::tc::observe {
+namespace pepp::tc::remarks {
 
-std::string_view remark_type_name(RemarkType type) noexcept {
+std::string_view to_string(RemarkType type) noexcept {
   switch (type) {
-  case RemarkType::Applied: return "applied";
+  case RemarkType::Passed: return "passed";
   case RemarkType::Missed: return "missed";
   case RemarkType::Analysis: return "analysis";
   }
@@ -32,7 +32,7 @@ std::string_view remark_type_name(RemarkType type) noexcept {
 
 std::string to_string(const Remark &remark) {
   const auto where = remark.location ? fmt::format(" at {}:{}", remark.location->file, remark.location->line) : "";
-  return fmt::format("{} {}{}: {}", remark_type_name(remark.type), remark.name, where, remark.message);
+  return fmt::format("{} {}{}: {}", to_string(remark.type), remark.name, where, remark.message);
 }
 
 namespace {
@@ -49,7 +49,7 @@ nlohmann::json counters_json(const std::vector<u64> &counters, Pass pass, Counte
 }
 
 nlohmann::json remark_json(const Remark &remark) {
-  nlohmann::json json = {{"type", remark_type_name(remark.type)}, {"name", remark.name}, {"message", remark.message}};
+  nlohmann::json json = {{"type", to_string(remark.type)}, {"name", remark.name}, {"message", remark.message}};
   if (remark.location) json["location"] = {{"file", remark.location->file}, {"line", remark.location->line}};
   return json;
 }
@@ -73,9 +73,9 @@ nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name) {
     auto functions = nlohmann::json::array();
     for (const auto &function : run.functions) functions.push_back(function_json(function, run.pass, counter_name));
     nlohmann::json json = {{"index", runs.size()},
-                          {"pass", pass_name(run.pass)},
-                          {"counters", counters_json(run.counters, run.pass, counter_name)},
-                          {"functions", std::move(functions)}};
+                           {"pass", to_string(run.pass)},
+                           {"counters", counters_json(run.counters, run.pass, counter_name)},
+                           {"functions", std::move(functions)}};
     if (run.text) json["text"] = *run.text;
     if (run.duration) json["duration_ns"] = run.duration->count();
     runs.push_back(std::move(json));
@@ -83,4 +83,4 @@ nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name) {
   return {{"runs", std::move(runs)}};
 }
 
-} // namespace pepp::tc::observe
+} // namespace pepp::tc::remarks

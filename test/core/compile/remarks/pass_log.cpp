@@ -14,15 +14,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include "core/compile/remarks/pass_log.hpp"
 #include <catch/catch.hpp>
 #include <chrono>
 #include <nlohmann/json.hpp>
-#include "core/compile/observe/pass_log.hpp"
 
 TEST_CASE("Pass log JSON preserves run order and remarks", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
-  using namespace pepp::tc::observe;
-  const Remark remark{RemarkType::Applied, "SlotPromoted", "Promoted %slot", RemarkLocation{"main.c", 3}};
+  using namespace pepp::tc::remarks;
+  const Remark remark{RemarkType::Passed, "SlotPromoted", "Promoted %slot", RemarkLocation{"main.c", 3}};
   const PassLog log{{
       {.pass = Pass::Input,
        .functions = {{.name = "main", .counters = {2}}},
@@ -43,7 +43,7 @@ TEST_CASE("Pass log JSON preserves run order and remarks", "[scope:core][scope:c
     return {};
   };
 
-  CHECK(to_string(remark) == "applied SlotPromoted at main.c:3: Promoted %slot");
+  CHECK(to_string(remark) == "passed SlotPromoted at main.c:3: Promoted %slot");
 
   CHECK(pass_log_json(log, counter_name) == nlohmann::json::parse(R"({
     "runs": [
@@ -59,7 +59,7 @@ TEST_CASE("Pass log JSON preserves run order and remarks", "[scope:core][scope:c
           "name": "main", "counters": {"instructions": 1, "slots_promoted": 1}, "changed": true,
           "text": "^start:\n  ret 0\n",
           "remarks": [{
-            "type": "applied", "name": "SlotPromoted", "message": "Promoted %slot",
+            "type": "passed", "name": "SlotPromoted", "message": "Promoted %slot",
             "location": {"file": "main.c", "line": 3}
           }]
         }]

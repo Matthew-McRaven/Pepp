@@ -26,7 +26,7 @@
 namespace {
 using namespace pepp::tc::ssa;
 
-pepp::tc::observe::FunctionRecord number_values(std::string_view text) {
+pepp::tc::remarks::FunctionRecord number_values(std::string_view text) {
   return run_pass(text, pepp::tc::Pass::GlobalValueNumbering);
 }
 

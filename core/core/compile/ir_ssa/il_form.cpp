@@ -39,7 +39,7 @@ static_assert(il_form_names.size() == std::to_underlying(IlForm::Count));
 
 } // namespace
 
-std::string_view il_form_name(IlForm form) noexcept {
+std::string_view to_string(IlForm form) noexcept {
   const auto index = static_cast<std::size_t>(form);
   return index < il_form_names.size() ? il_form_names[index].name : "<<UNKNOWN FORM>>";
 }

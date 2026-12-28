@@ -16,7 +16,7 @@
  */
 #pragma once
 #include <QStandardItemModel>
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 
 // A pass log as a tree with one top-level row per pass.
 class PassLogModel : public QStandardItemModel {
@@ -24,5 +24,5 @@ class PassLogModel : public QStandardItemModel {
 public:
   explicit PassLogModel(QObject *parent = nullptr);
   // The log must come from ssa::run_passes(), which defines the counter indices.
-  void setLog(const pepp::tc::observe::PassLog &log);
+  void setLog(const pepp::tc::remarks::PassLog &log);
 };

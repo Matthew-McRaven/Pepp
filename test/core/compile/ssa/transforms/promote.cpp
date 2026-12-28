@@ -53,7 +53,7 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
 }
 )");
   CHECK(counter_value(record, PromoteCounter::SlotsPromoted) == 3);
-  const auto remark_names = record.remarks | std::views::transform(&pepp::tc::observe::Remark::name);
+  const auto remark_names = record.remarks | std::views::transform(&pepp::tc::remarks::Remark::name);
   CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotEscapes", "SlotMixedSizes"}));
   CHECK(counter_value(record, IlCounter::Instructions) == 14);
   CHECK(definition(*record.text, "%x") == "copy 1");

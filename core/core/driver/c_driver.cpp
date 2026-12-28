@@ -26,7 +26,7 @@
 #include "core/compile/backend/pep10/codegen_module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/langs/c/ast/printer.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
@@ -38,8 +38,8 @@ namespace pepp::tc {
 
 DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,
                             const CDriverOptions &options) {
-  observe::PassLog own_log;
-  observe::PassLog &log = options.log ? *options.log : own_log;
+  remarks::PassLog own_log;
+  remarks::PassLog &log = options.log ? *options.log : own_log;
   const ssa::PassRunOptions run_options{.records_il = options.log != nullptr, .verify_each = options.verify_each};
   std::vector<Pass> remark_passes;
   if (options.log) remark_passes = ssa::default_passes(options.level, module.layout, options.opt_bisect);

@@ -128,7 +128,7 @@ void remark_missed(const InlineFunctionInfo &info, const Ins &call, const Functi
   const auto &remark = missed_remarks[std::to_underlying(reason)];
   // A recursive callee may lack a cost.
   const u32 cost = reason == MissedReason::TooCostly ? info.costs.at(&callee) : 0;
-  info.context.remark(info.caller, observe::RemarkType::Missed, std::string(remark.name),
+  info.context.remark(info.caller, remarks::RemarkType::Missed, std::string(remark.name),
                       fmt::format("@{} not inlined because {}", info.module.names.text(callee.name),
                                   fmt::format(fmt::runtime(remark.reason), cost, inline_threshold)),
                       call.location());
@@ -140,7 +140,7 @@ void remark_inlined(const InlineFunctionInfo &info, const Ins &call, const Funct
   std::string message = is_sole_call_to_internal(info.graph, callee)
                             ? fmt::format("@{} inlined with cost {} as its only use", name, cost)
                             : fmt::format("@{} inlined with cost {} and threshold {}", name, cost, inline_threshold);
-  info.context.remark(info.caller, observe::RemarkType::Applied, "Inlined", std::move(message), call.location());
+  info.context.remark(info.caller, remarks::RemarkType::Passed, "Inlined", std::move(message), call.location());
 }
 
 // Returns the block's size if it has no call to inline. Reports a missed remark for each call kept on the way.

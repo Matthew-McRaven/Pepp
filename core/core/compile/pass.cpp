@@ -52,7 +52,7 @@ static_assert(pass_names.size() == std::to_underlying(Pass::Count));
 
 } // namespace
 
-std::string_view pass_name(Pass pass) noexcept {
+std::string_view to_string(Pass pass) noexcept {
   const auto index = static_cast<std::size_t>(pass);
   return index < pass_names.size() ? pass_names[index].name : "<<UNKNOWN PASS>>";
 }

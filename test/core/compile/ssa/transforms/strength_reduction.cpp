@@ -23,7 +23,7 @@ using namespace pepp::tc::ssa;
 
 namespace {
 // Fails unless the counters match and sum to the total, so list every nonzero counter.
-void check_counters(const pepp::tc::observe::FunctionRecord &record,
+void check_counters(const pepp::tc::remarks::FunctionRecord &record,
                     std::initializer_list<std::pair<StrengthReductionCounter, u64>> expected) {
   u64 sum = 0;
   for (const auto &[counter, value] : expected) {

@@ -21,7 +21,7 @@
 #include <string>
 #include "core/compile/diagnostic/format.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -37,7 +37,7 @@ CCompiler::CCompiler(QObject *parent) : QObject(parent) {}
 
 void CCompiler::compile(const QString &source, int level) {
   _output = {};
-  observe::PassLog log;
+  remarks::PassLog log;
   std::string il;
   const CDriverOptions options{.level = static_cast<ssa::OptimizationLevel>(level),
                                .debug_files = {.source = source_name},

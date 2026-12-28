@@ -23,7 +23,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
 
@@ -46,7 +46,7 @@ int IlTask::run() {
 
   const auto print_ir = pass_options.print_ir_options();
   ssa::PassContext context(sources, pass_options.remarks);
-  observe::PassLog log;
+  remarks::PassLog log;
   std::string command = "pepp-term il";
   if (!_opts.march.empty()) command += " -march " + _opts.march;
   command += " " + _opts.input_file;

@@ -34,7 +34,7 @@ enum class IlForm {
   Count,
 };
 
-std::string_view il_form_name(IlForm form) noexcept;
+std::string_view to_string(IlForm form) noexcept;
 std::optional<IlForm> find_il_form(std::string_view name) noexcept;
 
 } // namespace pepp::tc::ssa

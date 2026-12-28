@@ -22,7 +22,7 @@
 #include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {
@@ -43,7 +43,7 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   module.form = IlForm::SSA;
 
   constexpr std::array passes{Pass::SimplifyCFG, Pass::ExpandLibcalls};
-  pepp::tc::observe::PassLog log;
+  pepp::tc::remarks::PassLog log;
   PassContext context(sources);
   run_passes(module, passes, log, context, {.verify_each = true});
   REQUIRE(log.runs.size() == 3);
@@ -70,7 +70,7 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
   using pepp::tc::Pass;
   using namespace pepp::tc::ssa;
   Module module;
-  pepp::tc::observe::PassLog log;
+  pepp::tc::remarks::PassLog log;
   pepp::tc::support::SourceFileTable sources;
   PassContext context(sources);
 
@@ -120,7 +120,7 @@ TEST_CASE("SSA pipeline accepts undef from Promote and ends in TAC form",
 
   constexpr std::array passes{Pass::Promote,  Pass::ExpandLibcalls, Pass::LowerSwitches,
                               Pass::BuildTAC, Pass::SimplifyJumps,  Pass::PlaceBlocks};
-  pepp::tc::observe::PassLog log;
+  pepp::tc::remarks::PassLog log;
   PassContext context(sources);
   // ^loop loads %late before the first store, so Promote adds undef, which verify_each must accept.
   CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_each = true}));

@@ -56,7 +56,7 @@ void require_no_errors(Pass pass, const Module &module, const Function &fn, std:
   const auto *block = block_of(error.subject);
   const auto block_name = block ? fmt::format(" ^{}", module.names.text(block->name)) : std::string{};
   throw std::logic_error(fmt::format("@{}{}: {} (after {})", module.names.text(fn.name), block_name,
-                                     to_string(error.code, error.argument), pass_name(pass)));
+                                     to_string(error.code, error.argument), to_string(pass)));
 }
 
 template <void (*f)(Function &)> void run_on_functions(Module &module, PassContext &) {
@@ -170,17 +170,17 @@ const PassInfo *find_pass_info(Pass pass) noexcept {
   std::vector<std::string_view> names;
   for (std::size_t i = 0; i < form_count; ++i) {
     const auto candidate = static_cast<IlForm>(i);
-    if (info.inputs & mask({candidate})) names.push_back(il_form_name(candidate));
+    if (info.inputs & mask({candidate})) names.push_back(to_string(candidate));
   }
-  throw std::invalid_argument(fmt::format("run {} ({}): expected {}, got {}", run_index, pass_name(info.pass),
-                                          fmt::join(names, " or "), il_form_name(form)));
+  throw std::invalid_argument(fmt::format("run {} ({}): expected {}, got {}", run_index, to_string(info.pass),
+                                          fmt::join(names, " or "), to_string(form)));
 }
 
 // Returns the output form of the pass.
 IlForm check_pass(IlForm form, Pass pass, std::size_t run_index) {
   const auto *info = find_pass_info(pass);
   if (!info || info->inputs == 0)
-    throw std::invalid_argument(fmt::format("run {} ({}): cannot schedule this pass", run_index, pass_name(pass)));
+    throw std::invalid_argument(fmt::format("run {} ({}): cannot schedule this pass", run_index, to_string(pass)));
 
   if (!(info->inputs & mask({form}))) reject_form(*info, run_index, form);
   return info->output.value_or(form);
@@ -209,12 +209,12 @@ void verify_undef_uses(const Module &module, Pass pass, const std::unordered_map
     const u64 after = count_undef_uses(*fn);
     if (after > found->second)
       throw std::logic_error(fmt::format("@{}: undef uses rose from {} to {} (after {})", module.names.text(fn->name),
-                                         found->second, after, pass_name(pass)));
+                                         found->second, after, to_string(pass)));
   }
 }
 
 // Compares every function for FunctionRecord::changed, but stores texts only for the selected functions.
-void record_text(observe::PassRun &run, const Module &module, const PrintIROptions &options, bool compares_text,
+void record_text(remarks::PassRun &run, const Module &module, const PrintIROptions &options, bool compares_text,
                  const support::SourceFileTable &sources, std::unordered_map<std::string, std::string> &previous_text) {
   const bool prints_run = options.should_print_after_pass(run.pass);
   const bool prints_changes = options.mode == PrintIRMode::ChangedFunctions;
@@ -264,7 +264,7 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm inp
   return forms;
 }
 
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
+void run_passes(Module &module, std::span<const Pass> passes, remarks::PassLog &log, PassContext &context,
                 const PassRunOptions &options) {
   const auto print_ir = options.print_ir ? *options.print_ir : PrintIROptions{};
   const bool compares_text = options.records_il || print_ir.mode == PrintIRMode::ChangedFunctions;

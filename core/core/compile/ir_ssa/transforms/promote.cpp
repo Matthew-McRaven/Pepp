@@ -112,7 +112,7 @@ std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, con
 void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, std::string_view slot,
                  MissedReason reason) {
   const auto &remark = missed_remarks[std::to_underlying(reason)];
-  context.remark(fn, observe::RemarkType::Missed, std::string(remark.name),
+  context.remark(fn, remarks::RemarkType::Missed, std::string(remark.name),
                  fmt::format("%{} stays in memory because {}", slot, remark.reason), alloc.location());
 }
 } // namespace
@@ -130,7 +130,7 @@ void promote(Function &fn, const Module &module, PassContext &context) {
       if (context.keeps_remarks()) remark_missed(context, fn, ins, names.tmp(slot), info.error());
     } else {
       if (info->load && !info->cls && context.keeps_remarks())
-        context.remark(fn, observe::RemarkType::Analysis, "SlotNeverStored",
+        context.remark(fn, remarks::RemarkType::Analysis, "SlotNeverStored",
                        fmt::format("%{} is read but never stored to", names.tmp(slot)), info->load->ins()->location());
       slots.emplace_back(&ins, *info);
     }
@@ -161,7 +161,7 @@ void promote(Function &fn, const Module &module, PassContext &context) {
   for (const auto &[alloc, info] : slots)
     if (liveness.live_in(entry).test(info.address.index)) {
       if (context.keeps_remarks())
-        context.remark(fn, observe::RemarkType::Analysis, "MaybeUninitialized",
+        context.remark(fn, remarks::RemarkType::Analysis, "MaybeUninitialized",
                        fmt::format("%{} may be read before it is stored to", names.tmp(info.address.tmp_id())),
                        alloc->location());
       alloc->to = info.address;

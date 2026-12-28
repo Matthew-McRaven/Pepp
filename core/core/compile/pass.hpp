@@ -43,7 +43,7 @@ enum class Pass {
   Count,
 };
 
-std::string_view pass_name(Pass pass) noexcept;
+std::string_view to_string(Pass pass) noexcept;
 std::optional<Pass> find_pass(std::string_view name) noexcept;
 
 } // namespace pepp::tc

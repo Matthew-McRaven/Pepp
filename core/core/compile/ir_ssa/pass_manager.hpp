@@ -25,7 +25,7 @@
 #include "core/compile/pass.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::observe {
+namespace pepp::tc::remarks {
 struct PassLog;
 }
 
@@ -68,7 +68,7 @@ std::string_view counter_name(Pass pass, u32 index) noexcept;
 
 // Rejects an invalid pipeline before running. An empty log starts with a run for the input. Callers must pass valid IL,
 // and the last run of a populated log must describe the module. A failing pass may leave the module partly rewritten.
-void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
+void run_passes(Module &module, std::span<const Pass> passes, remarks::PassLog &log, PassContext &context,
                 const PassRunOptions &options = {});
 
 } // namespace pepp::tc::ssa

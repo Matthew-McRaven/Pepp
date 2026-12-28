@@ -23,7 +23,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_io.hpp"
@@ -63,7 +63,7 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
     if (lines.empty() || lines.back() != row.line) lines.push_back(row.line);
   CHECK(lines == std::vector<u32>{2, 4, 5});
 
-  observe::PassLog log;
+  remarks::PassLog log;
   options.opt_bisect.intervals->insert(1, 3);
   options.log = &log;
   auto partly_optimized = compile_string(source, options);

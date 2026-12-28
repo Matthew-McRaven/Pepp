@@ -25,12 +25,12 @@
 #include "core/compile/pass.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::observe {
+namespace pepp::tc::remarks {
 
-enum class RemarkType { Applied, Missed, Analysis };
+enum class RemarkType { Passed, Missed, Analysis };
 
 // For an unknown type, returns a marker rejected by readers of the log.
-std::string_view remark_type_name(RemarkType type) noexcept;
+std::string_view to_string(RemarkType type) noexcept;
 
 struct RemarkLocation {
   std::string file;
@@ -45,7 +45,7 @@ struct Remark {
   std::optional<RemarkLocation> location;
 };
 
-// Returns the remark on one line (e.g., "applied Inlined at main.c:3: ...").
+// Returns the remark on one line (e.g., "passed Inlined at main.c:3: ...").
 std::string to_string(const Remark &remark);
 
 // A function present after a pass run.
@@ -77,4 +77,4 @@ using CounterName = std::string_view (*)(Pass pass, u32 index);
 
 nlohmann::json pass_log_json(const PassLog &log, CounterName counter_name);
 
-} // namespace pepp::tc::observe
+} // namespace pepp::tc::remarks

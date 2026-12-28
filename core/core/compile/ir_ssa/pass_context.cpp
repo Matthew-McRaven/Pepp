@@ -51,17 +51,17 @@ void PassContext::count(const Function &fn, u32 counter, u64 amount) {
   counters[index] += amount;
 }
 
-void PassContext::remark(const Function &fn, observe::RemarkType type, std::string name, std::string message,
+void PassContext::remark(const Function &fn, remarks::RemarkType type, std::string name, std::string message,
                          SourceLocationID location) {
   if (!_keeps_remarks)
     throw std::logic_error("PassContext: called remark() although keeps_remarks() is false");
-  observe::Remark remark{.type = type, .name = std::move(name), .message = std::move(message)};
+  remarks::Remark remark{.type = type, .name = std::move(name), .message = std::move(message)};
   if (const auto *at = fn.find_location(location, _sources))
-    remark.location = observe::RemarkLocation{std::string(_sources.name(at->file)), at->physical_line()};
+    remark.location = remarks::RemarkLocation{std::string(_sources.name(at->file)), at->physical_line()};
   _entries[&fn].remarks.push_back(std::move(remark));
 }
 
-void PassContext::finish_pass(observe::PassRun &run, const Module &module) {
+void PassContext::finish_pass(remarks::PassRun &run, const Module &module) {
   if (run.functions.size() != module.functions.size())
     throw std::logic_error("PassContext: the run and the module list different numbers of functions");
   for (std::size_t i = 0; i < module.functions.size(); ++i) {

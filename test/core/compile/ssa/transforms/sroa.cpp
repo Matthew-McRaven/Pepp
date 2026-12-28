@@ -24,7 +24,7 @@
 namespace {
 using namespace pepp::tc::ssa;
 
-pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
+pepp::tc::remarks::FunctionRecord rewrite(std::string_view text) {
   return run_pass(text, pepp::tc::Pass::SROA, IlForm::General);
 }
 

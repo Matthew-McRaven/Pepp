@@ -23,7 +23,7 @@
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 module codegen", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -79,7 +79,7 @@ define @twice(%x: i32) -> i32 {
   parse_module(il, module, sources);
   const i64 expected = ssa::run(module, "main").value().value.value();
 
-  observe::PassLog log;
+  remarks::PassLog log;
   ssa::PassContext context(sources);
   ssa::run_passes(module, ssa::ssa_repair_passes(module.form), log, context);
   ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context,

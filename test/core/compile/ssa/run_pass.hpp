@@ -27,17 +27,17 @@
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
-#include "core/compile/observe/pass_log.hpp"
 #include "core/compile/pass.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/integers.h"
 #include "parse_function.hpp"
 
 // Sets the Module's form, runs one pass, and returns the log.
-inline pepp::tc::observe::PassLog run_module_pass(pepp::tc::ssa::Module &module,
+inline pepp::tc::remarks::PassLog run_module_pass(pepp::tc::ssa::Module &module,
                                                   const pepp::tc::support::SourceFileTable &sources,
                                                   pepp::tc::Pass pass, pepp::tc::ssa::IlForm form) {
   module.form = form;
-  pepp::tc::observe::PassLog log;
+  pepp::tc::remarks::PassLog log;
   pepp::tc::ssa::PassContext context(sources, {pass});
   const pepp::tc::ssa::PrintIROptions print_ir{.mode = pepp::tc::ssa::PrintIRMode::EveryPass};
   pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.print_ir = &print_ir, .verify_each = true});
@@ -45,7 +45,7 @@ inline pepp::tc::observe::PassLog run_module_pass(pepp::tc::ssa::Module &module,
 }
 
 // Like run_module_pass(), but parses text holding one function and returns its log record with the printed result.
-inline pepp::tc::observe::FunctionRecord run_pass(std::string_view text, pepp::tc::Pass pass,
+inline pepp::tc::remarks::FunctionRecord run_pass(std::string_view text, pepp::tc::Pass pass,
                                                   pepp::tc::ssa::IlForm form = pepp::tc::ssa::IlForm::SSA) {
   pepp::tc::ssa::Module module;
   pepp::tc::support::SourceFileTable sources;
@@ -55,7 +55,7 @@ inline pepp::tc::observe::FunctionRecord run_pass(std::string_view text, pepp::t
 }
 
 // Returns one of the record's counters, failing the test if no pass set this counter or a later one.
-template <typename Counter> u64 counter_value(const pepp::tc::observe::FunctionRecord &record, Counter counter) {
+template <typename Counter> u64 counter_value(const pepp::tc::remarks::FunctionRecord &record, Counter counter) {
   const auto index = std::to_underlying(counter);
   REQUIRE(index < record.counters.size());
   return record.counters[index];
@@ -72,7 +72,7 @@ inline std::string definition(std::string_view text, std::string_view name) {
 }
 
 // Runs the pass in the first line of an input (`; RUN: il --passes=<pass>`), and returns the log.
-inline pepp::tc::observe::PassLog run_case(const std::string &input, pepp::tc::ssa::Module &module,
+inline pepp::tc::remarks::PassLog run_case(const std::string &input, pepp::tc::ssa::Module &module,
                                            pepp::tc::support::SourceFileTable &sources) {
   constexpr std::string_view command = "; RUN: il --passes=";
   const std::string text = case_files::read(input);
@@ -84,12 +84,12 @@ inline pepp::tc::observe::PassLog run_case(const std::string &input, pepp::tc::s
 }
 
 // Runs transforms/cases/<name>.ssa like run_case(), but returns the record of one function.
-inline pepp::tc::observe::FunctionRecord run_case_function(std::string_view name, std::string_view function) {
+inline pepp::tc::remarks::FunctionRecord run_case_function(std::string_view name, std::string_view function) {
   pepp::tc::ssa::Module module;
   pepp::tc::support::SourceFileTable sources;
   auto log = run_case("compile/ssa/transforms/cases/" + std::string(name) + ".ssa", module, sources);
   auto &functions = log.runs.back().functions;
-  const auto found = std::ranges::find(functions, function, &pepp::tc::observe::FunctionRecord::name);
+  const auto found = std::ranges::find(functions, function, &pepp::tc::remarks::FunctionRecord::name);
   REQUIRE(found != functions.end());
   return std::move(*found);
 }

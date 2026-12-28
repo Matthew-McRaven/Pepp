@@ -52,21 +52,21 @@ void add_counters(QStandardItem &parent, Pass pass, std::span<const u64> counter
 }
 
 // Returns the function's counters, or an empty span if the run lacks the function.
-std::span<const u64> find_counters(const observe::PassRun &run, std::string_view function) {
-  const auto found = std::ranges::find(run.functions, function, &observe::FunctionRecord::name);
+std::span<const u64> find_counters(const remarks::PassRun &run, std::string_view function) {
+  const auto found = std::ranges::find(run.functions, function, &remarks::FunctionRecord::name);
   if (found == run.functions.end()) return {};
   return found->counters;
 }
 
-QList<QStandardItem *> make_pass_row(const observe::PassRun &run, const observe::PassRun &previous) {
-  RowText text{.name = std::string(pass_name(run.pass))};
+QList<QStandardItem *> make_pass_row(const remarks::PassRun &run, const remarks::PassRun &previous) {
+  RowText text{.name = std::string(to_string(run.pass))};
   if (run.duration) text.time = fmt::format("{:.1f} µs", static_cast<double>(run.duration->count()) / 1000);
   const auto ret = make_row(text);
   add_counters(*ret.front(), run.pass, run.counters, previous.counters);
   for (const auto &function : run.functions) {
     const auto row = make_row({.name = fmt::format("@{}{}", function.name, function.changed ? " (changed)" : "")});
     add_counters(*row.front(), run.pass, function.counters, find_counters(previous, function.name));
-    for (const auto &remark : function.remarks) row.front()->appendRow(make_row({.name = observe::to_string(remark)}));
+    for (const auto &remark : function.remarks) row.front()->appendRow(make_row({.name = remarks::to_string(remark)}));
     ret.front()->appendRow(row);
   }
   return ret;
@@ -78,10 +78,10 @@ PassLogModel::PassLogModel(QObject *parent) : QStandardItemModel(parent) {
   setHorizontalHeaderLabels({tr("Name"), tr("Value"), tr("Change"), tr("Time")});
 }
 
-void PassLogModel::setLog(const observe::PassLog &log) {
+void PassLogModel::setLog(const remarks::PassLog &log) {
   // clear() would also remove the header.
   removeRows(0, rowCount());
-  const observe::PassRun no_run{};
+  const remarks::PassRun no_run{};
   const auto *previous = &no_run;
   for (const auto &run : log.runs) {
     appendRow(make_pass_row(run, *previous));
