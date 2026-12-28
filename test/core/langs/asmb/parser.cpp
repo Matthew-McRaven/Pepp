@@ -1,0 +1,220 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "./parser.hpp"
+#include <memory>
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/macro/macro_registry.hpp"
+#include "core/langs/asmb/parser_error.hpp"
+#include "core/langs/asmb_pep/ir_lines.hpp"
+#include "core/langs/asmb_pep/parser.hpp"
+
+// Tests the rules shared by the assemblers, using the Pep/10 parser.
+namespace {
+using namespace pepp::tc;
+using Parser = parser::PepParser;
+using asmb::NullaryError;
+using asmb::UnaryError;
+using asmb_test::parse;
+using asmb_test::parse_errors;
+
+// Returns a character per line (e.g., "clc" for a literal between two conditionals), or '.' for any other line.
+std::string kinds_of(std::span<MachineIR *const> lines) {
+  std::string ret;
+  for (const auto *line : lines)
+    if (line->type() == DotConditional::TYPE) ret += 'c';
+    else if (line->type() == DotLiteral::TYPE) ret += 'l';
+    else if (line->type() == MacroInstantiation::TYPE) ret += 'm';
+    else if (line->type() == CommentLine::TYPE) ret += ';';
+    else ret += '.';
+  return ret;
+}
+
+void define_macro(AsmbContext &ctx, MacroDefinition definition) {
+  REQUIRE(ctx.macros()->insert(std::make_shared<MacroDefinition>(std::move(definition))));
+}
+
+u16 value_of(const AsmbContext &ctx, const MachineIR *line) {
+  const auto *literal = dynamic_cast<const DotLiteral *>(line);
+  REQUIRE(literal);
+  return value_as<u16>(literal->argument.operand, *ctx.symbol_table());
+}
+} // namespace
+
+TEST_CASE("Assembler conditionals", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  AsmbContext ctx;
+  SECTION("Skip the lines of untaken branches") {
+    const auto [source, kinds] = GENERATE(table<const char *, const char *>({
+        {".IF 1\n.BYTE 5\n.ENDIF", "clc"},
+        {".IF 0\n.BYTE 5\n.ENDIF", "cc"},
+        {"k: .EQUATE 2\n.IF k * 3 == 6\n.BYTE 5\n.ENDIF", ".clc"},
+        {".IF 0\n.BYTE 5\n.byte 5\n.ELSEIF 1\n .WORD 1\n.ENDIF", "cclc"},
+        {".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF", "clcc"},
+        // Once a branch is taken, a later .ELSE produces no line.
+        {".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ELSE\n.WORD 5\n.ENDIF", "clcc"},
+        // Only evaluate an .ELSEIF if no earlier branch was taken.
+        {".IF 1\n.BYTE 5\n.ELSEIF undefined\n.BYTE 6\n.ENDIF", "clcc"},
+        {".IF 1\n.IF 1\n.BYTE 5\n.endif\n.ENDIF", "cclcc"},
+        {".IF 1\n .IF 0\n .BYTE 5\n .endif\n .ENDIF", "cccc"},
+        {".IF 0\n .IF 0\n .BYTE 5\n .ENDIF\n .ENDIF", "cc"},
+        {".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ENDIF", "cc"},
+        {".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ELSE\n.BYTE 6\n.ENDIF", "cclc"},
+        {".IF 0\n.align\n.ELSEIF 1\n.IF 0\n.align 2\n.ELSEIF 1\n.word 2\n.endif\n.ENDIF", "cccclcc"},
+        {".IF 0\n.align\n.ELSEIF 0\n.ELSE\n.IF 0\n.align 2\n.ELSEIF 0\n.ELSE\n.word 2\n.endif\n.ENDIF", "cccccclcc"},
+    }));
+    CAPTURE(source);
+    CHECK(kinds_of(parse<Parser>(ctx, source)) == kinds);
+  }
+  SECTION("Errors") {
+    const auto [source, line, error] = GENERATE(table<const char *, int, NullaryError>({
+        {"\n.IF 0", 2, NullaryError::Conditional_Unterminated},
+        {"\n.elseif 0", 2, NullaryError::Conditional_UnmatchedElseif},
+        {"\n.ELSE", 2, NullaryError::Conditional_UnmatchedElse},
+        {"\n.endif", 2, NullaryError::Conditional_UnmatchedEndif},
+        {".IF 0\n.ELSE\n.ELSE\n.ENDIF", 3, NullaryError::Conditional_MultipleElse},
+        // A label, the location counter, and an equate defined later are not known yet.
+        {"x: .BLOCK 1\n.IF x", 2, NullaryError::Conditional_NotConstant},
+        {"\n.IF .", 2, NullaryError::Conditional_NotConstant},
+        {"\n.IF k + 1\nk: .EQUATE 1", 2, NullaryError::Conditional_NotConstant},
+        {".IF 0\n.ELSEIF x\n.ENDIF", 2, NullaryError::Conditional_NotConstant},
+    }));
+    CAPTURE(source);
+    CHECK(parse_errors<Parser>(ctx, source) ==
+          std::vector<std::string>{std::to_string(line) + ": " + to_string(error)});
+  }
+}
+
+TEST_CASE("Assembler macro definitions",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  AsmbContext ctx;
+  SECTION("Register the parameters and body") {
+    const auto lines = parse<Parser>(ctx, ".macro @A\n.byte 0xfe\n.endm\n.macro @B feed\n.byte \\feed\n.endm");
+    REQUIRE(lines.size() == 2);
+    CHECK(dynamic_cast<InlineMacroDefinition *>(lines[0]));
+    CHECK(dynamic_cast<InlineMacroDefinition *>(lines[1]));
+    const auto nullary = ctx.macros()->find("@A"), unary = ctx.macros()->find("@B");
+    REQUIRE((nullary && unary));
+    CHECK((nullary->arguments.empty() && nullary->body == ".byte 0xfe"));
+    REQUIRE(unary->arguments.size() == 1);
+    CHECK((unary->arguments[0].name == "feed" && unary->body == ".byte \\feed"));
+  }
+  SECTION("Allow one definition per number of arguments") {
+    const std::string macros = ".macro @M a\n.byte \\a\n.endm\n.macro @M a, b\n.word \\b\n.endm\n";
+    const auto lines = parse<Parser>(ctx, macros + "@M 1\n@M 2, 3");
+    REQUIRE(kinds_of(lines) == "..mm");
+    CHECK(static_cast<MacroInstantiation *>(lines[2])->macro->arguments.size() == 1);
+    CHECK(static_cast<MacroInstantiation *>(lines[3])->macro->arguments.size() == 2);
+    CHECK(parse_errors<Parser>(ctx, "@M 1, 2, 3") ==
+          std::vector<std::string>{"1: " + to_string(UnaryError::Macro_WrongArgumentCount, "@M")});
+  }
+  SECTION("Errors") {
+    CHECK(parse_errors<Parser>(ctx, "\n.macro @TEST") ==
+          std::vector<std::string>{"2: " + to_string(NullaryError::Macro_Unterminated)});
+    CHECK(parse_errors<Parser>(ctx, "\n.endm") ==
+          std::vector<std::string>{"2: " + to_string(NullaryError::Macro_UnmatchedEndm)});
+    // The parser reports a redefinition at its .ENDM.
+    CHECK(parse_errors<Parser>(ctx, ".macro @TEST\n.endm\n.macro @TEST\n.endm") ==
+          std::vector<std::string>{"4: " + to_string(UnaryError::Macro_Redefinition, "@TEST")});
+  }
+}
+
+TEST_CASE("Assembler macro instantiations",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  AsmbContext ctx;
+  SECTION("Substitute arguments") {
+    define_macro(ctx, {"@NONE", {}, ".byte 15\n"});
+    define_macro(ctx, {"@ONE", {{.name = "feed"}}, ".byte \\feed\n"});
+    const auto lines = parse<Parser>(ctx, "@NONE\n@ONE 15");
+    REQUIRE(kinds_of(lines) == "mm");
+    const auto &one = static_cast<MacroInstantiation &>(*lines[1]);
+    REQUIRE((one.arguments.size() == 1 && one.lines.size() == 1));
+    CHECK(one.arguments[0] == "15");
+    CHECK(value_of(ctx, one.lines[0]) == 15);
+  }
+  SECTION("Count instantiations") {
+    // \@ counts the instantiations of all macros, and \+ those of one macro.
+    define_macro(ctx, {"@ALL", {}, ".byte \\@"});
+    define_macro(ctx, {"@OWN1", {}, ".byte \\+"});
+    define_macro(ctx, {"@OWN2", {}, ".byte \\+"});
+    const auto lines = parser::flatten_macros(ctx, parse<Parser>(ctx, "@ALL\n@ALL\n@ALL\n@OWN1\n@OWN2\n@OWN1"));
+    std::vector<u16> values;
+    for (const auto *line : lines) values.push_back(value_of(ctx, line));
+    CHECK(values == std::vector<u16>{0, 1, 2, 0, 0, 1});
+  }
+  SECTION("Omit expansion comments on request") {
+    define_macro(ctx, {"@ON", {}, ".byte 1\n"});
+    define_macro(ctx, {"@OFF", {}, ".byte 2\n", false});
+    const auto lines = parse<Parser>(ctx, "@ON\n@OFF");
+    CHECK(kinds_of(parser::flatten_macros(ctx, lines, true)) == ";l;l");
+    CHECK(kinds_of(parser::flatten_macros(ctx, lines, false)) == "ll");
+  }
+  SECTION("Hide conditionals from listings on request") {
+    define_macro(ctx, {"@M", {}, ".IF 1\n.BYTE 1\n.ENDIF", true, false});
+    // A conditional in a macro body may be nested in the caller's conditional.
+    const auto lines = parse<Parser>(ctx, ".IF 1\n@M\n.ENDIF");
+    REQUIRE(kinds_of(lines) == "cmc");
+    const auto body = static_cast<MacroInstantiation *>(lines[1])->lines;
+    REQUIRE(kinds_of(body) == "clc");
+    using namespace bits;
+    for (const auto *line : body) {
+      CAPTURE(line->type());
+      CHECK(any(line->line_flags & MachineIR::Flags::HiddenFromListing) == (line->type() == DotConditional::TYPE));
+      CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromSource));
+    }
+  }
+  SECTION("Share a name with an instruction") {
+    define_macro(ctx, {"NOTA", {{.name = "x"}}, ".byte \\x\n"});
+    // Prefer the instruction when the operands fit it.
+    const auto lines = parse<Parser>(ctx, "NOTA\nNOTA 5");
+    REQUIRE(kinds_of(lines) == ".m");
+    CHECK(dynamic_cast<PepInstructionLine *>(lines[0]));
+    // Report the instruction's error if the macro's body is invalid or no ADDA macro takes three arguments.
+    define_macro(ctx, {"ADDA", {{.name = "x"}}, ".byte \\x,\n"});
+    CHECK(parse_errors<Parser>(ctx, "ADDA 10") ==
+          std::vector<std::string>{"1: " + to_string(NullaryError::AddressingMode_Required)});
+    CHECK(parse_errors<Parser>(ctx, "ADDA 10,j,k") ==
+          std::vector<std::string>{"1: " + to_string(NullaryError::AddressingMode_Invalid)});
+  }
+  SECTION("Limit the depth of nested expansions") {
+    CHECK(parse_errors<Parser>(ctx, ".macro @RE\n@RE\n.endm\n@RE\n") ==
+          std::vector<std::string>{"4: " + to_string(NullaryError::Macro_ExcessiveRecursion)});
+    // Accept macros nested four deep, but not five.
+    const std::string macros = ".macro @A\nASLA\n.endm\n.macro @B\n@A\n.endm\n.macro @C\n@B\n.endm\n"
+                               ".macro @D\n@C\n.endm\n.macro @E\n@D\n.endm\n";
+    (void)parse<Parser>(ctx, macros + "@D");
+    CHECK(parse_errors<Parser>(ctx, "@E") ==
+          std::vector<std::string>{"1: " + to_string(NullaryError::Macro_ExcessiveRecursion)});
+  }
+  SECTION("Report an error in a nested expansion at the outermost instantiation") {
+    DiagnosticTable diag;
+    const auto file = ctx.sources().find_or_add("nested.pep");
+    const auto source = asmb_test::data(".macro @IN\nADDA\n.endm\n.macro @OUT\n@IN\n.endm\n@OUT");
+    (void)Parser(ctx, support::SeekableData{source}, pep::pep10::dialect(), file).parse(diag);
+    REQUIRE(diag.count() == 1);
+    CHECK((diag.cbegin()->first.file == file && diag.cbegin()->first.physical_line() == 7));
+  }
+}
+
+TEST_CASE("Locate an unrecognized token that starts a line",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  AsmbContext ctx;
+  DiagnosticTable diag;
+  (void)Parser(ctx, asmb_test::data("ASLA\n  , 5")).parse(diag);
+  REQUIRE(diag.count() == 1);
+  CHECK(diag.cbegin()->first.span.lower() == support::Location{1, 2});
+}

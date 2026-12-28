@@ -22,7 +22,6 @@
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -502,36 +501,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(diag.count() == 1);
     }
   }
-  // Conditionals are shared with Pep/10, whose tests cover them in more depth.
-  SECTION("Conditionals") {
-    const auto parse = [](AsmbContext &local_ctx, const char *source, DiagnosticTable &diag) {
-      return Parser(local_ctx, data(source)).parse(diag);
-    };
-    {
-      // Skipped lines (including the .else) produce no IR, and an untaken .elseif has unevaluated arguments.
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      const auto results =
-          Parser(local_ctx, data(".if 0x10000\n.byte 1\n.elseif undefined\n.byte 2\n.else\n.byte 3\n.endif"))
-              .parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 4);
-      CHECK(dynamic_cast<DotConditional *>(results[0]));
-      const auto &taken = dynamic_cast<DotLiteral *>(results[1])->argument.operand;
-      CHECK(value_as<u8>(taken, *local_ctx.symbol_table()) == 1);
-      CHECK(dynamic_cast<DotConditional *>(results[2]));
-      CHECK(dynamic_cast<DotConditional *>(results[3]));
-    }
-    {
-      // A conditional nested in an untaken branch is skipped.
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      const auto results =
-          parse(local_ctx, "k: .equ 0\n.if k\n.if 1\n.byte 1\n.endif\n.else\nadd x1, x2, x3\n.endif", diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 5);
-      CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
-    }
+  SECTION("Constant-evaluated functions") {
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
     // a value, and m is defined after its use.
     for (const auto &[expression, expected] : std::vector<std::pair<std::string, u64>>{
@@ -575,134 +545,12 @@ TEST_CASE("RISCV ASM parser dot commands",
       REQUIRE(diag.count() == 0);
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
     }
-    for (const auto &[source, error] : std::vector<std::pair<const char *, asmb::NullaryError>>{
-             {".if 0", asmb::NullaryError::Conditional_Unterminated},
-             {".endif", asmb::NullaryError::Conditional_UnmatchedEndif},
-             {".if 0\n.else\n.else\n.endif", asmb::NullaryError::Conditional_MultipleElse},
-             {"x: .word 0\n.if x", asmb::NullaryError::Conditional_NotConstant},
-         }) {
-      CAPTURE(source);
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      (void)parse(local_ctx, source, diag);
-      REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->second.message == asmb::to_string(error));
-    }
-    {
-      // .error only triggers on taken branches
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      (void)parse(local_ctx, ".if 0\n.error \"skipped\"\n.endif\n.error \"user text\"", diag);
-      REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->second.message == "user text");
-    }
   }
-  // Macros are shared with Pep/10, whose tests cover them in depth.
-  SECTION("Macros") {
-    const auto parse = [](AsmbContext &local_ctx, const char *source, DiagnosticTable &diag) {
-      return Parser(local_ctx, data(source)).parse(diag);
-    };
-    {
-      // Arguments are substituted and symbol declaration moves into body. `ctx` keeps the symbol names alive.
-      DiagnosticTable diag;
-      auto p = Parser(ctx, data(".macro inc reg\naddi \\reg, \\reg, 1\n.endm\ntop: inc x5"));
-      const auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 2);
-      CHECK(dynamic_cast<InlineMacroDefinition *>(results[0]));
-      const auto instantiation = dynamic_cast<MacroInstantiation *>(results[1]);
-      REQUIRE(instantiation);
-      REQUIRE(instantiation->arguments.size() == 1);
-      CHECK(instantiation->arguments[0] == "x5");
-      const auto flattened = parser::flatten_macros(ctx, results);
-      REQUIRE(flattened.size() == 2);
-      const auto symbol = dynamic_cast<SymbolLine *>(flattened[0]);
-      REQUIRE(symbol);
-      CHECK(symbol->symbol.entry->name == "top");
-      const auto addi = dynamic_cast<IntegerInstruction *>(flattened[1]);
-      REQUIRE(addi);
-      CHECK(addi->rd == 5);
-      CHECK(addi->rs1 == 5);
-    }
-    {
-      // A conditional in a macro body may be nested in the caller's conditional.
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      const auto results = parse(local_ctx, ".macro m\n.if 1\n.byte 1\n.endif\n.endm\n.if 1\nm\n.endif", diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 4);
-      CHECK(dynamic_cast<MacroInstantiation *>(results[2]));
-    }
-    {
-      // A definition may hide its conditionals from listings, but not from source.
-      const auto macros = ctx.macros();
-      REQUIRE(macros->insert(
-          std::make_shared<MacroDefinition>(MacroDefinition{"m", {}, ".if 1\n.byte 1\n.endif", true, false})));
-      DiagnosticTable diag;
-      const auto results = Parser(ctx, data("m")).parse(diag);
-      REQUIRE(diag.count() == 0);
-      const auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
-      REQUIRE(macro);
-      REQUIRE(macro->lines.size() == 3);
-      using namespace bits;
-      for (const auto &line : macro->lines) {
-        CAPTURE(line->type());
-        if (line->type() == DotConditional::TYPE) CHECK(any(line->line_flags & MachineIR::Flags::HiddenFromListing));
-        else CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromListing));
-        CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromSource));
-      }
-    }
-    {
-      // A name may have one definition per number of arguments.
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      const auto results =
-          parse(local_ctx, ".macro m a\n.byte \\a\n.endm\n.macro m a, b\n.half \\b\n.endm\nm 1\nm 2, 3", diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 4);
-      const auto one = dynamic_cast<MacroInstantiation *>(results[2]);
-      const auto two = dynamic_cast<MacroInstantiation *>(results[3]);
-      REQUIRE(one);
-      REQUIRE(two);
-      CHECK(one->macro->arguments.size() == 1);
-      CHECK(two->macro->arguments.size() == 2);
-      // No definition has three arguments.
-      DiagnosticTable wrong;
-      pepp::tc::AsmbContext wrong_ctx;
-      (void)parse(wrong_ctx, ".macro m a\n.byte \\a\n.endm\nm 1, 2, 3", wrong);
-      REQUIRE(wrong.count() == 1);
-      std::string name = "m";
-      CHECK(wrong.cbegin()->second.message == asmb::to_string(asmb::UnaryError::Macro_WrongArgumentCount, name));
-    }
-    for (const auto &[source, error] : std::vector<std::pair<const char *, asmb::NullaryError>>{
-             {".macro m\nm\n.endm\nm", asmb::NullaryError::Macro_ExcessiveRecursion},
-             {".macro m\nadd x1, x2, x3", asmb::NullaryError::Macro_Unterminated},
-             {".endm", asmb::NullaryError::Macro_UnmatchedEndm},
-         }) {
-      CAPTURE(source);
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      (void)parse(local_ctx, source, diag);
-      REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->second.message == asmb::to_string(error));
-    }
-    {
-      // Report an error in a nested expansion at the outermost instantiation.
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      const auto file = local_ctx.sources().find_or_add("nested.s");
-      (void)Parser(local_ctx, data(".macro in\nadd x1\n.endm\n.macro out\nin\n.endm\nout"), file).parse(diag);
-      REQUIRE(diag.count() == 1);
-      CHECK((diag.cbegin()->first.file == file && diag.cbegin()->first.physical_line() == 7));
-    }
-    {
-      // Locate an unrecognized token that starts a line.
-      DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      (void)Parser(local_ctx, data("nop\n  foo x1")).parse(diag);
-      REQUIRE(diag.count() == 1);
-      CHECK(diag.cbegin()->first.span.lower() == support::Location{1, 2});
-    }
+  SECTION(".ERROR only triggers in taken branches") {
+    DiagnosticTable diag;
+    (void)Parser(ctx, data(".if 0\n.error \"skipped\"\n.endif\n.if 0x10000\n.error \"user text\"\n.endif")).parse(diag);
+    REQUIRE(diag.count() == 1);
+    CHECK(diag.cbegin()->second.message == "user text");
   }
 }
 

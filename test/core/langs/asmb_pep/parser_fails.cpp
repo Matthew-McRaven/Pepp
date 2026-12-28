@@ -232,131 +232,6 @@ TEST_CASE("Pepp ASM parser errors",
       CHECK(start->second.message == to_string(NullaryError::Section_StringFlags));
     }
   }
-  SECTION("Conditionals require constant expressions") {
-    // A label, the location counter, and an equate defined later are not known yet.
-    for (const char *source :
-         {"x: .BLOCK 1\n.IF x", "\n.IF .", "\n.IF k + 1\nk: .EQUATE 1", ".IF 0\n.ELSEIF x\n.ENDIF"}) {
-      CAPTURE(source);
-      pepp::tc::DiagnosticTable diag;
-      pepp::tc::AsmbContext local_ctx;
-      auto p = Parser(local_ctx, data(source));
-      auto results = p.parse(diag);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      REQUIRE(start != end);
-      CHECK(start->second.message == to_string(NullaryError::Conditional_NotConstant));
-    }
-  }
-  SECTION("Unterminated .IF") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.IF 0"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == to_string(NullaryError::Conditional_Unterminated));
-    }
-  }
-  SECTION("Unmatched .ELSEIF") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.elseif 0"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == to_string(NullaryError::Conditional_UnmatchedElseif));
-    }
-  }
-  SECTION("Unmatched .ENDIF") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.endif"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == to_string(NullaryError::Conditional_UnmatchedEndif));
-    }
-  }
-  SECTION("Unmatched .ELSE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n.ELSE"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == to_string(NullaryError::Conditional_UnmatchedElse));
-  }
-  // TODO: this test case is not producing the expected error message
-  /*SECTION("Multiple .ELSE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF\n.ELSE\n.ELSE\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == to_string(NullaryError::Conditional_MultipleElse));
-
-  }*/
-  SECTION("Unterminated .macro") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("\n.macro @TEST"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-    CHECK(start != end);
-    CHECK(start->second.message == to_string(NullaryError::Macro_Unterminated));
-  }
-  SECTION("Unmatched .endm") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("\n.endm"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 1);
-      auto [start, end] = diag.overlapping_interval(LocationInterval(Location(1, 0), Location(1, Location::MAX)));
-      CHECK(start != end);
-      CHECK(start->second.message == to_string(NullaryError::Macro_UnmatchedEndm));
-    }
-  }
-  SECTION("Redefining a macro") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".macro @TEST\n.endm\n.macro @TEST\n.endm"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    // TODO: IDK why this is sent to the wrong line.
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(1, Location::MAX)));
-    CHECK(start != diag.cend());
-    CHECK(start->second.message == to_string(UnaryError::Macro_Redefinition, "@TEST"));
-  }
-  SECTION("Recursive macro") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".macro @RE\n@RE\n.endm\n@RE\n"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 1);
-    auto [start, end] = diag.overlapping_interval(LocationInterval(Location(0, 0), Location(1, Location::MAX)));
-    CHECK(start != diag.cend());
-    CHECK(start->second.message == to_string(NullaryError::Macro_ExcessiveRecursion));
-
-    // Accept macros nested four deep, but not five.
-    const std::string macros = ".macro @A\nASLA\n.endm\n.macro @B\n@A\n.endm\n.macro @C\n@B\n.endm\n"
-                               ".macro @D\n@C\n.endm\n.macro @E\n@D\n.endm\n";
-    pepp::tc::DiagnosticTable nested;
-    (void)Parser(ctx, data(macros + "@D")).parse(nested);
-    CHECK(nested.count() == 0);
-    pepp::tc::AsmbContext too_deep;
-    (void)Parser(too_deep, data(macros + "@E")).parse(nested);
-    REQUIRE(nested.count() == 1);
-    CHECK(nested.cbegin()->first.physical_line() == 16);
-  }
-  SECTION("Error in a nested expansion") {
-    pepp::tc::DiagnosticTable diag;
-    const auto file = ctx.sources().find_or_add("nested.pep");
-    auto p = Parser(ctx, data(".macro @IN\nADDA\n.endm\n.macro @OUT\n@IN\n.endm\n@OUT"), pep::pep10::dialect(), file);
-    (void)p.parse(diag);
-    REQUIRE(diag.count() == 1);
-    CHECK((diag.cbegin()->first.file == file && diag.cbegin()->first.physical_line() == 7));
-  }
   SECTION("Line markers renumber later diagnostics") {
     pepp::tc::DiagnosticTable diag;
     const auto root = ctx.sources().find_or_add("root.s");
@@ -364,6 +239,7 @@ TEST_CASE("Pepp ASM parser errors",
     auto p = Parser(ctx, data("# 7 \"a.S\" 2\nadda\n.IF 0\n# 40 \"b\\\\c.S\"\n.ENDIF\nadda\n# 3"),
                     pep::pep10::dialect(), root);
     auto results = p.parse(diag);
+    CHECK(diag.count(Severity::Fatal) == 3);
     std::vector<std::pair<std::string_view, u32>> presumed;
     for (const auto &[where, diagnostic] : diag) {
       const auto at = ctx.line_directives().presumed_location(where.file, where.physical_line());
