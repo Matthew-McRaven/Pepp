@@ -119,7 +119,8 @@ block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)*
 instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute? `:` trailing-type
                   | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
 // An operation lexes as one bare-id. An op-name is any OpcodeInfo::name except `call`, and a predicate is any result of
-// predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
+// predicate_name(). A missing i or f data-type equals the class of the first operand (e.g., a `store` of an i32 writes
+// 4 bytes). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
 // operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
 // a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
 // operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may

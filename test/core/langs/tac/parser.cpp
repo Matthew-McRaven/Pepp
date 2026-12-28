@@ -52,6 +52,7 @@ define @f(%p: i32) -> i32 {
 ^start:
   %v = load @g {volatile, loc = ["\xc2\xa0.c", 1, 1]} : (i32) -> i32
   store %v, %p : (i32, i32) -> ()
+  store.i16 %v, %p : (i32, i32) -> ()
   %r = call @puts(@g) : (i32) -> i32
   switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad] {loc = ["s.c", 2, 3]}
 

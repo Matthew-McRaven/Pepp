@@ -116,13 +116,12 @@ bool is_volatile(const Operation &operation) noexcept;
 // Returns true for an OpcodeInfo::commutative operation, and for an eq, ne, o or uo cmp.
 bool is_commutative(const Operation &operation) noexcept;
 
-// Returns true if the operation's text form needs a data type suffix. A Bits or Float type as wide as a value class
-// needs none, since the operand classes show it.
-bool has_type_suffix(const Operation &operation) noexcept;
-
 // Returns the data type of an operation written without a suffix, or 0 bits if the operation accepts no Bits or Float
 // type.
 DataType unsuffixed_type(Opcode opcode, ValueClass first_operand_class) noexcept;
+
+// Returns true if the operation holds a data type other than its unsuffixed_type().
+bool has_type_suffix(const Operation &operation, ValueClass first_operand_class) noexcept;
 
 // Returns true if an instruction of the operation may have the class. None passes unless OpcodeInfo requires a result.
 bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept;

@@ -21,6 +21,7 @@
 #include <bit>
 #include <cmath>
 #include <concepts>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <vector>
@@ -112,18 +113,6 @@ std::string to_string(const Printer &printer, Ref ref) {
   return {};
 }
 
-// Returns text such as cmp.slt or load.s8.
-std::string to_string(const Operation &operation) {
-  const auto &info = opcode_info(operation.opcode);
-  std::string ret{info.name};
-  if (info.format == OperationFormat::Compare) {
-    const Predicate predicate = operation.predicate();
-    ret += fmt::format(".{}", predicate == Predicate::None ? null_value : predicate_name(predicate));
-  }
-  if (has_type_suffix(operation)) ret += fmt::format(".{}", to_string(operation.type()));
-  return ret;
-}
-
 // Returns text such as {align = 2}.
 std::string dictionary(std::span<const std::string> entries) {
   return fmt::format("{{{}}}", fmt::join(entries, ", "));
@@ -155,11 +144,25 @@ std::string tmp_type(const Printer &printer, Ref ref) {
   return printer.fn.is_valid(ref) ? to_string(printer.fn.tmps[ref.index].cls) : null_type;
 }
 
-// Returns a temporary's class, or the class the operation requires of another operand, or else a null type.
-std::string operand_type(const Printer &printer, const Ins &ins, Ref ref, OperandConstraint constraint) {
-  if (ref.kind == RefKind::Tmp) return tmp_type(printer, ref);
-  const auto cls = operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
-  return cls ? to_string(*cls) : null_type;
+// Returns a temporary's class, or the class required of any other operand, or nullopt if there is none.
+std::optional<ValueClass> operand_value_class(const Printer &printer, const Ins &ins, Ref ref,
+                                              OperandConstraint constraint) {
+  if (ref.kind != RefKind::Tmp)
+    return operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
+  return printer.fn.is_valid(ref) ? std::optional{printer.fn.tmps[ref.index].cls} : std::nullopt;
+}
+
+// Returns text such as cmp.slt or load.s8.
+std::string operation_text(const Printer &printer, const Ins &ins) {
+  const auto &info = opcode_info(ins.op.opcode);
+  std::string ret{info.name};
+  if (info.format == OperationFormat::Compare) {
+    const Predicate predicate = ins.op.predicate();
+    ret += fmt::format(".{}", predicate == Predicate::None ? null_value : predicate_name(predicate));
+  }
+  const auto first = operand_value_class(printer, ins, ins.args[0], info.first_operand);
+  if (has_type_suffix(ins.op, first.value_or(ValueClass::None))) ret += fmt::format(".{}", to_string(ins.op.type()));
+  return ret;
 }
 
 // Returns '!' and the type's name, or a marker rejected by the parser if the TypeID is outside the Module.
@@ -190,8 +193,11 @@ std::vector<std::string> param_types(const Signature &signature, const Module &m
 std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
   const auto constraints = opcode_info(ins.op.opcode).operand_constraints();
   std::vector<std::string> ret;
-  for (std::size_t i = 0; i < ins.args.size(); ++i)
-    if (ins.args[i]) ret.push_back(operand_type(printer, ins, ins.args[i], constraints[i]));
+  for (std::size_t i = 0; i < ins.args.size(); ++i) {
+    if (!ins.args[i]) continue;
+    const auto cls = operand_value_class(printer, ins, ins.args[i], constraints[i]);
+    ret.push_back(cls ? to_string(*cls) : null_type);
+  }
   return ret;
 }
 
@@ -230,8 +236,8 @@ std::vector<std::string> operand_texts(const Printer &printer, const Ins &ins) {
 std::string to_string(const Printer &printer, const Ins &ins) {
   const auto result = ins.to ? to_string(printer, ins.to) + " = " : "";
   const std::vector<std::string> operands = operand_texts(printer, ins);
-  return fmt::format("  {}{}{}{}{}\n", result, to_string(ins.op), operand_list(operands), attributes(printer, ins),
-                     trailing_type(printer, ins));
+  return fmt::format("  {}{}{}{}{}\n", result, operation_text(printer, ins), operand_list(operands),
+                     attributes(printer, ins), trailing_type(printer, ins));
 }
 
 // Returns ^name, or a marker for a Block missing from the function.
@@ -261,7 +267,7 @@ std::string case_list(const Printer &printer, const Terminator &terminator) {
 // Returns text such as cmp.slt %a, %b : (i16, i16).
 std::string comparison_text(const Printer &printer, const Terminator &terminator) {
   const Ins compare = terminator.comparison_ins();
-  return fmt::format("{}{} : ({})", to_string(compare.op), operand_list(operand_texts(printer, compare)),
+  return fmt::format("{}{} : ({})", operation_text(printer, compare), operand_list(operand_texts(printer, compare)),
                      fmt::join(operand_types(printer, compare), ", "));
 }
 

@@ -33,17 +33,16 @@ bool is_commutative(const Operation &operation) noexcept {
          predicate == Predicate::Uo;
 }
 
-bool has_type_suffix(const Operation &operation) noexcept {
-  if (!has_type(opcode_info(operation.opcode).format)) return false;
-  const DataType type = operation.type();
-  const auto cls = value_class(type);
-  return type.bits != 0 && !(cls && type == data_type_of(*cls));
-}
-
 DataType unsuffixed_type(Opcode opcode, ValueClass first_operand_class) noexcept {
   using namespace bits;
   if (none(opcode_info(opcode).encodings & (Encoding::Bits | Encoding::Float))) return {};
   return data_type_of(first_operand_class);
+}
+
+bool has_type_suffix(const Operation &operation, ValueClass first_operand_class) noexcept {
+  if (!has_type(opcode_info(operation.opcode).format)) return false;
+  const DataType type = operation.type();
+  return type.bits != 0 && type != unsuffixed_type(operation.opcode, first_operand_class);
 }
 
 bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept {
