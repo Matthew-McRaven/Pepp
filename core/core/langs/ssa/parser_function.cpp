@@ -223,7 +223,7 @@ void Parser::parse_call_instruction(Body &body, const std::optional<Token> &resu
   const Ref site = body.fn.new_call_site({refs, {params, returned, false}});
   // A call may discard a result listed in its function type.
   const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::None;
-  place(body, result, Opcode::Call, cls, {target, site}, attributes.location);
+  append_instruction(body, result, Opcode::Call, cls, {target, site}, attributes.location);
 }
 
 void Parser::parse_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name,
@@ -237,7 +237,7 @@ void Parser::parse_operation_instruction(Body &body, const std::optional<Token> 
   if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::None);
   const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, cls, attributes);
-  place(body, result, operation, cls, args, attributes.location);
+  append_instruction(body, result, operation, cls, args, attributes.location);
 }
 
 void Parser::parse_comparison(Body &body, Terminator &terminator, Opcode opcode) {
@@ -296,11 +296,11 @@ std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const
   return {*operation, args};
 }
 
-void Parser::place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
-                   std::array<Ref, 2> args, const support::SourceLocation &location) {
+void Parser::append_instruction(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
+                                std::array<Ref, 2> args, const support::SourceLocation &location) {
   const Ref to = result ? define_value(body, *result, cls) : Ref{};
   body.builder.set_current_location(location);
-  body.builder.place({operation, cls, to, args});
+  body.builder.append_instruction({operation, cls, to, args});
 }
 
 Attributes Parser::parse_instruction_attributes(Opcode opcode) {
@@ -407,7 +407,7 @@ void Parser::parse_terminator(Body &body, Block *block) {
   }
   if (info.has_cases) parse_switch_cases(body, block, terminator);
   body.builder.set_current_location(parse_terminator_location());
-  body.builder.place_terminator(terminator);
+  body.builder.set_terminator(terminator);
 }
 
 void Parser::parse_switch_cases(Body &body, Block *block, Terminator &terminator) {

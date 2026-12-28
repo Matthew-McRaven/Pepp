@@ -44,12 +44,12 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name,
 
 // Stores a non-constant element of an initializer list at its offset in the object.
 void store_non_constant_element(FunctionState &state, ssa::Ref slot, const NonConstantElement &element) {
-  const ssa::Ref address = place_offset_address(state, slot, element.offset);
+  const ssa::Ref address = append_offset_address(state, slot, element.offset);
   if (is_record(element.type.type)) return lower_record_initializer(state, *element.value, address, element.type);
   const auto access = object_access(element.type.type, state.layout());
   if (!access) throw std::logic_error("store_non_constant_element: the element has no value class");
   const auto value = lower_expression(state, *element.value);
-  place_store(state, value, {address, *access, memory_flags(element.type.qualifiers)});
+  append_store(state, value, {address, *access, memory_flags(element.type.qualifiers)});
 }
 
 void lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType type, const Initializer &initializer,
@@ -60,12 +60,12 @@ void lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType
     if (list && !list->elements.empty()) throw LowerError{LowerErrorCode::BracedInitializer, site};
     // An empty initializer gives zero or a null pointer (C23 6.7.10p11).
     const ssa::Ref value = expression ? lower_expression(state, *expression) : ssa::zero_con;
-    place_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
+    append_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
     return;
   } else if (expression && is_record(type.type)) return lower_record_initializer(state, *expression, slot, type);
   else if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregateInitializer, site};
   const auto global = create_unnamed_global(state.module_state, type, initializer, site);
-  place_aggregate_copy(state, symbol_address(state, global.symbol), slot, type, site);
+  append_aggregate_copy(state, symbol_address(state, global.symbol), slot, type, site);
   // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
   for (const NonConstantElement &element : global.non_constant_elements)
     store_non_constant_element(state, slot, element);
@@ -100,7 +100,7 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
     const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, access->layout, 0);
-    place_store(state, value, {slot, *access, memory_flags(parameter.type.qualifiers)});
+    append_store(state, value, {slot, *access, memory_flags(parameter.type.qualifiers)});
   }
 }
 

@@ -40,7 +40,7 @@ void branch_on_value(FunctionState &state, const Expression &condition, const ss
   if (!value_class_of(condition.type.type, state.layout())) throw LowerError{LowerErrorCode::Condition, condition.site};
   const auto value = lower_condition_value(state, condition);
   const ApplyDebugLocation location(state, condition.site);
-  state.builder.place_terminator({ssa::TerminatorOp::Brif, value, {on_true, on_false}});
+  state.builder.set_terminator({ssa::TerminatorOp::Brif, value, {on_true, on_false}});
 }
 
 // Branches on the first operand of '&&' or '||'. If the second operand decides the result, a new block branches on it
@@ -123,7 +123,7 @@ ssa::Ref lower_conditional_operator(FunctionState &state, const Expression &expr
   for (const auto &[block, operand] : operands) {
     state.builder.switch_to_block(block);
     const auto value = lower_lvalue_conversion(state, *operand);
-    state.builder.place_jump(join, {value});
+    state.builder.set_jump(join, {value});
   }
   state.builder.switch_to_block(join);
   return result;

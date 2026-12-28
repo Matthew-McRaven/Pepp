@@ -28,7 +28,7 @@ namespace pepp::tc::ssa {
 namespace {
 
 // Clears the arguments. Adds a block to the edge if neither its source nor its successor can hold the copies.
-void place_copies(Function &fn, Block &pred, BlockCall &successor, std::span<const u32> incoming) {
+void insert_copies(Function &fn, Block &pred, BlockCall &successor, std::span<const u32> incoming) {
   const std::vector<Ins> copies = sequence_copies(fn, successor.block->params, successor.args);
   successor.args.clear();
   if (copies.empty()) return;
@@ -41,8 +41,8 @@ void place_copies(Function &fn, Block &pred, BlockCall &successor, std::span<con
     Block *split = fn.new_block(successor.block->name);
     builder.switch_to_block(split);
     builder.set_current_location(pred.terminator.location);
-    for (const Ins &copy : copies) builder.place(copy);
-    builder.place_jump(successor.block);
+    for (const Ins &copy : copies) builder.append_instruction(copy);
+    builder.set_jump(successor.block);
     successor.block = split;
   }
 }
@@ -68,8 +68,8 @@ void build_tac(Function &fn) {
   // Iterate over a copy, since adding a block invalidates iterators into fn.blocks.
   const std::vector<Block *> blocks = fn.blocks;
   for (Block *block : blocks)
-    for (BlockCall &successor : block->terminator.successors) place_copies(fn, *block, successor, incoming);
-  // Clear parameters only after placing every copy, since each incoming edge needs its successor's parameters.
+    for (BlockCall &successor : block->terminator.successors) insert_copies(fn, *block, successor, incoming);
+  // Clear parameters only after inserting every copy, since each incoming edge needs its successor's parameters.
   for (Block *block : blocks) {
     if (block != fn.entry()) block->params.clear();
     std::erase_if(block->ins, [](const Ins &ins) { return ins.op.opcode == Opcode::Nop; });

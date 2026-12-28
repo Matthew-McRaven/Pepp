@@ -63,6 +63,6 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   Block *entry = dangling.new_block({});
   Block *unplaced = dangling.new_block({});
   dangling_builder.switch_to_block(entry);
-  dangling_builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{unplaced}}});
+  dangling_builder.set_terminator({TerminatorOp::Jump, {}, {BlockCall{unplaced}}});
   CHECK_THROWS_AS(ControlFlowGraph{dangling}, std::logic_error);
 }

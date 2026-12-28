@@ -42,7 +42,7 @@ void lower_declaration(ModuleState &module_state, const Declaration &declaration
   } else if (declaration.definition == DefinitionKind::Definition) lower_data_definition(module_state, declaration);
 }
 
-// Places a declaration for each used function that no lowered function defines, in order of first use. Skips a function
+// Adds a declaration for each used function that no lowered function defines, in order of first use. Skips a function
 // that arrange_free_function_type rejects. A record result defines its IL type, even if the function is skipped.
 void declare_undefined_functions(ModuleState &module_state) {
   ssa::Module &module = module_state.module;

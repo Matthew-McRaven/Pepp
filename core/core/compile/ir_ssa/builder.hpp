@@ -38,7 +38,7 @@ public:
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
   const Con &con_of(Ref con) const { return _fn.cons[con.index]; }
-  // Returns an unplaced alloc for the caller to insert into the entry block. Throws std::logic_error if the alignment
+  // Returns an alloc for the caller to insert into the entry block. Throws std::logic_error if the alignment
   // is not a power of two.
   Ins new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name = {});
 
@@ -49,21 +49,21 @@ public:
   // The first call for a block appends it to Function::blocks and sets its id. The first block appended is the entry
   // block. Throws std::logic_error if the block is null.
   void switch_to_block(Block *block);
-  // Returns the block receiving instructions, or null before the first switch_to_block() and after place_terminator().
+  // Returns the block receiving instructions, or null before the first switch_to_block() and after set_terminator().
   Block *current() const noexcept { return _current; }
   // Appends an instruction writing a new temporary, and returns the temporary. Throws std::logic_error if no block is
   // current.
-  Ref place(Operation op, ValueClass cls, std::array<Ref, 2> args = {});
+  Ref append_instruction(Operation op, ValueClass cls, std::array<Ref, 2> args = {});
   // Gives the instruction the current location if it has none. Throws std::logic_error if no block is current.
-  void place(const Ins &ins);
-  void place_store(DataType type, Ref value, Ref address, MemFlags flags = {});
+  void append_instruction(const Ins &ins);
+  void append_store(DataType type, Ref value, Ref address, MemFlags flags = {});
   // Throws std::logic_error if no block is current or the size exceeds Operation::max_size.
-  void place_blit(u32 size, Ref source, Ref destination);
-  // Returns the address a number of bytes past another. Places an add only if that number is nonzero.
-  Ref place_offset_address(ValueClass pointer, Ref base, i64 offset);
+  void append_blit(u32 size, Ref source, Ref destination);
+  // Returns the address a number of bytes past another. Appends an add only if that number is nonzero.
+  Ref append_offset_address(ValueClass pointer, Ref base, i64 offset);
   // Ends the current block with the terminator, giving it the current location if it has none.
-  void place_terminator(const Terminator &terminator);
-  void place_jump(Block *target, std::vector<Ref> args = {});
+  void set_terminator(const Terminator &terminator);
+  void set_jump(Block *target, std::vector<Ref> args = {});
 
 private:
   Function &_fn;
@@ -71,8 +71,8 @@ private:
   SourceLocationID _current_location;
 };
 
-// Empties one block at a time. The callback must place each removed instruction it keeps. A placed instruction inherits
-// the removed one's location unless it has its own.
+// Empties one block at a time. The callback must append each removed instruction it keeps. An appended instruction
+// inherits the removed one's location unless it has its own.
 template <typename F> void rewrite_instructions(Function &fn, Builder &builder, F &&f) {
   for (Block *block : fn.blocks) {
     const std::vector<Ins> old = std::exchange(block->ins, {});

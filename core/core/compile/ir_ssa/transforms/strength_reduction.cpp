@@ -67,7 +67,7 @@ bool strength_reduce_unsigned(Function &fn, Ins &ins, PassContext &context) {
 }
 
 // Returns false unless it rewrites a div or rem by a positive power of two. Callers must pass an integer instruction
-// and place it after this call, which places its new operands.
+// and append it after this call, which appends its new operands.
 bool strength_reduce_signed(Builder &builder, Function &fn, Ins &ins, PassContext &context) {
   if (ins.op.opcode != Opcode::Div && ins.op.opcode != Opcode::Rem) return false;
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
@@ -84,22 +84,22 @@ bool strength_reduce_signed(Builder &builder, Function &fn, Ins &ins, PassContex
   }
 
   // C division truncates toward zero (C23 6.5.5p7) and sar rounds down, so bias a negative dividend.
-  const auto place = [&](Opcode opcode, Ref lhs, Ref rhs) {
-    return builder.place(Operation{opcode}, ins.cls, {lhs, rhs});
+  const auto append = [&](Opcode opcode, Ref lhs, Ref rhs) {
+    return builder.append_instruction(Operation{opcode}, ins.cls, {lhs, rhs});
   };
   const i64 mask = low_mask(*exponent);
   Ref bias;
-  if (*exponent == 1) bias = place(Opcode::Shr, dividend, con(sign_bit_index));
+  if (*exponent == 1) bias = append(Opcode::Shr, dividend, con(sign_bit_index));
   else {
-    const Ref sign = place(Opcode::Sar, dividend, con(sign_bit_index));
-    bias = place(Opcode::And, sign, con(mask));
+    const Ref sign = append(Opcode::Sar, dividend, con(sign_bit_index));
+    bias = append(Opcode::And, sign, con(mask));
   }
-  const Ref sum = place(Opcode::Add, dividend, bias);
+  const Ref sum = append(Opcode::Add, dividend, bias);
   if (is_division) {
     rewrite(ins, Opcode::Sar, sum, con(*exponent));
     return count_rewrite(context, fn, StrengthReductionCounter::Pow2DivisionsExpanded);
   }
-  rewrite(ins, Opcode::Sub, dividend, place(Opcode::And, sum, con(~mask)));
+  rewrite(ins, Opcode::Sub, dividend, append(Opcode::And, sum, con(~mask)));
   return count_rewrite(context, fn, StrengthReductionCounter::Pow2DivisionsExpanded);
 }
 
@@ -127,7 +127,7 @@ std::optional<SignedDigits> multiplier_digits(const Function &fn, Ref ref, Value
   return SignedDigits{positive, negative};
 }
 
-// Places the shifts, adds and subs computing the product, and rewrites the mul as the last one.
+// Appends the shifts, adds and subs computing the product, and rewrites the mul as the last one.
 void rewrite_as_shifts(Builder &builder, Function &fn, Ins &ins, Ref x, SignedDigits digits) {
   u64 rest = digits.positive | digits.negative;
   // The index of the last digit applied to the product.
@@ -135,7 +135,8 @@ void rewrite_as_shifts(Builder &builder, Function &fn, Ins &ins, Ref x, SignedDi
   Ref product = x;
   for (rest ^= u64{1} << index; rest != 0; rest ^= u64{1} << index) {
     const i64 next = std::bit_width(rest) - 1;
-    const Ref shifted = builder.place(Operation{Opcode::Shl}, ins.cls, {product, fn.get_con(Con{index - next})});
+    const Ref shifted =
+        builder.append_instruction(Operation{Opcode::Shl}, ins.cls, {product, fn.get_con(Con{index - next})});
     index = next;
     const Opcode opcode = (digits.negative >> index) & 1 ? Opcode::Sub : Opcode::Add;
     // No shift follows the digit at index 0.
@@ -143,13 +144,13 @@ void rewrite_as_shifts(Builder &builder, Function &fn, Ins &ins, Ref x, SignedDi
       rewrite(ins, opcode, shifted, x);
       return;
     }
-    product = builder.place(Operation{opcode}, ins.cls, {shifted, x});
+    product = builder.append_instruction(Operation{opcode}, ins.cls, {shifted, x});
   }
   rewrite(ins, Opcode::Shl, product, fn.get_con(Con{index}));
 }
 
 // Returns false unless it rewrites a mul by a constant as shifts, adds and subs. Callers must pass an integer
-// instruction and place it after this call, which places its new operands.
+// instruction and append it after this call, which appends its new operands.
 bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, const TargetTransformInfo &target,
                          PassContext &context) {
   if (ins.op.opcode != Opcode::Mul) return false;
@@ -164,21 +165,21 @@ bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, const TargetT
   return false;
 }
 
-// Rewrites a rem or urem to reuse an earlier quotient, where possible. Callers must place it after this call.
+// Rewrites a rem or urem to reuse an earlier quotient, where possible. Callers must append it after this call.
 void decompose_remainder(Builder &builder, Function &fn, Ins &ins, const TargetTransformInfo &target,
                          PassContext &context) {
   if (ins.op.opcode != Opcode::Rem && ins.op.opcode != Opcode::Urem) return;
   const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, target.max_mul_adds[size_of(ins.cls)]);
   if (!digits) return;
   const Opcode division_opcode = ins.op.opcode == Opcode::Rem ? Opcode::Div : Opcode::Udiv;
-  const auto &placed = builder.current()->ins;
-  const auto division = std::ranges::find_if(placed, [&](const Ins &earlier) {
+  const auto &appended = builder.current()->ins;
+  const auto division = std::ranges::find_if(appended, [&](const Ins &earlier) {
     return earlier.op.opcode == division_opcode && earlier.cls == ins.cls && earlier.args == ins.args;
   });
-  if (division == placed.end()) return;
+  if (division == appended.end()) return;
   Ins product{Operation{Opcode::Mul}, ins.cls, fn.new_tmp(ins.cls)};
   rewrite_as_shifts(builder, fn, product, division->to, *digits);
-  builder.place(product);
+  builder.append_instruction(product);
   rewrite(ins, Opcode::Sub, ins.args[0], product.to);
   count_rewrite(context, fn, StrengthReductionCounter::RemaindersDecomposed);
 }
@@ -280,7 +281,7 @@ void strength_reduction(Function &fn, const Module &module, PassContext &context
           !strength_reduce_mul(builder, fn, ins, target, context))
         decompose_remainder(builder, fn, ins, target, context);
     }
-    builder.place(ins);
+    builder.append_instruction(ins);
   });
 }
 

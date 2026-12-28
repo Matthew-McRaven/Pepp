@@ -32,8 +32,8 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the result placed at the } that ends a function. That is the null Ref for void, 0 in main (C23 5.1.2.2.3p1),
-// otherwise undef, because using the result has undefined behavior (C23 6.9.1p12).
+// Returns the result of reaching the } that ends a function. That is the null Ref for void, 0 in main
+// (C23 5.1.2.2.3p1), otherwise undef, because using the result has undefined behavior (C23 6.9.1p12).
 ssa::Ref end_value(std::string_view name, TypeRef result) {
   if (is_void(result)) return {};
   return name == "main" && is_builtin(result, BuiltinKind::Int) ? ssa::zero_con : ssa::undef;
@@ -82,7 +82,7 @@ std::unique_ptr<ssa::Function> lower_function(ModuleState &module_state, const D
     const ssa::Ref value = end_value(module.names.text(fn->name), type.result);
     if (value == ssa::undef && is_end_reachable(state))
       report_diagnostic(module_state.ctx, end_site, Severity::Warning, "control reaches end of non-void function");
-    state.builder.place_terminator({ssa::TerminatorOp::Ret, value});
+    state.builder.set_terminator({ssa::TerminatorOp::Ret, value});
   }
   ssa::remove_unreachable_blocks(*fn);
   return fn;

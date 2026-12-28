@@ -180,7 +180,7 @@ void accumulate_returns(Function &fn, Opcode opcode, Ref accumulator) {
   for (Block *block : fn.blocks)
     if (block->terminator.op == TerminatorOp::Ret) {
       builder.switch_to_block(block);
-      block->terminator.arg = builder.place(Operation{opcode}, cls, {accumulator, block->terminator.arg});
+      block->terminator.arg = builder.append_instruction(Operation{opcode}, cls, {accumulator, block->terminator.arg});
     }
 }
 

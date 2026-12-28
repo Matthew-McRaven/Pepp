@@ -103,8 +103,8 @@ void lower_to_chain(Function &fn, Block &block) {
     const std::size_t first = tests[i].front();
     if (tests[i].size() == 1) {
       const Ref value = fn.get_con(Con{terminator.case_values[first]});
-      const Ref is_equal = builder.place(equal, cls, {terminator.arg, value});
-      builder.place_terminator(
+      const Ref is_equal = builder.append_instruction(equal, cls, {terminator.arg, value});
+      builder.set_terminator(
           {.op = TerminatorOp::Brif, .arg = is_equal, .successors = {terminator.successors[first + 1], next}});
     } else {
       Terminator table{.op = TerminatorOp::Switch, .arg = terminator.arg, .successors = {next}};
@@ -112,7 +112,7 @@ void lower_to_chain(Function &fn, Block &block) {
         table.successors.push_back(terminator.successors[index + 1]);
         table.case_values.push_back(terminator.case_values[index]);
       }
-      builder.place_terminator(table);
+      builder.set_terminator(table);
     }
     current = next.block;
   }

@@ -30,15 +30,15 @@
 namespace pepp::tc::c {
 
 namespace {
-// Places a ret, with a value unless the statement is 'return;', which the parser rejects outside a void function
+// Sets a ret, with a value unless the statement is 'return;', which the parser rejects outside a void function
 // (C23 6.8.6.4p1).
 void lower_return(FunctionState &state, const ReturnStatement &returned) {
   if (!returned.value) {
-    state.builder.place_terminator({ssa::TerminatorOp::Ret});
+    state.builder.set_terminator({ssa::TerminatorOp::Ret});
     return;
   }
   const auto value = lower_any_expression(state, *returned.value);
-  state.builder.place_terminator({ssa::TerminatorOp::Ret, value});
+  state.builder.set_terminator({ssa::TerminatorOp::Ret, value});
 }
 
 void lower_declaration_statement(FunctionState &state, const DeclarationStatement &statement) {
@@ -50,10 +50,10 @@ void lower_expression_statement(FunctionState &state, const ExpressionStatement 
   if (statement.expression) lower_any_expression(state, *statement.expression);
 }
 
-// Places a jump if a block is current. No source statement causes the jump, so it has no location.
+// Sets a jump if a block is current. No source statement causes the jump, so it has no location.
 void branch_to(FunctionState &state, ssa::Block *block) {
   const ApplyDebugLocation no_location(state, {});
-  if (state.builder.current()) state.builder.place_jump(block);
+  if (state.builder.current()) state.builder.set_jump(block);
 }
 
 // Jump from the current block, if any, to a block, then make that block current.
@@ -173,7 +173,7 @@ void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::R
   ssa::fold_terminator(switch_block->terminator, static_cast<u64>(*constant), cls);
 }
 
-// Places a switch with the end block as its default target. The labels in the body then add or replace targets
+// Sets a switch with the end block as its default target. The labels in the body then add or replace targets
 // (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
 void lower_switch(FunctionState &state, const SwitchStatement &statement) {
   const auto cls = value_class_of(statement.condition.type.type, state.layout());
@@ -181,7 +181,7 @@ void lower_switch(FunctionState &state, const SwitchStatement &statement) {
   const auto value = lower_condition_value(state, statement.condition);
   ssa::Block *switch_block = state.builder.current();
   ssa::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
-  state.builder.place_terminator({ssa::TerminatorOp::Switch, value, {ssa::BlockCall{end_block}}});
+  state.builder.set_terminator({ssa::TerminatorOp::Switch, value, {ssa::BlockCall{end_block}}});
   ssa::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
   ssa::Block *const outer_continue =
       state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
@@ -222,16 +222,16 @@ void lower_statement(FunctionState &state, const Statement &statement) {
   else if (const auto *for_statement = std::get_if<ForStatement>(&statement.node))
     return lower_for(state, *for_statement);
   else if (std::holds_alternative<BreakStatement>(statement.node)) {
-    state.builder.place_jump(innermost_break_continue(state).break_block);
+    state.builder.set_jump(innermost_break_continue(state).break_block);
     return;
   } else if (std::holds_alternative<ContinueStatement>(statement.node)) {
-    state.builder.place_jump(innermost_break_continue(state).continue_block);
+    state.builder.set_jump(innermost_break_continue(state).continue_block);
     return;
   } else if (const auto *switch_statement = std::get_if<SwitchStatement>(&statement.node))
     return lower_switch(state, *switch_statement);
   else if (const auto *go_to = std::get_if<GotoStatement>(&statement.node)) {
     // A goto jumps to the statement prefixed by its label (C23 6.8.6.1p2).
-    state.builder.place_jump(label_block(state, go_to->label));
+    state.builder.set_jump(label_block(state, go_to->label));
     return;
   } else throw LowerError{LowerErrorCode::Statement, statement.site};
 }

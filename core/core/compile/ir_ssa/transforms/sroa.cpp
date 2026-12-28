@@ -218,8 +218,8 @@ void reject_conflicts(Candidates &candidates, const std::vector<Blit> &blits) {
     }
 }
 
-// Also adds a gap for each run of bytes outside the fields, and leaves the new allocs unplaced. Callers must pass
-// disjoint fields sorted by offset.
+// Also adds a gap for each run of bytes outside the fields. Callers must pass disjoint fields sorted by offset, and
+// insert the new allocs.
 void create_slots(Builder &builder, ValueClass pointer, bts::StringID name, Candidate &candidate) {
   std::vector<Partition> partitions;
   i64 end = 0;
@@ -247,7 +247,7 @@ const Partition &partition_at(const Candidate &candidate, i64 offset) {
       candidate.partitions, [&](const Partition &partition) { return pepp::core::contains(partition.bytes, offset); });
 }
 
-// For a split candidate, returns an address in the slot holding the byte. Places an add for a nonzero offset.
+// For a split candidate, returns an address in the slot holding the byte. Appends an add for a nonzero offset.
 Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &operand, i64 distance) {
   Ref base = operand.address;
   if (operand.candidate) {
@@ -255,7 +255,7 @@ Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &opera
     base = partition.slot;
     distance += operand.offset - partition.bytes.lower();
   }
-  return builder.place_offset_address(pointer, base, distance);
+  return builder.append_offset_address(pointer, base, distance);
 }
 
 Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand &source, i64 distance, DataType type) {
@@ -263,11 +263,11 @@ Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand 
   const Operation load = type.bits < 8 * size_of(cls) ? Operation{Opcode::Load, DataType{Encoding::Unsigned, type.bits}}
                                                       : Operation{Opcode::Load};
   const ValueClass pointer = pointer_class(layout).value();
-  return builder.place(load, cls, {address_at(builder, pointer, source, distance)});
+  return builder.append_instruction(load, cls, {address_at(builder, pointer, source, distance)});
 }
 
-// Places a load and a store for each field inside the blit, and a smaller blit for each gap. Callers must pass at least
-// one split operand.
+// Appends a load and a store for each field inside the blit, and a smaller blit for each gap. Callers must pass at
+// least one split operand.
 void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand &source,
                 const AddressOperand &destination, i64 size) {
   const ValueClass pointer = pointer_class(layout).value();
@@ -280,14 +280,14 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
     if (is_gap(partition)) {
       const Ref from = address_at(builder, pointer, source, done);
       const Ref to = address_at(builder, pointer, destination, done);
-      builder.place_blit(static_cast<u32>(length), from, to);
+      builder.append_blit(static_cast<u32>(length), from, to);
     } else {
       // promote rejects a slot with stores of different classes, so take the type of the written field.
       const DataType type =
           destination.candidate ? partition_at(*destination.candidate, destination.offset + done).type : partition.type;
       const Ref value = load_field(builder, layout, source, done, type);
       const Ref to = address_at(builder, pointer, destination, done);
-      builder.place_store(type, value, to);
+      builder.append_store(type, value, to);
     }
     done += length;
   }
@@ -304,7 +304,7 @@ void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
     const Candidate *candidate = candidates.find_split(ins.to).candidate;
     if (!candidate) return;
     else if (ins.to == candidate->alloc.to)
-      for (const Ins &alloc : candidate->allocs) builder.place(alloc);
+      for (const Ins &alloc : candidate->allocs) builder.append_instruction(alloc);
     ins = nop;
   }
 }
@@ -323,7 +323,7 @@ u32 rewrite(Builder &builder, Function &fn, const DataLayout &layout, Candidates
       ++ret;
     } else {
       rewrite_ins(builder, candidates, ins);
-      builder.place(ins);
+      builder.append_instruction(ins);
     }
   });
   return ret;

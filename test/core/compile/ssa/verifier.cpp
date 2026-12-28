@@ -43,7 +43,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Block *start = fn.new_block(module.names.intern("start"));
   Block *unplaced = fn.new_block(module.names.intern("lost"));
   builder.switch_to_block(start);
-  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{unplaced}}});
+  builder.set_terminator({TerminatorOp::Jump, {}, {BlockCall{unplaced}}});
   const auto errors = verify(fn, module);
   REQUIRE(errors.size() == 1);
   CHECK(errors[0].code == Block_Invalid);
@@ -85,7 +85,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Block *entry = malformed.new_block({});
   malformed_builder.append_block_param(entry, ValueClass::I32);
   malformed_builder.switch_to_block(entry);
-  malformed_builder.place_terminator({});
+  malformed_builder.set_terminator({});
   CHECK(error_codes(malformed, module) == std::vector{Parameter_Mismatch, Terminator_Expected});
   // An unnamed block quotes the printer's label, bb0.
   CHECK(verify(malformed, module)[1].argument == "bb0");
@@ -97,27 +97,28 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(error_codes(malformed, module) ==
         std::vector{DataType_Invalid, Section_Invalid, Parameter_Mismatch, Terminator_Expected});
 
-  // The parser rejects or never builds these instructions, so only a Builder can place them.
+  // The parser rejects or never builds these instructions, so only a Builder can append them.
   Function caller;
   Builder caller_builder(caller);
   Block *body = caller.new_block(module.names.intern("start"));
   const Ref result = caller.new_tmp(ValueClass::I16);
   const Ref site = caller.new_call_site({{}, {params, {}}});
   caller_builder.switch_to_block(body);
-  caller_builder.place({Opcode::Call, ValueClass::I16, {}, {undef}});
-  caller_builder.place({Opcode::Call, ValueClass::I16, result, {undef, site}});
-  caller_builder.place({Opcode::Add, ValueClass::I32, result, {undef}});
-  caller_builder.place({{Opcode::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
-  caller_builder.place({Opcode::Add, ValueClass::I16, result, {site, undef}});
+  caller_builder.append_instruction({Opcode::Call, ValueClass::I16, {}, {undef}});
+  caller_builder.append_instruction({Opcode::Call, ValueClass::I16, result, {undef, site}});
+  caller_builder.append_instruction({Opcode::Add, ValueClass::I32, result, {undef}});
+  caller_builder.append_instruction(
+      {{Opcode::Cmp, Predicate::Slt, {Encoding::Float, 64}}, ValueClass::I16, result, {undef, undef}});
+  caller_builder.append_instruction({Opcode::Add, ValueClass::I16, result, {site, undef}});
   // The verifier rejects a blit of size 0 and a blit with a non-pointer operand.
   const Ref i32_tmp = caller.new_tmp(ValueClass::I32);
-  caller_builder.place({Operation::blit(0), ValueClass::None, {}, {undef, undef}});
-  caller_builder.place({Operation::blit(4), ValueClass::None, {}, {i32_tmp, undef}});
-  // Only a Builder can place a load without a data type, which the verifier accepts.
+  caller_builder.append_instruction({Operation::blit(0), ValueClass::None, {}, {undef, undef}});
+  caller_builder.append_instruction({Operation::blit(4), ValueClass::None, {}, {i32_tmp, undef}});
+  // Only a Builder can append a load without a data type, which the verifier accepts.
   const auto x = module.names.intern("x");
   const Ref address = caller.new_tmp(ValueClass::I16, x), loaded = caller.new_tmp(ValueClass::I16, x);
-  caller_builder.place({Opcode::Load, ValueClass::I16, loaded, {address}});
-  caller_builder.place_terminator({TerminatorOp::Trap});
+  caller_builder.append_instruction({Opcode::Load, ValueClass::I16, loaded, {address}});
+  caller_builder.set_terminator({TerminatorOp::Trap});
   CHECK(error_codes(caller, module) ==
         std::vector{Result_Count, CallSite_Invalid, CallArgument_Count, CallResult_Mismatch, Class_Mismatch,
                     Operand_Count, Operation_Invalid, Value_Invalid, Operation_Invalid, Operand_Mismatch});
@@ -144,12 +145,12 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Ins call{Opcode::Call, ValueClass::None, {}, {undef, dangling_site}};
   call.set_location(SourceLocationID{1});
   dangling_builder.switch_to_block(first);
-  dangling_builder.place(copy);
-  dangling_builder.place(call);
-  dangling_builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{second, {undef}}}});
+  dangling_builder.append_instruction(copy);
+  dangling_builder.append_instruction(call);
+  dangling_builder.set_terminator({TerminatorOp::Jump, {}, {BlockCall{second, {undef}}}});
   dangling_builder.append_block_param(second, missing);
   dangling_builder.switch_to_block(second);
-  dangling_builder.place_terminator({TerminatorOp::Ret, missing});
+  dangling_builder.set_terminator({TerminatorOp::Ret, missing});
   CHECK(error_codes(dangling, module) == std::vector{Value_Invalid, Value_Invalid, Value_Invalid, Value_Invalid});
   const auto text = to_string(dangling, module, sources);
   CHECK(text.contains("^start.1(<<UNKNOWN SSA VALUE>>: <<NULL TYPE>>):\n"));
@@ -191,7 +192,7 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   Builder use_builder(undefined_use);
   Block *use_start = undefined_use.new_block(module.names.intern("start"));
   use_builder.switch_to_block(use_start);
-  use_builder.place_terminator({TerminatorOp::Ret, undefined_use.new_tmp(ValueClass::I16)});
+  use_builder.set_terminator({TerminatorOp::Ret, undefined_use.new_tmp(ValueClass::I16)});
   const auto use_errors = verify_ssa(undefined_use, module);
   REQUIRE(use_errors.size() == 1);
   CHECK(use_errors[0].code == Value_Undefined);
@@ -249,7 +250,7 @@ define @f(%n: i32) -> i32 {
   Function callee;
   Builder callee_builder(callee);
   callee_builder.switch_to_block(callee.new_block({}));
-  callee_builder.place_terminator({TerminatorOp::Ret, undef});
+  callee_builder.set_terminator({TerminatorOp::Ret, undef});
   // A result's aggregate must be a type of the module, and the data type must be as wide as a pointer.
   const DataType pointer = pointer_type(module.layout);
   callee.signature.result = AbiParam{pointer, ArgumentPurpose::Normal, TypeID{3}};
@@ -275,9 +276,9 @@ TEST_CASE("IL verifier rejects unused terminator fields", "[scope:core][scope:co
   Block *source = function.new_block({});
   Block *target = function.new_block({});
   builder.switch_to_block(source);
-  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{target}}});
+  builder.set_terminator({TerminatorOp::Jump, {}, {BlockCall{target}}});
   builder.switch_to_block(target);
-  builder.place_terminator({TerminatorOp::Trap});
+  builder.set_terminator({TerminatorOp::Trap});
   CHECK(error_codes(function, module).empty());
   const pepp::tc::support::SourceFileTable sources;
   const auto text = [&] { return to_string(function, module, sources); };

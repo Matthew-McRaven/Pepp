@@ -89,11 +89,11 @@ void sink_addresses(Function &fn, const Module &module, PassContext &) {
       if (address.is_tmp() && sunk[address.index]) {
         const auto &[object, index] = *sunk[address.index];
         const ValueClass pointer = fn.tmps[address.index].cls;
-        const Ref base = builder.place_offset_address(pointer, Ref::tmp(base_tmp(object)), object.offset);
-        address = builder.place(Operation{Opcode::Add}, pointer, {base, Ref::tmp(index)});
+        const Ref base = builder.append_offset_address(pointer, Ref::tmp(base_tmp(object)), object.offset);
+        address = builder.append_instruction(Operation{Opcode::Add}, pointer, {base, Ref::tmp(index)});
       }
     }
-    builder.place(ins);
+    builder.append_instruction(ins);
   });
 }
 

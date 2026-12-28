@@ -25,8 +25,8 @@
 
 namespace pepp::tc::c {
 
-// Places the instructions computing an rvalue of integer, pointer or void type, and returns the Ref holding the result,
-// or the null Ref for void. For a record assignment, call or comma operation, the Ref holds the address of the record.
+// Appends the code computing an rvalue of integer, pointer or void type, and returns the Ref holding the result, or the
+// null Ref for void. For a record assignment, call or comma operation, the Ref holds the address of the record.
 ssa::Ref lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
@@ -40,14 +40,14 @@ ssa::Ref lower_any_expression(FunctionState &state, const Expression &expression
 
 ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol);
 
-// Places an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 places nothing.
-ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset);
+// Appends an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 appends nothing.
+ssa::Ref append_offset_address(FunctionState &state, ssa::Ref base, u64 offset);
 
-// Places a blit copying a record or array. A blit has no flags, so the type must not be volatile.
-void place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination, QualifiedType type,
-                          SourceSite site);
+// Appends a blit copying a record or array. A blit has no flags, so the type must not be volatile.
+void append_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination, QualifiedType type,
+                           SourceSite site);
 
-// Places a copy of a record expression into the object at an address.
+// Appends a copy of a record expression into the object at an address.
 void lower_record_initializer(FunctionState &state, const Expression &initializer, ssa::Ref destination,
                               QualifiedType type);
 
@@ -58,7 +58,7 @@ struct LValue {
   ssa::MemFlags flags;
 };
 
-// Places a Store of a value to the object designated by an lvalue, with the size and flags of the access.
-void place_store(FunctionState &state, ssa::Ref value, const LValue &target);
+// Appends a Store of a value to the object designated by an lvalue, with the size and flags of the access.
+void append_store(FunctionState &state, ssa::Ref value, const LValue &target);
 
 } // namespace pepp::tc::c

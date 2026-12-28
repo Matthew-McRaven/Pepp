@@ -176,13 +176,13 @@ Ref define_result(InlineFunctionInfo &info, Builder &builder, const Ins &call, T
   return slot;
 }
 
-void place_copy(Builder &builder, ValueMapper &values, const Function &callee, const Ins &ins) {
+void append_copy(Builder &builder, ValueMapper &values, const Function &callee, const Ins &ins) {
   builder.set_current_location(callee.locations[ins.location().value]);
   Ins copy = ins;
   copy.set_location({});
   copy.to = values.map_value(ins.to);
   for (Ref &arg : copy.args) arg = values.map_value(arg);
-  builder.place(copy);
+  builder.append_instruction(copy);
 }
 
 // Finds successors in the copies by the callee's Block::id. A ret jumps to the block after the call.
@@ -214,10 +214,11 @@ void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &val
     // The callee may write to its byval parameter, so pass it a copy of the argument.
     if (abi.is_byval()) {
       value = add_slot(info, builder, abi.aggregate, callee.tmps[param.value].name);
-      builder.place_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
+      builder.append_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
     }
     // General IL may reassign a parameter, so give each one its own temporary.
-    builder.place(Ins{{Opcode::Copy}, callee.tmps[param.value].cls, values.map_value(Ref::tmp(param)), {value}});
+    builder.append_instruction(
+        Ins{{Opcode::Copy}, callee.tmps[param.value].cls, values.map_value(Ref::tmp(param)), {value}});
   }
 }
 
@@ -253,7 +254,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   for (std::size_t i = 0; i < copies.size(); ++i) {
     builder.switch_to_block(copies[i]);
     for (const Ins &ins : callee.blocks[i]->ins) {
-      place_copy(builder, values, callee, ins);
+      append_copy(builder, values, callee, ins);
       if (ins.op.opcode == Opcode::Alloc) {
         info.allocs.push_back(copies[i]->ins.back());
         copies[i]->ins.pop_back();
@@ -263,15 +264,15 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
     if (result_slot && terminator.op == TerminatorOp::Ret) {
       builder.set_current_location(location);
       const u32 size = info.module.types[result_aggregate.value].layout.size;
-      builder.place_blit(size, values.map_value(terminator.arg), result_slot);
+      builder.append_blit(size, values.map_value(terminator.arg), result_slot);
     }
     builder.set_current_location(callee.locations[terminator.location.value]);
-    builder.place_terminator(copy_terminator(values, terminator, copies, rest));
+    builder.set_terminator(copy_terminator(values, terminator, copies, rest));
   }
   return block_index + copies.size();
 }
 
-// Places the new allocs in the entry block, and returns the callee of each inlined call.
+// Inserts the new allocs into the entry block, and returns the callee of each inlined call.
 std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
   std::vector<const Function *> inlined;
   Function &caller = info.caller;

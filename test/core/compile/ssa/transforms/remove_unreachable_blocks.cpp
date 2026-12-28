@@ -31,11 +31,11 @@ TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind
   Block *dead = fn.new_block({});
   Block *done = fn.new_block({});
   builder.switch_to_block(entry);
-  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{done}}});
+  builder.set_terminator({TerminatorOp::Jump, {}, {BlockCall{done}}});
   builder.switch_to_block(dead);
-  builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{done}}});
+  builder.set_terminator({TerminatorOp::Jump, {}, {BlockCall{done}}});
   builder.switch_to_block(done);
-  builder.place_terminator({TerminatorOp::Ret});
+  builder.set_terminator({TerminatorOp::Ret});
 
   CHECK_THROWS_AS(ControlFlowGraph(fn), std::logic_error);
   remove_unreachable_blocks(fn);

@@ -70,40 +70,40 @@ void Builder::switch_to_block(Block *block) {
   _current = block;
 }
 
-void Builder::place(const Ins &ins) {
-  if (!_current) throw std::logic_error("place: no current block");
-  Ins &placed = _current->ins.emplace_back(ins);
-  if (!placed.location()) placed.set_location(_current_location);
+void Builder::append_instruction(const Ins &ins) {
+  if (!_current) throw std::logic_error("append_instruction: no current block");
+  Ins &appended = _current->ins.emplace_back(ins);
+  if (!appended.location()) appended.set_location(_current_location);
 }
 
-Ref Builder::place(Operation op, ValueClass cls, std::array<Ref, 2> args) {
+Ref Builder::append_instruction(Operation op, ValueClass cls, std::array<Ref, 2> args) {
   const Ref result = _fn.new_tmp(cls);
-  place(Ins{op, cls, result, args});
+  append_instruction(Ins{op, cls, result, args});
   return result;
 }
 
-void Builder::place_store(DataType type, Ref value, Ref address, MemFlags flags) {
-  place({Operation::memory(Opcode::Store, type, flags), ValueClass::None, {}, {value, address}});
+void Builder::append_store(DataType type, Ref value, Ref address, MemFlags flags) {
+  append_instruction({Operation::memory(Opcode::Store, type, flags), ValueClass::None, {}, {value, address}});
 }
 
-void Builder::place_blit(u32 size, Ref source, Ref destination) {
-  place({Operation::blit(size), ValueClass::None, {}, {source, destination}});
+void Builder::append_blit(u32 size, Ref source, Ref destination) {
+  append_instruction({Operation::blit(size), ValueClass::None, {}, {source, destination}});
 }
 
-Ref Builder::place_offset_address(ValueClass pointer, Ref base, i64 offset) {
+Ref Builder::append_offset_address(ValueClass pointer, Ref base, i64 offset) {
   if (offset == 0) return base;
-  return place(Opcode::Add, pointer, {base, _fn.get_con(Con{offset})});
+  return append_instruction(Opcode::Add, pointer, {base, _fn.get_con(Con{offset})});
 }
 
-void Builder::place_terminator(const Terminator &terminator) {
-  if (!_current) throw std::logic_error("place_terminator: no current block");
+void Builder::set_terminator(const Terminator &terminator) {
+  if (!_current) throw std::logic_error("set_terminator: no current block");
   _current->terminator = terminator;
   if (!terminator.location) _current->terminator.location = _current_location;
   _current = nullptr;
 }
 
-void Builder::place_jump(Block *target, std::vector<Ref> args) {
-  place_terminator({TerminatorOp::Jump, {}, {BlockCall{target, std::move(args)}}});
+void Builder::set_jump(Block *target, std::vector<Ref> args) {
+  set_terminator({TerminatorOp::Jump, {}, {BlockCall{target, std::move(args)}}});
 }
 
 } // namespace pepp::tc::ssa

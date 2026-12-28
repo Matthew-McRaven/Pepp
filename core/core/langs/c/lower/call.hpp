@@ -23,7 +23,7 @@
 
 namespace pepp::tc::c {
 
-// Places a Call, and returns the Ref of its result, the address of a record result, or the null Ref for void.
+// Appends a Call, and returns the Ref of its result, the address of a record result, or the null Ref for void.
 ssa::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call);
 
 } // namespace pepp::tc::c

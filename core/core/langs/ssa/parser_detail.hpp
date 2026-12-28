@@ -161,8 +161,8 @@ private:
                                                          std::span<const ValueClass> classes, ValueClass cls,
                                                          const Attributes &attributes);
   // Also defines the result, if there is one.
-  void place(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
-             std::array<Ref, 2> args, const support::SourceLocation &location);
+  void append_instruction(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
+                          std::array<Ref, 2> args, const support::SourceLocation &location);
   // Accepts align only on alloc, size only on blit, and volatile only on a load or store.
   Attributes parse_instruction_attributes(Opcode opcode);
   // <dictionary-attribute>?. Accepts only loc.
@@ -178,7 +178,7 @@ private:
   std::optional<ValueClass> parse_result_class();
   // <function-type>. The result has zero bits for '(' ')'.
   std::pair<std::vector<AbiParam>, AbiParam> parse_function_type();
-  // Also places the terminator.
+  // Also sets the terminator.
   void parse_terminator(Body &body, Block *block);
   // <caret-id> ('(' <operand-list> ')')?
   void parse_successor(Body &body, Block *from, std::size_t successor_index, BlockCall &call);
