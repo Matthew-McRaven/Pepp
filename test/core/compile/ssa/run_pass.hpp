@@ -36,7 +36,7 @@ inline pepp::tc::observe::PassLog run_module_pass(pepp::tc::ssa::Module &module,
   pepp::tc::observe::PassLog log;
   pepp::tc::ssa::PassContext context(sources, {pass});
   const pepp::tc::ssa::PrintIROptions print_ir{.mode = pepp::tc::ssa::PrintIRMode::EveryPass};
-  pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.print_ir = &print_ir});
+  pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.print_ir = &print_ir, .verify_each = true});
   return log;
 }
 

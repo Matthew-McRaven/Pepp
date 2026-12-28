@@ -367,7 +367,8 @@ int CcTask::run() try {
                                 .formatting = {.source = writes_assembly},
                                 .needs_il = writes_assembly || !_opts.il_file.empty() || step > LastStep::Compile,
                                 .needs_object =
-                                    step > LastStep::Compile || (step == LastStep::Compile && writes_assembly)};
+                                    step > LastStep::Compile || (step == LastStep::Compile && writes_assembly),
+                                .verify_each = _opts.pipeline.verify_each};
   using namespace bits;
   auto &codegen_options = driver_options.codegen_options;
   codegen_options.max_assignments = _opts.max_assignments.value_or(codegen_options.max_assignments);

@@ -1,6 +1,6 @@
 #name: il dumps IL after chosen passes, and filters functions by name
-#run: il --passes=simplcfg,ssa --print-after=ssa -o out.ssa observability.ssa
-#run: il --passes=simplcfg,ssa --print-after-all --filter-print-funcs=helper -o out.ssa observability.ssa
+#run: il --passes=simplcfg,ssa --verify-each --print-after=ssa -o out.ssa observability.ssa
+#run: il --passes=simplcfg,ssa --verify-each --print-after-all --filter-print-funcs=helper -o out.ssa observability.ssa
 
 ; \*\*\* IL Dump After ssa \*\*\*
 target pep10

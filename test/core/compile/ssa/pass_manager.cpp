@@ -45,7 +45,7 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   constexpr std::array passes{Pass::SimplifyCFG, Pass::ExpandLibcalls};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
-  run_passes(module, passes, log, context);
+  run_passes(module, passes, log, context, {.verify_each = true});
   REQUIRE(log.runs.size() == 3);
   CHECK(log.runs[0].pass == Pass::Input);
   CHECK(log.runs[1].pass == passes[0]);
@@ -124,6 +124,6 @@ TEST_CASE("SSA pipeline accepts undef from Promote and ends in TAC form",
   PassContext context(sources);
   // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any
   // other pass.
-  CHECK_NOTHROW(run_passes(module, passes, log, context));
+  CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_each = true}));
   CHECK(module.form == IlForm::TAC);
 }

@@ -1,7 +1,7 @@
 #name: il prints unified and side-by-side diffs of changed functions, and counters
 #run: not il --passes=simplcfg --side-by-side -o out.ssa observability.ssa
 #run: il --passes=simplcfg --print-changed --side-by-side --truncate-at=12 --diff-context=1 --filter-print-funcs=main -o out.ssa observability.ssa
-#run: il --passes=simplcfg,simplcfg --print-changed --stats -o out.ssa observability.ssa
+#run: il --passes=simplcfg,simplcfg --verify-each --print-changed --stats -o out.ssa observability.ssa
 
 #...
 --side-by-side requires --print-changed

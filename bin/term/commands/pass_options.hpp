@@ -49,6 +49,7 @@ struct PipelineOptions {
   std::optional<pepp::tc::ssa::OptimizationLevel> level;
   pepp::tc::ssa::OptBisect opt_bisect;
   bool print_pipeline = false;
+  bool verify_each = false;
 };
 
 // Adds the options of il that inspect and verify passes.

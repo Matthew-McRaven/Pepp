@@ -40,7 +40,7 @@ DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module
                             const CDriverOptions &options) {
   observe::PassLog own_log;
   observe::PassLog &log = options.log ? *options.log : own_log;
-  const ssa::PassRunOptions run_options{.records_il = options.log != nullptr};
+  const ssa::PassRunOptions run_options{.records_il = options.log != nullptr, .verify_each = options.verify_each};
   std::vector<Pass> remark_passes;
   if (options.log) remark_passes = ssa::default_passes(options.level, module.layout, options.opt_bisect);
   ssa::PassContext context(sources, std::move(remark_passes));

@@ -290,7 +290,7 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
       info.run(module, context);
       duration = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start);
       module.form = forms[i];
-      verify_after_pass(module, pass);
+      if (options.verify_each || i + 1 == passes.size()) verify_after_pass(module, pass);
       verify_no_undef(module, pass, without_undef);
     } catch (...) {
       if (options.on_failure) options.on_failure(passes.first(i + 1));

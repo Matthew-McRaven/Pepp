@@ -314,6 +314,7 @@ std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
 
 CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
+  command.add_flag("--verify-each", options.verify_each, "Verify the IL after each pass, not only after the last");
   command
       .add_option_function<std::vector<std::string>>(
           "--opt-bisect",
@@ -393,12 +394,13 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observ
                        ssa::PassContext &context, const PassOptions &options, const ssa::PrintIROptions &print_ir,
                        std::string_view command) {
   const bool records_il = options.stats || options.pass_summary || !options.log_file.empty();
-  ssa::PassRunOptions run_options{.print_ir = &print_ir, .records_il = records_il};
+  ssa::PassRunOptions run_options{.print_ir = &print_ir, .records_il = records_il, .verify_each = options.verify_each};
   const bool stepped = options.verify_round_trip && !passes.empty();
   const auto input = options.verify_determinism ? ssa::to_string(module, context.sources()) : std::string{};
   const auto print_command = [&](std::size_t count) {
     if (passes.empty()) return;
     std::cerr << fmt::format("Program arguments: {} --passes={}", command, pass_list_text(passes.first(count)));
+    if (options.verify_each) std::cerr << " --verify-each";
     for (const auto &flag : verify_flags)
       if (options.*flag.enabled) std::cerr << ' ' << flag.name;
     std::cerr << '\n';

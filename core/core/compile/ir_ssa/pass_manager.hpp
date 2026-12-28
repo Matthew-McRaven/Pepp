@@ -53,6 +53,8 @@ struct PassRunOptions {
   PassFailureHandler on_failure;
   // If false, skip the IL counts, and set FunctionRecord::changed only under PrintIRMode::ChangedFunctions.
   bool records_il = true;
+  // If false, verify the IL only after the last pass.
+  bool verify_each = false;
 };
 
 // pass_manager.cpp lists each pass's IL forms. verify() must accept each pass's input and output.
