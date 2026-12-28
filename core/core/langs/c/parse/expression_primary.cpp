@@ -162,7 +162,7 @@ std::expected<Expression, ParseError> parse_primary_expression(ParserState &pars
   const auto keyword = keyword_at(token, parser.ctx);
   if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, parser.tokens));
   else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(parser);
-  else if (!is_diagnosed && token.is_category(CCategory::PPNum))
+  else if (!is_diagnosed && token.is_category(CCategory::PPNumber))
     return number_constant(parser.tokens.advance(), parser.ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(parser.tokens.advance(), parser.ctx);

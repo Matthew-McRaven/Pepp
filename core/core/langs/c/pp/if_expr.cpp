@@ -197,7 +197,7 @@ PPValue ConstExprEval::parse_primary() {
     return val;
   }
   const Token &tok = _cursor.advance();
-  if (tok.is_category(CCategory::PPNum)) {
+  if (tok.is_category(CCategory::PPNumber)) {
     if (auto lit = parse_int_literal(tok.text, _ctx.layout(), _ctx.options()))
       return wrap(lit->value, lit->is_unsigned());
     report_error(_ctx, {tok, PPUnaryError::InvalidIntegerInIf, tok.text});

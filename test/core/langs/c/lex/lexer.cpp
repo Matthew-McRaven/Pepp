@@ -55,12 +55,12 @@ TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.lang
     };
     const Case cases[] = {
         {"", {}},
-        {"x+++1e+2+3;", {"Ident(x)", "Punct(++)", "Punct(+)", "PPNum(1e+2)", "Punct(+)", "PPNum(3)", "Punct(;)"}},
+        {"x+++1e+2+3;", {"Ident(x)", "Punct(++)", "Punct(+)", "PPNumber(1e+2)", "Punct(+)", "PPNumber(3)", "Punct(;)"}},
         {"<<=>>=...::.", {"Punct(<<=)", "Punct(>>=)", "Punct(...)", "Punct(::)", "Punct(.)"}},
         {"\"a\nnext", {"Invalid(\"a)", "Ident(next)"}},
         // No diagnostic yet, since the token may sit in a skipped #if group.
         {"'\\x' next", {"Invalid('\\x')", "Ident(next)"}},
-        {"1\0b\0"s, {"PPNum(1)", "Invalid(\0)"s, "Ident(b)", "Invalid(\0)"s}},
+        {"1\0b\0"s, {"PPNumber(1)", "Invalid(\0)"s, "Ident(b)", "Invalid(\0)"s}},
         {"u8'x' u8\"x\"", {"Ident(u8)", "Char('x')", "String(u8\"x\")"}, CStd::C17},
         {"<: @ \\ ", {"Punct(<)", "Punct(:)", "Invalid(@)", "Invalid(\\)"}, CStd::C89},
     };

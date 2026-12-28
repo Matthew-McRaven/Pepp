@@ -150,7 +150,7 @@ Token Lexer::lex_preprocessing_token() {
   // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
   if (const auto length = pp_number_length(_cursor.rest(), _ctx.options().std); length != 0) {
     _cursor.advance(length);
-    return make_token(lex::category_of(CCategory::PPNum));
+    return make_token(lex::category_of(CCategory::PPNumber));
   } else if (auto tok = lex_literal()) return *tok;
   else if (auto tok = lex_identifier()) return *tok;
   else if (auto tok = lex_punctuator()) return *tok;

@@ -52,7 +52,7 @@ namespace pepp::tc::c {
 
 // A token category specific to C.
 enum class CCategory : u8 {
-  PPNum = static_cast<u8>(lex::TokenCategory::FirstUser),
+  PPNumber = static_cast<u8>(lex::TokenCategory::FirstUser),
   // decoded_str views the bytes of an #embed resource, which the context's SourceFileTable owns. The token stands for
   // their comma-separated values (C23 6.10.3.1p7).
   Embed,

@@ -89,7 +89,8 @@ struct LineDirective {
 // Read the operands shared by #line and GNU line markers.
 std::expected<LineDirective, PPError> read_line_directive(std::span<const Token> tokens, const Token &first) {
   const Token &number = token_at(tokens, 0);
-  if (!number.is_category(CCategory::PPNum)) return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
+  if (!number.is_category(CCategory::PPNumber))
+    return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
   // A leading zero still denotes a decimal line number.
   const auto value = bits::from_chars_exact<u32>(number.text);
   if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));

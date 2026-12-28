@@ -55,7 +55,7 @@ void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansi
 
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value) {
   auto *tok = arena.make<Token>();
-  tok->category = lex::category_of(CCategory::PPNum);
+  tok->category = lex::category_of(CCategory::PPNumber);
   tok->text = arena.copy_text(fmt::to_string(value));
   set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;

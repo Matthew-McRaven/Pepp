@@ -67,7 +67,8 @@ bool would_paste(const Token &prev, const Token &tok) {
   // An identifier may become an encoding prefix, and a number may take a digit separator.
   if (continues_word(last_char) && (continues_word(first_char) || first_char == '"' || first_char == '\''))
     return true;
-  if (prev.is_category(CCategory::PPNum) && (first_char == '.' || is_exponent_sign(first_char, last_char))) return true;
+  if (prev.is_category(CCategory::PPNumber) && (first_char == '.' || is_exponent_sign(first_char, last_char)))
+    return true;
   if (prev.category != TokenCategory::Punct) return false;
   if (last_char == '.' && (bits::is_ascii_digit(first_char) || first_char == '.')) return true;
   if (last_char == '/' && (first_char == '/' || first_char == '*')) return true;
