@@ -74,10 +74,10 @@ std::vector<pepp::tc::Pass> TACTask::passes() const {
 
 void registerTAC(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
   static TACTask::Options opts;
-  static auto *cmd = app.add_subcommand("tac", "Run passes over an SSA IL file and print the result");
+  static auto *cmd = app.add_subcommand("tac", "Run passes over an IL file and print the result");
   cmd->allow_non_standard_option_names();
 
-  cmd->add_option("file", opts.input_file, "SSA IL source file")->required();
+  cmd->add_option("file", opts.input_file, "IL source file")->required();
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout, the default)")
       ->option_text("<file>");
   cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10). Must match a target declared by the file")

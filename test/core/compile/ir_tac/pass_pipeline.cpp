@@ -21,7 +21,7 @@
 #include "core/compile/ir_tac/pass_manager.hpp"
 #include "core/compile/target/data_layout.hpp"
 
-TEST_CASE("SSA optimization, legalization and codegen preparation passes",
+TEST_CASE("IL optimization, legalization and codegen preparation passes",
           "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
   using namespace pepp::tc::tac;

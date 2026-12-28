@@ -25,7 +25,7 @@
 #include "core/compile/remarks/pass_log.hpp"
 #include "parse_function.hpp"
 
-TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {
+TEST_CASE("IL pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::tac;
   Module module;
@@ -65,7 +65,7 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
         std::vector{TACForm::SSA, TACForm::NonStrictSSA, TACForm::SSA});
 }
 
-TEST_CASE("SSA checks the full pipeline before recording runs",
+TEST_CASE("IL pass manager checks the full pipeline before recording runs",
           "[scope:core][scope:core.compile][kind:int][arch:*][!throws]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::tac;
@@ -88,7 +88,7 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
                     "run 2 (expand_libcalls): expected non_ssa or ssa, got out_of_ssa");
 }
 
-TEST_CASE("SSA pipeline accepts undef from Promote and ends in out-of-SSA form",
+TEST_CASE("IL pass pipeline accepts undef from Promote and ends in out-of-SSA form",
           "[scope:core][scope:core.compile][kind:int][arch:*]") {
   using pepp::tc::Pass;
   using namespace pepp::tc::tac;

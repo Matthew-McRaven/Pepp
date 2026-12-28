@@ -512,7 +512,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("--emit-ast", opts.ast_file, "Write the C syntax tree to the file ('-' for stdout)")
       ->option_text("<file>");
   cmd->add_option("--emit-tac", opts.tac_file,
-                  "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
+                  "Write IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
                   "write IL at -O0 and run them with tac")
       ->option_text("<file>");
   cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");

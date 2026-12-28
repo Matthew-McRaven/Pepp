@@ -23,7 +23,7 @@
 #include "../shared.hpp"
 #include "../task.hpp"
 
-// Command that interprets a function of an SSA IL file and prints its result.
+// Command that interprets a function of an IL file and prints its result.
 class TACEmuTask : public Task {
 public:
   struct Options {

@@ -22,7 +22,7 @@
 #include "../task.hpp"
 #include "pass_options.hpp"
 
-// Command that runs passes over an SSA IL file and prints the result.
+// Command that runs passes over an IL file and prints the result.
 class TACTask : public Task {
 public:
   struct Options {
