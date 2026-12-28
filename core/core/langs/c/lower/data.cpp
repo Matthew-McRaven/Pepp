@@ -67,7 +67,7 @@ void append_zeros(DataItems &data, u64 count) {
 
 // Appends an item at a byte offset, zero-filling the gap before it. Callers must pass an offset no less than the end of
 // the last item.
-void place_item(DataItems &data, u64 offset, ssa::DataItem item, u64 size) {
+void append_item(DataItems &data, u64 offset, ssa::DataItem item, u64 size) {
   if (offset < data.end) throw std::logic_error("lower_data_definition: an initializer overlaps an earlier one");
   append_zeros(data, offset - data.end);
   data.items.push_back(std::move(item));
@@ -142,18 +142,18 @@ SourceSite initializer_site(const Initializer &initializer, SourceSite fallback)
   return expression ? expression->site : fallback;
 }
 
-// Places the bytes of a string literal or #embed run at the offset, truncated to the capacity of the array.
-void place_bytes(ModuleState &state, DataItems &data, u64 offset, std::string_view bytes, u64 capacity) {
+// Appends the bytes of a string literal or #embed run at the offset, truncated to the capacity of the array.
+void append_bytes(ModuleState &state, DataItems &data, u64 offset, std::string_view bytes, u64 capacity) {
   const std::string_view held = bytes.substr(0, std::min<u64>(bytes.size(), capacity));
-  if (!held.empty()) place_item(data, offset, ssa::DataString{state.module.names.intern(held)}, held.size());
+  if (!held.empty()) append_item(data, offset, ssa::DataString{state.module.names.intern(held)}, held.size());
 }
 
-std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
-                                                const Initializer &initializer, SourceSite site);
+std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
+                                                 const Initializer &initializer, SourceSite site);
 
-// Places the elements of an array's initializer list. An #embed element covers one subscript per byte.
-std::expected<void, Unimplemented> place_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array,
-                                               const InitializerList &list, SourceSite site) {
+// Appends the elements of an array's initializer list. An #embed element covers one subscript per byte.
+std::expected<void, Unimplemented> append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array,
+                                                const InitializerList &list, SourceSite site) {
   const auto element_layout = object_layout(array.element.type, state.ctx.layout());
   if (!element_layout) return std::unexpected(Unimplemented{site, "an object with no size"});
   const u64 element_size = element_layout->size;
@@ -162,47 +162,47 @@ std::expected<void, Unimplemented> place_array(ModuleState &state, DataItems &da
     const auto *expression = std::get_if<Expression>(&element.value);
     if (const auto *embed = expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr) {
       if (element_size != 1) return std::unexpected(Unimplemented{expression->site, "an #embed run in a wide array"});
-      place_bytes(state, data, element_offset, embed->bytes, embed->bytes.size());
-    } else if (const auto placed = place_object(state, data, element_offset, array.element, element.value,
-                                                initializer_site(element.value, site));
-               !placed)
-      return placed;
+      append_bytes(state, data, element_offset, embed->bytes, embed->bytes.size());
+    } else if (const auto appended = append_object(state, data, element_offset, array.element, element.value,
+                                                   initializer_site(element.value, site));
+               !appended)
+      return appended;
   }
   return {};
 }
 
-// Places the elements of a structure's or union's initializer list, each at its member's offset.
-std::expected<void, Unimplemented> place_record(ModuleState &state, DataItems &data, u64 offset,
-                                                const RecordType &record, const InitializerList &list,
-                                                SourceSite site) {
+// Appends the elements of a structure's or union's initializer list, each at its member's offset.
+std::expected<void, Unimplemented> append_record(ModuleState &state, DataItems &data, u64 offset,
+                                                 const RecordType &record, const InitializerList &list,
+                                                 SourceSite site) {
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
     if (member.width) return std::unexpected(Unimplemented{element_site, "a bit-field initializer"});
-    else if (const auto placed = place_object(state, data, offset + member.offset, member.type, element.value,
-                                              element_site);
-             !placed)
-      return placed;
+    else if (const auto appended =
+                 append_object(state, data, offset + member.offset, member.type, element.value, element_site);
+             !appended)
+      return appended;
   }
   return {};
 }
 
-// Places the initializer of the subobject at the offset. A subobject without an initializer stays zero (C23 6.7.10p20).
-std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
-                                                const Initializer &initializer, SourceSite site) {
+// Appends the items of a subobject at the offset. Omitted subobjects stay zero (C23 6.7.10p20).
+std::expected<void, Unimplemented> append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type,
+                                                 const Initializer &initializer, SourceSite site) {
   const auto *list = std::get_if<InitializerList>(&initializer);
   const auto *expression = std::get_if<Expression>(&initializer);
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
     const auto *literal = expression ? std::get_if<StringLiteral>(&expression->node) : nullptr;
-    if (list) return place_array(state, data, offset, **array, *list, site);
+    if (list) return append_array(state, data, offset, **array, *list, site);
     else if (literal) {
       const auto layout = object_layout(type.type, state.ctx.layout());
       if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
-      place_bytes(state, data, offset, literal->bytes, layout->size);
+      append_bytes(state, data, offset, literal->bytes, layout->size);
       return {};
     } else return std::unexpected(Unimplemented{site, "an array initialized by an expression"});
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
-    if (list) return place_record(state, data, offset, **record, *list, site);
+    if (list) return append_record(state, data, offset, **record, *list, site);
     else if (!data.non_constant) return std::unexpected(Unimplemented{site, "a record initialized by an expression"});
     else data.non_constant->push_back({offset, expression, type});
     return {};
@@ -213,7 +213,7 @@ std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &d
   if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
   const auto value = scalar_value(state, *expression, type.type, layout->size);
   if (!value) return std::unexpected(value.error());
-  else if (*value) place_item(data, offset, **value, layout->size);
+  else if (*value) append_item(data, offset, **value, layout->size);
   else if (!data.non_constant) return std::unexpected(Unimplemented{site, "an initializer that is not constant"});
   else if (!value_class_of(type.type, state.ctx.layout()))
     return std::unexpected(Unimplemented{site, "an initializer of a type with no value class"});
@@ -221,23 +221,22 @@ std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &d
   return {};
 }
 
-// The placed items of a data object.
 struct DefinitionItems {
   std::span<ssa::DataItem> items;
   ObjectLayout layout;
 };
 
-// Places the initializer, if any, and zero-fills the rest of the object. Returns Unimplemented for an object with no
-// size. Elements that are not constant go to the vector, if it is not null.
-std::expected<DefinitionItems, Unimplemented> place_definition_items(ModuleState &state, QualifiedType type,
-                                                                     const Initializer *initializer, SourceSite site,
-                                                                     std::vector<NonConstantElement> *non_constant) {
+// Returns the object's layout and items, zeros included. Returns Unimplemented for an object with no size.
+// Appends each non-constant element to the vector. If the vector is null, such an element is Unimplemented.
+std::expected<DefinitionItems, Unimplemented> create_definition_items(ModuleState &state, QualifiedType type,
+                                                                      const Initializer *initializer, SourceSite site,
+                                                                      std::vector<NonConstantElement> *non_constant) {
   const auto layout = object_layout(type.type, state.ctx.layout());
   if (!layout) return std::unexpected(Unimplemented{site, "an object with no size"});
   DataItems data{.non_constant = non_constant};
   if (initializer) {
-    if (const auto placed = place_object(state, data, 0, type, *initializer, site); !placed)
-      return std::unexpected(placed.error());
+    if (const auto appended = append_object(state, data, 0, type, *initializer, site); !appended)
+      return std::unexpected(appended.error());
   }
   append_zeros(data, layout->size - data.end);
   return DefinitionItems{state.module.arena.copy_array<ssa::DataItem>(data.items), *layout};
@@ -251,16 +250,16 @@ ssa::StorageDuration data_duration(StorageDuration duration) {
 // lowered yet.
 std::expected<void, Unimplemented> define_object(ModuleState &state, const Declaration &declaration,
                                                  bts::StringID symbol, ssa::Linkage linkage) {
-  const auto placed = place_definition_items(state, declaration.type,
-                                             declaration.initializer ? &*declaration.initializer : nullptr,
-                                             declaration.name_site, nullptr);
-  if (!placed) return std::unexpected(placed.error());
+  const auto definition_items =
+      create_definition_items(state, declaration.type, declaration.initializer ? &*declaration.initializer : nullptr,
+                              declaration.name_site, nullptr);
+  if (!definition_items) return std::unexpected(definition_items.error());
   state.module.data.push_back({.name = symbol,
                                .linkage = linkage,
                                .duration = data_duration(declaration.duration),
                                .constant = declaration.type.qualifiers.is_const,
-                               .alignment = std::max<u32>(placed->layout.align, declaration.alignment),
-                               .items = placed->items});
+                               .alignment = std::max<u32>(definition_items->layout.align, declaration.alignment),
+                               .items = definition_items->items});
   return {};
 }
 
@@ -288,15 +287,16 @@ std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleSt
                                                                         const Initializer &initializer,
                                                                         SourceSite site) {
   InitializerImage image;
-  const auto placed = place_definition_items(module_state, type, &initializer, site, &image.non_constant_elements);
-  if (!placed) return std::unexpected(placed.error());
+  const auto definition_items =
+      create_definition_items(module_state, type, &initializer, site, &image.non_constant_elements);
+  if (!definition_items) return std::unexpected(definition_items.error());
   ssa::Module &module = module_state.module;
   image.symbol = module_state.unique_symbol(".const");
   module.data.push_back({.name = image.symbol,
                          .linkage = ssa::Linkage::Internal,
                          .constant = true,
-                         .alignment = placed->layout.align,
-                         .items = placed->items});
+                         .alignment = definition_items->layout.align,
+                         .items = definition_items->items});
   return image;
 }
 
@@ -305,17 +305,17 @@ std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbo
   const auto &literal = std::get<CompoundLiteral>(expression.node);
   if (const auto found = module_state.symbols.find(literal.entity); found != module_state.symbols.end())
     return found->second;
-  const auto placed =
-      place_definition_items(module_state, expression.type, literal.initializer, expression.site, nullptr);
-  if (!placed) return std::unexpected(placed.error());
+  const auto definition_items =
+      create_definition_items(module_state, expression.type, literal.initializer, expression.site, nullptr);
+  if (!definition_items) return std::unexpected(definition_items.error());
   ssa::Module &module = module_state.module;
   const bts::StringID symbol = module_state.unique_symbol(".compoundliteral");
   module.data.push_back({.name = symbol,
                          .linkage = ssa::Linkage::Internal,
                          .duration = data_duration(literal.duration),
                          .constant = expression.type.qualifiers.is_const,
-                         .alignment = std::max<u32>(placed->layout.align, literal.alignment),
-                         .items = placed->items});
+                         .alignment = std::max<u32>(definition_items->layout.align, literal.alignment),
+                         .items = definition_items->items});
   module_state.symbols.emplace(literal.entity, symbol);
   return symbol;
 }
