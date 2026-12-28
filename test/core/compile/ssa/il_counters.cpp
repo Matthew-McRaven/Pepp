@@ -33,7 +33,9 @@ TEST_CASE("IL counters", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   %v = load %x : (i16) -> i16
   %m = call @__mulhi3(%v, %a) : (i16, i16) -> i16
   %r = call @g(%m) : (i16) -> i16
-  jump ^next(%r)
+  %u = add undef, undef : (i16, i16) -> i16
+  %w = add %u, 1 : (i16, i16) -> i16
+  jump ^next(undef)
 
 ^next(%p: i16):
   ret %p
@@ -64,13 +66,14 @@ define @g(%a: i16) -> i16 {
   const auto &f = run.functions[0];
   CHECK(f.name == "f");
   const auto counter = [&](IlCounter id) { return f.counters[std::to_underlying(id)]; };
-  CHECK(counter(IlCounter::Instructions) == 6);
+  CHECK(counter(IlCounter::Instructions) == 8);
   CHECK(counter(IlCounter::Blocks) == 2);
   CHECK(counter(IlCounter::BlockParams) == 2);
-  CHECK(counter(IlCounter::Tmps) == 7);
+  CHECK(counter(IlCounter::Tmps) == 9);
   CHECK(counter(IlCounter::SlotBytes) == 6);
   CHECK(counter(IlCounter::RuntimeCalls) == 1);
-  CHECK(counter(IlCounter::MissingLocations) == 5);
+  CHECK(counter(IlCounter::MissingLocations) == 7);
+  CHECK(counter(IlCounter::UndefUses) == 3);
   CHECK(f.counters[opcode_counter(Opcode::Call)] == 2);
   CHECK(f.counters[opcode_counter(Opcode::Nop)] == 1);
   CHECK(f.counters[terminator_counter(TerminatorOp::Jump)] == 1);

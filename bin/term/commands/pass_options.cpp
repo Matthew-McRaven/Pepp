@@ -373,7 +373,10 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
           ->excludes(print_after)
           ->excludes(print_after_all);
   add_diff_format_options(command, options.diff_format, print_changed);
-  command.add_flag("--stats", options.stats, "Print, for each function, the counters changed or set by each pass");
+  command.add_flag(
+      "--stats", options.stats,
+      "Print, for each function, the counters changed or set by each pass. undef_uses counts the operands that are "
+      "undef itself, not values computed from it");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_flag("--pass-summary", options.pass_summary,
                    "Print each pass run's duration, instruction count and number of changed functions");

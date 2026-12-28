@@ -45,6 +45,8 @@ enum class IlCounter : u32 {
   RuntimeCalls,
   // Instructions without a source location, excluding nops.
   MissingLocations,
+  // Operands that are undef itself, not values computed from it.
+  UndefUses,
   // One counter per Opcode follows, in the order of Opcode.
   FirstOpcode,
   // One counter per TerminatorOp other than None follows, in the order of TerminatorOp.

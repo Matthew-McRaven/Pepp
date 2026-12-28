@@ -18,15 +18,16 @@
 #include <algorithm>
 #include <array>
 #include "core/compile/ir_ssa/runtime_libcalls.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
 // Indexed by IlCounter, up to FirstOp.
-constexpr auto fixed_names = std::to_array<std::string_view>({
-    "instructions", "blocks", "block_params", "tmps", "slot_bytes", "runtime_calls", "missing_locations",
-});
+constexpr auto fixed_names =
+    std::to_array<std::string_view>({"instructions", "blocks", "block_params", "tmps", "slot_bytes", "runtime_calls",
+                                     "missing_locations", "undef_uses"});
 static_assert(fixed_names.size() == std::to_underlying(IlCounter::FirstOpcode), "il_counters: name every IlCounter");
 
 // Returns true if the call's callee is a compiler-rt function.
@@ -75,6 +76,7 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
         ++counter(IlCounter::RuntimeCalls);
       }
     }
+    for_each_use(fn, *block, [&](Ref arg) { counter(IlCounter::UndefUses) += arg == undef; });
     if (block->terminator.op != TerminatorOp::None) ++counters[terminator_counter(block->terminator.op)];
   }
   counter(IlCounter::Tmps) = defined.count();
