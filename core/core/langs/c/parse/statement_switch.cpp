@@ -25,34 +25,31 @@ namespace pepp::tc::c {
 namespace {
 
 // <expression> (C23 6.5.17)
-// Returns the controlling expression as an rvalue of its promoted type, or an error for a non-integer type
+// Returns the controlling expression as an rvalue of its promoted type, or throws ParseError for a non-integer type
 // (C23 6.8.4.2p1, p5).
-std::expected<Expression, ParseError> parse_switch_condition(ParserState &parser) {
-  const auto expression = parse_expression(parser);
-  if (!expression) return expression;
+Expression parse_switch_condition(ParserState &parser) {
+  const auto expression = value_or_throw(parse_expression(parser));
   // Compute a bit-field's promoted type before converting, since the conversion hides the field's width.
-  const auto value = decay(*expression, parser.ctx);
+  const auto value = decay(expression, parser.ctx);
   const auto promoted = integer_promotion(bit_field_promoted_type(value, parser.ctx), parser.ctx.builtin_types());
-  if (!promoted) return std::unexpected(ParseError{ParseErrorCode::StatementRequiresInteger, expression->site});
+  if (!promoted) throw ParseError{ParseErrorCode::StatementRequiresInteger, expression.site};
   else return convert_implicitly(value, *promoted, parser.ctx);
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> parse_switch_statement(ParserState &parser, const FunctionScopeInfo &function) {
+Statement parse_switch_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the switch statement, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
-  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_switch_condition(parser); });
-  if (!condition) return std::unexpected(condition.error());
-  SwitchInfo switch_info{.type = condition->type.type};
+  const auto condition = parse_parenthesized_or_throw(parser.tokens, [&] { return parse_switch_condition(parser); });
+  SwitchInfo switch_info{.type = condition.type.type};
   // The body accepts 'break' (C23 6.8.6.3p1), and inherits 'continue' from an enclosing loop (C23 6.8.6.2p1).
   FunctionScopeInfo body_function = function;
   body_function.break_scope = true;
   body_function.innermost_switch = &switch_info;
   const auto body = parse_secondary_block(parser, body_function);
-  if (!body) return std::unexpected(body.error());
-  return Statement{keyword, SwitchStatement{*condition, *body}};
+  return Statement{keyword, SwitchStatement{condition, body}};
 }
 
 } // namespace pepp::tc::c

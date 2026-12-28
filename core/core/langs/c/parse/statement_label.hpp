@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -31,11 +30,11 @@ bool starts_label(ParserTokens &tokens, const CompileContext &ctx);
 
 // <labeled-statement> ::= <label> <statement> (C23 6.8.1)
 // Returns the label with its statement. The next tokens must start a label.
-std::expected<Statement, ParseError> parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <block-item> ::= <label> (C23 6.8.2)
 // Returns the label with the statement after it, or with no statement when a declaration or '}' follows, which is an
 // error before C23. The next tokens must start a label.
-std::expected<Statement, ParseError> parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

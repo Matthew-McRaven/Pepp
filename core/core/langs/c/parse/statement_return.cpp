@@ -24,27 +24,25 @@ namespace {
 
 // Returns the expression converted to the result type, or nullopt for 'return;'. A void function accepts only
 // 'return;', and any other function requires an expression (C23 6.8.6.4p1).
-std::expected<std::optional<Expression>, ParseError> parse_return_value(ParserState &parser, const Token &keyword,
-                                                                        TypeRef result) {
+std::optional<Expression> parse_return_value(ParserState &parser, const Token &keyword, TypeRef result) {
   if (next_is(parser.tokens, Punct::Semi)) {
     if (is_void(result)) return std::nullopt;
-    else return std::unexpected(ParseError{ParseErrorCode::ReturnMissingExpression, keyword});
-  } else if (const auto value = parse_expression(parser); !value) return std::unexpected(value.error());
-  else if (is_void(result)) return std::unexpected(ParseError{ParseErrorCode::ReturnHasExpression, keyword});
+    else throw ParseError{ParseErrorCode::ReturnMissingExpression, keyword};
+  } else if (const auto value = value_or_throw(parse_expression(parser)); is_void(result))
+    throw ParseError{ParseErrorCode::ReturnHasExpression, keyword};
   // Convert as if by assignment (C23 6.8.6.4p3).
-  else if (const auto converted = convert_for_assignment(*value, {result, {}}, parser.ctx); !converted)
-    return std::unexpected(ParseError{ParseErrorCode::InvalidReturnValue, value->site});
+  else if (const auto converted = convert_for_assignment(value, {result, {}}, parser.ctx); !converted)
+    throw ParseError{ParseErrorCode::InvalidReturnValue, value.site};
   else return *converted;
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
+Statement parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();
   const auto value = parse_return_value(parser, keyword, function.result);
-  if (!value) return std::unexpected(value.error());
-  else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
-  else return Statement{keyword, ReturnStatement{*value}};
+  value_or_throw(read_punct(parser.tokens, Punct::Semi));
+  return Statement{keyword, ReturnStatement{value}};
 }
 
 } // namespace pepp::tc::c

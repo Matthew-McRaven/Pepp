@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -29,6 +28,6 @@ namespace pepp::tc::c {
 // <expression-statement> ::= [<expression>] ';' (C23 6.8.3)
 // Returns the statement, with no expression for a lone ';'. The buffer must hold a consumed token, as for
 // parse_primary_expression.
-std::expected<Statement, ParseError> parse_expression_statement(ParserState &parser);
+Statement parse_expression_statement(ParserState &parser);
 
 } // namespace pepp::tc::c

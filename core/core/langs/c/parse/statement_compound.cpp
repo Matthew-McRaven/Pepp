@@ -30,10 +30,10 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
   return keyword_at(token, ctx) == Keyword::StaticAssert || starts_specifier(token, ctx, symbols);
 }
 
-std::expected<Statement, ParseError> parse_declaration_statement(ParserState &parser) {
+Statement parse_declaration_statement(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
   std::vector<Declaration> declarations;
-  if (const auto parsed = parse_declaration(parser, declarations); !parsed) return std::unexpected(parsed.error());
+  value_or_throw(parse_declaration(parser, declarations));
   const auto stored_declarations = parser.ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
   return Statement{start, DeclarationStatement{stored_declarations}};
 }
@@ -52,15 +52,15 @@ void record_inline_statics(ScopedSymbolTable &symbols, IdentID function, std::sp
 
 // <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
 // Returns the block item as a statement.
-std::expected<Statement, ParseError> parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
+Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   if (starts_label(parser.tokens, parser.ctx)) return parse_block_item_label(parser, function);
   else if (!starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols))
     return parse_statement(parser, function);
   const auto statement = parse_declaration_statement(parser);
-  if (statement && function.inline_function)
+  if (function.inline_function)
     record_inline_statics(parser.symbols, function.inline_function,
-                          std::get<DeclarationStatement>(statement->node).declarations);
+                          std::get<DeclarationStatement>(statement.node).declarations);
   return statement;
 }
 
@@ -72,15 +72,15 @@ std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserStat
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
     ParserTokens::Checkpoint checkpoint(parser.tokens);
-    const auto item = parse_block_item(parser, function);
-    if (item) statements.push_back(*item);
-    // At EOF recovery has nothing to skip, so return the error for the top level to report once.
-    else if (parser.tokens.peek().is_eof()) return std::unexpected(item.error());
-    else {
-      report_parse_error(parser.ctx, item.error(), parser.tokens.peek());
+    try {
+      statements.push_back(parse_block_item(parser, function));
+    } catch (const ParseError &error) {
+      // At EOF recovery has nothing to skip, so return the error for the top level to report once.
+      if (parser.tokens.peek().is_eof()) return std::unexpected(error);
+      report_parse_error(parser.ctx, error, parser.tokens.peek());
       // The loop advances, since parse_declaration reads a leading specifier and recovery skips any other token.
       recover_declaration(parser.tokens, parser.tokens.matched_after(checkpoint.token_index()), parser.ctx,
-                          parser.symbols, item.error().code);
+                          parser.symbols, error.code);
     }
   }
   if (const auto closed = read_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());

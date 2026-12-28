@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -28,15 +27,15 @@ namespace pepp::tc::c {
 
 // 'while' '(' <expression> ')' <secondary-block> (C23 6.8.5)
 // Returns the statement. The next token must be the 'while'.
-std::expected<Statement, ParseError> parse_while_statement(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_while_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // 'do' <secondary-block> 'while' '(' <expression> ')' ';' (C23 6.8.5)
 // Returns the statement. The next token must be the 'do'.
-std::expected<Statement, ParseError> parse_do_statement(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_do_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // 'for' '(' [<expression>] ';' [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
 // 'for' '(' <declaration> [<expression>] ';' [<expression>] ')' <secondary-block> (C23 6.8.5)
 // Returns the statement. The next token must be the 'for'.
-std::expected<Statement, ParseError> parse_for_statement(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_for_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

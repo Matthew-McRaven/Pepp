@@ -19,12 +19,12 @@
 
 namespace pepp::tc::c {
 
-std::expected<Statement, ParseError> parse_expression_statement(ParserState &parser) {
+Statement parse_expression_statement(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
   if (match(parser.tokens, Punct::Semi)) return Statement{start, ExpressionStatement{}};
-  else if (const auto value = parse_expression(parser); !value) return std::unexpected(value.error());
-  else if (const auto closed = read_punct(parser.tokens, Punct::Semi); !closed) return std::unexpected(closed.error());
-  else return Statement{start, ExpressionStatement{*value}};
+  const auto value = value_or_throw(parse_expression(parser));
+  value_or_throw(read_punct(parser.tokens, Punct::Semi));
+  return Statement{start, ExpressionStatement{value}};
 }
 
 } // namespace pepp::tc::c

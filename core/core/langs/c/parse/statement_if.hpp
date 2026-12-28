@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -28,6 +27,6 @@ namespace pepp::tc::c {
 
 // 'if' '(' <expression> ')' <secondary-block> ['else' <secondary-block>] (C23 6.8.4)
 // Returns the statement. The next token must be the 'if'.
-std::expected<Statement, ParseError> parse_if_statement(ParserState &parser, const FunctionScopeInfo &function);
+Statement parse_if_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 } // namespace pepp::tc::c

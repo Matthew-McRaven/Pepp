@@ -128,6 +128,15 @@ template <class Parse> auto parse_parenthesized(ParserTokens &tokens, Parse pars
   else return item;
 }
 
+// '(' <item> ')'
+// Returns the parsed <item>, or throws the first error.
+template <class Parse> auto parse_parenthesized_or_throw(ParserTokens &tokens, Parse parse) {
+  value_or_throw(read_punct(tokens, Punct::LParen));
+  auto item = parse();
+  value_or_throw(read_punct(tokens, Punct::RParen));
+  return item;
+}
+
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.
 inline std::expected<Token, ParseError> read_name(ParserTokens &tokens, const CompileContext &ctx) {
   const auto &token = tokens.peek();

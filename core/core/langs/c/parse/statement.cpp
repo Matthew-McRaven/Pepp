@@ -34,17 +34,15 @@ namespace {
 // <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
 // Returns the nested block as a statement. The scope of its declarations ends with the block (C23 6.2.1p4). The next
 // token must be the '{'.
-std::expected<Statement, ParseError> parse_nested_block(ParserState &parser, const FunctionScopeInfo &function) {
+Statement parse_nested_block(ParserState &parser, const FunctionScopeInfo &function) {
   const SourceSite open = parser.tokens.peek();
   const ParseScope scope(parser.symbols);
-  const auto block = parse_compound_statement(parser, function);
-  if (!block) return std::unexpected(block.error());
-  else return Statement{open, *block};
+  return Statement{open, value_or_throw(parse_compound_statement(parser, function))};
 }
 
 } // namespace
 
-std::expected<Statement, ParseError> parse_statement(ParserState &parser, const FunctionScopeInfo &function) {
+Statement parse_statement(ParserState &parser, const FunctionScopeInfo &function) {
   if (next_is(parser.tokens, Punct::LBrace)) return parse_nested_block(parser, function);
   else if (const auto keyword = keyword_at(parser.tokens.peek(), parser.ctx); keyword == Keyword::Return)
     return parse_return_statement(parser, function);
@@ -60,18 +58,15 @@ std::expected<Statement, ParseError> parse_statement(ParserState &parser, const 
   else return parse_expression_statement(parser);
 }
 
-std::expected<const Statement *, ParseError> parse_secondary_block(ParserState &parser,
-                                                                   const FunctionScopeInfo &function) {
+const Statement *parse_secondary_block(ParserState &parser, const FunctionScopeInfo &function) {
   const ParseScope scope(parser.symbols);
-  const auto statement = parse_statement(parser, function);
-  if (!statement) return std::unexpected(statement.error());
-  else return parser.ctx.long_arena().make<Statement>(*statement);
+  return parser.ctx.long_arena().make<Statement>(parse_statement(parser, function));
 }
 
-std::expected<Expression, ParseError> parse_controlling_expression(ParserState &parser) {
-  if (const auto expression = parse_expression(parser); !expression) return expression;
-  else if (const auto value = convert_to_rvalue(*expression, parser.ctx); !is_scalar(value.type.type))
-    return std::unexpected(ParseError{ParseErrorCode::StatementRequiresScalar, expression->site});
+Expression parse_controlling_expression(ParserState &parser) {
+  const auto expression = value_or_throw(parse_expression(parser));
+  const auto value = convert_to_rvalue(expression, parser.ctx);
+  if (!is_scalar(value.type.type)) throw ParseError{ParseErrorCode::StatementRequiresScalar, expression.site};
   else return value;
 }
 

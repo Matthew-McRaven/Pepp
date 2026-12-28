@@ -37,6 +37,6 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
 
 // <declaration> (C23 6.7)
 // Returns a declaration statement, and adds its names to the innermost scope.
-std::expected<Statement, ParseError> parse_declaration_statement(ParserState &parser);
+Statement parse_declaration_statement(ParserState &parser);
 
 } // namespace pepp::tc::c
