@@ -21,8 +21,17 @@
 ; see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
 ; <https://www.gnu.org/licenses/>.
 
-;Link this file first, since the OS calls address 0. Above the return address, 2,s is its slot for the result of main.
+;Link this file first, since the OS calls address 0.
          .EXPORT _start
-_start:  CALL    main
-         STWA    2,s
+         .EXPORT _exit
+_start:  MOVSPA
+         STWA    entrySP,d
+         CALL    main
+;Fall through with the result of main in A, the register holding the argument of _exit.
+_exit:   LDWX    entrySP,d
+         STWA    2,x         ;The OS's slot for the result of main, above the return address
+         LDWA    entrySP,d
+         MOVASP
          RET
+         .SECTION ".bss","rwz"
+entrySP: .BLOCK  2

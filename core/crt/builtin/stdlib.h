@@ -27,4 +27,6 @@
 
 #define NULL ((void *)0)
 
+_Noreturn void abort(void);
 int atoi(const char *nptr);
+_Noreturn void exit(int status);
