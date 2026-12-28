@@ -115,8 +115,8 @@ ssa::Ref lower_right_operand(FunctionState &state, expr::BinaryOp op, const Expr
 
 // Returns the Ref of a value converted to another class. Extends by the source signedness when the class widens,
 // truncates when it narrows, and returns the value unchanged at equal size.
-ssa::Ref change_class(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to,
-                      bool is_signed) {
+ssa::Ref create_integer_cast(FunctionState &state, ssa::Ref value, ssa::ValueClass from, ssa::ValueClass to,
+                             bool is_signed) {
   if (ssa::size_of(to) > ssa::size_of(from))
     return place_extension(state, value, integer_data_type(is_signed, static_cast<u8>(8 * ssa::size_of(from))), to);
   else if (ssa::size_of(to) < ssa::size_of(from)) return place_truncation(state, value, from, to);
@@ -154,7 +154,7 @@ ssa::Ref convert_index(FunctionState &state, const Expression &expression, ssa::
   }
   const auto from = value_class_of(index_type, state.layout());
   if (!from || !traits) throw unimplemented(expression);
-  return change_class(state, index, *from, pointer_class, traits->is_signed);
+  return create_integer_cast(state, index, *from, pointer_class, traits->is_signed);
 }
 
 // Returns the Ref of an index multiplied by the element size, in the class of the pointer it offsets (C23 6.5.6p9,
@@ -189,8 +189,8 @@ ssa::Ref place_pointer_difference(FunctionState &state, const Expression &expres
   const auto element_size = pointee_size(state, expression, info.lhs_type);
   if (!cls || !pointer_class) throw unimplemented(expression);
   // A pointer extends as an unsigned value.
-  const ssa::Ref lhs = change_class(state, info.lhs, *pointer_class, *cls, false);
-  const ssa::Ref rhs = change_class(state, info.rhs, *pointer_class, *cls, false);
+  const ssa::Ref lhs = create_integer_cast(state, info.lhs, *pointer_class, *cls, false);
+  const ssa::Ref rhs = create_integer_cast(state, info.rhs, *pointer_class, *cls, false);
   const ssa::Ref bytes = state.builder.place(ssa::Opcode::Sub, *cls, {lhs, rhs});
   if (element_size == 1) return bytes;
   const ssa::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
@@ -278,7 +278,7 @@ ssa::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
       return symbol_address(state, state.module_state.get_or_create_object_symbol(reference->entity, reference->name));
     else throw unimplemented(inner);
   } else if (const auto *indirection = std::get_if<IndirectionExpression>(&inner.node))
-    return lower_operand(state, *indirection->operand);
+    return lower_lvalue_conversion(state, *indirection->operand);
   else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
     return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
   else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
@@ -334,7 +334,7 @@ ssa::Ref lower_scalar_conversion(FunctionState &state, const Expression &express
   const auto to_traits = integer_or_pointer_traits(to_type, state.layout());
   if (!from || !to || !from_traits || !to_traits) throw unimplemented(expression);
   else if (is_bool(to_type)) return compare_with_zero(state, ssa::Predicate::Ne, value, *from, to->cls);
-  const ssa::Ref converted = change_class(state, value, *from, to->cls, from_traits->is_signed);
+  const ssa::Ref converted = create_integer_cast(state, value, *from, to->cls, from_traits->is_signed);
   const auto sub_word = sub_word_type(*to);
   if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
   else return place_extension(state, converted, *sub_word, to->cls);
@@ -350,12 +350,12 @@ ssa::Ref lower_conversion(FunctionState &state, const Expression &expression, co
     lower_any_expression(state, operand);
     return {};
   } else if (conversion.kind == ConversionKind::Decay) return lower_address_of(state, operand);
-  const auto value = lower_operand(state, operand);
+  const auto value = lower_lvalue_conversion(state, operand);
   return lower_scalar_conversion(state, expression, value, operand.type.type, expression.type.type);
 }
 
 // The result of one update of an object.
-struct Update {
+struct CompoundAssignmentResult {
   // The value before the update.
   ssa::Ref loaded;
   // The value after the update, in the type of the object.
@@ -365,8 +365,10 @@ struct Update {
 // Updates an object as 'E1 op= E2' does (C23 6.5.16.2p4), and returns the values it loaded and stored. The operator
 // applies in the computation types, and the result converts to the type of E1 (C23 6.5.16.1p2). E1's address is
 // computed once.
-Update lower_update(FunctionState &state, const Expression &expression, const Expression &target, expr::BinaryOp op,
-                    ssa::Ref rhs, TypeRef rhs_type, TypeRef computation_lhs, TypeRef computation_result) {
+CompoundAssignmentResult create_compound_assignment(FunctionState &state, const Expression &expression,
+                                                    const Expression &target, expr::BinaryOp op, ssa::Ref rhs,
+                                                    TypeRef rhs_type, TypeRef computation_lhs,
+                                                    TypeRef computation_result) {
   const auto lvalue = lower_lvalue(state, target);
   const ssa::Ref loaded = place_load(state, lvalue);
   const auto lhs = lower_scalar_conversion(state, expression, loaded, target.type.type, computation_lhs);
@@ -374,7 +376,7 @@ Update lower_update(FunctionState &state, const Expression &expression, const Ex
   const auto result = place_binary_operation(state, expression, info);
   const auto stored = lower_scalar_conversion(state, expression, result, computation_result, target.type.type);
   place_store(state, stored, lvalue);
-  return Update{loaded, stored};
+  return CompoundAssignmentResult{loaded, stored};
 }
 
 // Returns the Ref stored by a compound assignment (C23 6.5.16.2p4). Lower the right operand before loading the target,
@@ -382,8 +384,9 @@ Update lower_update(FunctionState &state, const Expression &expression, const Ex
 ssa::Ref lower_compound_assignment(FunctionState &state, const Expression &expression,
                                    const AssignmentExpression &assignment) {
   const auto value = lower_right_operand(state, *assignment.op, *assignment.value);
-  return lower_update(state, expression, *assignment.target, *assignment.op, value, assignment.value->type.type,
-                      assignment.computation_lhs, assignment.computation_result)
+  return create_compound_assignment(state, expression, *assignment.target, *assignment.op, value,
+                                    assignment.value->type.type, assignment.computation_lhs,
+                                    assignment.computation_result)
       .stored;
 }
 
@@ -422,8 +425,8 @@ ssa::Ref lower_assignment(FunctionState &state, const Expression &expression, co
 ssa::Ref lower_increment(FunctionState &state, const Expression &expression, const IncrementExpression &increment) {
   const ssa::Ref one = state.fn.get_con({i64{1}});
   // The constant 1 has no type to convert, so the right operand type is empty.
-  const auto update = lower_update(state, expression, *increment.operand, binary_op(increment.op), one, {},
-                                   increment.computation_lhs, increment.computation_result);
+  const auto update = create_compound_assignment(state, expression, *increment.operand, binary_op(increment.op), one,
+                                                 {}, increment.computation_lhs, increment.computation_result);
   const auto op = increment.op;
   const bool is_postfix = op == IncrementOp::PostfixIncrement || op == IncrementOp::PostfixDecrement;
   return is_postfix ? update.loaded : update.stored;
@@ -510,7 +513,7 @@ void lower_record_initializer(FunctionState &state, const Expression &initialize
   place_aggregate_copy(state, lower_record_value(state, initializer), destination, type, initializer.site);
 }
 
-ssa::Ref lower_operand(FunctionState &state, const Expression &operand) {
+ssa::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand) {
   const Expression &inner = ignore_parens(operand);
   if (inner.category == ValueCategory::RValue) return lower_expression(state, inner);
   return place_load(state, lower_lvalue(state, inner));
@@ -520,7 +523,7 @@ ssa::Ref lower_any_expression(FunctionState &state, const Expression &expression
   if (is_record(expression.type.type)) return lower_record_value(state, expression);
   else if (is_array(expression.type.type) && expression.category == ValueCategory::LValue)
     return lower_lvalue_address(state, expression);
-  else return lower_operand(state, expression);
+  else return lower_lvalue_conversion(state, expression);
 }
 
 void place_store(FunctionState &state, ssa::Ref value, const LValue &target) {

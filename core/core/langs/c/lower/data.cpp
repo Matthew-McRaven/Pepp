@@ -254,19 +254,19 @@ bts::StringID get_or_create_string_symbol(ModuleState &module_state, const Strin
   return entry->second;
 }
 
-InitializerImage create_initializer_image(ModuleState &module_state, QualifiedType type, const Initializer &initializer,
-                                          SourceSite site) {
-  InitializerImage image;
+UnnamedGlobal create_unnamed_global(ModuleState &module_state, QualifiedType type, const Initializer &initializer,
+                                    SourceSite site) {
+  UnnamedGlobal global;
   const auto definition_items =
-      create_definition_items(module_state, type, &initializer, site, &image.non_constant_elements);
+      create_definition_items(module_state, type, &initializer, site, &global.non_constant_elements);
   ssa::Module &module = module_state.module;
-  image.symbol = module_state.unique_symbol(".const");
-  module.data.push_back({.name = image.symbol,
+  global.symbol = module_state.unique_symbol(".const");
+  module.data.push_back({.name = global.symbol,
                          .linkage = ssa::Linkage::Internal,
                          .constant = true,
                          .alignment = definition_items.layout.align,
                          .items = definition_items.items});
-  return image;
+  return global;
 }
 
 bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, const Expression &expression) {

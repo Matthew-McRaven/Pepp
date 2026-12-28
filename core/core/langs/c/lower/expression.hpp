@@ -30,7 +30,7 @@ namespace pepp::tc::c {
 ssa::Ref lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
-ssa::Ref lower_operand(FunctionState &state, const Expression &operand);
+ssa::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand);
 
 // Returns the address of a record expression's value. An lvalue yields its own address, not that of a copy.
 ssa::Ref lower_record_value(FunctionState &state, const Expression &expression);

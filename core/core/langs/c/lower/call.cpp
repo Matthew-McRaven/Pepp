@@ -30,7 +30,7 @@ ssa::Ref lower_call(FunctionState &state, const Expression &expression, const Ca
 
   // The evaluations of the callee and the arguments are unsequenced (C23 6.5p3), so we lower the callee first, then the
   // arguments left to right.
-  const auto target = lower_operand(state, *call.callee);
+  const auto target = lower_lvalue_conversion(state, *call.callee);
   std::vector<ssa::Ref> arguments;
   for (const Expression *argument : call.arguments) arguments.push_back(lower_any_expression(state, *argument));
   const ssa::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result}});

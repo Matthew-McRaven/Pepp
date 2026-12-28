@@ -36,7 +36,7 @@ ssa::ValueClass require_value_class(const FunctionState &state, const Expression
 void branch_on_value(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
                      const ssa::BlockCall &on_false) {
   if (!value_class_of(condition.type.type, state.layout())) throw LowerError{LowerErrorCode::Condition, condition.site};
-  const auto value = lower_operand(state, condition);
+  const auto value = lower_lvalue_conversion(state, condition);
   const ApplyDebugLocation location(state, condition.site);
   state.builder.place_terminator({ssa::TerminatorOp::Brif, value, {on_true, on_false}});
 }
@@ -114,7 +114,7 @@ ssa::Ref lower_conditional_operator(FunctionState &state, const Expression &expr
   const auto operands = branch_to_operands(state, conditional);
   for (const auto &[block, operand] : operands) {
     state.builder.switch_to_block(block);
-    const auto value = lower_operand(state, *operand);
+    const auto value = lower_lvalue_conversion(state, *operand);
     state.builder.place_jump(join, {value});
   }
   state.builder.switch_to_block(join);

@@ -40,7 +40,7 @@ struct NonConstantElement {
 };
 
 // The internal data object holding the constant part of an initializer.
-struct InitializerImage {
+struct UnnamedGlobal {
   // Starts with a period (e.g., ".const.1"), so no C identifier matches it.
   bts::StringID symbol;
   // Listed in the order of the initializer list.
@@ -48,8 +48,8 @@ struct InitializerImage {
 };
 
 // Defines the data object of an initializer for an automatic object. Each call defines its own object.
-InitializerImage create_initializer_image(ModuleState &module_state, QualifiedType type, const Initializer &initializer,
-                                          SourceSite site);
+UnnamedGlobal create_unnamed_global(ModuleState &module_state, QualifiedType type, const Initializer &initializer,
+                                    SourceSite site);
 
 // Returns the symbol of a static or thread compound literal's data object, defining it at the first use. Callers must
 // pass a CompoundLiteral expression.

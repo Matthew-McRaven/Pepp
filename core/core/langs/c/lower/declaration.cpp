@@ -64,11 +64,10 @@ void lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType
     return;
   } else if (expression && is_record(type.type)) return lower_record_initializer(state, *expression, slot, type);
   else if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregateInitializer, site};
-  const auto image = create_initializer_image(state.module_state, type, initializer, site);
-  const ssa::Ref image_address = state.fn.get_con({ssa::SymbolAddress{image.symbol}});
-  place_aggregate_copy(state, image_address, slot, type, site);
+  const auto global = create_unnamed_global(state.module_state, type, initializer, site);
+  place_aggregate_copy(state, symbol_address(state, global.symbol), slot, type, site);
   // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
-  for (const NonConstantElement &element : image.non_constant_elements)
+  for (const NonConstantElement &element : global.non_constant_elements)
     store_non_constant_element(state, slot, element);
 }
 
