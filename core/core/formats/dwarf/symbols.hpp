@@ -114,8 +114,7 @@ std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<con
 // Returns the symbols defined and declared in each compilation unit of elf's .debug_info.
 template <ElfBits B, ElfEndian E>
 std::expected<std::vector<UnitSymbols>, std::string> read_symbols(const PackedElf<B, E> &elf) {
-  return read_symbols<E>(section_bytes(elf, find_named_section(elf, ".debug_info")),
-                         section_bytes(elf, find_named_section(elf, ".debug_abbrev")));
+  return read_symbols<E>(section_bytes(elf, ".debug_info"), section_bytes(elf, ".debug_abbrev"));
 }
 
 } // namespace pepp::bts

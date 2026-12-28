@@ -81,8 +81,8 @@ TEST_CASE("Line markers place debug symbols and macros", "[scope:core][scope:cor
   auto result = assemble_pep10(Pep10DriverOptions{}, {}, "# 7 \"b.inc\"\n.MACRO m\n.ENDM\nx:ASLA\n");
   REQUIRE(result.elf() != nullptr);
   const auto check = [](const auto &file) {
-    const auto info = section_bytes(*file, find_named_section(*file, ".debug_info"));
-    const auto abbrev = section_bytes(*file, find_named_section(*file, ".debug_abbrev"));
+    const auto info = section_bytes(*file, ".debug_info");
+    const auto abbrev = section_bytes(*file, ".debug_abbrev");
     const CompileUnitReader<ElfEndian::be> units(info, abbrev);
     const auto unit = units.unit(0).value();
     // x's entry follows the unit's own.

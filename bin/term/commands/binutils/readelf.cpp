@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <expected>
 #include <fmt/format.h>
 #include <iostream>
 #include <optional>
@@ -26,8 +27,12 @@
 #include <string_view>
 #include <variant>
 #include <vector>
+#include "core/formats/dwarf/abbrev.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
+#include "core/formats/dwarf/enum_names.hpp"
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/line_table.hpp"
+#include "core/formats/dwarf/print.hpp"
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
@@ -54,6 +59,8 @@ int ReadElfTask::run() {
   if (_opts.notes) ok &= notes(*file);
   if (_opts.relocs) ok &= relocs(*file);
   if (_opts.debug_line) ok &= debug_line(*file);
+  if (std::ranges::contains(_opts.debug_dump, "abbrev")) ok &= debug_abbrev(*file);
+  if (std::ranges::contains(_opts.debug_dump, "info")) ok &= debug_info(*file);
   if (!_opts.dump_strs.empty()) ok &= dump_strs(*file);
   if (!_opts.dump_hex.empty()) ok &= dump_hex(*file);
   return ok ? 0 : 1;
@@ -381,6 +388,106 @@ bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
 
 bool ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
   return std::visit([](const auto &elf) { return print_line_table(*elf); }, file);
+}
+
+namespace {
+// Print .debug_abbrev in the layout of GNU readelf --debug-dump=abbrev.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_abbreviations(const pepp::bts::PackedElf<B, E> &elf) {
+  pepp::bts::ByteCursor c{pepp::bts::section_bytes(elf, ".debug_abbrev")};
+  if (c.remaining() == 0) return true;
+  std::cout << "Contents of the .debug_abbrev section:\n\n";
+  while (c.remaining() > 0) {
+    const auto offset = c.offset;
+    const auto table = pepp::bts::parse_abbreviations(c);
+    if (!table) {
+      std::cerr << "Failed to read abbreviations: " << table.error() << std::endl;
+      return false;
+    }
+    if (!table->empty()) std::cout << fmt::format("  Number TAG ({})\n", pepp::bts::alternate_form_hex(offset));
+    for (const auto &[code, tag, children, attributes] : *table) {
+      const bool has_children = children == pepp::bts::ChildrenDetermination::DW_CHILDREN_yes;
+      std::cout << fmt::format("   {}      {}    [{}]\n", code, to_string(tag),
+                               has_children ? "has children" : "no children");
+      const auto print = [](const pepp::bts::AttributeSpecification &attribute) {
+        std::cout << fmt::format("    {:<18} {}\n", to_string(attribute.name), to_string(attribute.form));
+      };
+      std::ranges::for_each(attributes, print);
+      // GNU also prints the 0, 0 pair ending the attributes (Section 7.5.3).
+      print({});
+    }
+  }
+  std::cout << "\n";
+  return true;
+}
+} // namespace
+
+bool ReadElfTask::debug_abbrev(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_abbreviations(*elf); }, file);
+}
+
+namespace {
+template <pepp::bts::ElfEndian E>
+void print_unit_header(size_t offset, const pepp::bts::PackedCompileUnitHeader<E> &header) {
+  using pepp::bts::alternate_form_hex;
+  const auto type = pepp::bts::UnitTypes(header.unit_type);
+  std::cout << fmt::format("  Compilation Unit @ offset {}:\n", alternate_form_hex(offset))
+            << fmt::format("   Length:        {} (32-bit)\n", alternate_form_hex(header.unit_length))
+            << fmt::format("   Version:       {}\n", u16(header.version))
+            << fmt::format("   Unit Type:     {} ({:x})\n", to_string(type), header.unit_type)
+            << fmt::format("   Abbrev Offset: {}\n", alternate_form_hex(header.debug_abbrev_offset))
+            << fmt::format("   Pointer Size:  {}\n", header.address_size);
+}
+
+// Print consecutive one-byte null entries up to an offset, each ending a chain of siblings (Section 2.3).
+void print_null_entries(u32 depth, u32 count, size_t end) {
+  for (; count > 0; --count, --depth) std::cout << fmt::format(" <{}><{:x}>: Abbrev Number: 0\n", depth, end - count);
+}
+
+template <pepp::bts::ElfEndian E>
+std::expected<void, std::string> print_entries(const pepp::bts::DebugInfoEntryReader<E> &unit, size_t unit_offset) {
+  // Depth of the next entry if no null entry precedes it.
+  u32 depth = 0;
+  for (const auto &entry : unit) {
+    if (!entry) return std::unexpected(entry.error());
+    print_null_entries(depth, depth - entry->depth, entry->offset);
+    std::cout << fmt::format(" <{}><{:x}>: Abbrev Number: {} ({})\n", entry->depth, entry->offset,
+                             entry->abbreviation_code, to_string(entry->tag));
+    for (const auto &attribute : entry->attributes)
+      std::cout << fmt::format("    <{:x}>   {:<18}: {}\n", attribute.offset, to_string(attribute.name),
+                               pepp::bts::attribute_string<E>(attribute, unit_offset, unit.address_size()));
+    depth = entry->depth + (entry->has_children ? 1 : 0);
+  }
+  print_null_entries(depth, depth, unit.end_offset());
+  return {};
+}
+
+// Print .debug_info in the layout of GNU readelf --debug-dump=info.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool print_debug_info(const pepp::bts::PackedElf<B, E> &elf) {
+  const auto fail = [](const std::string &why) {
+    std::cerr << "Failed to read debugging information: " << why << std::endl;
+    return false;
+  };
+  const auto info = pepp::bts::section_bytes(elf, ".debug_info");
+  if (info.empty()) return true;
+  const pepp::bts::CompileUnitReader<E> units(info, pepp::bts::section_bytes(elf, ".debug_abbrev"));
+  std::cout << "Contents of the .debug_info section:\n\n";
+  for (size_t offset = 0; offset < info.size();) {
+    const auto header = pepp::bts::parse_compile_unit_header<E>(info, offset);
+    if (!header) return fail(header.error());
+    print_unit_header(offset, header->first);
+    const auto unit = units.unit(offset);
+    if (!unit) return fail(unit.error());
+    else if (const auto printed = print_entries(*unit, offset); !printed) return fail(printed.error());
+    offset = unit->end_offset();
+  }
+  std::cout << "\n";
+  return true;
+}
+} // namespace
+
+bool ReadElfTask::debug_info(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_debug_info(*elf); }, file);
 }
 
 namespace {

@@ -50,8 +50,8 @@ outer
     constexpr auto E = std::remove_cvref_t<decltype(*file)>::elf_endian;
     const auto macro_index = find_named_section(*file, asmb::debugMacroSection);
     REQUIRE(macro_index != 0);
-    const CompileUnitReader<E> units(section_bytes(*file, find_named_section(*file, asmb::debugInfoSection)),
-                                     section_bytes(*file, find_named_section(*file, asmb::debugAbbrevSection)));
+    const CompileUnitReader<E> units(section_bytes(*file, asmb::debugInfoSection),
+                                     section_bytes(*file, asmb::debugAbbrevSection));
     const auto source_unit = units.begin();
     REQUIRE(source_unit != units.end());
     REQUIRE(source_unit->has_value());

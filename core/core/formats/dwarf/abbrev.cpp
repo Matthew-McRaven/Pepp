@@ -17,7 +17,6 @@
 
 #include "core/formats/dwarf/abbrev.hpp"
 #include <stdexcept>
-#include "core/formats/byte_cursor.hpp"
 
 size_t pepp::bts::write_abbreviations(AStorage &out, bits::span<const Abbreviation> abbreviations) {
   const auto ret = out.size();
@@ -44,6 +43,10 @@ std::expected<std::vector<pepp::bts::Abbreviation>, std::string>
 pepp::bts::parse_abbreviations(bits::span<const u8> abbrev, size_t offset) {
   if (offset > abbrev.size()) return std::unexpected("abbreviations offset is past the end of .debug_abbrev");
   ByteCursor c{abbrev.subspan(offset)};
+  return parse_abbreviations(c);
+}
+
+std::expected<std::vector<pepp::bts::Abbreviation>, std::string> pepp::bts::parse_abbreviations(ByteCursor &c) {
   std::vector<Abbreviation> ret;
   for (u64 code = c.uleb(); c.ok() && code != 0; code = c.uleb()) {
     auto &abbreviation = ret.emplace_back(Abbreviation{.code = code, .tag = Tags(c.uleb())});

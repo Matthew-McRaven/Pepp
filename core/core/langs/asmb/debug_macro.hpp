@@ -75,7 +75,7 @@ struct DebugMacro {
 // 6.3.2.4). A DW_MACRO_undef removes the earlier definitions of its name.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts::PackedElf<B, E> &elf) {
-  const auto data = pepp::bts::section_bytes(elf, pepp::bts::find_named_section(elf, debugMacroSection));
+  const auto data = pepp::bts::section_bytes(elf, debugMacroSection);
   std::vector<DebugMacro> ret;
   for (const auto &unit : pepp::bts::MacroUnitReader<E>(data)) {
     if (!unit) return std::unexpected(unit.error());

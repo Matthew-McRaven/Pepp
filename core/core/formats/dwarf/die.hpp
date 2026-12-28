@@ -23,7 +23,6 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/abbrev.hpp"
@@ -35,15 +34,24 @@
 #include "core/math/bitmanip/span.hpp"
 namespace pepp::bts {
 
+struct DebugInfoAttribute {
+  // Offset of the value in .debug_info.
+  size_t offset = 0;
+  AttributeNames name;
+  AttributeForms form;
+  FormValue value;
+};
+
 // A decoded debugging information entry. Strings and blocks point into .debug_info.
 struct DebugInfoEntry {
   // Offset to the start of this entry in .debug_info, which is the abbreviation code.
   size_t offset = 0;
   // Number of ancestors (Section 2.3). 0 if the root.
   u32 depth = 0;
+  u64 abbreviation_code = 0;
   Tags tag;
   bool has_children = false;
-  std::vector<std::pair<AttributeNames, FormValue>> attributes;
+  std::vector<DebugInfoAttribute> attributes;
   // Returns null if the entry has no attribute name.
   const FormValue *find(AttributeNames name) const;
 };
@@ -188,13 +196,14 @@ std::expected<DebugInfoEntry, std::string> DebugInfoEntryReader<E>::read(ByteCur
   else if (abbreviation == _abbreviations->end()) return std::unexpected("no abbreviation declares the entry's code");
   DebugInfoEntry ret{.offset = _offset + offset,
                      .depth = depth,
+                     .abbreviation_code = code,
                      .tag = abbreviation->tag,
                      .has_children = abbreviation->children == ChildrenDetermination::DW_CHILDREN_yes};
   for (const auto &[name, form] : abbreviation->attributes) {
+    auto &attribute = ret.attributes.emplace_back(_offset + c.offset, name, form);
     // read_form does not know address_size.
-    if (form == AttributeForms::DW_FORM_addr)
-      ret.attributes.emplace_back(name, FormValue{.number = detail::read_address<E>(c, _address_size)});
-    else ret.attributes.emplace_back(name, read_form<E>(c, form));
+    if (form == AttributeForms::DW_FORM_addr) attribute.value.number = detail::read_address<E>(c, _address_size);
+    else attribute.value = read_form<E>(c, form);
   }
   if (!c.ok()) return std::unexpected(c.error);
   return ret;
