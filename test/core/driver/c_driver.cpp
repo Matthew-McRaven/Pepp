@@ -18,6 +18,7 @@
 #include "core/driver/c_driver.hpp"
 #include <catch/catch.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/formats/dwarf/line_table.hpp"
+#include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -62,6 +64,24 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   for (const auto &row : tables->find("main.c")->second.ranges())
     if (lines.empty() || lines.back() != row.line) lines.push_back(row.line);
   CHECK(lines == std::vector<u32>{2, 4, 5});
+
+  // Inlining removes twice(), whose entry then has no address.
+  auto described = compile_string("extern int used;\nstatic int twice(int n) { return 2 * n; }\n"
+                                  "int f(int n) { return twice(n) + used; }\nint g(void) { return used; }\n",
+                                  {.level = tac::OptimizationLevel::O2, .debug_files = {.source = "main.c"}});
+  REQUIRE(described.elf() != nullptr);
+  const auto file = pepp::bts::to_input_elf(described.elf()->elf);
+  const auto units = std::visit([](const auto &elf) { return pepp::bts::read_symbols(*elf); }, file);
+  REQUIRE(units.has_value());
+  REQUIRE(units->size() == 1);
+  CHECK(units->front().declarations == std::vector<std::string_view>{"used"});
+  const auto &symbols = units->front().symbols;
+  REQUIRE(symbols.size() == 2);
+  CHECK(symbols[0].name == "f");
+  CHECK(symbols[0].value == 0);
+  CHECK(symbols[1].name == "g");
+  // g follows f.
+  CHECK(symbols[1].value > 0);
 
   remarks::PassLog log;
   options.opt_bisect.intervals->insert(1, 3);

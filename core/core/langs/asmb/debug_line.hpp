@@ -62,6 +62,8 @@ public:
       : _context(files.context), _names{std::string(source_unit_name(files))} {}
   // Returns the presumed coordinates of a location, and adds its file to the table if new.
   DeclarationCoordinates coordinates(const support::SourceLocation &location);
+  // Returns the file number, and adds the file to the table if new.
+  u32 file_number(support::SourceFileID file);
   // The source, then each other file in order of first use.
   bits::span<const std::string> names() const { return _names; }
 

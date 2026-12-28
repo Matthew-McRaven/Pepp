@@ -35,14 +35,20 @@
 #include "core/math/bitmanip/span.hpp"
 #include "fmt/format.h"
 
+namespace pepp::bts {
+class DebugInfoTree;
+}
+
 namespace pepp::tc::asmb {
 class Context;
 
-// The file names recorded in debug info, relative to the directory. A non-empty string replaces the default.
+// The inputs of debug info. File names are relative to the directory. A non-empty string replaces the default.
 struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
   // Supplies the files and #line records of source lines. If null, every line is in the source.
   const Context *context = nullptr;
+  // A compiler's entries for the source. Callers must also set context. If null, the assembler describes its symbols.
+  const pepp::bts::DebugInfoTree *entries = nullptr;
   // If false, write source lines only to ElfResult::source_lines.
   bool debug_info = true;
 };

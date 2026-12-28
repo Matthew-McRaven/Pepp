@@ -25,11 +25,15 @@ pepp::tc::asmb::DeclarationCoordinates
 pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &location) {
   if (!_context || !location.file) return {1, location.physical_line()};
   const auto [file, line] = _context->line_directives().presumed_location(location.file, location.physical_line());
+  return {file_number(file), line};
+}
+
+u32 pepp::tc::asmb::DebugFileTable::file_number(support::SourceFileID file) {
   const auto name = _context->sources().name(file);
   auto it = std::ranges::find(_names, name);
   if (it == _names.end()) it = _names.emplace(it, name);
   // File 0 repeats the source, so a name's file number is one more than its index.
-  return {static_cast<u32>(it - _names.begin()) + 1, line};
+  return static_cast<u32>(it - _names.begin()) + 1;
 }
 
 pepp::bts::LineProgramHeader pepp::tc::asmb::detail::debug_line_header(u8 address_size, std::string_view directory,

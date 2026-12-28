@@ -39,6 +39,9 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
       {5, DW_TAG_lexical_block, DW_CHILDREN_yes, {}},
       {6, DW_TAG_label, DW_CHILDREN_no,
        {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}, {DW_AT_declaration, DW_FORM_flag_present}}},
+      {7, DW_TAG_structure_type, DW_CHILDREN_no,
+       {{DW_AT_name, DW_FORM_string}, {DW_AT_declaration, DW_FORM_flag_present}}},
+      {8, DW_TAG_subprogram, DW_CHILDREN_no, {{DW_AT_name, DW_FORM_string}, {DW_AT_low_pc, DW_FORM_addr}}},
   };
   const auto op = [](Operations o) { return bits::to_underlying(o); };
   const std::vector<u8> address_location{op(Operations::DW_OP_addr), 0x03, 0x04};
@@ -65,6 +68,9 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
     }
     // Has an address, yet appears in declarations and not symbols.
     entry(unit, abbreviations[5], {{.string = "declared"}, {.number = 0x0708}});
+    // An incomplete type declares no symbol.
+    entry(unit, abbreviations[6], {{.string = "S"}});
+    entry(unit, abbreviations[7], {{.string = "f"}, {.number = 0x090A}});
   }
   {
     CompileUnitWriter<ElfEndian::be> unit(info, abbreviations[0], address_size, 0);
@@ -83,5 +89,6 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
                                    {.name = "buffer", .tag = DW_TAG_variable, .value = 0x0304, .line = 7},
                                    {.name = "DECI", .tag = DW_TAG_constant, .value = 0xFFFC, .external = true},
                                    {.name = "inner", .tag = DW_TAG_label, .value = 0x0506},
+                                   {.name = "f", .tag = DW_TAG_subprogram, .value = 0x090A},
                                });
 }

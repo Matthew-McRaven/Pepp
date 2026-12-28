@@ -31,6 +31,7 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
+#include "core/langs/asmb/debug_info_tree.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
@@ -156,21 +157,29 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
                  const std::vector<const InlineMacroDefinition *> &macros = {}) {
   const auto source_name = source_unit_name(files);
   const auto directory = detail::name_or(files.directory, ".");
-  // Map every row, symbol and macro before writing the line program's header, which lists the files.
+  // Map every row, symbol, entry and macro before writing the line program's header, which lists the files.
   DebugFileTable file_table(files);
   auto rows = detail::source_line_rows(prog, addrs, file_table);
   if (!files.debug_info) return rows;
-  const auto symbols = detail::defined_symbols(prog, file_table);
+  std::optional<pepp::bts::DebugInfoTree> compiled_tree;
+  std::vector<detail::DefinedSymbol> symbols;
+  if (!files.entries) symbols = detail::defined_symbols(prog, file_table);
+  else
+    compiled_tree = detail::resolve_values(*files.entries, table, detail::function_sizes(files.context->lines(), addrs),
+                                           file_table);
   for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {
     if (!file) return;
     DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
     const auto lines = write_line_units(out, file_table, listings, rows);
     const auto range_list = write_range_list(out, prog);
-    const auto macro_unit = write_macro_unit(out, lines.source, file_table, macros);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    const auto declarations = detail::undefined_symbols(table);
-    write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols, declarations);
+    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, lines.source, range_list, table);
+    else {
+      const auto macro_unit = write_macro_unit(out, lines.source, file_table, macros);
+      const auto declarations = detail::undefined_symbols(table);
+      write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols, declarations);
+    }
     for (size_t it = 0; it < listings.size(); ++it)
       write_listing_unit(out, abbrev_offset, listings[it].file, lines.listings.at(it));
     out.relocate();

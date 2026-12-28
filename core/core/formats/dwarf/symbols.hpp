@@ -33,13 +33,13 @@
 
 namespace pepp::bts {
 
-// A symbol defined in a compilation unit by a label (Section 3.6), a variable at a fixed address (DW_AT_location,
-// Section 4.1 item 4), or a constant (DW_AT_const_value, Section 4.1 item 10).
+// A symbol defined in a compilation unit by a function (Section 3.3), a label (Section 3.6), a variable at a fixed
+// address (DW_AT_location, Section 4.1 item 4), or a constant (DW_AT_const_value, Section 4.1 item 10).
 struct DebugSymbol {
   // Points into .debug_info.
   std::string_view name;
   Tags tag;
-  // The address of a label or variable, or the value of a constant.
+  // The address of a function, label or variable, or the value of a constant.
   u64 value = 0;
   // DW_AT_external (Section 4.1 item 2).
   bool external = false;
@@ -56,6 +56,13 @@ struct UnitSymbols {
   // Names of non-defining declarations (Section 4.1 item 3). Points into .debug_info.
   std::vector<std::string_view> declarations;
 };
+
+namespace detail {
+constexpr bool describes_symbol(Tags tag) {
+  using enum Tags;
+  return tag == DW_TAG_subprogram || tag == DW_TAG_label || tag == DW_TAG_variable || tag == DW_TAG_constant;
+}
+} // namespace detail
 
 // Returns the symbols defined and declared in each compilation unit. Omits unnamed entries and definitions without a
 // value (e.g., a label without DW_AT_low_pc).
@@ -79,11 +86,13 @@ std::expected<std::vector<UnitSymbols>, std::string> read_symbols(bits::span<con
       if (!name || name->string.empty()) continue;
       // A DW_FORM_flag of 0 means absent (Section 7.5.5).
       if (const auto *declaration = entry.find(DW_AT_declaration); declaration && declaration->number != 0) {
-        unit.declarations.push_back(name->string);
+        // An incomplete type also has DW_AT_declaration (Section 5.7.1), but declares no symbol.
+        if (detail::describes_symbol(entry.tag)) unit.declarations.push_back(name->string);
         continue;
       }
       std::optional<u64> value;
       switch (entry.tag) {
+      case Tags::DW_TAG_subprogram: [[fallthrough]];
       case Tags::DW_TAG_label:
         if (const auto *low_pc = entry.find(DW_AT_low_pc)) value = low_pc->number;
         break;

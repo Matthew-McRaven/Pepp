@@ -1,0 +1,63 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "core/langs/asmb/debug_info_tree.hpp"
+#include <string>
+#include <utility>
+#include <variant>
+#include "core/compile/symbol/entry.hpp"
+#include "core/compile/symbol/value.hpp"
+
+namespace {
+// Returns the symbol of an address or size, or an empty string for any other value.
+std::string_view symbol_of(const pepp::bts::DebugInfoTree::Value &value) {
+  if (const auto *address = std::get_if<pepp::bts::SymbolAddress>(&value)) return address->symbol;
+  else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&value)) return size->symbol;
+  else return {};
+}
+} // namespace
+
+const pepp::core::symbol::Entry *pepp::tc::asmb::detail::find_placed_symbol(const pepp::core::symbol::LeafTable &table,
+                                                                            std::string_view name) {
+  using pepp::core::symbol::Type;
+  const auto entry = table.get(name);
+  if (!entry || (*entry)->is_undefined() || !(*entry)->value) return nullptr;
+  const auto type = (*entry)->value->type();
+  return type == Type::Code || type == Type::Object ? entry->get() : nullptr;
+}
+
+pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,
+                                                                const pepp::core::symbol::LeafTable &table,
+                                                                const std::map<std::string_view, u64> &sizes,
+                                                                DebugFileTable &file_table) {
+  const auto lacks_address = [&](const pepp::bts::DebugInfoTree::Attribute &attribute) {
+    const auto symbol = symbol_of(attribute.value);
+    return !symbol.empty() && !find_placed_symbol(table, symbol);
+  };
+  for (auto &entry : tree.entries()) {
+    std::erase_if(entry.attributes, lacks_address);
+    for (auto &attribute : entry.attributes) {
+      if (auto *address = std::get_if<pepp::bts::SymbolAddress>(&attribute.value))
+        address->offset = find_placed_symbol(table, address->symbol)->value->value()();
+      else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&attribute.value))
+        attribute.value = sizes.at(size->symbol);
+      else if (const auto *file = std::get_if<pepp::bts::SourceFile>(&attribute.value))
+        attribute.value = u64{file_table.file_number(support::SourceFileID{file->id})};
+    }
+  }
+  return tree;
+}
