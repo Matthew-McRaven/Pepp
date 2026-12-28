@@ -29,7 +29,7 @@ struct LiteralDirective : public MachineIR { // ASCII, byte, word
   Argument argument;
 };
 
-struct BlockDirective : public MachineIR { // Block
+struct BlockDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::BlockDirective);
   explicit BlockDirective(Argument arg);
   const AAttribute *attribute(int type) const override;
@@ -59,7 +59,7 @@ struct SectionDirective : public MachineIR {
 struct OrgDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::OrgDirective);
   enum class Behavior { BURN, ORG } behavior = Behavior::ORG;
-  // Arg must always be an number
+  // The argument must be a number.
   OrgDirective(Behavior behavior, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;
@@ -69,9 +69,9 @@ struct OrgDirective : public MachineIR {
 struct ConditionalDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::ConditionalDirective);
   enum class Behavior { IF, ELSEIF, ELSE, ENDIF } behavior = Behavior::IF;
-  // Use this ctor for ELSE/ENDIF
+  // For ELSE and ENDIF.
   explicit ConditionalDirective(Behavior behavior);
-  // Use this ctor for if/else.
+  // For IF and ELSEIF.
   ConditionalDirective(Behavior behavior, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;

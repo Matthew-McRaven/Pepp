@@ -51,7 +51,7 @@ public:
   enum class SearchMode {
     Local,           // Operation only checks this table instance.
     Parent,          // Operation only checks this instance's ancestors.
-    LocalThenParent, // Operation check this instance before ancestors.
+    LocalThenParent, // Operation checks this instance before ancestors.
   };
   struct MacroRecord {
     std::shared_ptr<const MacroDefinition> definition;
