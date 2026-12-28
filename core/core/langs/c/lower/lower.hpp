@@ -23,9 +23,11 @@
 
 namespace pepp::tc::c {
 
-// Appends the IL of each definition in the unit to the Module, and sets the Module's layout from the context. Omits a
-// definition with a construct not lowered yet, and reports the first such construct in the context's diagnostics.
-// Callers must pass a unit parsed without errors. The Module's locations index ctx.sources(), which reset() discards.
-void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module);
+class DebugInfo;
+
+// Appends the IL of each definition to the Module, omitting and reporting each one it cannot lower. Callers must pass
+// a unit parsed without errors. The Module's locations index ctx.sources(), which reset() discards.
+void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module,
+                  DebugInfo *debug_info = nullptr);
 
 } // namespace pepp::tc::c

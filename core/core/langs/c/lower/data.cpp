@@ -31,6 +31,7 @@
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/ast/initializer.hpp"
+#include "core/langs/c/debug_info/debug_info.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -315,9 +316,10 @@ bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, c
 }
 
 void lower_data_definition(ModuleState &module_state, const Declaration &declaration) {
-  define_object(module_state, declaration,
-                module_state.get_or_create_object_symbol(declaration.entity, declaration.name),
-                definition_linkage(declaration));
+  const bts::StringID symbol = module_state.get_or_create_object_symbol(declaration.entity, declaration.name);
+  define_object(module_state, declaration, symbol, definition_linkage(declaration));
+  if (module_state.debug_info)
+    module_state.debug_info->append_global_variable(declaration, module_state.module.names.text(symbol));
 }
 
 void lower_static_local(ModuleState &module_state, bts::StringID function, const Declaration &declaration) {
@@ -328,6 +330,7 @@ void lower_static_local(ModuleState &module_state, bts::StringID function, const
   // Registers the symbol first, so the initializer can take the address of the object.
   module_state.symbols.emplace(declaration.entity, symbol);
   define_object(module_state, declaration, symbol, tac::Linkage::Internal);
+  if (module_state.debug_info) module_state.debug_info->append_static_local(declaration, module.names.text(symbol));
 }
 
 } // namespace pepp::tc::c

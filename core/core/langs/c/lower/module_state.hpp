@@ -36,6 +36,8 @@
 
 namespace pepp::tc::c {
 
+class DebugInfo;
+
 // Returns the IL linkage of a file-scope definition. Callers must give an inline definition AvailableExternally.
 inline tac::Linkage definition_linkage(const Declaration &declaration) {
   return declaration.linkage == Linkage::Internal ? tac::Linkage::Internal : tac::Linkage::External;
@@ -50,7 +52,8 @@ struct UsedFunction {
 
 // Lowering a Module creates one ModuleState, and one FunctionState per function.
 struct ModuleState {
-  ModuleState(CompileContext &ctx, tac::Module &module) : ctx(ctx), module(module) {}
+  ModuleState(CompileContext &ctx, tac::Module &module, DebugInfo *debug_info = nullptr)
+      : ctx(ctx), module(module), debug_info(debug_info) {}
 
   // Interns the identifier's text plus a suffix in the module. Returns the zero ID if the identifier is absent.
   bts::StringID intern_name(IdentID ident, std::string_view suffix = {}) {
@@ -87,6 +90,8 @@ struct ModuleState {
 
   CompileContext &ctx;
   tac::Module &module;
+  // If null, lowering describes no functions or objects.
+  DebugInfo *debug_info;
   std::unordered_map<EntityID, bts::StringID, bts::handle_hash<EntityID>> symbols;
   // The number of calls to unique_symbol() for each base.
   std::unordered_map<bts::StringID, u32, bts::handle_hash<bts::StringID>> symbol_counts;

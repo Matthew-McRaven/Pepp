@@ -37,7 +37,7 @@ using DebugInfoTreeID = OpaqueHandle<struct DebugInfoTreeTag, u32>;
 // Takes DW_FORM_addr, or DW_FORM_exprloc to form one DW_OP_addr.
 struct SymbolAddress {
   std::string symbol;
-  // The symbol's offset in its section. Must be set before writing the unit.
+  // The symbol's offset in its section. Callers must set it before writing the unit.
   u64 offset = 0;
 };
 // Takes only DW_FORM_data4. Callers must replace it with a number before writing the unit.

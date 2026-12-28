@@ -1,0 +1,33 @@
+<2> variable name="list" type=<3>
+<3> structure_type name="Node" byte_size=6
+  <4> member name="next" type=<5> data_member_location=0
+  <6> member name="tag" type=<7> data_member_location=2
+  <8> member name="value" type=<9> data_member_location=4
+<5> pointer_type type=<3>
+<7> base_type name="char" encoding=signed char byte_size=1
+<9> base_type name="int" encoding=signed byte_size=2
+<10> variable name="number" type=<11>
+<11> union_type name="Number" byte_size=4
+  <12> member name="bytes" type=<13> data_member_location=0
+  <16> member name="whole" type=<17> data_member_location=0
+<13> array_type type=<7>
+  <14> subrange_type type=<15> count=4
+<15> base_type name="unsigned int" encoding=unsigned byte_size=2
+<17> base_type name="long" encoding=signed byte_size=4
+<18> variable name="fields" type=<19>
+<19> structure_type byte_size=6
+  <20> member name="kind" type=<21> data_member_location=0
+  <22> member name="low" type=<15> bit_size=3 data_bit_offset=8
+  <23> member name="middle" type=<15> bit_size=6 data_bit_offset=16
+  <24> member name="high" type=<15> bit_size=9 data_bit_offset=22
+  <25> member name="last" type=<26> bit_size=1 data_bit_offset=31
+  <27> member type=<28> data_member_location=4
+  <31> member name="rest" type=<32> data_member_location=6
+<21> base_type name="unsigned char" encoding=unsigned char byte_size=1
+<26> base_type name="_Bool" encoding=boolean byte_size=1
+<28> union_type byte_size=2
+  <29> member name="a" type=<9> data_member_location=0
+  <30> member name="b" type=<7> data_member_location=0
+<32> array_type type=<33>
+  <34> subrange_type type=<15>
+<33> const_type type=<7>

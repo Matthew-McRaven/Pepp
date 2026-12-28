@@ -265,6 +265,10 @@ std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, cons
 
 class TypeTable {
 public:
+  struct QualifiedTypeHash {
+    std::size_t operator()(const QualifiedType &type) const noexcept;
+  };
+
   TypeTable(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);
   TypeTable(const TypeTable &) = delete;
   TypeTable &operator=(const TypeTable &) = delete;
@@ -306,9 +310,6 @@ public:
   QualifiedType unqualified(QualifiedType type);
 
 private:
-  struct QualifiedTypeHash {
-    std::size_t operator()(const QualifiedType &type) const noexcept;
-  };
   struct ArrayHash {
     std::size_t operator()(const ArrayType &array) const noexcept;
   };
