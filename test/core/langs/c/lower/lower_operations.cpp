@@ -143,8 +143,9 @@ define @c() -> {1} {{
     CHECK(module_text(module) == expected);
 
     ssa::Module unlowered;
-    lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\n"), unlowered);
-    check_messages(ctx, std::string{"sorry, unimplemented: lowering a function type with no value class"});
+    lower_to_ssa(ctx, parse_source(ctx, "int u(double x) { return 1; }\nint v(int n, ...) { return n; }\n"), unlowered);
+    check_messages(ctx, std::string{"sorry, unimplemented: lowering a function type with no value class"},
+                   std::string{"sorry, unimplemented: lowering a variadic function definition"});
     CHECK(unlowered.functions.empty());
   }
 }
