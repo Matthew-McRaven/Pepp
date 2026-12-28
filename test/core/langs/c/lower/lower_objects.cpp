@@ -24,7 +24,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering stores each object in a slot",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   // Plain char is signed on pep10 and unsigned on rv32.
   constexpr std::string_view pep10_f = R"(define @f(%a: i16, %c: s8) -> i16 {
 ^bb0:
@@ -110,7 +110,7 @@ TEST_CASE("C lowering stores each object in a slot",
 }
 
 TEST_CASE("C lowering accesses a file-scope object by its symbol",
-          "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,

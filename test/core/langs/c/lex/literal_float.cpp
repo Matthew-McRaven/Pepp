@@ -22,7 +22,7 @@
 #include "core/langs/c/lex/literal_float.hpp"
 
 TEST_CASE("C floating literals take their type and rounding from the suffix and target",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   using enum FloatLiteralErrorCode;

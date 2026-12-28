@@ -21,7 +21,8 @@
 
 using namespace c_lower_test;
 
-TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+TEST_CASE("C lowering branches for if and loops",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,
@@ -217,7 +218,7 @@ TEST_CASE("C lowering branches for if and loops", "[scope:core][scope:core.langs
 })"));
 }
 
-TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,
@@ -310,7 +311,8 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
 )"));
 }
 
-TEST_CASE("C lowering records source locations", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+TEST_CASE("C lowering records source locations",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_to_ssa(ctx,
@@ -346,7 +348,7 @@ TEST_CASE("C lowering records source locations", "[scope:core][scope:core.langs]
 }
 
 TEST_CASE("C lowering warns when control reaches the end of a non-void function",
-          "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   constexpr std::string_view reached[] = {
       "int f(int x) { if (x) return 1; }",
       "int f(int x) { while (1) if (x) break; }",

@@ -37,7 +37,8 @@ void check_offsets(const ssa::Function &fn, const ssa::Module &module, const bac
 }
 } // namespace
 
-TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Pep/10 frame layout",
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using regalloc::RegisterID;
 
   ssa::Module module;

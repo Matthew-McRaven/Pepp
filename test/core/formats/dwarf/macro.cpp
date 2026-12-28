@@ -21,7 +21,7 @@
 
 using namespace pepp::bts;
 
-TEST_CASE("DWARF macro information", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
+TEST_CASE("DWARF macro information", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum MacroOpcodes;
   const auto b = [](auto value) { return static_cast<u8>(bits::to_underlying(value)); };
   const auto parse = [](const std::vector<u8> &bytes, size_t offset = 0) {

@@ -25,7 +25,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering reaches a member at its offset in the record",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
@@ -74,7 +74,8 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
   }
 }
 
-TEST_CASE("C lowering defines an IL type for each record", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C lowering defines an IL type for each record",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     const TranslationUnit unit = parse_source(ctx, "struct In { char c; short s; };\n"
@@ -98,7 +99,7 @@ TEST_CASE("C lowering defines an IL type for each record", "[scope:core][scope:c
 }
 
 TEST_CASE("C lowering returns a record as the address of its bytes",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
@@ -123,7 +124,7 @@ TEST_CASE("C lowering returns a record as the address of its bytes",
 }
 
 TEST_CASE("C lowering passes a record parameter as the address of its bytes",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;

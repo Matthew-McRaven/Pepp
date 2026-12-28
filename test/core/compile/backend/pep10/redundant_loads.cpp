@@ -22,7 +22,7 @@
 using pepp::tc::backend::pep10::remove_redundant_loads;
 
 TEST_CASE("Pep/10 redundant load removal tracks the values held by A and X",
-          "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   // A load stays if its value may have changed, BREQ reads its Z, or it is volatile.
   const std::string_view source = R"(slot:    .EQUATE 2
          STWA    slot,s
@@ -75,6 +75,6 @@ done:
 }
 
 TEST_CASE("Pep/10 redundant load removal prints the recorded text",
-          "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   check_cases(remove_redundant_loads, "redundant_loads");
 }

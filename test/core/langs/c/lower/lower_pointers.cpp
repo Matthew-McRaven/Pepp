@@ -23,7 +23,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   // In l, only pep10 extends the pointer, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %1 = ext.u16 %0 : (i16) -> i32\n  ret %1";
   for (const auto &[layout, pointer_class, long_tail] :
@@ -137,7 +137,8 @@ TEST_CASE("C lowering converts, compares, addresses and dereferences pointers",
   }
 }
 
-TEST_CASE("C lowering adds to and subtracts pointers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C lowering adds to and subtracts pointers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   // In d, only pep10 extends the difference, since only its long is wider than a pointer.
   const std::string_view pep10_tail = "  %4 = ext.s16 %3 : (i16) -> i32\n  ret %4";
   for (const auto &[layout, pointer_class, difference_tail] :

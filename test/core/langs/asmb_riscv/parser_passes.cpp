@@ -34,7 +34,7 @@ using asmb_test::parse_errors;
 using asmb_test::parse_line;
 } // namespace
 
-TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
+TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
@@ -291,7 +291,7 @@ TEST_CASE("RISCV ASM parser directives",
 }
 
 TEST_CASE("RISCV ASM parser symbol-only lines",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
@@ -325,7 +325,7 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
 }
 
 TEST_CASE("RISCV ASM pseudo-instructions",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;

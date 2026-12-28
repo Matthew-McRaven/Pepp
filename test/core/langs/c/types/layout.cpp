@@ -25,7 +25,7 @@
 #include "core/math/bitmanip/mask.hpp"
 
 TEST_CASE("C object layout derives size and alignment from the target",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
@@ -86,7 +86,8 @@ TEST_CASE("C object layout derives size and alignment from the target",
   }
 }
 
-TEST_CASE("C record layout places and pads members", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C record layout places and pads members",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 

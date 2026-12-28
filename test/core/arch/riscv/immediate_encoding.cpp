@@ -23,7 +23,7 @@
 // These tests exist to ensure I don't re-introduce a bug while encoding the immediate.
 // Check exhaustively since offsets are small.
 TEST_CASE("RISC-V branch and jump immediates survive encode then decode",
-          "[scope:core][scope:core.arch][kind:unit][arch:riscv]") {
+          "[scope:core][scope:core.arch][kind:unit][arch:rv]") {
   // riscv::string_to_mnemonic is a multiset. Use length as a discriminator to pick the right variant.
   // Check that the match is unique to avoid strange test failures.
   auto descriptor = [](const char *m, std::size_t operands) -> const riscv::MnemonicDescriptor & {
@@ -76,7 +76,7 @@ TEST_CASE("RISC-V branch and jump immediates survive encode then decode",
 }
 
 TEST_CASE("RISC-V imm_fits accepts exactly the representable immediates",
-          "[scope:core][scope:core.arch][kind:unit][arch:riscv]") {
+          "[scope:core][scope:core.arch][kind:unit][arch:rv]") {
   // riscv::string_to_mnemonic is a multiset. Use length as a discriminator to pick the right variant.
   // Check that the match is unique to avoid strange test failures.
   auto descriptor = [](const char *m, std::size_t operands) -> const riscv::MnemonicDescriptor & {
@@ -128,4 +128,3 @@ TEST_CASE("RISC-V imm_fits accepts exactly the representable immediates",
     CHECK_FALSE(d.imm_fits(-1));
   }
 }
-

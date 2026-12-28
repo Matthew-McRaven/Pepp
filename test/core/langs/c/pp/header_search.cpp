@@ -25,7 +25,7 @@ using namespace pepp::tc;
 using namespace pepp::tc::c;
 
 TEST_CASE("C header search uses the includer and the directory that supplied it",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   CompileOptions opts;
   opts.include_dirs = {{"/quote", true}, {"/sys"}, {"/next"}};
   CompileContext ctx(rv32_data_layout(), opts);

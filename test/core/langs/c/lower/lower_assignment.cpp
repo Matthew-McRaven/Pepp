@@ -23,7 +23,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering applies compound assignment and increment in the computation types",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   constexpr std::string_view pep10_k = R"(define @k(%c: s8, %i: i16) -> i16 {
 ^bb0:
   %c.addr = alloc 1 {align = 1} : (i16) -> i16

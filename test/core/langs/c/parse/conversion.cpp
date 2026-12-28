@@ -25,7 +25,8 @@
 
 using namespace c_parser_test;
 
-TEST_CASE("C parser recognizes null pointer constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser recognizes null pointer constants",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int *z1 = 0, *z2 = (void *)0, *z3 = ((void *)(1 - 1)), *z4 = (void *)0L;\n"
                                       "char *y1 = (char *)0; void *y2 = (void *)1, *y4 = (void *)(void *)0;\n"
@@ -43,7 +44,7 @@ TEST_CASE("C parser recognizes null pointer constants", "[scope:core][scope:core
 }
 
 TEST_CASE("C parser promotes the arguments of an unprototyped call",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileOptions options;
   options.std = CStd::C17;
   CompileContext ctx(rv32_data_layout(), options);
@@ -58,7 +59,7 @@ TEST_CASE("C parser promotes the arguments of an unprototyped call",
 }
 
 TEST_CASE("C parser diagnoses invalid sizeof and alignof operands and casts",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int sv = sizeof(void); int sw = sizeof(int x); int sy = sizeof(static int);\n"
                                       "int sz = alignof 4; int yz = (int)(void)1;\n"
@@ -71,7 +72,7 @@ TEST_CASE("C parser diagnoses invalid sizeof and alignof operands and casts",
                  to_string(SizeofTypeofBitField, "typeof"), to_string(InvalidOperand, "&"));
 }
 
-TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int qa; int *nr; void nothing(void); int take(int, int *);\n"
@@ -86,7 +87,8 @@ TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][ki
                  ExpectedRightParen, ExpectedExpression, IncompleteReturn, InvalidArgument, InvalidArgument);
 }
 
-TEST_CASE("C parser diagnoses invalid pointer operands", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid pointer operands",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int *nr;\n"
                                       "int ph = &1; int pi = *1;\n"

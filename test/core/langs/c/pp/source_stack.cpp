@@ -26,7 +26,7 @@ using namespace pepp::tc;
 using namespace pepp::tc::c;
 
 TEST_CASE("C source stack re-enables the original macro after redefinition",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);
@@ -54,7 +54,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
 }
 
 TEST_CASE("C source stack keeps the position of tokens put back or reinjected",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   MacroTable macros(ctx.long_arena(), ctx.idents());
   SourceStack sources(ctx, macros);

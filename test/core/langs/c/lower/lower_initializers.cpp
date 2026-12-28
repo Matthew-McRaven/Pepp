@@ -24,7 +24,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering copies the constant image of an initializer",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;

@@ -21,7 +21,8 @@
 
 using namespace c_lower_test;
 
-TEST_CASE("C lowering calls a function by name", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+TEST_CASE("C lowering calls a function by name",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   CompileContext ctx(pep10_data_layout());
   ssa::Module module;
   lower_source(ctx,

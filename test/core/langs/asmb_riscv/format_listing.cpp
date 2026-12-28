@@ -42,7 +42,7 @@ std::string row(u32 address, u32 word, const std::string &source) {
 }
 } // namespace
 
-TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   SECTION("address, object code bytes, and source code") {
     const auto word = riscv::ADD.encode(riscv::Values{.rs1 = 2, .rs2 = 3, .rd = 1}).bits();
     const auto rows = listing_of("add x1, x2, x3");

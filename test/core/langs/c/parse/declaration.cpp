@@ -27,7 +27,8 @@
 
 using namespace c_parser_test;
 
-TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser retains declarations and macro sites",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(pep10_data_layout());
 
   SECTION("empty input") {
@@ -81,7 +82,7 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
 }
 
 TEST_CASE("C parser rejects a typeof specifier beside another type",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(
       ctx, "typeof(int) long tl; typeof(int) typeof(long) tt; long typeof(int) lt; typeof(int) struct S s;\n");
@@ -89,7 +90,8 @@ TEST_CASE("C parser rejects a typeof specifier beside another type",
   check_messages(ctx, ConflictingTypes, ConflictingTypes, ConflictingTypes, ConflictingTypes);
 }
 
-TEST_CASE("C parser binds struct and union tags", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser binds struct and union tags",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   // Tags have their own name space. The scope of a tag declared in a prototype ends at the ')'.
   const auto unit = parse_source(ctx, "struct S; const struct S *p; struct S *q; struct S; int S; union U *u;\n"
@@ -107,7 +109,7 @@ TEST_CASE("C parser binds struct and union tags", "[scope:core][scope:core.langs
 }
 
 TEST_CASE("C parser diagnoses invalid tags and empty declarations",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "struct S; union S; void f(union S *);\n"
@@ -125,7 +127,8 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
   CHECK(diagnostic.notes.front().where.span.lower() == support::Location(0, 7));
 }
 
-TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid enum tags and constants",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   // 'enum { A };' and 'enum F { B };' need no declarator.
   const auto unit = parse_source(ctx, "enum { A }; enum F { B }; enum { C = C }; enum G; struct S; enum S { D };\n"
@@ -138,7 +141,8 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][sc
                  ExpectedRightBrace);
 }
 
-TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser checks fixed underlying types",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   // The declarations through 'enum E7' come from C23 6.7.2.2p18, with ULLONG_MAX written as its value. The later ones
   // test other rules.
@@ -188,7 +192,8 @@ TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.lan
   check_messages(c17, EnumFixedUnderlyingTypeRequiresC23);
 }
 
-TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser completes struct and union definitions",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
@@ -233,7 +238,8 @@ TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope
   }
 }
 
-TEST_CASE("C parser caps member alignment with #pragma pack", "[scope:core][scope:core.langs][kind:int][arch:rv]") {
+TEST_CASE("C parser caps member alignment with #pragma pack",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:rv]") {
   CompileContext ctx(rv32_data_layout());
   // Sizes and alignments match GCC 15.2. A pack inside the braces applies to the record, as GCC reads the cap at the
   // '}'.
@@ -264,7 +270,7 @@ TEST_CASE("C parser caps member alignment with #pragma pack", "[scope:core][scop
 }
 
 TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "#pragma pack(2)\n"
                                       "#pragma pack(3)\n#pragma pack(pop)\n#pragma pack(foo)\n#pragma pack(1\n"
@@ -287,7 +293,8 @@ TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
   CHECK(layout_of("b") == ObjectLayout{5, 1});
 }
 
-TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid member lists",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "struct D { int a; }; struct D { long a; };\n"
@@ -330,7 +337,7 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
 }
 
 TEST_CASE("C parser compares a repeated struct, union or enum definition",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto standard : {CStd::C17, CStd::C23}) {
     CAPTURE(standard);
     CompileOptions options;
@@ -376,7 +383,8 @@ TEST_CASE("C parser compares a repeated struct, union or enum definition",
   }
 }
 
-TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid declaration specifiers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "short float bad; static extern int lost; inline int alias;\n"
                                       "typedef void V; typedef int T; typedef long T; T int y;\n"
@@ -412,7 +420,7 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
 }
 
 TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "extern int ra[]; int ra[3]; int ra[4]; int re(int); int re(long); int rg(); int rg(int);\n"
@@ -474,7 +482,8 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   }
 }
 
-TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid initializers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "typedef int Ti = 2; void fi(void) = 3; int ai[2] = 1;\n"
@@ -496,7 +505,7 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
 }
 
 TEST_CASE("C parser reads an underspecified initializer before declaring its identifier",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int c[2] = {sizeof c}; constexpr int sa[2] = {sizeof sa};\n"
                                       "constexpr int tb[1] = {sizeof(struct T { int x; })};\n");
@@ -507,7 +516,7 @@ TEST_CASE("C parser reads an underspecified initializer before declaring its ide
 }
 
 TEST_CASE("C parser requires a complete type for an object without linkage",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   // The type must be complete by the end of the declarator, or of the init-declarator if there is an initializer
   // (C23 6.7p8). 'extern' gives linkage, so 'c' is exempt.
   check_messages("struct S;\nvoid f(void) { int a[]; struct S s; static int b[]; extern int c[]; int d[] = {1}; }\n",
@@ -515,7 +524,8 @@ TEST_CASE("C parser requires a complete type for an object without linkage",
                  to_string(UnknownStorageSize, "b"));
 }
 
-TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser reads braced initializers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   // The largest subscript sets the bound of an array of unknown size (C23 6.7.10p23). A subarray may omit its braces
   // (C23 6.7.10p21). Initialization continues after a designated subobject (C23 6.7.10p18), and a later initializer
@@ -628,7 +638,8 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   check_messages(c17_ctx, EmptyInitializerRequiresC23);
 }
 
-TEST_CASE("C parser reads #embed in initializers and expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser reads #embed in initializers and expressions",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   ctx.vfs().add_file("/r.bin", "ABCDEF");
   const auto unit = parse_source(
@@ -670,7 +681,7 @@ TEST_CASE("C parser reads #embed in initializers and expressions", "[scope:core]
 }
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   SECTION("C89 permits an omitted type and rejects long long and bracket keywords") {
     CompileOptions options;
     options.std = CStd::C89;
@@ -705,7 +716,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
 }
 
 TEST_CASE("C parser yields pending declarators before pulling more input",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("main.c", "unsigned a, b;\n#include \"missing.h\"\n"));
@@ -722,7 +733,7 @@ TEST_CASE("C parser yields pending declarators before pulling more input",
 }
 
 TEST_CASE("C declaration parsing pulls preprocessing input on demand",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("main.c", "int first;\n#include \"missing.h\"\nint second;\n"));

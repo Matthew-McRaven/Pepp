@@ -26,7 +26,8 @@
 
 using namespace c_parser_test;
 
-TEST_CASE("C parser diagnoses invalid array bounds", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid array bounds",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa;\n"
                                       "int zq[1 - 1]; int ng[-1]; int nc[qa]; char tl[4294967296][1 / 0];\n"
@@ -38,7 +39,8 @@ TEST_CASE("C parser diagnoses invalid array bounds", "[scope:core][scope:core.la
                  ConstantShiftOutOfRange, ConstantOverflow, NotConstant, NotConstant, ConstantOverflow, NotConstant);
 }
 
-TEST_CASE("C parser requires constant initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser requires constant initializers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int nz = qa; int *nr = &qa; int *ns = nr;\n"
                                       "float fv; float fy = fv + 1; int *nt = &*nr; int ov = (int)1e10;\n");
@@ -48,7 +50,8 @@ TEST_CASE("C parser requires constant initializers", "[scope:core][scope:core.la
                  ConstantOverflow);
 }
 
-TEST_CASE("C parser checks arithmetic constant initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser checks arithmetic constant initializers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "static int a = 1.0 < 2.0; static int b = (int)(1.5 + 1.0) + 1;\n"
                                       "static double d = 1 ? 1.0 : 2.0;\n"
@@ -68,7 +71,8 @@ TEST_CASE("C parser checks arithmetic constant initializers", "[scope:core][scop
   CHECK(std::get<FloatingValue>(*sum).value == 3.0);
 }
 
-TEST_CASE("C parser checks address constants with an offset", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser checks address constants with an offset",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int a[4]; int *ip; int n; int *pa = a + 2, *pb = &a[1], *pc = 2 + a, *pd = &a[3] - 1;\n"
@@ -82,7 +86,7 @@ TEST_CASE("C parser checks address constants with an offset", "[scope:core][scop
 }
 
 TEST_CASE("C parser evaluates address constants to a base and an offset",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int a[4]; struct { char c; int m; } s;\n"
@@ -108,7 +112,8 @@ TEST_CASE("C parser evaluates address constants to a base and an offset",
   }
 }
 
-TEST_CASE("C parser checks conditional address constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser checks conditional address constants",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit =
       parse_source(ctx, "int a[4], b[4], n; int *ip; char *ca = (char *)&n; int *cb = (int *)0x10;\n"
@@ -121,7 +126,8 @@ TEST_CASE("C parser checks conditional address constants", "[scope:core][scope:c
   check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer);
 }
 
-TEST_CASE("C parser checks address constants converted to _Bool", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser checks address constants converted to _Bool",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int a[4], n; _Bool bp = &n; _Bool bq = a; _Bool bx = (_Bool)&n;\n");
   // 'bp' and 'bq' initialize a _Bool from an address constant (C23 6.6p9), converted like simple assignment (C23
@@ -131,7 +137,8 @@ TEST_CASE("C parser checks address constants converted to _Bool", "[scope:core][
   check_messages(ctx, NotConstantInitializer);
 }
 
-TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser reads constexpr objects as named constants",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(
       ctx, "constexpr int n = 3; constexpr int *null = nullptr; static int *copy = null;\n"
@@ -181,7 +188,7 @@ TEST_CASE("C parser reads constexpr objects as named constants", "[scope:core][s
 }
 
 TEST_CASE("C parser accepts a named constant as a structure initializer",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   parse_source(ctx, "struct P { int x, y; }; struct K { struct P p; int z; }; constexpr struct P cp = {1, 2};\n"
                     "constexpr struct P cq = cp; constexpr auto ct = cp; static struct P ss = cp;\n"
@@ -191,13 +198,13 @@ TEST_CASE("C parser accepts a named constant as a structure initializer",
 }
 
 TEST_CASE("C parser rejects an address in an automatic constexpr object",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   check_messages("struct Q { int *p; };\n"
                  "void g(void) { int l; constexpr struct Q cl = {&l}; }\n",
                  ConstexprPointerNotNull);
 }
 
-TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
@@ -219,7 +226,8 @@ TEST_CASE("C parser checks static assertions", "[scope:core][scope:core.langs][k
   }
 }
 
-TEST_CASE("C parser diagnoses malformed static assertions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses malformed static assertions",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int after;\n"
                                       "static_assert(after, \"x\"); static_assert(1, 2); static_assert 1;\n"
@@ -228,7 +236,8 @@ TEST_CASE("C parser diagnoses malformed static assertions", "[scope:core][scope:
   check_messages(ctx, NotConstant, ExpectedStringLiteral, ExpectedLeftParen);
 }
 
-TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser diagnoses invalid bit-precise integer types",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int one; _BitInt(-1) ec;\n"
                                       "_BitInt(65) ed; _BitInt 3 ee; _BitInt(3) int ef; _BitInt(one) eg;\n"
@@ -238,7 +247,8 @@ TEST_CASE("C parser diagnoses invalid bit-precise integer types", "[scope:core][
   check_messages(ctx, BitIntTooNarrow, BitIntTooWide, ExpectedLeftParen, ConflictingTypes, NotConstant);
 }
 
-TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser reads enumeration constants",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);
@@ -271,7 +281,8 @@ TEST_CASE("C parser reads enumeration constants", "[scope:core][scope:core.langs
   }
 }
 
-TEST_CASE("C parser types enumeration constants outside int", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser types enumeration constants outside int",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CAPTURE(layout.arch);
     CompileContext ctx(layout);

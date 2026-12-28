@@ -82,7 +82,7 @@ TEST_CASE("(new) Pep/10, MOVFLGA", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_movflg<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, mn("MOVFLGA"));
 }
-TEST_CASE("(new) Pep/9, MOVFLGA", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, MOVFLGA", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -94,7 +94,7 @@ TEST_CASE("(new) Pep/10, MOVAFLG", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_movflg<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, mn("MOVAFLG"));
 }
-TEST_CASE("(new) Pep/9, MOVAFLG", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, MOVAFLG", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -107,7 +107,7 @@ TEST_CASE("(new) Pep/10, MOVSPA", "[scope:core][scope:core.sim][kind:unit][arch:
   const Opcodes mn{pep::pep10::instructions};
   inner_movr<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::SP, Register::A, mn("MOVSPA"));
 }
-TEST_CASE("(new) Pep/9, MOVSPA", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, MOVSPA", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};

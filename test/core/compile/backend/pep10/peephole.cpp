@@ -21,12 +21,13 @@
 
 using pepp::tc::backend::pep10::run_peephole;
 
-TEST_CASE("Pep/10 peephole prints the recorded text", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Pep/10 peephole prints the recorded text",
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   check_cases(run_peephole, "peephole");
 }
 
 TEST_CASE("Pep/10 peephole keeps a pair with a volatile stack adjustment",
-          "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   const std::string_view source = R"(         SUBSP   2,i
          SUBSP   4,i)";
   CHECK(optimize(run_peephole, source, 1) == source);

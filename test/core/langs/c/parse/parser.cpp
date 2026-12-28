@@ -26,7 +26,8 @@
 using namespace c_parser_test;
 
 // Add a second target for an input only if its tree differs there.
-TEST_CASE("C parser builds the recorded syntax trees", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C parser builds the recorded syntax trees",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   const std::pair<std::string_view, pepp::tc::DataLayout> targets[] = {{"pep10", pep10_data_layout()},
                                                                        {"rv32", rv32_data_layout()}};
   for (const auto &input : case_files::list("langs/c/parse/cases", ".c")) {

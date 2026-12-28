@@ -18,7 +18,8 @@
 #include <catch/catch.hpp>
 #include "core/langs/c/context.hpp"
 
-TEST_CASE("C keyword classification by dialect", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C keyword classification by dialect",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 

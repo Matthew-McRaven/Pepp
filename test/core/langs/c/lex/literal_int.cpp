@@ -22,7 +22,7 @@
 #include <variant>
 #include "core/langs/c/lex/literal_int.hpp"
 
-TEST_CASE("C integer literals", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C integer literals", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   const auto pep = pep10_data_layout();

@@ -24,7 +24,7 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "parse_function.hpp"
 
-TEST_CASE("Indexed addresses", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("Indexed addresses", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using ssa::IndexedAddress;
 

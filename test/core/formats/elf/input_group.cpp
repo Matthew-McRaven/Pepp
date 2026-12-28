@@ -90,7 +90,7 @@ template <class Group> ElfFileID add_elf(Group &group, const std::string &path) 
 }
 } // namespace
 
-TEST_CASE("PackedInputElfGroup", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
+TEST_CASE("PackedInputElfGroup", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum InputGroupError::Code;
   const auto a_bytes = single_section_bytes({0x01, 0x02, 0x03}, 0x100);
   const auto b_bytes = single_section_bytes({0x04, 0x05}, 0x200);

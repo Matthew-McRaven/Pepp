@@ -20,7 +20,7 @@
 #include <stdexcept>
 #include "../run_pass.hpp"
 
-TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
   CHECK(counter_value(run_case_function("build_ssa", "g"), BuildSSACounter::BlockParamsInserted) == 1);

@@ -20,7 +20,8 @@
 #include <catch/catch.hpp>
 #include "parse_function.hpp"
 
-TEST_CASE("Pep/10 argument locations", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Pep/10 argument locations",
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
   using backend::pep10::ArgumentLocation, backend::pep10::ArgumentLocations;
 

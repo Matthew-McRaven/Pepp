@@ -30,7 +30,7 @@ struct Row {
 };
 } // namespace
 
-TEST_CASE("DWARF line program from GCC", "[scope:dwarf][kind:unit][arch:riscv]") {
+TEST_CASE("DWARF line program from GCC", "[scope:dwarf][kind:unit][arch:rv]") {
   // Built from data/line_info.c by data/Makefile, which keeps only the line number sections.
   constexpr auto E = ElfEndian::le;
   QFile file(":/dwarf/line_info.elf");

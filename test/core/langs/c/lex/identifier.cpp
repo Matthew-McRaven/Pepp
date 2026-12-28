@@ -19,7 +19,7 @@
 #include <string_view>
 #include "core/langs/c/lex/identifier.hpp"
 
-TEST_CASE("C identifier scanning", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C identifier scanning", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
 
   struct Case {
@@ -52,7 +52,7 @@ TEST_CASE("C identifier scanning", "[scope:core][scope:core.langs][kind:unit][ar
   }
 }
 
-TEST_CASE("C identifier UCN expansion", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C identifier UCN expansion", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using pepp::tc::c::expand_ucns;
   using namespace std::string_view_literals;
 

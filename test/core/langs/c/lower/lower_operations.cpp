@@ -26,7 +26,7 @@
 using namespace c_lower_test;
 
 TEST_CASE("C lowering selects operations by signedness and survives a context reset",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   // The conversions in n and t depend on the width of int.
   constexpr std::string_view pep10_conversions = R"(define @n() -> s8 {
 ^bb0:
@@ -147,7 +147,8 @@ define @c() -> {1} {{
   }
 }
 
-TEST_CASE("C lowering reports unimplemented constructs", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C lowering reports unimplemented constructs",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   using enum LowerErrorCode;
   constexpr std::pair<LowerErrorCode, std::string_view> sources[] = {
       {VariadicDefinition, "void f(int n, ...) {}"},

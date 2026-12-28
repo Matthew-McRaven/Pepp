@@ -49,7 +49,7 @@ auto make_system(bool has_pwroff) {
 }
 } // namespace
 
-TEST_CASE("Pep/9 executing STOP affects pwrOff", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
+TEST_CASE("Pep/9 executing STOP affects pwrOff", "[scope:core][scope:core.sim][kind:unit][arch:pep9][!throws]") {
   CHECK_THROWS_AS(make_system(false), std::logic_error);
 
   const auto stop = std::ranges::find(pep::pep9::instructions, "STOP", &pep::InstructionDefinition::mnemonic);

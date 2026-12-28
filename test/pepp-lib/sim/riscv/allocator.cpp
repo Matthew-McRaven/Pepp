@@ -54,7 +54,7 @@ static std::tuple<Allocation, size_t> realloc_random(riscv::Arena &arena, uint64
   return {a, size};
 }
 
-TEST_CASE("RISC-V basic heap usage", "[scope:sim][kind:int][arch:RV]") {
+TEST_CASE("RISC-V basic heap usage", "[scope:sim][kind:int][arch:rv]") {
   riscv::Arena arena{BEGIN, END};
   std::vector<Allocation> allocs;
 
@@ -124,7 +124,7 @@ TEST_CASE("RISC-V basic heap usage", "[scope:sim][kind:int][arch:RV]") {
   allocs.clear();
 }
 
-TEST_CASE("RISC-V heap allocate too many chunks", "[scope:sim][kind:int][arch:RV][!throws]") {
+TEST_CASE("RISC-V heap allocate too many chunks", "[scope:sim][kind:int][arch:rv][!throws]") {
   REQUIRE_THROWS([] {
     riscv::Arena arena{BEGIN, END};
     while (true) arena.malloc(4);

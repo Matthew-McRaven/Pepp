@@ -24,7 +24,8 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
-TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C pointer types retain qualifiers at each level",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
@@ -97,7 +98,7 @@ TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope
   }
 }
 
-TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 

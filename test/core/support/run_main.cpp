@@ -17,7 +17,7 @@
 
 #include "run_main.hpp"
 
-TEST_CASE("Pep/10 run_main", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
+TEST_CASE("Pep/10 run_main", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:int][arch:pep10]") {
   // add() takes 0x1234 and 0x5A79 on the stack, and returns their sum in A and their difference in X.
   const RunResult result = run_main(R"(
 main:    SUBSP   4,i

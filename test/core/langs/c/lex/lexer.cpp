@@ -40,7 +40,8 @@ std::string with_leading_flags(const Token &token) {
 }
 } // namespace
 
-TEST_CASE("C lexer tokens, splicing, and spacing", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C lexer tokens, splicing, and spacing",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using pepp::tc::lex::TokenCategory;
   using pepp::tc::support::Location;
   using namespace pepp::tc;
