@@ -16,6 +16,7 @@
 
 #pragma once
 #include <CLI11.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -24,6 +25,7 @@
 #include "../../task.hpp"
 #include "../name_value.hpp"
 #include "core/integers.h"
+#include "core/sim/cores/cpu/pep/flat_profile.hpp"
 
 class System;
 
@@ -52,6 +54,8 @@ public:
     bool trace_stats = false;
     // The length of the longest opcode sequence to count. 0 means no histogram.
     u32 histogram_max_length = 0;
+    // Print the number of instructions executed by each function to stderr.
+    bool flat_profile = false;
     // Fail after this many system ticks. 0 means no limit.
     u64 max_steps = 0;
     // Input object code files and the device into which they should be loaded.
@@ -76,6 +80,8 @@ private:
   int do_print(System &system);
 
   Options &_opts;
+  // Set under --flat-profile. do_load() adds the functions of each object file.
+  std::optional<FlatProfile> _flat_profile;
 };
 
 // Splits [<device>=]<file> on its first '='.
@@ -134,6 +140,12 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
                    "longest sequence.")
       ->option_text("<count>")
       ->check(CLI::PositiveNumber)
+      ->needs(trace_stats);
+  pemu->add_flag("--flat-profile", opts.flat_profile,
+                 "Print the number of instructions executed in each function to stderr, without those of its callees. "
+                 "Requires debugging information, so pass -g to cc when compiling and when linking. "
+                 "Lists an assembly function only if it has a .SIZE directive. Outside the operating system, steps in "
+                 "other code count as <unknown>.")
       ->needs(trace_stats);
   pemu->add_option(
           "--max-steps", opts.max_steps,
