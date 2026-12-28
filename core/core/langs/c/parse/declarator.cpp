@@ -55,13 +55,13 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
 }
 
 // Consume and return the leading pointers in source order. Reject an _Atomic qualifier.
-std::expected<std::vector<PointerDeclarator>, ParseError> parse_pointer(Cursor &tokens, const CompileContext &ctx) {
+std::vector<PointerDeclarator> parse_pointer(Cursor &tokens, const CompileContext &ctx) {
   std::vector<PointerDeclarator> pointers;
   while (const Token *star = match(tokens, Punct::Star)) {
     PointerDeclarator pointer{.site = *star};
     while (const auto keyword = qualifier_at(tokens.peek(), ctx)) {
       if (!add_qualifier(pointer.qualifiers, *keyword))
-        return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()});
+        throw ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()};
       tokens.advance();
     }
     pointers.push_back(pointer);
@@ -77,33 +77,24 @@ bool starts_parameter_list(Cursor &tokens, const CompileContext &ctx, const Scop
 }
 
 // Consume the parameter list after a '(' and return a function chunk located at that '('.
-std::expected<DeclaratorChunk, ParseError> parse_function_suffix(ParserState &parser, SourceSite open) {
-  auto list = parse_parameter_type_list(parser);
-  if (!list) return std::unexpected(list.error());
-  else return FunctionDeclarator{std::move(*list), open};
+DeclaratorChunk parse_function_suffix(ParserState &parser, SourceSite open) {
+  return FunctionDeclarator{parse_parameter_type_list(parser), open};
 }
 
 // Consume and return a name, a parenthesized declarator, or an abstract declarator's parameter list. With an optional
 // name, there may be none.
-std::expected<Declarator, ParseError> parse_direct_declarator(ParserState &parser, DeclaratorName name_rule) {
+Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule) {
   if (!next_is(parser.tokens, Punct::LParen)) {
     if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Ident)
       return Declarator{};
-    const auto name = expect_name(parser.tokens, parser.ctx);
-    if (!name) return std::unexpected(name.error());
-    else return Declarator{*name, {}};
+    return Declarator{expect_name(parser.tokens, parser.ctx), {}};
   }
   const SourceSite open = parser.tokens.advance();
-  if (name_rule == DeclaratorName::Optional && starts_parameter_list(parser.tokens, parser.ctx, parser.symbols)) {
-    const auto function = parse_function_suffix(parser, open);
-    if (!function) return std::unexpected(function.error());
-    else return Declarator{std::nullopt, {*function}};
-  }
+  if (name_rule == DeclaratorName::Optional && starts_parameter_list(parser.tokens, parser.ctx, parser.symbols))
+    return Declarator{std::nullopt, {parse_function_suffix(parser, open)}};
   auto grouped = parse_declarator(parser, name_rule);
-  if (!grouped) return grouped;
-  else if (const auto closed = expect_punct(parser.tokens, Punct::RParen); !closed)
-    return std::unexpected(closed.error());
-  else return grouped;
+  expect_punct(parser.tokens, Punct::RParen);
+  return grouped;
 }
 
 // Returns the qualifier or the first 'static' at the token, or nullopt if it is neither.
@@ -113,49 +104,39 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 }
 
 // Consume one array suffix, rejecting _Atomic and 'static' without a bound (C23 6.7.6.2p3).
-std::expected<DeclaratorChunk, ParseError> parse_array_suffix(ParserState &parser) {
+DeclaratorChunk parse_array_suffix(ParserState &parser) {
   ArrayDeclarator array{.site = parser.tokens.advance()};
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
     if (parser.ctx.options().std < CStd::C99)
-      return std::unexpected(ParseError{ParseErrorCode::BracketKeywordRequiresC99, parser.tokens.peek()});
+      throw ParseError{ParseErrorCode::BracketKeywordRequiresC99, parser.tokens.peek()};
     else if (*keyword == Keyword::Static) array.is_static = true;
     else if (!add_qualifier(array.qualifiers, *keyword))
-      return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, parser.tokens.peek()});
+      throw ParseError{ParseErrorCode::UnsupportedSpecifier, parser.tokens.peek()};
     parser.tokens.advance();
   }
   if (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrack)) {
-    auto bound = parse_conditional_expression(parser);
-    if (!bound) return std::unexpected(bound.error());
-    array.bound = parser.ctx.long_arena().make<Expression>(std::move(*bound));
+    array.bound = parser.ctx.long_arena().make<Expression>(parse_conditional_expression(parser));
   }
-  if (const auto closed = expect_punct(parser.tokens, Punct::RBrack); !closed) return std::unexpected(closed.error());
-  else if (array.is_static && !array.bound)
-    return std::unexpected(ParseError{ParseErrorCode::StaticWithoutBound, array.site});
-  else return array;
+  expect_punct(parser.tokens, Punct::RBrack);
+  if (array.is_static && !array.bound) throw ParseError{ParseErrorCode::StaticWithoutBound, array.site};
+  return array;
 }
 
 // Consume array and function suffixes, appending their chunks left to right.
-std::expected<void, ParseError> parse_suffixes(ParserState &parser, std::vector<DeclaratorChunk> &chunks) {
-  while (next_is(parser.tokens, Punct::LBrack) || next_is(parser.tokens, Punct::LParen)) {
-    const auto suffix = next_is(parser.tokens, Punct::LBrack) ? parse_array_suffix(parser)
-                                                              : parse_function_suffix(parser, parser.tokens.advance());
-    if (!suffix) return std::unexpected(suffix.error());
-    chunks.push_back(*suffix);
-  }
-  return {};
+void parse_suffixes(ParserState &parser, std::vector<DeclaratorChunk> &chunks) {
+  while (next_is(parser.tokens, Punct::LBrack) || next_is(parser.tokens, Punct::LParen))
+    chunks.push_back(next_is(parser.tokens, Punct::LBrack) ? parse_array_suffix(parser)
+                                                           : parse_function_suffix(parser, parser.tokens.advance()));
 }
 
 } // namespace
 
-std::expected<Declarator, ParseError> parse_declarator(ParserState &parser, DeclaratorName name_rule) {
+Declarator parse_declarator(ParserState &parser, DeclaratorName name_rule) {
   const auto pointers = parse_pointer(parser.tokens, parser.ctx);
-  if (!pointers) return std::unexpected(pointers.error());
   auto declarator = parse_direct_declarator(parser, name_rule);
-  if (!declarator) return declarator;
-  else if (const auto suffixes = parse_suffixes(parser, declarator->chunks); !suffixes)
-    return std::unexpected(suffixes.error());
+  parse_suffixes(parser, declarator.chunks);
   // The last '*' is nearest to the name.
-  declarator->chunks.insert(declarator->chunks.end(), pointers->rbegin(), pointers->rend());
+  declarator.chunks.insert(declarator.chunks.end(), pointers.rbegin(), pointers.rend());
   return declarator;
 }
 

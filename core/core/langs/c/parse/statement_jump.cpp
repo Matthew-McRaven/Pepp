@@ -25,7 +25,7 @@ namespace {
 // ';' (C23 6.8.6)
 // Returns the jump statement. Recovery skips through the next ';', so callers must reject a misplaced jump first.
 Statement parse_jump_semicolon(Cursor &tokens, const Token &keyword, StatementNode node) {
-  value_or_throw(expect_punct(tokens, Punct::Semi));
+  expect_punct(tokens, Punct::Semi);
   return Statement{keyword, node};
 }
 
@@ -36,7 +36,7 @@ std::optional<Expression> parse_return_value(ParserState &parser, const Token &k
   if (next_is(parser.tokens, Punct::Semi)) {
     if (is_void(result)) return std::nullopt;
     else throw ParseError{ParseErrorCode::ReturnMissingExpression, keyword};
-  } else if (const auto value = value_or_throw(parse_expression(parser)); is_void(result))
+  } else if (const auto value = parse_expression(parser); is_void(result))
     throw ParseError{ParseErrorCode::ReturnHasExpression, keyword};
   // Convert as if by assignment (C23 6.8.6.4p3).
   else if (const auto converted = convert_for_assignment(value, {result, {}}, parser.ctx); !converted)
@@ -48,7 +48,7 @@ std::optional<Expression> parse_return_value(ParserState &parser, const Token &k
 
 Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
-  const auto name = value_or_throw(expect_name(tokens, ctx));
+  const auto name = expect_name(tokens, ctx);
   const auto jump = parse_jump_semicolon(tokens, keyword, GotoStatement{name.ident_id()});
   // A label may follow its 'goto', so parse_function_body checks each target after the body.
   function.label_names->goto_labels.push_back(name);
@@ -72,8 +72,7 @@ Statement parse_continue_statement(Cursor &tokens, const FunctionScopeInfo &func
 Statement parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();
   const auto value = parse_return_value(parser, keyword, function.result);
-  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
-  return Statement{keyword, ReturnStatement{value}};
+  return parse_jump_semicolon(parser.tokens, keyword, ReturnStatement{value});
 }
 
 } // namespace pepp::tc::c

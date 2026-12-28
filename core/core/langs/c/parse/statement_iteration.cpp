@@ -36,9 +36,8 @@ Expression parse_do_condition(ParserState &parser) {
   if (keyword_at(parser.tokens.peek(), parser.ctx) != Keyword::While)
     throw missing_syntax(ParseErrorCode::ExpectedWhile, parser.tokens);
   parser.tokens.advance();
-  const auto condition =
-      parse_parenthesized_or_throw(parser.tokens, [&] { return parse_controlling_expression(parser); });
-  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
+  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_controlling_expression(parser); });
+  expect_punct(parser.tokens, Punct::Semi);
   return condition;
 }
 
@@ -76,7 +75,7 @@ const Statement *parse_for_init(ParserState &parser) {
 std::optional<Expression> parse_for_condition(ParserState &parser) {
   if (match(parser.tokens, Punct::Semi)) return std::nullopt;
   const auto condition = parse_controlling_expression(parser);
-  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
+  expect_punct(parser.tokens, Punct::Semi);
   return condition;
 }
 
@@ -84,7 +83,7 @@ std::optional<Expression> parse_for_condition(ParserState &parser) {
 // Returns expression-3 of a 'for' statement, or nullopt if it is omitted. Leaves the ')' unconsumed.
 std::optional<Expression> parse_for_increment(ParserState &parser) {
   if (next_is(parser.tokens, Punct::RParen)) return std::nullopt;
-  else return value_or_throw(parse_expression(parser));
+  else return parse_expression(parser);
 }
 
 // [<expression>] ';' [<expression>] ';' [<expression>] (C23 6.8.5)
@@ -102,8 +101,7 @@ Statement parse_while_statement(ParserState &parser, const FunctionScopeInfo &fu
   const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the loop, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
-  const auto condition =
-      parse_parenthesized_or_throw(parser.tokens, [&] { return parse_controlling_expression(parser); });
+  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_controlling_expression(parser); });
   const auto body = parse_loop_body(parser, function);
   return Statement{keyword, WhileStatement{condition, body}};
 }
@@ -121,7 +119,7 @@ Statement parse_for_statement(ParserState &parser, const FunctionScopeInfo &func
   const Token &keyword = parser.tokens.advance();
   // The scope of a clause-1 declaration ends with the 'for' statement, a block (C23 6.8p1, p3, 6.8.5.3p1).
   const ParseScope scope(parser.symbols);
-  auto node = parse_parenthesized_or_throw(parser.tokens, [&] { return parse_for_clauses(parser); });
+  auto node = parse_parenthesized(parser.tokens, [&] { return parse_for_clauses(parser); });
   node.body = parse_loop_body(parser, function);
   return Statement{keyword, node};
 }

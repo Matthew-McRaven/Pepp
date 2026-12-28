@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
@@ -34,7 +33,7 @@ bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, c
 
 // <parenthesized-type-name> ::= '(' <type-name> ')' (C23 6.5.4)
 // Returns the named type. The next token must be the '(' accepted by starts_parenthesized_type_name.
-std::expected<QualifiedType, ParseError> parse_parenthesized_type_name(ParserState &parser);
+QualifiedType parse_parenthesized_type_name(ParserState &parser);
 
 // A type name with the specifiers it was read with. Only a compound literal's type name may have an alignment specifier
 // (C23 6.7.5p2) or a storage-class specifier (C23 6.5.2.5p1).
@@ -43,9 +42,9 @@ struct TypeName {
   DeclarationSpecifiers specifiers;
 };
 
-// '(' <type-name> ')' (C23 6.5.2.5p1, 6.5.4)
+// '(' [<storage-class-specifiers>] <type-name> ')' (C23 6.5.2.5p1, 6.5.4)
 // Returns the type with its specifiers. The next token must be the '(' accepted by starts_parenthesized_type_name.
-std::expected<TypeName, ParseError> parse_parenthesized_type_name_with_specifiers(ParserState &parser);
+TypeName parse_parenthesized_type_name_with_specifiers(ParserState &parser);
 
 // Returns an error at a storage-class specifier, or else at the first 'alignas', or nullopt if neither is written.
 // Callers must report the error unless a compound literal follows the type name.
@@ -54,6 +53,6 @@ std::optional<ParseError> type_name_specifier_error(const TypeName &name);
 // <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
 // Returns the type derived from the specifiers and the declarator. The buffer must hold a consumed token, as for
 // parse_declarator.
-std::expected<QualifiedType, ParseError> parse_type_name(ParserState &parser);
+QualifiedType parse_type_name(ParserState &parser);
 
 } // namespace pepp::tc::c

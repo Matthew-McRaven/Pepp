@@ -31,51 +31,46 @@ struct AssignmentOperands {
   TypeRef computation_result;
 };
 
-// Returns the converted right operand, with the computation types of a compound operator. Returns InvalidAssignment at
-// the operator token if '=' rejects the operand types (C23 6.5.16.1p1), and InvalidOperands there if a compound
-// operator does (C23 6.5.16.2p1, p2).
-std::expected<AssignmentOperands, ParseError> convert_operands(std::optional<expr::BinaryOp> op, const Token &token,
-                                                               const Expression &target, const Expression &value,
-                                                               CompileContext &ctx) {
+// Returns the converted right operand, with the computation types of a compound operator. Enforces C23
+// 6.5.16.1p1 on '=' and C23 6.5.16.2p1 and p2 on the others.
+AssignmentOperands convert_operands(std::optional<expr::BinaryOp> op, const Token &token, const Expression &target,
+                                    const Expression &value, CompileContext &ctx) {
   if (!op) {
     const auto converted = convert_for_assignment(value, target.type, ctx);
-    if (!converted) return std::unexpected(ParseError{ParseErrorCode::InvalidAssignment, token});
+    if (!converted) throw ParseError{ParseErrorCode::InvalidAssignment, token};
     else return AssignmentOperands{*converted, {}, {}};
   }
   const auto types = compound_assignment_types(*op, bit_field_promoted_type(target, ctx),
                                                bit_field_promoted_type(value, ctx), ctx.types(), ctx.builtin_types());
-  if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperands, token));
+  if (!types) throw error_at(ParseErrorCode::InvalidOperands, token);
   // Convert the right operand to the right operand type of the binary operator (C23 6.5.16.2p4).
   return AssignmentOperands{convert_implicitly(value, types->rhs, ctx), types->lhs, types->result};
 }
 
-// Returns the rvalue of an assignment to the left operand, or NotAssignable, InvalidAssignment or InvalidOperands at
-// the operator token.
-std::expected<Expression, ParseError> apply_assignment(const Token &token, const Expression &target,
-                                                       const Expression &value, CompileContext &ctx) {
+// Returns the rvalue of an assignment to the left operand.
+Expression apply_assignment(const Token &token, const Expression &target, const Expression &value,
+                            CompileContext &ctx) {
   // The left operand must be a modifiable lvalue (C23 6.5.16p2).
-  if (!is_modifiable_lvalue(target)) return std::unexpected(ParseError{ParseErrorCode::NotAssignable, token});
+  if (!is_modifiable_lvalue(target)) throw ParseError{ParseErrorCode::NotAssignable, token};
   const auto op = compound_op_of(token);
   const auto operands = convert_operands(op, token, target, value, ctx);
-  if (!operands) return std::unexpected(operands.error());
   auto &arena = ctx.long_arena();
-  const AssignmentExpression node{op, arena.make<Expression>(target), arena.make<Expression>(operands->value),
-                                  operands->computation_lhs, operands->computation_result};
+  const AssignmentExpression node{op, arena.make<Expression>(target), arena.make<Expression>(operands.value),
+                                  operands.computation_lhs, operands.computation_result};
   return Expression{{target.type.type, {}}, ValueCategory::RValue, token, node};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_assignment_expression(ParserState &parser) {
+Expression parse_assignment_expression(ParserState &parser) {
   // Only a following operator distinguishes an assignment from a conditional expression, so read a conditional
   // expression first. apply_assignment rejects a non-lvalue.
   const auto target = parse_conditional_expression(parser);
-  if (!target || !is_assignment_op(parser.tokens.peek())) return target;
+  if (!is_assignment_op(parser.tokens.peek())) return target;
   const Token &token = parser.tokens.advance();
   // Recurse, so that assignment groups to the right (C23 6.5p3, 6.5.16p1).
   const auto value = parse_assignment_expression(parser);
-  if (!value) return value;
-  else return apply_assignment(token, *target, *value, parser.ctx);
+  return apply_assignment(token, target, value, parser.ctx);
 }
 
 } // namespace pepp::tc::c

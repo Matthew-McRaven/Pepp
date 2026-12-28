@@ -51,21 +51,21 @@ ParseError float_error(const Token &token, const FloatLiteralError &error) {
   PEPP_UNREACHABLE();
 }
 
-// Returns the floating constant denoted by a preprocessing number, or an error if it is malformed.
-std::expected<Expression, ParseError> float_constant(const Token &token, CompileContext &ctx) {
+// Returns the floating constant denoted by a preprocessing number.
+Expression float_constant(const Token &token, CompileContext &ctx) {
   const auto literal = parse_float_literal(token.text, ctx.layout(), ctx.options());
-  if (!literal) return std::unexpected(float_error(token, literal.error()));
+  if (!literal) throw float_error(token, literal.error());
   const QualifiedType type{ctx.builtin_types().get(literal->kind), {}};
   return Expression{type, ValueCategory::RValue, token, FloatingConstant{literal->value}};
 }
 
-// Returns the integer or floating constant denoted by a preprocessing number, or an error if it is malformed.
-std::expected<Expression, ParseError> number_constant(const Token &token, CompileContext &ctx) {
+// Returns the integer or floating constant denoted by a preprocessing number.
+Expression number_constant(const Token &token, CompileContext &ctx) {
   const auto literal = parse_int_literal(token.text, ctx.layout(), ctx.options());
   if (literal)
     return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
   else if (literal.error() == IntLiteralError::NotInteger) return float_constant(token, ctx);
-  else return std::unexpected(error_at(ParseErrorCode::InvalidNumber, token));
+  else throw error_at(ParseErrorCode::InvalidNumber, token);
 }
 
 // Returns an expression that refers to the entity declared for the token's name.
@@ -100,14 +100,13 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
 
 // Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
 // 6.5.1p4, 6.4.5p6).
-std::expected<Expression, ParseError> string_literal(Cursor &tokens, CompileContext &ctx) {
+Expression parse_string_literal(Cursor &tokens, CompileContext &ctx) {
   const auto joined = join_string_literals(parse_string_literals(tokens, ctx), ctx);
-  if (!joined) return std::unexpected(joined.error());
-  const QualifiedType element{ctx.builtin_types().code_unit_type(joined->encoding), {}};
-  const auto count = joined->bytes.size() / code_unit_size(joined->encoding, ctx.layout());
+  const QualifiedType element{ctx.builtin_types().code_unit_type(joined.encoding), {}};
+  const auto count = joined.bytes.size() / code_unit_size(joined.encoding, ctx.layout());
   // A code unit type is complete, so array_of always succeeds.
   const QualifiedType type{*ctx.types().array_of(element, count), {}};
-  return Expression{type, ValueCategory::LValue, joined->site, StringLiteral{joined->bytes, element.type}};
+  return Expression{type, ValueCategory::LValue, joined.site, StringLiteral{joined.bytes, element.type}};
 }
 
 // Replace the next token, an #embed resource, with one integer constant per byte, separated by ',' (C23 6.10.3.1p6,
@@ -126,55 +125,53 @@ void expand_embed(ParserState &parser) {
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
 // undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
 // (C23 6.2.1p7).
-std::expected<Expression, ParseError> identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
+Expression identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
   const auto *identifier = symbols.lookup(token.ident_id());
-  if (!identifier) return std::unexpected(error_at(ParseErrorCode::UnknownIdentifier, token));
+  if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
   else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)
-    return std::unexpected(error_at(ParseErrorCode::AppearsInOwnInitializer, token));
+    throw error_at(ParseErrorCode::AppearsInOwnInitializer, token);
   else if (object) return reference_to(object->type, ValueCategory::LValue, token, *identifier);
   else if (const auto *function = std::get_if<FunctionName>(identifier))
     return reference_to(function->type, ValueCategory::FunctionDesignator, token, *identifier);
   else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
     return Expression{constant->type, ValueCategory::RValue, token,
                       EnumerationConstant{token.ident_id(), constant->value}};
-  else return std::unexpected(error_at(ParseErrorCode::TypedefAsExpression, token));
+  else throw error_at(ParseErrorCode::TypedefAsExpression, token);
 }
 
-// Returns the parenthesized expression (C23 6.5.1p5), or ExpectedRightParen if the ')' is missing. Any other error
-// comes from the inner expression.
-std::expected<Expression, ParseError> parenthesized_expression(ParserState &parser) {
+// '(' <expression> ')' (C23 6.5.1)
+// Returns the parenthesized expression, sited at the '('.
+Expression parse_parenthesized_expression(ParserState &parser) {
   const SourceSite open = parser.tokens.peek();
   const auto inner = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
-  if (!inner) return inner;
-  const ParenthesizedExpression node{parser.ctx.long_arena().make<Expression>(*inner)};
-  return Expression{inner->type, inner->category, open, node};
+  const ParenthesizedExpression node{parser.ctx.long_arena().make<Expression>(inner)};
+  return Expression{inner.type, inner.category, open, node};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_primary_expression(ParserState &parser) {
+Expression parse_primary_expression(ParserState &parser) {
   const auto &token = parser.tokens.peek();
   const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
   const auto keyword = keyword_at(token, parser.ctx);
-  if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, parser.tokens));
-  else if (!is_diagnosed && token.is_punct(Punct::LParen)) return parenthesized_expression(parser);
+  if (next_is(parser.tokens, Punct::LParen)) return parse_parenthesized_expression(parser);
   else if (!is_diagnosed && token.is_category(CCategory::PPNumber))
     return number_constant(parser.tokens.advance(), parser.ctx);
   else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
     return character_constant(parser.tokens.advance(), parser.ctx);
-  else if (!is_diagnosed && token.is_category(CCategory::Embed)) {
+  else if (next_is_embed(parser.tokens)) {
     expand_embed(parser);
     return parse_primary_expression(parser);
-  } else if (next_is_string(parser.tokens)) return string_literal(parser.tokens, parser.ctx);
+  } else if (next_is_string(parser.tokens)) return parse_string_literal(parser.tokens, parser.ctx);
   else if (!is_diagnosed && keyword == Keyword::Generic) return parse_generic_selection(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an
   // unconsumed typedef name.
-  else if (!is_diagnosed && token.category == lex::TokenCategory::Ident && !keyword)
+  else if (next_is_name(parser.tokens, parser.ctx))
     return identifier_reference(parser.tokens.advance(), parser.symbols);
   // Leave any other token unconsumed for recovery.
-  else return std::unexpected(missing_syntax(ParseErrorCode::ExpectedExpression, token));
+  else throw missing_syntax_at_next(ParseErrorCode::ExpectedExpression, parser.tokens);
 }
 
 } // namespace pepp::tc::c

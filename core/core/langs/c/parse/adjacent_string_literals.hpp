@@ -15,11 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include <span>
 #include <string_view>
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/source_site.hpp"
 
@@ -43,10 +41,9 @@ bool next_is_string(Cursor &tokens);
 std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ctx);
 
 // Concatenate the literals and append a zero code unit. A literal without a prefix takes the prefix of the others.
-// Return MixedStringPrefixes at the first prefixed literal whose prefix differs from an earlier one (C23 6.4.5p2), or
-// UnconvertibleString at a literal the joined prefix cannot encode. Must have at least one literal.
-std::expected<AdjacentStringLiterals, ParseError> join_string_literals(std::span<Token *const> literals,
-                                                                       CompileContext &ctx);
+// Rejects differing prefixes (C23 6.4.5p2) and a literal the joined prefix cannot encode. Callers must pass at least
+// one literal.
+AdjacentStringLiterals join_string_literals(std::span<Token *const> literals, CompileContext &ctx);
 
 // Copy the source text of the literals into the long arena, separated by single spaces, and return a view of the copy.
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx);

@@ -24,19 +24,18 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns the unary operation on the converted operand.
-std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Token &token, const Expression &operand,
-                                                     CompileContext &ctx) {
+Expression apply_operator(expr::UnaryOp op, const Token &token, const Expression &operand, CompileContext &ctx) {
   const auto value = decay(operand, ctx);
   const auto types = unary_operand_types(op, bit_field_promoted_type(value, ctx), ctx.builtin_types());
   // '+' and '-' take an arithmetic operand, '~' an integer, and '!' a scalar (C23 6.5.3.3p1).
-  if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
+  if (!types) throw error_at(ParseErrorCode::InvalidOperand, token);
   const UnaryExpression node{op, ctx.long_arena().make<Expression>(convert_implicitly(value, types->operand, ctx))};
   return Expression{{types->result, {}}, ValueCategory::RValue, token, node};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_unary_expression(ParserState &parser) {
+Expression parse_unary_expression(ParserState &parser) {
   if (is_sizeof_alignof(parser.tokens.peek(), parser.ctx)) return parse_sizeof_alignof_expression(parser);
   else if (next_is(parser.tokens, Punct::Amp) || next_is(parser.tokens, Punct::Star))
     return parse_address_expression(parser);
@@ -45,8 +44,7 @@ std::expected<Expression, ParseError> parse_unary_expression(ParserState &parser
   if (!op) return parse_postfix_expression(parser);
   const Token &token = parser.tokens.advance();
   const auto operand = parse_cast_expression(parser);
-  if (!operand) return operand;
-  else return apply_operator(*op, token, *operand, parser.ctx);
+  return apply_operator(*op, token, operand, parser.ctx);
 }
 
 } // namespace pepp::tc::c

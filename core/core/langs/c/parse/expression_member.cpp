@@ -23,11 +23,11 @@ namespace {
 
 // Returns the operand of '.', or '*E1' for 'E1->m' (C23 6.5.2.3p4), which must have a complete structure or union type
 // (C23 6.5.2.3p1, p2).
-std::expected<Expression, ParseError> accessed_record(const Token &op, const Expression &operand, CompileContext &ctx) {
-  const auto record = op.is_punct(Punct::Arrow) ? apply_indirection(op, operand, ctx) : operand;
+Expression accessed_record(const Token &op, const Expression &operand, CompileContext &ctx) {
+  const auto record = op.is_punct(Punct::Arrow) ? apply_indirection(op, operand, ctx) : std::optional(operand);
   if (!record || !is_record(record->type.type) || !is_complete_object(record->type.type))
-    return std::unexpected(ParseError{ParseErrorCode::InvalidMemberAccess, op});
-  else return record;
+    throw ParseError{ParseErrorCode::InvalidMemberAccess, op};
+  else return *record;
 }
 
 // Returns the access to the named member, through each anonymous member that contains it. Callers must pass the member
@@ -45,16 +45,13 @@ Expression access_member(const Token &op, const Expression &record, const Member
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_member_access(Cursor &tokens, CompileContext &ctx,
-                                                          const Expression &operand) {
+Expression parse_member_access(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
   const Token &op = tokens.advance();
   const auto record = accessed_record(op, operand, ctx);
-  if (!record) return record;
   const auto name = expect_name(tokens, ctx);
-  if (!name) return std::unexpected(name.error());
-  const auto *member = find_member(*std::get<const RecordType *>(record->type.type), name->ident_id());
-  if (!member) return std::unexpected(error_at(ParseErrorCode::UnknownMember, *name));
-  else return access_member(op, *record, *member, name->ident_id(), ctx);
+  const auto *member = find_member(*std::get<const RecordType *>(record.type.type), name.ident_id());
+  if (!member) throw error_at(ParseErrorCode::UnknownMember, name);
+  else return access_member(op, record, *member, name.ident_id(), ctx);
 }
 
 } // namespace pepp::tc::c

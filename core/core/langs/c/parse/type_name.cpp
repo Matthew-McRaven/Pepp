@@ -23,18 +23,14 @@ namespace pepp::tc::c {
 
 namespace {
 
-// <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
+// [<storage-class-specifiers>] <specifier-qualifier-list> [<abstract-declarator>] (C23 6.5.2.5p1, 6.7.7)
 // Returns the derived type with the specifiers it was read with.
-std::expected<TypeName, ParseError> parse_type_name_with_specifiers(ParserState &parser) {
+TypeName parse_type_name_with_specifiers(ParserState &parser) {
   const auto specifiers = parse_compound_literal_specifiers(parser);
-  if (!specifiers) return std::unexpected(specifiers.error());
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
-  if (!declarator) return std::unexpected(declarator.error());
   // A type name's declarator is abstract (C23 6.7.7p1).
-  else if (declarator->name) return std::unexpected(error_at(ParseErrorCode::NameInTypeName, *declarator->name));
-  const auto type = derive_type(specifiers->type, declarator->chunks, parser.ctx);
-  if (!type) return std::unexpected(type.error());
-  else return TypeName{*type, *specifiers};
+  if (declarator.name) throw error_at(ParseErrorCode::NameInTypeName, *declarator.name);
+  return TypeName{derive_type(specifiers.type, declarator.chunks, parser.ctx), specifiers};
 }
 
 } // namespace
@@ -53,11 +49,11 @@ bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, c
   return starts_type_name_after(tokens, Punct::LParen, ctx, symbols);
 }
 
-std::expected<QualifiedType, ParseError> parse_parenthesized_type_name(ParserState &parser) {
+QualifiedType parse_parenthesized_type_name(ParserState &parser) {
   return parse_parenthesized(parser.tokens, [&] { return parse_type_name(parser); });
 }
 
-std::expected<TypeName, ParseError> parse_parenthesized_type_name_with_specifiers(ParserState &parser) {
+TypeName parse_parenthesized_type_name_with_specifiers(ParserState &parser) {
   return parse_parenthesized(parser.tokens, [&] { return parse_type_name_with_specifiers(parser); });
 }
 
@@ -68,11 +64,10 @@ std::optional<ParseError> type_name_specifier_error(const TypeName &name) {
   else return std::nullopt;
 }
 
-std::expected<QualifiedType, ParseError> parse_type_name(ParserState &parser) {
+QualifiedType parse_type_name(ParserState &parser) {
   const auto name = parse_type_name_with_specifiers(parser);
-  if (!name) return std::unexpected(name.error());
-  else if (const auto error = type_name_specifier_error(*name)) return std::unexpected(*error);
-  else return name->type;
+  if (const auto error = type_name_specifier_error(name)) throw *error;
+  else return name.type;
 }
 
 } // namespace pepp::tc::c

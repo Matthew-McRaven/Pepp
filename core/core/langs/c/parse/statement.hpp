@@ -15,10 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -47,10 +45,9 @@ bool starts_label(Cursor &tokens, const CompileContext &ctx);
 Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <compound-statement> ::= '{' [<block-item-list>] '}' (C23 6.8.2)
-// Returns the statements between the braces, reporting and omitting each failed item, or an error raised at EOF. The
-// next token must be the '{', and callers open the block's scope.
-std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserState &parser,
-                                                                      const FunctionScopeInfo &function);
+// Returns the statements between the braces, reporting and omitting each failed item. Rethrows an error raised at EOF.
+// The next token must be the '{', and callers open the block's scope.
+CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <block-item> ::= <label> (C23 6.8.2)
 // Returns the label with the statement after it, or with no statement when a declaration or '}' follows, which is an

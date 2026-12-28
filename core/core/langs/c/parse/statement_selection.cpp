@@ -36,7 +36,7 @@ const Statement *parse_else_body(ParserState &parser, const FunctionScopeInfo &f
 // Returns the controlling expression as an rvalue. The integer promotions determine its type (C23 6.8.4.2p5). Throws
 // ParseError for a non-integer type (C23 6.8.4.2p1).
 Expression parse_switch_condition(ParserState &parser) {
-  const auto expression = value_or_throw(parse_expression(parser));
+  const auto expression = parse_expression(parser);
   // Compute a bit-field's promoted type before converting, since the conversion hides the field's width.
   const auto value = decay(expression, parser.ctx);
   const auto promoted = integer_promotion(bit_field_promoted_type(value, parser.ctx), parser.ctx.builtin_types());
@@ -50,8 +50,7 @@ Statement parse_if_statement(ParserState &parser, const FunctionScopeInfo &funct
   const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the if statement, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
-  const auto condition =
-      parse_parenthesized_or_throw(parser.tokens, [&] { return parse_controlling_expression(parser); });
+  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_controlling_expression(parser); });
   const auto when_true = parse_secondary_block(parser, function);
   const auto when_false = parse_else_body(parser, function);
   return Statement{keyword, IfStatement{condition, when_true, when_false}};
@@ -61,7 +60,7 @@ Statement parse_switch_statement(ParserState &parser, const FunctionScopeInfo &f
   const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the switch statement, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
-  const auto condition = parse_parenthesized_or_throw(parser.tokens, [&] { return parse_switch_condition(parser); });
+  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_switch_condition(parser); });
   SwitchInfo switch_info{.type = condition.type.type};
   // The body accepts 'break' (C23 6.8.6.3p1), and inherits 'continue' from an enclosing loop (C23 6.8.6.2p1).
   FunctionScopeInfo body_function = function;

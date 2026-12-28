@@ -31,7 +31,7 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
 Statement parse_declaration_statement(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
   std::vector<Declaration> declarations;
-  value_or_throw(parse_declaration(parser, declarations));
+  parse_declaration(parser, declarations);
   const auto stored_declarations = parser.ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
   return Statement{start, DeclarationStatement{stored_declarations}};
 }
@@ -64,8 +64,7 @@ Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &functio
 
 } // namespace
 
-std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserState &parser,
-                                                                      const FunctionScopeInfo &function) {
+CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function) {
   parser.tokens.advance();
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
@@ -73,15 +72,15 @@ std::expected<CompoundStatement, ParseError> parse_compound_statement(ParserStat
     try {
       statements.push_back(parse_block_item(parser, function));
     } catch (const ParseError &error) {
-      // At EOF recovery has nothing to skip, so return the error for the top level to report once.
-      if (parser.tokens.peek().is_eof()) return std::unexpected(error);
+      // At EOF recovery has nothing to skip, so rethrow for the top level to report once.
+      if (parser.tokens.peek().is_eof()) throw;
       report_parse_error(parser.ctx, error, parser.tokens.peek());
       // The loop advances, since parse_declaration reads a leading specifier and recovery skips any other token.
       synchronize(parser.tokens, parser.tokens.matched_after(checkpoint.token_index()), parser.ctx, parser.symbols,
                   error.code);
     }
   }
-  if (const auto closed = expect_punct(parser.tokens, Punct::RBrace); !closed) return std::unexpected(closed.error());
+  expect_punct(parser.tokens, Punct::RBrace);
   return CompoundStatement{parser.ctx.long_arena().copy_array(std::span<const Statement>(statements))};
 }
 

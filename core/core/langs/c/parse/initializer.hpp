@@ -15,12 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include <variant>
 #include <vector>
 #include "core/integers.h"
 #include "core/langs/c/ast/expression.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 
@@ -54,10 +52,10 @@ struct ParsedInitializer {
 // <initializer> ::= <assignment-expression> | <braced-initializer> (C23 6.7.10)
 // <braced-initializer> ::= '{' '}' | '{' <initializer-list> [','] '}' (C23 6.7.10)
 // Returns the initializer unconverted, since no type is needed. Rejects '{}' before C23.
-std::expected<ParsedInitializer, ParseError> parse_initializer(ParserState &parser);
+ParsedInitializer parse_initializer(ParserState &parser);
 
-// Reads an initializer like parse_initializer, but returns an error at the caller's site if it declares a tag, which an
-// underspecified declaration forbids (C23 6.7p5).
-std::expected<ParsedInitializer, ParseError> parse_initializer_without_tags(ParserState &parser, SourceSite site);
+// Like parse_initializer, but throws at the caller's site on a tag declaration, which an underspecified declaration
+// forbids (C23 6.7p5).
+ParsedInitializer parse_initializer_without_tags(ParserState &parser, SourceSite site);
 
 } // namespace pepp::tc::c

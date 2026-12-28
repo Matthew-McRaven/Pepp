@@ -23,34 +23,30 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the rvalue that increments or decrements the operand, or NotAssignable or InvalidOperand sited at the
-// operator.
-std::expected<Expression, ParseError> apply_increment(IncrementOp op, const Token &token,
-                                                      const Expression &operand, CompileContext &ctx) {
+// Returns the rvalue that increments or decrements the operand, sited at the operator.
+Expression apply_increment(IncrementOp op, const Token &token, const Expression &operand, CompileContext &ctx) {
   // The operand must be a modifiable lvalue (C23 6.5.2.4p1, 6.5.3.1p1).
-  if (!is_modifiable_lvalue(operand)) return std::unexpected(ParseError{ParseErrorCode::NotAssignable, token});
+  if (!is_modifiable_lvalue(operand)) throw ParseError{ParseErrorCode::NotAssignable, token};
   // Type the update as 'E += 1' or 'E -= 1', with int as the appropriate type of the 1 (C23 6.5.2.4p2, p3, 6.5.3.1p2,
   // p3).
   const TypeRef one{ctx.builtin_types().get(IntKind::Int)};
   const auto types = compound_assignment_types(binary_op(op), bit_field_promoted_type(operand, ctx), one, ctx.types(),
                                                ctx.builtin_types());
-  if (!types) return std::unexpected(error_at(ParseErrorCode::InvalidOperand, token));
+  if (!types) throw error_at(ParseErrorCode::InvalidOperand, token);
   const IncrementExpression node{op, ctx.long_arena().make<Expression>(operand), types->lhs, types->result};
   return Expression{{operand.type.type, {}}, ValueCategory::RValue, token, node};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_prefix_increment(ParserState &parser) {
+Expression parse_prefix_increment(ParserState &parser) {
   const Token &token = parser.tokens.advance();
   const auto operand = parse_unary_expression(parser);
-  if (!operand) return operand;
   const auto op = token.is_punct(Punct::Plus2) ? IncrementOp::PrefixIncrement : IncrementOp::PrefixDecrement;
-  return apply_increment(op, token, *operand, parser.ctx);
+  return apply_increment(op, token, operand, parser.ctx);
 }
 
-std::expected<Expression, ParseError> parse_postfix_increment(Cursor &tokens, CompileContext &ctx,
-                                                              const Expression &operand) {
+Expression parse_postfix_increment(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
   const Token &token = tokens.advance();
   const auto op = token.is_punct(Punct::Plus2) ? IncrementOp::PostfixIncrement : IncrementOp::PostfixDecrement;
   return apply_increment(op, token, operand, ctx);

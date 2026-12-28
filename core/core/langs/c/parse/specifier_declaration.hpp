@@ -39,7 +39,6 @@
  */
 #pragma once
 
-#include <expected>
 #include <optional>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -142,17 +141,17 @@ bool starts_specifier(const Token &token, const CompileContext &ctx, const Scope
 // <declaration-specifiers> ::= <declaration-specifier>+ (C23 6.7)
 // Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations and an invalid _BitInt
 // width.
-std::expected<DeclarationSpecifiers, ParseError> parse_declaration_specifiers(ParserState &parser);
+DeclarationSpecifiers parse_declaration_specifiers(ParserState &parser);
 
 // <specifier-qualifier-list> ::= <type-specifier-qualifier>+ (C23 6.7.2.1)
-// Return the leading specifiers as parse_declaration_specifiers does, but reject a storage class and 'enum'
-// <identifier> <enum-type-specifier> without an enumerator list.
-std::expected<DeclarationSpecifiers, ParseError> parse_specifier_qualifier_list(ParserState &parser);
+// Return the leading specifiers as parse_declaration_specifiers does, but reject storage-class and function
+// specifiers, and 'enum' <identifier> <enum-type-specifier> without an enumerator list.
+DeclarationSpecifiers parse_specifier_qualifier_list(ParserState &parser);
 
 // [<storage-class-specifiers>] <specifier-qualifier-list> (C23 6.5.2.5p1)
 // Returns a type name's specifiers as parse_specifier_qualifier_list does, but accepts leading
 // 'static', 'thread_local', 'register' or 'constexpr' (C23 6.5.2.5p5) and rejects any other storage-class specifier.
 // Callers must reject a leading storage-class specifier unless a compound literal follows.
-std::expected<DeclarationSpecifiers, ParseError> parse_compound_literal_specifiers(ParserState &parser);
+DeclarationSpecifiers parse_compound_literal_specifiers(ParserState &parser);
 
 } // namespace pepp::tc::c

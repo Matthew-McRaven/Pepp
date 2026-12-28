@@ -17,6 +17,7 @@
 
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include <algorithm>
+#include <expected>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -121,8 +122,8 @@ EntityID entity_of(const OrdinaryIdentifier &identifier) {
   else return {};
 }
 
-std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, const Token &name,
-                                                   const OrdinaryIdentifier &identifier, CompileContext &ctx) {
+void declare_identifier(ScopedSymbolTable &symbols, const Token &name, const OrdinaryIdentifier &identifier,
+                        CompileContext &ctx) {
   const auto *previous = symbols.lookup_innermost(name.ident_id());
   // Declarations of one name with linkage denote one entity, even in different scopes (C23 6.2.2p2).
   if (!previous && linkage_of(identifier) != Linkage::None) {
@@ -130,9 +131,8 @@ std::expected<void, ParseError> declare_identifier(ScopedSymbolTable &symbols, c
     if (!previous) previous = symbols.lookup_external_scope(name.ident_id());
   }
   const auto declared = previous ? redeclare(*previous, identifier, ctx) : identifier;
-  if (!declared) return std::unexpected(error_at(declared.error(), name, site_of(*previous)));
+  if (!declared) throw error_at(declared.error(), name, site_of(*previous));
   symbols.define(name.ident_id(), *declared);
-  return {};
 }
 
 } // namespace pepp::tc::c

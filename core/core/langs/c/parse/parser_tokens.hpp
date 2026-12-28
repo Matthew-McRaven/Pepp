@@ -16,7 +16,6 @@
  */
 #pragma once
 
-#include <expected>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -77,6 +76,11 @@ inline ParseError missing_syntax(ParseErrorCode code, const Cursor &tokens) {
   return missing_syntax(code, site_after_token(*tokens.matched().back()));
 }
 
+// Returns an error for syntax missing at the next token, or just past the last consumed token at EOF.
+inline ParseError missing_syntax_at_next(ParseErrorCode code, Cursor &tokens) {
+  return tokens.peek().is_eof() ? missing_syntax(code, tokens) : missing_syntax(code, tokens.peek());
+}
+
 // Returns an error located at the token and quoting its text.
 inline ParseError error_at(ParseErrorCode code, const Token &token) { return {code, token, token.text}; }
 
@@ -106,40 +110,47 @@ inline ParseErrorCode missing_punct_code(Punct punct) {
   throw std::logic_error("missing_punct_code: no error code for the punctuator");
 }
 
-// Consume the punctuator. If it is missing, return an error and leave the next token for recovery.
-inline std::expected<void, ParseError> expect_punct(Cursor &tokens, Punct punct) {
-  if (!match(tokens, punct)) return std::unexpected(missing_syntax(missing_punct_code(punct), tokens));
-  else return {};
+// Consume the punctuator. If it is missing, throw and leave the next token for recovery.
+inline void expect_punct(Cursor &tokens, Punct punct) {
+  if (!match(tokens, punct)) throw missing_syntax(missing_punct_code(punct), tokens);
 }
 
 // '(' <item> ')'
-// Return the parsed <item>, or the first error.
-template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) -> decltype(parse()) {
-  if (const auto open = expect_punct(tokens, Punct::LParen); !open) return std::unexpected(open.error());
+// Returns the parsed <item>.
+template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) {
+  expect_punct(tokens, Punct::LParen);
   auto item = parse();
-  if (!item) return item;
-  else if (const auto closed = expect_punct(tokens, Punct::RParen); !closed) return std::unexpected(closed.error());
-  else return item;
-}
-
-// '(' <item> ')'
-// Returns the parsed <item>, or throws the first error.
-template <class Parse> auto parse_parenthesized_or_throw(Cursor &tokens, Parse parse) {
-  value_or_throw(expect_punct(tokens, Punct::LParen));
-  auto item = parse();
-  value_or_throw(expect_punct(tokens, Punct::RParen));
+  expect_punct(tokens, Punct::RParen);
   return item;
 }
 
-// Read a non-keyword identifier. At EOF, place the error after the preceding token.
-inline std::expected<Token, ParseError> expect_name(Cursor &tokens, const CompileContext &ctx) {
+// Returns true if the next token is a non-keyword identifier without a preprocessing diagnostic.
+inline bool next_is_name(Cursor &tokens, const CompileContext &ctx) {
   const auto &token = tokens.peek();
-  if (token.is_eof()) return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, tokens));
-  else if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed) ||
-           keyword_at(token, ctx))
-    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedName, token));
+  return token.category == lex::TokenCategory::Ident && !token.has_flag(CTokenFlag::Diagnosed) &&
+         !keyword_at(token, ctx);
+}
+
+// Returns true if the next two tokens are a name and the punctuator. Consumes nothing.
+inline bool next_is_name_then(Cursor &tokens, const CompileContext &ctx, Punct punct) {
+  if (!next_is_name(tokens, ctx)) return false;
+  Cursor::Savepoint lookahead(tokens);
   tokens.advance();
-  return token;
+  const bool follows = next_is(tokens, punct);
+  lookahead.rollback();
+  return follows;
+}
+
+// Returns true if the next token is an #embed resource without a preprocessing diagnostic.
+inline bool next_is_embed(Cursor &tokens) {
+  const auto &token = tokens.peek();
+  return token.is_category(CCategory::Embed) && !token.has_flag(CTokenFlag::Diagnosed);
+}
+
+// Read a non-keyword identifier. At EOF, place the error after the preceding token.
+inline Token expect_name(Cursor &tokens, const CompileContext &ctx) {
+  if (next_is_name(tokens, ctx)) return tokens.advance();
+  else throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
 }
 
 } // namespace pepp::tc::c

@@ -16,9 +16,7 @@
  */
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/translation_unit.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -28,7 +26,6 @@ namespace pepp::tc::c {
 // <function-body> ::= <compound-statement> (C23 6.9.1)
 // Read the body with the identifiers and tags of the prototype scope visible, and store it in the definition. The
 // declaration must have a function type, and the next token must be the '{'.
-std::expected<void, ParseError> parse_function_body(ParserState &parser, Declaration &function,
-                                                    const ScopeDeclarations &prototype_scope);
+void parse_function_body(ParserState &parser, Declaration &function, const ScopeDeclarations &prototype_scope);
 
 } // namespace pepp::tc::c

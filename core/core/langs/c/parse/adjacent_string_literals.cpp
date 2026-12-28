@@ -22,28 +22,25 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the one prefix shared by the prefixed literals (None if there is none), or MixedStringPrefixes at the first
-// literal whose prefix differs (C23 6.4.5p2).
-std::expected<LiteralEncoding, ParseError> joined_encoding(std::span<Token *const> literals) {
+// Returns the literals' shared encoding prefix, or None. Rejects a mix of prefixes (C23 6.4.5p2).
+LiteralEncoding joined_encoding(std::span<Token *const> literals) {
   auto encoding = LiteralEncoding::None;
   for (const Token *literal : literals) {
     if (literal->encoding() == LiteralEncoding::None || literal->encoding() == encoding) continue;
-    else if (encoding != LiteralEncoding::None)
-      return std::unexpected(ParseError{ParseErrorCode::MixedStringPrefixes, *literal});
+    else if (encoding != LiteralEncoding::None) throw ParseError{ParseErrorCode::MixedStringPrefixes, *literal};
     else encoding = literal->encoding();
   }
   return encoding;
 }
 
-// Returns the code units of a literal in the joined encoding, or UnconvertibleString if the literal's text cannot be
-// encoded in it. The view may point into the short arena, so copy it before the next parse step. Decode again for a
-// literal with a different prefix, since escapes and source characters encode per prefix.
-std::expected<std::string_view, ParseError> code_units_of(const Token &literal, LiteralEncoding encoding,
-                                                          CompileContext &ctx) {
+// Returns the code units of a literal in the joined encoding. The view may point into the short arena, so copy it
+// before the next parse step. Decode again for a literal with a different prefix, since escapes and source characters
+// encode per prefix.
+std::string_view code_units_of(const Token &literal, LiteralEncoding encoding, CompileContext &ctx) {
   if (literal.encoding() == encoding) return literal.decoded_str;
   auto body = literal.text.substr(literal.text.find('"') + 1);
   const auto units = read_string_value(body, encoding, ctx.layout(), ctx.short_arena());
-  if (!units) return std::unexpected(ParseError{ParseErrorCode::UnconvertibleString, literal});
+  if (!units) throw ParseError{ParseErrorCode::UnconvertibleString, literal};
   else return *units;
 }
 
@@ -61,17 +58,14 @@ std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ct
   return ctx.short_arena().copy_array(tokens.matched().last(count));
 }
 
-std::expected<AdjacentStringLiterals, ParseError> join_string_literals(std::span<Token *const> literals,
-                                                                       CompileContext &ctx) {
+AdjacentStringLiterals join_string_literals(std::span<Token *const> literals, CompileContext &ctx) {
   const auto encoding = joined_encoding(literals);
-  if (!encoding) return std::unexpected(encoding.error());
   std::string bytes;
   for (const Token *literal : literals) {
-    if (const auto units = code_units_of(*literal, *encoding, ctx); !units) return std::unexpected(units.error());
-    else bytes += *units;
+    bytes += code_units_of(*literal, encoding, ctx);
   }
-  bytes.append(code_unit_size(*encoding, ctx.layout()), '\0');
-  return AdjacentStringLiterals{ctx.long_arena().copy_text(bytes), *encoding, *literals.front()};
+  bytes.append(code_unit_size(encoding, ctx.layout()), '\0');
+  return AdjacentStringLiterals{ctx.long_arena().copy_text(bytes), encoding, *literals.front()};
 }
 
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx) {

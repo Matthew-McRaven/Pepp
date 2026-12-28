@@ -15,12 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <expected>
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/initializer.hpp"
-#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 
 namespace pepp::tc::c {
@@ -36,13 +34,11 @@ struct InitializedObject {
 
 // Convert the initializer to the object's type (C23 6.7.10). Callers must pass a 'constexpr' object's const-qualified
 // type (C23 6.7.1p12) and its own storage duration (e.g., Automatic at block scope).
-std::expected<InitializedObject, ParseError> initialize_object(const ParsedInitializer &parsed, QualifiedType type,
-                                                               StorageDuration duration,
-                                                               const DeclarationSpecifiers &specifiers,
-                                                               CompileContext &ctx);
+InitializedObject initialize_object(const ParsedInitializer &parsed, QualifiedType type, StorageDuration duration,
+                                    const DeclarationSpecifiers &specifiers, CompileContext &ctx);
 
 // Returns the unconverted expression of a scalar's initializer, with or without braces (C23 6.7.9p2, 6.7.10p12).
 // Rejects '{}', a designator, a second '{' and an excess initializer.
-std::expected<Expression, ParseError> scalar_initializer_expression(const ParsedInitializer &parsed);
+Expression scalar_initializer_expression(const ParsedInitializer &parsed);
 
 } // namespace pepp::tc::c

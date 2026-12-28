@@ -22,11 +22,9 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the rvalue of a conditional operation with its second and third operands converted to their common type, or
-// InvalidCondition or InvalidConditionalOperands at the '?'.
-std::expected<Expression, ParseError> apply_conditional(const Token &question, const Expression &condition,
-                                                        const Expression &when_true, const Expression &when_false,
-                                                        CompileContext &ctx) {
+// Returns the rvalue of a conditional operation with its second and third operands converted to their common type.
+Expression apply_conditional(const Token &question, const Expression &condition, const Expression &when_true,
+                             const Expression &when_false, CompileContext &ctx) {
   const auto value = convert_to_rvalue(condition, ctx);
   const auto decayed_true = decay(when_true, ctx);
   const auto decayed_false = decay(when_false, ctx);
@@ -38,7 +36,7 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
   if (!type) {
     const auto code = type.error() == ConditionalError::Condition ? ParseErrorCode::InvalidCondition
                                                                   : ParseErrorCode::InvalidConditionalOperands;
-    return std::unexpected(ParseError{code, question});
+    throw ParseError{code, question};
   }
   auto &arena = ctx.long_arena();
   const ConditionalExpression node{arena.make<Expression>(value),
@@ -49,17 +47,15 @@ std::expected<Expression, ParseError> apply_conditional(const Token &question, c
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_conditional_expression(ParserState &parser) {
+Expression parse_conditional_expression(ParserState &parser) {
   const auto condition = parse_binary_expression(parser);
-  if (!condition || !next_is(parser.tokens, Punct::QMark)) return condition;
+  if (!next_is(parser.tokens, Punct::QMark)) return condition;
   const Token &question = parser.tokens.advance();
   const auto when_true = parse_expression(parser);
-  if (!when_true) return when_true;
-  else if (const auto colon = expect_punct(parser.tokens, Punct::Colon); !colon) return std::unexpected(colon.error());
+  expect_punct(parser.tokens, Punct::Colon);
   // Recurse, so that '?:' groups to the right (C23 6.5p3, 6.5.15p1).
   const auto when_false = parse_conditional_expression(parser);
-  if (!when_false) return when_false;
-  else return apply_conditional(question, *condition, *when_true, *when_false, parser.ctx);
+  return apply_conditional(question, condition, when_true, when_false, parser.ctx);
 }
 
 } // namespace pepp::tc::c

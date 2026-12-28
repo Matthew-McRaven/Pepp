@@ -40,16 +40,15 @@ std::optional<BinaryOperandTypes> chosen_operand_types(expr::BinaryOp op, const 
 
 } // namespace
 
-std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, const Token &token,
-                                                            const Expression &lhs, const Expression &rhs,
-                                                            CompileContext &ctx) {
+std::optional<Expression> apply_binary_operator(expr::BinaryOp op, const Token &token, const Expression &lhs,
+                                                const Expression &rhs, CompileContext &ctx) {
   const auto decayed_lhs = decay(lhs, ctx);
   const auto decayed_rhs = decay(rhs, ctx);
   const bool is_equality = expr::is_equality_op(op);
   const auto lhs_operand = is_equality ? convert_null_pointer(decayed_lhs, decayed_rhs.type.type, ctx) : decayed_lhs;
   const auto rhs_operand = is_equality ? convert_null_pointer(decayed_rhs, decayed_lhs.type.type, ctx) : decayed_rhs;
   const auto types = chosen_operand_types(op, lhs_operand, rhs_operand, ctx);
-  if (!types) return std::unexpected(ParseError{ParseErrorCode::InvalidOperands, token, expr::to_string(op)});
+  if (!types) return std::nullopt;
   auto &arena = ctx.long_arena();
   const BinaryExpression node{op, arena.make<Expression>(convert_implicitly(lhs_operand, types->lhs, ctx)),
                               arena.make<Expression>(convert_implicitly(rhs_operand, types->rhs, ctx))};
@@ -59,19 +58,16 @@ std::expected<Expression, ParseError> apply_binary_operator(expr::BinaryOp op, c
 namespace {
 
 // Read a cast expression and the operators after it whose precedence is at least the given minimum.
-std::expected<Expression, ParseError> parse_operators(ParserState &parser, int min_precedence) {
-  const auto first = parse_cast_expression(parser);
-  if (!first) return first;
-  Expression lhs = *first;
+Expression parse_operators(ParserState &parser, int min_precedence) {
+  Expression lhs = parse_cast_expression(parser);
   for (auto op = binary_op_of(parser.tokens.peek()); op && expr::precedence(*op) >= min_precedence;
        op = binary_op_of(parser.tokens.peek())) {
     const Token &token = parser.tokens.advance();
     // Read the right operand one precedence level higher, so that operators of equal precedence group to the left (C23
     // 6.5p3, 6.5.5 to 6.5.14).
     const auto rhs = parse_operators(parser, expr::precedence(*op) + 1);
-    if (!rhs) return rhs;
-    const auto applied = apply_binary_operator(*op, token, lhs, *rhs, parser.ctx);
-    if (!applied) return applied;
+    const auto applied = apply_binary_operator(*op, token, lhs, rhs, parser.ctx);
+    if (!applied) throw ParseError{ParseErrorCode::InvalidOperands, token, expr::to_string(*op)};
     lhs = *applied;
   }
   return lhs;
@@ -79,8 +75,6 @@ std::expected<Expression, ParseError> parse_operators(ParserState &parser, int m
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_binary_expression(ParserState &parser) {
-  return parse_operators(parser, 0);
-}
+Expression parse_binary_expression(ParserState &parser) { return parse_operators(parser, 0); }
 
 } // namespace pepp::tc::c

@@ -17,11 +17,8 @@
 #pragma once
 
 #include <cstddef>
-#include <expected>
 #include <string>
 #include <string_view>
-#include <type_traits>
-#include <utility>
 #include "core/compile/diagnostic/parse_error.hpp"
 #include "core/langs/c/source_site.hpp"
 
@@ -233,11 +230,6 @@ struct ParseError : pepp::tc::ParseError<ParseErrorCode> {
 // Returns an error for syntax missing at the site, with prefer_token_diagnostic set.
 ParseError missing_syntax(ParseErrorCode code, SourceSite site);
 ParseError to_parse_error(const ConstantError &error);
-
-template <class T> T value_or_throw(std::expected<T, ParseError> result) {
-  if (!result) throw result.error();
-  else if constexpr (!std::is_void_v<T>) return *std::move(result);
-}
 
 // Return an empty site just past the token, keeping its file and expansion.
 SourceSite site_after_token(SourceSite site);

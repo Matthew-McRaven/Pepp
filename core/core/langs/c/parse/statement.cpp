@@ -29,7 +29,7 @@ namespace {
 Statement parse_nested_block(ParserState &parser, const FunctionScopeInfo &function) {
   const SourceSite open = parser.tokens.peek();
   const ParseScope scope(parser.symbols);
-  return Statement{open, value_or_throw(parse_compound_statement(parser, function))};
+  return Statement{open, parse_compound_statement(parser, function)};
 }
 
 } // namespace
@@ -56,7 +56,7 @@ const Statement *parse_secondary_block(ParserState &parser, const FunctionScopeI
 }
 
 Expression parse_controlling_expression(ParserState &parser) {
-  const auto expression = value_or_throw(parse_expression(parser));
+  const auto expression = parse_expression(parser);
   const auto value = convert_to_rvalue(expression, parser.ctx);
   if (!is_scalar(value.type.type)) throw ParseError{ParseErrorCode::StatementRequiresScalar, expression.site};
   else return value;
@@ -65,8 +65,8 @@ Expression parse_controlling_expression(ParserState &parser) {
 Statement parse_expression_statement(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
   if (match(parser.tokens, Punct::Semi)) return Statement{start, ExpressionStatement{}};
-  const auto value = value_or_throw(parse_expression(parser));
-  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
+  const auto value = parse_expression(parser);
+  expect_punct(parser.tokens, Punct::Semi);
   return Statement{start, ExpressionStatement{value}};
 }
 

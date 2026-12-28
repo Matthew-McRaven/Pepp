@@ -121,37 +121,33 @@ std::optional<SpecifierValue> specifier_at(const Token &token, const CompileCont
 
 // Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
 // expression operand keeps its qualifiers and array type. Callers must consume the keyword first.
-std::expected<QualifiedType, ParseError> parse_typeof_operand(ParserState &parser) {
+QualifiedType parse_typeof_operand(ParserState &parser) {
   const Token &keyword = *parser.tokens.matched().back();
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols))
     return parse_parenthesized_type_name(parser);
-  else if (const auto operand = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); }); !operand)
-    return std::unexpected(operand.error());
+  const auto operand = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
-  else if (source_bit_field(*operand)) return std::unexpected(error_at(ParseErrorCode::SizeofTypeofBitField, keyword));
-  else return operand->type;
+  if (source_bit_field(operand)) throw error_at(ParseErrorCode::SizeofTypeofBitField, keyword);
+  else return operand.type;
 }
 
 // <typeof-specifier> | <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2)
 // Return the specifier's type and its tag use, if any. Callers must consume the keyword first.
-std::expected<BaseType, ParseError> parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword,
-                                                                  SourceSite site) {
+BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, SourceSite site) {
   if (keyword == Keyword::Typeof || keyword == Keyword::TypeofUnqual) {
     const auto operand = parse_typeof_operand(parser);
-    if (!operand) return std::unexpected(operand.error());
-    else if (keyword == Keyword::Typeof) return BaseType{*operand, site};
+    if (keyword == Keyword::Typeof) return BaseType{operand, site};
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
-    else return BaseType{parser.ctx.types().unqualified(*operand), site};
+    else return BaseType{parser.ctx.types().unqualified(operand), site};
   } else {
     const auto specifier = keyword == Keyword::Enum ? parse_enum_specifier(parser, site)
                                                     : parse_struct_or_union_specifier(parser, keyword, site);
-    if (!specifier) return std::unexpected(specifier.error());
-    else return BaseType{{specifier->type, {}}, site, specifier->use};
+    return BaseType{{specifier.type, {}}, site, specifier.use};
   }
 }
 
 // Consume and return the leading specifiers.
-std::expected<Specifiers, ParseError> parse_specifiers(ParserState &parser) {
+Specifiers parse_specifiers(ParserState &parser) {
   Specifiers result;
   bool seen_non_storage = false;
   while (const auto specifier = specifier_at(parser.tokens.peek(), parser.ctx, parser.symbols, result.has_type)) {
@@ -164,22 +160,16 @@ std::expected<Specifiers, ParseError> parse_specifiers(ParserState &parser) {
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
       const auto type = parse_typeof_or_tag_specifier(parser, *keyword, result.last_site);
-      if (!type) return std::unexpected(type.error());
-      else if (result.type) return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, result.last_site});
-      result.type = *type;
+      if (result.type) throw ParseError{ParseErrorCode::ConflictingTypes, result.last_site};
+      result.type = type;
       result.has_type = true;
     } else if (keyword) {
       result.keywords.push_back({*keyword, result.last_site});
       result.has_type = result.has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
         const auto width = parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); });
-        if (!width) return std::unexpected(width.error());
-        else if (!result.bit_int_width) result.bit_int_width = *width;
-      } else if (*keyword == Keyword::Alignas) {
-        const auto alignment_specifier = parse_alignment_specifier(parser, token);
-        if (!alignment_specifier) return std::unexpected(alignment_specifier.error());
-        else result.alignments.push_back(*alignment_specifier);
-      }
+        if (!result.bit_int_width) result.bit_int_width = width;
+      } else if (*keyword == Keyword::Alignas) result.alignments.push_back(parse_alignment_specifier(parser, token));
     } else {
       result.type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
       result.has_type = true;
@@ -214,7 +204,7 @@ bool may_combine(Keyword first, Keyword second, bool infers_type) {
 
 // Returns the storage-class specifier, or None, and any 'thread_local', 'constexpr' or inferring 'auto'. Rejects a
 // storage-class specifier that repeats an earlier one or may not accompany it (see may_combine).
-std::expected<Storage, ParseError> select_storage(const Specifiers &specifiers, CStd standard) {
+Storage select_storage(const Specifiers &specifiers, CStd standard) {
   const bool infers_type = find_inferring_auto(specifiers, standard) != nullptr;
   const std::span keywords(specifiers.keywords);
   Storage storage;
@@ -226,7 +216,7 @@ std::expected<Storage, ParseError> select_storage(const Specifiers &specifiers, 
       return is_storage_keyword(earlier.keyword) && !may_combine(earlier.keyword, keyword, infers_type);
     };
     if (std::ranges::any_of(keywords.first(i), conflicts))
-      return std::unexpected(ParseError{ParseErrorCode::ConflictingStorage, specifier.site});
+      throw ParseError{ParseErrorCode::ConflictingStorage, specifier.site};
     else if (keyword == Keyword::ThreadLocal) storage.thread_local_site = specifier.site;
     else if (keyword == Keyword::Constexpr) storage.constexpr_site = specifier.site;
     else if (keyword == Keyword::Auto && infers_type) storage.auto_site = specifier.site;
@@ -250,21 +240,20 @@ FunctionSpecifiers select_function_specifiers(std::span<const Specifier> specifi
 
 // Evaluate the width and return the bit-precise integer type of that width, rejecting a width outside the range of
 // C23 6.7.2p4.
-std::expected<QualifiedType, ParseError> select_bit_int(const Expression &width, bool is_unsigned,
-                                                        CompileContext &ctx) {
+QualifiedType select_bit_int(const Expression &width, bool is_unsigned, CompileContext &ctx) {
   const auto value = evaluate_integer_constant(width);
-  if (!value) return std::unexpected(to_parse_error(value.error()));
-  else if (is_negative(*value)) return std::unexpected(ParseError{ParseErrorCode::BitIntWidthTooSmall, width.site});
+  if (!value) throw to_parse_error(value.error());
+  else if (is_negative(*value)) throw ParseError{ParseErrorCode::BitIntWidthTooSmall, width.site};
   else if (const auto type = make_bit_int(value->bits, is_unsigned); !type)
-    return std::unexpected(ParseError{type.error() == BitIntError::TooNarrow ? ParseErrorCode::BitIntWidthTooSmall
-                                                                             : ParseErrorCode::BitIntWidthTooLarge,
-                                      width.site});
+    throw ParseError{type.error() == BitIntError::TooNarrow ? ParseErrorCode::BitIntWidthTooSmall
+                                                            : ParseErrorCode::BitIntWidthTooLarge,
+                     width.site};
   else return QualifiedType{ctx.builtin_types().get(*type), {}};
 }
 
 // Returns the base type and the first type specifier's site.
 // Under C89 implicit int, the site is the first specifier's.
-std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifiers, CompileContext &ctx) {
+BaseType select_base_type(const Specifiers &specifiers, CompileContext &ctx) {
   const auto standard = ctx.options().std;
   BuiltinTypeSpecifiers type_specifiers;
   SourceSite first_type_site;
@@ -277,13 +266,13 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
       const bool atomic = specifier.keyword == Keyword::Atomic;
       if (!is_storage && !is_function_specifier && !is_alignment_specifier &&
           (!is_type_qualifier(specifier.keyword) || atomic))
-        return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site});
+        throw ParseError{ParseErrorCode::UnsupportedSpecifier, specifier.site};
     }
     // A typedef name, typeof, or struct, union or enum specifier also gives the type, so report the conflict here.
     else if (specifiers.type)
-      return std::unexpected(ParseError{ParseErrorCode::ConflictingTypes, specifier.site});
+      throw ParseError{ParseErrorCode::ConflictingTypes, specifier.site};
     else if (const auto added = type_specifiers.add(specifier.keyword, standard); !added)
-      return std::unexpected(ParseError{added.error(), specifier.site});
+      throw ParseError{added.error(), specifier.site};
     else if (!first_type_site) first_type_site = specifier.site;
   }
   if (specifiers.type) return *specifiers.type;
@@ -291,12 +280,10 @@ std::expected<BaseType, ParseError> select_base_type(const Specifiers &specifier
   else if (const auto *inferring = find_inferring_auto(specifiers, standard))
     return BaseType{{ctx.builtin_types().get(BuiltinKind::Void), {}}, inferring->site};
   else if (type_specifiers.empty() && standard != CStd::C89)
-    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedType, site_after_token(specifiers.last_site)));
+    throw missing_syntax(ParseErrorCode::ExpectedType, site_after_token(specifiers.last_site));
   const auto site = first_type_site ? first_type_site : specifiers.keywords.front().site;
   if (!type_specifiers.is_bit_int()) return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
-  else if (const auto bit_int = select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx); !bit_int)
-    return std::unexpected(bit_int.error());
-  else return BaseType{*bit_int, site};
+  return BaseType{select_bit_int(*specifiers.bit_int_width, type_specifiers.is_unsigned(), ctx), site};
 }
 
 struct Qualifiers {
@@ -318,31 +305,28 @@ Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
 }
 
 // Callers must pass at least one specifier.
-std::expected<DeclarationSpecifiers, ParseError> resolve_specifiers(const Specifiers &specifiers, CompileContext &ctx) {
+DeclarationSpecifiers resolve_specifiers(const Specifiers &specifiers, CompileContext &ctx) {
   const auto storage = select_storage(specifiers, ctx.options().std);
-  if (!storage) return std::unexpected(storage.error());
   const auto function_specifiers = select_function_specifiers(specifiers.keywords);
   const auto alignment = select_alignment(specifiers.alignments, ctx.layout());
-  if (!alignment) return std::unexpected(alignment.error());
   const auto base = select_base_type(specifiers, ctx);
-  if (!base) return std::unexpected(base.error());
   const auto [qualifiers, first_site, restrict_site] = collect_qualifiers(specifiers.keywords);
   // An inferred type skips the qualifier check, since only the initializer shows whether 'restrict' applies to a
   // pointer. For other types, the base type is valid, so an error comes from the qualifiers.
   if (const auto type =
-          storage->auto_site ? QualifiedType{base->type.type, qualifiers} : ctx.types().qualify(base->type, qualifiers);
+          storage.auto_site ? QualifiedType{base.type.type, qualifiers} : ctx.types().qualify(base.type, qualifiers);
       type)
     return DeclarationSpecifiers{.type = *type,
-                                 .storage = *storage,
+                                 .storage = storage,
                                  .function_specifiers = function_specifiers,
-                                 .type_site = base->site,
+                                 .type_site = base.site,
                                  .alignas_site = specifiers.alignments.empty() ? SourceSite{}
                                                                                : specifiers.alignments.front().keyword,
-                                 .alignment = *alignment,
-                                 .tag_use = base->tag_use};
+                                 .alignment = alignment,
+                                 .tag_use = base.tag_use};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
-    return std::unexpected(ParseError{ParseErrorCode::QualifiedFunction, first_site});
-  else return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, restrict_site});
+    throw ParseError{ParseErrorCode::QualifiedFunction, first_site};
+  else throw ParseError{ParseErrorCode::RestrictedObject, restrict_site};
 }
 
 bool is_volatile_or_restrict(const TypeQualifiers &qualifiers) noexcept {
@@ -359,11 +343,10 @@ std::optional<ParseError> specifier_list_error(const DeclarationSpecifiers &spec
 }
 
 // Consume and return the leading specifiers, rejecting an empty list.
-std::expected<Specifiers, ParseError> parse_nonempty_specifiers(ParserState &parser) {
+Specifiers parse_nonempty_specifiers(ParserState &parser) {
   auto specifiers = parse_specifiers(parser);
-  if (!specifiers) return specifiers;
-  else if (specifiers->keywords.empty() && !specifiers->type)
-    return std::unexpected(missing_syntax(ParseErrorCode::ExpectedSpecifier, parser.tokens.peek()));
+  if (specifiers.keywords.empty() && !specifiers.type)
+    throw missing_syntax(ParseErrorCode::ExpectedSpecifier, parser.tokens.peek());
   else return specifiers;
 }
 
@@ -506,36 +489,29 @@ bool defines_untagged_record(const DeclarationSpecifiers &specifiers) {
   return record && !(*record)->tag() && specifiers.tag_use == TagUse::Definition;
 }
 
-std::expected<DeclarationSpecifiers, ParseError> parse_declaration_specifiers(ParserState &parser) {
-  const auto specifiers = parse_nonempty_specifiers(parser);
-  if (!specifiers) return std::unexpected(specifiers.error());
-  else return resolve_specifiers(*specifiers, parser.ctx);
+DeclarationSpecifiers parse_declaration_specifiers(ParserState &parser) {
+  return resolve_specifiers(parse_nonempty_specifiers(parser), parser.ctx);
 }
 
-std::expected<DeclarationSpecifiers, ParseError> parse_specifier_qualifier_list(ParserState &parser) {
+DeclarationSpecifiers parse_specifier_qualifier_list(ParserState &parser) {
   const auto specifiers = parse_declaration_specifiers(parser);
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
-  if (const auto site = specifiers ? storage_site_of(*specifiers) : SourceSite{})
-    return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, site});
-  else if (const auto error = specifiers ? specifier_list_error(*specifiers) : std::nullopt)
-    return std::unexpected(*error);
+  if (const auto site = storage_site_of(specifiers)) throw ParseError{ParseErrorCode::StorageInTypeName, site};
+  else if (const auto error = specifier_list_error(specifiers)) throw *error;
   else return specifiers;
 }
 
-std::expected<DeclarationSpecifiers, ParseError> parse_compound_literal_specifiers(ParserState &parser) {
+DeclarationSpecifiers parse_compound_literal_specifiers(ParserState &parser) {
   const auto written = parse_nonempty_specifiers(parser);
-  if (!written) return std::unexpected(written.error());
   // Reject a storage-class specifier after another kind of specifier (C23 6.5.2.5p1), and 'extern', 'typedef' and
   // 'auto' anywhere (C23 6.5.2.5p5).
-  const auto misplaced = std::ranges::find_if(written->keywords, [&](const Specifier &specifier) {
-    return specifier.site == written->misplaced_storage_site || specifier.keyword == Keyword::Extern ||
+  const auto misplaced = std::ranges::find_if(written.keywords, [&](const Specifier &specifier) {
+    return specifier.site == written.misplaced_storage_site || specifier.keyword == Keyword::Extern ||
            specifier.keyword == Keyword::Typedef || specifier.keyword == Keyword::Auto;
   });
-  if (misplaced != written->keywords.end())
-    return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, misplaced->site});
-  const auto specifiers = resolve_specifiers(*written, parser.ctx);
-  if (!specifiers) return specifiers;
-  else if (const auto error = specifier_list_error(*specifiers)) return std::unexpected(*error);
+  if (misplaced != written.keywords.end()) throw ParseError{ParseErrorCode::StorageInTypeName, misplaced->site};
+  const auto specifiers = resolve_specifiers(written, parser.ctx);
+  if (const auto error = specifier_list_error(specifiers)) throw *error;
   else return specifiers;
 }
 

@@ -51,10 +51,11 @@ std::optional<Declaration> Parser::next_declaration() {
   // Keep reading while a declaration yields nothing (e.g., a typedef, or an error before any declarator is declared).
   while (!_tokens.peek().is_eof()) {
     Cursor::Checkpoint checkpoint(_tokens);
-    const auto result = parse_declaration(parser, _pending_declarations);
-    if (!result) {
-      report_parse_error(_ctx, result.error(), _tokens.peek());
-      synchronize(_tokens, _tokens.matched(), _ctx, _symbols, result.error().code);
+    try {
+      parse_declaration(parser, _pending_declarations);
+    } catch (const ParseError &error) {
+      report_parse_error(_ctx, error, _tokens.peek());
+      synchronize(_tokens, _tokens.matched(), _ctx, _symbols, error.code);
     }
     if (!_pending_declarations.empty()) return _pending_declarations[_next_pending_index++];
   }

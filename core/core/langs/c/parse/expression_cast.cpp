@@ -23,27 +23,23 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the operand converted to the unqualified version of the type (C23 6.5.4p5), or InvalidCast at
-// the '(' if the cast rules reject the conversion.
-std::expected<Expression, ParseError> apply_cast(const SourceSite &open, QualifiedType type, const Expression &operand,
-                                                 CompileContext &ctx) {
+// Returns the operand converted to the unqualified version of the type (C23 6.5.4p5).
+Expression apply_cast(const SourceSite &open, QualifiedType type, const Expression &operand, CompileContext &ctx) {
   const auto value = convert_to_rvalue(operand, ctx);
-  if (!can_cast(type.type, value.type.type)) return std::unexpected(ParseError{ParseErrorCode::InvalidCast, open});
+  if (!can_cast(type.type, value.type.type)) throw ParseError{ParseErrorCode::InvalidCast, open};
   const Conversion node{ctx.long_arena().make<Expression>(value), ConversionKind::Explicit};
   return Expression{{type.type, {}}, ValueCategory::RValue, open, node};
 }
 
 } // namespace
 
-std::expected<Expression, ParseError> parse_cast_expression(ParserState &parser) {
+Expression parse_cast_expression(ParserState &parser) {
   if (!starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) return parse_unary_expression(parser);
   const SourceSite open = parser.tokens.peek();
   const auto type_or_literal = parse_type_name_or_compound_literal(parser);
-  if (!type_or_literal) return std::unexpected(type_or_literal.error());
-  else if (const auto *literal = std::get_if<Expression>(&*type_or_literal)) return *literal;
+  if (const auto *literal = std::get_if<Expression>(&type_or_literal)) return *literal;
   const auto operand = parse_cast_expression(parser);
-  if (!operand) return operand;
-  else return apply_cast(open, std::get<QualifiedType>(*type_or_literal), *operand, parser.ctx);
+  return apply_cast(open, std::get<QualifiedType>(type_or_literal), operand, parser.ctx);
 }
 
 } // namespace pepp::tc::c

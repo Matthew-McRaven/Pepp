@@ -29,47 +29,40 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns the alignment required by a type operand (C23 6.7.5p6). Rejects a function or incomplete type.
-std::expected<u8, ParseError> operand_alignment(QualifiedType type, const DataLayout &layout, const Token &keyword) {
+u8 operand_alignment(QualifiedType type, const DataLayout &layout, const Token &keyword) {
   const auto object = object_layout(type.type, layout);
-  if (!object) return std::unexpected(error_at(ParseErrorCode::InvalidSizeOperand, keyword));
+  if (!object) throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
   else return static_cast<u8>(object->align);
 }
 
 // Returns the alignment given by a constant-expression operand, which must be 0 or a power of two up to the target's
 // maximum (C23 6.2.8p4, 6.7.5p3). A greater alignment is an extended one (C23 6.2.8p3), which we reject since nothing
 // yet realigns a stack.
-std::expected<u8, ParseError> operand_alignment(const Expression &expression, const DataLayout &layout,
-                                                const Token &keyword) {
+u8 operand_alignment(const Expression &expression, const DataLayout &layout, const Token &keyword) {
   const auto value = evaluate_integer_constant(expression);
-  if (!value) return std::unexpected(to_parse_error(value.error()));
+  if (!value) throw to_parse_error(value.error());
   else if (is_negative(*value) || (value->bits != 0 && !std::has_single_bit(value->bits)))
-    return std::unexpected(error_at(ParseErrorCode::AlignmentNotPowerOfTwo, keyword));
-  else if (value->bits > layout.max_align) return std::unexpected(error_at(ParseErrorCode::AlignmentTooBig, keyword));
+    throw error_at(ParseErrorCode::AlignmentNotPowerOfTwo, keyword);
+  else if (value->bits > layout.max_align) throw error_at(ParseErrorCode::AlignmentTooBig, keyword);
   else return static_cast<u8>(value->bits);
 }
 
 } // namespace
 
-std::expected<AlignmentSpecifier, ParseError> parse_alignment_specifier(ParserState &parser, const Token &keyword) {
-  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
-    const auto type = parse_parenthesized_type_name(parser);
-    if (!type) return std::unexpected(type.error());
-    else return AlignmentSpecifier{keyword, *type};
-  } else if (const auto expression =
-                 parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); });
-             !expression)
-    return std::unexpected(expression.error());
-  else return AlignmentSpecifier{keyword, *expression};
+AlignmentSpecifier parse_alignment_specifier(ParserState &parser, const Token &keyword) {
+  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols))
+    return AlignmentSpecifier{keyword, parse_parenthesized_type_name(parser)};
+  else
+    return AlignmentSpecifier{keyword,
+                              parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); })};
 }
 
-std::expected<u8, ParseError> select_alignment(std::span<const AlignmentSpecifier> specifiers,
-                                               const DataLayout &layout) {
+u8 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout) {
   u8 strictest = 0;
   for (const auto &specifier : specifiers) {
     const auto alignment = std::visit(
         [&](const auto &operand) { return operand_alignment(operand, layout, specifier.keyword); }, specifier.operand);
-    if (!alignment) return alignment;
-    else strictest = std::max(strictest, *alignment);
+    strictest = std::max(strictest, alignment);
   }
   return strictest;
 }
