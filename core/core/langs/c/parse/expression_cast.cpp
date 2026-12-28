@@ -25,7 +25,7 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the operand converted to the unqualified version of the type as an rvalue (C23 6.5.4p5), or InvalidCast at
+// Returns the operand converted to the unqualified version of the type (C23 6.5.4p5), or InvalidCast at
 // the '(' if the cast rules reject the conversion.
 std::expected<Expression, ParseError> apply_cast(const SourceSite &open, QualifiedType type, const Expression &operand,
                                                  CompileContext &ctx) {

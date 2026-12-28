@@ -22,7 +22,7 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns a comma operation as an rvalue of the right operand's unqualified type, after lvalue conversion and decay
+// Returns a comma operation of the right operand's unqualified type, after lvalue conversion and decay
 // (C23 6.5.17p2, 6.3.2.1p2 to p4). The left operand stays as written.
 Expression apply_comma(const Token &comma, const Expression &lhs, const Expression &rhs, CompileContext &ctx) {
   auto &arena = ctx.long_arena();

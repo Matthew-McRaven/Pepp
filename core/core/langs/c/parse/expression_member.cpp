@@ -32,8 +32,8 @@ std::expected<Expression, ParseError> accessed_record(const Token &op, const Exp
 }
 
 // Returns the access to the named member, through each anonymous member that contains it. Callers must pass the member
-// returned by find_member for the name. The result has the value category and qualifiers of the structure or union (C23
-// 6.5.2.3p3).
+// returned by find_member for the name. The result has the qualifiers of the structure or union, and is an lvalue if
+// that is one (C23 6.5.2.3p3).
 Expression access_member(const Token &op, const Expression &record, const Member &member, IdentID name,
                          CompileContext &ctx) {
   // A member is never a function, and a record is never restrict-qualified, so qualify always succeeds.

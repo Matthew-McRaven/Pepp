@@ -25,8 +25,8 @@ namespace pepp::tc::c {
 namespace {
 
 // <expression> (C23 6.5.17)
-// Returns the controlling expression as an rvalue of its promoted type, or throws ParseError for a non-integer type
-// (C23 6.8.4.2p1, p5).
+// Returns the controlling expression as an rvalue. The integer promotions determine its type (C23 6.8.4.2p5). Throws
+// ParseError for a non-integer type (C23 6.8.4.2p1).
 Expression parse_switch_condition(ParserState &parser) {
   const auto expression = value_or_throw(parse_expression(parser));
   // Compute a bit-field's promoted type before converting, since the conversion hides the field's width.

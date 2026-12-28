@@ -35,7 +35,7 @@ Statement parse_statement(ParserState &parser, const FunctionScopeInfo &function
 const Statement *parse_secondary_block(ParserState &parser, const FunctionScopeInfo &function);
 
 // <expression> (C23 6.5.17)
-// Returns the controlling expression as an rvalue, or throws ParseError for a non-scalar type (C23 6.8.4.1p1, 6.8.5p2).
+// Returns the controlling expression as an rvalue. Throws ParseError for a non-scalar type (C23 6.8.4.1p1, 6.8.5p2).
 // The buffer must hold a consumed token.
 Expression parse_controlling_expression(ParserState &parser);
 

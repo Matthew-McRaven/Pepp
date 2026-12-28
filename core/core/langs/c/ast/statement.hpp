@@ -93,7 +93,7 @@ struct ForStatement {
 
 // A switch statement (C23 6.8.4p1).
 struct SwitchStatement {
-  // An rvalue of promoted integer type (C23 6.8.4.2p5).
+  // An rvalue. The integer promotions determine its type (C23 6.8.4.2p5).
   Expression condition;
   // Owned by the long arena. Never null. Lowering adds each case and default label to the switch as it lowers the body.
   const Statement *body;

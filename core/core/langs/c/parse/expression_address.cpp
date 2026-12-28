@@ -43,7 +43,7 @@ bool is_register_object(const Expression &expression, const ScopedSymbolTable &s
   else return false;
 }
 
-// Returns an rvalue pointer to the unconverted operand (C23 6.3.2.1p2 to p4), or InvalidOperand at the '&' unless the
+// Returns a pointer to the unconverted operand (C23 6.3.2.1p2 to p4), or InvalidOperand at the '&' unless the
 // operand is a function designator, the result of '*', or an lvalue other than a bit-field (C23 6.5.3.2p1). If the
 // operand is a 'register' object or a member of one, returns AddressOfRegister at the '&'.
 std::expected<Expression, ParseError> address_of(const Token &op, const Expression &operand, CompileContext &ctx,
