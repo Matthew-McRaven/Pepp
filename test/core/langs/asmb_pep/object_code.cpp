@@ -27,17 +27,17 @@ using asmb_test::parse;
 
 TEST_CASE("Pepp ASM object code .SCALL",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::PepParser;
+  using Parser = pepp::tc::asmb_pep::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
 
   const auto results = parse<Parser>(ctx, R"(
     .SCALL DECI
     .scall deco)");
   REQUIRE(results.size() == 3);
-  auto code = pepp::tc::parser::flatten_macros(ctx, results);
+  auto code = pepp::tc::asmb::flatten_macros(ctx, results);
   pepp::tc::DiagnosticTable diag;
-  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+  auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto const &scalls = result.system_calls;
   CHECK(scalls.size() == 2);

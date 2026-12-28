@@ -87,8 +87,8 @@ define @twice(%x: i32) -> i32 {
 
   // Checks the code generated for the module, and returns the assembly.
   const auto codegen = [&](const backend::CodeGenOptions &options) {
-    AsmbContext ctx;
-    Streamer<PepInstruction> streamer{ctx};
+    asmb::Context ctx;
+    asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
     DiagnosticTable diagnostics;
     backend::pep10::codegen_module(diagnostics, module, streamer, options);
     REQUIRE(diagnostics.count() == 0);
@@ -148,8 +148,8 @@ define @large_switch(%x: i16) {
   ssa::Module module;
   support::SourceFileTable sources;
   parse_module(il, module, sources);
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
+  asmb::Context ctx;
+  asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer);
   std::vector<std::string> messages;

@@ -35,11 +35,13 @@ namespace pepp::core::symbol {
 class LeafTable;
 }
 namespace pepp::tc {
-
 class DiagnosticTable;
+} // namespace pepp::tc
 
-struct RISCVSectionAnalysisResults {
-  std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
+namespace pepp::tc::asmb_riscv {
+
+struct SectionAnalysisResults {
+  std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
 };
 
 // The returned vector points to the same underlying IR as the (linear) input program.
@@ -47,26 +49,28 @@ struct RISCVSectionAnalysisResults {
 //
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
-RISCVSectionAnalysisResults riscv_split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
-                                                    SectionDescriptor initial_section = default_descriptor);
+SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
+                                         asmb::SectionDescriptor initial_section = asmb::default_descriptor);
 
 // Lay out sections using assign_addresses.
-IRMemoryAddressTable<RISCVAddress>
-riscv_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                       const pepp::core::symbol::LeafTable &symtab);
+asmb::IRMemoryAddressTable<Address>
+assign_addresses(DiagnosticTable &diag, std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                 const pepp::core::symbol::LeafTable &symtab);
 
 // The constraint for a line's argument.
-std::optional<ArgumentConstraint> riscv_argument_constraint(const MachineIR &line);
+std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
-ProgramObjectCodeResult riscv_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<RISCVAddress> &,
-                                             std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                             const pepp::core::symbol::LeafTable &symtab);
+asmb::ProgramObjectCodeResult
+to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
+               std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
+               const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
-ElfResult riscv_to_elf(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                       const IRMemoryAddressTable<RISCVAddress> &addrs, const ProgramObjectCodeResult &object_code,
-                       const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files = {},
+asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                       const asmb::IRMemoryAddressTable<Address> &addrs,
+                       const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+                       const asmb::DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},
-                       bits::span<const Listing> listings = {});
+                       bits::span<const asmb::Listing> listings = {});
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_riscv

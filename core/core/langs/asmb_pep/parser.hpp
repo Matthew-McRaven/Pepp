@@ -37,17 +37,14 @@
  *   8. <statement> -> [SYMBOL] [COMMENT | <line>] EMPTY
  * S= <statement>
  */
-namespace pepp {
-
-namespace tc {
-namespace parser {
-struct PepParser : asmb::Parser {
-  PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
-            support::SourceFileID file = {});
+namespace pepp::tc::asmb_pep {
+struct Parser : asmb::Parser {
+  Parser(asmb::Context &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
+         support::SourceFileID file = {});
 
 private:
-  std::vector<ExpressionResult> parse_operands();
-  MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
+  std::vector<asmb::ExpressionResult> parse_operands();
+  MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const asmb::ExpressionResult> ops);
   // Always treats a name containing @ as a macro.
   MachineIR *parse_instruction(DiagnosticTable &) override;
   MachineIR *parse_directive(OptionalSymbol symbol) override;
@@ -56,8 +53,6 @@ private:
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.
-std::vector<MachineIR *> flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program, bool macro_comments,
+std::vector<MachineIR *> flatten_macros(asmb::Context &ctx, std::span<MachineIR *const> program, bool macro_comments,
                                         bool definitions = false);
-} // namespace parser
-} // namespace tc
-} // namespace pepp
+} // namespace pepp::tc::asmb_pep

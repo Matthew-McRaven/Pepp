@@ -49,8 +49,8 @@ define @g(%m: i16) {
 )",
                module, sources);
   const ssa::Function &fn = *module.functions[0];
-  AsmbContext ctx;
-  StreamerBase streamer(ctx);
+  asmb::Context ctx;
+  asmb::StreamerBase streamer(ctx);
   regalloc::RegisterAssignment assignment{std::vector<regalloc::RegisterID>(fn.tmps.size())};
   auto labels = backend::pep10::create_slot_labels(
       backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment), ctx);
@@ -67,7 +67,7 @@ define @g(%m: i16) {
   CHECK(labels[i]->name == "i");
   CHECK(frame.offsets[a] == frame.offsets[b]);
   // These keep .L labels, since @g has an %m too, @x is a symbol, and %a and %b share a slot.
-  for (const std::size_t tmp : {m, x, a, b}) CHECK(is_local_label(*labels[tmp]));
+  for (const std::size_t tmp : {m, x, a, b}) CHECK(asmb::is_local_label(*labels[tmp]));
   REQUIRE(ctx.lines().size() == 5);
   const auto comment_of = [&](std::size_t line) {
     const auto *comment = ctx.lines()[line]->typed_attribute<Comment>();

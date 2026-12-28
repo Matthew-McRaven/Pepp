@@ -28,9 +28,9 @@
 
 TEST_CASE("Control-flow graph of a hand-written program", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
-  AsmbContext ctx;
+  asmb::Context ctx;
   DiagnosticTable diag;
-  auto p = parser::PepParser(ctx, support::SeekableData{R"(main:    CALL sub,i
+  auto p = asmb_pep::Parser(ctx, support::SeekableData{R"(main:    CALL sub,i
          BRLT tbl,x
          BR msg,x
 tbl:     .WORD case0
@@ -57,9 +57,9 @@ use:     BR tbl3,x
 tbl2:    .WORD again
 again:   LDWA tbl2,i
 )"});
-  const auto program = parser::flatten_macros(ctx, p.parse(diag));
+  const auto program = asmb::flatten_macros(ctx, p.parse(diag));
   REQUIRE(diag.count() == 0);
-  const auto cfg = MachineCFG::from_lines<PepControlFlow>(program);
+  const auto cfg = MachineCFG::from_lines<asmb_pep::PepControlFlow>(program);
 
   struct Block {
     MachineBlock block;

@@ -14,18 +14,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/asmb_tokens.hpp"
+#include "core/langs/asmb/token.hpp"
 #include <fmt/format.h>
 
-std::string pepp::tc::lex::token_repr(const AsmbToken &tok) {
+std::string pepp::tc::asmb::token_repr(const Token &tok) {
   switch (tok.category) {
-  case category_of(AsmbCategory::Directive): return fmt::format("Directive({})", tok.text);
-  case TokenCategory::Comment: return fmt::format("Comment({})", tok.text);
-  case TokenCategory::IntegerConstant:
+  case lex::category_of(Category::Directive): return fmt::format("Directive({})", tok.text);
+  case lex::TokenCategory::Comment: return fmt::format("Comment({})", tok.text);
+  case lex::TokenCategory::IntegerConstant:
     if (tok.radix() == bits::Radix::Hexadecimal) return fmt::format("IntegerConstant(0x{:X})", tok.value);
     return fmt::format("IntegerConstant({})", tok.value);
-  case category_of(AsmbCategory::SymbolDeclaration): return fmt::format("SymbolDeclaration({})", tok.text);
-  case category_of(AsmbCategory::MacroArgument): return fmt::format("MacroArgument({})", tok.text);
-  default: return token_repr(static_cast<const TokenHeader &>(tok));
+  case lex::category_of(Category::SymbolDeclaration): return fmt::format("SymbolDeclaration({})", tok.text);
+  case lex::category_of(Category::MacroArgument): return fmt::format("MacroArgument({})", tok.text);
+  default: return lex::token_repr(tok);
   }
 }

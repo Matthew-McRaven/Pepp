@@ -29,8 +29,8 @@ namespace {
 void ParsesAnyText(const std::string &text, bool pep9) {
   fuzz_asm::print_input(text);
   const auto &dialect = pep9 ? ::pep::pep9::dialect() : ::pep::pep10::dialect();
-  pepp::tc::AsmbContext ctx;
-  pepp::tc::parser::PepParser parser(ctx, pepp::tc::support::SeekableData{text}, dialect);
+  pepp::tc::asmb::Context ctx;
+  pepp::tc::asmb_pep::Parser parser(ctx, pepp::tc::support::SeekableData{text}, dialect);
   pepp::tc::DiagnosticTable diag;
   parser.parse(diag);
 }

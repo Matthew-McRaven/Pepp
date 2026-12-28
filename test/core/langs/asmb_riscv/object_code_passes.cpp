@@ -45,31 +45,31 @@ using asmb_test::data;
 } // namespace
 
 TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("R Type: add x1, x2, x3") { // matches sources of samples add.S
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(ctx, data("add x1, x2, x3"));
     auto results = p.parse(diag);
     CHECK(diag.count() == 0);
-    auto result = pepp::tc::riscv_split_to_sections(diag, results);
+    auto result = pepp::tc::asmb_riscv::split_to_sections(diag, results);
     CHECK(diag.count() == 0);
     auto symbol_tab = ctx.symbol_table();
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
+    auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, *ctx.symbol_table());
     CHECK(addresses.container.size() == 1);
-    auto instr = dynamic_cast<IntegerInstruction *>(sections[0].second[0]);
+    auto instr = dynamic_cast<asmb_riscv::IntegerInstruction *>(sections[0].second[0]);
     CHECK(instr != nullptr);
     CHECK(instr->mnemonic.mn == riscv::ADD);
     CHECK(addresses.count(instr) == 1);
     CHECK(addresses.at(&*instr).address == 0);
     CHECK(addresses.at(&*instr).size == 4);
-    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
-    auto elf_result = pepp::tc::riscv_to_elf(sections, addresses, object_code, *symbol_tab);
+    auto object_code = pepp::tc::asmb_riscv::to_object_code(diag, addresses, sections, *ctx.symbol_table());
+    auto elf_result = pepp::tc::asmb_riscv::to_elf(sections, addresses, object_code, *symbol_tab);
     // Read what would actually be written, rather than the in-memory model of it.
-    const auto bytes = pepp::tc::elf_bytes(elf_result);
+    const auto bytes = pepp::tc::asmb::elf_bytes(elf_result);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;
     REQUIRE(elf.load(in));
@@ -87,19 +87,20 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(ctx, data("add x1, x2, x3\nsub x1, x2, x3"));
     auto results = p.parse(diag);
-    auto result = pepp::tc::riscv_split_to_sections(diag, results);
+    auto result = pepp::tc::asmb_riscv::split_to_sections(diag, results);
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
-    auto object_code = pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
-    const pepp::tc::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
+    auto addresses = pepp::tc::asmb_riscv::assign_addresses(diag, sections, *ctx.symbol_table());
+    auto object_code = pepp::tc::asmb_riscv::to_object_code(diag, addresses, sections, *ctx.symbol_table());
+    const pepp::tc::asmb::DebugLineFiles files{.source = "prog.s", .directory = "/work"};
     const auto no_text = [](const pepp::tc::MachineIR &) { return std::string(); };
-    const auto layout = pepp::tc::layout_listing(pepp::tc::ListingKind::Assembler, pepp::tc::riscv_listing_style,
-                                                 "listing", results, addresses, no_text);
-    const auto listings = bits::span<const pepp::tc::Listing>(&layout, 1);
+    const auto layout =
+        pepp::tc::asmb::layout_listing(pepp::tc::asmb::ListingKind::Assembler, pepp::tc::asmb_riscv::listing_style,
+                                       "listing", results, addresses, no_text);
+    const auto listings = bits::span<const pepp::tc::asmb::Listing>(&layout, 1);
     auto elf_result =
-        pepp::tc::riscv_to_elf(sections, addresses, object_code, *ctx.symbol_table(), files, {}, listings);
+        pepp::tc::asmb_riscv::to_elf(sections, addresses, object_code, *ctx.symbol_table(), files, {}, listings);
     REQUIRE(diag.count() == 0);
-    const auto bytes = pepp::tc::elf_bytes(elf_result);
+    const auto bytes = pepp::tc::asmb::elf_bytes(elf_result);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;
     REQUIRE(elf.load(in));
@@ -108,7 +109,7 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
       REQUIRE(sec != nullptr);
       return bits::span<const u8>(reinterpret_cast<const u8 *>(sec->get_data()), static_cast<size_t>(sec->get_size()));
     };
-    const auto encoded = bytes_of(pepp::tc::debugLineSection);
+    const auto encoded = bytes_of(pepp::tc::asmb::debugLineSection);
 
     const auto source = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::le>(encoded, 0);
     REQUIRE(source.has_value());
@@ -130,13 +131,13 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     CHECK(listing->next_unit == encoded.size());
 
     // The compile unit is named after the source unit's file
-    const auto *info = elf.sections[pepp::tc::debugInfoSection];
+    const auto *info = elf.sections[pepp::tc::asmb::debugInfoSection];
     REQUIRE(info != nullptr);
     const auto info_bytes = std::string_view(info->get_data(), info->get_size());
     CHECK(info_bytes.find("prog.s") != std::string_view::npos);
     CHECK(info_bytes.find("/work") != std::string_view::npos);
 
-    const auto input = pepp::tc::to_input_elf(elf_result);
+    const auto input = pepp::tc::asmb::to_input_elf(elf_result);
     const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
     REQUIRE(tables->count("prog.s") == 1);
@@ -170,7 +171,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
   const auto input = result.open();
-  const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, input);
+  const auto macros = std::visit([](const auto &file) { return asmb::read_macros(*file); }, input);
   REQUIRE(macros.has_value());
   // Pseudo-instructions are macros in the table, so only inc is exported.
   REQUIRE(macros->size() == 1);
@@ -223,27 +224,27 @@ TEST_CASE("RISCV ASM object code symbol-only lines",
 
 TEST_CASE("RISCV ASM object code relocations",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
   using enum pepp::bts::RelocationsRISCV;
   struct Assembled {
     DiagnosticTable diag;
     // Keep the context alive after parsing: its arena owns the lines' attributes, and relocations point into its symbol
-    // table. Heap-allocated because AsmbContext cannot move.
-    std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
+    // table. Heap-allocated because asmb::Context cannot move.
+    std::unique_ptr<asmb::Context> context = std::make_unique<asmb::Context>();
     std::vector<MachineIR *> program;
-    RISCVSectionAnalysisResults split;
-    IRMemoryAddressTable<RISCVAddress> addresses;
-    ProgramObjectCodeResult code;
+    asmb_riscv::SectionAnalysisResults split;
+    asmb::IRMemoryAddressTable<asmb_riscv::Address> addresses;
+    asmb::ProgramObjectCodeResult code;
   };
   const auto assemble = [](const char *source) {
     Assembled ret;
     auto p = Parser(*ret.context, data(source));
-    ret.program = parser::flatten_macros(*ret.context, p.parse(ret.diag));
+    ret.program = asmb::flatten_macros(*ret.context, p.parse(ret.diag));
     REQUIRE(ret.diag.count() == 0);
-    ret.split = riscv_split_to_sections(ret.diag, ret.program);
-    ret.addresses = riscv_assign_addresses(ret.diag, ret.split.grouped_ir, *ret.context->symbol_table());
-    ret.code = riscv_to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, *ret.context->symbol_table());
+    ret.split = asmb_riscv::split_to_sections(ret.diag, ret.program);
+    ret.addresses = asmb_riscv::assign_addresses(ret.diag, ret.split.grouped_ir, *ret.context->symbol_table());
+    ret.code = asmb_riscv::to_object_code(ret.diag, ret.addresses, ret.split.grouped_ir, *ret.context->symbol_table());
     return ret;
   };
   const auto word = [](const Assembled &assembled, u32 offset) {
@@ -299,7 +300,7 @@ data: .word 0)");
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
     auto written =
-        riscv_to_elf(result.split.grouped_ir, result.addresses, result.code, *result.context->symbol_table());
+        asmb_riscv::to_elf(result.split.grouped_ir, result.addresses, result.code, *result.context->symbol_table());
     const auto bytes = elf_bytes(written);
     std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
     ELFIO::elfio elf;
@@ -400,8 +401,8 @@ d: .word 0)";
     CHECK((word(object, 0) >> 12 == 0 && word(object, 4) >> 20 == 0));
   }
   SECTION("Invalid relocations") {
-    using E = ObjectCodeError;
-    using enum ObjectCodeError::NullaryError;
+    using E = asmb::ObjectCodeError;
+    using enum asmb::ObjectCodeError::NullaryError;
     // The accepted forms of each are covered above.
     for (const auto &[source, error] : std::vector<std::pair<const char *, E::NullaryError>>{
              {"addi x1, x1, %hi(l)\nl:", Argument_NotRelocatable},                  // Wrong instruction type for %hi

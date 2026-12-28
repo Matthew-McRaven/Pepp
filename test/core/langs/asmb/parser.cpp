@@ -27,7 +27,7 @@
 // Tests the rules shared by the assemblers, using the Pep/10 parser.
 namespace {
 using namespace pepp::tc;
-using Parser = parser::PepParser;
+using Parser = asmb_pep::Parser;
 using asmb::NullaryError;
 using asmb::UnaryError;
 using asmb_test::parse;
@@ -46,11 +46,11 @@ std::string kinds_of(std::span<MachineIR *const> lines) {
   return ret;
 }
 
-void define_macro(AsmbContext &ctx, MacroDefinition definition) {
+void define_macro(asmb::Context &ctx, MacroDefinition definition) {
   REQUIRE(ctx.macros()->insert(std::make_shared<MacroDefinition>(std::move(definition))));
 }
 
-u16 value_of(const AsmbContext &ctx, const MachineIR *line) {
+u16 value_of(const asmb::Context &ctx, const MachineIR *line) {
   const auto *literal = dynamic_cast<const LiteralDirective *>(line);
   REQUIRE(literal);
   return value_as<u16>(literal->argument.operand, *ctx.symbol_table());
@@ -58,7 +58,7 @@ u16 value_of(const AsmbContext &ctx, const MachineIR *line) {
 } // namespace
 
 TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   SECTION("Data") {
     using Which = LiteralDirective::Which;
     const auto [source, which] = GENERATE(table<const char *, Which>({{".ASCII \"hi\"", Which::ASCII},
@@ -80,7 +80,7 @@ TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][l
 
 TEST_CASE("Assembler conditionals",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   SECTION("Skip the lines of untaken branches") {
     const auto [source, kinds] = GENERATE(table<const char *, const char *>({
         {".IF 1\n.BYTE 5\n.ENDIF", "clc"},
@@ -124,7 +124,7 @@ TEST_CASE("Assembler conditionals",
 
 TEST_CASE("Assembler macro definitions",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   SECTION("Register the parameters and body") {
     const auto lines = parse<Parser>(ctx, ".macro @A\n.byte 0xfe\n.endm\n.macro @B feed\n.byte \\feed\n.endm");
     REQUIRE(lines.size() == 2);
@@ -158,7 +158,7 @@ TEST_CASE("Assembler macro definitions",
 
 TEST_CASE("Assembler macro instantiations",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   SECTION("Substitute arguments") {
     define_macro(ctx, {"@NONE", {}, ".byte 15\n"});
     define_macro(ctx, {"@ONE", {{.name = "feed"}}, ".byte \\feed\n"});
@@ -174,7 +174,7 @@ TEST_CASE("Assembler macro instantiations",
     define_macro(ctx, {"@ALL", {}, ".byte \\@"});
     define_macro(ctx, {"@OWN1", {}, ".byte \\+"});
     define_macro(ctx, {"@OWN2", {}, ".byte \\+"});
-    const auto lines = parser::flatten_macros(ctx, parse<Parser>(ctx, "@ALL\n@ALL\n@ALL\n@OWN1\n@OWN2\n@OWN1"));
+    const auto lines = asmb::flatten_macros(ctx, parse<Parser>(ctx, "@ALL\n@ALL\n@ALL\n@OWN1\n@OWN2\n@OWN1"));
     std::vector<u16> values;
     for (const auto *line : lines) values.push_back(value_of(ctx, line));
     CHECK(values == std::vector<u16>{0, 1, 2, 0, 0, 1});
@@ -183,8 +183,8 @@ TEST_CASE("Assembler macro instantiations",
     define_macro(ctx, {"@ON", {}, ".byte 1\n"});
     define_macro(ctx, {"@OFF", {}, ".byte 2\n", false});
     const auto lines = parse<Parser>(ctx, "@ON\n@OFF");
-    CHECK(kinds_of(parser::flatten_macros(ctx, lines, true)) == ";l;l");
-    CHECK(kinds_of(parser::flatten_macros(ctx, lines, false)) == "ll");
+    CHECK(kinds_of(asmb_pep::flatten_macros(ctx, lines, true)) == ";l;l");
+    CHECK(kinds_of(asmb_pep::flatten_macros(ctx, lines, false)) == "ll");
   }
   SECTION("Hide conditionals from listings on request") {
     define_macro(ctx, {"@M", {}, ".IF 1\n.BYTE 1\n.ENDIF", true, false});
@@ -206,13 +206,13 @@ TEST_CASE("Assembler macro instantiations",
     // Prefer the instruction when the operands fit it.
     const auto lines = parse<Parser>(ctx, "NOTA\nNOTA 5");
     REQUIRE(kinds_of(lines) == ".m");
-    CHECK(dynamic_cast<PepInstructionLine *>(lines[0]));
+    CHECK(dynamic_cast<asmb_pep::InstructionLine *>(lines[0]));
   }
 }
 
 TEST_CASE("Assembler macro instantiation errors",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   SECTION("Share a name with an instruction") {
     // Report the instruction's error if the macro's body is invalid or no ADDA macro takes three arguments.
     define_macro(ctx, {"ADDA", {{.name = "x"}}, ".byte \\x,\n"});
@@ -243,7 +243,7 @@ TEST_CASE("Assembler macro instantiation errors",
 
 TEST_CASE("Locate an unrecognized token that starts a line",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   DiagnosticTable diag;
   (void)Parser(ctx, asmb_test::data("ASLA\n  , 5")).parse(diag);
   REQUIRE(diag.count() == 1);

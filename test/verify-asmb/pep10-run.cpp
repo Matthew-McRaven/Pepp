@@ -56,7 +56,8 @@ ELFIO::elfio sim3_elf(const pepp::tc::LinkedOS &os, const pepp::Figure &os_figur
   REQUIRE(relink);
   auto *object = user.assemblies[0].elf();
   REQUIRE(object != nullptr);
-  const auto image = pepp::tc::sim3_image(os.executable->open(), pepp::tc::to_input_elf(*object), std::move(*relink));
+  const auto image =
+      pepp::tc::sim3_image(os.executable->open(), pepp::tc::asmb::to_input_elf(*object), std::move(*relink));
   INFO(image.error_or(""));
   REQUIRE(image);
   ELFIO::elfio elf;

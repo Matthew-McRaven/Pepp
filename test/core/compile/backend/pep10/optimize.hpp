@@ -31,22 +31,23 @@
 #include "fmt/ranges.h"
 
 // Runs the pass on one function and returns the resulting text. The volatile line is a 0-based index into the input.
-inline std::string optimize(void (*pass)(pepp::tc::MachineFunction &, pepp::tc::AsmbContext &), std::string_view source,
-                            std::optional<std::size_t> volatile_line = {}) {
+inline std::string optimize(void (*pass)(pepp::tc::MachineFunction &, pepp::tc::asmb::Context &),
+                            std::string_view source, std::optional<std::size_t> volatile_line = {}) {
   using namespace pepp::tc;
-  AsmbContext ctx;
+  asmb::Context ctx;
   DiagnosticTable diag;
-  auto p = parser::PepParser(ctx, support::SeekableData{source});
+  auto p = asmb_pep::Parser(ctx, support::SeekableData{source});
   p.parse(diag);
   REQUIRE(diag.count() == 0);
-  if (volatile_line) static_cast<PepInstructionLine *>(ctx.lines()[*volatile_line])->instruction.is_volatile = true;
+  if (volatile_line)
+    static_cast<asmb_pep::InstructionLine *>(ctx.lines()[*volatile_line])->instruction.is_volatile = true;
   MachineFunction *function = ctx.make_function(0);
   pass(*function, ctx);
-  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), function->lines), "\n"));
+  return fmt::format("{}", fmt::join(asmb_pep::format_source(pep::pep10::dialect(), function->lines), "\n"));
 }
 
 // Runs the pass on each cases/<directory>/<name>.pep, and compares the result with <name>.expected.pep.
-inline void check_cases(void (*pass)(pepp::tc::MachineFunction &, pepp::tc::AsmbContext &),
+inline void check_cases(void (*pass)(pepp::tc::MachineFunction &, pepp::tc::asmb::Context &),
                         const std::string &directory) {
   for (const auto &input : case_files::list("compile/backend/pep10/cases/" + directory, ".pep")) {
     DYNAMIC_SECTION(input) {

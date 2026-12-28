@@ -50,7 +50,7 @@ TEST_CASE("Link a program with its OS", "[scope:core][scope:core.link][kind:e2e]
 })");
   REQUIRE(diag.count() == 0);
   ExecutableSpec spec;
-  const FormattingOptions formatting{.listings = {ListingKind::Assembler}};
+  const FormattingOptions formatting{.listings = {asmb::ListingKind::Assembler}};
   spec.sources.push_back(AssemblySource{"program.o", Pep10DriverOptions{}, formatting, R"(.SECTION ".text","rx"
 LDBA charIn,d
 STBA charOut,d

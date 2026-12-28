@@ -89,7 +89,7 @@ TEST_CASE("Line markers place debug symbols and macros", "[scope:core][scope:cor
     const auto x = std::ranges::next(unit.begin())->value();
     CHECK(x.find(AttributeNames::DW_AT_decl_file)->number == 2);
     CHECK(x.find(AttributeNames::DW_AT_decl_line)->number == 9);
-    CHECK(read_macros(*file).value().at(0).line == 7);
+    CHECK(asmb::read_macros(*file).value().at(0).line == 7);
   };
   std::visit(check, to_input_elf(*result.elf()));
 }

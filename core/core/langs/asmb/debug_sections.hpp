@@ -29,7 +29,7 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
 static inline const auto debugAbbrevSection = ".debug_abbrev";
 static inline const auto debugInfoSection = ".debug_info";
@@ -122,4 +122,4 @@ private:
     return {name, index, *file.section_data[index]};
   }
 };
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

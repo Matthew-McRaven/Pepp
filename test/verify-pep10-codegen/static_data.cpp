@@ -75,8 +75,8 @@ define @main() -> i16 {
 @z = global <{ [3 x i8] zeroinitializer }>
 )",
                module, sources);
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
+  asmb::Context ctx;
+  asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
   backend::pep10::define_symbols(ctx, module);
   backend::pep10::append_data(module, streamer);
   CHECK(context_source(ctx) == R"(         .SECTION ".rodata", "r"

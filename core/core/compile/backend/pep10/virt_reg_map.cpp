@@ -88,7 +88,7 @@ ValueLocation VirtRegMap::word_location(ssa::Ref ref, u32 word) const {
 }
 
 ValueLocation VirtRegMap::slot_location(ssa::TmpID tmp, i64 offset) const {
-  const SymbolReference reference{.target = {.symbol = _labels[tmp.value], .addend = offset}, .size = word_bytes};
+  const asmb::SymbolReference reference{.target = {.symbol = _labels[tmp.value], .addend = offset}, .size = word_bytes};
   return {{}, pep::AddrMode::S, reference};
 }
 

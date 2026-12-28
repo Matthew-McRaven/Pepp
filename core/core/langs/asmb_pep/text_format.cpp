@@ -35,7 +35,7 @@
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/ranges.h"
 
-std::string pepp::tc::format_object_code(bits::span<const u8> bytes, u16 bytes_per_line, bool terminated) {
+std::string pepp::tc::asmb_pep::format_object_code(bits::span<const u8> bytes, u16 bytes_per_line, bool terminated) {
   const bits::SeparatorRule rules[] = {{.skipFirst = true, .separator = '\n', .modulus = bytes_per_line},
                                        {.skipFirst = false, .separator = ' ', .modulus = 1}};
   // Each byte takes two digits and a separator. bytes_to_ascii_hex writes a separator only while room remains.
@@ -48,8 +48,8 @@ std::string pepp::tc::format_object_code(bits::span<const u8> bytes, u16 bytes_p
   return ret;
 }
 
-std::string pepp::tc::format_as_columns(const std::string &col0, const std::string &col1, const std::string &col2,
-                                        const std::string &col3) {
+std::string pepp::tc::asmb_pep::format_as_columns(const std::string &col0, const std::string &col1,
+                                                  const std::string &col2, const std::string &col3) {
   using O = FormatOptions;
   const auto formatted =
       fmt::format("{:<{}}{:<{}}{:<{}}{}", col0, O::col0_width, col1.size() >= O::col1_width ? col1 + " " : col1,
@@ -66,15 +66,15 @@ std::string comment_of(const pepp::tc::MachineIR *line) {
 }
 } // namespace
 
-namespace pepp::tc {
-struct SourceVisitor : public PepIRVisitor {
+namespace pepp::tc::asmb_pep {
+struct SourceVisitor : public IRVisitor {
   explicit SourceVisitor(const pep::Dialect &dialect) : dialect(dialect) {}
   const pep::Dialect &dialect;
   std::string text;
   void visit(const EmptyLine *);
   void visit(const CommentLine *);
   void visit(const SymbolLine *);
-  void visit(const PepInstructionLine *);
+  void visit(const InstructionLine *);
   void visit(const AlignDirective *);
   void visit(const LiteralDirective *);
   void visit(const BlockDirective *);
@@ -86,21 +86,21 @@ struct SourceVisitor : public PepIRVisitor {
   void visit(const InlineMacroDefinition *);
   void visit(const MacroInstantiation *);
 };
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep
 
-void pepp::tc::SourceVisitor::visit(const EmptyLine *) { text = ""; }
+void pepp::tc::asmb_pep::SourceVisitor::visit(const EmptyLine *) { text = ""; }
 
-void pepp::tc::SourceVisitor::visit(const CommentLine *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const CommentLine *line) {
   auto comment = fmt::format(";{}", line->comment.value);
   text = format_as_columns(comment, "", "", "");
 }
 
-void pepp::tc::SourceVisitor::visit(const SymbolLine *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const SymbolLine *line) {
   std::string comment = comment_of(line);
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", "", "", comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const PepInstructionLine *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const InstructionLine *line) {
   const auto &instruction = line->instruction;
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
@@ -115,14 +115,14 @@ void pepp::tc::SourceVisitor::visit(const PepInstructionLine *line) {
                            comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const AlignDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const AlignDirective *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   text = format_as_columns(symbol, ".ALIGN", line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const LiteralDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const LiteralDirective *line) {
   std::string symbol = "", dot = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
@@ -138,19 +138,19 @@ void pepp::tc::SourceVisitor::visit(const LiteralDirective *line) {
   text = format_as_columns(symbol, dot, line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const BlockDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const BlockDirective *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   text = format_as_columns(symbol, ".BLOCK", line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const EquateDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const EquateDirective *line) {
   std::string comment = comment_of(line);
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const SectionDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const SectionDirective *line) {
   std::array<std::string, 2> args;
   args[0] = fmt::format("\"{}\"", line->name.value);
   args[1] = fmt::format("\"{}\"", line->flags.to_string());
@@ -159,7 +159,7 @@ void pepp::tc::SourceVisitor::visit(const SectionDirective *line) {
   text = format_as_columns("", ".SECTION", joined_args, comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const AnnotateDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const AnnotateDirective *line) {
   std::string dot = "", comment = comment_of(line);
   using Which = AnnotateDirective::Which;
   switch (line->which) {
@@ -173,7 +173,7 @@ void pepp::tc::SourceVisitor::visit(const AnnotateDirective *line) {
   text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const OrgDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const OrgDirective *line) {
   std::string dot = "", comment = comment_of(line);
   using Behavior = OrgDirective::Behavior;
   switch (line->behavior) {
@@ -184,7 +184,7 @@ void pepp::tc::SourceVisitor::visit(const OrgDirective *line) {
   text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const InlineMacroDefinition *line) {
   std::string symbol = "", comment = comment_of(line);
 
   const auto parameters = fmt::format("{}", fmt::join(line->parameters, ", "));
@@ -194,7 +194,7 @@ void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
                      bits::rtrimmed_view(line->body), format_as_columns("", ".ENDM", "", ""));
 }
 
-void pepp::tc::SourceVisitor::visit(const ConditionalDirective *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const ConditionalDirective *line) {
   std::string dot = "", comment = comment_of(line);
   using Behavior = ConditionalDirective::Behavior;
   switch (line->behavior) {
@@ -206,7 +206,7 @@ void pepp::tc::SourceVisitor::visit(const ConditionalDirective *line) {
   text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const MacroInstantiation *line) {
+void pepp::tc::asmb_pep::SourceVisitor::visit(const MacroInstantiation *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
@@ -214,13 +214,14 @@ void pepp::tc::SourceVisitor::visit(const MacroInstantiation *line) {
   text = format_as_columns(symbol, line->macro->name, joined_args, comment);
 }
 
-std::string pepp::tc::format_source(const pep::Dialect &dialect, const MachineIR *line) {
+std::string pepp::tc::asmb_pep::format_source(const pep::Dialect &dialect, const MachineIR *line) {
   SourceVisitor r(dialect);
   accept(r, line);
   return r.text;
 }
 
-std::vector<std::string> pepp::tc::format_source(const pep::Dialect &dialect, std::span<MachineIR *const> program) {
+std::vector<std::string> pepp::tc::asmb_pep::format_source(const pep::Dialect &dialect,
+                                                           std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
   ret.reserve(program.size());
   using namespace bits;

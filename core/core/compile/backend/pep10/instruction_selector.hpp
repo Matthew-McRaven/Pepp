@@ -35,7 +35,7 @@ class InstructionSelector {
 public:
   // Callers must pass a streamer on a define_symbols() context. Arguments must outlive the selector.
   InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
-                      std::span<core::symbol::Entry *const> labels, Streamer<PepInstruction> &streamer);
+                      std::span<core::symbol::Entry *const> labels, asmb::Streamer<asmb_pep::Instruction> &streamer);
 
   // Appends the function's label and code. Callers must pass one register per TmpID. Throws std::runtime_error for a
   // non-default section or an unsupported instruction, terminator or operand.

@@ -23,19 +23,19 @@
 #include <string_view>
 #include <vector>
 #include "core/compile/source/location.hpp"
-#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/lexer.hpp"
 
 namespace pepp::tc {
-class AsmbContext;
 class MacroTable;
 struct InlineMacroDefinition;
 } // namespace pepp::tc
 
-namespace pepp::tc::parser {
+namespace pepp::tc::asmb {
+class Context;
 
 // Split a token list into the source text of each comma-separated item (e.g., `.MACRO name a, b` or `name 1, 2`).
-std::vector<std::string> split_arguments(std::span<lex::AsmbToken *const> tokens, const lex::AsmbLexer &lexer);
+std::vector<std::string> split_arguments(std::span<Token *const> tokens, const Lexer &lexer);
 
 // Reads the body of a .MACRO definition, then registers the macro.
 class MacroCapture {
@@ -49,7 +49,7 @@ public:
   void begin(InlineMacroDefinition *definition);
   bool capturing() const { return _definition != nullptr; }
   // Consume the body through the newline after the matching .ENDM, then register the macro.
-  std::expected<void, Error> capture(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, AsmbContext &ctx);
+  std::expected<void, Error> capture(Cursor &cursor, Lexer &lexer, Context &ctx);
 
 private:
   InlineMacroDefinition *_definition = nullptr;
@@ -64,7 +64,7 @@ struct MacroComments {
 };
 // Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
 // instantiation's symbol goes on its own line before its lines. Function nodes must hold no macros.
-std::vector<MachineIR *> flatten_macros(AsmbContext &ctx, std::span<MachineIR *const> program,
+std::vector<MachineIR *> flatten_macros(Context &ctx, std::span<MachineIR *const> program,
                                         std::optional<MacroComments> comments = std::nullopt);
 // Replace each function node with its lines.
 std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);
@@ -72,4 +72,4 @@ std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);
 // has the location of the outermost instantiation.
 std::vector<const InlineMacroDefinition *> defined_macros(std::span<MachineIR *const> program);
 
-} // namespace pepp::tc::parser
+} // namespace pepp::tc::asmb

@@ -41,7 +41,7 @@ DriverResult assemble(const DriverOptions &options, const FormattingOptions &fmt
   return std::visit(disp, options);
 }
 
-std::expected<std::vector<std::string>, std::string> DriverResult::listing(ListingKind kind) {
+std::expected<std::vector<std::string>, std::string> DriverResult::listing(asmb::ListingKind kind) {
   const auto it = listings.find(kind);
   if (it == listings.end())
     return std::unexpected("the listing was not requested, or assembly failed before generating object code");

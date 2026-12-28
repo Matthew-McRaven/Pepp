@@ -20,8 +20,8 @@
 namespace pepp::tc::backend::pep10 {
 namespace {
 
-pep::Operation operation_of(const PepInstructionLine &line) {
-  const PepInstruction &instruction = line.instruction;
+pep::Operation operation_of(const asmb_pep::InstructionLine &line) {
+  const asmb_pep::Instruction &instruction = line.instruction;
   return {.opcode = instruction.row->behavior, .addr_mode = instruction.mode, .target = instruction.row->target};
 }
 } // namespace
@@ -29,7 +29,7 @@ pep::Operation operation_of(const PepInstructionLine &line) {
 u8 Pep10Target::opcode(const MachineIR &line) {
   const Line *instruction_line = as_instruction<PepControlFlow>(line);
   if (!instruction_line) return 0;
-  const PepInstruction &instruction = instruction_line->instruction;
+  const asmb_pep::Instruction &instruction = instruction_line->instruction;
   if (instruction.is_volatile || control_flow(*instruction_line).jump_table) return 0;
   else return pep::encode(*instruction.row, instruction.mode);
 }

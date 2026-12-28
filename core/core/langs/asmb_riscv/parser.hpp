@@ -43,29 +43,24 @@
  *   6. <statement>   → [COMMENT | SYMBOL_DECL <line> | SYMBOL_DECL [COMMENT]] EMPTY
  * S= <statement>
  */
-namespace pepp {
-
-namespace tc {
-namespace parser {
+namespace pepp::tc::asmb_riscv {
 // Raw operand as parsed before being converted to IR.
-struct RISCVOperand {
+struct Operand {
   std::shared_ptr<const pepp::tc::expr::Parsed> expression;
   // If true: 0, (x3). If false 0(x3)
   bool comma_before = false;
 };
 
-struct RISCVParser : asmb::Parser {
-  RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file = {});
+struct Parser : asmb::Parser {
+  Parser(asmb::Context &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
 private:
   // Every operand written after a mnemonic, each parsed as an expression.
-  std::vector<RISCVOperand> parse_operands();
+  std::vector<Operand> parse_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.
-  IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const RISCVOperand> ops);
+  IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const Operand> ops);
   // A name may be both an instruction and a macro (e.g., lw). Reports the instruction's error if neither fits.
   MachineIR *parse_instruction(DiagnosticTable &) override;
   MachineIR *parse_directive(OptionalSymbol symbol) override;
 };
-} // namespace parser
-} // namespace tc
-} // namespace pepp
+} // namespace pepp::tc::asmb_riscv

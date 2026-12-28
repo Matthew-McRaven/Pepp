@@ -40,7 +40,7 @@ namespace pepp::core::symbol {
 class LeafTable;
 }
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 namespace detail {
 // The source unit, listing unit, label, variable, constant, and declaration abbreviations, in that order. The
 // variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a symbol's tag.
@@ -179,4 +179,4 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
   return rows;
 }
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

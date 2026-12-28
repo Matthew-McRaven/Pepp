@@ -26,13 +26,13 @@
 
 namespace {
 using asmb_test::assemble;
-using pepp::tc::ArgumentConstraint;
+using pepp::tc::asmb::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
 } // namespace
 
 TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  pepp::tc::AsmbContext ctx;
-  const auto lines = asmb_test::parse<pepp::tc::parser::RISCVParser>(
+  pepp::tc::asmb::Context ctx;
+  const auto lines = asmb_test::parse<pepp::tc::asmb_riscv::Parser>(
       ctx, ".byte 1\n.half 1\n.word 1\naddi x1, x1, 1\nsw x1, 0(x2)\n"
            "slli x1, x1, 1\nlui x1, 1\nbeq x1, x2, 0\njal x1, 0\nadd x1, x2, x3");
   REQUIRE(lines.size() == 10);
@@ -49,13 +49,13 @@ TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs
       std::nullopt};
   for (std::size_t it = 0; it < lines.size(); it++) {
     CAPTURE(it);
-    CHECK(pepp::tc::riscv_argument_constraint(*lines[it]) == expected[it]);
+    CHECK(pepp::tc::asmb_riscv::argument_constraint(*lines[it]) == expected[it]);
   }
 }
 
 TEST_CASE("RISC-V data arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using E = pepp::tc::ObjectCodeError;
+  using E = pepp::tc::asmb::ObjectCodeError;
   for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined"}) {
     CAPTURE(source);
     CHECK(assemble<pepp::tc::RISCVDriverOptions>(source).ok());
@@ -79,7 +79,7 @@ TEST_CASE("RISC-V data arguments are validated while generating object code",
 
 TEST_CASE("RISC-V instruction arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using E = pepp::tc::ObjectCodeError;
+  using E = pepp::tc::asmb::ObjectCodeError;
   // An undefined target is only known once linked.
   for (const char *source : {"addi x1, x1, 2047", "addi x1, x1, -2048", "slli x1, x1, 31", "lui x1, 0xFFFFF",
                              "lui x1, %hi(0x12345678)", "l: beq x1, x2, l", "jal x1, undefined",

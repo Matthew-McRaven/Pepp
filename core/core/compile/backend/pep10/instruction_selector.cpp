@@ -105,7 +105,7 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
 
 // Sign-extends the low byte. Callers must clear the high byte first.
 void append_sign_extension(MachineIRBuilder &builder, regalloc::RegisterID reg) {
-  const Immediate sign_bit = word_immediate(0x80, Radix::Hexadecimal);
+  const asmb::Immediate sign_bit = word_immediate(0x80, asmb::Radix::Hexadecimal);
   builder.append_instruction(XOR, reg, pep::AddrMode::I, sign_bit);
   builder.append_instruction(SUB, reg, pep::AddrMode::I, sign_bit);
 }
@@ -200,7 +200,7 @@ void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref re
   if (is_word_in_memory(from)) builder.append_instruction(LDB, reg, with_offset(from, 1));
   else {
     load(vrm, builder, ref, reg);
-    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(bits::mask(1), Radix::Hexadecimal));
+    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(bits::mask(1), asmb::Radix::Hexadecimal));
   }
 }
 
@@ -239,7 +239,7 @@ void append_shift(MachineIRBuilder &builder, ssa::Opcode opcode, regalloc::Regis
   // Clear the vacated bits, which hold sign copies after ASRr, or wrapped bits and C after a rotation.
   if (opcode == ssa::Opcode::Shr || rotates) {
     const u64 ones = bits::mask(word_bytes), kept = opcode == ssa::Opcode::Shl ? ones << count : ones >> count;
-    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, Radix::Hexadecimal));
+    builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, asmb::Radix::Hexadecimal));
   }
 }
 
@@ -347,7 +347,7 @@ using namespace detail;
 
 InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, const FrameLayout &frame,
                                          std::span<core::symbol::Entry *const> labels,
-                                         Streamer<PepInstruction> &streamer)
+                                         asmb::Streamer<asmb_pep::Instruction> &streamer)
     : _info(info), _frame(frame), _labels(labels), _next_blocks(info.fn.blocks.size()), _builder(info.fn, streamer) {
   for (std::size_t i = 1; i < info.block_order.size(); ++i)
     _next_blocks[info.block_order[i - 1]->id] = info.block_order[i];

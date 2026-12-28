@@ -18,15 +18,15 @@
 #include "core/compile/ir_machine/machine_cfg.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb_pep {
 
 // Returns FallThrough for a call, since control returns to the next line.
 ControlFlow control_flow_of(pep::SharedOpBehavior behavior);
 
 struct PepControlFlow {
-  using Line = PepInstructionLine;
+  using Line = InstructionLine;
   static LineControlFlow control_flow(const Line &line);
 };
 static_assert(ControlFlowTarget<PepControlFlow>);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep

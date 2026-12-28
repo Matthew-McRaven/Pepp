@@ -35,8 +35,10 @@
 #include "core/langs/asmb/ir_program.hpp"
 
 namespace pepp::tc {
-
 struct MachineFunction;
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb {
 
 struct SectionDescriptor {
   std::string name;
@@ -53,17 +55,17 @@ inline const SectionDescriptor default_descriptor = {.name = ".text",
                                                      .flags = SectionFlags({.r = true, .w = true, .x = true})};
 
 // Create one context per assembly.
-class AsmbContext {
+class Context {
 public:
-  AsmbContext();
+  Context();
   // Null means an empty table.
-  explicit AsmbContext(std::shared_ptr<MacroTable> macros);
+  explicit Context(std::shared_ptr<MacroTable> macros);
   // Borrow a compiler's file table to share its file IDs. The table must outlive the context.
-  explicit AsmbContext(support::SourceFileTable &sources);
-  AsmbContext(const AsmbContext &) = delete;
-  AsmbContext &operator=(const AsmbContext &) = delete;
-  AsmbContext(AsmbContext &&) = delete;
-  AsmbContext &operator=(AsmbContext &&) = delete;
+  explicit Context(support::SourceFileTable &sources);
+  Context(const Context &) = delete;
+  Context &operator=(const Context &) = delete;
+  Context(Context &&) = delete;
+  Context &operator=(Context &&) = delete;
 
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
@@ -107,4 +109,4 @@ private:
 // Returns true if the symbol has Local binding and a ".L" prefix.
 bool is_local_label(const core::symbol::Entry &entry) noexcept;
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

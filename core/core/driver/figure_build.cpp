@@ -66,8 +66,8 @@ std::expected<std::shared_ptr<pepp::tc::MacroTable>, std::string> pepp::tc::pep1
     // The parser inserts without attributes, so parse into a scratch table and insert into ret with them.
     const auto scratch = std::make_shared<MacroTable>();
     DiagnosticTable diagnostics;
-    AsmbContext ctx(scratch);
-    parser::PepParser pep_parser(ctx, support::SeekableData{file->text});
+    asmb::Context ctx(scratch);
+    asmb_pep::Parser pep_parser(ctx, support::SeekableData{file->text});
     pep_parser.parse(diagnostics);
     for (const auto &[where, diagnostic] : diagnostics)
       if (diagnostic.severity >= Severity::Error)
@@ -110,7 +110,7 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
   }
   ExecutableSpec spec;
   auto formatting = default_formatting(arch);
-  formatting.listings = {ListingKind::Assembler};
+  formatting.listings = {asmb::ListingKind::Assembler};
   spec.sources.push_back(AssemblySource{std::move(name), driver_options(arch, macros), formatting, std::move(source)});
   spec.link.inputs.push_back({link::LinkInput::Script{std::move(script)}});
   return {arch, std::make_shared<ExecutableResult>(assemble_and_link(std::move(spec))), macros};
@@ -118,7 +118,7 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, st
 
 pepp::tc::FormattingOptions pepp::tc::user_formatting(Architecture arch) {
   auto ret = default_formatting(arch);
-  ret.listings = {ListingKind::Assembler, ListingKind::Hex, ListingKind::Binary};
+  ret.listings = {asmb::ListingKind::Assembler, asmb::ListingKind::Hex, asmb::ListingKind::Binary};
   return ret;
 }
 
@@ -146,7 +146,7 @@ std::expected<std::vector<u8>, std::string> pepp::tc::pep_object_bytes(const Exe
 std::expected<std::string, std::string> pepp::tc::pep_object_code(const ExecutableResult &program, bool terminated) {
   const auto bytes = pep_object_bytes(program);
   if (!bytes) return std::unexpected(bytes.error());
-  return format_object_code(*bytes, 16, terminated);
+  return asmb_pep::format_object_code(*bytes, 16, terminated);
 }
 
 pepp::bts::AnyInputElf pepp::tc::pep_object_elf(Architecture arch, std::span<const u8> bytes) {

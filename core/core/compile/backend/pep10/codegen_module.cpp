@@ -27,8 +27,8 @@
 
 namespace pepp::tc::backend::pep10 {
 
-void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
-                    const CodeGenOptions &options) {
+void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module,
+                    asmb::Streamer<asmb_pep::Instruction> &streamer, const CodeGenOptions &options) {
   using namespace bits;
   using enum CodeGenOptimizations;
   define_symbols(streamer.context(), module);

@@ -17,22 +17,22 @@
 
 #include "core/langs/asmb/expression_operand.hpp"
 #include <catch.hpp>
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/lexer.hpp"
 
 TEST_CASE("An expression operand replays after a rollback", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  lex::AsmbLexer lexer(support::SeekableData("1+2,i\n"));
-  lex::AsmbCursor cursor(lexer);
-  std::vector<parser::ExpressionResult> expressions;
-  lex::AsmbCursor::Savepoint start(cursor);
+  asmb::Lexer lexer(support::SeekableData("1+2,i\n"));
+  asmb::Cursor cursor(lexer);
+  std::vector<asmb::ExpressionResult> expressions;
+  asmb::Cursor::Savepoint start(cursor);
 
-  const auto first = parser::parse_expression(cursor, lexer, expressions, {});
+  const auto first = asmb::parse_expression(cursor, lexer, expressions, {});
   REQUIRE(first.has_value());
   REQUIRE(*first);
   CHECK(cursor.matched().size() == 1);
 
   start.rollback();
-  const auto second = parser::parse_expression(cursor, lexer, expressions, {});
+  const auto second = asmb::parse_expression(cursor, lexer, expressions, {});
   REQUIRE(second.has_value());
   CHECK(*second == *first);
   CHECK(cursor.matched().size() == 1);
@@ -41,11 +41,11 @@ TEST_CASE("An expression operand replays after a rollback", "[scope:core][scope:
 
 TEST_CASE("An expression operand's token covers its parentheses", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  lex::AsmbLexer lexer(support::SeekableData("LDWA  (1+2)*3,i\n"));
-  lex::AsmbCursor cursor(lexer);
-  std::vector<parser::ExpressionResult> expressions;
+  asmb::Lexer lexer(support::SeekableData("LDWA  (1+2)*3,i\n"));
+  asmb::Cursor cursor(lexer);
+  std::vector<asmb::ExpressionResult> expressions;
   cursor.advance();
-  REQUIRE(*parser::parse_expression(cursor, lexer, expressions, {}));
+  REQUIRE(*asmb::parse_expression(cursor, lexer, expressions, {}));
   CHECK(cursor.matched().back()->text == "(1+2)*3");
   CHECK(cursor.matched().back()->location.span.lower().column == 6);
 }

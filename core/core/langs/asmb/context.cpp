@@ -23,31 +23,31 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/symbol/entry.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
-AsmbContext::AsmbContext() : AsmbContext(nullptr) {}
-AsmbContext::AsmbContext(std::shared_ptr<MacroTable> macros)
+Context::Context() : Context(nullptr) {}
+Context::Context(std::shared_ptr<MacroTable> macros)
     : _sources(_owned_sources.emplace()), _macros(macros ? std::move(macros) : std::make_shared<MacroTable>()) {}
-AsmbContext::AsmbContext(support::SourceFileTable &sources) : _sources(sources) {}
+Context::Context(support::SourceFileTable &sources) : _sources(sources) {}
 
-support::SourceFileTable &AsmbContext::sources() noexcept { return _sources; }
-const support::SourceFileTable &AsmbContext::sources() const noexcept { return _sources; }
-support::LineTable &AsmbContext::line_directives() noexcept { return _line_directives; }
-const support::LineTable &AsmbContext::line_directives() const noexcept { return _line_directives; }
-std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { return _symtab; }
-std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
-std::shared_ptr<MacroTable> AsmbContext::macros() noexcept { return _macros; }
-bts::ObjectArena &AsmbContext::arena() noexcept { return _arena; }
+support::SourceFileTable &Context::sources() noexcept { return _sources; }
+const support::SourceFileTable &Context::sources() const noexcept { return _sources; }
+support::LineTable &Context::line_directives() noexcept { return _line_directives; }
+const support::LineTable &Context::line_directives() const noexcept { return _line_directives; }
+std::shared_ptr<core::symbol::LeafTable> Context::symbol_table() noexcept { return _symtab; }
+std::shared_ptr<const core::symbol::LeafTable> Context::symbol_table() const noexcept { return _symtab; }
+std::shared_ptr<MacroTable> Context::macros() noexcept { return _macros; }
+bts::ObjectArena &Context::arena() noexcept { return _arena; }
 
-MachineFunction *AsmbContext::make_function(std::size_t first) {
-  if (first > _lines.size()) throw std::logic_error("AsmbContext::make_function: first line is past the end");
+MachineFunction *Context::make_function(std::size_t first) {
+  if (first > _lines.size()) throw std::logic_error("Context::make_function: first line is past the end");
   auto *function = make_line<MachineFunction>(_arena.copy_array(lines().subspan(first)));
   _lines.erase(_lines.begin() + static_cast<std::ptrdiff_t>(first), _lines.end());
   _lines.push_back(function);
   return function;
 }
 
-core::symbol::Entry *AsmbContext::local_symbol() {
+core::symbol::Entry *Context::local_symbol() {
   std::string name;
   do {
     name = fmt::format(".L{}", _next_local_number++);
@@ -55,11 +55,11 @@ core::symbol::Entry *AsmbContext::local_symbol() {
   return _symtab->define(name).get();
 }
 
-std::span<MachineIR *const> AsmbContext::lines() const noexcept { return _lines; }
-void AsmbContext::append_line(MachineIR *line) { _lines.push_back(line); }
+std::span<MachineIR *const> Context::lines() const noexcept { return _lines; }
+void Context::append_line(MachineIR *line) { _lines.push_back(line); }
 
 bool is_local_label(const core::symbol::Entry &entry) noexcept {
   return entry.binding == core::symbol::Binding::Local && entry.name.starts_with(".L");
 }
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

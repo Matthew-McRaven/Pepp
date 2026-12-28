@@ -28,10 +28,10 @@
 #include <vector>
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
-#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/conditionals.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb/lexer.hpp"
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb/streamer.hpp"
@@ -50,7 +50,7 @@ namespace pepp::tc::asmb {
 
 // Syntax and target facts that differ between the assemblers.
 struct Options {
-  lex::AsmbOptions lexer;
+  LexerOptions lexer;
   // The default type must be as wide as an address.
   expr::Options expressions;
   // Warn about a declared symbol longer than this many characters.
@@ -69,7 +69,7 @@ public:
 
 protected:
   using OptionalSymbol = std::optional<std::shared_ptr<core::symbol::Entry>>;
-  Parser(AsmbContext &ctx, support::SeekableData &&data, Options options, support::SourceFileID file);
+  Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file);
 
   // Returns nullptr if the line does not start with a directive.
   virtual MachineIR *parse_directive(OptionalSymbol symbol) = 0;
@@ -91,7 +91,7 @@ protected:
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
                                        const std::optional<ParserError> &operand_error);
   // Returns nullptr without consuming anything if no expression starts here.
-  parser::ExpressionResult parse_expression();
+  ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
   Operand lower(const expr::Parsed &expression);
   // Returns an empty operand if there is no argument.
@@ -110,10 +110,10 @@ protected:
   ParserError error(const expr::Error &err);
 
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
-  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
-  lex::AsmbLexer &active_lexer() { return *_lexer_stack.top().first; }
+  Cursor &active_cursor() { return *_lexer_stack.top().second; }
+  Lexer &active_lexer() { return *_lexer_stack.top().first; }
 
-  AsmbContext &_ctx;
+  Context &_ctx;
   std::shared_ptr<core::symbol::LeafTable> _symtab;
   std::shared_ptr<MacroTable> _macros;
 
@@ -137,16 +137,16 @@ private:
 
   const Options _options;
   StreamerBase _streamer;
-  std::stack<std::pair<std::shared_ptr<lex::AsmbLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
+  std::stack<std::pair<std::shared_ptr<Lexer>, std::shared_ptr<Cursor>>> _lexer_stack;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
   // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
   std::optional<support::SourceLocation> _instantiation_location;
   MacroCounters _counters;
   // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
-  std::vector<parser::ExpressionResult> _expressions;
-  parser::MacroCapture _macro_capture;
-  parser::Conditionals _conditionals;
+  std::vector<ExpressionResult> _expressions;
+  MacroCapture _macro_capture;
+  Conditionals _conditionals;
   // Depth of conditionals opened outside the current macro body.
   std::size_t _conditional_floor = 0;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.

@@ -23,7 +23,7 @@
 
 namespace pepp::tc::backend::pep10 {
 
-struct Pep10Target : PepControlFlow {
+struct Pep10Target : asmb_pep::PepControlFlow {
   using RegisterMask = u8;
   static u8 opcode(const MachineIR &line);
   // A callee may read its first argument from A. A caller may read a result from A and X.

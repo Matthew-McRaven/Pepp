@@ -23,12 +23,12 @@
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
-StreamerBase::StreamerBase(AsmbContext &ctx) : _ctx(ctx) {}
+StreamerBase::StreamerBase(Context &ctx) : _ctx(ctx) {}
 
-AsmbContext &StreamerBase::context() noexcept { return _ctx; }
-const AsmbContext &StreamerBase::context() const noexcept { return _ctx; }
+Context &StreamerBase::context() noexcept { return _ctx; }
+const Context &StreamerBase::context() const noexcept { return _ctx; }
 
 void StreamerBase::set_current_location(support::SourceLocation location) noexcept { _current_location = location; }
 support::SourceLocation StreamerBase::current_location() const noexcept { return _current_location; }
@@ -61,4 +61,4 @@ MachineIR *StreamerBase::append_line(MachineIR *line) {
   return line;
 }
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

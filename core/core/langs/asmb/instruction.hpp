@@ -35,7 +35,7 @@ class Entry;
 class LeafTable;
 } // namespace pepp::core::symbol
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
 // A symbol plus a constant offset.
 struct SymbolOffset {
@@ -126,4 +126,4 @@ expr::ValueOf values_of(const core::symbol::LeafTable &symtab, expr::Type defaul
 // Returns the type of a symbol's value from values_of, or the unsigned default type for a name the table lacks.
 expr::TypeOf types_of(const core::symbol::LeafTable &symtab, expr::Type default_type);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

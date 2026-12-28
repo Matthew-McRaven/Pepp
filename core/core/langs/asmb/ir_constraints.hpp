@@ -19,7 +19,7 @@
 #include "core/integers.h"
 #include "core/langs/expr/value.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
 // Restrictions that
 struct ArgumentConstraint {
@@ -39,4 +39,4 @@ bool aligned(expr::Value value, ArgumentConstraint constraint);
 // e.g. "signed 12 bits" or "8 bits".
 std::string to_string(ArgumentConstraint constraint);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

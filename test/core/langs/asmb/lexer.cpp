@@ -19,20 +19,20 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/lexer.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/expr/parser.hpp"
 #include "lex_all.hpp"
 
 namespace {
-using pepp::tc::lex::AsmbLexer;
-using pepp::tc::lex::AsmbOptions;
+using pepp::tc::asmb::Lexer;
+using pepp::tc::asmb::LexerOptions;
 
 // The token_repr() of each token up to and including Eof.
-std::vector<std::string> reprs(std::string text, AsmbOptions options) {
-  AsmbLexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
+std::vector<std::string> reprs(std::string text, LexerOptions options) {
+  Lexer lexer(pepp::tc::support::SeekableData(text), std::move(options));
   std::vector<std::string> ret;
-  for (const auto &token : lex_all(lexer, 100)) ret.push_back(pepp::tc::lex::token_repr(token));
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(token_repr(token));
   REQUIRE(ret.size() < 100); // The lexer must advance past an invalid token.
   return ret;
 }
@@ -121,7 +121,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
   SECTION("Locations and resuming after an expression") {
     using pepp::tc::lex::TokenCategory;
     using pepp::tc::support::Location;
-    AsmbLexer lexer(pepp::tc::support::SeekableData("a: LDWA 1+2,i\n"), p10);
+    Lexer lexer(pepp::tc::support::SeekableData("a: LDWA 1+2,i\n"), p10);
     CHECK(lexer.next_token()->location.span.lower() == Location(0, 0));
     CHECK(lexer.next_token()->location.span.lower() == Location(0, 3));
     const auto start = lexer.first_character();

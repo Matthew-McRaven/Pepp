@@ -20,27 +20,27 @@
 #include "core/compile/lex/token_header.hpp"
 #include "core/math/bitmanip/radix.hpp"
 
-namespace pepp::tc::lex {
+namespace pepp::tc::asmb {
 
 // The kinds of token specific to assembly text.
-enum class AsmbCategory : u8 {
-  Directive = static_cast<u8>(TokenCategory::FirstUser),
+enum class Category : u8 {
+  Directive = static_cast<u8>(lex::TokenCategory::FirstUser),
   SymbolDeclaration,
   MacroArgument,
 };
 
 // A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string
 // excludes its delimiters (e.g., the . of .BYTE).
-struct AsmbToken : TokenHeader {
+struct Token : lex::TokenHeader {
   constexpr bits::Radix radix() const noexcept { return subcategory<bits::Radix>(); }
   constexpr bool ends_line() const noexcept {
-    return category == TokenCategory::Newline || category == TokenCategory::Eof;
+    return category == lex::TokenCategory::Newline || category == lex::TokenCategory::Eof;
   }
 };
 
-static_assert(std::is_trivially_destructible_v<AsmbToken>);
+static_assert(std::is_trivially_destructible_v<Token>);
 
 // Returns tok as Name(text), for errors about an unexpected token.
-std::string token_repr(const AsmbToken &tok);
+std::string token_repr(const Token &tok);
 
-} // namespace pepp::tc::lex
+} // namespace pepp::tc::asmb

@@ -48,7 +48,7 @@ TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][ki
   selector.select_function(assignment.registers);
   std::vector<std::string_view> volatile_mnemonics;
   for (const MachineIR *line : fixture.ctx->lines())
-    if (const auto *code = dynamic_cast<const PepInstructionLine *>(line); code && code->instruction.is_volatile)
+    if (const auto *code = dynamic_cast<const asmb_pep::InstructionLine *>(line); code && code->instruction.is_volatile)
       volatile_mnemonics.push_back(code->instruction.row->mnemonic);
   // %x loads one word, and %z loads two. The dry run of %z must clear its volatile flag before the prologue.
   CHECK(volatile_mnemonics == std::vector<std::string_view>{"LDWA", "LDWA", "LDWA"});

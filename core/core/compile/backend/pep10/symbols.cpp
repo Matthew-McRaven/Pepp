@@ -33,12 +33,12 @@ std::string assembler_name(std::string_view name) {
 }
 } // namespace
 
-SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 offset) {
+asmb::SymbolReference symbol_reference(asmb::Context &ctx, std::string_view name, i64 offset) {
   const auto symbol = ctx.symbol_table()->reference(assembler_name(name));
   return {.target = {.symbol = symbol.get(), .addend = offset}, .size = word_bytes};
 }
 
-void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
+void define_symbols(asmb::Context &ctx, const ssa::Module &module) {
   for (const auto &fn : module.functions)
     if (!ssa::is_declaration_for_linker(fn->linkage))
       ctx.symbol_table()->define(assembler_name(module.names.text(fn->name)));
@@ -47,12 +47,13 @@ void define_symbols(AsmbContext &ctx, const ssa::Module &module) {
       ctx.symbol_table()->define(assembler_name(module.names.text(data.name)));
 }
 
-void append_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage) {
+void append_label(asmb::StreamerBase &streamer, std::string_view name, ssa::Linkage linkage) {
   core::symbol::Entry *symbol = streamer.context().symbol_table()->get(assembler_name(name)).value().get();
   if (linkage != ssa::Linkage::Internal) {
     symbol->binding = core::symbol::Binding::Global;
-    const SymbolReference reference{.target = {.symbol = symbol}, .size = word_bytes};
-    streamer.allocate_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, Argument{reference});
+    const asmb::SymbolReference reference{.target = {.symbol = symbol}, .size = word_bytes};
+    streamer.allocate_line<asmb_pep::AnnotateDirective>(asmb_pep::AnnotateDirective::Which::EXPORT,
+                                                        Argument{reference});
   }
   streamer.append_label(symbol);
 }

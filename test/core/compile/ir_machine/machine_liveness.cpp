@@ -44,7 +44,7 @@ struct TestTarget {
 TEST_CASE("MachineLiveness propagates live registers across branches to a fixed point",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using enum ControlFlow;
-  AsmbContext ctx;
+  asmb::Context ctx;
   Entry *loop = ctx.local_symbol(), *nested = ctx.local_symbol(), *done = ctx.local_symbol();
   Entry *table = ctx.local_symbol(), *first = ctx.local_symbol(), *second = ctx.local_symbol();
   const auto label = [&](Entry *entry) { ctx.append_line(ctx.make_line<SymbolLine>(SymbolDeclaration(entry))); };
@@ -54,7 +54,7 @@ TEST_CASE("MachineLiveness propagates live registers across branches to a fixed 
     ctx.append_line(ctx.make_line<TestLine>(read, written, control));
   };
   const auto word = [&](const Entry *entry) {
-    const SymbolReference reference{.target = {.symbol = entry}, .size = 2};
+    const asmb::SymbolReference reference{.target = {.symbol = entry}, .size = 2};
     ctx.append_line(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, Argument{reference}));
   };
   append(0, 0);

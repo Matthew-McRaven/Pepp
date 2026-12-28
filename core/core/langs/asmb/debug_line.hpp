@@ -30,7 +30,7 @@
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb/object_code.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
 // The file name of the source unit when DebugLineFiles::source is empty.
 static inline const auto debugLineSourceFile = "source";
@@ -66,7 +66,7 @@ public:
   bits::span<const std::string> names() const { return _names; }
 
 private:
-  const AsmbContext *_context;
+  const Context *_context;
   std::vector<std::string> _names;
 };
 
@@ -135,4 +135,4 @@ LineUnits write_line_units(DwarfOutput<B, E> &out, const DebugFileTable &file_ta
   return ret;
 }
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

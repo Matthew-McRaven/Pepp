@@ -98,7 +98,7 @@ struct ExecutableResult {
                                                                       std::span<const bts::LineRange> rows) const;
   // Format a requested listing of sources[index] with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index,
-                                                               ListingKind kind = ListingKind::Assembler);
+                                                               asmb::ListingKind kind = asmb::ListingKind::Assembler);
   // Call visit(const SourceDiagnostic &) for every source's diagnostics in source order, then for the link's.
   template <typename Visitor> void for_each_diagnostic(Visitor &&visit);
 };

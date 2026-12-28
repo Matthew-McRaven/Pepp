@@ -45,7 +45,7 @@ struct FormattingOptions {
   // Format the IR as source code, unless parsing fails fatally.
   bool source = false;
   // Listings to produce, if assembly succeeds.
-  std::set<ListingKind> listings;
+  std::set<asmb::ListingKind> listings;
 };
 FormattingOptions default_formatting(Architecture arch);
 
@@ -53,17 +53,17 @@ FormattingOptions default_formatting(Architecture arch);
 struct RISCVDriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
   std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
-  DebugLineFiles debug_files;
+  asmb::DebugLineFiles debug_files;
 };
 struct Pep10DriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
   std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
-  DebugLineFiles debug_files;
+  asmb::DebugLineFiles debug_files;
 };
 // Pep/9 does not support macros.
 struct Pep9DriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
-  DebugLineFiles debug_files;
+  asmb::DebugLineFiles debug_files;
 };
 using DriverOptions = std::variant<RISCVDriverOptions, Pep10DriverOptions, Pep9DriverOptions>;
 
@@ -71,24 +71,24 @@ class DriverResult {
 public:
   DiagnosticTable diagnostics;
   // The symbols and file names of the assembly. Held by pointer because a context cannot move.
-  std::unique_ptr<AsmbContext> context = std::make_unique<AsmbContext>();
+  std::unique_ptr<asmb::Context> context = std::make_unique<asmb::Context>();
   bool ok() const { return diagnostics.count(Severity::Error) == 0; }
   // An ELF file suitable for linking+loading that is null unless ok().
-  ElfResult *elf() { return ok() ? unchecked_elf() : nullptr; }
+  asmb::ElfResult *elf() { return ok() ? unchecked_elf() : nullptr; }
   // An ELF file generated despite errors, for debugging purposes and generating listings.
   // Always null after a fatal error, but may be non-null after non-fatal errors.
-  ElfResult *unchecked_elf() { return _elf ? &*_elf : nullptr; }
-  void set_elf(ElfResult elf) { _elf = std::move(elf); }
+  asmb::ElfResult *unchecked_elf() { return _elf ? &*_elf : nullptr; }
+  void set_elf(asmb::ElfResult elf) { _elf = std::move(elf); }
 
   // If parsing succeeded, the formatted source code of the input program. Else nullopt.
   std::optional<std::vector<std::string>> formatted_source;
   // An entry per requested listing once an ELF was written, even if there were non-fatal errors.
-  std::map<ListingKind, Listing> listings;
+  std::map<asmb::ListingKind, asmb::Listing> listings;
   // Format a requested listing with the addresses and object code of the ELF file.
-  std::expected<std::vector<std::string>, std::string> listing(ListingKind kind = ListingKind::Assembler);
+  std::expected<std::vector<std::string>, std::string> listing(asmb::ListingKind kind = asmb::ListingKind::Assembler);
 
 private:
-  std::optional<ElfResult> _elf;
+  std::optional<asmb::ElfResult> _elf;
 };
 
 // Dispatch to the assembler based on the target architecture.
@@ -98,8 +98,8 @@ DriverResult assemble(const DriverOptions &options, const FormattingOptions &, s
 DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingOptions &, std::string source);
 DriverResult assemble_pep10(const Pep10DriverOptions &options, const FormattingOptions &, std::string source);
 // Assembles the lines held by the context. The result takes ownership of it.
-DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingOptions &,
-                            std::unique_ptr<AsmbContext> context);
+DriverResult assemble_pep10(const asmb::DebugLineFiles &debug_files, const FormattingOptions &,
+                            std::unique_ptr<asmb::Context> context);
 DriverResult assemble_pep9(const Pep9DriverOptions &options, const FormattingOptions &, std::string source);
 
 // Defines each external symbol (e.g., from the command line) as a weak constant.

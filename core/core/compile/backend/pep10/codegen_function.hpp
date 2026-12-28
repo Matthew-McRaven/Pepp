@@ -31,7 +31,7 @@ namespace pepp::tc::backend::pep10 {
 // Callers must pass a TAC function and a streamer on a define_symbols() context. Throws std::runtime_error as
 // InstructionSelector does, and for a stack frame over 0xFFFF bytes.
 regalloc::RegisterAssignment
-codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+codegen_function(const ssa::Function &fn, const ssa::Module &module, asmb::Streamer<asmb_pep::Instruction> &streamer,
                  const CodeGenOptions &options = {},
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names = {});
 

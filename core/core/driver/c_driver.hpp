@@ -43,7 +43,7 @@ struct CDriverOptions {
   // Assigning `level` later does not update this member.
   backend::CodeGenOptions codegen_options = backend::default_codegen_options(level);
   ssa::OptBisect opt_bisect;
-  DebugLineFiles debug_files;
+  asmb::DebugLineFiles debug_files;
   FormattingOptions formatting;
   // If false, stop after parsing and return a result without an ELF file.
   bool needs_il = true;
@@ -67,7 +67,7 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
 // Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have errors.
 // The object has source lines only if the table holds the module's files.
 std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingOptions &,
+lower_to_object(const ssa::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &,
                 const backend::CodeGenOptions &options = {}, const support::SourceFileTable &sources = {});
 
 // Runs the passes on a module in general or SSA form, then lowers it to a Pep/10 object. Throws on unsupported input.

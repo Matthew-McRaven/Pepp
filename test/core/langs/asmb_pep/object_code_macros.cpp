@@ -54,19 +54,19 @@ MyByte 0
 
 TEST_CASE("Pepp macro ASM object code address assignment",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::PepParser;
+  using Parser = pepp::tc::asmb_pep::Parser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("No ORG") {
     const auto results = parse<Parser>(ctx, ex1);
     REQUIRE(results.size() == 14);
     pepp::tc::DiagnosticTable diag;
-    auto code = pepp::tc::parser::flatten_macros(ctx, results);
-    auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+    auto code = pepp::tc::asmb::flatten_macros(ctx, results);
+    auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 0);
     auto &sections = result.grouped_ir;
-    auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
+    auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, sections);
     CHECK(sections.size() == 3);
 
     CHECK(sections[0].first.name == ".text");
@@ -94,7 +94,7 @@ TEST_CASE("Pepp macro ASM object code address assignment",
     // The symbol is declared on its own line before the body, even if the body's first line has a symbol.
     for (const auto *body : {".byte 17", "bye: .byte 17"}) {
       CAPTURE(body);
-      pepp::tc::AsmbContext local_ctx;
+      pepp::tc::asmb::Context local_ctx;
       const auto macros = local_ctx.macros();
       auto md = std::make_shared<MacroDefinition>();
       md->name = "test";
@@ -103,7 +103,7 @@ TEST_CASE("Pepp macro ASM object code address assignment",
       const auto lines = parse<Parser>(local_ctx, "hi:test");
       REQUIRE(lines.size() == 1);
       CHECK(lines[0]->has_attribute<SymbolDeclaration>());
-      const auto code = pepp::tc::parser::flatten_macros(local_ctx, lines);
+      const auto code = pepp::tc::asmb::flatten_macros(local_ctx, lines);
       REQUIRE(code.size() == 2);
       auto symbol = dynamic_cast<pepp::tc::SymbolLine *>(code[0]);
       REQUIRE(symbol);

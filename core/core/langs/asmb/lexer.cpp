@@ -14,14 +14,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/lexer.hpp"
 #include "core/compile/lex/literal_length.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/expr/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-namespace pepp::tc::lex {
+namespace pepp::tc::asmb {
 namespace {
 // Symbols use the same identifier set as expression operands.
 constexpr auto symbols = expr::Options::Identifiers::Gas;
@@ -70,103 +70,104 @@ bool is_symbol_name(std::string_view text) noexcept {
   return !text.empty() && name_length(text, expr::name_start_length(text, symbols)) == text.size();
 }
 
-AsmbLexer::AsmbLexer(support::SeekableData &&data, AsmbOptions options, support::SourceFileID file)
+Lexer::Lexer(support::SeekableData &&data, LexerOptions options, support::SourceFileID file)
     : LexerWithArena(std::move(data), file), _opts(std::move(options)) {}
 
-AsmbToken *AsmbLexer::next_token() { return token_arena().make<AsmbToken>(lex_token()); }
+Token *Lexer::next_token() { return token_arena().make<Token>(lex_token()); }
 
-AsmbToken AsmbLexer::lex_token() {
+Token Lexer::lex_token() {
   while (input_remains() && _cursor.peek() != '\n' && bits::is_ascii_space(_cursor.peek())) _cursor.skip(1);
   const auto start = _cursor.location();
   const auto rest = _cursor.rest();
-  const auto token = [&](TokenCategory category, std::size_t len, std::size_t drop_front = 0,
+  const auto token = [&](lex::TokenCategory category, std::size_t len, std::size_t drop_front = 0,
                          std::size_t drop_back = 0) {
     _cursor.advance(len);
     const auto text = _cursor.select();
     return make_token(category, start, text.substr(drop_front, text.size() - drop_front - drop_back));
   };
-  const auto punct = [&](Punct kind) {
-    auto ret = token(TokenCategory::Punctuator, 1);
+  const auto punct = [&](lex::Punct kind) {
+    auto ret = token(lex::TokenCategory::Punctuator, 1);
     ret.set_subcategory(kind);
     return ret;
   };
 
-  AsmbToken ret;
+  Token ret;
   std::size_t len = 0;
-  if (rest.empty()) ret = make_token(TokenCategory::Eof, start, {});
+  if (rest.empty()) ret = make_token(lex::TokenCategory::Eof, start, {});
   else if (rest[0] == '\n') {
     _cursor.advance(1);
     _cursor.newline();
-    ret = make_token(TokenCategory::Newline, start, _cursor.select());
-  } else if (rest[0] == ',') ret = punct(Punct::Comma);
-  else if (_opts.allow_parens && rest[0] == '(') ret = punct(Punct::LParen);
-  else if (_opts.allow_parens && rest[0] == ')') ret = punct(Punct::RParen);
-  else if ((len = macro_argument_length(rest))) ret = token(category_of(AsmbCategory::MacroArgument), len, 1);
-  else if ((len = symbol_length(rest))) ret = token(category_of(AsmbCategory::SymbolDeclaration), len, 0, 1);
-  else if ((len = identifier_length(rest))) ret = token(TokenCategory::Identifier, len);
-  else if ((len = directive_length(rest))) ret = token(category_of(AsmbCategory::Directive), len, 1);
-  else if (rest[0] == '.') ret = token(TokenCategory::Invalid, 1);
+    ret = make_token(lex::TokenCategory::Newline, start, _cursor.select());
+  } else if (rest[0] == ',') ret = punct(lex::Punct::Comma);
+  else if (_opts.allow_parens && rest[0] == '(') ret = punct(lex::Punct::LParen);
+  else if (_opts.allow_parens && rest[0] == ')') ret = punct(lex::Punct::RParen);
+  else if ((len = macro_argument_length(rest))) ret = token(lex::category_of(Category::MacroArgument), len, 1);
+  else if ((len = symbol_length(rest))) ret = token(lex::category_of(Category::SymbolDeclaration), len, 0, 1);
+  else if ((len = identifier_length(rest))) ret = token(lex::TokenCategory::Identifier, len);
+  else if ((len = directive_length(rest))) ret = token(lex::category_of(Category::Directive), len, 1);
+  else if (rest[0] == '.') ret = token(lex::TokenCategory::Invalid, 1);
   else if (rest.starts_with("0x") || rest.starts_with("0X")) {
     // 0x without digits is invalid.
-    if ((len = bits::c_integer_length(rest)) == 2) ret = token(TokenCategory::Invalid, len);
+    if ((len = bits::c_integer_length(rest)) == 2) ret = token(lex::TokenCategory::Invalid, len);
     else {
-      ret = token(TokenCategory::IntegerConstant, len);
+      ret = token(lex::TokenCategory::IntegerConstant, len);
       ret.value = bits::saturating_u64(ret.text.substr(2), 16);
       ret.set_subcategory(bits::Radix::Hexadecimal);
     }
   } else if (bits::is_ascii_digit(rest[0])) {
-    ret = token(TokenCategory::IntegerConstant, bits::c_integer_length(rest));
+    ret = token(lex::TokenCategory::IntegerConstant, bits::c_integer_length(rest));
     ret.value = bits::saturating_u64(ret.text, 10);
     ret.set_subcategory(bits::Radix::Decimal);
   } else if (rest.starts_with(_opts.line_comment_leader)) {
     const auto newline = rest.find('\n');
-    ret = token(TokenCategory::Comment, newline == rest.npos ? rest.size() : newline, _opts.line_comment_leader.size());
-  } else if ((len = char_constant_length(rest))) ret = token(TokenCategory::CharacterConstant, len, 1, 1);
-  else if ((len = string_constant_length(rest))) ret = token(TokenCategory::StringLiteral, len, 1, 1);
-  else ret = token(TokenCategory::Invalid, 1);
+    ret = token(lex::TokenCategory::Comment, newline == rest.npos ? rest.size() : newline,
+                _opts.line_comment_leader.size());
+  } else if ((len = lex::char_constant_length(rest))) ret = token(lex::TokenCategory::CharacterConstant, len, 1, 1);
+  else if ((len = lex::string_constant_length(rest))) ret = token(lex::TokenCategory::StringLiteral, len, 1, 1);
+  else ret = token(lex::TokenCategory::Invalid, 1);
   _cursor.skip(0);
   return ret;
 }
 
-bool match_line_end(AsmbCursor &cursor) {
+bool match_line_end(Cursor &cursor) {
   if (!cursor.peek().ends_line()) return false;
   cursor.advance();
   return true;
 }
 
-bool match_line_marker(AsmbCursor &cursor, AsmbContext &ctx) {
-  AsmbCursor::Checkpoint cp(cursor);
-  const auto hash = match(cursor, TokenCategory::Invalid);
+bool match_line_marker(Cursor &cursor, Context &ctx) {
+  Cursor::Checkpoint cp(cursor);
+  const auto hash = match(cursor, lex::TokenCategory::Invalid);
   if (!hash || hash->text != "#" || hash->location.span.lower().column != 0) return cp.rollback(), false;
-  const auto number = match(cursor, TokenCategory::IntegerConstant);
+  const auto number = match(cursor, lex::TokenCategory::IntegerConstant);
   if (!number) return cp.rollback(), false;
-  const auto name = match(cursor, TokenCategory::StringLiteral);
+  const auto name = match(cursor, lex::TokenCategory::StringLiteral);
   if (!name) return cp.rollback(), false;
-  while (match(cursor, TokenCategory::IntegerConstant)) {
+  while (match(cursor, lex::TokenCategory::IntegerConstant)) {
   }
   if (!match_line_end(cursor)) return cp.rollback(), false;
   // A macro expansion has no file to renumber.
   if (!hash->location.file) return true;
-  const auto presumed_name = pepp::tc::parser::string_operand(ctx.arena(), name->text).bytes;
+  const auto presumed_name = string_operand(ctx.arena(), name->text).bytes;
   const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
   const u32 next_line = hash->location.physical_line() + 1;
   ctx.line_directives().add(hash->location.file, next_line, static_cast<i64>(number->value) - next_line, presumed_file);
   return true;
 }
 
-void skip_to_line_end(AsmbCursor &cursor, bool before_comment) {
-  while (!cursor.peek().ends_line() && !(before_comment && cursor.peek().category == TokenCategory::Comment))
+void skip_to_line_end(Cursor &cursor, bool before_comment) {
+  while (!cursor.peek().ends_line() && !(before_comment && cursor.peek().category == lex::TokenCategory::Comment))
     cursor.advance();
 }
 
-bool input_remains(const AsmbCursor &cursor, const AsmbLexer &lexer) {
+bool input_remains(const Cursor &cursor, const Lexer &lexer) {
   return !cursor.lookahead().empty() || lexer.input_remains();
 }
 
-support::LocationInterval matched_interval(const AsmbCursor &cursor) {
+support::LocationInterval matched_interval(const Cursor &cursor) {
   const auto tokens = cursor.matched();
   if (tokens.empty()) return {};
   return {tokens.front()->location.span.lower(), tokens.back()->location.span.upper()};
 }
 
-} // namespace pepp::tc::lex
+} // namespace pepp::tc::asmb

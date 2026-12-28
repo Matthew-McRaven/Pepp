@@ -16,10 +16,10 @@
  */
 
 #pragma once
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/lexer.hpp"
 
 namespace pepp::tc::asmb_pep {
 
-lex::AsmbOptions lexer_options();
+asmb::LexerOptions lexer_options();
 
 } // namespace pepp::tc::asmb_pep

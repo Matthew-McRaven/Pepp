@@ -25,21 +25,21 @@
 #include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
 
-namespace pepp::tc {
-enum class RISCVIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser) };
+namespace pepp::tc::asmb_riscv {
+enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser) };
 
 struct IntegerInstruction : public MachineIR {
-  static constexpr int TYPE = static_cast<int>(RISCVIRType::Instruction);
+  static constexpr int TYPE = static_cast<int>(IRType::Instruction);
   IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0,
-                     Operand imm = {});
+                     asmb::Operand imm = {});
   const AAttribute *attribute(int type) const override;
   int type() const override;
   std::optional<u64> object_size(u64 base_address) const override;
 
-  RISCVMnemonicAttribute mnemonic;
+  MnemonicAttribute mnemonic;
   u8 rd = 0, rs1 = 0, rs2 = 0;
-  Operand imm;
-  // riscv_assign_addresses sets far on a conditional branch whose target is undefined or in another section.
+  asmb::Operand imm;
+  // assign_addresses sets far on a conditional branch whose target is undefined or in another section.
   bool far = false;
 };
 
@@ -49,11 +49,11 @@ struct ParsedOperands {
   u8 rd = 0, rs1 = 0, rs2 = 0;
   // Only used by fence instructions to avoid having to read-modify-write immediate.
   u8 pred = 0, succ = 0;
-  Operand imm;
+  asmb::Operand imm;
 };
 
 // Returns nullptr if the descriptor is invalid.
-IntegerInstruction *make_instruction(AsmbContext &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
+IntegerInstruction *make_instruction(asmb::Context &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
                                      const ParsedOperands &operands);
 
 struct SymbolDirective : public MachineIR {
@@ -68,4 +68,4 @@ struct SymbolDirective : public MachineIR {
 
 static_assert(std::is_trivially_destructible_v<IntegerInstruction>);
 static_assert(std::is_trivially_destructible_v<SymbolDirective>);
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_riscv

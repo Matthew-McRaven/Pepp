@@ -18,7 +18,7 @@
 #include "core/langs/asmb/debug_macro.hpp"
 #include <variant>
 
-std::string pepp::tc::detail::define_string(const MacroDefinition &definition) {
+std::string pepp::tc::asmb::detail::define_string(const MacroDefinition &definition) {
   std::vector<std::string> parameters;
   for (const auto &[name, default_value] : definition.parameters) {
     // A name containing = would read back as a default.
@@ -31,7 +31,7 @@ std::string pepp::tc::detail::define_string(const MacroDefinition &definition) {
 }
 
 std::expected<std::shared_ptr<pepp::tc::MacroDefinition>, std::string>
-pepp::tc::detail::parse_define_string(std::string_view string) {
+pepp::tc::asmb::detail::parse_define_string(std::string_view string) {
   const auto parsed = pepp::bts::parse_define(string);
   if (!parsed) return std::unexpected("unterminated parameter list in define string");
   // define_string always writes a parameter list.
@@ -50,7 +50,7 @@ pepp::tc::detail::parse_define_string(std::string_view string) {
 }
 
 std::expected<std::shared_ptr<pepp::tc::MacroTable>, std::string>
-pepp::tc::read_macro_table(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroTable> parent) {
+pepp::tc::asmb::read_macro_table(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroTable> parent) {
   const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, elf);
   if (!macros) return std::unexpected(macros.error());
   auto ret = std::make_shared<MacroTable>(std::move(parent));

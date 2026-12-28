@@ -84,7 +84,7 @@ std::expected<DriverResult, std::string> assemble_file(const Files &files, const
 }
 
 // Returns an ELF object built from C or assembly source.
-std::expected<ElfResult, std::string> build_object(const Files &files, const std::string &path) {
+std::expected<asmb::ElfResult, std::string> build_object(const Files &files, const std::string &path) {
   auto result = path.ends_with(".c") ? compile_to_object(files, path) : assemble_file(files, path);
   if (!result) return std::unexpected(result.error());
   else if (auto *elf = result->elf()) return std::move(*elf);

@@ -40,7 +40,7 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 } // namespace
 
 regalloc::RegisterAssignment
-codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<PepInstruction> &streamer,
+codegen_function(const ssa::Function &fn, const ssa::Module &module, asmb::Streamer<asmb_pep::Instruction> &streamer,
                  const CodeGenOptions &options,
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
   using namespace bits;

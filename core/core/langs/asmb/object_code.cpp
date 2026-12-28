@@ -23,31 +23,31 @@
 #include "core/langs/expr/ir.hpp"
 
 namespace {
-using pepp::tc::SymbolOffset;
+using pepp::tc::asmb::SymbolOffset;
 
 namespace expr = pepp::tc::expr;
 
 // Simplify first, so that e.g. sym - 1 + 3 becomes the constant + symbol which is easy to match against a relocation.
-expr::Tree simplified(const pepp::tc::Expression &exp, const pepp::core::symbol::LeafTable &symtab) {
-  return expr::simplify(*exp.tree, exp.default_type, pepp::tc::types_of(symtab, exp.default_type),
-                        pepp::tc::constants_of(symtab, exp.default_type));
+expr::Tree simplified(const pepp::tc::asmb::Expression &exp, const pepp::core::symbol::LeafTable &symtab) {
+  return expr::simplify(*exp.tree, exp.default_type, pepp::tc::asmb::types_of(symtab, exp.default_type),
+                        pepp::tc::asmb::constants_of(symtab, exp.default_type));
 }
 
 // The value an argument encodes, typed so that its sign can be checked against a constraint.
-std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::Operand &operand,
+std::expected<pepp::tc::expr::Value, std::string> typed_value(const pepp::tc::asmb::Operand &operand,
                                                               const pepp::core::symbol::LeafTable &symtab) {
   using pepp::tc::expr::Value;
   using enum pepp::tc::expr::Signedness;
-  if (std::holds_alternative<pepp::tc::Expression>(operand)) {
-    if (auto evaluated = pepp::tc::evaluate(operand, symtab); evaluated) return *evaluated;
+  if (std::holds_alternative<pepp::tc::asmb::Expression>(operand)) {
+    if (auto evaluated = pepp::tc::asmb::evaluate(operand, symtab); evaluated) return *evaluated;
     else return std::unexpected(evaluated.error().message());
-  } else if (const auto *immediate = std::get_if<pepp::tc::Immediate>(&operand))
-    return Value{immediate->value, {64, immediate->radix == pepp::tc::Radix::SignedDecimal ? Signed : Bits}};
-  else if (const auto *reference = std::get_if<pepp::tc::SymbolReference>(&operand)) {
+  } else if (const auto *immediate = std::get_if<pepp::tc::asmb::Immediate>(&operand))
+    return Value{immediate->value, {64, immediate->radix == pepp::tc::asmb::Radix::SignedDecimal ? Signed : Bits}};
+  else if (const auto *reference = std::get_if<pepp::tc::asmb::SymbolReference>(&operand)) {
     const auto &entry = *reference->target.symbol;
     return Value{entry.value ? entry.value->value()() : 0, {64, Bits}};
   }
-  return Value{pepp::tc::value_as<u64>(operand, symtab), {64, Bits}};
+  return Value{pepp::tc::asmb::value_as<u64>(operand, symtab), {64, Bits}};
 }
 
 bool reject(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line, std::string message) {
@@ -56,9 +56,9 @@ bool reject(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line, st
 }
 } // namespace
 
-bool pepp::tc::validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
-                                 const core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
-                                 bool narrowing_relocation) {
+bool pepp::tc::asmb::validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
+                                       const core::symbol::LeafTable &symtab, ArgumentConstraint constraint,
+                                       u8 address_bits, bool narrowing_relocation) {
   using E = ObjectCodeError;
   // A symbol which can move is address-sized, whatever its current value.
   if (const auto offset = symbol_offset(operand, symtab); offset && !offset->symbol->is_constant()) {
@@ -70,8 +70,8 @@ bool pepp::tc::validate_argument(DiagnosticTable &diag, const MachineIR &line, c
   return validate_value(diag, line, *typed, constraint);
 }
 
-bool pepp::tc::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
-                              ArgumentConstraint constraint) {
+bool pepp::tc::asmb::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
+                                    ArgumentConstraint constraint) {
   using E = ObjectCodeError;
   if (!aligned(value, constraint)) return reject(diag, line, E::to_string(E::NullaryError::Argument_OddOffset));
   else if (!satisfies(value, constraint))
@@ -79,7 +79,7 @@ bool pepp::tc::validate_value(DiagnosticTable &diag, const MachineIR &line, expr
   return true;
 }
 
-bool pepp::tc::value_needs_relocation(const Operand &operand, const core::symbol::LeafTable &symtab) {
+bool pepp::tc::asmb::value_needs_relocation(const Operand &operand, const core::symbol::LeafTable &symtab) {
   if (const auto *reference = std::get_if<SymbolReference>(&operand)) return !reference->target.symbol->is_constant();
   // Simplification replaces constant symbols with their values, so all remaining symbols need relocation.
   else if (const auto *expression = std::get_if<Expression>(&operand))
@@ -87,7 +87,7 @@ bool pepp::tc::value_needs_relocation(const Operand &operand, const core::symbol
   return false;
 }
 
-bool pepp::tc::SimplifiedOperand::matches(const OperandPattern &pattern) const {
+bool pepp::tc::asmb::SimplifiedOperand::matches(const OperandPattern &pattern) const {
   static constexpr std::array lone_symbol{expr::Kind::Identifier};
   // If empty, then it must be a lone symbol.
   if (tree.empty()) return pattern.function.empty() && expr::matches(lone_symbol, pattern.kinds);
@@ -99,8 +99,8 @@ bool pepp::tc::SimplifiedOperand::matches(const OperandPattern &pattern) const {
   return call && call->function->name == pattern.function;
 }
 
-std::optional<pepp::tc::SimplifiedOperand> pepp::tc::simplify_operand(const Operand &operand,
-                                                                      const core::symbol::LeafTable &symtab) {
+std::optional<pepp::tc::asmb::SimplifiedOperand>
+pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::LeafTable &symtab) {
   using namespace bits;
   if (const auto *reference = std::get_if<SymbolReference>(&operand))
     return SimplifiedOperand{.symbols = {reference->target.symbol}, .addend = reference->target.addend};
@@ -126,7 +126,8 @@ std::optional<pepp::tc::SimplifiedOperand> pepp::tc::simplify_operand(const Oper
   return ret;
 }
 
-std::optional<SymbolOffset> pepp::tc::symbol_offset(const Operand &operand, const core::symbol::LeafTable &symtab) {
+std::optional<SymbolOffset> pepp::tc::asmb::symbol_offset(const Operand &operand,
+                                                          const core::symbol::LeafTable &symtab) {
   const auto simplified_operand = simplify_operand(operand, symtab);
   if (simplified_operand &&
       (simplified_operand->matches(symbol_pattern) || simplified_operand->matches(constant_plus_symbol_pattern)))

@@ -17,18 +17,15 @@
 #include <cstddef>
 #include "core/compile/conditional_stack.hpp"
 
-namespace pepp::tc::lex {
-struct AsmbToken;
-}
-
-namespace pepp::tc::parser {
+namespace pepp::tc::asmb {
+struct Token;
 
 // The assembler's .IF, .ELSEIF, .ELSE, and .ENDIF groups, with the check for ending a skip.
 class Conditionals : public ConditionalStack {
 public:
   // Track nesting for a token read while skipping. Returns true if the token is an .ELSEIF or .ELSE at the depth where
   // skipping began with no group taken yet, or the .ENDIF closing that depth. The caller then parses the token.
-  bool resumes_at(const lex::AsmbToken &token, std::size_t skip_depth);
+  bool resumes_at(const Token &token, std::size_t skip_depth);
 };
 
-} // namespace pepp::tc::parser
+} // namespace pepp::tc::asmb

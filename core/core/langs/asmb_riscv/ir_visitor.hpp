@@ -22,7 +22,6 @@ struct MachineIR;
 struct EmptyLine;
 struct CommentLine;
 struct SymbolLine;
-struct IntegerInstruction;
 struct AlignDirective;
 struct LiteralDirective;
 struct BlockDirective;
@@ -32,7 +31,11 @@ struct OrgDirective;
 struct ConditionalDirective;
 struct InlineMacroDefinition;
 struct MacroInstantiation;
-struct RISCVIRVisitor {
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb_riscv {
+struct IntegerInstruction;
+struct IRVisitor {
   virtual void visit(const EmptyLine *) = 0;
   virtual void visit(const SymbolLine *) = 0;
   virtual void visit(const CommentLine *) = 0;
@@ -48,6 +51,6 @@ struct RISCVIRVisitor {
   virtual void visit(const MacroInstantiation *) = 0;
   void accept(const MachineIR *line);
 };
-void accept(RISCVIRVisitor &visitor, const MachineIR *line);
+void accept(IRVisitor &visitor, const MachineIR *line);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_riscv

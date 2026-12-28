@@ -51,13 +51,13 @@ struct TestTarget {
 
 // Counts the rewrites in rd.
 template <u8 Opcode>
-std::vector<PeepholeEdit<TestTarget>> replace_with(const PeepholeMatch<TestTarget> &match, AsmbContext &ctx) {
+std::vector<PeepholeEdit<TestTarget>> replace_with(const PeepholeMatch<TestTarget> &match, asmb::Context &ctx) {
   return {{.index = 0, .replacement = ctx.make_line<TestLine>(Opcode, static_cast<u8>(match.lines[0]->rd + 1))}};
 }
 
 // Keeps the line's opcode and control flow, so that the copy of a return still returns.
 template <u8 Read, u8 Size>
-std::vector<PeepholeEdit<TestTarget>> replace_with_copy(const PeepholeMatch<TestTarget> &match, AsmbContext &ctx) {
+std::vector<PeepholeEdit<TestTarget>> replace_with_copy(const PeepholeMatch<TestTarget> &match, asmb::Context &ctx) {
   TestLine *line = ctx.make_line<TestLine>(match.lines[0]->opcode);
   line->control = match.lines[0]->control;
   line->read = Read;
@@ -68,7 +68,7 @@ std::vector<PeepholeEdit<TestTarget>> replace_with_copy(const PeepholeMatch<Test
 
 TEST_CASE("PeepholeOptimizer rewrites lines, then matches the result",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   u32 file_id = 0;
   const auto append = [&](MachineIR *line) {
     line->location.file = support::SourceFileID{++file_id};
@@ -87,17 +87,17 @@ TEST_CASE("PeepholeOptimizer rewrites lines, then matches the result",
   const PeepholeOptimizer<TestTarget> optimizer({
       {"decline",
        {{B, C}},
-       [](const PeepholeMatch<TestTarget> &, AsmbContext &) -> std::vector<PeepholeEdit<TestTarget>> { return {}; }},
+       [](const PeepholeMatch<TestTarget> &, asmb::Context &) -> std::vector<PeepholeEdit<TestTarget>> { return {}; }},
       {"merge",
        {{B, C}},
-       [](const PeepholeMatch<TestTarget> &match, AsmbContext &ctx) -> std::vector<PeepholeEdit<TestTarget>> {
+       [](const PeepholeMatch<TestTarget> &match, asmb::Context &ctx) -> std::vector<PeepholeEdit<TestTarget>> {
          const TestLine &first = *match.lines[0], &second = *match.lines[1];
          return {{.index = 0, .replacement = ctx.make_line<TestLine>(D, first.rd, first.rs1, second.rs2)},
                  {.index = 1}};
        }},
       {"fold",
        {{A, D}},
-       [](const PeepholeMatch<TestTarget> &match, AsmbContext &ctx) -> std::vector<PeepholeEdit<TestTarget>> {
+       [](const PeepholeMatch<TestTarget> &match, asmb::Context &ctx) -> std::vector<PeepholeEdit<TestTarget>> {
          const TestLine &second = *match.lines[1];
          return {{.index = 1, .replacement = ctx.make_line<TestLine>(E, second.rd, second.rs1, second.rs2)}};
        }},
@@ -115,7 +115,7 @@ TEST_CASE("PeepholeOptimizer rewrites lines, then matches the result",
 }
 
 TEST_CASE("PeepholeOptimizer stops rules that undo each other", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  AsmbContext ctx;
+  asmb::Context ctx;
   ctx.append_line(ctx.make_line<TestLine>(A));
   ctx.append_line(ctx.make_line<TestLine>(A));
   MachineFunction *function = ctx.make_function(0);
@@ -132,7 +132,7 @@ TEST_CASE("PeepholeOptimizer stops rules that undo each other", "[scope:core][sc
 TEST_CASE("PeepholeOptimizer tells rules which registers are dead, and rejects unsafe rewrites",
           "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using enum ControlFlow;
-  AsmbContext ctx;
+  asmb::Context ctx;
   Entry *target = ctx.local_symbol();
   const auto append = [&](u8 opcode, u8 read, u8 written, ControlFlow flow = FallThrough,
                           const Entry *branch_target = nullptr) {
@@ -158,7 +158,7 @@ TEST_CASE("PeepholeOptimizer tells rules which registers are dead, and rejects u
   const PeepholeOptimizer<TestTarget> drop_dead(
       {{"drop a dead A",
         {{A, B, C}},
-        [](const PeepholeMatch<TestTarget> &match, AsmbContext &) -> std::vector<PeepholeEdit<TestTarget>> {
+        [](const PeepholeMatch<TestTarget> &match, asmb::Context &) -> std::vector<PeepholeEdit<TestTarget>> {
           if (!match.is_dead(1)) return {};
           else return {{.index = 0}};
         }}});

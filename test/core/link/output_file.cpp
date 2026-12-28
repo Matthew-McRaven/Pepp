@@ -272,7 +272,7 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   const fs::path output = "link_errors.out";
   fs::remove(output);
   ExecutableSpec spec;
-  const FormattingOptions formatting{.listings = {ListingKind::Assembler}};
+  const FormattingOptions formatting{.listings = {asmb::ListingKind::Assembler}};
   spec.sources.push_back(
       AssemblySource{"user.pep", Pep10DriverOptions{}, formatting, "LDWA missing,i\nLDWA missing,d\n"});
   spec.link.inputs.push_back({LinkInput::Script{pepp::link::pep_user_script()}});

@@ -40,13 +40,13 @@ int AsTask::run() {
   }
   auto &options = *prepared;
   //  Provide names for .debug_line's units after the file parameters when they're not from standard io.
-  pepp::tc::DebugLineFiles debug_files{.directory = term::current_directory()};
+  pepp::tc::asmb::DebugLineFiles debug_files{.directory = term::current_directory()};
   if (_opts.file_sources.size() == 1 && _opts.file_sources[0] != "-") debug_files.source = _opts.file_sources[0];
   if (_opts.listing_enable && _opts.file_listing != "-") debug_files.listing = _opts.file_listing;
   std::visit([&](auto &arch_options) { arch_options.debug_files = debug_files; }, options);
   pepp::tc::FormattingOptions formatting{.listing_options = _opts.listing_options,
                                          .source = _opts.format_source_enable};
-  if (_opts.listing_enable) formatting.listings.insert(pepp::tc::ListingKind::Assembler);
+  if (_opts.listing_enable) formatting.listings.insert(pepp::tc::asmb::ListingKind::Assembler);
 
   // Extract text for all input files...
   std::vector<std::string> sources;
@@ -85,7 +85,7 @@ int AsTask::run() {
 
   auto result = pepp::tc::assemble(options, formatting, std::move(source_contents));
   if (result.formatted_source) write_lines(_opts.file_fmt_source, *result.formatted_source);
-  if (result.listings.contains(pepp::tc::ListingKind::Assembler)) {
+  if (result.listings.contains(pepp::tc::asmb::ListingKind::Assembler)) {
     const auto listing = result.listing();
     if (!listing) {
       write_lines(_opts.file_errs, {"Could not list the program: " + listing.error()}, std::cerr);
@@ -115,7 +115,7 @@ int AsTask::run() {
     write_lines(_opts.file_errs, {"Could not open " + _opts.file_elf + " for writing"}, std::cerr);
     return 1;
   }
-  pepp::tc::write_elf(*result.elf(), out);
+  pepp::tc::asmb::write_elf(*result.elf(), out);
   if (!out.flush()) {
     write_lines(_opts.file_errs, {"Could not write " + _opts.file_elf}, std::cerr);
     return 1;
@@ -140,7 +140,7 @@ std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const PEP10O
     const auto source = pepp::bts::MappedFileSource::open(path);
     const auto elf = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
     if (!elf) return std::unexpected(path + " is not a readable ELF file");
-    auto file_macros = pepp::tc::read_macro_table(*elf, std::move(macros));
+    auto file_macros = pepp::tc::asmb::read_macro_table(*elf, std::move(macros));
     if (!file_macros) return std::unexpected(path + ": " + file_macros.error());
     macros = std::move(*file_macros);
   }

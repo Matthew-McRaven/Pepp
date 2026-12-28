@@ -42,7 +42,7 @@
 #include "core/langs/expr/ir.hpp"
 #include "fmt/format.h"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 namespace detail {
 struct SectionOffsets {
   size_t object_code_offset = 0, object_code_size = 0;
@@ -338,4 +338,4 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
   }
   return ret;
 }
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

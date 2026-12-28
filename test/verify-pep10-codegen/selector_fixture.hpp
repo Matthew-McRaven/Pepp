@@ -59,13 +59,13 @@ struct SelectorFixture {
 
   const backend::FunctionLoweringInfo info;
   // A pointer, since the assembler takes ownership of the context.
-  std::unique_ptr<AsmbContext> ctx = std::make_unique<AsmbContext>();
-  Streamer<PepInstruction> streamer{*ctx};
+  std::unique_ptr<asmb::Context> ctx = std::make_unique<asmb::Context>();
+  asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
   std::vector<pepp::core::symbol::Entry *> labels;
 };
 
-inline std::string context_source(const AsmbContext &ctx) {
-  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+inline std::string context_source(const asmb::Context &ctx) {
+  return fmt::format("{}", fmt::join(asmb_pep::format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
 }
 
 // Returns true for a copy within one slot, which final selection drops and a dry run counts in full.
@@ -77,8 +77,8 @@ inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::Frame
 }
 
 // Returns the function's code under the assignment, and checks that the dry runs counted its size.
-inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const ssa::Module &module,
-                                                const regalloc::RegisterAssignment &assignment) {
+inline std::unique_ptr<asmb::Context> select_code(const ssa::Function &fn, const ssa::Module &module,
+                                                  const regalloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
@@ -97,12 +97,13 @@ inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const s
 }
 
 // Checks the value left in A by main, after linking the assembly with the code and the module's data.
-inline void check_code(std::string_view assembly, std::unique_ptr<AsmbContext> code, const ssa::Module &module,
+inline void check_code(std::string_view assembly, std::unique_ptr<asmb::Context> code, const ssa::Module &module,
                        i64 expected) {
-  Streamer<PepInstruction> streamer{*code};
+  asmb::Streamer<asmb_pep::Instruction> streamer{*code};
   backend::pep10::append_data(module, streamer);
   INFO(context_source(*code));
-  CHECK(run_main(assembly, assemble_pep10(DebugLineFiles{}, {}, std::move(code))).a == static_cast<u16>(expected));
+  CHECK(run_main(assembly, assemble_pep10(asmb::DebugLineFiles{}, {}, std::move(code))).a ==
+        static_cast<u16>(expected));
 }
 
 // Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
@@ -156,8 +157,8 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
     CAPTURE(seed);
     check_code(assembly, select_code(fn, module, random_assignment(fn, conflicts, seed)), module, expected);
   }
-  auto ctx = std::make_unique<AsmbContext>();
-  Streamer<PepInstruction> streamer{*ctx};
+  auto ctx = std::make_unique<asmb::Context>();
+  asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
   backend::pep10::define_symbols(*ctx, module);
   backend::pep10::codegen_function(fn, module, streamer);
   check_code(assembly, std::move(ctx), module, expected);

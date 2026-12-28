@@ -27,7 +27,7 @@ namespace pepp::tc::backend::pep10 {
 // Appends each function's code in a MachineFunction, then the data definitions. Omits available_externally definitions.
 // Callers must pass functions in TAC form and a streamer on a new context. The code has source locations only if the
 // context holds the module's file table. If the diagnostics have errors, discard the appended code.
-void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
-                    const CodeGenOptions &options = {});
+void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module,
+                    asmb::Streamer<asmb_pep::Instruction> &streamer, const CodeGenOptions &options = {});
 
 } // namespace pepp::tc::backend::pep10

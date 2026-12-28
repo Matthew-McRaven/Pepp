@@ -24,7 +24,7 @@
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
-void pepp::tc::accept(RISCVIRVisitor &visitor, const MachineIR *line) {
+void pepp::tc::asmb_riscv::accept(IRVisitor &visitor, const MachineIR *line) {
   using Type = MachineIR::Type;
   switch (line->type()) {
   case EmptyLine::TYPE: visitor.visit(static_cast<const EmptyLine *>(line)); break;
@@ -44,4 +44,6 @@ void pepp::tc::accept(RISCVIRVisitor &visitor, const MachineIR *line) {
   }
 }
 
-void pepp::tc::RISCVIRVisitor::accept(const MachineIR *line) { return pepp::tc::accept(*this, line); }
+void pepp::tc::asmb_riscv::IRVisitor::accept(const MachineIR *line) {
+  return pepp::tc::asmb_riscv::accept(*this, line);
+}

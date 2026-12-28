@@ -34,7 +34,7 @@ namespace pepp::tc::backend::pep10 {
 
 namespace {
 // Returns .rodata for a constant, .bss if every item is a run of zeros, and otherwise .data.
-SectionDescriptor section_for(const ssa::DataDefinition &data) {
+asmb::SectionDescriptor section_for(const ssa::DataDefinition &data) {
   const auto is_zeros = [](const ssa::DataItem &item) { return std::holds_alternative<ssa::DataZeros>(item); };
   if (data.constant) return {.name = ".rodata", .flags = SectionFlags({.r = true})};
   else if (std::ranges::all_of(data.items, is_zeros))
@@ -42,33 +42,34 @@ SectionDescriptor section_for(const ssa::DataDefinition &data) {
   return {.name = ".data", .flags = SectionFlags({.r = true, .w = true})};
 }
 
-void append_zeros(StreamerBase &streamer, u64 count) {
+void append_zeros(asmb::StreamerBase &streamer, u64 count) {
   if (count > bits::mask(word_bytes)) unsupported("a run of more than 0xFFFF zero bytes");
-  else if (count != 0) streamer.allocate_line<BlockDirective>(Argument{Immediate{.value = count, .size = word_bytes}});
+  else if (count != 0)
+    streamer.allocate_line<BlockDirective>(Argument{asmb::Immediate{.value = count, .size = word_bytes}});
 }
 
 // Appends one .BYTE, or .WORDs with the high word first.
-void append_int_value(StreamerBase &streamer, u64 value, u32 size) {
+void append_int_value(asmb::StreamerBase &streamer, u64 value, u32 size) {
   if (size == 1)
     streamer.append_data(LiteralDirective::Which::Byte1,
-                         Immediate{.value = value & bits::mask(1), .size = 1, .radix = Radix::Hexadecimal});
+                         asmb::Immediate{.value = value & bits::mask(1), .size = 1, .radix = asmb::Radix::Hexadecimal});
   else if (size == 0 || size % word_bytes != 0)
     throw std::logic_error("append_int_value: the size is neither 1 nor a positive multiple of word_bytes");
   else
     for (u32 end = size; end != 0; end -= word_bytes) {
       const u64 word = (value >> (8 * (end - word_bytes))) & bits::mask(word_bytes);
       streamer.append_data(LiteralDirective::Which::Byte2,
-                           Immediate{.value = word, .size = word_bytes, .radix = Radix::Hexadecimal});
+                           asmb::Immediate{.value = word, .size = word_bytes, .radix = asmb::Radix::Hexadecimal});
     }
 }
 
-void append_item(const ssa::Module &module, const ssa::DataItem &item, StreamerBase &streamer) {
-  AsmbContext &ctx = streamer.context();
+void append_item(const ssa::Module &module, const ssa::DataItem &item, asmb::StreamerBase &streamer) {
+  asmb::Context &ctx = streamer.context();
   if (const auto *zeros = std::get_if<ssa::DataZeros>(&item)) append_zeros(streamer, zeros->count);
   else if (const auto *string = std::get_if<ssa::DataString>(&item)) {
     // The context may outlive the Module, which owns the bytes.
     const std::string_view bytes = ctx.arena().copy_text(module.names.text(string->bytes));
-    streamer.append_data(LiteralDirective::Which::ASCII, String{bytes});
+    streamer.append_data(LiteralDirective::Which::ASCII, asmb::String{bytes});
   } else {
     const auto &[type, constant] = std::get<ssa::DataValue>(item);
     const u32 size = type.bits / 8;
@@ -84,7 +85,7 @@ void append_item(const ssa::Module &module, const ssa::DataItem &item, StreamerB
 }
 } // namespace
 
-void append_data(const ssa::Module &module, StreamerBase &streamer) {
+void append_data(const ssa::Module &module, asmb::StreamerBase &streamer) {
   std::string previous_section;
   for (const ssa::DataDefinition &data : module.data) {
     const std::string_view name = module.names.text(data.name);
@@ -92,11 +93,11 @@ void append_data(const ssa::Module &module, StreamerBase &streamer) {
     else if (data.duration != ssa::StorageDuration::Static) unsupported(fmt::format("thread storage of '{}'", name));
     else if (data.section.name) unsupported(fmt::format("the section of '{}'", name));
 
-    const SectionDescriptor section = section_for(data);
+    const asmb::SectionDescriptor section = section_for(data);
     if (section.name != previous_section) streamer.append_section(section.name, section.flags);
     previous_section = section.name;
     if (data.alignment > 1) {
-      const Immediate alignment{.value = data.alignment, .size = word_bytes};
+      const asmb::Immediate alignment{.value = data.alignment, .size = word_bytes};
       streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
     }
     append_label(streamer, name, data.linkage);

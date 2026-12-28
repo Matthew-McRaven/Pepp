@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 struct ObjectCodeError {
   enum class NullaryError {
     Argument_OddOffset,
@@ -36,4 +36,4 @@ struct ObjectCodeError {
   static std::string to_string(NullaryError err);
   static std::string to_string(UnaryError err, std::string_view arg);
 };
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

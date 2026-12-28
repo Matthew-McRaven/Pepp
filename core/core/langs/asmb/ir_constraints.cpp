@@ -22,7 +22,7 @@ namespace {
 using pepp::tc::expr::Signedness;
 } // namespace
 
-bool pepp::tc::satisfies(expr::Value value, ArgumentConstraint constraint) {
+bool pepp::tc::asmb::satisfies(expr::Value value, ArgumentConstraint constraint) {
   if (value.type.sign == Signedness::Signed && value.as_signed() < 0)
     return constraint.sign != Signedness::Unsigned && bits::signed_bitcount(value.as_signed()) <= constraint.bits &&
            aligned(value, constraint);
@@ -32,12 +32,12 @@ bool pepp::tc::satisfies(expr::Value value, ArgumentConstraint constraint) {
   return needed <= constraint.bits && aligned(value, constraint);
 }
 
-bool pepp::tc::aligned(expr::Value value, ArgumentConstraint constraint) {
+bool pepp::tc::asmb::aligned(expr::Value value, ArgumentConstraint constraint) {
   const u64 x = value.type.sign == Signedness::Signed ? static_cast<u64>(value.as_signed()) : value.bits;
   return bits::is_aligned(x, constraint.align);
 }
 
-std::string pepp::tc::to_string(ArgumentConstraint constraint) {
+std::string pepp::tc::asmb::to_string(ArgumentConstraint constraint) {
   switch (constraint.sign) {
   case Signedness::Signed: return fmt::format("signed {} bits", constraint.bits);
   case Signedness::Unsigned: return fmt::format("unsigned {} bits", constraint.bits);

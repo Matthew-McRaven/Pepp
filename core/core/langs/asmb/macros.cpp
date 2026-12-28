@@ -28,13 +28,12 @@
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbToken *const> tokens,
-                                                           const lex::AsmbLexer &lexer) {
-  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::Punct::Comma); };
+std::vector<std::string> pepp::tc::asmb::split_arguments(std::span<Token *const> tokens, const Lexer &lexer) {
+  const auto is_comma = [](const Token *token) { return token->is_punct(lex::Punct::Comma); };
   std::vector<std::string> ret;
   if (tokens.empty()) return ret;
   // Each item is the text from its first token to its last excluding the ,. An empty item has no tokens.
@@ -49,13 +48,13 @@ std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbTo
   return ret;
 }
 
-void pepp::tc::parser::MacroCapture::begin(InlineMacroDefinition *definition) { _definition = definition; }
+void pepp::tc::asmb::MacroCapture::begin(InlineMacroDefinition *definition) { _definition = definition; }
 
-std::expected<void, pepp::tc::parser::MacroCapture::Error>
-pepp::tc::parser::MacroCapture::capture(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, AsmbContext &ctx) {
+std::expected<void, pepp::tc::asmb::MacroCapture::Error>
+pepp::tc::asmb::MacroCapture::capture(Cursor &cursor, Lexer &lexer, Context &ctx) {
   using Kind = Error::Kind;
   // Release the definition's tokens on every return, otherwise the next line's span includes them.
-  lex::AsmbCursor::Checkpoint cp(cursor);
+  Cursor::Checkpoint cp(cursor);
   const auto definition = std::exchange(_definition, nullptr);
   const std::string name(definition->name);
   const auto start = lexer.cursor().location();
@@ -68,7 +67,7 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbCursor &cursor, lex::AsmbLexer 
     if (match_line_marker(cursor, ctx)) continue;
     const auto &token = cursor.advance();
     const auto location = token.location.span;
-    if (token.is_category(lex::AsmbCategory::Directive)) {
+    if (token.is_category(Category::Directive)) {
       const auto dot = bits::to_upper(token.text);
       if (dot == "MACRO") ++depth;
       else if (dot == "ENDM" && --depth == 0) {
@@ -102,9 +101,8 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbCursor &cursor, lex::AsmbLexer 
   return {};
 }
 
-std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_macros(AsmbContext &ctx,
-                                                                    std::span<MachineIR *const> program,
-                                                                    std::optional<MacroComments> comments) {
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, std::span<MachineIR *const> program,
+                                                                  std::optional<MacroComments> comments) {
   std::vector<MachineIR *> ret;
   // Nested expansions are pushed to the front of the queue so they can be recursively flattened.
   std::deque<MachineIR *> work_queue(program.begin(), program.end());
@@ -165,7 +163,7 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_macros(AsmbContext 
   return ret;
 }
 
-std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_functions(std::span<MachineIR *const> program) {
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_functions(std::span<MachineIR *const> program) {
   std::vector<MachineIR *> ret;
   for (auto *line : program) {
     if (line->type() != MachineFunction::TYPE) ret.emplace_back(line);
@@ -175,7 +173,7 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_functions(std::span
 }
 
 std::vector<const pepp::tc::InlineMacroDefinition *>
-pepp::tc::parser::defined_macros(std::span<MachineIR *const> program) {
+pepp::tc::asmb::defined_macros(std::span<MachineIR *const> program) {
   std::vector<const InlineMacroDefinition *> ret;
   for_each_line(program, [&](MachineIR *line) {
     if (line->type() == InlineMacroDefinition::TYPE) ret.emplace_back(static_cast<const InlineMacroDefinition *>(line));

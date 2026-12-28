@@ -17,6 +17,6 @@
 
 #include "core/langs/asmb_riscv/lexer.hpp"
 
-pepp::tc::lex::AsmbOptions pepp::tc::asmb_riscv::lexer_options() {
+pepp::tc::asmb::LexerOptions pepp::tc::asmb_riscv::lexer_options() {
   return {.allow_parens = true, .line_comment_leader = "#"};
 }

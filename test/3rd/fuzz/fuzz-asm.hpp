@@ -27,7 +27,7 @@
 #include <vector>
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/compile/source/seekable.hpp"
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/lexer.hpp"
 #include "lex_all.hpp"
 
 namespace fuzz_asm {
@@ -47,9 +47,9 @@ inline std::string join(const std::vector<std::string> &fragments) {
 }
 
 // Must reach Eof within two tokens per input byte, plus four for the boundary tokens.
-inline void lexes_to_eof(const std::string &text, pepp::tc::lex::AsmbOptions options) {
+inline void lexes_to_eof(const std::string &text, pepp::tc::asmb::LexerOptions options) {
   print_input(text);
-  pepp::tc::lex::AsmbLexer lexer(pepp::tc::support::SeekableData{text}, std::move(options));
+  pepp::tc::asmb::Lexer lexer(pepp::tc::support::SeekableData{text}, std::move(options));
   const auto max_tokens = 2 * text.size() + 4;
   if (!lex_all(lexer, max_tokens).back().is_eof()) FAIL() << "No Eof after " << max_tokens << " tokens";
 }

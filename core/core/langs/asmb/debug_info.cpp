@@ -81,11 +81,11 @@ const auto abbreviations = std::to_array<pepp::bts::Abbreviation>({
 });
 } // namespace
 
-const bits::span<const pepp::bts::Abbreviation> pepp::tc::detail::unit_abbreviations = abbreviations;
+const bits::span<const pepp::bts::Abbreviation> pepp::tc::asmb::detail::unit_abbreviations = abbreviations;
 
-std::vector<pepp::tc::detail::DefinedSymbol>
-pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                  DebugFileTable &file_table) {
+std::vector<pepp::tc::asmb::detail::DefinedSymbol>
+pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                                        DebugFileTable &file_table) {
   using pepp::core::symbol::Binding;
   using pepp::core::symbol::Type;
   using enum pepp::bts::Tags;
@@ -121,7 +121,7 @@ pepp::tc::detail::defined_symbols(const std::vector<std::pair<SectionDescriptor,
   return ret;
 }
 
-std::vector<std::string_view> pepp::tc::detail::undefined_symbols(const pepp::core::symbol::LeafTable &table) {
+std::vector<std::string_view> pepp::tc::asmb::detail::undefined_symbols(const pepp::core::symbol::LeafTable &table) {
   std::vector<std::shared_ptr<pepp::core::symbol::Entry>> entries;
   pepp::core::symbol::enumerate(table, entries);
   std::vector<std::string_view> ret;

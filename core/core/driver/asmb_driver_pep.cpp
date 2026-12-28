@@ -33,42 +33,42 @@
 namespace pepp::tc {
 namespace {
 // Returns the file extension of a Pep listing, as in CS6E.
-std::string_view extension(ListingKind kind) {
+std::string_view extension(asmb::ListingKind kind) {
   switch (kind) {
-  case ListingKind::Assembler: return ".pepl";
-  case ListingKind::Hex: return ".peph";
-  case ListingKind::Binary: return ".pepb";
+  case asmb::ListingKind::Assembler: return ".pepl";
+  case asmb::ListingKind::Hex: return ".peph";
+  case asmb::ListingKind::Binary: return ".pepb";
   }
   return {};
 }
 
 // Assembles the lines already in the result's context.
 DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, bts::ElfMachineType machine,
-                              const DebugLineFiles &debug_files, const FormattingOptions &formatting) {
+                              const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting) {
   auto &ctx = *result.context;
   const auto program = ctx.lines();
-  if (formatting.source) result.formatted_source = format_source(dialect, program);
+  if (formatting.source) result.formatted_source = asmb_pep::format_source(dialect, program);
 
-  const auto expanded = parser::flatten_macros(ctx, program, !formatting.listings.empty(),
-                                               formatting.listing_options.list_macro_definitions);
-  auto flattened = parser::flatten_functions(expanded);
-  auto split = pepp_split_to_sections(result.diagnostics, flattened, *ctx.symbol_table());
+  const auto expanded = asmb_pep::flatten_macros(ctx, program, !formatting.listings.empty(),
+                                                 formatting.listing_options.list_macro_definitions);
+  auto flattened = asmb::flatten_functions(expanded);
+  auto split = asmb_pep::split_to_sections(result.diagnostics, flattened, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
-  auto addresses = pepp_assign_addresses(result.diagnostics, split.grouped_ir);
+  auto addresses = asmb_pep::assign_addresses(result.diagnostics, split.grouped_ir);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  auto object_code = pepp_to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
+  auto object_code = asmb_pep::to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
-  const auto format = [&](const MachineIR &line) { return format_source(dialect, &line); };
-  std::vector<Listing> listings;
+  const auto format = [&](const MachineIR &line) { return asmb_pep::format_source(dialect, &line); };
+  std::vector<asmb::Listing> listings;
   for (const auto kind : formatting.listings)
-    listings.push_back(layout_listing(kind, pep_listing_style, listing_file(debug_files, kind, extension(kind)), flattened,
-                                      addresses, format));
+    listings.push_back(layout_listing(kind, asmb_pep::listing_style, listing_file(debug_files, kind, extension(kind)),
+                                      flattened, addresses, format));
   auto files = debug_files;
   files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(pepp_to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), split.mmios, files,
-                             parser::defined_macros(program), machine, listings));
+  result.set_elf(asmb_pep::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), split.mmios, files,
+                                  asmb::defined_macros(program), machine, listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }
@@ -76,12 +76,13 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
 // The pipeline shared by every Pep architecture.
 DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machine,
                           const std::vector<std::pair<std::string, u32>> &symdefs, std::shared_ptr<MacroTable> macros,
-                          const DebugLineFiles &debug_files, const FormattingOptions &formatting, std::string source) {
+                          const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
+                          std::string source) {
   DriverResult result;
-  result.context = std::make_unique<AsmbContext>(std::move(macros));
+  result.context = std::make_unique<asmb::Context>(std::move(macros));
   auto &ctx = *result.context;
   const auto file = ctx.sources().find_or_add(std::string{source_unit_name(debug_files)});
-  auto pep_parser = parser::PepParser(ctx, support::SeekableData{source}, dialect, file);
+  auto pep_parser = asmb_pep::Parser(ctx, support::SeekableData{source}, dialect, file);
   inject_symdefs(symdefs, *ctx.symbol_table(), 2);
 
   pep_parser.parse(result.diagnostics);
@@ -96,8 +97,8 @@ DriverResult assemble_pep10(const Pep10DriverOptions &options, const FormattingO
                       options.debug_files, formatting, std::move(source));
 }
 
-DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingOptions &formatting,
-                            std::unique_ptr<AsmbContext> context) {
+DriverResult assemble_pep10(const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
+                            std::unique_ptr<asmb::Context> context) {
   DriverResult result;
   result.context = std::move(context);
   return assemble_context(std::move(result), pep::pep10::dialect(), bts::ElfMachineType::EM_PEP10, debug_files,

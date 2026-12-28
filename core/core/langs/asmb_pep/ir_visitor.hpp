@@ -22,22 +22,25 @@ struct MachineIR;
 struct EmptyLine;
 struct CommentLine;
 struct SymbolLine;
-struct PepInstructionLine;
 struct AlignDirective;
 struct LiteralDirective;
 struct BlockDirective;
 struct EquateDirective;
 struct SectionDirective;
-struct AnnotateDirective;
 struct OrgDirective;
 struct ConditionalDirective;
 struct InlineMacroDefinition;
 struct MacroInstantiation;
-struct PepIRVisitor {
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb_pep {
+struct InstructionLine;
+struct AnnotateDirective;
+struct IRVisitor {
   virtual void visit(const EmptyLine *) = 0;
   virtual void visit(const CommentLine *) = 0;
   virtual void visit(const SymbolLine *) = 0;
-  virtual void visit(const PepInstructionLine *) = 0;
+  virtual void visit(const InstructionLine *) = 0;
   virtual void visit(const AlignDirective *) = 0;
   virtual void visit(const LiteralDirective *) = 0;
   virtual void visit(const BlockDirective *) = 0;
@@ -50,6 +53,6 @@ struct PepIRVisitor {
   virtual void visit(const MacroInstantiation *) = 0;
   void accept(const MachineIR *line);
 };
-void accept(PepIRVisitor &visitor, const MachineIR *line);
+void accept(IRVisitor &visitor, const MachineIR *line);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep

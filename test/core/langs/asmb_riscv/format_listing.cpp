@@ -24,8 +24,8 @@
 
 namespace {
 std::vector<std::string> listing_of(const std::string &source, std::shared_ptr<pepp::tc::MacroTable> macros = nullptr) {
-  auto result =
-      pepp::tc::assemble_riscv({.macros = std::move(macros)}, {.listings = {pepp::tc::ListingKind::Assembler}}, source);
+  auto result = pepp::tc::assemble_riscv({.macros = std::move(macros)},
+                                         {.listings = {pepp::tc::asmb::ListingKind::Assembler}}, source);
   CAPTURE(source);
   REQUIRE(result.diagnostics.count() == 0);
   return result.listing().value();

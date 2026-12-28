@@ -31,10 +31,10 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 
 TEST_CASE("Pepp ASM object code .INPUT and .OUTPUT",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::PepParser;
+  using Parser = pepp::tc::asmb_pep::Parser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
 
   pepp::tc::DiagnosticTable diag;
   auto p = Parser(ctx, data(R"(
@@ -43,8 +43,8 @@ TEST_CASE("Pepp ASM object code .INPUT and .OUTPUT",
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
   REQUIRE(results.size() == 3);
-  auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+  auto code = pepp::tc::asmb::flatten_macros(ctx, results);
+  auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &mmios = result.mmios;
   CHECK(mmios.size() == 2);
@@ -56,9 +56,9 @@ TEST_CASE("Pepp ASM object code .INPUT and .OUTPUT",
 
 TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:pep10]") {
-  using Parser = pepp::tc::parser::PepParser;
+  using Parser = pepp::tc::asmb_pep::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
 
   pepp::tc::DiagnosticTable diag;
   auto p = Parser(ctx, data(R"(
@@ -68,16 +68,16 @@ TEST_CASE("New assembler emits MMIO notes compatible with old simulator",
     charOut: .BLOCK 1)"));
   auto results = p.parse(diag);
   CHECK(diag.count() == 0);
-  auto code = pepp::tc::parser::flatten_macros(ctx, results);
-  auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
+  auto code = pepp::tc::asmb::flatten_macros(ctx, results);
+  auto result = pepp::tc::asmb_pep::split_to_sections(diag, code, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = result.grouped_ir;
-  auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
-  auto object_code = pepp::tc::pepp_to_object_code(diag, addresses, sections, *ctx.symbol_table());
-  auto elf_result = pepp::tc::pepp_to_elf(sections, addresses, object_code, *ctx.symbol_table(), result.mmios);
+  auto addresses = pepp::tc::asmb_pep::assign_addresses(diag, sections);
+  auto object_code = pepp::tc::asmb_pep::to_object_code(diag, addresses, sections, *ctx.symbol_table());
+  auto elf_result = pepp::tc::asmb_pep::to_elf(sections, addresses, object_code, *ctx.symbol_table(), result.mmios);
 
   const auto input = to_input_elf(elf_result);
-  const auto ours = std::visit([](const auto &file) { return MMIONoteReader(*file).declarations(); }, input);
+  const auto ours = std::visit([](const auto &file) { return asmb::MMIONoteReader(*file).declarations(); }, input);
   const auto bytes = elf_bytes(elf_result);
   std::istringstream in(std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size()));
   ELFIO::elfio elf;

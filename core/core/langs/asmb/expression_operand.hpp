@@ -20,8 +20,8 @@
 #include <vector>
 #include "core/compile/source/location.hpp"
 #include "core/ds/alloc/object_arena.hpp"
-#include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/instruction.hpp"
+#include "core/langs/asmb/lexer.hpp"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/parser.hpp"
@@ -30,7 +30,7 @@ namespace pepp::core::symbol {
 class LeafTable;
 }
 
-namespace pepp::tc::parser {
+namespace pepp::tc::asmb {
 
 // An operand parsed as an expression, but not yet given a meaning. lower() converts it to an Operand.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
@@ -53,11 +53,9 @@ private:
 // Otherwise consumes an ExpressionPlaceholder token to force &lexer to skip over the text lexer by child parser, and
 // stores the expression in the cache. If a rollback replays that token, return the same expression. Errors if cursor
 // holds a lookahead other than the placeholder. Remaining args passed to expression parser.
-std::expected<ExpressionResult, expr::Error> parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer,
-                                                              std::vector<ExpressionResult> &cache,
-                                                              const expr::Options &options,
-                                                              const expr::NameLocationCounter &location_counter = {},
-                                                              const expr::ValueOf &constant_of = {});
+std::expected<ExpressionResult, expr::Error>
+parse_expression(Cursor &cursor, Lexer &lexer, std::vector<ExpressionResult> &cache, const expr::Options &options,
+                 const expr::NameLocationCounter &location_counter = {}, const expr::ValueOf &constant_of = {});
 
 // Lower a parsed expression to the most specific Operand. Add each identifier to the symbol table. If no specific
 // pattern matches, make an Expression over a copy of the tree in the arena. Return an error if a symbol-free expression
@@ -85,4 +83,4 @@ inline bool is_symbol(const Operand &operand) { return std::holds_alternative<Sy
 std::expected<std::optional<u64>, expr::Error> equate_value(const Operand &arg, const core::symbol::LeafTable &symtab,
                                                             support::LocationInterval location);
 
-} // namespace pepp::tc::parser
+} // namespace pepp::tc::asmb

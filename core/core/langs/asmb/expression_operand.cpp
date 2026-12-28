@@ -26,10 +26,10 @@ namespace {
 namespace expr = pepp::tc::expr;
 } // namespace
 
-std::expected<pepp::tc::Operand, pepp::tc::expr::Error> pepp::tc::parser::lower(bts::ObjectArena &arena,
-                                                                                const expr::Parsed &operand,
-                                                                                core::symbol::LeafTable &symtab,
-                                                                                expr::Type default_type, u8 size) {
+std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lower(bts::ObjectArena &arena,
+                                                                                    const expr::Parsed &operand,
+                                                                                    core::symbol::LeafTable &symtab,
+                                                                                    expr::Type default_type, u8 size) {
   using namespace bits;
   using K = expr::Kind;
   static constexpr std::array lone_integer{K::Integer};
@@ -72,7 +72,7 @@ std::expected<pepp::tc::Operand, pepp::tc::expr::Error> pepp::tc::parser::lower(
   return Expression{.tree = arena.make<expr::Tree>(tree), .default_type = default_type, .size = size};
 }
 
-pepp::tc::String pepp::tc::parser::string_operand(bts::ObjectArena &arena, std::string_view text) {
+pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, std::string_view text) {
   std::string bytes;
   for (auto it = text.begin(); it != text.end();) {
     u8 byte = 0;
@@ -83,8 +83,8 @@ pepp::tc::String pepp::tc::parser::string_operand(bts::ObjectArena &arena, std::
 }
 
 std::expected<std::optional<u64>, pepp::tc::expr::Error>
-pepp::tc::parser::equate_value(const Operand &arg, const core::symbol::LeafTable &symtab,
-                               support::LocationInterval location) {
+pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::LeafTable &symtab,
+                             support::LocationInterval location) {
   using namespace bits;
   if (const auto *symbolic = std::get_if<SymbolReference>(&arg)) {
     const auto &entry = *symbolic->target.symbol;
@@ -103,10 +103,10 @@ pepp::tc::parser::equate_value(const Operand &arg, const core::symbol::LeafTable
   return value_as<u64>(arg, symtab);
 }
 
-std::expected<pepp::tc::parser::ExpressionResult, pepp::tc::expr::Error>
-pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, std::vector<ExpressionResult> &cache,
-                                   const expr::Options &options, const expr::NameLocationCounter &location_counter,
-                                   const expr::ValueOf &constant_of) {
+std::expected<pepp::tc::asmb::ExpressionResult, pepp::tc::expr::Error>
+pepp::tc::asmb::parse_expression(Cursor &cursor, Lexer &lexer, std::vector<ExpressionResult> &cache,
+                                 const expr::Options &options, const expr::NameLocationCounter &location_counter,
+                                 const expr::ValueOf &constant_of) {
   if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
     // Re-use the previously-parsed result.
     if (lookahead.front()->is_category(lex::TokenCategory::ExpressionPlaceholder)) return cache[cursor.advance().value];

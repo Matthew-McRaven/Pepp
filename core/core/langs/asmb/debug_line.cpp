@@ -21,7 +21,8 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/langs/asmb/context.hpp"
 
-pepp::tc::DeclarationCoordinates pepp::tc::DebugFileTable::coordinates(const support::SourceLocation &location) {
+pepp::tc::asmb::DeclarationCoordinates
+pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &location) {
   if (!_context || !location.file) return {1, location.physical_line()};
   const auto [file, line] = _context->line_directives().presumed_location(location.file, location.physical_line());
   const auto name = _context->sources().name(file);
@@ -31,9 +32,9 @@ pepp::tc::DeclarationCoordinates pepp::tc::DebugFileTable::coordinates(const sup
   return {static_cast<u32>(it - _names.begin()) + 1, line};
 }
 
-pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size, std::string_view directory,
-                                                                  std::string_view file,
-                                                                  bits::span<const std::string> other_files) {
+pepp::bts::LineProgramHeader pepp::tc::asmb::detail::debug_line_header(u8 address_size, std::string_view directory,
+                                                                       std::string_view file,
+                                                                       bits::span<const std::string> other_files) {
   pepp::bts::LineProgramHeader ret;
   ret.address_size = address_size;
   // Instructions and data directives may be any number of bytes long.
@@ -52,7 +53,7 @@ pepp::bts::LineProgramHeader pepp::tc::detail::debug_line_header(u8 address_size
   return ret;
 }
 
-std::string pepp::tc::listing_file(const DebugLineFiles &files, ListingKind kind, std::string_view extension) {
+std::string pepp::tc::asmb::listing_file(const DebugLineFiles &files, ListingKind kind, std::string_view extension) {
   const bool has_listing = files.listing && !files.listing->empty();
   if (has_listing && kind == ListingKind::Assembler) return *files.listing;
   std::filesystem::path ret(has_listing ? std::string_view(*files.listing) : source_unit_name(files));

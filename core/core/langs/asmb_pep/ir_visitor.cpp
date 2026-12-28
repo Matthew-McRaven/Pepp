@@ -23,13 +23,13 @@
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
-void pepp::tc::accept(PepIRVisitor &visitor, const MachineIR *line) {
+void pepp::tc::asmb_pep::accept(IRVisitor &visitor, const MachineIR *line) {
   using Type = MachineIR::Type;
   switch (line->type()) {
   case EmptyLine::TYPE: visitor.visit(static_cast<const EmptyLine *>(line)); break;
   case CommentLine::TYPE: visitor.visit(static_cast<const CommentLine *>(line)); break;
   case SymbolLine::TYPE: visitor.visit(static_cast<const SymbolLine *>(line)); break;
-  case PepInstructionLine::TYPE: visitor.visit(static_cast<const PepInstructionLine *>(line)); break;
+  case InstructionLine::TYPE: visitor.visit(static_cast<const InstructionLine *>(line)); break;
   case AlignDirective::TYPE: visitor.visit(static_cast<const AlignDirective *>(line)); break;
   case LiteralDirective::TYPE: visitor.visit(static_cast<const LiteralDirective *>(line)); break;
   case BlockDirective::TYPE: visitor.visit(static_cast<const BlockDirective *>(line)); break;
@@ -44,4 +44,4 @@ void pepp::tc::accept(PepIRVisitor &visitor, const MachineIR *line) {
   }
 }
 
-void pepp::tc::PepIRVisitor::accept(const MachineIR *line) { return pepp::tc::accept(*this, line); }
+void pepp::tc::asmb_pep::IRVisitor::accept(const MachineIR *line) { return pepp::tc::asmb_pep::accept(*this, line); }

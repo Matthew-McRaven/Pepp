@@ -29,47 +29,51 @@ namespace pepp::core::symbol {
 class LeafTable;
 }
 namespace pepp::tc {
-
 class DiagnosticTable;
+} // namespace pepp::tc
 
-static constexpr u64 pep_address_space_size =
-    u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
+namespace pepp::tc::asmb_pep {
 
-struct PeppSectionAnalysisResults {
-  std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
+static constexpr u64 address_space_size = u64(1) << bts::address_bits(bts::ElfMachineType::EM_PEP10, bts::ElfBits::b32);
+
+struct SectionAnalysisResults {
+  std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
   std::vector<std::string> system_calls;
-  std::vector<IO> mmios;
+  std::vector<asmb::IO> mmios;
 };
 
 // Expects that tree-like IR has already been flattened in a previous step.
-// See pepp::tc::parser::flatten_macros and flatten_functions.
+// See pepp::tc::asmb::flatten_macros and flatten_functions.
 // The returned vector points to the same underlying IR as the (linear) input program.
 // This allows addresses to be propogated to input original. which is useful for generating the listing.
 //
 // Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
 // at once.
-PeppSectionAnalysisResults pepp_split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
-                                                  const pepp::core::symbol::LeafTable &symtab,
-                                                  SectionDescriptor initial_section = default_descriptor);
+SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::vector<MachineIR *> &prog,
+                                         const pepp::core::symbol::LeafTable &symtab,
+                                         asmb::SectionDescriptor initial_section = asmb::default_descriptor);
 
 // Lay out sections using assign_addresses.
-IRMemoryAddressTable<PeppAddress>
-pepp_assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog);
+asmb::IRMemoryAddressTable<Address>
+assign_addresses(DiagnosticTable &diag,
+                 std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog);
 
 // The constraint for a line's argument.
-std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line);
+std::optional<asmb::ArgumentConstraint> argument_constraint(const MachineIR &line);
 
 // Object code larger than the address space is an error, and produces no object code. Undefined symbols are left as
 // relocations.
-ProgramObjectCodeResult pepp_to_object_code(DiagnosticTable &diag, const IRMemoryAddressTable<PeppAddress> &,
-                                            std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                                            const pepp::core::symbol::LeafTable &symtab);
+asmb::ProgramObjectCodeResult
+to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> &,
+               std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
+               const pepp::core::symbol::LeafTable &symtab);
 
 // The listing line program is written only if `listing` is non-null.
-ElfResult pepp_to_elf(std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                      const IRMemoryAddressTable<PeppAddress> &addrs, const ProgramObjectCodeResult &object_code,
-                      const pepp::core::symbol::LeafTable &symbols, const std::vector<IO> &mmios,
-                      const DebugLineFiles &files = {}, const std::vector<const InlineMacroDefinition *> &macros = {},
-                      pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,
-                      bits::span<const Listing> listings = {});
-} // namespace pepp::tc
+asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                       const asmb::IRMemoryAddressTable<Address> &addrs,
+                       const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+                       const std::vector<asmb::IO> &mmios, const asmb::DebugLineFiles &files = {},
+                       const std::vector<const InlineMacroDefinition *> &macros = {},
+                       pepp::bts::ElfMachineType machine = pepp::bts::ElfMachineType::EM_PEP10,
+                       bits::span<const asmb::Listing> listings = {});
+} // namespace pepp::tc::asmb_pep

@@ -39,17 +39,17 @@ constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signed
                                      .identifiers = Options::Identifiers::Gas};
 } // namespace
 
-pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect,
-                                       support::SourceFileID file)
-    : Parser(ctx, std::move(data),
-             {.lexer = asmb_pep::lexer_options(), .expressions = expression_options, .max_symbol_length = 8}, file),
+pepp::tc::asmb_pep::Parser::Parser(asmb::Context &ctx, support::SeekableData &&data, const pep::Dialect &dialect,
+                                   support::SourceFileID file)
+    : asmb::Parser(ctx, std::move(data),
+                   {.lexer = lexer_options(), .expressions = expression_options, .max_symbol_length = 8}, file),
       _dialect(&dialect) {}
 
 namespace {
 using OT = pep::MnemonicDescriptor::OperandType;
 
 // If an expression is a lone identifier, return that identifier's name. Otherwise return nullopt.
-std::optional<std::string> identifier_of(const pepp::tc::parser::ExpressionResult &op) {
+std::optional<std::string> identifier_of(const pepp::tc::asmb::ExpressionResult &op) {
   namespace expr = pepp::tc::expr;
   if (op->tree.kinds().size() != 1) return std::nullopt;
   else if (const auto *identifier = std::get_if<expr::Identifier>(&op->tree[0])) return identifier->name;
@@ -59,7 +59,7 @@ std::optional<std::string> identifier_of(const pepp::tc::parser::ExpressionResul
 // Why the written operands do not fit an alternative, or nullopt if they do. Nothing is lowered, so trying an
 // alternative has no effect on the symbol table.
 std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::MnemonicDescriptor &mn,
-                                    std::span<const pepp::tc::parser::ExpressionResult> ops,
+                                    std::span<const pepp::tc::asmb::ExpressionResult> ops,
                                     const pepp::tc::support::SourceLocation &location) {
   const auto operands = mn.operands();
   for (std::size_t it = 0; it < operands.size(); it++) {
@@ -86,8 +86,8 @@ std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::Mnem
 }
 } // namespace
 
-std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::parse_operands() {
-  std::vector<ExpressionResult> ret;
+std::vector<pepp::tc::asmb::ExpressionResult> pepp::tc::asmb_pep::Parser::parse_operands() {
+  std::vector<asmb::ExpressionResult> ret;
   // Operands are comma-separated, and only an addressing mode follows a comma.
   while (ret.empty() || match_punct(active_cursor(), lex::Punct::Comma)) {
     if (auto expression = parse_expression(); expression) ret.push_back(std::move(expression));
@@ -97,10 +97,10 @@ std::vector<pepp::tc::parser::ExpressionResult> pepp::tc::parser::PepParser::par
   return ret;
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::match_alternative(const pep::MnemonicMap::value_type &entry,
-                                                                   std::span<const ExpressionResult> ops) {
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::match_alternative(const pep::MnemonicMap::value_type &entry,
+                                                                   std::span<const asmb::ExpressionResult> ops) {
   const auto &mn = entry.second;
-  PepInstruction instruction{.row = mn.row, .mode = mn.default_addr};
+  Instruction instruction{.row = mn.row, .mode = mn.default_addr};
   std::size_t next = 0;
   for (const auto operand : mn.operands()) {
     const auto &op = ops[next++];
@@ -110,13 +110,13 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::match_alternative(const pep::M
     case OT::None: break;
     }
   }
-  return _ctx.make_line<PepInstructionLine>(instruction);
+  return _ctx.make_line<InstructionLine>(instruction);
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  lex::AsmbCursor::Checkpoint cp(cursor);
+  asmb::Cursor::Checkpoint cp(cursor);
   const auto name = match(cursor, lex::TokenCategory::Identifier);
   if (!name) return cp.rollback(), nullptr;
 
@@ -127,7 +127,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTa
   const bool is_macro = _macros->contains(text);
   if (first == last && !is_macro) throw error(UnaryError::Mnemonic_Invalid, text);
   // Instructions and macros parse arguments differently, so we may need to backtrack to this marker.
-  lex::AsmbCursor::Checkpoint after_name(cursor);
+  asmb::Cursor::Checkpoint after_name(cursor);
 
   // Parse the operands once and try to match them against each alternative. On failure, keep the error of the
   // alternative with the most operands, since it is the most general.
@@ -150,9 +150,9 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_instruction(DiagnosticTa
   return parse_macro_instantiation(diag, text, text, mismatch_error);
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
-  auto dot = match(cursor, lex::AsmbCategory::Directive);
+  auto dot = match(cursor, asmb::Category::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = _dialect->parse_directive(dot_str);
@@ -186,7 +186,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
+    const auto entry = _symtab->reference(std::get<asmb::SymbolReference>(arg).target.symbol->name);
     entry->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, Argument{arg});
   }
@@ -232,10 +232,10 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   PEPP_UNREACHABLE();
 }
 
-std::vector<pepp::tc::MachineIR *> pepp::tc::parser::flatten_macros(AsmbContext &ctx,
-                                                                    std::span<MachineIR *const> program,
-                                                                    bool macro_comments, bool definitions) {
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Context &ctx,
+                                                                      std::span<MachineIR *const> program,
+                                                                      bool macro_comments, bool definitions) {
   const auto comments =
-      macro_comments ? std::optional(MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
-  return flatten_macros(ctx, program, comments);
+      macro_comments ? std::optional(asmb::MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
+  return asmb::flatten_macros(ctx, program, comments);
 }

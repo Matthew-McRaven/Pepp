@@ -75,11 +75,11 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
 }
 
 std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingOptions &formatting,
+lower_to_object(const ssa::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
                 const backend::CodeGenOptions &options, const support::SourceFileTable &sources) {
-  auto context = std::make_unique<AsmbContext>();
+  auto context = std::make_unique<asmb::Context>();
   context->sources() = sources;
-  Streamer<PepInstruction> streamer{*context};
+  asmb::Streamer<asmb_pep::Instruction> streamer{*context};
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer, options);
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));

@@ -95,5 +95,5 @@ inline RunResult run_main(std::string_view text, pepp::bts::PackedInputArchive l
 // Fails the test if the object has errors.
 inline RunResult run_main(std::string_view text, pepp::tc::DriverResult object) {
   REQUIRE(object.ok());
-  return run_main(text, pepp::link::LinkInput{pepp::tc::to_input_elf(*object.elf())});
+  return run_main(text, pepp::link::LinkInput{pepp::tc::asmb::to_input_elf(*object.elf())});
 }

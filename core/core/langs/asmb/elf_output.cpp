@@ -90,8 +90,8 @@ bool no_rewrite_relative(ElfMachineType machine, u32 type) {
 }
 
 // Symbols that must not be replaced with section-relative relocation entries.
-std::set<const pepp::core::symbol::Entry *> preserved_symbols(const pepp::tc::ProgramObjectCodeResult &object_code,
-                                                              ElfMachineType machine) {
+std::set<const pepp::core::symbol::Entry *>
+preserved_symbols(const pepp::tc::asmb::ProgramObjectCodeResult &object_code, ElfMachineType machine) {
   std::set<const pepp::core::symbol::Entry *> ret;
   for (const auto &relocations : object_code.relocations)
     for (const auto &relocation : relocations)
@@ -110,7 +110,7 @@ WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core:
   // Erase local labels that are not referenced by relocations.
   std::erase_if(symbols, [&](const auto &entry) {
     if (entry->value && entry->value->type() == Type::Deleted) return true;
-    return !entry->is_undefined() && pepp::tc::is_local_label(*entry) && !preserved.contains(entry.get());
+    return !entry->is_undefined() && pepp::tc::asmb::is_local_label(*entry) && !preserved.contains(entry.get());
   });
   // ELF requires every local precede any non-local. Within partitions, sort by name to make output deterministic.
   std::sort(symbols.begin(), symbols.end(), [](const auto &lhs, const auto &rhs) {
@@ -160,8 +160,8 @@ WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core:
 template <ElfBits B, ElfEndian E>
 void write_relocations(
     PackedGrowableElfFile<B, E> &elf,
-    const std::vector<std::pair<pepp::tc::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-    const pepp::tc::ProgramObjectCodeResult &object_code, const WrittenSymbols &symbols, ElfMachineType machine) {
+    const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+    const pepp::tc::asmb::ProgramObjectCodeResult &object_code, const WrittenSymbols &symbols, ElfMachineType machine) {
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &relocs = object_code.relocations[it];
     if (relocs.empty()) continue;
@@ -187,12 +187,12 @@ void write_relocations(
 }
 
 template <ElfBits B, ElfEndian E>
-pepp::tc::ElfResult
+pepp::tc::asmb::ElfResult
 build(ElfMachineType machine,
-      const std::vector<std::pair<pepp::tc::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-      const pepp::tc::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
-      const pepp::tc::DebugLineFiles &files) {
-  pepp::tc::ElfResult ret;
+      const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+      const pepp::tc::asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+      const pepp::tc::asmb::DebugLineFiles &files) {
+  pepp::tc::asmb::ElfResult ret;
   using File = PackedGrowableElfFile<B, E>;
   using enum ElfFileType;
   using enum ElfABI;
@@ -222,7 +222,7 @@ build(ElfMachineType machine,
   }
   // write_symbols() adds a symbol for each section, so reserve the sections filled later by write_debug_info().
   if (files.debug_info) {
-    for (const auto *name : pepp::tc::debugSections) {
+    for (const auto *name : pepp::tc::asmb::debugSections) {
       const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
       elf->section_headers[index].sh_addralign = 1;
     }
@@ -233,11 +233,11 @@ build(ElfMachineType machine,
 }
 } // namespace
 
-pepp::tc::ElfResult
-pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
-                          const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
-                          const DebugLineFiles &files) {
+pepp::tc::asmb::ElfResult
+pepp::tc::asmb::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
+                                const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
+                                const ProgramObjectCodeResult &object_code,
+                                const pepp::core::symbol::LeafTable &symbols, const DebugLineFiles &files) {
   using enum ElfBits;
   using enum ElfEndian;
   if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols, files);
@@ -246,12 +246,10 @@ pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine
   else return build<b64, be>(machine, prog, object_code, symbols, files);
 }
 
-std::vector<u8> pepp::tc::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf); }
+std::vector<u8> pepp::tc::asmb::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf); }
 
-void pepp::tc::write_elf(ElfResult &result, std::ostream &out) {
-  pepp::bts::write_elf(result.elf, out);
-}
+void pepp::tc::asmb::write_elf(ElfResult &result, std::ostream &out) { pepp::bts::write_elf(result.elf, out); }
 
-pepp::bts::AnyInputElf pepp::tc::to_input_elf(ElfResult &result, std::optional<std::string> path) {
+pepp::bts::AnyInputElf pepp::tc::asmb::to_input_elf(ElfResult &result, std::optional<std::string> path) {
   return pepp::bts::to_input_elf(result.elf, nullptr, std::move(path));
 }

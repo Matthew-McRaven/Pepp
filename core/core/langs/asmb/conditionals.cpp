@@ -14,11 +14,11 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/asmb/conditionals.hpp"
-#include "core/langs/asmb/asmb_tokens.hpp"
+#include "core/langs/asmb/token.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-bool pepp::tc::parser::Conditionals::resumes_at(const lex::AsmbToken &token, std::size_t skip_depth) {
-  if (!token.is_category(lex::AsmbCategory::Directive)) return false;
+bool pepp::tc::asmb::Conditionals::resumes_at(const Token &token, std::size_t skip_depth) {
+  if (!token.is_category(Category::Directive)) return false;
   const auto dot = bits::to_upper(token.text);
   // A nested conditional inside a skipped branch is skipped entirely but still needs to be counted due to endif.
   if (dot == "IF") open_skipped();

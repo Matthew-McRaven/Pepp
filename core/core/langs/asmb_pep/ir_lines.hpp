@@ -25,32 +25,32 @@
 #include "core/integers.h"
 #include "core/langs/asmb/instruction.hpp"
 
-namespace pepp::tc {
-enum class PepIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), AnnotateDirective };
+namespace pepp::tc::asmb_pep {
+enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), AnnotateDirective };
 
-struct PepInstructionLine;
+struct InstructionLine;
 
 // One Pep instruction. The ISA row it points at must outlive the instruction.
-struct PepInstruction {
-  using Line = PepInstructionLine;
+struct Instruction {
+  using Line = InstructionLine;
   const pep::InstructionDefinition *row = nullptr;
   pep::AddrMode mode = pep::AddrMode::INVALID;
   // True if the line belongs to a volatile access, which optimizations must not change. False for parsed source.
   bool is_volatile = false;
   // The operand. Stays std::monostate for a unary row.
-  Operand operand;
+  asmb::Operand operand;
 };
 
-struct PepInstructionLine : public MachineIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::Instruction);
-  explicit PepInstructionLine(PepInstruction instruction) : instruction(instruction) {}
+struct InstructionLine : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::Instruction);
+  explicit InstructionLine(Instruction instruction) : instruction(instruction) {}
   std::optional<u64> object_size(u64 base_address) const override;
   int type() const override;
-  PepInstruction instruction;
+  Instruction instruction;
 };
 
 struct AnnotateDirective : public MachineIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::AnnotateDirective);
+  static constexpr int TYPE = static_cast<int>(IRType::AnnotateDirective);
   enum class Which { END, EXPORT, INPUT, OUTPUT, SCALL } which;
   // Arg is an identifier, except for END, which has none
   AnnotateDirective(Which dir, Argument arg);
@@ -61,6 +61,6 @@ struct AnnotateDirective : public MachineIR {
 
 bool defines_symbol(const MachineIR &line);
 
-static_assert(std::is_trivially_destructible_v<PepInstructionLine>);
+static_assert(std::is_trivially_destructible_v<InstructionLine>);
 static_assert(std::is_trivially_destructible_v<AnnotateDirective>);
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep

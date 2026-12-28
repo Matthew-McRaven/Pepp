@@ -75,7 +75,8 @@ ExecutableResult::linked_rows(std::size_t index, std::span<const bts::LineRange>
   return ret;
 }
 
-std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index, ListingKind kind) {
+std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index,
+                                                                               asmb::ListingKind kind) {
   const auto &listings = assemblies.at(index).listings;
   const auto it = listings.find(kind);
   if (it == listings.end())

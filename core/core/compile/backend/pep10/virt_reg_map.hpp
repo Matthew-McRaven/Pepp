@@ -40,12 +40,12 @@ struct ValueLocation {
   regalloc::RegisterID reg;
   // INVALID for a register or a slot address.
   pep::AddrMode mode = pep::AddrMode::INVALID;
-  Operand operand = {};
+  asmb::Operand operand = {};
   // Set if the value is a stack address, not the word stored there.
-  std::optional<Operand> slot_address;
+  std::optional<asmb::Operand> slot_address;
 };
 
-inline Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal) {
+inline asmb::Immediate word_immediate(u64 value, asmb::Radix radix = asmb::Radix::UnsignedDecimal) {
   return {.value = value, .size = word_bytes, .radix = radix};
 }
 
@@ -56,11 +56,11 @@ inline u32 word_offset(u32 size, u32 word) { return size - word_bytes - word * w
 inline ValueLocation immediate_location(i64 integer) {
   // Immediate::value takes a sign-extended bit pattern.
   const u64 result_bits = bits::sign_extend(static_cast<u64>(integer), word_bytes);
-  return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
+  return {{}, pep::AddrMode::I, word_immediate(result_bits, asmb::Radix::SignedDecimal)};
 }
 
 inline ValueLocation label_location(core::symbol::Entry *label) {
-  return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
+  return {{}, pep::AddrMode::I, asmb::SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
 }
 
 // Returns true only for an immediate 0.
@@ -91,9 +91,9 @@ inline bool is_known_address(const ValueLocation &address) {
   return address.slot_address || address.mode == pep::AddrMode::I;
 }
 
-inline Operand with_offset(Operand operand, u32 offset) {
-  if (auto *integer = std::get_if<Immediate>(&operand)) integer->value += offset;
-  else std::get<SymbolReference>(operand).target.addend += offset;
+inline asmb::Operand with_offset(asmb::Operand operand, u32 offset) {
+  if (auto *integer = std::get_if<asmb::Immediate>(&operand)) integer->value += offset;
+  else std::get<asmb::SymbolReference>(operand).target.addend += offset;
   return operand;
 }
 
@@ -105,7 +105,7 @@ inline ValueLocation with_offset(ValueLocation address, u32 offset) {
     return address;
   }
   address.operand = with_offset(address.operand, offset);
-  if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
+  if (auto *integer = std::get_if<asmb::Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
     integer->value = bits::sign_extend(integer->value, word_bytes);
   return address;
 }
@@ -115,7 +115,7 @@ class VirtRegMap {
 public:
   // Callers must pass a define_symbols() context and one register per TmpID. Arguments must outlive the map.
   VirtRegMap(const FunctionLoweringInfo &info, const FrameLayout &frame, std::span<core::symbol::Entry *const> labels,
-             std::span<const regalloc::RegisterID> registers, AsmbContext &context)
+             std::span<const regalloc::RegisterID> registers, asmb::Context &context)
       : _info(info), _frame(frame), _labels(labels), _registers(registers), _context(context) {}
 
   const FunctionLoweringInfo &info() const { return _info; }
@@ -156,7 +156,7 @@ private:
   std::span<core::symbol::Entry *const> _labels;
   // Indexed by TmpID.
   std::span<const regalloc::RegisterID> _registers;
-  AsmbContext &_context;
+  asmb::Context &_context;
 };
 
 } // namespace pepp::tc::backend::pep10

@@ -39,10 +39,10 @@ inline pep::SharedOpBehavior store_behavior(u8 bytes) {
 class MachineIRBuilder {
 public:
   // The streamer must outlive the builder.
-  MachineIRBuilder(const ssa::Function &fn, Streamer<PepInstruction> &streamer);
+  MachineIRBuilder(const ssa::Function &fn, asmb::Streamer<asmb_pep::Instruction> &streamer);
 
-  Streamer<PepInstruction> &streamer() { return _streamer; }
-  AsmbContext &context() { return _streamer.context(); }
+  asmb::Streamer<asmb_pep::Instruction> &streamer() { return _streamer; }
+  asmb::Context &context() { return _streamer.context(); }
 
   // Returns the size of the code selected by the callback, and appends nothing.
   u32 dry_run_size_in_bytes(const auto &append_code) {
@@ -62,15 +62,15 @@ public:
 
   // Callers must count an s, sf, sx or sfx operand from SP after the prologue.
   void append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg,
-                          pep::AddrMode mode = pep::AddrMode::Unary, Operand operand = {});
+                          pep::AddrMode mode = pep::AddrMode::Unary, asmb::Operand operand = {});
   void append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode = pep::AddrMode::Unary,
-                          Operand operand = {});
+                          asmb::Operand operand = {});
   void append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg, const ValueLocation &location);
   void append_instruction(pep::SharedOpBehavior behavior, const ValueLocation &location);
   // Copies a byte or word, overwriting the register.
   void append_move(regalloc::RegisterID reg, const ValueLocation &from, const ValueLocation &to, u8 bytes);
   // Computes the address of an s mode operand in A.
-  void append_stack_address(const Operand &operand);
+  void append_stack_address(const asmb::Operand &operand);
 
   // Returns null for the entry block.
   core::symbol::Entry *block_label(const ssa::Block &block) const { return _block_labels[block.id]; }
@@ -97,10 +97,10 @@ public:
   // Returns the word just pushed for a value in a register, and otherwise the location. Callers must push A before X.
   ValueLocation saved_location(const ValueLocation &location, bool x_pushed) const;
   // Returns the operand counted from the current SP instead of SP after the prologue.
-  Operand offset_from_sp(const Operand &operand) const { return with_offset(operand, _pushed); }
+  asmb::Operand offset_from_sp(const asmb::Operand &operand) const { return with_offset(operand, _pushed); }
 
 private:
-  Streamer<PepInstruction> &_streamer;
+  asmb::Streamer<asmb_pep::Instruction> &_streamer;
   // Indexed by Block::id.
   std::vector<core::symbol::Entry *> _block_labels;
   // Bytes reserved below the frame by reserve_bytes().
