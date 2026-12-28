@@ -81,7 +81,7 @@ TagSpecifier parse_tag_definition(const CompileContext &ctx, ScopedSymbolTable &
   if (was_defined && ctx.options().std < LangStandard::C23) throw redefinition();
   finish(list);
   // Point later notes at the first definition.
-  if (!was_defined) symbols.define_tag(tag, {declared.type, name});
+  if (!was_defined) symbols.define_tag(tag, {.type = declared.type, .site = name, .deprecated = declared.deprecated});
   return TagSpecifier{std::visit([](auto *type) { return TypeRef{type}; }, declared.type), TagUse::Definition};
 }
 

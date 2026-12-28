@@ -34,9 +34,9 @@ Expression object_at_zero(const Token &keyword, QualifiedType type, CompileConte
 // Returns the designated subobject of the operand.
 Expression parse_offsetof_member_designator(ParserState &parser, const Token &keyword, const Expression &operand) {
   const auto name = expect_name(parser.tokens, parser.ctx);
-  auto member = apply_member_access(keyword, operand, name, parser.ctx);
+  auto member = apply_member_access(parser, keyword, operand, name);
   while (next_is(parser.tokens, Punct::Dot) || next_is(parser.tokens, Punct::LBrack)) {
-    if (next_is(parser.tokens, Punct::Dot)) member = parse_member_access(parser.tokens, parser.ctx, member);
+    if (next_is(parser.tokens, Punct::Dot)) member = parse_member_access(parser, member);
     else member = parse_subscript(parser, member);
   }
   return member;

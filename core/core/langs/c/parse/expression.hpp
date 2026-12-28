@@ -69,12 +69,12 @@ Expression parse_subscript(ParserState &parser, const Expression &operand);
 Expression parse_call(ParserState &parser, const Expression &callee);
 
 // Returns the member of the operand, sited at the operator. If that is '->', the operand is a pointer.
-Expression apply_member_access(const Token &op, const Expression &operand, const Token &name, CompileContext &ctx);
+Expression apply_member_access(ParserState &parser, const Token &op, const Expression &operand, const Token &name);
 
 // <postfix-expression> ::= <postfix-expression> ('.' | '->') <identifier> (C23 6.5.2.3)
 // Returns the access to the named member, sited at the operator, through each anonymous member that contains it. The
 // next token must be the '.' or '->'.
-Expression parse_member_access(Cursor &tokens, CompileContext &ctx, const Expression &operand);
+Expression parse_member_access(ParserState &parser, const Expression &operand);
 
 // <postfix-expression> ::= <postfix-expression> ('++' | '--') (C23 6.5.2.4)
 // Returns an rvalue postfix increment or decrement of the operand's unqualified type, sited at the operator. The next

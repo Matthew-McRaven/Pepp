@@ -81,4 +81,13 @@ const TagDecl *ScopedSymbolTable::lookup_innermost_tag(IdentID name) const { ret
 
 void ScopedSymbolTable::define_tag(IdentID name, const TagDecl &tag) { _tags.define(name, tag); }
 
+void ScopedSymbolTable::set_nodiscard(TypeRef type, const EntityAttribute &nodiscard) {
+  _nodiscard_types.try_emplace(type, nodiscard);
+}
+
+EntityAttribute ScopedSymbolTable::nodiscard_attribute_of(TypeRef type) const {
+  const auto found = _nodiscard_types.find(type);
+  return found != _nodiscard_types.end() ? found->second : EntityAttribute{};
+}
+
 } // namespace pepp::tc::c

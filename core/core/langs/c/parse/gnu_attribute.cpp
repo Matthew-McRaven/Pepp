@@ -19,6 +19,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
@@ -26,7 +27,7 @@ namespace pepp::tc::c {
 namespace {
 
 // GCC attributes with no effect on a program's result.
-constexpr std::string_view discarded_attributes[] = {
+constexpr std::string_view accepted_attributes[] = {
     "access",
     "alloc_align",
     "alloc_size",
@@ -99,7 +100,7 @@ void skip_gnu_attribute_arguments(Cursor &tokens) {
 
 // <gnu-attrib> ::= [<any-word> ['(' <gnu-attribute-arguments> ')']]
 // <any-word> ::= <identifier> | <keyword>
-void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx) {
+void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx, EntityAttributes &attributes) {
   if (next_is(tokens, Punct::Comma) || next_is(tokens, Punct::RParen)) return;
   else if (tokens.peek().category != lex::TokenCategory::Identifier)
     throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
@@ -107,32 +108,53 @@ void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx) {
   if (!check_gnu_attribute(word, ctx))
     report_diagnostic(ctx, word, Severity::Warning,
                       fmt::format("'{}' attribute directive ignored", strip_underscores(word.text)));
+  attributes.merge(parse_gnu_entity_attribute(tokens, ctx, word));
   skip_gnu_attribute_arguments(tokens);
 }
 
 } // namespace
 
-bool parse_gnu_attributes(Cursor &tokens, CompileContext &ctx) {
-  bool has_attributes = false;
+AttributeSpecifiers parse_gnu_attributes(Cursor &tokens, CompileContext &ctx) {
+  AttributeSpecifiers attributes;
   while (keyword_at(tokens.peek(), ctx) == Keyword::Attribute) {
-    has_attributes = true;
-    tokens.advance();
+    const Token &keyword = tokens.advance();
+    if (!attributes.site) attributes.site = keyword;
     expect_punct(tokens, Punct::LParen);
     expect_punct(tokens, Punct::LParen);
     do {
-      parse_gnu_attrib(tokens, ctx);
+      parse_gnu_attrib(tokens, ctx, attributes.entity);
     } while (match(tokens, Punct::Comma));
     expect_punct(tokens, Punct::RParen);
     expect_punct(tokens, Punct::RParen);
   }
-  return has_attributes;
+  return attributes;
 }
 
 bool check_gnu_attribute(const Token &word, CompileContext &ctx) {
   const auto name = strip_underscores(word.text);
   const bool is_unsupported = std::ranges::contains(unsupported_attributes, name);
   if (is_unsupported) report_error(ctx, ParseError{ParseErrorCode::UnsupportedAttribute, word, name}, word);
-  return is_unsupported || std::ranges::contains(discarded_attributes, name);
+  return is_unsupported || std::ranges::contains(accepted_attributes, name);
+}
+
+EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx, const Token &word) {
+  const auto name = strip_underscores(word.text);
+  constexpr std::string_view deprecated = name_of(StandardAttribute::Deprecated);
+  constexpr std::string_view unused_result = "warn_unused_result";
+  if (name == unused_result) return {.nodiscard = {unused_result, {}}};
+  else if (name != deprecated) return {};
+  else if (!match(tokens, Punct::LParen)) return {.deprecated = {deprecated, {}}};
+  const auto message = next_is(tokens, Punct::RParen) ? std::string_view{} : parse_attribute_message(tokens, ctx);
+  expect_punct(tokens, Punct::RParen);
+  return {.deprecated = {deprecated, message}};
+}
+
+std::string_view parse_attribute_message(Cursor &tokens, CompileContext &ctx) {
+  if (!next_is_string(tokens)) throw missing_syntax_at_next(ParseErrorCode::ExpectedStringLiteral, tokens);
+  const auto literal = join_string_literals(parse_string_literals(tokens, ctx), ctx);
+  if (literal.encoding != LiteralEncoding::None && literal.encoding != LiteralEncoding::Utf8) return {};
+  // Omit the terminating zero.
+  else return literal.bytes.substr(0, literal.bytes.size() - 1);
 }
 
 } // namespace pepp::tc::c

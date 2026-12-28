@@ -24,6 +24,7 @@
 #include <vector>
 #include "core/ds/scoped_map.hpp"
 #include "core/integers.h"
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -41,6 +42,7 @@ struct TagDecl {
   SourceSite site;
   // True while the parser reads the tag's member or enumerator list.
   bool being_defined = false;
+  EntityAttribute deprecated = {};
 };
 
 // The declarations of one scope, detached from a ScopedSymbolTable.
@@ -97,6 +99,10 @@ public:
   const TagDecl *lookup_innermost_tag(IdentID name) const;
   // Declare a tag in the innermost scope, replacing an earlier declaration there. Requires a scope.
   void define_tag(IdentID name, const TagDecl &tag);
+  // Keeps an earlier attribute of the type. Callers must pass a structure, union or enumeration type.
+  void set_nodiscard(TypeRef type, const EntityAttribute &nodiscard);
+  // Returns the type's nodiscard attribute, or an unset one.
+  EntityAttribute nodiscard_attribute_of(TypeRef type) const;
 
 private:
   bts::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
@@ -106,6 +112,7 @@ private:
   // The keys of _external_scope, in the order added.
   std::vector<IdentID> _names_with_linkage;
   std::vector<InlineStatic> _inline_statics;
+  std::unordered_map<TypeRef, EntityAttribute> _nodiscard_types;
   // Hiding scopes open now, excluded from the depth that at_file_scope reads.
   std::size_t _open_hiding_scopes = 0;
 };

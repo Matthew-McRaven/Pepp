@@ -307,7 +307,7 @@ TEST_CASE("C parser discards GNU attributes in each position",
       "A int f(int x, int (*y)(void), int z) {\n"
       "  A T t A = (A T)x;\n"
       "  for (int A i = 0; i < 2; ++i) A;\n"
-      "  switch (x) { case 1: ++t; A; case 2: A; default: goto done; }\n"
+      "  switch (x) { case 1: ++t; A; case 2: A int u; default: goto done; }\n"
       "done: A;\n"
       "  return t + sizeof(int *A);\n"
       "}\n";
@@ -359,6 +359,77 @@ TEST_CASE("C parser accepts attribute specifiers in each position of C23",
     return to_string(unit, ctx);
   };
   CHECK(tree_of("[[]] [[gnu::unused, , __gnu__::__const__([1], {2; 3}, (4))]]") == tree_of(""));
+}
+
+TEST_CASE("C parser warns about uses of deprecated names",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+  const auto deprecated = [](std::string name, std::string message = "") {
+    return "'" + name + "' is deprecated" + (message.empty() ? "" : ": " + message);
+  };
+  SECTION("Each kind of entity") {
+    check_messages(
+        "[[deprecated(\"a\" \"b\")]] extern int object; extern int object;\n"
+        "[[deprecated]] typedef int Name; typedef int Name; Name use;\n"
+        "struct [[deprecated]] Tag; struct Tag { struct Tag *next; int m [[deprecated]]; }; struct Tag tag;\n"
+        "enum { Constant [[deprecated]] };\n"
+        "[[deprecated]] void function(void);\n"
+        "void f([[deprecated]] int parameter) {\n"
+        "  object = Constant; tag.m = parameter; function(); sizeof(object);\n"
+        "}\n",
+        deprecated("Name"), deprecated("Tag"), deprecated("object", "ab"), deprecated("Constant"), deprecated("m"),
+        deprecated("parameter"), deprecated("function"), deprecated("object", "ab"));
+  }
+  SECTION("GNU attributes in each position") {
+    check_messages("__attribute__((deprecated(\"text\"))) int before; int after __attribute__((__deprecated__));\n"
+                   "int first, __attribute__((deprecated(\"left\"))) second __attribute__((deprecated(\"right\")));\n"
+                   "int (__attribute__((deprecated)) grouped);\n"
+                   "struct Tag { int m __attribute__((deprecated)); } __attribute__((deprecated)); struct Tag tag;\n"
+                   "[[gnu::deprecated(\"scoped\")]] int scoped;\n"
+                   "int f(void) {\n"
+                   "  __attribute__((deprecated())) int local = 0;\n"
+                   "  return before + after + second + grouped + tag.m + scoped + local;\n"
+                   "}\n"
+                   "int g(int n) {\n"
+                   "  switch (n) { case 0: __attribute__((deprecated)) int labeled; return labeled; }\n"
+                   "  L: __attribute__((deprecated)) int unmarked = 0; return unmarked;\n"
+                   "}\n",
+                   deprecated("Tag"), deprecated("before", "text"), deprecated("after"), deprecated("second", "left"),
+                   deprecated("grouped"), deprecated("m"), deprecated("scoped", "scoped"), deprecated("local"),
+                   deprecated("labeled"));
+  }
+  SECTION("A deprecated entity may use other deprecated names") {
+    check_messages("[[deprecated]] typedef int Name; [[deprecated]] int object;\n"
+                   "[[deprecated]] Name f(Name parameter) { return object; }\n"
+                   "int g(void) __attribute__((deprecated)); int g(void) { return object; }\n"
+                   "struct S { [[deprecated]] Name m; __attribute__((deprecated)) Name n; };\n"
+                   "__attribute__((deprecated)) Name x; enum { A [[deprecated]], B [[deprecated]] = A };\n"
+                   "int h(void) { return object; }\n",
+                   deprecated("object"));
+  }
+}
+
+TEST_CASE("C parser warns about discarded nodiscard results",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+  const auto ignored = [](std::string source) {
+    return "ignoring return value of " + source + ", declared with attribute 'nodiscard'";
+  };
+  const std::string declarations = "[[nodiscard(\"why\")]] int f(void); int f(void);\n"
+                                   "struct [[nodiscard]] S { int a; }; struct S s(void);\n"
+                                   "enum [[nodiscard]] E { A }; enum E (*pointer)(void);\n"
+                                   "int * __attribute__((warn_unused_result)) g(void); int c;\n";
+  const auto f = ignored("'f'") + ": \"why\"";
+  const std::string g = "ignoring return value of 'g' declared with attribute 'warn_unused_result'";
+  SECTION("Discarded") {
+    check_messages(declarations + "void h(void) {\n"
+                                  "  f(); s(); pointer(); g();\n"
+                                  "  (f()); (&f)(); (int)f(); f(), c++; c, f();\n"
+                                  "  for (f(); c; f());\n"
+                                  "}\n",
+                   f, ignored("type 'struct S'"), ignored("type 'enum E'"), g, f, f, f, f, f, f, f);
+  }
+  SECTION("Used or cast to void") {
+    check_messages(declarations + "int h(void) { (void)f(); (void)(c, s()); c = f(); s().a; return *g(); }\n");
+  }
 }
 
 TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifiers",

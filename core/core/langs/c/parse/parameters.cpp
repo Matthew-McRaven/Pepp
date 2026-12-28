@@ -53,9 +53,10 @@ namespace {
 Parameter parse_parameter_declaration(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
   // The attributes appertain to the parameter (C23 6.7.6.3p12).
-  report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx), AttributeSubject::Object,
-                              parser.ctx);
-  const auto specifiers = parse_declaration_specifiers(parser);
+  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  report_misplaced_attributes(attributes, AttributeSubject::Object, parser.ctx);
+  auto specifiers = parse_declaration_specifiers(parser);
+  add_leading_attributes(specifiers, attributes);
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   if (const auto error = function_specifier_error(specifiers)) throw *error;
   // Clang rejects an alignment specifier on a parameter, which C23 6.7.5p2 does not list.
@@ -70,7 +71,9 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   const auto storage = storage_class_of(specifiers.storage.specifier);
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
   report_misplaced_attributes(declarator.attributes, AttributeSubject::Object, parser.ctx);
-  parse_gnu_attributes(parser.tokens, parser.ctx);
+  auto entity_attributes = specifiers.attributes.entity;
+  entity_attributes.merge(declarator.attributes.entity);
+  entity_attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
   const auto type = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
   if (!declarator.name) return Parameter{{}, type, start};
 
@@ -79,8 +82,13 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   if (const auto *previous = parser.symbols.lookup_innermost(name.ident_id()))
     throw error_at(ParseErrorCode::DuplicateParameter, name, site_of(*previous));
   const auto entity = parser.ctx.next_entity_id();
-  parser.symbols.define(name.ident_id(),
-                        ObjectName{type, name, Linkage::None, storage, entity, StorageDuration::Automatic});
+  parser.symbols.define(name.ident_id(), ObjectName{.type = type,
+                                                    .site = name,
+                                                    .linkage = Linkage::None,
+                                                    .storage = storage,
+                                                    .entity = entity,
+                                                    .duration = StorageDuration::Automatic,
+                                                    .deprecated = entity_attributes.deprecated});
   return Parameter{name.ident_id(), type, name, entity};
 }
 

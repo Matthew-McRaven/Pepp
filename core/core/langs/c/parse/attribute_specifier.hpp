@@ -17,6 +17,7 @@
 #pragma once
 
 #include <array>
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/lex/standard_attribute.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/source_site.hpp"
@@ -45,10 +46,12 @@ enum class AttributeSubject : u8 {
 };
 
 struct AttributeSpecifiers {
-  // The first '['. Unset without an attribute specifier.
+  // The first '[' or '__attribute__'. Unset without an attribute specifier.
   SourceSite site;
   // Indexed by StandardAttribute. The site of the attribute's first use, or unset.
   std::array<SourceSite, standard_attributes.size()> attribute_sites;
+  // Set by standard and GNU attributes alike.
+  EntityAttributes entity;
 
   bool contains(StandardAttribute attribute) const {
     return static_cast<bool>(attribute_sites[static_cast<std::size_t>(attribute)]);

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/pragma_pack.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -35,6 +36,22 @@ struct ParserState {
   IdentID function_name{};
   // The array designated by '__func__', or null before its first use. Owned by the long arena.
   const Expression *function_name_array = nullptr;
+  // True within a deprecated entity, where deprecated names give no warning (C23 6.7.12.4p6).
+  bool in_deprecated_entity = false;
+};
+
+// Sets in_deprecated_entity for the guard's lifetime if the entity is deprecated.
+struct DeprecatedEntityScope {
+  DeprecatedEntityScope(ParserState &parser, const EntityAttribute &deprecated)
+      : parser(parser), was_in_deprecated_entity(parser.in_deprecated_entity) {
+    parser.in_deprecated_entity = was_in_deprecated_entity || deprecated;
+  }
+  ~DeprecatedEntityScope() { parser.in_deprecated_entity = was_in_deprecated_entity; }
+  DeprecatedEntityScope(const DeprecatedEntityScope &) = delete;
+  DeprecatedEntityScope &operator=(const DeprecatedEntityScope &) = delete;
+
+  ParserState &parser;
+  bool was_in_deprecated_entity;
 };
 
 } // namespace pepp::tc::c

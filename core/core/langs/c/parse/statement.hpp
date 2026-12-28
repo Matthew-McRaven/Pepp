@@ -55,8 +55,9 @@ Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &
 CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <block-item> ::= <label> <gnu-attributes> (C23 6.8.2)
-// Returns the label with the statement after it, or with no statement when an attribute specifier, a declaration or '}'
-// follows. Before C23, a declaration or '}' there is an error. The next tokens must start a label.
+// Returns the label with the statement after it, or with no statement when an attribute, a declaration or '}' follows.
+// In C23, leaves GNU attributes after a case or default label unconsumed. Before C23, a declaration or '}' after a
+// label is an error. The next tokens must start a label.
 Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function);
 
 // Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).

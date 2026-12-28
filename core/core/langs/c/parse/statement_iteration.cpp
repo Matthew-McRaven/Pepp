@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <algorithm>
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/statement.hpp"
@@ -86,7 +87,9 @@ std::optional<Expression> parse_for_condition(ParserState &parser) {
 // Returns expression-3 of a 'for' statement, or nullopt if it is omitted. Leaves the ')' unconsumed.
 std::optional<Expression> parse_for_increment(ParserState &parser) {
   if (next_is(parser.tokens, Punct::RParen)) return std::nullopt;
-  else return parse_expression(parser);
+  const auto increment = parse_expression(parser);
+  report_unused_result(parser, increment);
+  return increment;
 }
 
 // [<expression>] ';' [<expression>] ';' [<expression>] (C23 6.8.5)

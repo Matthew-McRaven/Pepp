@@ -55,27 +55,35 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
   else return keyword;
 }
 
-// Consume any GNU attributes, and return the qualifier at the token after them, if any.
-std::optional<Keyword> next_pointer_qualifier(Cursor &tokens, CompileContext &ctx) {
-  parse_gnu_attributes(tokens, ctx);
+// The pointers at the start of a declarator.
+struct Pointers {
+  // In source order.
+  std::vector<PointerDeclarator> pointers;
+  // GCC applies the GNU attributes among the qualifiers to the declared entity.
+  EntityAttributes attributes;
+};
+
+// Consume and merge any GNU attributes, and return the qualifier at the token after them, if any.
+std::optional<Keyword> next_pointer_qualifier(Cursor &tokens, CompileContext &ctx, EntityAttributes &attributes) {
+  attributes.merge(parse_gnu_attributes(tokens, ctx).entity);
   return qualifier_at(tokens.peek(), ctx);
 }
 
-// Consume and return the leading pointers in source order. Reject an _Atomic qualifier.
-std::vector<PointerDeclarator> parse_pointer(Cursor &tokens, CompileContext &ctx) {
-  std::vector<PointerDeclarator> pointers;
+// Consume and return the leading pointers. Reject an _Atomic qualifier.
+Pointers parse_pointer(Cursor &tokens, CompileContext &ctx) {
+  Pointers result;
   while (const Token *star = match(tokens, Punct::Star)) {
     PointerDeclarator pointer{.site = *star};
     // The attributes after a '*' appertain to the pointer type (C23 6.7.6.1p1).
     report_misplaced_attributes(parse_attribute_specifier_sequence(tokens, ctx), AttributeSubject::OtherType, ctx);
-    while (const auto keyword = next_pointer_qualifier(tokens, ctx)) {
+    while (const auto keyword = next_pointer_qualifier(tokens, ctx, result.attributes)) {
       if (!add_qualifier(pointer.qualifiers, *keyword))
         throw ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()};
       tokens.advance();
     }
-    pointers.push_back(pointer);
+    result.pointers.push_back(pointer);
   }
-  return pointers;
+  return result;
 }
 
 // Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
@@ -100,11 +108,12 @@ Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule
     return Declarator{name, {}, parse_attribute_specifier_sequence(parser.tokens, parser.ctx)};
   }
   const SourceSite open = parser.tokens.advance();
-  parse_gnu_attributes(parser.tokens, parser.ctx);
+  const auto attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
   if (name_rule == DeclaratorName::Optional && starts_parameter_list(parser.tokens, parser.ctx, parser.symbols))
     return Declarator{std::nullopt, {parse_function_suffix(parser, open)}};
   auto grouped = parse_declarator(parser, name_rule);
   expect_punct(parser.tokens, Punct::RParen);
+  grouped.attributes.entity.merge_earlier(attributes.entity);
   return grouped;
 }
 
@@ -147,11 +156,12 @@ void parse_suffixes(ParserState &parser, std::vector<DeclaratorChunk> &chunks) {
 } // namespace
 
 Declarator parse_declarator(ParserState &parser, DeclaratorName name_rule) {
-  const auto pointers = parse_pointer(parser.tokens, parser.ctx);
+  const auto [pointers, attributes] = parse_pointer(parser.tokens, parser.ctx);
   auto declarator = parse_direct_declarator(parser, name_rule);
   parse_suffixes(parser, declarator.chunks);
   // The last '*' is nearest to the name.
   declarator.chunks.insert(declarator.chunks.end(), pointers.rbegin(), pointers.rend());
+  declarator.attributes.entity.merge_earlier(attributes);
   return declarator;
 }
 

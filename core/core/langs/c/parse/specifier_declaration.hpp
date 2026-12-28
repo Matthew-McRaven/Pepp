@@ -87,9 +87,12 @@ struct DeclarationSpecifiers {
   u8 alignment = 0;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
-  // The attributes before a declaration, which appertain to each declared entity (C23 6.7p7).
+  // The attributes that appertain to each declared entity (C23 6.7p7).
   AttributeSpecifiers attributes = {};
 };
+
+// Set the attributes written before the specifiers, keeping those of the GNU attributes among the specifiers.
+void add_leading_attributes(DeclarationSpecifiers &specifiers, const AttributeSpecifiers &attributes);
 
 // Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic
 // storage duration.

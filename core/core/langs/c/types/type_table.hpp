@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <variant>
 #include "core/compile/target/data_layout.hpp"
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/pp_ident.hpp"
 
@@ -116,6 +117,7 @@ struct Member {
   // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
   // from the most significant bit down. TypeTable::complete_record sets it and leaves 0 for any other member.
   u16 bit_position = 0;
+  EntityAttribute deprecated = {};
 
   // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
   bool is_anonymous() const noexcept { return !name && !width; }

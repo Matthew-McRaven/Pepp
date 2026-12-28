@@ -38,7 +38,10 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
   if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
   else if (standard < LangStandard::C11)
     return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
-  else return next;
+  else
+    return TypedefName{.type = next.type,
+                       .site = next.site,
+                       .deprecated = previous.deprecated ? previous.deprecated : next.deprecated};
 }
 
 // Returns the entry for a redeclaration, or the error rejecting it.
@@ -83,7 +86,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .duration = object->duration,
                         .alignment = std::max(earlier.alignment, object->alignment),
                         .definition = std::max(earlier.definition, object->definition),
-                        .named_constant = earlier.named_constant};
+                        .named_constant = earlier.named_constant,
+                        .deprecated = earlier.deprecated ? earlier.deprecated : object->deprecated};
   } else {
     const auto &function = std::get<FunctionName>(next);
     const auto &earlier = std::get<FunctionName>(previous);
@@ -97,7 +101,9 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                           .is_inline = earlier.is_inline || function.is_inline,
                           .allows_inline_definition =
                               earlier.allows_inline_definition && function.allows_inline_definition,
-                          .is_noreturn = earlier.is_noreturn || function.is_noreturn};
+                          .is_noreturn = earlier.is_noreturn || function.is_noreturn,
+                          .deprecated = earlier.deprecated ? earlier.deprecated : function.deprecated,
+                          .nodiscard = earlier.nodiscard ? earlier.nodiscard : function.nodiscard};
   }
 }
 
@@ -105,6 +111,10 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
 
 SourceSite site_of(const OrdinaryIdentifier &identifier) {
   return std::visit([](const auto &name) { return name.site; }, identifier);
+}
+
+EntityAttribute deprecated_attribute_of(const OrdinaryIdentifier &identifier) {
+  return std::visit([](const auto &name) { return name.deprecated; }, identifier);
 }
 
 Linkage linkage_of(const OrdinaryIdentifier &identifier) {

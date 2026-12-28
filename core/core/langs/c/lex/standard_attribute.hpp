@@ -51,6 +51,10 @@ inline constexpr std::array<StandardAttributeInfo, 7> standard_attributes = {{
     {"unsequenced", 202207},  // C23 6.7.12.7.2p2
 }};
 
+constexpr std::string_view name_of(StandardAttribute attribute) noexcept {
+  return standard_attributes[static_cast<std::size_t>(attribute)].name;
+}
+
 // Returns the standard attribute matching an attribute token without a prefix, or nullopt.
 std::optional<StandardAttribute> find_standard_attribute(std::string_view token);
 

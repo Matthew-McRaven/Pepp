@@ -50,11 +50,10 @@
 namespace pepp::tc::c {
 
 // (',' <gnu-attributes> <item>)* ';'
-// Callers must parse the first <item>.
+// Passes the attributes before each item to its parser. Callers must parse the first <item>.
 template <class Parse> void parse_remaining_declarators(ParserState &parser, Parse parse) {
   while (match(parser.tokens, Punct::Comma)) {
-    parse_gnu_attributes(parser.tokens, parser.ctx);
-    parse();
+    parse(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
   }
   expect_punct(parser.tokens, Punct::Semi);
 }

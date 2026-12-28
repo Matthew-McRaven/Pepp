@@ -19,7 +19,6 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lex/identifier.hpp"
-#include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include "core/langs/c/parse/gnu_attribute.hpp"
 #include "fmt/format.h"
 
@@ -44,20 +43,16 @@ void skip_balanced_tokens(Cursor &tokens) {
 }
 
 // [<attribute-argument-clause>] (C23 6.7.12.1)
-// Consumes the clause of a standard attribute. Callers must consume the attribute token first.
-void parse_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, StandardAttribute attribute,
-                                     const Token &word) {
-  if (!next_is(tokens, Punct::LParen)) return;
+// Returns the message, or an empty text without a string literal. Callers must consume the attribute token first.
+std::string_view parse_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, StandardAttribute attribute,
+                                                 const Token &word) {
+  if (!next_is(tokens, Punct::LParen)) return {};
   // The argument of nodiscard and deprecated is a string literal (C23 6.7.12.2p1, 6.7.12.4p2).
   else if (attribute == StandardAttribute::Nodiscard || attribute == StandardAttribute::Deprecated)
-    parse_parenthesized(tokens, [&] {
-      if (!next_is_string(tokens)) throw missing_syntax_at_next(ParseErrorCode::ExpectedStringLiteral, tokens);
-      return parse_string_literals(tokens, ctx);
-    });
-  else {
-    report_error(ctx, error_at(ParseErrorCode::AttributeTakesNoArguments, word), word);
-    skip_balanced_tokens(tokens);
-  }
+    return parse_parenthesized(tokens, [&] { return parse_attribute_message(tokens, ctx); });
+  report_error(ctx, error_at(ParseErrorCode::AttributeTakesNoArguments, word), word);
+  skip_balanced_tokens(tokens);
+  return {};
 }
 
 // Consumes an attribute token's identifier, which may be a keyword (C23 6.7.12.1p3).
@@ -75,11 +70,15 @@ void parse_attribute(Cursor &tokens, CompileContext &ctx, AttributeSpecifiers &a
     if (strip_underscores(word.text) != "gnu" || !check_gnu_attribute(name, ctx))
       report_diagnostic(ctx, word, Severity::Warning,
                         fmt::format("'{}::{}' scoped attribute directive ignored", word.text, name.text));
+    else attributes.entity.merge(parse_gnu_entity_attribute(tokens, ctx, name));
     if (next_is(tokens, Punct::LParen)) skip_balanced_tokens(tokens);
   } else if (standard) {
     auto &site = attributes.attribute_sites[static_cast<std::size_t>(*standard)];
     if (!site) site = word;
-    parse_attribute_argument_clause(tokens, ctx, *standard, word);
+    const auto message = parse_attribute_argument_clause(tokens, ctx, *standard, word);
+    const EntityAttribute marked{name_of(*standard), message};
+    if (*standard == StandardAttribute::Deprecated) attributes.entity.merge({.deprecated = marked});
+    else if (*standard == StandardAttribute::Nodiscard) attributes.entity.merge({.nodiscard = marked});
   } else {
     // An attribute without a prefix must be a standard one (C23 6.7.12.1p2).
     report_diagnostic(ctx, word, Severity::Warning, fmt::format("'{}' attribute ignored", word.text));

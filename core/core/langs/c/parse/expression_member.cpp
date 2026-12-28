@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
 
 namespace pepp::tc::c {
@@ -45,17 +46,19 @@ Expression access_member(const Token &op, const Expression &record, const Member
 
 } // namespace
 
-Expression apply_member_access(const Token &op, const Expression &operand, const Token &name, CompileContext &ctx) {
-  const auto record = accessed_record(op, operand, ctx);
+Expression apply_member_access(ParserState &parser, const Token &op, const Expression &operand, const Token &name) {
+  const auto record = accessed_record(op, operand, parser.ctx);
   const auto *member = find_member(*std::get<const RecordType *>(record.type.type), name.ident_id());
   if (!member) throw error_at(ParseErrorCode::UnknownMember, name);
-  else return access_member(op, record, *member, name.ident_id(), ctx);
+  const auto access = access_member(op, record, *member, name.ident_id(), parser.ctx);
+  report_deprecated_use(parser, name, std::get<MemberAccessExpression>(access.node).member->deprecated);
+  return access;
 }
 
-Expression parse_member_access(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
-  const Token &op = tokens.advance();
-  const auto name = expect_name(tokens, ctx);
-  return apply_member_access(op, operand, name, ctx);
+Expression parse_member_access(ParserState &parser, const Expression &operand) {
+  const Token &op = parser.tokens.advance();
+  const auto name = expect_name(parser.tokens, parser.ctx);
+  return apply_member_access(parser, op, operand, name);
 }
 
 } // namespace pepp::tc::c

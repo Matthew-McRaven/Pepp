@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/statement.hpp"
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/gnu_attribute.hpp"
@@ -79,12 +80,13 @@ Expression parse_controlling_expression(ParserState &parser) {
 }
 
 Statement parse_expression_statement(ParserState &parser) {
-  const bool has_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
+  const bool has_attributes = static_cast<bool>(parse_gnu_attributes(parser.tokens, parser.ctx).site);
   const SourceSite start = parser.tokens.peek();
   if (match(parser.tokens, Punct::Semi)) return Statement{start, ExpressionStatement{}};
   // Among statements, only a null one takes leading attributes (e.g., '__attribute__((fallthrough));').
   else if (has_attributes) throw missing_syntax(ParseErrorCode::ExpectedSemicolon, parser.tokens);
   const auto value = parse_expression(parser);
+  report_unused_result(parser, value);
   expect_punct(parser.tokens, Punct::Semi);
   return Statement{start, ExpressionStatement{value}};
 }

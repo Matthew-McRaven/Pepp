@@ -62,16 +62,17 @@ void check_fallthrough(ParserState &parser, const AttributeSpecifiers &attribute
 // <block-item> ::= [<attribute-specifier-sequence>] (<declaration> | <unlabeled-statement> | <label>) (C23 6.8.2)
 // Returns the block item as a statement.
 Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
-  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   if (starts_label(parser.tokens, parser.ctx)) {
     report_misplaced_statement_attributes(parser, function, attributes);
     return parse_block_item_label(parser, function);
   }
   // Attributes start a null statement before a ';', and a declaration elsewhere.
-  const bool has_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
-  if (has_attributes ? next_is(parser.tokens, Punct::Semi)
-                     : !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols)) {
+  const auto gnu_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
+  attributes.entity.merge(gnu_attributes.entity);
+  if (gnu_attributes.site ? next_is(parser.tokens, Punct::Semi)
+                          : !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols)) {
     report_misplaced_statement_attributes(parser, function, attributes);
     const bool is_fallthrough = attributes.contains(StandardAttribute::Fallthrough) && function.innermost_switch &&
                                 next_is(parser.tokens, Punct::Semi);

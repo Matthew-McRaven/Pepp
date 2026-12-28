@@ -46,7 +46,7 @@ bool starts_postfix_suffix(Cursor &tokens) {
 Expression parse_postfix_suffix(ParserState &parser, const Expression &operand) {
   if (next_is(parser.tokens, Punct::LBrack)) return parse_subscript(parser, operand);
   else if (next_is(parser.tokens, Punct::LParen)) return parse_call(parser, operand);
-  else if (starts_member_access(parser.tokens)) return parse_member_access(parser.tokens, parser.ctx, operand);
+  else if (starts_member_access(parser.tokens)) return parse_member_access(parser, operand);
   else return parse_postfix_increment(parser.tokens, parser.ctx, operand);
 }
 

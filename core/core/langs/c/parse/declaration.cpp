@@ -107,8 +107,8 @@ DefinitionKind definition_of(Cursor &tokens, StorageSpecifier storage, Qualified
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
 OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, QualifiedType type, SourceSite site,
                                  Linkage linkage, EntityID entity, DefinitionKind definition, bool is_noreturn,
-                                 const ScopedSymbolTable &symbols) {
-  if (specifiers.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site};
+                                 const EntityAttributes &attributes, const ScopedSymbolTable &symbols) {
+  if (specifiers.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site, attributes.deprecated};
   else if (is_function(type.type)) {
     const bool is_inline = static_cast<bool>(specifiers.function_specifiers.inline_site);
     // A block-scope declaration never rules out an inline definition. A file-scope one must be 'inline' without
@@ -122,7 +122,9 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                         .is_defined = definition == DefinitionKind::Definition,
                         .is_inline = is_inline,
                         .allows_inline_definition = allows_inline_definition,
-                        .is_noreturn = is_noreturn};
+                        .is_noreturn = is_noreturn,
+                        .deprecated = attributes.deprecated,
+                        .nodiscard = attributes.nodiscard};
   } else
     return ObjectName{.type = type,
                       .site = site,
@@ -131,7 +133,8 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                       .entity = entity,
                       .duration = storage_duration_of(specifiers, symbols),
                       .alignment = specifiers.alignment,
-                      .definition = definition};
+                      .definition = definition,
+                      .deprecated = attributes.deprecated};
 }
 
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
@@ -186,9 +189,11 @@ const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &
   const bool is_noreturn = specifiers.function_specifiers.noreturn_site ||
                            specifiers.attributes.contains(StandardAttribute::Noreturn) ||
                            declarator.attributes.contains(StandardAttribute::Noreturn);
+  auto entity_attributes = specifiers.attributes.entity;
+  entity_attributes.merge(declarator.attributes.entity);
   const auto linkage = declaration_linkage(specifiers, type, name, symbols);
-  const auto identifier =
-      identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, is_noreturn, symbols);
+  const auto identifier = identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, is_noreturn,
+                                        entity_attributes, symbols);
   declare_identifier(symbols, name, identifier, ctx);
   return symbols.lookup_innermost(name.ident_id());
 }
@@ -310,19 +315,18 @@ DeclaratorInitializer parse_underspecified_declarator_initializer(ParserState &p
   else return DeclaratorInitializer{.initializer = parsed, .specifiers = specifiers};
 }
 
-// <gnu-attributes> ['=' <initializer>] (C23 6.7)
+// ['=' <initializer>] (C23 6.7)
 // Declare the identifier in the innermost scope, append any object or function, and return the declaration, or null for
-// a typedef name. An underspecified declaration reads its initializer first, since its identifier's scope starts when
-// the definition is complete (C23 6.2.1p7, 6.7p12).
+// a typedef name.
 Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpecifiers &specifiers,
                                       const Declarator &declarator, std::vector<Declaration> &declarations) {
   const Token &name = *declarator.name;
-  parse_gnu_attributes(parser.tokens, parser.ctx);
   const Token *equal = match(parser.tokens, Punct::Eq);
   if (const auto error = auto_declarator_error(specifiers, declarator, equal)) throw *error;
   else if (equal && is_block_scope_extern(storage_class_of(specifiers.storage.specifier), parser.symbols))
     throw ParseError{ParseErrorCode::BlockExternInitializer, name};
   std::optional<DeclaratorInitializer> pending;
+  // The scope of an underspecified identifier starts when its definition is complete (C23 6.2.1p7, 6.7p12).
   if (equal && (specifiers.storage.auto_site || specifiers.storage.constexpr_site)) {
     pending = parse_underspecified_declarator_initializer(parser, specifiers, name, *equal);
   }
@@ -337,22 +341,35 @@ Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpec
   return declaration;
 }
 
+// <declarator> <gnu-attributes> (C23 6.7)
+// Returns the declarator with any deprecated and warn_unused_result attributes after it.
+Declarator parse_attributed_declarator(ParserState &parser) {
+  auto declarator = parse_declarator(parser, DeclaratorName::Required);
+  declarator.attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  return declarator;
+}
+
 // <init-declarator> ::= <declarator> <gnu-attributes> ['=' <initializer>] (C23 6.7)
-// Appends the declared object or function to the declarations.
+// Appends the declared object or function, with the attributes before its declarator, to the declarations.
 void parse_init_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
-                           std::vector<Declaration> &declarations) {
-  declare_with_initializer(parser, specifiers, parse_declarator(parser, DeclaratorName::Required), declarations);
+                           const EntityAttributes &attributes, std::vector<Declaration> &declarations) {
+  auto declarator = parse_attributed_declarator(parser);
+  declarator.attributes.entity.merge_earlier(attributes);
+  declare_with_initializer(parser, specifiers, declarator, declarations);
 }
 
 // <init-declarator-list> ';' | <declarator> <gnu-attributes> <function-body> (C23 6.7, 6.9.1)
 void parse_declarators(ParserState &parser, const DeclarationSpecifiers &specifiers,
                        std::vector<Declaration> &declarations) {
-  const auto declarator = parse_declarator(parser, DeclaratorName::Required);
+  const auto declarator = parse_attributed_declarator(parser);
   const auto declaration = declare_with_initializer(parser, specifiers, declarator, declarations);
   // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
   if (declaration && function_body_follows(parser.tokens, declarator, parser.symbols))
     parse_function_body(parser, *declaration, function_declarator_of(declarator)->list.prototype_scope);
-  else parse_remaining_declarators(parser, [&] { parse_init_declarator(parser, specifiers, declarations); });
+  else
+    parse_remaining_declarators(parser, [&](const EntityAttributes &attributes) {
+      parse_init_declarator(parser, specifiers, attributes, declarations);
+    });
 }
 
 } // namespace
@@ -367,8 +384,11 @@ void parse_declaration(ParserState &parser, std::vector<Declaration> &declaratio
     report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
     return parse_forward_declaration(parser);
   }
+  auto leading = attributes;
+  leading.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const DeprecatedEntityScope scope(parser, leading.entity.deprecated);
   auto specifiers = parse_declaration_specifiers(parser);
-  specifiers.attributes = attributes;
+  add_leading_attributes(specifiers, leading);
   // Attributes before declaration specifiers require a declarator (C23 6.7p1).
   if (next_is(parser.tokens, Punct::Semi))
     report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);

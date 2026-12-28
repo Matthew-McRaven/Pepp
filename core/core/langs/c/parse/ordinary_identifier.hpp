@@ -18,6 +18,7 @@
 
 #include <variant>
 #include "core/langs/c/ast/translation_unit.hpp"
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_table.hpp"
 
@@ -44,12 +45,14 @@ struct ObjectName {
   // True for the temporary entry hiding an underspecified identifier from its initializer (C23 6.2.1p7). Its type is
   // unset.
   bool in_own_initializer = false;
+  EntityAttribute deprecated = {};
 };
 
 struct TypedefName {
   QualifiedType type;
   // Where the name was last declared.
   SourceSite site;
+  EntityAttribute deprecated = {};
 };
 
 struct FunctionName {
@@ -66,6 +69,8 @@ struct FunctionName {
   bool allows_inline_definition = false;
   // True once a declaration has '_Noreturn' or the noreturn attribute.
   bool is_noreturn = false;
+  EntityAttribute deprecated = {};
+  EntityAttribute nodiscard = {};
 };
 
 struct EnumerationConstantName {
@@ -74,6 +79,7 @@ struct EnumerationConstantName {
   SourceSite site;
   // The value's bit pattern. Bits above the width of the type are zero.
   u64 value;
+  EntityAttribute deprecated = {};
 };
 
 // An ordinary identifier's declaration in one scope (C23 6.2.3).
@@ -81,6 +87,8 @@ using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName, E
 
 // Returns where the identifier was last declared.
 SourceSite site_of(const OrdinaryIdentifier &identifier);
+
+EntityAttribute deprecated_attribute_of(const OrdinaryIdentifier &identifier);
 
 // Returns the identifier's linkage, or None for a typedef name or enumeration constant.
 Linkage linkage_of(const OrdinaryIdentifier &identifier);
