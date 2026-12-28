@@ -17,10 +17,6 @@
 
 #include "core/langs/asmb_pep/lexer.hpp"
 
-pepp::tc::lex::PepLexer::PepLexer(support::SeekableData &&data, support::SourceFileID file)
-    : AsmbLexer(std::move(data), options(), file) {}
-
-pepp::tc::lex::AsmbOptions pepp::tc::lex::PepLexer::options() {
-  return pepp::tc::lex::AsmbOptions{.allow_parens = false,
-                                    .line_comment_leader = ";"};
+pepp::tc::lex::AsmbOptions pepp::tc::asmb_pep::lexer_options() {
+  return {.allow_parens = false, .line_comment_leader = ";"};
 }

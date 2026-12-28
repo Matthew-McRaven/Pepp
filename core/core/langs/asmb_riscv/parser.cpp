@@ -111,7 +111,7 @@ const expr::Options options{.default_type = {32, expr::Signedness::Signed},
 } // namespace
 
 pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file)
-    : Parser(ctx, std::move(data), {.lexer = langs::RISCVLexer::options(), .expressions = options}, file) {
+    : Parser(ctx, std::move(data), {.lexer = asmb_riscv::lexer_options(), .expressions = options}, file) {
   riscv_insert_pseudo_instructions(*_macros);
 }
 

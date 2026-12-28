@@ -39,8 +39,8 @@ std::vector<std::string> reprs(std::string text, AsmbOptions options) {
 } // namespace
 
 TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  const auto p10 = pepp::tc::lex::PepLexer::options();
-  const auto rv = pepp::langs::RISCVLexer::options();
+  const auto p10 = pepp::tc::asmb_pep::lexer_options();
+  const auto rv = pepp::tc::asmb_riscv::lexer_options();
   SECTION("Whitespace, newlines, and punctuation") {
     CHECK(reprs("   \n  ", p10) == std::vector<std::string>{"Newline()", "Eof()"});
     CHECK(reprs("   ,\n,  ", p10) == std::vector<std::string>{"Punctuator(,)", "Newline()", "Punctuator(,)", "Eof()"});

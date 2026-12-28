@@ -42,7 +42,7 @@ constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signed
 pepp::tc::parser::PepParser::PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect,
                                        support::SourceFileID file)
     : Parser(ctx, std::move(data),
-             {.lexer = lex::PepLexer::options(), .expressions = expression_options, .max_symbol_length = 8}, file),
+             {.lexer = asmb_pep::lexer_options(), .expressions = expression_options, .max_symbol_length = 8}, file),
       _dialect(&dialect) {}
 
 namespace {
