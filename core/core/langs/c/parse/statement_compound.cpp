@@ -74,7 +74,7 @@ CompoundStatement parse_compound_statement(ParserState &parser, const FunctionSc
     } catch (const ParseError &error) {
       // At EOF recovery has nothing to skip, so rethrow for the top level to report once.
       if (parser.tokens.peek().is_eof()) throw;
-      report_parse_error(parser.ctx, error, parser.tokens.peek());
+      report_error(parser.ctx, error, parser.tokens.peek());
       // The loop advances, since parse_declaration reads a leading specifier and recovery skips any other token.
       synchronize(parser.tokens, parser.tokens.matched_after(checkpoint.token_index()), parser.ctx, parser.symbols,
                   error.code);

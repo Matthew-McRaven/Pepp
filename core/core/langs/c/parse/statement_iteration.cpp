@@ -51,9 +51,9 @@ void check_for_loop_declarations(const Token &first, CompileContext &ctx, const 
   };
   // The declaration already consumed its ';', so report the error and keep the statement.
   if (std::ranges::any_of(declared.ordinary, is_non_local))
-    report_parse_error(ctx, {ParseErrorCode::NonLocalVariableInFor, first}, first);
+    report_error(ctx, {ParseErrorCode::NonLocalVariableInFor, first}, first);
   else if (!declared.tags.empty() || !std::ranges::all_of(declared.ordinary, is_object))
-    report_parse_error(ctx, {ParseErrorCode::NonVariableDeclarationInFor, first}, first);
+    report_error(ctx, {ParseErrorCode::NonVariableDeclarationInFor, first}, first);
 }
 
 // [<expression>] ';' (C23 6.8.5)

@@ -35,7 +35,7 @@ void report_undeclared_labels(CompileContext &ctx, const LabelNames &labels) {
   std::unordered_set<IdentID, bts::handle_hash<IdentID>> reported;
   for (const Token &label : labels.goto_labels)
     if (!labels.defined.contains(label.ident_id()) && reported.insert(label.ident_id()).second)
-      report_parse_error(ctx, error_at(ParseErrorCode::UndeclaredLabel, label), label);
+      report_error(ctx, error_at(ParseErrorCode::UndeclaredLabel, label), label);
 }
 
 } // namespace

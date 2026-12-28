@@ -298,7 +298,7 @@ SourceSite site_from_offset(const Token &token, std::size_t offset) {
   return site;
 }
 
-void report_parse_error(CompileContext &ctx, const ParseError &error, const Token &token) {
+void report_error(CompileContext &ctx, const ParseError &error, const Token &token) {
   if (error.prefer_token_diagnostic && report_if_invalid(token, ctx)) return;
   std::vector<DiagnosticNote> notes;
   if (error.previous_site)

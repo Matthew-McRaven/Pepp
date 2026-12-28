@@ -54,7 +54,7 @@ std::optional<Declaration> Parser::next_declaration() {
     try {
       parse_declaration(parser, _pending_declarations);
     } catch (const ParseError &error) {
-      report_parse_error(_ctx, error, _tokens.peek());
+      report_error(_ctx, error, _tokens.peek());
       synchronize(_tokens, _tokens.matched(), _ctx, _symbols, error.code);
     }
     if (!_pending_declarations.empty()) return _pending_declarations[_next_pending_index++];
@@ -82,8 +82,7 @@ std::vector<Declaration> Parser::tentative_definitions() {
                              .alignment = object->alignment});
     // declare_declarator already reported an incomplete type with internal linkage.
     else if (object->linkage != Linkage::Internal)
-      report_parse_error(_ctx, {ParseErrorCode::UnknownStorageSize, object->site, _ctx.idents().text(name)},
-                         _tokens.peek());
+      report_error(_ctx, {ParseErrorCode::UnknownStorageSize, object->site, _ctx.idents().text(name)}, _tokens.peek());
   }
   return definitions;
 }
@@ -92,8 +91,7 @@ void Parser::report_undefined_inline_functions() {
   for (const IdentID name : _symbols.names_with_linkage()) {
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
     if (function && function->linkage == Linkage::External && function->is_inline && !function->is_defined)
-      report_parse_error(_ctx, {ParseErrorCode::UndefinedInline, function->site, _ctx.idents().text(name)},
-                         _tokens.peek());
+      report_error(_ctx, {ParseErrorCode::UndefinedInline, function->site, _ctx.idents().text(name)}, _tokens.peek());
   }
 }
 
@@ -101,7 +99,7 @@ void Parser::report_inline_statics() {
   for (const auto &[name, site] : _symbols.inline_statics()) {
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
     if (function && function->allows_inline_definition)
-      report_parse_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
+      report_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
   }
 }
 
