@@ -32,6 +32,8 @@ public:
   void append_block_param(Block *block, Ref param);
   // The index is into Terminator::successors. Throws std::logic_error if the terminator has no successor there.
   void append_argument(Block *block, std::size_t successor_index, Ref arg);
+  void append_case(Block *block, i64 value, Block *target);
+  void set_default_target(Block *block, Block *target);
   // Replaces the placeholder class of a temporary used before its definition.
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
@@ -52,6 +54,7 @@ public:
   Ref place(Operation op, ValueClass cls, std::array<Ref, 2> args = {});
   // Gives the instruction the current location if it has none. Throws std::logic_error if no block is current.
   void place(const Ins &ins);
+  void place_store(DataType type, Ref value, Ref address, MemFlags flags = {});
   // Throws std::logic_error if no block is current or the size exceeds Operation::max_size.
   void place_blit(u32 size, Ref source, Ref destination);
   // Returns the address a number of bytes past another. Places an add only if that number is nonzero.

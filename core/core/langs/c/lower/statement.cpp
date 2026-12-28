@@ -171,21 +171,14 @@ ssa::Block *label_block(FunctionState &state, IdentID label) {
   return entry->second;
 }
 
-// Adds a successor for a case or default label to the enclosing switch, and returns its new block (C23 6.8.4.2p4).
+// Returns the new block of a case or default label, after making it a target of the enclosing switch (C23 6.8.4.2p4).
 ssa::Block *switch_label_block(FunctionState &state, const Label &label) {
   if (!state.switch_block) throw std::logic_error("lower_statement: a case or default label outside a switch");
-  ssa::Terminator &terminator = state.switch_block->terminator;
-  auto &names = state.module_state.module.names;
-  if (const auto *case_label = std::get_if<CaseLabel>(&label)) {
-    ssa::Block *block = state.fn.new_block(names.intern("sw.bb"));
-    terminator.case_values.push_back(as_signed(case_label->value));
-    terminator.successors.push_back(ssa::BlockCall{block});
-    return block;
-  } else {
-    ssa::Block *block = state.fn.new_block(names.intern("sw.default"));
-    terminator.successors[0].block = block;
-    return block;
-  }
+  const auto *case_label = std::get_if<CaseLabel>(&label);
+  ssa::Block *block = state.fn.new_block(state.module_state.module.names.intern(case_label ? "sw.bb" : "sw.default"));
+  if (case_label) state.builder.append_case(state.switch_block, as_signed(case_label->value), block);
+  else state.builder.set_default_target(state.switch_block, block);
+  return block;
 }
 
 // Enters the block of a label, then lowers the statement the label prefixes, since control continues across a label
@@ -204,9 +197,8 @@ void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::R
   ssa::fold_terminator(switch_block->terminator, static_cast<u64>(*constant), cls);
 }
 
-// Place a switch on the controlling expression, then lower the body. Each case and default label adds its block to the
-// switch (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
-// With no default, the switch jumps to the end block when no case matches.
+// Places a switch with the end block as its default target. The labels in the body then add or replace targets
+// (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
 std::expected<void, Unimplemented> lower_switch(FunctionState &state, const SwitchStatement &statement) {
   const auto cls = value_class_of(statement.condition.type.type, state.layout());
   if (!cls) return std::unexpected(Unimplemented{statement.condition.site, "this switch condition"});
@@ -214,14 +206,13 @@ std::expected<void, Unimplemented> lower_switch(FunctionState &state, const Swit
   if (!value) return std::unexpected(value.error());
   ssa::Block *switch_block = state.builder.current();
   ssa::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
-  state.builder.place_terminator({ssa::TerminatorOp::Switch, *value, {ssa::BlockCall{}}});
+  state.builder.place_terminator({ssa::TerminatorOp::Switch, *value, {ssa::BlockCall{end_block}}});
   ssa::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
   ssa::Block *const outer_continue =
       state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
   const auto lowered = lower_break_continue_body(state, *statement.body, {end_block, outer_continue});
   state.switch_block = enclosing_switch_block;
   if (!lowered) return lowered;
-  if (!switch_block->terminator.successors[0].block) switch_block->terminator.successors[0].block = end_block;
   if (value->kind == ssa::RefKind::Con) fold_constant_switch(state, switch_block, *value, *cls);
   enter_block(state, end_block);
   return {};
