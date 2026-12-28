@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <variant>
 #include "./parser.hpp"
@@ -74,14 +73,9 @@ TEST_CASE("C parser rejects invalid function definitions and resumes",
                                       "int *p(int q) { return 1; } int s(void) { goto 1; ) ; }\n"
                                       "int t(void) { { (y } return 0 } typedef int F(void) {} int k = sizeof q;\n"
                                       "int last(void) { return 0; } int e(void) { { return 0;");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(ReturnHasExpression), to_string(ReturnMissingExpression), to_string(InvalidReturnValue),
-      to_string(ExpectedName),        to_string(ExpectedExpression),      to_string(UnknownIdentifier, "y"),
-      to_string(ExpectedSemicolon),   to_string(ExpectedSemicolon),       to_string(UnknownIdentifier, "q"),
-      to_string(ExpectedRightBrace),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, ReturnHasExpression, ReturnMissingExpression, InvalidReturnValue, ExpectedName,
+                 ExpectedExpression, to_string(UnknownIdentifier, "y"), ExpectedSemicolon, ExpectedSemicolon,
+                 to_string(UnknownIdentifier, "q"), ExpectedRightBrace);
   // A function keeps its body despite a failed item. The object 'k' has no body, and the unterminated 'e' has none.
   REQUIRE(unit.declarations.size() == 8);
   for (const auto &declaration : unit.declarations) {
@@ -100,8 +94,7 @@ TEST_CASE("C parser rejects incomplete types in a function definition",
   // A prototype, unlike a definition, may name incomplete types.
   const auto unit = parse_source(ctx, "struct S; struct S d(struct S);\n"
                                       "void a(int i, struct S) {} struct S r(void) {}\n");
-  using enum ParseErrorCode;
-  check_messages(ctx, std::array{to_string(IncompleteParameter), to_string(IncompleteReturn)});
+  check_messages(ctx, IncompleteParameter, IncompleteReturn);
   REQUIRE(unit.declarations.size() == 3);
   for (const auto &declaration : unit.declarations) CHECK_FALSE(declaration.body);
 }
@@ -243,19 +236,12 @@ TEST_CASE("C parser rejects invalid and unsupported block items", "[scope:core][
            "void h(register int p) { &(p); }\n"
            "int f(struct S { int x; } s, enum E { A = 2 } n) { struct S *p = &s; return p->x + A; }\n"
            "int m = A;\n");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(ReturnMissingExpression),     to_string(UnknownIdentifier, "U"),
-      to_string(NotConstantInitializer),      to_string(BlockExternInitializer),
-      to_string(StaticBlockFunction),         to_string(IncompatibleRedeclaration, "k"),
-      to_string(IllegalFunctionStorage),      to_string(NonLocalVariableInFor),
-      to_string(NonLocalVariableInFor),       to_string(NonVariableDeclarationInFor),
-      to_string(NonVariableDeclarationInFor), to_string(NonVariableDeclarationInFor),
-      to_string(ExpectedSemicolon),           to_string(Redefinition, "x"),
-      to_string(AddressOfRegister),           to_string(AddressOfRegister),
-      to_string(AddressOfRegister),           to_string(UnknownIdentifier, "A"),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, ReturnMissingExpression, to_string(UnknownIdentifier, "U"), NotConstantInitializer,
+                 BlockExternInitializer, StaticBlockFunction, to_string(IncompatibleRedeclaration, "k"),
+                 IllegalFunctionStorage, NonLocalVariableInFor, NonLocalVariableInFor, NonVariableDeclarationInFor,
+                 NonVariableDeclarationInFor, NonVariableDeclarationInFor, ExpectedSemicolon,
+                 to_string(Redefinition, "x"), AddressOfRegister, AddressOfRegister, AddressOfRegister,
+                 to_string(UnknownIdentifier, "A"));
   REQUIRE(unit.declarations.size() == 10);
   CHECK(find_declaration(ctx, unit, "last").body);
   // The body of 'e' keeps the two declarations and the assignment.
@@ -282,18 +268,14 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
                     "  do ; x = 1;\n"
                     "  do ; while (x)\n"
                     "}\n");
-  using enum ParseErrorCode;
   // The scope of 'A' ends with the 'if' statement, of 'B' with the first substatement, of 'T' at the '}', and of 'n'
   // with the 'for' statement.
   // Recovery skips each failed 'if' with its 'else', then resumes at 'x = C'.
-  const std::array messages{
-      to_string(ExpectedExpression),      to_string(StatementRequiresScalar), to_string(ExpectedExpression),
-      to_string(UnknownIdentifier, "B"),  to_string(UnknownIdentifier, "A"),  to_string(UnknownIdentifier, "T"),
-      to_string(StatementRequiresScalar), to_string(StatementRequiresScalar), to_string(UnknownIdentifier, "C"),
-      to_string(ContinueNotInLoop),       to_string(BreakNotInLoopOrSwitch),  to_string(UnknownIdentifier, "n"),
-      to_string(ExpectedWhile),           to_string(ExpectedSemicolon),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, ExpectedExpression, StatementRequiresScalar, ExpectedExpression,
+                 to_string(UnknownIdentifier, "B"), to_string(UnknownIdentifier, "A"),
+                 to_string(UnknownIdentifier, "T"), StatementRequiresScalar, StatementRequiresScalar,
+                 to_string(UnknownIdentifier, "C"), ContinueNotInLoop, BreakNotInLoopOrSwitch,
+                 to_string(UnknownIdentifier, "n"), ExpectedWhile, ExpectedSemicolon);
 
   CompileContext labels(rv32_data_layout());
   // Each function has its own label names (C23 6.2.1p3).
@@ -305,21 +287,18 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps", "[scope:core][sc
                        "  { L: ; } { L: ; } goto M; goto M;\n"
                        "}\n"
                        "void i(void) { L: goto L; }\n");
-  check_messages(labels,
-                 std::array{to_string(StatementRequiresInteger), to_string(CaseNotInSwitch),
-                            to_string(DefaultNotInSwitch), to_string(DuplicateCase), to_string(MultipleDefaultLabels),
-                            to_string(NotConstant), to_string(ExpectedColon), to_string(ContinueNotInLoop),
-                            to_string(LabelRedefinition, "L"), to_string(UndeclaredLabel, "M")});
+  check_messages(labels, StatementRequiresInteger, CaseNotInSwitch, DefaultNotInSwitch, DuplicateCase,
+                 MultipleDefaultLabels, NotConstant, ExpectedColon, ContinueNotInLoop,
+                 to_string(LabelRedefinition, "L"), to_string(UndeclaredLabel, "M"));
 
   CompileOptions options;
   options.std = CStd::C89;
   CompileContext c89(rv32_data_layout(), options);
   parse_source(c89, "void g(void) { for (int i = 0;;) ; }\n");
-  check_messages(c89, std::array{to_string(ForDeclarationRequiresC99)});
+  check_messages(c89, ForDeclarationRequiresC99);
 
   options.std = CStd::C17;
   CompileContext c17(rv32_data_layout(), options);
   parse_source(c17, "void h(void) { switch (0) { case 0: int y; case 1: } }\n");
-  check_messages(c17, std::array{to_string(LabelFollowedByDeclarationRequiresC23),
-                                 to_string(LabelEndOfCompoundStatementRequiresC23)});
+  check_messages(c17, LabelFollowedByDeclarationRequiresC23, LabelEndOfCompoundStatementRequiresC23);
 }

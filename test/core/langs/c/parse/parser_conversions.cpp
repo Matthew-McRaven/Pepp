@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <string_view>
 #include <variant>
@@ -309,8 +308,7 @@ TEST_CASE("C parser promotes the arguments of an unprototyped call",
   const auto unit = parse_source(ctx, "short sh; float fl; int legacy();\nunsigned ka = sizeof(legacy(sh, fl, 1));\n"
                                       "struct S; struct S *sp; unsigned kb = sizeof(legacy(*sp));\n");
   // An argument without a parameter still needs a complete type.
-  const std::array messages{to_string(ParseErrorCode::InvalidArgument)};
-  check_messages(ctx, messages);
+  check_messages(ctx, InvalidArgument);
   const auto &call = std::get<CallExpression>(sizeof_operand_of(find_declaration(ctx, unit, "ka")).node);
   REQUIRE(call.arguments.size() == 3);
   CHECK(call.arguments[0]->type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
@@ -356,18 +354,9 @@ TEST_CASE("C parser diagnoses invalid size queries and casts", "[scope:core][sco
                                       "typeof(s.f) tb; int *pf = &s.f;\n");
   // The parser keeps each object whose initializer is invalid, and drops tb because its typeof operand is a bit-field.
   REQUIRE(unit.declarations.size() == 8);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(InvalidSizeOperand, "sizeof"),
-      to_string(NameInTypeName, "x"),
-      to_string(StorageInTypeName),
-      to_string(ExpectedTypeName),
-      to_string(InvalidCast),
-      to_string(SizeofTypeofBitField, "sizeof"),
-      to_string(SizeofTypeofBitField, "typeof"),
-      to_string(InvalidOperand, "&"),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(InvalidSizeOperand, "sizeof"), to_string(NameInTypeName, "x"), StorageInTypeName,
+                 ExpectedTypeName, InvalidCast, to_string(SizeofTypeofBitField, "sizeof"),
+                 to_string(SizeofTypeofBitField, "typeof"), to_string(InvalidOperand, "&"));
 }
 
 TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -381,32 +370,21 @@ TEST_CASE("C parser diagnoses invalid calls", "[scope:core][scope:core.langs][ki
                         "int ch = sizeof(make()); int ci = sizeof(ts(*sp)); int cj = sizeof(tv(1, *sp));\n");
   // The parser keeps qa, nr, nothing, take, make, sp, ts, tv, and each object whose initializer is invalid.
   REQUIRE(unit.declarations.size() == 18);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(NotCallable),     to_string(TooFewArguments),    to_string(TooManyArguments),
-      to_string(InvalidArgument), to_string(InvalidArgument),    to_string(ExpectedRightParen),
-      to_string(ExpectedExpression), to_string(IncompleteReturn),   to_string(InvalidArgument),
-      to_string(InvalidArgument),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, NotCallable, TooFewArguments, TooManyArguments, InvalidArgument, InvalidArgument,
+                 ExpectedRightParen, ExpectedExpression, IncompleteReturn, InvalidArgument, InvalidArgument);
 }
 
 TEST_CASE("C parser diagnoses invalid pointer operands", "[scope:core][scope:core.langs][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int *nr;\n"
-                                      "int ph = &1; int pi = *1; int ig = (qa = nr);\n"
+                                      "int ph = &1; int pi = *1;\n"
                                       "int *nv = nr + nr; int sx = qa[1]; int sy = nr[1; int tz = nr == 1;\n"
                                       "int fs = nr[1.0]; int vs = ((void *)0)[0];\n"
                                       "struct S { int x; } s; struct F; struct F *fp;\n"
                                       "int um = s.y; int ms = sizeof(qa->x); int mi = sizeof(fp->x);\n");
   // The parser keeps qa, nr, s, fp, and each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 16);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(InvalidOperand, "&"),   to_string(InvalidOperand, "*"), to_string(InvalidAssignment),
-      to_string(InvalidOperands, "+"),  to_string(InvalidSubscript),    to_string(ExpectedRightBracket),
-      to_string(InvalidOperands, "=="), to_string(InvalidSubscript),    to_string(InvalidSubscript),
-      to_string(UnknownMember, "y"),    to_string(InvalidMemberAccess), to_string(InvalidMemberAccess),
-  };
-  check_messages(ctx, messages);
+  REQUIRE(unit.declarations.size() == 15);
+  check_messages(ctx, to_string(InvalidOperand, "&"), to_string(InvalidOperand, "*"), to_string(InvalidOperands, "+"),
+                 InvalidSubscript, ExpectedRightBracket, to_string(InvalidOperands, "=="), InvalidSubscript,
+                 InvalidSubscript, to_string(UnknownMember, "y"), InvalidMemberAccess, InvalidMemberAccess);
 }

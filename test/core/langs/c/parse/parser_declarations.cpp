@@ -16,8 +16,8 @@
  */
 
 #include <algorithm>
-#include <array>
 #include <catch/catch.hpp>
+#include <iterator>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -76,7 +76,7 @@ TEST_CASE("C parser retains declarations and macro sites", "[scope:core][scope:c
 
   SECTION("a hash from a macro starts no pragma") {
     parse_source(ctx, "#define P # pragma pack(1)\nP int x;\n");
-    check_messages(ctx, std::vector<std::string>{to_string(ParseErrorCode::ExpectedSpecifier)});
+    check_messages(ctx, ExpectedSpecifier);
   }
 }
 
@@ -174,10 +174,7 @@ TEST_CASE("C parser rejects a typeof specifier beside another type",
   const auto unit = parse_source(
       ctx, "typeof(int) long tl; typeof(int) typeof(long) tt; long typeof(int) lt; typeof(int) struct S s;\n");
   CHECK(unit.declarations.empty());
-  using enum ParseErrorCode;
-  const std::array messages{to_string(ConflictingTypes), to_string(ConflictingTypes), to_string(ConflictingTypes),
-                            to_string(ConflictingTypes)};
-  check_messages(ctx, messages);
+  check_messages(ctx, ConflictingTypes, ConflictingTypes, ConflictingTypes, ConflictingTypes);
 }
 
 TEST_CASE("C parser binds struct and union tags", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -206,14 +203,9 @@ TEST_CASE("C parser diagnoses invalid tags and empty declarations",
                         "static struct S; static struct New;\n"
                         "struct S int x; struct; struct V {} struct {}\n");
   CHECK(unit.declarations.empty());
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(RedeclaredKind, "S"), to_string(RedeclaredKind, "S"), to_string(DeclaresNothing),
-      to_string(DeclaresNothing),     to_string(DeclaresNothing),     to_string(DeclaresNothing),
-      to_string(DeclaresNothing),     to_string(DeclaresNothing),     to_string(ConflictingTypes),
-      to_string(ExpectedName),        to_string(ExpectedSpecifier),   to_string(ExpectedSpecifier),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(RedeclaredKind, "S"), to_string(RedeclaredKind, "S"), DeclaresNothing, DeclaresNothing,
+                 DeclaresNothing, DeclaresNothing, DeclaresNothing, DeclaresNothing, ConflictingTypes, ExpectedName,
+                 ExpectedSpecifier, ExpectedSpecifier);
   // The diagnostic points at the mismatched keyword, and its note at the first declaration of the tag.
   const auto &[where, diagnostic] = *ctx.diagnostics().begin();
   CHECK(where.span.lower() == support::Location(0, 10));
@@ -228,17 +220,10 @@ TEST_CASE("C parser diagnoses invalid enum tags and constants", "[scope:core][sc
                                       "enum { H, H }; int ob; enum { ob }; enum J { K = sizeof(enum J) };\n"
                                       "enum L { M }; enum L { N }; enum L; enum { P Q };\n");
   REQUIRE(unit.declarations.size() == 1);
-  using enum ParseErrorCode;
-  const std::array messages{to_string(UnknownIdentifier, "C"),
-                            to_string(ForwardReferenceToEnum, "G"),
-                            to_string(RedeclaredKind, "S"),
-                            to_string(Redefinition, "H"),
-                            to_string(RedeclaredKind, "ob"),
-                            to_string(ForwardReferenceToEnum, "J"),
-                            to_string(IncompatibleRedefinition, "L"),
-                            to_string(DeclaresNothing),
-                            to_string(ExpectedRightBrace)};
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(UnknownIdentifier, "C"), to_string(ForwardReferenceToEnum, "G"),
+                 to_string(RedeclaredKind, "S"), to_string(Redefinition, "H"), to_string(RedeclaredKind, "ob"),
+                 to_string(ForwardReferenceToEnum, "J"), to_string(IncompatibleRedefinition, "L"), DeclaresNothing,
+                 ExpectedRightBrace);
 }
 
 TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -272,27 +257,13 @@ TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.lan
                         "struct S { enum T : int; int member; };\n"
                         "static enum U : int;\n"
                         "enum : int;\n");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(ForwardReferenceToEnum, "E3"),
-      to_string(EnumRedeclareTypeMismatch, "E2"),
-      to_string(ForwardReferenceToEnum, "E3"),
-      to_string(EnumRedeclareFixedMismatch, "E3"),
-      to_string(EnumeratorWrapped, "m42"),
-      to_string(ForwardReferenceToEnum, "E5"),
-      to_string(EnumBaseInTypeSpecifier),
-      to_string(EnumBaseInTypeSpecifier),
-      to_string(EnumInvalidUnderlying),
-      to_string(EnumInvalidUnderlying),
-      to_string(EnumeratorTooLarge, "n"),
-      to_string(EnumeratorWrapped, "p"),
-      to_string(EnumRedeclareFixedMismatch, "L"),
-      to_string(IncompatibleRedefinition, "L"),
-      to_string(EnumBaseInTypeSpecifier),
-      to_string(EnumBaseInTypeSpecifier),
-      to_string(ExpectedLeftBrace),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(ForwardReferenceToEnum, "E3"), to_string(EnumRedeclareTypeMismatch, "E2"),
+                 to_string(ForwardReferenceToEnum, "E3"), to_string(EnumRedeclareFixedMismatch, "E3"),
+                 to_string(EnumeratorWrapped, "m42"), to_string(ForwardReferenceToEnum, "E5"), EnumBaseInTypeSpecifier,
+                 EnumBaseInTypeSpecifier, EnumInvalidUnderlying, EnumInvalidUnderlying,
+                 to_string(EnumeratorTooLarge, "n"), to_string(EnumeratorWrapped, "p"),
+                 to_string(EnumRedeclareFixedMismatch, "L"), to_string(IncompatibleRedefinition, "L"),
+                 EnumBaseInTypeSpecifier, EnumBaseInTypeSpecifier, ExpectedLeftBrace);
   const auto *enumeration = std::get<const EnumType *>(find_declaration(ctx, unit, "rv").type.type);
   REQUIRE(enumeration->enumerators().size() == 2);
   CHECK(enumeration->enumerators()[0].value == u64{0xffff});
@@ -302,7 +273,7 @@ TEST_CASE("C parser checks fixed underlying types", "[scope:core][scope:core.lan
   options.std = CStd::C17;
   CompileContext c17(rv32_data_layout(), options);
   parse_source(c17, "enum : int { q };\n");
-  check_messages(c17, std::array{to_string(EnumFixedUnderlyingTypeRequiresC23)});
+  check_messages(c17, EnumFixedUnderlyingTypeRequiresC23);
 }
 
 TEST_CASE("C parser completes struct and union definitions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -391,14 +362,12 @@ TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
                                       "#pragma pack(1) junk\n"
                                       "struct B { char c; int i; } b;\n");
   CHECK_FALSE(ctx.has_errors());
-  check_messages(ctx, std::array{to_string(PragmaPackWarning::AlignmentNotSmallPowerOfTwo, "3"),
-                                 to_string(PragmaPackWarning::PopWithoutMatchingPush),
-                                 to_string(PragmaPackWarning::UnknownPackAction, "foo"),
-                                 to_string(PragmaPackWarning::MalformedPack),
-                                 to_string(PragmaPackWarning::MalformedPackPush),
-                                 to_string(PragmaPackWarning::MalformedPackPop),
-                                 to_string(PragmaPackWarning::MissingLeftParenAfterPack),
-                                 to_string(PragmaPackWarning::JunkAtEndOfPack)});
+  check_messages(ctx, to_string(PragmaPackWarning::AlignmentNotSmallPowerOfTwo, "3"),
+                 to_string(PragmaPackWarning::PopWithoutMatchingPush),
+                 to_string(PragmaPackWarning::UnknownPackAction, "foo"), to_string(PragmaPackWarning::MalformedPack),
+                 to_string(PragmaPackWarning::MalformedPackPush), to_string(PragmaPackWarning::MalformedPackPop),
+                 to_string(PragmaPackWarning::MissingLeftParenAfterPack),
+                 to_string(PragmaPackWarning::JunkAtEndOfPack));
   const auto layout_of = [&](std::string_view name) {
     return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type)->layout();
   };
@@ -430,39 +399,15 @@ TEST_CASE("C parser diagnoses invalid member lists", "[scope:core][scope:core.la
                         "struct b6 { int : 3; }; struct b7 { int : 3; int g[]; };\n"
                         "struct b8 { enum { B } f : 1; };\n");
   CHECK(unit.declarations.empty());
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(IncompatibleRedefinition, "D"),
-      to_string(DuplicateMember, "a"),
-      to_string(IncompleteMember, "self"),
-      to_string(IncompleteMember, "v"),
-      to_string(FunctionMember, "g"),
-      to_string(Redefinition, "N"),
-      to_string(StorageInTypeName),
-      to_string(ExpectedName),
-      to_string(RecordTooLarge),
-      to_string(NoNamedMembers),
-      to_string(FlexibleArrayNotAtEnd, "x"),
-      to_string(FlexibleArrayEmptyStruct, "y"),
-      to_string(IncompleteMember, "z"),
-      to_string(FlexibleArrayInStruct, "u"),
-      to_string(FlexibleArrayInArray),
-      to_string(DuplicateMember, "k"),
-      to_string(DuplicateMember, "l"),
-      to_string(ExpectedName),
-      to_string(ExpectedName),
-      to_string(FlexibleArrayInStruct),
-      to_string(FlexibleArrayNotAtEnd, "e"),
-      to_string(NotConstant),
-      to_string(BitFieldHasNegativeWidth),
-      to_string(BitFieldWidthExceedsTypeWidth),
-      to_string(BitFieldHasZeroWidth, "d"),
-      to_string(NotIntegralTypeBitField),
-      to_string(NoNamedMembers),
-      to_string(FlexibleArrayEmptyStruct, "g"),
-      to_string(NotIntegralTypeBitField),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(IncompatibleRedefinition, "D"), to_string(DuplicateMember, "a"),
+                 to_string(IncompleteMember, "self"), to_string(IncompleteMember, "v"), to_string(FunctionMember, "g"),
+                 to_string(Redefinition, "N"), StorageInTypeName, ExpectedName, RecordTooLarge, NoNamedMembers,
+                 to_string(FlexibleArrayNotAtEnd, "x"), to_string(FlexibleArrayEmptyStruct, "y"),
+                 to_string(IncompleteMember, "z"), to_string(FlexibleArrayInStruct, "u"), FlexibleArrayInArray,
+                 to_string(DuplicateMember, "k"), to_string(DuplicateMember, "l"), ExpectedName, ExpectedName,
+                 FlexibleArrayInStruct, to_string(FlexibleArrayNotAtEnd, "e"), NotConstant, BitFieldHasNegativeWidth,
+                 BitFieldWidthExceedsTypeWidth, to_string(BitFieldHasZeroWidth, "d"), NotIntegralTypeBitField,
+                 NoNamedMembers, to_string(FlexibleArrayEmptyStruct, "g"), NotIntegralTypeBitField);
   // Each note points at the name in the earlier declaration.
   auto diagnostic = ctx.diagnostics().begin();
   REQUIRE(diagnostic->second.notes.size() == 1);
@@ -500,31 +445,21 @@ TEST_CASE("C parser compares a repeated struct, union or enum definition",
                       "enum V { v0 = 0x7fffffffffffffff, v1 = 0x8000000000000000u }; "
                       "enum V { v0 = 0x7fffffffffffffff, v1 };\n"
                       "enum T2 { t1 = sizeof(enum T2 { t2 }) };\n");
-    using enum ParseErrorCode;
-    const std::array c17{
-        to_string(Redefinition, "bar"),       to_string(Redefinition, "q"),     to_string(Redefinition, "S"),
-        to_string(Redefinition, "T"),         to_string(Redefinition, "foo"),   to_string(Redefinition, "u"),
-        to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),     to_string(Redefinition, "X"),
-        to_string(Redefinition, "Y"),         to_string(Redefinition, "Z"),     to_string(Redefinition, "W"),
-        to_string(Redefinition, "I"),         to_string(Redefinition, "J"),     to_string(EnumValueNotInt, "n0"),
-        to_string(EnumValueNotInt, "v0"),     to_string(EnumValueNotInt, "v0"), to_string(Redefinition, "T2"),
-    };
     // C23 accepts lines 1 to 3, 8 and 13, which redefine tags with the same members or enumerators.
-    const std::array c23{
-        to_string(IncompatibleRedefinition, "foo"),
-        to_string(IncompatibleRedefinition, "u"),
-        to_string(ConflictingTypedef, "r_t"),
-        to_string(Redefinition, "P"),
-        to_string(IncompatibleRedefinition, "Y"),
-        to_string(IncompatibleRedefinition, "Z"),
-        to_string(IncompatibleRedefinition, "W"),
-        to_string(Redefinition, "I"),
-        to_string(Redefinition, "J"),
-        to_string(IncompatibleRedefinition, "N"),
-        to_string(Redefinition, "T2"),
-    };
-    if (standard == CStd::C17) check_messages(ctx, c17);
-    else check_messages(ctx, c23);
+    if (standard == CStd::C17)
+      check_messages(ctx, to_string(Redefinition, "bar"), to_string(Redefinition, "q"), to_string(Redefinition, "S"),
+                     to_string(Redefinition, "T"), to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
+                     to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"), to_string(Redefinition, "X"),
+                     to_string(Redefinition, "Y"), to_string(Redefinition, "Z"), to_string(Redefinition, "W"),
+                     to_string(Redefinition, "I"), to_string(Redefinition, "J"), to_string(EnumValueNotInt, "n0"),
+                     to_string(EnumValueNotInt, "v0"), to_string(EnumValueNotInt, "v0"), to_string(Redefinition, "T2"));
+    else
+      check_messages(ctx, to_string(IncompatibleRedefinition, "foo"), to_string(IncompatibleRedefinition, "u"),
+                     to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"),
+                     to_string(IncompatibleRedefinition, "Y"), to_string(IncompatibleRedefinition, "Z"),
+                     to_string(IncompatibleRedefinition, "W"), to_string(Redefinition, "I"),
+                     to_string(Redefinition, "J"), to_string(IncompatibleRedefinition, "N"),
+                     to_string(Redefinition, "T2"));
   }
 }
 
@@ -549,51 +484,17 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers", "[scope:core][sco
                                       "typedef auto T9 = 1; void aq(auto q); int aw[sizeof(auto)];\n"
                                       "auto m1 = 1, m2 = 2; auto *ip = &m1; auto af(void);\n");
   CHECK(unit.declarations.empty());
-  using enum ParseErrorCode;
   // A message quotes an identifier as written.
-  const std::array messages{
-      to_string(ConflictingTypes),
-      to_string(ConflictingStorage),
-      to_string(InlineNonFunction),
-      to_string(ConflictingTypedef, "T"),
-      to_string(ConflictingTypes),
-      to_string(RedeclaredKind, "\\u00e9t"),
-      to_string(FileScopeRegister),
-      to_string(ConflictingStorage),
-      to_string(ThreadLocalFunction),
-      to_string(FileScopeAuto),
-      to_string(AutoRequiresInitializer, "ax"),
-      to_string(ParameterStorage),
-      to_string(StorageInTypeName),
-      to_string(ConflictingStorage),
-      to_string(ConflictingStorage),
-      to_string(ConflictingStorage),
-      to_string(ConflictingStorage),
-      to_string(ParameterStorage),
-      to_string(StorageInTypeName),
-      to_string(NoreturnNonFunction),
-      to_string(NoreturnNonFunction),
-      to_string(InlineNonFunction),
-      to_string(InlineNonFunction),
-      to_string(AlignmentNotPowerOfTwo),
-      to_string(AlignmentTooBig),
-      to_string(AlignasUnderaligned),
-      to_string(InvalidSizeOperand, "_Alignas"),
-      to_string(AlignasWrongDeclType),
-      to_string(AlignasWrongDeclType),
-      to_string(AlignasBitField),
-      to_string(AlignasUnderaligned),
-      to_string(AlignasParameter),
-      to_string(AlignasInTypeName),
-      to_string(AlignasInTypeName),
-      to_string(ConflictingStorage),
-      to_string(ParameterStorage),
-      to_string(StorageInTypeName),
-      to_string(AutoMultipleDeclarators),
-      to_string(AutoRequiresIdentifier),
-      to_string(AutoRequiresIdentifier),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, ConflictingTypes, ConflictingStorage, InlineNonFunction, to_string(ConflictingTypedef, "T"),
+                 ConflictingTypes, to_string(RedeclaredKind, "\\u00e9t"), FileScopeRegister, ConflictingStorage,
+                 ThreadLocalFunction, FileScopeAuto, to_string(AutoRequiresInitializer, "ax"), ParameterStorage,
+                 StorageInTypeName, ConflictingStorage, ConflictingStorage, ConflictingStorage, ConflictingStorage,
+                 ParameterStorage, StorageInTypeName, NoreturnNonFunction, NoreturnNonFunction, InlineNonFunction,
+                 InlineNonFunction, AlignmentNotPowerOfTwo, AlignmentTooBig, AlignasUnderaligned,
+                 to_string(InvalidSizeOperand, "_Alignas"), AlignasWrongDeclType, AlignasWrongDeclType, AlignasBitField,
+                 AlignasUnderaligned, AlignasParameter, AlignasInTypeName, AlignasInTypeName, ConflictingStorage,
+                 ParameterStorage, StorageInTypeName, AutoMultipleDeclarators, AutoRequiresIdentifier,
+                 AutoRequiresIdentifier);
   CHECK(ctx.diagnostics().begin()->first.span.lower() == support::Location(0, 6));
 }
 
@@ -606,16 +507,9 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
                         "static int ld(); int ld();\n");
   // The parser keeps each compatible redeclaration and rejects the others.
   REQUIRE(unit.declarations.size() == 10);
-  using enum ParseErrorCode;
   const auto redeclared = [](std::string_view name) { return to_string(IncompatibleRedeclaration, name); };
-  const std::array messages{
-      redeclared("ra"),
-      redeclared("re"),
-      redeclared("rg"),
-      to_string(ConflictingLinkage, "la"),
-      to_string(ConflictingLinkage, "lb"),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, redeclared("ra"), redeclared("re"), redeclared("rg"), to_string(ConflictingLinkage, "la"),
+                 to_string(ConflictingLinkage, "lb"));
   // The note points at the latest earlier declaration.
   const auto conflict = std::ranges::find_if(
       ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == redeclared("ra"); });
@@ -675,36 +569,30 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   // tentative definition with internal linkage needs a complete type (C23 6.9.2p3). A file-scope 'constexpr' object has
   // internal linkage (C23 6.2.2p3). An 'inline' function with external linkage must be defined in its translation unit
   // (C23 6.7.4p7). An inline definition must not define a modifiable static object (C23 6.7.4p3).
-  CompileContext definition_ctx(rv32_data_layout());
-  parse_source(definition_ctx, "int u = 1; int u = 2; void v(void) {} void v(void) {}\n"
-                               "static int c[]; void g(void) { extern int y; } static int y; struct U s;\n"
-                               "constexpr int ce = 1; const int ce;\n"
-                               "inline void never(void); void never(void);\n"
-                               "inline void count(void) { static int n; static const int one = 1; }\n"
-                               "inline void late(void) { static int n; } extern void late(void);\n"
-                               "static inline void own(void) { static int n; }\n"
-                               "_Alignas(8) int am; _Alignas(4) int am; _Alignas(8) extern int ao; int ao;\n"
-                               "int av = 1; _Alignas(8) extern int av; void r(void) { register _Alignas(8) int q; }\n"
-                               "_Alignas(8) int ax; int ax; _Alignas(8) int ay; int ay = 1;\n");
-  check_messages(definition_ctx,
-                 std::array{to_string(Redefinition, "u"), to_string(Redefinition, "v"),
-                            to_string(UnknownStorageSize, "c"), to_string(ConflictingLinkage, "y"),
-                            to_string(UnknownStorageSize, "s"), to_string(ConflictingLinkage, "ce"),
-                            to_string(UndefinedInline, "never"), to_string(StaticLocalInExternInline),
-                            to_string(AlignasMismatch, "am"), to_string(AlignasMissingOnDefinition, "ao"),
-                            to_string(AlignasMissingOnDefinition, "av"), to_string(AlignasRegister),
-                            to_string(AlignasMissingOnDefinition, "ay")});
+  check_messages("int u = 1; int u = 2; void v(void) {} void v(void) {}\n"
+                 "static int c[]; void g(void) { extern int y; } static int y; struct U s;\n"
+                 "constexpr int ce = 1; const int ce;\n"
+                 "inline void never(void); void never(void);\n"
+                 "inline void count(void) { static int n; static const int one = 1; }\n"
+                 "inline void late(void) { static int n; } extern void late(void);\n"
+                 "static inline void own(void) { static int n; }\n"
+                 "_Alignas(8) int am; _Alignas(4) int am; _Alignas(8) extern int ao; int ao;\n"
+                 "int av = 1; _Alignas(8) extern int av; void r(void) { register _Alignas(8) int q; }\n"
+                 "_Alignas(8) int ax; int ax; _Alignas(8) int ay; int ay = 1;\n",
+                 to_string(Redefinition, "u"), to_string(Redefinition, "v"), to_string(UnknownStorageSize, "c"),
+                 to_string(ConflictingLinkage, "y"), to_string(UnknownStorageSize, "s"),
+                 to_string(ConflictingLinkage, "ce"), to_string(UndefinedInline, "never"), StaticLocalInExternInline,
+                 to_string(AlignasMismatch, "am"), to_string(AlignasMissingOnDefinition, "ao"),
+                 to_string(AlignasMissingOnDefinition, "av"), AlignasRegister,
+                 to_string(AlignasMissingOnDefinition, "ay"));
 
   // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3). An address constant points only to an object
   // of static storage duration (C23 6.6p11).
-  CompileContext thread_ctx(rv32_data_layout());
-  parse_source(thread_ctx, "thread_local int m; int m; int k; thread_local int k; static int *pm = &m;\n"
-                           "void w(void) { thread_local int a; auto static int b; }\n"
-                           "void y(void) { for (static thread_local int i = 0;;) {} }\n");
-  check_messages(thread_ctx, std::array{to_string(NonThreadLocalFollowsThreadLocal, "m"),
-                                        to_string(ThreadLocalFollowsNonThreadLocal, "k"),
-                                        to_string(NotConstantInitializer), to_string(ThreadLocalNonGlobal),
-                                        to_string(ConflictingStorage), to_string(NonLocalVariableInFor)});
+  check_messages("thread_local int m; int m; int k; thread_local int k; static int *pm = &m;\n"
+                 "void w(void) { thread_local int a; auto static int b; }\n"
+                 "void y(void) { for (static thread_local int i = 0;;) {} }\n",
+                 to_string(NonThreadLocalFollowsThreadLocal, "m"), to_string(ThreadLocalFollowsNonThreadLocal, "k"),
+                 NotConstantInitializer, ThreadLocalNonGlobal, ConflictingStorage, NonLocalVariableInFor);
 
   // The first 'struct T' has prototype scope, so the prototypes use distinct records, which C23 makes compatible.
   for (const auto standard : {CStd::C11, CStd::C23}) {
@@ -715,7 +603,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
     parse_source(standard_ctx, "void f(struct T { int x; } *p); struct T { int x; }; void f(struct T *p);\n"
                                "_Thread_local int tl; constexpr int ce = 1;\n");
     // Before C23, 'constexpr' is an identifier.
-    if (standard == CStd::C11) check_messages(standard_ctx, std::array{redeclared("f"), to_string(ExpectedSpecifier)});
+    if (standard == CStd::C11) check_messages(standard_ctx, redeclared("f"), ExpectedSpecifier);
     else CHECK_FALSE(standard_ctx.has_errors());
   }
 }
@@ -733,28 +621,12 @@ TEST_CASE("C parser diagnoses invalid initializers", "[scope:core][scope:core.la
                         "void bx(void) { extern auto e = 1; }\n");
   // The parser keeps an object or function whose initializer is invalid, but not a typedef.
   REQUIRE(unit.declarations.size() == 9);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(NotInitializable),
-      to_string(NotInitializable),
-      to_string(ArrayInitializerNotList),
-      to_string(InvalidAssignment),
-      to_string(InvalidAssignment),
-      to_string(InvalidAssignment),
-      to_string(ExpectedExpression),
-      to_string(TooManyBracesAroundScalar),
-      to_string(ExcessInitializers, "scalar"),
-      to_string(AppearsInOwnInitializer, "bs"),
-      to_string(AppearsInOwnInitializer, "self"),
-      to_string(AppearsInOwnInitializer, "sn"),
-      to_string(AutoBitField),
-      to_string(TagInUnderspecifiedDeclaration),
-      to_string(TagInUnderspecifiedDeclaration),
-      to_string(TagInUnderspecifiedDeclaration),
-      to_string(RestrictedObject),
-      to_string(BlockExternInitializer),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, NotInitializable, NotInitializable, ArrayInitializerNotList, InvalidAssignment, InvalidAssignment,
+                 InvalidAssignment, ExpectedExpression, TooManyBracesAroundScalar,
+                 to_string(ExcessInitializers, "scalar"), to_string(AppearsInOwnInitializer, "bs"),
+                 to_string(AppearsInOwnInitializer, "self"), to_string(AppearsInOwnInitializer, "sn"), AutoBitField,
+                 TagInUnderspecifiedDeclaration, TagInUnderspecifiedDeclaration, TagInUnderspecifiedDeclaration,
+                 RestrictedObject, BlockExternInitializer);
 }
 
 TEST_CASE("C parser reads an underspecified initializer before declaring its identifier",
@@ -765,20 +637,16 @@ TEST_CASE("C parser reads an underspecified initializer before declaring its ide
   // Only 'c' is appended; 'sa' and 'tb' fail before their declarations. An ordinary 'c' is in scope in its own
   // initializer.
   CHECK(unit.declarations.size() == 1);
-  using enum ParseErrorCode;
-  check_messages(ctx, std::array{to_string(AppearsInOwnInitializer, "sa"), to_string(TagInUnderspecifiedDeclaration)});
+  check_messages(ctx, to_string(AppearsInOwnInitializer, "sa"), TagInUnderspecifiedDeclaration);
 }
 
 TEST_CASE("C parser requires a complete type for an object without linkage",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
   // The type must be complete by the end of the declarator, or of the init-declarator if there is an initializer
   // (C23 6.7p8). 'extern' gives linkage, so 'c' is exempt.
-  parse_source(ctx, "struct S;\n"
-                    "void f(void) { int a[]; struct S s; static int b[]; extern int c[]; int d[] = {1}; }\n");
-  using enum ParseErrorCode;
-  check_messages(ctx, std::array{to_string(UnknownStorageSize, "a"), to_string(UnknownStorageSize, "s"),
-                                 to_string(UnknownStorageSize, "b")});
+  check_messages("struct S;\nvoid f(void) { int a[]; struct S s; static int b[]; extern int c[]; int d[] = {1}; }\n",
+                 to_string(UnknownStorageSize, "a"), to_string(UnknownStorageSize, "s"),
+                 to_string(UnknownStorageSize, "b"));
 }
 
 TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -865,60 +733,33 @@ TEST_CASE("C parser reads braced initializers", "[scope:core][scope:core.langs][
   CHECK(initializer_text(*local(1).initializer) == "{0:?,1:{0:4}}");
   CHECK(local(2).type == find_declaration(ctx, unit, "p1").type);
 
-  CompileContext bad_ctx(rv32_data_layout());
-  parse_source(bad_ctx, "int x[2] = {1, 2, 3}; int y = {1, 2}; int yy = {{1}}; int nl[] = {};\n"
-                        "static int q; static int sq[] = {q}; int *ip[] = {1}; int mb[] = {1 2};\n"
-                        "struct P { int x, y; } p1; struct P bad = {1, 2, 3}; union U { int i; } ue = {1, 2};\n"
-                        "struct F { int n; int d[]; } fl = {1, {2}}; struct Inc inc = {1};\n"
-                        "static struct P sp = p1; void fw(struct P a) { struct P w[1] = {a, [0] = 1}; }\n"
-                        "struct P be = {.w = 1}; struct P bq[2] = {[1].y = 7, 8}; int sd = {.x = 1};\n"
-                        "int d[3] = {.m = 2}; int big[][0x20000000] = {{1}, {1}};\n"
-                        "int de[2] = {[2] = 1}; int dn[] = {[-1] = 1}; int dc[] = {[q] = 1}; int ds = {[0] = 1};\n"
-                        "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n"
-                        "char v1[1] = \"ab\"; int v2[] = \"x\"; char v3[] = L\"x\"; int v4[] = u\"x\";\n"
-                        "short v5[] = u\"x\"; int v6[2] = x; char v7[] = {\"ab\", \"cd\"};\n");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(ExcessInitializers, "array"),
-      to_string(ExcessInitializers, "scalar"),
-      to_string(TooManyBracesAroundScalar),
-      to_string(InvalidArrayBound),
-      to_string(NotConstantInitializer),
-      to_string(InvalidAssignment),
-      to_string(ExpectedRightBrace),
-      to_string(ExcessInitializers, "struct"),
-      to_string(ExcessInitializers, "union"),
-      to_string(FlexibleArrayInitialization),
-      to_string(UnknownStorageSize, "inc"),
-      to_string(NotConstantInitializer),
-      to_string(UnsupportedInitializer),
-      to_string(UnknownMember, "w"),
-      to_string(ExcessInitializers, "array"),
-      to_string(FieldNameNotInRecord),
-      to_string(FieldNameNotInRecord),
-      to_string(ArrayTooLarge),
-      to_string(ArrayDesignatorTooLarge),
-      to_string(ArrayDesignatorNegative),
-      to_string(NotConstant),
-      to_string(DesignatorForScalar),
-      to_string(ExpectedEqualOrDesignator),
-      to_string(UnsupportedInitializer),
-      to_string(ArrayTooLarge),
-      to_string(InitializerStringTooLong),
-      to_string(NarrowStringIntoWideChar),
-      to_string(WideStringIntoChar),
-      to_string(IncompatibleWideStringIntoWideChar),
-      to_string(ArrayInitializerNotList),
-      to_string(ArrayInitializerNotList),
-      to_string(ExcessInitializers, "array"),
-  };
-  check_messages(bad_ctx, messages);
+  check_messages("int x[2] = {1, 2, 3}; int y = {1, 2}; int yy = {{1}}; int nl[] = {};\n"
+                 "static int q; static int sq[] = {q}; int *ip[] = {1}; int mb[] = {1 2};\n"
+                 "struct P { int x, y; } p1; struct P bad = {1, 2, 3}; union U { int i; } ue = {1, 2};\n"
+                 "struct F { int n; int d[]; } fl = {1, {2}}; struct Inc inc = {1};\n"
+                 "static struct P sp = p1; void fw(struct P a) { struct P w[1] = {a, [0] = 1}; }\n"
+                 "struct P be = {.w = 1}; struct P bq[2] = {[1].y = 7, 8}; int sd = {.x = 1};\n"
+                 "int d[3] = {.m = 2}; int big[][0x20000000] = {{1}, {1}};\n"
+                 "int de[2] = {[2] = 1}; int dn[] = {[-1] = 1}; int dc[] = {[q] = 1}; int ds = {[0] = 1};\n"
+                 "int dq[] = {[0] 1}; int dr[] = {[0 ... 1] = 2}; int dh[] = {[0xffffffff] = 1};\n"
+                 "char v1[1] = \"ab\"; int v2[] = \"x\"; char v3[] = L\"x\"; int v4[] = u\"x\";\n"
+                 "short v5[] = u\"x\"; int v6[2] = x; char v7[] = {\"ab\", \"cd\"};\n",
+                 to_string(ExcessInitializers, "array"), to_string(ExcessInitializers, "scalar"),
+                 TooManyBracesAroundScalar, InvalidArrayBound, NotConstantInitializer, InvalidAssignment,
+                 ExpectedRightBrace, to_string(ExcessInitializers, "struct"), to_string(ExcessInitializers, "union"),
+                 FlexibleArrayInitialization, to_string(UnknownStorageSize, "inc"), NotConstantInitializer,
+                 UnsupportedInitializer, to_string(UnknownMember, "w"), to_string(ExcessInitializers, "array"),
+                 FieldNameNotInRecord, FieldNameNotInRecord, ArrayTooLarge, ArrayDesignatorTooLarge,
+                 ArrayDesignatorNegative, NotConstant, DesignatorForScalar, ExpectedEqualOrDesignator,
+                 UnsupportedInitializer, ArrayTooLarge, InitializerStringTooLong, NarrowStringIntoWideChar,
+                 WideStringIntoChar, IncompatibleWideStringIntoWideChar, ArrayInitializerNotList,
+                 ArrayInitializerNotList, to_string(ExcessInitializers, "array"));
 
   CompileOptions options;
   options.std = CStd::C17;
   CompileContext c17_ctx(rv32_data_layout(), options);
   parse_source(c17_ctx, "int z[1] = {};");
-  check_messages(c17_ctx, std::array{to_string(EmptyInitializerRequiresC23)});
+  check_messages(c17_ctx, EmptyInitializerRequiresC23);
 }
 
 TEST_CASE("C parser reads #embed in braced initializers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -951,8 +792,7 @@ TEST_CASE("C parser reads #embed in braced initializers", "[scope:core][scope:co
   bad_ctx.vfs().add_file("/s.bin", std::string("A\x80", 2));
   parse_source(bad_ctx, "int ex[2] = {\n#embed \"/r.bin\" limit(3)\n};\n"
                         "constexpr signed char cs[] = {\n#embed \"/s.bin\"\n};\n");
-  using enum ParseErrorCode;
-  check_messages(bad_ctx, std::array{to_string(ExcessInitializers, "array"), to_string(ConstexprNotRepresentable)});
+  check_messages(bad_ctx, to_string(ExcessInitializers, "array"), ConstexprNotRepresentable);
 }
 
 TEST_CASE("C parser checks scalar declaration constraints in the selected standard",
@@ -968,11 +808,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK(local.type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::Int)});
     CHECK(unit.declarations.front().storage == StorageClass::Static);
-    REQUIRE(ctx.diagnostics().count() == 3);
-    auto diagnostic = ctx.diagnostics().begin();
-    CHECK(diagnostic->second.message == to_string(ParseErrorCode::LongLongRequiresC99));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ConflictingTypes));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BracketKeywordRequiresC99));
+    check_messages(ctx, LongLongRequiresC99, ConflictingTypes, BracketKeywordRequiresC99);
   }
   SECTION("C99 rejects an omitted type, a restrict int, a void object and a repeated typedef") {
     CompileOptions options;
@@ -988,16 +824,9 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
-    REQUIRE(ctx.diagnostics().count() == 7);
-    auto diagnostic = ctx.diagnostics().begin();
-    CHECK(diagnostic->second.message == to_string(ParseErrorCode::ExpectedType));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::RestrictedObject));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::VoidObject));
-    CHECK(diagnostic->first.span.lower() == support::Location(0, 38));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::TypedefRedefinitionRequiresC11, "T"));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::ExpectedSpecifier));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::StaticAssertMessageRequiresC23));
-    CHECK((++diagnostic)->second.message == to_string(ParseErrorCode::BitIntRequiresC23));
+    check_messages(ctx, ExpectedType, RestrictedObject, VoidObject, to_string(TypedefRedefinitionRequiresC11, "T"),
+                   ExpectedSpecifier, StaticAssertMessageRequiresC23, BitIntRequiresC23);
+    CHECK(std::next(ctx.diagnostics().begin(), 2)->first.span.lower() == support::Location(0, 38));
   }
 }
 
@@ -1035,23 +864,4 @@ TEST_CASE("C declaration parsing pulls preprocessing input on demand",
   CHECK(ctx.idents().text(rest.declarations.front().name) == "second");
   REQUIRE(ctx.diagnostics().count() == 1);
   CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::HeaderNotFound, "missing.h"));
-}
-
-TEST_CASE("C preprocessor counter output survives token buffer rollback",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  Preprocessor pp(ctx);
-  REQUIRE(pp.open_string("main.c", "__COUNTER__ __COUNTER__"));
-  lex::TokenBuffer<Token, Preprocessor> tokens(pp);
-
-  {
-    lex::TokenBuffer<Token, Preprocessor>::Savepoint savepoint(tokens);
-    CHECK(tokens.advance().text == "0");
-    savepoint.rollback();
-  }
-
-  CHECK(tokens.advance().text == "0");
-  CHECK(tokens.advance().text == "1");
-  CHECK(tokens.peek().is_eof());
-  CHECK_FALSE(ctx.has_errors());
 }

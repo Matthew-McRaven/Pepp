@@ -81,15 +81,9 @@ TEST_CASE("C parser diagnoses invalid numeric constants", "[scope:core][scope:co
       parse_source(ctx, "int fs = 1.5x; double fo = 1e999; int fe = 1.5e+; int big = 99999999999999999999;\n");
   // The parser declares each object before reading its initializer, so an invalid initializer keeps its object.
   REQUIRE(unit.declarations.size() == 4);
-  using enum ParseErrorCode;
   // A message quotes a number as written.
-  const std::array messages{
-      to_string(InvalidFloatSuffix, "x"),
-      to_string(FloatOutOfRange, "1e999"),
-      to_string(InvalidNumber, "1.5e+"),
-      to_string(InvalidNumber, "99999999999999999999"),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(InvalidFloatSuffix, "x"), to_string(FloatOutOfRange, "1e999"),
+                 to_string(InvalidNumber, "1.5e+"), to_string(InvalidNumber, "99999999999999999999"));
   // The diagnostic for an invalid suffix covers only the suffix.
   const auto suffix = std::ranges::find_if(
       ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == to_string(InvalidFloatSuffix, "x"); });
@@ -148,9 +142,6 @@ const char *p = "p" "q";
 
 TEST_CASE("C parser rejects mixed string prefixes and unencodable literals",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(pep10_data_layout());
-  parse_source(ctx, "unsigned a = sizeof(u\"a\" U\"b\"); unsigned b = sizeof(\"\xC2\" L\"c\");\n");
-  using enum ParseErrorCode;
-  const std::array messages{to_string(MixedStringPrefixes), to_string(UnconvertibleString)};
-  check_messages(ctx, messages);
+  check_messages("unsigned a = sizeof(u\"a\" U\"b\"); unsigned b = sizeof(\"\xC2\" L\"c\");\n", MixedStringPrefixes,
+                 UnconvertibleString);
 }

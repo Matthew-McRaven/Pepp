@@ -18,6 +18,8 @@
 #pragma once
 #include <algorithm>
 #include <catch/catch.hpp>
+#include <concepts>
+#include <initializer_list>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,6 +31,7 @@ namespace c_parser_test {
 
 using namespace pepp::tc;
 using namespace pepp::tc::c;
+using enum ParseErrorCode;
 
 inline TranslationUnit parse_source(CompileContext &ctx, std::string source) {
   Preprocessor pp(ctx);
@@ -103,11 +106,29 @@ inline const CommaExpression &comma_in_parentheses(const Expression &expression)
   return std::get<CommaExpression>(group.inner->node);
 }
 
+// The message of an expected diagnostic, given as text or as the code of an error without quoted text.
+struct ExpectedMessage {
+  ExpectedMessage(ParseErrorCode code) : text(to_string(code)) {}
+  ExpectedMessage(std::string text) : text(std::move(text)) {}
+
+  std::string text;
+};
+
 // Fails the test unless the diagnostics carry exactly the messages, in source order.
-inline void check_messages(const CompileContext &ctx, std::span<const std::string> messages) {
-  REQUIRE(ctx.diagnostics().count() == messages.size());
+template <std::convertible_to<ExpectedMessage>... Messages>
+void check_messages(const CompileContext &ctx, const Messages &...messages) {
+  REQUIRE(ctx.diagnostics().count() == sizeof...(messages));
   auto diagnostic = ctx.diagnostics().begin();
-  for (const auto &message : messages) CHECK((diagnostic++)->second.message == message);
+  for (const auto &expected : std::initializer_list<ExpectedMessage>{messages...})
+    CHECK((diagnostic++)->second.message == expected.text);
+}
+
+// Parses the source for an RV32 target and checks its messages. Use it where a test checks nothing else.
+template <std::convertible_to<ExpectedMessage>... Messages>
+void check_messages(std::string source, const Messages &...messages) {
+  CompileContext ctx(rv32_data_layout());
+  parse_source(ctx, std::move(source));
+  check_messages(ctx, messages...);
 }
 
 } // namespace c_parser_test

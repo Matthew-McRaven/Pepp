@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <optional>
 #include <string>
@@ -32,7 +31,7 @@ TEST_CASE("C parser resumes after malformed declarators", "[scope:core][scope:co
   const auto unit = parse_source(ctx, "int partial, ; int missing\nconst unsigned good;\n"
                                       "int (*p int a[3][] int b[2 int *_Atomic const q;\n"
                                       "int qa, qb qc; unsigned use = sizeof qa; int tail =");
-  // The parser keeps each declarator whose name it read before an error (e.g., partial, missing, qb, tail).
+  // The parser keeps each object whose declarator is valid (e.g., partial, missing, qb, tail).
   REQUIRE(unit.declarations.size() == 7);
   CHECK(ctx.idents().text(unit.declarations[0].name) == "partial");
   CHECK(ctx.idents().text(unit.declarations[1].name) == "missing");
@@ -40,13 +39,8 @@ TEST_CASE("C parser resumes after malformed declarators", "[scope:core][scope:co
   CHECK(ctx.idents().text(good.name) == "good");
   CHECK(good.type.type == TypeRef{ctx.builtin_types().get(IntKind::UInt)});
   CHECK(good.type.qualifiers.is_const);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(ExpectedName),      to_string(ExpectedSemicolon),    to_string(ExpectedRightParen),
-      to_string(IncompleteElement), to_string(ExpectedRightBracket), to_string(UnsupportedSpecifier),
-      to_string(ExpectedSemicolon), to_string(ExpectedExpression),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, ExpectedName, ExpectedSemicolon, ExpectedRightParen, IncompleteElement, ExpectedRightBracket,
+                 UnsupportedSpecifier, ExpectedSemicolon, ExpectedExpression);
   // A name declared before an error stays in scope, so `qa` resolves in a later initializer.
   const auto &use = unit.declarations[5].initializer;
   REQUIRE(use);
@@ -68,11 +62,8 @@ TEST_CASE("C parser resumes after a bad member", "[scope:core][scope:core.langs]
   CHECK(ctx.idents().text(unit.declarations[2].name) == "last");
   CHECK(ctx.idents().text(unit.declarations[3].name) == "after");
   CHECK(ctx.idents().text(unit.declarations[4].name) == "fifth");
-  using enum ParseErrorCode;
-  const std::array messages{to_string(IncompleteMember, "v"), to_string(ExpectedRightParen),
-                            to_string(ExpectedSemicolon), to_string(NotConstant),
-                            to_string(EnumeratorTooLarge, "wide")};
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(IncompleteMember, "v"), ExpectedRightParen, ExpectedSemicolon, NotConstant,
+                 to_string(EnumeratorTooLarge, "wide"));
 }
 
 TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -80,10 +71,9 @@ TEST_CASE("C parser reports missing syntax after the last token", "[scope:core][
   const auto unit = parse_source(ctx, "#define DECL(n) int n\nDECL(value)\n");
   REQUIRE(unit.declarations.size() == 1);
   CHECK(ctx.idents().text(unit.declarations.front().name) == "value");
-  REQUIRE(ctx.diagnostics().count() == 1);
+  check_messages(ctx, ExpectedSemicolon);
   const auto &[site, diagnostic] = *ctx.diagnostics().begin();
   const auto file = ctx.sources().find("main.c");
-  CHECK(diagnostic.message == "expected ';'");
   CHECK(site.file == file);
   CHECK(site.span.lower() == support::Location(1, 10));
   CHECK(site.span.upper() == site.span.lower());

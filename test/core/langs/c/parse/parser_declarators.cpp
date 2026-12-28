@@ -15,7 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <array>
 #include <catch/catch.hpp>
 #include <optional>
 #include <vector>
@@ -110,15 +109,8 @@ TEST_CASE("C parser diagnoses invalid derived types", "[scope:core][scope:core.l
                                       "typedef int F(void); const F k;\n"
                                       "char huge[4294967296];\n");
   CHECK(unit.declarations.empty());
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(UnknownIdentifier, "n"), to_string(IncompleteElement),
-      to_string(InvalidArrayBound),      to_string(NotConstant),
-      to_string(FunctionElement),        to_string(InvalidReturnType),
-      to_string(RestrictedObject),       to_string(QualifiedFunction),
-      to_string(ArrayTooLarge),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(UnknownIdentifier, "n"), IncompleteElement, InvalidArrayBound, NotConstant,
+                 FunctionElement, InvalidReturnType, RestrictedObject, QualifiedFunction, ArrayTooLarge);
 }
 
 TEST_CASE("C parser diagnoses invalid parameters", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -127,11 +119,6 @@ TEST_CASE("C parser diagnoses invalid parameters", "[scope:core][scope:core.lang
                                       "int o[static 3]; void pa(int a[2][const 3]); void pb(int (*a)[static 3]);\n"
                                       "void pc(int a[static]);\n");
   CHECK(unit.declarations.empty());
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(DuplicateParameter, "x"), to_string(VoidParameter),           to_string(ParameterStorage),
-      to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword), to_string(MisplacedBracketKeyword),
-      to_string(StaticWithoutBound),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(DuplicateParameter, "x"), VoidParameter, ParameterStorage, MisplacedBracketKeyword,
+                 MisplacedBracketKeyword, MisplacedBracketKeyword, StaticWithoutBound);
 }

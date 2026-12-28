@@ -22,7 +22,6 @@
 #include <variant>
 #include "./parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
-#include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
 using namespace c_parser_test;
@@ -105,9 +104,10 @@ TEST_CASE("C parser types binary expressions", "[scope:core][scope:core.langs][k
     CHECK(init("cmp").type == int_type);
     CHECK(init("shl").type == int_type);
     const auto &compared = std::get<BinaryExpression>(init("cmp").node);
-    const auto common = common_real_type(builtins.get(IntKind::UInt), builtins.get(IntKind::Long), builtins);
-    CHECK(compared.lhs->type.type == *common);
-    CHECK(compared.rhs->type.type == *common);
+    // A long wider than int holds every unsigned int, otherwise both convert to unsigned long (C23 6.3.1.8p1).
+    const auto common = layout.arch == pepp::Architecture::PEP10 ? IntKind::Long : IntKind::ULong;
+    CHECK(compared.lhs->type.type == TypeRef{builtins.get(common)});
+    CHECK(compared.rhs->type.type == TypeRef{builtins.get(common)});
     CHECK(std::get<Conversion>(compared.lhs->node).operand->type.type == TypeRef{builtins.get(IntKind::UInt)});
     const auto &widened = std::get<BinaryExpression>(init("wide").node);
     CHECK(std::get<Conversion>(widened.lhs->node).kind == ConversionKind::Implicit);
@@ -405,18 +405,12 @@ TEST_CASE("C parser reads compound literals", "[scope:core][scope:core.langs][ki
 }
 
 TEST_CASE("C parser diagnoses invalid compound literals", "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  parse_source(ctx, "struct Pt { int x, y; }; int nc;\n"
-                    "int fv = ((struct Pt){.x = 7}).x; int *bc = (int[]){nc};\n"
-                    "int bi = (void){}; int be = (int){1, 2}; int ba = (_Alignas(1) int){1};\n"
-                    "int bs = (_Alignas(8) int)1; int bp = ++(int)nc;\n");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(NotConstantInitializer),       to_string(NotConstantInitializer), to_string(InvalidCompoundLiteralType),
-      to_string(ExcessInitializers, "scalar"), to_string(AlignasUnderaligned),    to_string(AlignasInTypeName),
-      to_string(ExpectedExpression),
-  };
-  check_messages(ctx, messages);
+  check_messages("struct Pt { int x, y; }; int nc;\n"
+                 "int fv = ((struct Pt){.x = 7}).x; int *bc = (int[]){nc};\n"
+                 "int bi = (void){}; int be = (int){1, 2}; int ba = (_Alignas(1) int){1};\n"
+                 "int bs = (_Alignas(8) int)1; int bp = ++(int)nc;\n",
+                 NotConstantInitializer, NotConstantInitializer, InvalidCompoundLiteralType,
+                 to_string(ExcessInitializers, "scalar"), AlignasUnderaligned, AlignasInTypeName, ExpectedExpression);
 }
 
 TEST_CASE("C parser reads compound literal storage classes", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -445,32 +439,24 @@ TEST_CASE("C parser reads compound literal storage classes", "[scope:core][scope
 
 TEST_CASE("C parser diagnoses invalid compound literal storage classes",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  parse_source(ctx, "int fr = (register int){4};\n"
-                    "void g(int n) {\n"
-                    "  int *ar = &(register int){5}; int tl = (thread_local int){6}; int sn = (static int){n};\n"
-                    "  int cn = (constexpr int){n}; int ss = (static static int){1};\n"
-                    "  int lt = (static int thread_local[]){1}; int cv = (constexpr volatile int){1};\n"
-                    "  int al = (register _Alignas(8) int){1};\n"
-                    "}\n");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(FileScopeRegister),      to_string(AddressOfRegister),      to_string(ThreadLocalNonGlobal),
-      to_string(NotConstantInitializer), to_string(NotConstantInitializer), to_string(ConflictingStorage),
-      to_string(StorageInTypeName),      to_string(ConstexprInvalidType),   to_string(AlignasRegister),
-  };
-  check_messages(ctx, messages);
+  check_messages("int fr = (register int){4};\n"
+                 "void g(int n) {\n"
+                 "  int *ar = &(register int){5}; int tl = (thread_local int){6}; int sn = (static int){n};\n"
+                 "  int cn = (constexpr int){n}; int ss = (static static int){1};\n"
+                 "  int lt = (static int thread_local[]){1}; int cv = (constexpr volatile int){1};\n"
+                 "  int al = (register _Alignas(8) int){1};\n"
+                 "}\n",
+                 FileScopeRegister, AddressOfRegister, ThreadLocalNonGlobal, NotConstantInitializer,
+                 NotConstantInitializer, ConflictingStorage, StorageInTypeName, ConstexprInvalidType, AlignasRegister);
 }
 
 TEST_CASE("C parser rejects a tag in a constexpr compound literal",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  parse_source(ctx, "void g(void) {\n"
-                    "  int ct = (constexpr struct T { int a; }){1};\n"
-                    "  int cb = (constexpr int){sizeof(struct U { int b; })};\n"
-                    "}\n");
-  using enum ParseErrorCode;
-  check_messages(ctx, std::array{to_string(TagInUnderspecifiedDeclaration), to_string(TagInUnderspecifiedDeclaration)});
+  check_messages("void g(void) {\n"
+                 "  int ct = (constexpr struct T { int a; }){1};\n"
+                 "  int cb = (constexpr int){sizeof(struct U { int b; })};\n"
+                 "}\n",
+                 TagInUnderspecifiedDeclaration, TagInUnderspecifiedDeclaration);
 }
 
 TEST_CASE("C parser gives a compound literal in an underspecified initializer the duration of its scope",
@@ -488,7 +474,7 @@ TEST_CASE("C parser gives a compound literal in an underspecified initializer th
   const auto &block = std::get<AddressOfExpression>(
       initializer_of(declarations_in(body->statements.front()).front()).node);
   CHECK(std::get<CompoundLiteral>(block.operand->node).duration == StorageDuration::Automatic);
-  check_messages(ctx, std::array{to_string(ParseErrorCode::FileScopeRegister)});
+  check_messages(ctx, FileScopeRegister);
 }
 
 TEST_CASE("C parser types comma expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -536,14 +522,10 @@ TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
                                       "int ni = ~fq; int mp = (1 + 2;\n");
   // The parser keeps re, fv, fq, and each object whose initializer is invalid.
   REQUIRE(unit.declarations.size() == 10);
-  using enum ParseErrorCode;
   // A message quotes an identifier or operator as written.
-  const std::array messages{
-      to_string(UnknownIdentifier, "nothing"), to_string(TypedefAsExpression, "T"), to_string(InvalidOperands, "+"),
-      to_string(InvalidOperands, "%"),         to_string(ExpectedExpression),       to_string(InvalidOperand, "~"),
-      to_string(ExpectedRightParen),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, to_string(UnknownIdentifier, "nothing"), to_string(TypedefAsExpression, "T"),
+                 to_string(InvalidOperands, "+"), to_string(InvalidOperands, "%"), ExpectedExpression,
+                 to_string(InvalidOperand, "~"), ExpectedRightParen);
 }
 
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
@@ -561,17 +543,9 @@ TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
                                       "int md = sizeof(*fp = *fp); int me = sizeof(s = s);\n");
   // The parser keeps every object and function, even if its initializer is invalid.
   REQUIRE(unit.declarations.size() == 25);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(InvalidCondition), to_string(InvalidConditionalOperands),
-      to_string(ExpectedColon),    to_string(InvalidConditionalOperands),
-      to_string(NotAssignable),    to_string(NotAssignable),
-      to_string(InvalidOperands, "%="),
-      to_string(InvalidAssignment), to_string(InvalidConditionalOperands),
-      to_string(NotAssignable),     to_string(NotAssignable),
-      to_string(NotAssignable),     to_string(NotAssignable),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, InvalidCondition, InvalidConditionalOperands, ExpectedColon, InvalidConditionalOperands,
+                 NotAssignable, NotAssignable, to_string(InvalidOperands, "%="), InvalidAssignment,
+                 InvalidConditionalOperands, NotAssignable, NotAssignable, NotAssignable, NotAssignable);
 }
 
 TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -582,10 +556,7 @@ TEST_CASE("C parser diagnoses invalid increment expressions", "[scope:core][scop
                                       "struct C { const int x; } c; int inc_member = sizeof(++c);\n");
   // The parser keeps every object, even if its initializer is invalid.
   REQUIRE(unit.declarations.size() == 9);
-  using enum ParseErrorCode;
-  const std::array messages{to_string(NotAssignable), to_string(NotAssignable), to_string(InvalidOperand, "++"),
-                            to_string(NotAssignable), to_string(NotAssignable)};
-  check_messages(ctx, messages);
+  check_messages(ctx, NotAssignable, NotAssignable, to_string(InvalidOperand, "++"), NotAssignable, NotAssignable);
 }
 
 TEST_CASE("C parser diagnoses invalid generic selections", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -598,14 +569,9 @@ TEST_CASE("C parser diagnoses invalid generic selections", "[scope:core][scope:c
                                       "int mk = _Generic(1, int 1);\n");
   // The parser keeps each object whose initializer is invalid.
   REQUIRE(unit.declarations.size() == 8);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(DuplicateDefaultAssociation), to_string(CompatibleAssociationTypes),
-      to_string(IncompleteAssociationType),   to_string(IncompleteAssociationType),
-      to_string(NonObjectAssociationType),    to_string(NoMatchingAssociation),
-      to_string(ExpectedComma),               to_string(ExpectedColon),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, DuplicateDefaultAssociation, CompatibleAssociationTypes, IncompleteAssociationType,
+                 IncompleteAssociationType, NonObjectAssociationType, NoMatchingAssociation, ExpectedComma,
+                 ExpectedColon);
 }
 
 TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -616,12 +582,8 @@ TEST_CASE("C parser diagnoses invalid nullptr_t operands", "[scope:core][scope:c
                                       "typeof(nullptr) m = 0; int i = nullptr; int r = nullptr < 1;\n");
   // The parser keeps n and each object whose initializer is invalid.
   REQUIRE(unit.declarations.size() == 7);
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(NotConstantInitializer), to_string(NotConstantInitializer), to_string(NotConstantInitializer),
-      to_string(InvalidAssignment),      to_string(InvalidAssignment),      to_string(InvalidOperands, "<"),
-  };
-  check_messages(ctx, messages);
+  check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, InvalidAssignment,
+                 InvalidAssignment, to_string(InvalidOperands, "<"));
 }
 
 TEST_CASE("C parser types nullptr_t comparisons, conditionals and casts",
@@ -648,18 +610,11 @@ TEST_CASE("C parser types nullptr_t comparisons, conditionals and casts",
 
 TEST_CASE("C parser rejects nullptr_t comparisons, conditionals and casts",
           "[scope:core][scope:core.langs][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  parse_source(ctx, "typeof(nullptr) n; int *p; int c;\n"
-                    "unsigned a = sizeof(n == p); unsigned b = sizeof(n == 1); unsigned r = sizeof(n < n);\n"
-                    "unsigned x = sizeof(c ? nullptr : 0); unsigned y = sizeof(c ? n : 0);\n"
-                    "unsigned i = sizeof((int)n); unsigned z = sizeof((typeof(n))0);\n"
-                    "unsigned w = sizeof((typeof(n))p);\n");
-  using enum ParseErrorCode;
-  const std::array messages{
-      to_string(InvalidOperands, "=="),       to_string(InvalidOperands, "=="),
-      to_string(InvalidOperands, "<"),        to_string(InvalidConditionalOperands),
-      to_string(InvalidConditionalOperands),  to_string(InvalidCast),
-      to_string(InvalidCast),                 to_string(InvalidCast),
-  };
-  check_messages(ctx, messages);
+  check_messages("typeof(nullptr) n; int *p; int c;\n"
+                 "unsigned a = sizeof(n == p); unsigned b = sizeof(n == 1); unsigned r = sizeof(n < n);\n"
+                 "unsigned x = sizeof(c ? nullptr : 0); unsigned y = sizeof(c ? n : 0);\n"
+                 "unsigned i = sizeof((int)n); unsigned z = sizeof((typeof(n))0);\n"
+                 "unsigned w = sizeof((typeof(n))p);\n",
+                 to_string(InvalidOperands, "=="), to_string(InvalidOperands, "=="), to_string(InvalidOperands, "<"),
+                 InvalidConditionalOperands, InvalidConditionalOperands, InvalidCast, InvalidCast, InvalidCast);
 }
