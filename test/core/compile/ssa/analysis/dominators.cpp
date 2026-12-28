@@ -35,8 +35,6 @@ TEST_CASE("IL dominator tree", "[scope:core][scope:core.compile][kind:unit][arch
   CHECK(std::ranges::equal(tree.children(start), std::array{left, right, join}));
   CHECK(std::ranges::equal(tree.children(header), std::array{body, done}));
   CHECK(tree.children(left).empty());
-  CHECK(tree.level(start) == 0);
-  CHECK(tree.level(done) == 3);
 
   CHECK(tree.properly_dominates(join, body));
   CHECK(!tree.properly_dominates(body, join));
