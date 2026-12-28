@@ -243,12 +243,6 @@ std::expected<DefinitionItems, Unimplemented> place_definition_items(ModuleState
   return DefinitionItems{state.module.arena.copy_array<ssa::DataItem>(data.items), *layout};
 }
 
-// Returns the stem followed by a period and the module index of the next data definition. The index makes each name
-// unique, and no C identifier starts with a period.
-bts::StringID anonymous_object_name(ssa::Module &module, std::string_view stem) {
-  return module.names.intern(std::string(stem) + "." + std::to_string(module.data.size()));
-}
-
 ssa::StorageDuration data_duration(StorageDuration duration) {
   return duration == StorageDuration::Thread ? ssa::StorageDuration::Thread : ssa::StorageDuration::Static;
 }
@@ -280,9 +274,7 @@ bts::StringID get_or_create_string_symbol(ModuleState &module_state, const Strin
   const bts::StringID bytes = module.names.intern(literal.bytes);
   const auto [entry, inserted] = module_state.string_symbols.try_emplace(std::pair{bytes, alignment});
   if (!inserted) return entry->second;
-  // The new entry is already counted, so the first literal gets index 0.
-  const std::size_t index = module_state.string_symbols.size() - 1;
-  entry->second = module.names.intern(index == 0 ? ".str" : ".str." + std::to_string(index));
+  entry->second = module_state.unique_symbol(".str");
   const std::array items{ssa::DataItem{ssa::DataString{bytes}}};
   module.data.push_back({.name = entry->second,
                          .linkage = ssa::Linkage::Internal,
@@ -299,7 +291,7 @@ std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleSt
   const auto placed = place_definition_items(module_state, type, &initializer, site, &image.non_constant_elements);
   if (!placed) return std::unexpected(placed.error());
   ssa::Module &module = module_state.module;
-  image.symbol = anonymous_object_name(module, ".const");
+  image.symbol = module_state.unique_symbol(".const");
   module.data.push_back({.name = image.symbol,
                          .linkage = ssa::Linkage::Internal,
                          .constant = true,
@@ -317,7 +309,7 @@ std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbo
       place_definition_items(module_state, expression.type, literal.initializer, expression.site, nullptr);
   if (!placed) return std::unexpected(placed.error());
   ssa::Module &module = module_state.module;
-  const bts::StringID symbol = anonymous_object_name(module, ".compoundliteral");
+  const bts::StringID symbol = module_state.unique_symbol(".compoundliteral");
   module.data.push_back({.name = symbol,
                          .linkage = ssa::Linkage::Internal,
                          .duration = data_duration(literal.duration),
@@ -339,9 +331,7 @@ std::expected<void, Unimplemented> lower_static_local(ModuleState &module_state,
   ssa::Module &module = module_state.module;
   const std::string base = std::string(module.names.text(function)) + "." +
                            std::string(module_state.ctx.idents().text(declaration.name));
-  const bts::StringID symbol = unique_symbol(module, base, [&](bts::StringID name) {
-    return std::ranges::any_of(module.data, [&](const ssa::DataDefinition &data) { return data.name == name; });
-  });
+  const bts::StringID symbol = module_state.unique_symbol(base);
   // Registers the symbol first, so the initializer can take the address of the object.
   module_state.symbols.emplace(declaration.entity, symbol);
   return define_object(module_state, declaration, symbol, ssa::Linkage::Internal);

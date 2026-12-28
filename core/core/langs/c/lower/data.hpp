@@ -46,7 +46,7 @@ struct NonConstantElement {
 
 // The internal data object holding the constant part of an initializer.
 struct InitializerImage {
-  // Starts with a period (e.g., ".const.4"), so no C identifier matches it.
+  // Starts with a period (e.g., ".const.1"), so no C identifier matches it.
   bts::StringID symbol;
   // Listed in the order of the initializer list.
   std::vector<NonConstantElement> non_constant_elements;
@@ -60,7 +60,7 @@ std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleSt
                                                                         SourceSite site);
 
 // Returns the symbol of the data object of a compound literal of static or thread storage duration, defining it at the
-// first use. The name (e.g., ".compoundliteral.2") is not a C identifier. Callers must pass a CompoundLiteral
+// first use. The name (e.g., ".compoundliteral") is not a C identifier. Callers must pass a CompoundLiteral
 // expression. Returns Unimplemented for a construct rejected by a file-scope initializer.
 std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbol(ModuleState &module_state,
                                                                                   const Expression &expression);

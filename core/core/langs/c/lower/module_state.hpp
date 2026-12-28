@@ -36,15 +36,6 @@ namespace pepp::tc::c {
 
 struct Declaration;
 
-// Returns the base, or the base followed by a period and the lowest free number. The predicate returns true for a taken
-// name.
-template <typename IsTaken>
-bts::StringID unique_symbol(ssa::Module &module, const std::string &base, IsTaken is_taken) {
-  bts::StringID name = module.names.intern(base);
-  for (u32 suffix = 1; is_taken(name); ++suffix) name = module.names.intern(base + "." + std::to_string(suffix));
-  return name;
-}
-
 // Returns the IL linkage of a file-scope definition. Callers must give an inline definition AvailableExternally.
 ssa::Linkage definition_linkage(const Declaration &declaration);
 
@@ -63,6 +54,13 @@ struct ModuleState {
   bts::StringID intern_name(IdentID ident, std::string_view suffix = {}) {
     if (!ident) return {};
     return module.names.intern(std::string(ctx.idents().text(ident)).append(suffix));
+  }
+
+  // Returns a new symbol on each call (e.g., .str, .str.1). The base must contain a period, which no C identifier has.
+  bts::StringID unique_symbol(const std::string &base) {
+    const bts::StringID symbol = module.names.intern(base);
+    const u32 count = symbol_counts[symbol]++;
+    return count == 0 ? symbol : module.names.intern(base + "." + std::to_string(count));
   }
 
   // Returns the symbol of an entity and whether this call interned it. Needed because a function or object may be used
@@ -88,6 +86,8 @@ struct ModuleState {
   const CompileContext &ctx;
   ssa::Module &module;
   std::unordered_map<EntityID, bts::StringID, bts::handle_hash<EntityID>> symbols;
+  // The number of calls to unique_symbol() for each base.
+  std::unordered_map<bts::StringID, u32, bts::handle_hash<bts::StringID>> symbol_counts;
   // Maps the interned bytes and alignment of a string literal to the symbol of its data object. The alignment is part
   // of the key because equal bytes can come from different code unit types.
   std::map<std::pair<bts::StringID, u32>, bts::StringID> string_symbols;

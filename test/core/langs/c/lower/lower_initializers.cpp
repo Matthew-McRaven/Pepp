@@ -28,8 +28,6 @@ TEST_CASE("C lowering copies the constant image of an initializer",
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
     ssa::Module module;
-    // Each data object's name ends with its index in the module. Index 0 is q's literal, 1 is q, and 2, 3 and 4 are the
-    // images of f, g's literal and h.
     lower_source(ctx,
                  "int *q = (int[]){1, 2};\n"
                  "int f(int v) { int a[4] = {[2] = 1, [3] = v}; return a[3]; }\n"
@@ -41,21 +39,21 @@ TEST_CASE("C lowering copies the constant image of an initializer",
     const u64 int_size = layout.int_spec(IntKind::Int).size;
     const u64 int_bits = 8 * int_size;
     const std::string text = module_text(module);
-    CHECK(text.contains(fmt::format("@.compoundliteral.0 = internal global <{{ i{0} 1, i{0} 2 }}>", int_bits)));
-    CHECK(text.contains(fmt::format("@q = global <{{ i{} @.compoundliteral.0 }}>", ssa::pointer_type(layout).bits)));
+    CHECK(text.contains(fmt::format("@.compoundliteral = internal global <{{ i{0} 1, i{0} 2 }}>", int_bits)));
+    CHECK(text.contains(fmt::format("@q = global <{{ i{} @.compoundliteral }}>", ssa::pointer_type(layout).bits)));
     // The image holds zeros for a non-constant element, and a store after the blit fills it.
-    CHECK(text.contains(fmt::format(
-        "@.const.2 = internal constant <{{ [{} x i8] zeroinitializer, i{} 1, [{} x i8] zeroinitializer }}>",
-        2 * int_size, int_bits, int_size)));
+    CHECK(text.contains(
+        fmt::format("@.const = internal constant <{{ [{} x i8] zeroinitializer, i{} 1, [{} x i8] zeroinitializer }}>",
+                    2 * int_size, int_bits, int_size)));
     const std::string f = function_text(module, 0);
-    CHECK(f.contains(fmt::format("blit @.const.2, %a {{size = {}}}", 4 * int_size)));
+    CHECK(f.contains(fmt::format("blit @.const, %a {{size = {}}}", 4 * int_size)));
     CHECK(f.contains(fmt::format("add %a, {} :", 3 * int_size)));
     // A local compound literal is a slot initialized from its image.
-    CHECK(text.contains(fmt::format("@.const.3 = internal constant <{{ i{0} 7, i{0} 8 }}>", int_bits)));
+    CHECK(text.contains(fmt::format("@.const.1 = internal constant <{{ i{0} 7, i{0} 8 }}>", int_bits)));
     const std::string g = function_text(module, 1);
-    CHECK(g.contains("blit @.const.3, %compoundliteral"));
+    CHECK(g.contains("blit @.const.1, %compoundliteral"));
     CHECK(g.contains("store %compoundliteral, %p"));
-    CHECK(text.contains("@.const.4 = internal constant <{ [3 x i8] c\"hi\\x00\", [1 x i8] zeroinitializer }>"));
-    CHECK(function_text(module, 2).contains("blit @.const.4, %s"));
+    CHECK(text.contains("@.const.2 = internal constant <{ [3 x i8] c\"hi\\x00\", [1 x i8] zeroinitializer }>"));
+    CHECK(function_text(module, 2).contains("blit @.const.2, %s"));
   }
 }

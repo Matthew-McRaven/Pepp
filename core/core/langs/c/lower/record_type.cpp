@@ -96,13 +96,8 @@ std::expected<std::vector<ssa::Field>, Unimplemented> union_fields(ModuleState &
 
 // Returns a name no type of the module has yet.
 bts::StringID unique_type_name(ModuleState &state, const RecordType &record) {
-  ssa::Module &module = state.module;
   const std::string tag = record.tag() ? std::string(state.ctx.idents().text(record.tag())) : "anon";
-  const std::string base = (record.kind() == StructOrUnion::Struct ? "struct." : "union.") + tag;
-  const auto is_taken = [&](bts::StringID name) {
-    return std::ranges::any_of(module.types, [&](const ssa::AggregateType &type) { return type.name == name; });
-  };
-  return unique_symbol(module, base, is_taken);
+  return state.unique_symbol((record.kind() == StructOrUnion::Struct ? "struct." : "union.") + tag);
 }
 } // namespace
 
