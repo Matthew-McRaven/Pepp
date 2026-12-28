@@ -19,7 +19,7 @@
 #include <stdexcept>
 #include <utility>
 #include <variant>
-#include "core/compile/ir_ssa/value_class.hpp"
+#include "core/compile/ir_tac/value_class.hpp"
 #include "core/langs/c/lower/condition.hpp"
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
@@ -34,11 +34,11 @@ namespace {
 // (C23 6.8.6.4p1).
 void lower_return(FunctionState &state, const ReturnStatement &returned) {
   if (!returned.value) {
-    state.builder.set_terminator({ssa::TerminatorOp::Ret});
+    state.builder.set_terminator({tac::TerminatorOp::Ret});
     return;
   }
   const auto value = lower_any_expression(state, *returned.value);
-  state.builder.set_terminator({ssa::TerminatorOp::Ret, value});
+  state.builder.set_terminator({tac::TerminatorOp::Ret, value});
 }
 
 void lower_declaration_statement(FunctionState &state, const DeclarationStatement &statement) {
@@ -51,27 +51,27 @@ void lower_expression_statement(FunctionState &state, const ExpressionStatement 
 }
 
 // Sets a jump if a block is current. No source statement causes the jump, so it has no location.
-void branch_to(FunctionState &state, ssa::Block *block) {
+void branch_to(FunctionState &state, tac::Block *block) {
   const ApplyDebugLocation no_location(state, {});
   if (state.builder.current()) state.builder.set_jump(block);
 }
 
 // Jump from the current block, if any, to a block, then make that block current.
-void enter_block(FunctionState &state, ssa::Block *block) {
+void enter_block(FunctionState &state, tac::Block *block) {
   branch_to(state, block);
   state.builder.switch_to_block(block);
 }
 
 // Lower a condition that jumps to one of two blocks.
-void branch_on(FunctionState &state, const Expression &condition, ssa::Block *on_true, ssa::Block *on_false) {
-  lower_condition(state, condition, ssa::BlockCall{on_true}, ssa::BlockCall{on_false});
+void branch_on(FunctionState &state, const Expression &condition, tac::Block *on_true, tac::Block *on_false) {
+  lower_condition(state, condition, tac::BlockCall{on_true}, tac::BlockCall{on_false});
 }
 
 // Without an 'else', a false condition branches to the end block (C23 6.8.4.1p2).
 void lower_if(FunctionState &state, const IfStatement &statement) {
-  ssa::Block *then_block = state.fn.new_block({});
-  ssa::Block *end_block = state.fn.new_block({});
-  ssa::Block *else_block = statement.when_false ? state.fn.new_block({}) : end_block;
+  tac::Block *then_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  tac::Block *else_block = statement.when_false ? state.fn.new_block({}) : end_block;
   branch_on(state, statement.condition, then_block, else_block);
   enter_block(state, then_block);
   lower_statement(state, *statement.when_true);
@@ -94,9 +94,9 @@ void lower_break_continue_body(FunctionState &state, const Statement &body, cons
 // 'continue' and the end of the body jump to the header block, which tests the controlling expression (C23 6.8.5.1p1,
 // 6.8.6.2p2).
 void lower_while(FunctionState &state, const WhileStatement &statement) {
-  ssa::Block *header_block = state.fn.new_block({});
-  ssa::Block *end_block = state.fn.new_block({});
-  ssa::Block *body_block = state.fn.new_block({});
+  tac::Block *header_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  tac::Block *body_block = state.fn.new_block({});
   enter_block(state, header_block);
   branch_on(state, statement.condition, body_block, end_block);
   enter_block(state, body_block);
@@ -108,9 +108,9 @@ void lower_while(FunctionState &state, const WhileStatement &statement) {
 // 'continue' jumps to the condition block, which tests the controlling expression after the body (C23 6.8.5.2p1,
 // 6.8.6.2p2).
 void lower_do(FunctionState &state, const DoStatement &statement) {
-  ssa::Block *body_block = state.fn.new_block({});
-  ssa::Block *condition_block = state.fn.new_block({});
-  ssa::Block *end_block = state.fn.new_block({});
+  tac::Block *body_block = state.fn.new_block({});
+  tac::Block *condition_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
   enter_block(state, body_block);
   lower_break_continue_body(state, *statement.body, {end_block, condition_block});
   enter_block(state, condition_block);
@@ -122,12 +122,12 @@ void lower_do(FunctionState &state, const DoStatement &statement) {
 // Without a condition, the body starts in the header block (C23 6.8.5.3p2).
 void lower_for(FunctionState &state, const ForStatement &statement) {
   if (statement.init) lower_statement(state, *statement.init);
-  ssa::Block *header_block = state.fn.new_block({});
-  ssa::Block *end_block = state.fn.new_block({});
-  ssa::Block *increment_block = statement.increment ? state.fn.new_block({}) : nullptr;
+  tac::Block *header_block = state.fn.new_block({});
+  tac::Block *end_block = state.fn.new_block({});
+  tac::Block *increment_block = statement.increment ? state.fn.new_block({}) : nullptr;
   enter_block(state, header_block);
   if (statement.condition) {
-    ssa::Block *body_block = state.fn.new_block({});
+    tac::Block *body_block = state.fn.new_block({});
     branch_on(state, *statement.condition, body_block, end_block);
     enter_block(state, body_block);
   }
@@ -142,17 +142,17 @@ void lower_for(FunctionState &state, const ForStatement &statement) {
 }
 
 // Returns the block of a label. The first goto or label to use it creates the block.
-ssa::Block *label_block(FunctionState &state, IdentID label) {
+tac::Block *label_block(FunctionState &state, IdentID label) {
   const auto [entry, inserted] = state.labels.try_emplace(label);
   if (inserted) entry->second = state.fn.new_block(state.module_state.intern_name(label));
   return entry->second;
 }
 
 // Returns the new block of a case or default label, after making it a target of the enclosing switch (C23 6.8.4.2p4).
-ssa::Block *switch_label_block(FunctionState &state, const Label &label) {
+tac::Block *switch_label_block(FunctionState &state, const Label &label) {
   if (!state.switch_block) throw std::logic_error("lower_statement: a case or default label outside a switch");
   const auto *case_label = std::get_if<CaseLabel>(&label);
-  ssa::Block *block = state.fn.new_block(state.module_state.module.names.intern(case_label ? "sw.bb" : "sw.default"));
+  tac::Block *block = state.fn.new_block(state.module_state.module.names.intern(case_label ? "sw.bb" : "sw.default"));
   if (case_label) state.builder.append_case(state.switch_block, as_signed(case_label->value), block);
   else state.builder.set_default_target(state.switch_block, block);
   return block;
@@ -167,10 +167,10 @@ void lower_labeled_statement(FunctionState &state, const LabeledStatement &label
 }
 
 // Replace the switch ending a block with a jump to the successor selected by a constant value (C23 6.8.4.2p5).
-void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::Ref value, ssa::ValueClass cls) {
-  const auto constant = ssa::integer_constant(state.fn, value);
+void fold_constant_switch(FunctionState &state, tac::Block *switch_block, tac::Ref value, tac::ValueClass cls) {
+  const auto constant = tac::integer_constant(state.fn, value);
   if (!constant) throw std::logic_error("lower_switch: a constant switch value is not an integer");
-  ssa::fold_terminator(switch_block->terminator, static_cast<u64>(*constant), cls);
+  tac::fold_terminator(switch_block->terminator, static_cast<u64>(*constant), cls);
 }
 
 // Sets a switch with the end block as its default target. The labels in the body then add or replace targets
@@ -179,15 +179,15 @@ void lower_switch(FunctionState &state, const SwitchStatement &statement) {
   const auto cls = value_class_of(statement.condition.type.type, state.layout());
   if (!cls) throw LowerError{LowerErrorCode::SwitchCondition, statement.condition.site};
   const auto value = lower_condition_value(state, statement.condition);
-  ssa::Block *switch_block = state.builder.current();
-  ssa::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
-  state.builder.set_terminator({ssa::TerminatorOp::Switch, value, {ssa::BlockCall{end_block}}});
-  ssa::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
-  ssa::Block *const outer_continue =
+  tac::Block *switch_block = state.builder.current();
+  tac::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
+  state.builder.set_terminator({tac::TerminatorOp::Switch, value, {tac::BlockCall{end_block}}});
+  tac::Block *const enclosing_switch_block = std::exchange(state.switch_block, switch_block);
+  tac::Block *const outer_continue =
       state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
   lower_break_continue_body(state, *statement.body, {end_block, outer_continue});
   state.switch_block = enclosing_switch_block;
-  if (value.kind == ssa::RefKind::Con) fold_constant_switch(state, switch_block, value, *cls);
+  if (value.kind == tac::RefKind::Con) fold_constant_switch(state, switch_block, value, *cls);
   enter_block(state, end_block);
 }
 

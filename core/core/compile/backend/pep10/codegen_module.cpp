@@ -27,7 +27,7 @@
 
 namespace pepp::tc::backend::pep10 {
 
-void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module,
+void codegen_module(DiagnosticTable &diagnostics, const tac::Module &module,
                     asmb::Streamer<asmb_pep::Instruction> &streamer, const CodeGenOptions &options) {
   using namespace bits;
   using enum CodeGenOptimizations;
@@ -35,7 +35,7 @@ void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module,
   const auto slot_names = find_slot_names(module);
   // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
   for (const auto &fn : module.functions) {
-    if (ssa::is_declaration_for_linker(fn->linkage)) continue;
+    if (tac::is_declaration_for_linker(fn->linkage)) continue;
     try {
       const auto first = streamer.context().lines().size();
       codegen_function(*fn, module, streamer, options, slot_names);

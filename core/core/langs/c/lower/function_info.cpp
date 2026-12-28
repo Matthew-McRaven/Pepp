@@ -24,27 +24,27 @@ namespace pepp::tc::c {
 
 namespace {
 // Returns the signature type of a record, which crosses a call as the address of its bytes.
-ssa::AbiParam classify_record(ModuleState &state, const RecordType &record, ssa::ArgumentPurpose purpose,
+tac::AbiParam classify_record(ModuleState &state, const RecordType &record, tac::ArgumentPurpose purpose,
                               SourceSite site) {
-  return ssa::AbiParam{.type = ssa::pointer_type(state.module.layout),
+  return tac::AbiParam{.type = tac::pointer_type(state.module.layout),
                        .purpose = purpose,
                        .aggregate = get_or_create_record_type(state, record, site)};
 }
 
 // Returns the signature type of a parameter. A record parameter is a StructArgument.
-ssa::AbiParam classify_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
+tac::AbiParam classify_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (const auto *record = std::get_if<const RecordType *>(&type))
-    return classify_record(state, **record, ssa::ArgumentPurpose::StructArgument, site);
+    return classify_record(state, **record, tac::ArgumentPurpose::StructArgument, site);
   const auto access = object_access(type, state.module.layout);
   if (!access) throw LowerError{LowerErrorCode::FunctionTypeWithoutValueClass, site};
-  return ssa::AbiParam{abi_type(*access)};
+  return tac::AbiParam{abi_type(*access)};
 }
 
 // Returns the signature type of a result. A record result becomes the address of its bytes.
-ssa::AbiParam classify_return_type(ModuleState &state, TypeRef type, SourceSite site) {
-  if (is_void(type)) return ssa::AbiParam{};
+tac::AbiParam classify_return_type(ModuleState &state, TypeRef type, SourceSite site) {
+  if (is_void(type)) return tac::AbiParam{};
   else if (const auto *record = std::get_if<const RecordType *>(&type))
-    return classify_record(state, **record, ssa::ArgumentPurpose::Normal, site);
+    return classify_record(state, **record, tac::ArgumentPurpose::Normal, site);
   else return classify_argument_type(state, type, site);
 }
 } // namespace

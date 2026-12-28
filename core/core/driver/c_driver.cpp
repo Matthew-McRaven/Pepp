@@ -24,35 +24,35 @@
 #include <utility>
 #include <vector>
 #include "core/compile/backend/pep10/codegen_module.hpp"
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_tac/pass_context.hpp"
+#include "core/compile/ir_tac/pass_manager.hpp"
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/langs/c/ast/printer.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/preproc.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "core/langs/tac/printer.hpp"
 #include "core/resources/crt/crt.hpp"
 
 namespace pepp::tc {
 
-DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,
+DriverResult compile_module(const support::SourceFileTable &sources, tac::Module &module,
                             const CDriverOptions &options) {
   remarks::PassLog own_log;
   remarks::PassLog &log = options.log ? *options.log : own_log;
-  const ssa::PassRunOptions run_options{.records_il = options.log != nullptr, .verify_each = options.verify_each};
+  const tac::PassRunOptions run_options{.records_tac = options.log != nullptr, .verify_each = options.verify_each};
   std::vector<Pass> remark_passes;
-  if (options.log) remark_passes = ssa::default_passes(options.level, module.layout, options.opt_bisect);
-  ssa::PassContext context(sources, std::move(remark_passes));
+  if (options.log) remark_passes = tac::default_passes(options.level, module.layout, options.opt_bisect);
+  tac::PassContext context(sources, std::move(remark_passes));
 
-  // Lowering writes SSA form, but an IL file can be in general form.
-  ssa::run_passes(module, ssa::ssa_repair_passes(module.form), log, context, run_options);
-  const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.opt_bisect);
-  ssa::run_passes(module, optimizations, log, context, run_options);
-  if (options.il) *options.il = ssa::to_string(module, sources, options.il_options);
+  // Lowering writes SSA form, but an IL file can be in non-SSA form.
+  tac::run_passes(module, tac::ssa_repair_passes(module.form), log, context, run_options);
+  const auto optimizations = tac::build_module_optimization_pipeline(options.level, options.opt_bisect);
+  tac::run_passes(module, optimizations, log, context, run_options);
+  if (options.tac) *options.tac = tac::to_string(module, sources, options.tac_options);
   if (!options.needs_object) return {};
-  const auto codegen = ssa::build_codegen_pipeline(options.level, module.layout, options.opt_bisect);
-  ssa::run_passes(module, codegen, log, context, run_options);
+  const auto codegen = tac::build_codegen_pipeline(options.level, module.layout, options.opt_bisect);
+  tac::run_passes(module, codegen, log, context, run_options);
   auto object = lower_to_object(module, options.debug_files, options.formatting, options.codegen_options, sources);
   if (object) return std::move(*object);
   DriverResult rejected;
@@ -75,7 +75,7 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
 }
 
 std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const ssa::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
+lower_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
                 const backend::CodeGenOptions &options, const support::SourceFileTable &sources) {
   auto context = std::make_unique<asmb::Context>();
   context->sources() = sources;
@@ -106,11 +106,11 @@ DriverResult compile(c::CompileContext &ctx, c::Preprocessor &pp, const std::exp
                      const CDriverOptions &options) {
   const auto unit = parse(ctx, pp, opened);
   if (unit && options.ast) *options.ast = to_string(*unit, ctx);
-  ssa::Module module;
-  if (unit && options.needs_il) lower_to_ssa(ctx, *unit, module);
+  tac::Module module;
+  if (unit && options.needs_tac) lower_to_tac(ctx, *unit, module);
 
   DriverResult result;
-  if (options.needs_il && !ctx.has_errors()) result = compile_module(ctx.sources(), module, options);
+  if (options.needs_tac && !ctx.has_errors()) result = compile_module(ctx.sources(), module, options);
   result.diagnostics.merge(ctx.diagnostics());
   result.context->sources() = ctx.sources();
   return result;

@@ -22,34 +22,34 @@ namespace pepp::tc::backend {
 
 namespace {
 // Returns true if placing the header after the last block of its loop may save an unconditional branch per iteration.
-bool can_rotate(const ssa::Block *header, const ssa::LoopInfo &loops,
-                const std::function<bool(ssa::Predicate)> &is_predicate_legal) {
+bool can_rotate(const tac::Block *header, const tac::LoopInfo &loops,
+                const std::function<bool(tac::Predicate)> &is_predicate_legal) {
   const auto blocks = loops.blocks(header);
-  if (blocks.empty() || header->terminator.op != ssa::TerminatorOp::Brif) return false;
-  const ssa::Terminator &last_terminator = blocks.back()->terminator;
-  if (last_terminator.op != ssa::TerminatorOp::Jump || last_terminator.successors[0].block != header) return false;
+  if (blocks.empty() || header->terminator.op != tac::TerminatorOp::Brif) return false;
+  const tac::Terminator &last_terminator = blocks.back()->terminator;
+  if (last_terminator.op != tac::TerminatorOp::Jump || last_terminator.successors[0].block != header) return false;
 
   const bool continues_if_true = std::ranges::contains(blocks, header->terminator.successors[0].block);
   const bool continues_if_false = std::ranges::contains(blocks, header->terminator.successors[1].block);
   if (continues_if_true == continues_if_false) return false;
   else if (!header->terminator.has_comparison()) return true;
   // A loop continuing on an illegal predicate needs an unconditional branch in either order.
-  const ssa::Predicate predicate = header->terminator.comparison.predicate();
-  const std::optional<ssa::Predicate> continues_on = continues_if_true ? predicate : ssa::inverse_predicate(predicate);
+  const tac::Predicate predicate = header->terminator.comparison.predicate();
+  const std::optional<tac::Predicate> continues_on = continues_if_true ? predicate : tac::inverse_predicate(predicate);
   return !continues_on || is_predicate_legal(*continues_on);
 }
 } // namespace
 
-std::vector<const ssa::Block *> rotate_loops(const ssa::Function &fn, const ssa::LoopInfo &loops,
-                                             const std::function<bool(ssa::Predicate)> &is_predicate_legal) {
-  std::vector<const ssa::Block *> ret;
+std::vector<const tac::Block *> rotate_loops(const tac::Function &fn, const tac::LoopInfo &loops,
+                                             const std::function<bool(tac::Predicate)> &is_predicate_legal) {
+  std::vector<const tac::Block *> ret;
   ret.reserve(fn.blocks.size());
-  for (const ssa::Block *block : fn.blocks) {
+  for (const tac::Block *block : fn.blocks) {
     // The loop's last block places this header.
     if (can_rotate(block, loops, is_predicate_legal)) continue;
     ret.push_back(block);
-    if (block->terminator.op != ssa::TerminatorOp::Jump) continue;
-    const ssa::Block *header = block->terminator.successors[0].block;
+    if (block->terminator.op != tac::TerminatorOp::Jump) continue;
+    const tac::Block *header = block->terminator.successors[0].block;
     if (can_rotate(header, loops, is_predicate_legal) && loops.blocks(header).back() == block) ret.push_back(header);
   }
   return ret;

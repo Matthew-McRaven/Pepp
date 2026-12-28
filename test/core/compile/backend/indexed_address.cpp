@@ -19,18 +19,18 @@
 #include <catch/catch.hpp>
 #include <optional>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/analysis/cfg.hpp"
+#include "core/compile/ir_tac/analysis/use_def_lists.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("Indexed addresses", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  using ssa::IndexedAddress;
+  using tac::IndexedAddress;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%i: i16) -> i16 {
+  const tac::Function &fn = parse_function(R"(define @f(%i: i16) -> i16 {
 ^start:
   %array = alloc 8 {align = 2} : (i16) -> i16
   %field = add %array, 2 : (i16, i16) -> i16
@@ -59,10 +59,10 @@ TEST_CASE("Indexed addresses", "[scope:core][scope:core.compile][scope:core.comp
 }
 )",
                                            module, sources);
-  const ssa::ControlFlowGraph cfg(fn);
-  const ssa::UseDefLists use_defs(fn);
-  const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
-  const ssa::TmpID array = find_tmp(fn, module, "array"), i = find_tmp(fn, module, "i");
+  const tac::ControlFlowGraph cfg(fn);
+  const tac::UseDefLists use_defs(fn);
+  const tac::BaseOffsets base_offsets(fn, cfg, use_defs);
+  const tac::TmpID array = find_tmp(fn, module, "array"), i = find_tmp(fn, module, "i");
   std::vector<std::optional<IndexedAddress>> expected(fn.tmps.size());
   expected[find_tmp(fn, module, "loaded").value] = IndexedAddress{{array, 2}, i};
   expected[find_tmp(fn, module, "stored").value] = IndexedAddress{{array, 0}, i};

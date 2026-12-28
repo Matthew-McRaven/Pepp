@@ -19,7 +19,7 @@
 #include <span>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector_detail.hpp"
-#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_tac/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
@@ -67,7 +67,7 @@ void append_copy_loop(MachineIRBuilder &builder, const ValueLocation &source, co
 
 // Overwrites A and X. Callers must reserve the bytes at the offset and, if a register holds the argument's address,
 // store it there first.
-void append_byval_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref argument, u32 size,
+void append_byval_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref argument, u32 size,
                        u32 stack_offset) {
   ValueLocation from = vrm.location_of(argument);
   // select_call() stored a register-held address at the stack offset, so read it there. The copy loop overwrites that
@@ -79,7 +79,7 @@ void append_byval_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Re
 }
 
 // Copies to the memory at the caller's hidden pointer. Overwrites A and X.
-void append_result_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref address) {
+void append_result_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref address) {
   const u32 size = vrm.info().module.types.at(vrm.info().fn.signature.result.aggregate.value).layout.size;
   const ValueLocation source = vrm.location_of(address);
   if (source.reg) builder.push(source.reg);
@@ -88,7 +88,7 @@ void append_result_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::R
 }
 } // namespace
 
-void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
+void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
   const u32 size = ins.op.size();
   const ValueLocation source = vrm.location_of(ins.args[0]), destination = vrm.location_of(ins.args[1]);
   if (can_copy_by_pieces(source, destination, size)) {
@@ -111,19 +111,19 @@ void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   }
 }
 
-void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const ssa::CallSite &call = ssa::call_site(vrm.info().fn, ins);
-  const std::span<const ssa::AbiParam> params = call.signature.params;
+void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const tac::CallSite &call = tac::call_site(vrm.info().fn, ins);
+  const std::span<const tac::AbiParam> params = call.signature.params;
   const DataLayout &layout = vrm.info().module.layout;
   const ValueLocation callee = vrm.location_of(ins.args[0]);
   if (callee.slot_address) unsupported("a call to a stack address");
   const bool is_indirect = callee.mode != pep::AddrMode::I;
   const ArgumentLocations locations = locate_arguments(call.signature, vrm.info().module);
-  const ssa::TypeID result_type = call.signature.result.aggregate;
+  const tac::TypeID result_type = call.signature.result.aggregate;
   const bool result_in_memory = returns_in_memory(call.signature, layout);
   // True if the code before CALL needs A to copy a byval argument, pass the hidden result pointer, or copy SP to X.
   const bool uses_a_before_call =
-      is_indirect || result_in_memory || std::ranges::any_of(params, &ssa::AbiParam::is_byval);
+      is_indirect || result_in_memory || std::ranges::any_of(params, &tac::AbiParam::is_byval);
   const bool arrives_in_a = !call.args.empty() && locations.arguments[0].reg == register_a;
   const regalloc::RegisterID first_argument_reg =
       arrives_in_a ? vrm.location_of(call.args[0]).reg : regalloc::RegisterID{};
@@ -158,7 +158,7 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   // Any word will do for an undef argument that needs no extension. For one that does, location_of() supplies an
   // extended 0.
   const auto needs_placement = [&](std::size_t i) {
-    return call.args[i] != ssa::undef || needs_extension(params[i].type, layout);
+    return call.args[i] != tac::undef || needs_extension(params[i].type, layout);
   };
   const auto needs_store = [&](std::size_t i) { return !locations.arguments[i].reg && needs_placement(i); };
   const auto store_argument = [&](std::size_t i, regalloc::RegisterID reg) {
@@ -184,7 +184,7 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
       }
     }
   for (std::size_t i = 0; i < call.args.size(); ++i)
-    if (params[i].is_byval() && call.args[i] != ssa::undef) {
+    if (params[i].is_byval() && call.args[i] != tac::undef) {
       const u32 size = vrm.info().module.types.at(params[i].aggregate.value).layout.size;
       append_byval_copy(vrm, builder, call.args[i], size, locations.arguments[i].stack_offset);
     }
@@ -211,9 +211,9 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   else builder.append_instruction(CALL, callee);
   builder.drop_bytes(reserved_bytes);
   if (ins.to && !result_in_memory) {
-    const ssa::TmpID to = ins.to.tmp_id();
+    const tac::TmpID to = ins.to.tmp_id();
     if (const regalloc::RegisterID reg = vrm.assigned_register(to)) builder.copy_register(register_a, reg);
-    else if (vrm.is_read(to) && ssa::size_of(ins.cls) <= word_bytes)
+    else if (vrm.is_read(to) && tac::size_of(ins.cls) <= word_bytes)
       builder.append_instruction(STW, register_a, vrm.slot_location(to));
     else if (vrm.is_read(to)) {
       builder.append_instruction(STW, register_a, vrm.word_location(ins.to, 0));
@@ -224,8 +224,8 @@ void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   if (a_pushed) restore(vrm, builder, register_a, point);
 }
 
-void append_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value) {
-  const ssa::Signature &signature = vrm.info().fn.signature;
+void append_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref value) {
+  const tac::Signature &signature = vrm.info().fn.signature;
   if (signature.result.aggregate) return append_result_copy(vrm, builder, value);
 
   const u32 size = promoted_size(signature.result.type, vrm.info().module.layout);

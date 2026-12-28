@@ -30,8 +30,8 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/module.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/compiler_rt.hpp"
@@ -57,7 +57,7 @@ enum class InputLanguage : u8 {
   Assembly,
   // Preprocess, then assemble. GCC names this language assembler-with-cpp.
   AssemblerWithCpp,
-  Il,
+  TAC,
   // Any other input (e.g., an object, archive, linker script or -l<name> library).
   None,
 };
@@ -69,7 +69,7 @@ InputLanguage language_of(const std::string &file) {
   else if (file == "-" || extension == ".c") return InputLanguage::C;
   else if (extension == ".s" || extension == ".pep") return InputLanguage::Assembly;
   else if (extension == ".S") return InputLanguage::AssemblerWithCpp;
-  else if (extension == ".ssa") return InputLanguage::Il;
+  else if (extension == ".pept") return InputLanguage::TAC;
   return InputLanguage::None;
 }
 
@@ -84,8 +84,8 @@ LastStep last_step(const CcTask::Options &opts) {
   if (opts.stop_after_preprocessing || opts.preprocessor.dependencies.replaces_output()) return LastStep::Preprocess;
   else if (opts.stop_after_compiling) return LastStep::Compile;
   else if (opts.stop_after_assembling) return LastStep::Assemble;
-  // Without -o, --emit-ast, --emit-il and --emit-asm stop cc from linking.
-  else if (opts.output_file.empty() && !(opts.ast_file.empty() && opts.il_file.empty() && opts.asm_file.empty()))
+  // Without -o, --emit-ast, --emit-tac and --emit-asm stop cc from linking.
+  else if (opts.output_file.empty() && !(opts.ast_file.empty() && opts.tac_file.empty() && opts.asm_file.empty()))
     return LastStep::Compile;
   return LastStep::Link;
 }
@@ -104,8 +104,8 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   const auto count = [&](InputLanguage language) {
     return std::ranges::count(opts.input_files, language, language_of);
   };
-  const auto c_and_il_files = count(InputLanguage::C) + count(InputLanguage::Il);
-  const auto source_files = c_and_il_files + count(InputLanguage::Assembly) + count(InputLanguage::AssemblerWithCpp);
+  const auto c_and_tac_files = count(InputLanguage::C) + count(InputLanguage::TAC);
+  const auto source_files = c_and_tac_files + count(InputLanguage::Assembly) + count(InputLanguage::AssemblerWithCpp);
   if (step != LastStep::Link && !opts.output_file.empty() && source_files > 1) {
     std::cerr << "fatal error: cannot specify '-o' with '-c', '-S' or '-E' with multiple files\n"
                  "compilation terminated.\n";
@@ -113,9 +113,9 @@ bool check_single_outputs(const CcTask::Options &opts, LastStep step) {
   } else if (!opts.ast_file.empty() && count(InputLanguage::C) != 1) {
     std::cerr << "error: '--emit-ast' requires exactly one C file\n";
     return false;
-  } else if (c_and_il_files == 1) return true;
+  } else if (c_and_tac_files == 1) return true;
 
-  const std::pair<const char *, const std::string &> outputs[] = {{"--emit-il", opts.il_file},
+  const std::pair<const char *, const std::string &> outputs[] = {{"--emit-tac", opts.tac_file},
                                                                   {"--emit-asm", opts.asm_file}};
   for (const auto &[option, file] : outputs)
     if (!file.empty()) {
@@ -200,11 +200,11 @@ bool write_compile_dependencies(const CcTask::Options &opts, const CompileContex
 }
 
 // Reads an IL file of a form that the passes accept. Returns false after printing an error.
-bool read_il(ssa::Module &module, support::SourceFileTable &sources, const std::string &input_file,
-             const std::string &march) {
-  if (!term::parse_il(module, sources, input_file, march)) return false;
-  // The passes throw std::logic_error on TAC and ssa_dominance_broken IL.
-  else if (module.form != ssa::IlForm::General && module.form != ssa::IlForm::SSA) {
+bool read_tac(tac::Module &module, support::SourceFileTable &sources, const std::string &input_file,
+              const std::string &march) {
+  if (!term::parse_tac(module, sources, input_file, march)) return false;
+  // The passes throw std::logic_error on IL in out-of-SSA or non-strict SSA form.
+  else if (module.form != tac::TACForm::NonSSA && module.form != tac::TACForm::SSA) {
     std::cerr << fmt::format("{}: error: cannot compile IL in {} form\n", input_file, to_string(module.form));
     return false;
   }
@@ -215,25 +215,25 @@ bool read_il(ssa::Module &module, support::SourceFileTable &sources, const std::
 std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
                                          const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
-  const bool is_il = language_of(input_file) == InputLanguage::Il;
+  const bool is_tac = language_of(input_file) == InputLanguage::TAC;
   CompileContext ctx(layout, compile_options);
   Preprocessor pp(ctx);
-  ssa::Module module;
+  tac::Module module;
   std::expected<void, PPError> opened;
-  if (!is_il) opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
-  else if (!read_il(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
+  if (!is_tac) opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
+  else if (!read_tac(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
   const std::string source_name = term::display_name(input_file);
   driver_options.debug_files = {
       .source = source_name, .directory = term::current_directory(), .debug_info = opts.debug_info};
-  std::string ast, il;
-  if (!is_il && !opts.ast_file.empty()) driver_options.ast = &ast;
-  if (!opts.il_file.empty()) driver_options.il = &il;
+  std::string ast, tac;
+  if (!is_tac && !opts.ast_file.empty()) driver_options.ast = &ast;
+  if (!opts.tac_file.empty()) driver_options.tac = &tac;
   // An IL input keeps its locations without -g.
-  driver_options.il_options.debug_info = is_il || opts.debug_info;
+  driver_options.tac_options.debug_info = is_tac || opts.debug_info;
   std::optional<DriverResult> result;
   std::optional<std::string> exception_message;
   try {
-    if (is_il) result.emplace(compile_module(ctx.sources(), module, driver_options));
+    if (is_tac) result.emplace(compile_module(ctx.sources(), module, driver_options));
     else result.emplace(compile(ctx, pp, opened, driver_options));
   } catch (const std::logic_error &) {
     // Like GCC, print the diagnostics before run() reports the internal compiler error.
@@ -245,14 +245,14 @@ std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Data
   // Like GCC, report no assembler messages if cc does not assemble.
   const bool front_end_only = !result || (last_step(opts) == LastStep::Compile && result->formatted_source);
   term::print_diagnostics(ctx, front_end_only ? ctx.diagnostics() : result->diagnostics, source_name);
-  if (!is_il && !ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
+  if (!is_tac && !ctx.has_errors() && !write_compile_dependencies(opts, ctx, pp, input_file)) return std::nullopt;
   else if (exception_message) {
     std::cerr << "error: " << *exception_message << '\n';
     return std::nullopt;
   } else if (ctx.has_errors()) return std::nullopt;
 
   if (driver_options.ast && !term::write_output(opts.ast_file, ast)) return std::nullopt;
-  if (!opts.il_file.empty() && !term::write_output(opts.il_file, il)) return std::nullopt;
+  if (!opts.tac_file.empty() && !term::write_output(opts.tac_file, tac)) return std::nullopt;
   if (result->formatted_source) {
     const std::string assembly = fmt::format("{}\n", fmt::join(*result->formatted_source, "\n"));
     if (!opts.asm_file.empty() && !term::write_output(opts.asm_file, assembly)) return std::nullopt;
@@ -379,11 +379,11 @@ int CcTask::run() try {
 
   const LastStep step = last_step(_opts);
   const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
-  const ssa::OptimizationLevel level = _opts.pipeline.level.value_or(ssa::OptimizationLevel::O0);
+  const tac::OptimizationLevel level = _opts.pipeline.level.value_or(tac::OptimizationLevel::O0);
   CDriverOptions driver_options{.level = level,
                                 .opt_bisect = _opts.pipeline.opt_bisect,
                                 .formatting = {.source = writes_assembly},
-                                .needs_il = writes_assembly || !_opts.il_file.empty() || step > LastStep::Compile,
+                                .needs_tac = writes_assembly || !_opts.tac_file.empty() || step > LastStep::Compile,
                                 .needs_object =
                                     step > LastStep::Compile || (step == LastStep::Compile && writes_assembly),
                                 .verify_each = _opts.pipeline.verify_each};
@@ -392,13 +392,13 @@ int CcTask::run() try {
   codegen_options.max_assignments = _opts.max_assignments.value_or(codegen_options.max_assignments);
   codegen_options.optimizations &= ~_opts.disabled_optimizations;
   codegen_options.optimizations |= _opts.enabled_optimizations;
-  if (level >= ssa::OptimizationLevel::O1) term::print_pass_messages(ssa::optimization_passes(level), _opts.pipeline);
+  if (level >= tac::OptimizationLevel::O1) term::print_pass_messages(tac::optimization_passes(level), _opts.pipeline);
   // --opt-bisect and --opt-disable can leave out a required pass. Fail before compiling any file.
   std::vector<Pass> passes;
   try {
-    passes = driver_options.needs_object ? ssa::default_passes(level, *layout, driver_options.opt_bisect)
-                                         : ssa::build_module_optimization_pipeline(level, driver_options.opt_bisect);
-    ssa::check_pass_pipeline(passes);
+    passes = driver_options.needs_object ? tac::default_passes(level, *layout, driver_options.opt_bisect)
+                                         : tac::build_module_optimization_pipeline(level, driver_options.opt_bisect);
+    tac::check_pass_pipeline(passes);
   } catch (const std::invalid_argument &error) {
     std::cerr << fmt::format("error: {}\n", error.what());
     return 1;
@@ -432,7 +432,7 @@ int CcTask::run() try {
       else if (file != "-lm") inputs.push_back({std::filesystem::path(file)});
       continue;
     } else if (language == InputLanguage::Assembly && step <= LastStep::Compile) continue;
-    else if (language == InputLanguage::Il && step == LastStep::Preprocess) continue;
+    else if (language == InputLanguage::TAC && step == LastStep::Preprocess) continue;
     // Only C and IL inputs use the --emit options, so without -S skip a .S file.
     else if (language == InputLanguage::AssemblerWithCpp && step == LastStep::Compile && !_opts.stop_after_compiling)
       continue;
@@ -445,7 +445,7 @@ int CcTask::run() try {
       ok = term::preprocess_file(*layout, *compile_options, options, file, output_file) && ok;
       continue;
     }
-    auto result = language == InputLanguage::C || language == InputLanguage::Il
+    auto result = language == InputLanguage::C || language == InputLanguage::TAC
                       ? compile_file(_opts, *layout, *compile_options, driver_options, file, output_file)
                       : assemble_file(_opts, *layout, *compile_options, file);
     if (!result) {
@@ -511,9 +511,9 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
       ->option_text("<file>");
   cmd->add_option("--emit-ast", opts.ast_file, "Write the C syntax tree to the file ('-' for stdout)")
       ->option_text("<file>");
-  cmd->add_option("--emit-il", opts.il_file,
+  cmd->add_option("--emit-tac", opts.tac_file,
                   "Write SSA IL to the file ('-' for stdout) after the optimization passes. To inspect the passes, "
-                  "write IL at -O0 and run them with il")
+                  "write IL at -O0 and run them with tac")
       ->option_text("<file>");
   cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");
   cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
@@ -523,9 +523,9 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
                   fmt::format("Limit the register assignments kept at each node of the tree decomposition (default: "
                               "{} at -O0, {} at -O1, {} at -O2)",
-                              backend::default_codegen_options(ssa::OptimizationLevel::O0).max_assignments,
-                              backend::default_codegen_options(ssa::OptimizationLevel::O1).max_assignments,
-                              backend::default_codegen_options(ssa::OptimizationLevel::O2).max_assignments))
+                              backend::default_codegen_options(tac::OptimizationLevel::O0).max_assignments,
+                              backend::default_codegen_options(tac::OptimizationLevel::O1).max_assignments,
+                              backend::default_codegen_options(tac::OptimizationLevel::O2).max_assignments))
       ->option_text("<count>");
   term::add_pipeline_options(*cmd, opts.pipeline);
   add_gcc_options(*cmd, opts);

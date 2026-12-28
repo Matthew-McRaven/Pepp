@@ -25,7 +25,7 @@ enum class Pass {
   // The log marker for run 0.
   Input,
   BuildSSA,
-  BuildTAC,
+  DestructSSA,
   EliminateRedundantLoads,
   ExpandLibcalls,
   GlobalCodeMotion,

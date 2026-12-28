@@ -20,7 +20,7 @@
 #include <fmt/ranges.h>
 #include <string>
 #include "core/compile/diagnostic/format.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/langs/c/context.hpp"
@@ -39,10 +39,10 @@ void CCompiler::compile(const QString &source, int level) {
   _output = {};
   remarks::PassLog log;
   std::string il;
-  const CDriverOptions options{.level = static_cast<ssa::OptimizationLevel>(level),
+  const CDriverOptions options{.level = static_cast<tac::OptimizationLevel>(level),
                                .debug_files = {.source = source_name},
                                .formatting = {.source = true},
-                               .il = &il,
+                               .tac = &il,
                                .log = &log};
   c::CompileContext ctx(pep10_data_layout());
   c::Preprocessor pp(ctx);

@@ -24,21 +24,21 @@
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector_detail.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
-#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_tac/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10::detail {
 
 namespace {
-bool is_all_ones(const ssa::Function &fn, ssa::Ref ref) {
-  const auto integer = ssa::integer_constant(fn, ref);
+bool is_all_ones(const tac::Function &fn, tac::Ref ref) {
+  const auto integer = tac::integer_constant(fn, ref);
   return integer && (*integer & bits::mask(word_bytes)) == bits::mask(word_bytes);
 }
 
-u8 access_bytes(const ssa::Ins &ins) {
-  const u32 bytes = ssa::load_store_size(ins);
-  if (bytes > word_bytes) unsupported(fmt::format("a {} of {} bytes", ssa::opcode_info(ins.op.opcode).name, bytes));
+u8 access_bytes(const tac::Ins &ins) {
+  const u32 bytes = tac::load_store_size(ins);
+  if (bytes > word_bytes) unsupported(fmt::format("a {} of {} bytes", tac::opcode_info(ins.op.opcode).name, bytes));
   return bytes;
 }
 
@@ -48,8 +48,8 @@ bool is_word_in_memory(const ValueLocation &location) {
 }
 
 // Preserves the registers live after the instruction or terminator.
-void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref from, ssa::TmpID to, ssa::ProgramPoint point) {
-  if (from == ssa::Ref::tmp(to)) return;
+void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref from, tac::TmpID to, tac::ProgramPoint point) {
+  if (from == tac::Ref::tmp(to)) return;
   else if (const regalloc::RegisterID reg = vrm.assigned_register(to)) return load(vrm, builder, from, reg);
   const ScratchRegister value = register_for_value(vrm, builder, from, point);
   load(vrm, builder, from, value.reg);
@@ -57,15 +57,15 @@ void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref from, ssa::
   if (value.pushed) builder.pop(value.reg);
 }
 
-void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const ssa::TmpID to = ins.to.tmp_id();
-  if (ssa::size_of(ins.cls) > word_bytes) return select_wide_arithmetic(vrm, builder, ins, point);
+void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const tac::TmpID to = ins.to.tmp_id();
+  if (tac::size_of(ins.cls) > word_bytes) return select_wide_arithmetic(vrm, builder, ins, point);
   // Copy only the index, since each load or store through the pointer adds the rest.
-  else if (const ssa::IndexedAddress *indexed = vrm.find_indexed_address(to))
-    return copy(vrm, builder, ssa::Ref::tmp(indexed->index), to, point);
+  else if (const tac::IndexedAddress *indexed = vrm.find_indexed_address(to))
+    return copy(vrm, builder, tac::Ref::tmp(indexed->index), to, point);
 
-  ssa::Ref left = ins.args[0], right = ins.args[1];
-  const bool is_xor = ins.op.opcode == ssa::Opcode::Xor;
+  tac::Ref left = ins.args[0], right = ins.args[1];
+  const bool is_xor = ins.op.opcode == tac::Opcode::Xor;
   if (is_xor && is_all_ones(vrm.info().fn, left)) std::swap(left, right);
   // NOT is unary, so drop the all-ones operand of the xor.
   const bool is_complement = is_xor && is_all_ones(vrm.info().fn, right);
@@ -80,7 +80,7 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
   if (right && !vrm.location_of(left).slot_address &&
       (vrm.location_of(right).slot_address || vrm.location_of(right).reg == scratch.reg)) {
     std::swap(left, right);
-    negate = ins.op.opcode == ssa::Opcode::Sub;
+    negate = ins.op.opcode == tac::Opcode::Sub;
   }
   const ValueLocation right_location = right ? vrm.location_of(right) : ValueLocation{};
   // A right slot address implies a left one, so computing it in the scratch register overwrites neither.
@@ -95,7 +95,7 @@ void select_arithmetic(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
   if (is_complement) builder.append_instruction(NOT, scratch.reg);
   else if (!right) builder.append_instruction(NEG, scratch.reg);
   else
-    builder.append_instruction(arithmetic_behavior(negate ? ssa::Opcode::Add : ins.op.opcode), scratch.reg,
+    builder.append_instruction(arithmetic_behavior(negate ? tac::Opcode::Add : ins.op.opcode), scratch.reg,
                                right_reg ? builder.stack_location() : right_location);
 
   if (!vrm.assigned_register(to)) builder.append_instruction(STW, scratch.reg, vrm.slot_location(to));
@@ -111,28 +111,28 @@ void append_sign_extension(MachineIRBuilder &builder, regalloc::RegisterID reg) 
 }
 
 // Rejects a floating-point class and a cmp with a wide result. Accepts every class for a copy or load.
-void check_class(const ssa::Ins &ins) {
-  const bool is_move = ins.op.opcode == ssa::Opcode::Copy || ins.op.opcode == ssa::Opcode::Load;
-  if (ssa::size_of(ins.cls) > word_bytes && !is_move && (!ssa::is_wide(ins.cls) || ins.op.opcode == ssa::Opcode::Cmp))
+void check_class(const tac::Ins &ins) {
+  const bool is_move = ins.op.opcode == tac::Opcode::Copy || ins.op.opcode == tac::Opcode::Load;
+  if (tac::size_of(ins.cls) > word_bytes && !is_move && (!tac::is_wide(ins.cls) || ins.op.opcode == tac::Opcode::Cmp))
     unsupported(
-        fmt::format("the operation {} on the class {}", ssa::opcode_info(ins.op.opcode).name, ssa::to_string(ins.cls)));
+        fmt::format("the operation {} on the class {}", tac::opcode_info(ins.op.opcode).name, tac::to_string(ins.cls)));
 }
 
 // Returns true if a use reads the result from its own register or slot, or if the instruction is a volatile load.
-bool needs_result(const VirtRegMap &vrm, const ssa::Ins &ins) {
-  const ssa::TmpID to = ins.to.tmp_id();
+bool needs_result(const VirtRegMap &vrm, const tac::Ins &ins) {
+  const tac::TmpID to = ins.to.tmp_id();
   // We recompute a known value at each use.
   if (vrm.info().base_offsets.find(to)) return false;
   // A volatile load must access memory even if nothing reads its result.
-  else if (!vrm.is_read(to) && !ssa::is_volatile(ins.op)) return false;
+  else if (!vrm.is_read(to) && !tac::is_volatile(ins.op)) return false;
   // Every use of a load with equivalent memory can read that memory.
   else return !vrm.equivalent_memory_location(to);
 }
 
 // Loads the value, and extends a byte or word to the class of the result.
-void select_load(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
-  const ssa::TmpID to = ins.to.tmp_id();
+void select_load(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  if (tac::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
+  const tac::TmpID to = ins.to.tmp_id();
   const u8 bytes = access_bytes(ins);
   const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
   const ValueLocation address = vrm.location_of(ins.args[0]);
@@ -154,8 +154,8 @@ void select_load(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::In
   if (scratch.pushed) builder.pop(scratch.reg);
 }
 
-void select_indexed_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
-                          ssa::ProgramPoint point, const ValueLocation &memory) {
+void select_indexed_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins,
+                          tac::ProgramPoint point, const ValueLocation &memory) {
   // find_indexed_addresses() skips a pointer that is also the stored value.
   if (ins.args[0] == ins.args[1]) throw std::logic_error("InstructionSelector: an indexed store of its own pointer");
   const ValueLocation value = vrm.location_of(ins.args[0]), index = vrm.location_of(ins.args[1]);
@@ -172,11 +172,11 @@ void select_indexed_store(const VirtRegMap &vrm, MachineIRBuilder &builder, cons
   if (a_pushed) restore(vrm, builder, register_a, point);
 }
 
-void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const ssa::Ref value = ins.args[0];
+void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const tac::Ref value = ins.args[0];
   // Append nothing to store undef, since any value will do. If volatile, the store must still access memory.
-  if (value == ssa::undef && !ssa::is_volatile(ins.op)) return;
-  else if (ssa::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
+  if (value == tac::undef && !tac::is_volatile(ins.op)) return;
+  else if (tac::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
   else if (const auto indexed = vrm.indexed_location(ins.args[1]))
     return select_indexed_store(vrm, builder, ins, point, *indexed);
   const u8 bytes = access_bytes(ins);
@@ -194,7 +194,7 @@ void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::I
 }
 
 // Clears the register's high byte. Callers must pass a value of at most a word.
-void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regalloc::RegisterID reg) {
+void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref, regalloc::RegisterID reg) {
   const ValueLocation from = vrm.location_of(ref);
   // Memory holds the low byte of a word at offset 1, and LDBr clears the high byte of the register.
   if (is_word_in_memory(from)) builder.append_instruction(LDB, reg, with_offset(from, 1));
@@ -205,10 +205,10 @@ void load_low_byte(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref re
 }
 
 // Extends an integer of 8, 16 or 32 bits by the signedness of the data type.
-void select_ext(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const ssa::TmpID to = ins.to.tmp_id();
-  const ssa::Ref operand = ins.args[0];
-  const ssa::DataType type = ins.op.type();
+void select_ext(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const tac::TmpID to = ins.to.tmp_id();
+  const tac::Ref operand = ins.args[0];
+  const tac::DataType type = ins.op.type();
   const u32 source_words = type.bits == 32 ? 2 : 1;
   const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
   if (source_words == 2) {
@@ -226,36 +226,36 @@ void select_ext(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins
 }
 
 // Callers must pass shl, shr or sar, and a count from 1 to 15.
-void append_shift(MachineIRBuilder &builder, ssa::Opcode opcode, regalloc::RegisterID reg, u32 count) {
-  if (opcode == ssa::Opcode::Sar && count == word_bits - 1) return append_sign_copies(builder, reg);
+void append_shift(MachineIRBuilder &builder, tac::Opcode opcode, regalloc::RegisterID reg, u32 count) {
+  if (opcode == tac::Opcode::Sar && count == word_bits - 1) return append_sign_copies(builder, reg);
 
   // A rotation passes through C, so it cycles 17 bits. A large shl or shr takes fewer instructions as a rotation in the
   // opposite direction. shr reaches that point first, since its ASRr form also needs an ANDr.
-  const bool rotates = (opcode == ssa::Opcode::Shl && count > 10) || (opcode == ssa::Opcode::Shr && count > 8);
-  const pep::SharedOpBehavior behavior = opcode == ssa::Opcode::Shl ? (rotates ? ROR : ASL) : (rotates ? ROL : ASR);
+  const bool rotates = (opcode == tac::Opcode::Shl && count > 10) || (opcode == tac::Opcode::Shr && count > 8);
+  const pep::SharedOpBehavior behavior = opcode == tac::Opcode::Shl ? (rotates ? ROR : ASL) : (rotates ? ROL : ASR);
   for (u32 step = 0; step < (rotates ? word_bits + 1 - count : count); ++step)
     builder.append_instruction(behavior, reg);
 
   // Clear the vacated bits, which hold sign copies after ASRr, or wrapped bits and C after a rotation.
-  if (opcode == ssa::Opcode::Shr || rotates) {
-    const u64 ones = bits::mask(word_bytes), kept = opcode == ssa::Opcode::Shl ? ones << count : ones >> count;
+  if (opcode == tac::Opcode::Shr || rotates) {
+    const u64 ones = bits::mask(word_bytes), kept = opcode == tac::Opcode::Shl ? ones << count : ones >> count;
     builder.append_instruction(AND, reg, pep::AddrMode::I, word_immediate(kept & ones, asmb::Radix::Hexadecimal));
   }
 }
 
 // Shifts by a constant count. Appends nothing if the count is negative or at least the width.
-void select_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const std::optional<i64> constant = ssa::integer_constant(vrm.info().fn, ins.args[1]);
+void select_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const std::optional<i64> constant = tac::integer_constant(vrm.info().fn, ins.args[1]);
   // expand_libcalls turns a shift by a variable count into a call.
   if (!constant) unsupported("a shift by a variable count");
   // A shift by the operand's width or more has an undefined result, so any value will do. The cast to u64 makes a
   // negative count exceed every width.
-  if (static_cast<u64>(*constant) >= 8 * ssa::size_of(ins.cls)) return;
+  if (static_cast<u64>(*constant) >= 8 * tac::size_of(ins.cls)) return;
   const u32 count = static_cast<u32>(*constant);
-  if (ssa::size_of(ins.cls) > word_bytes) return select_wide_shift(vrm, builder, ins, point, count);
+  if (tac::size_of(ins.cls) > word_bytes) return select_wide_shift(vrm, builder, ins, point, count);
 
-  const ssa::TmpID to = ins.to.tmp_id();
-  const ssa::Ref operand = ins.args[0];
+  const tac::TmpID to = ins.to.tmp_id();
+  const tac::Ref operand = ins.args[0];
   const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
   const ValueLocation from = vrm.location_of(operand);
   // append_shifted_word() reads only memory and immediates, so use load() for a register or stack address.
@@ -267,21 +267,21 @@ void select_shift(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::I
   if (scratch.pushed) builder.pop(scratch.reg);
 }
 
-void select_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const ssa::TmpID to = ins.to.tmp_id();
+void select_copy(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const tac::TmpID to = ins.to.tmp_id();
   // Any value will do for a copy of undef.
-  if (ins.args[0] == ssa::undef || (!builder.is_dry_run() && vrm.shares_slot(ins.args[0], to))) return;
-  else if (ssa::size_of(ins.cls) > word_bytes) select_wide_copy(vrm, builder, ins, point);
+  if (ins.args[0] == tac::undef || (!builder.is_dry_run() && vrm.shares_slot(ins.args[0], to))) return;
+  else if (tac::size_of(ins.cls) > word_bytes) select_wide_copy(vrm, builder, ins, point);
   else copy(vrm, builder, ins.args[0], to, point);
 }
 } // namespace
 
-void append_shifted_word(MachineIRBuilder &builder, ssa::Opcode opcode, const ValueLocation &from,
+void append_shifted_word(MachineIRBuilder &builder, tac::Opcode opcode, const ValueLocation &from,
                          regalloc::RegisterID reg, u32 count) {
-  if (opcode == ssa::Opcode::Shr && count >= 8 && count <= 14 && is_word_in_memory(from)) {
+  if (opcode == tac::Opcode::Shr && count >= 8 && count <= 14 && is_word_in_memory(from)) {
     // LDBr zero-extends the high byte, so ASRr needs no ANDr. A shift by 15 is shorter as a rotation.
     builder.append_instruction(LDB, reg, from);
-    if (count > 8) append_shift(builder, ssa::Opcode::Sar, reg, count - 8);
+    if (count > 8) append_shift(builder, tac::Opcode::Sar, reg, count - 8);
   } else {
     builder.append_instruction(LDW, reg, from);
     if (count != 0) append_shift(builder, opcode, reg, count);
@@ -296,25 +296,25 @@ void append_sign_copies(MachineIRBuilder &builder, regalloc::RegisterID reg) {
   builder.append_instruction(NEG, reg);
 }
 
-ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins,
-                                 ssa::ProgramPoint point) {
+ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins,
+                                 tac::ProgramPoint point) {
   if (const regalloc::RegisterID reg = vrm.assigned_register(ins.to.tmp_id())) return {reg};
-  const std::span<const ssa::TmpID> live = vrm.info().liveness.live_after(point);
-  for (const ssa::Ref operand : ins.args) {
+  const std::span<const tac::TmpID> live = vrm.info().liveness.live_after(point);
+  for (const tac::Ref operand : ins.args) {
     if (!operand.is_tmp() || std::ranges::find(live, operand.tmp_id()) != live.end()) continue;
     else if (const regalloc::RegisterID reg = vrm.location_of(operand).reg) return {reg};
   }
   return scavenge_register(vrm, builder, point);
 }
 
-ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::ProgramPoint point) {
+ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::ProgramPoint point) {
   for (const regalloc::RegisterID reg : {register_a, register_x})
     if (!vrm.is_register_used(reg, point)) return {reg};
   builder.push(register_a);
   return {.reg = register_a, .pushed = true};
 }
 
-void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regalloc::RegisterID reg) {
+void load(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref, regalloc::RegisterID reg) {
   const ValueLocation from = vrm.location_of(ref);
   if (from.reg) builder.copy_register(from.reg, reg);
   else if (!from.slot_address) builder.append_instruction(LDW, reg, from);
@@ -328,13 +328,13 @@ void load(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref, regall
   }
 }
 
-ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref ref,
-                                   ssa::ProgramPoint point) {
+ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref,
+                                   tac::ProgramPoint point) {
   if (const regalloc::RegisterID reg = vrm.location_of(ref).reg) return {reg};
   else return scavenge_register(vrm, builder, point);
 }
 
-void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, regalloc::RegisterID reg, ssa::ProgramPoint point) {
+void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, regalloc::RegisterID reg, tac::ProgramPoint point) {
   if (vrm.is_register_used(reg, point)) builder.pop(reg);
   else builder.drop_word();
 }
@@ -355,21 +355,21 @@ InstructionSelector::InstructionSelector(const FunctionLoweringInfo &info, const
 
 void InstructionSelector::select_function(std::span<const regalloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
-  const ssa::Function &fn = _info.fn;
+  const tac::Function &fn = _info.fn;
 
   if (fn.section.name) unsupported("a function in a non-default section");
   append_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
 
   // The prologue takes the first location recorded in the function (e.g., a parameter's).
-  set_current_location(ssa::SourceLocationID{1});
+  set_current_location(tac::SourceLocationID{1});
   append_prologue(vrm);
-  for (const ssa::Block *block : _info.block_order) {
+  for (const tac::Block *block : _info.block_order) {
     if (core::symbol::Entry *label = _builder.block_label(*block)) _builder.append_label(label);
-    for (u32 i = 0; i <= block->ins.size(); ++i) select(vrm, ssa::ProgramPoint{block, i});
+    for (u32 i = 0; i <= block->ins.size(); ++i) select(vrm, tac::ProgramPoint{block, i});
   }
 }
 
-u32 InstructionSelector::size_in_bytes(ssa::ProgramPoint point, std::span<const regalloc::RegisterID> registers) {
+u32 InstructionSelector::size_in_bytes(tac::ProgramPoint point, std::span<const regalloc::RegisterID> registers) {
   const VirtRegMap vrm(_info, _frame, _labels, registers, _builder.context());
   return _builder.dry_run_size_in_bytes([&] { select(vrm, point); });
 }
@@ -379,7 +379,7 @@ u32 InstructionSelector::prologue_size_in_bytes(std::span<const regalloc::Regist
   return _builder.dry_run_size_in_bytes([&] { append_prologue(vrm); });
 }
 
-void InstructionSelector::set_current_location(ssa::SourceLocationID id) {
+void InstructionSelector::set_current_location(tac::SourceLocationID id) {
   if (const auto *location = _info.fn.find_location(id, _builder.context().sources()))
     _builder.streamer().set_current_location(*location);
 }
@@ -389,7 +389,7 @@ void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
   for (std::size_t i = 0; i < locations.arguments.size(); ++i) {
-    const ssa::TmpID param = _info.fn.entry()->params.at(i);
+    const tac::TmpID param = _info.fn.entry()->params.at(i);
     // A byval parameter needs no move, since we recompute its address at each use.
     if (_info.base_offsets.find(param)) continue;
     const regalloc::RegisterID argument_reg = locations.arguments[i].reg, param_reg = vrm.assigned_register(param);
@@ -401,39 +401,39 @@ void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
   }
 }
 
-void InstructionSelector::select(const VirtRegMap &vrm, ssa::ProgramPoint point) {
+void InstructionSelector::select(const VirtRegMap &vrm, tac::ProgramPoint point) {
   set_current_location(point.location());
-  _builder.set_volatile(point.ins() && ssa::is_volatile(point.ins()->op));
+  _builder.set_volatile(point.ins() && tac::is_volatile(point.ins()->op));
   if (!point.ins())
     return select_terminator(vrm, _builder, point.block->terminator, point, _next_blocks[point.block->id]);
-  const ssa::Ins &ins = *point.ins();
+  const tac::Ins &ins = *point.ins();
   const auto select_result = [&](const auto &select_operation) {
     check_class(ins);
     if (needs_result(vrm, ins)) select_operation(vrm, _builder, ins, point);
   };
   switch (ins.op.opcode) {
   // The frame layout already reserves an Alloc's memory.
-  case ssa::Opcode::Alloc: [[fallthrough]];
-  case ssa::Opcode::Nop: return;
+  case tac::Opcode::Alloc: [[fallthrough]];
+  case tac::Opcode::Nop: return;
   // A store, blit or call has an effect even if nothing reads a result.
-  case ssa::Opcode::Store: return select_store(vrm, _builder, ins, point);
-  case ssa::Opcode::Blit: return select_blit(vrm, _builder, ins, point);
-  case ssa::Opcode::Call: return select_call(vrm, _builder, ins, point);
-  case ssa::Opcode::Load: return select_result(select_load);
-  case ssa::Opcode::Add: [[fallthrough]];
-  case ssa::Opcode::Sub: [[fallthrough]];
-  case ssa::Opcode::Neg: [[fallthrough]];
-  case ssa::Opcode::And: [[fallthrough]];
-  case ssa::Opcode::Or: [[fallthrough]];
-  case ssa::Opcode::Xor: return select_result(select_arithmetic);
-  case ssa::Opcode::Cmp: return select_result(select_cmp);
-  case ssa::Opcode::Ext: return select_result(select_ext);
-  case ssa::Opcode::Trunc: return select_result(select_wide_copy);
-  case ssa::Opcode::Shl: [[fallthrough]];
-  case ssa::Opcode::Shr: [[fallthrough]];
-  case ssa::Opcode::Sar: return select_result(select_shift);
-  case ssa::Opcode::Copy: return select_result(select_copy);
-  default: unsupported(fmt::format("the operation {}", ssa::opcode_info(ins.op.opcode).name));
+  case tac::Opcode::Store: return select_store(vrm, _builder, ins, point);
+  case tac::Opcode::Blit: return select_blit(vrm, _builder, ins, point);
+  case tac::Opcode::Call: return select_call(vrm, _builder, ins, point);
+  case tac::Opcode::Load: return select_result(select_load);
+  case tac::Opcode::Add: [[fallthrough]];
+  case tac::Opcode::Sub: [[fallthrough]];
+  case tac::Opcode::Neg: [[fallthrough]];
+  case tac::Opcode::And: [[fallthrough]];
+  case tac::Opcode::Or: [[fallthrough]];
+  case tac::Opcode::Xor: return select_result(select_arithmetic);
+  case tac::Opcode::Cmp: return select_result(select_cmp);
+  case tac::Opcode::Ext: return select_result(select_ext);
+  case tac::Opcode::Trunc: return select_result(select_wide_copy);
+  case tac::Opcode::Shl: [[fallthrough]];
+  case tac::Opcode::Shr: [[fallthrough]];
+  case tac::Opcode::Sar: return select_result(select_shift);
+  case tac::Opcode::Copy: return select_result(select_copy);
+  default: unsupported(fmt::format("the operation {}", tac::opcode_info(ins.op.opcode).name));
   }
 }
 

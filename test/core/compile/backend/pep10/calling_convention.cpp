@@ -25,7 +25,7 @@ TEST_CASE("Pep/10 argument locations",
   using namespace pepp::tc;
   using backend::pep10::ArgumentLocation, backend::pep10::ArgumentLocations;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   parse_module(R"(!trio = { i8, i8, i8 }
 declare @scalars(i16, s8, i32, i16) -> i16

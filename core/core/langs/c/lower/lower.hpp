@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_tac/module.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/context.hpp"
 
@@ -26,6 +26,6 @@ namespace pepp::tc::c {
 // Appends the IL of each definition in the unit to the Module, and sets the Module's layout from the context. Omits a
 // definition with a construct not lowered yet, and reports the first such construct in the context's diagnostics.
 // Callers must pass a unit parsed without errors. The Module's locations index ctx.sources(), which reset() discards.
-void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module &module);
+void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module);
 
 } // namespace pepp::tc::c

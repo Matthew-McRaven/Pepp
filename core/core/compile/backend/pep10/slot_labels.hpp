@@ -30,17 +30,17 @@ namespace pepp::tc::backend::pep10 {
 std::vector<core::symbol::Entry *> create_slot_labels(const FrameLayout &frame, asmb::Context &ctx);
 
 // Returns the valid assembler names held by temporaries of exactly one function and by no symbol of the module.
-std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> find_slot_names(const ssa::Module &module);
+std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> find_slot_names(const tac::Module &module);
 
 // Labels a slot with one of the given names if all its temporaries, and no temporary in another slot, have that name.
 // Callers must pass the final layout.
-void replace_slot_labels(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame,
+void replace_slot_labels(const tac::Function &fn, const tac::Module &module, const FrameLayout &frame,
                          const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names,
                          std::span<core::symbol::Entry *> labels, asmb::Context &ctx);
 
 // Sets each label to its temporary's frame offset and appends one .EQUATE line per label, commented with any
 // name that differs from the label. Callers must pass offsets that fit in 2 bytes.
-void append_slot_equates(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame,
+void append_slot_equates(const tac::Function &fn, const tac::Module &module, const FrameLayout &frame,
                          std::span<core::symbol::Entry *const> labels, asmb::StreamerBase &streamer);
 
 } // namespace pepp::tc::backend::pep10

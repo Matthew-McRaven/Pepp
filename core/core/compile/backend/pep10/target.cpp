@@ -48,6 +48,6 @@ u8 Pep10Target::registers_written(const Line &line) {
   else return pep::registers_written(operation_of(line));
 }
 
-bool is_predicate_legal(ssa::Predicate predicate) { return predicate != ssa::Predicate::Ult; }
+bool is_predicate_legal(tac::Predicate predicate) { return predicate != tac::Predicate::Ult; }
 
 } // namespace pepp::tc::backend::pep10

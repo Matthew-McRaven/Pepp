@@ -18,8 +18,8 @@
 
 #include <span>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/liveness.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/liveness.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
@@ -30,17 +30,17 @@ namespace pepp::tc::regalloc {
 // afterwards, and %b dies at once if nothing reads its value. Any change to the function invalidates the liveness.
 class InstructionLiveness {
 public:
-  InstructionLiveness(const ssa::Function &fn, const ssa::Liveness &liveness);
+  InstructionLiveness(const tac::Function &fn, const tac::Liveness &liveness);
   // Returns temporaries in increasing TmpID order. After a terminator, they are those of Liveness::live_out(), which
   // include the terminator's arguments.
-  std::span<const ssa::TmpID> live_after(ssa::ProgramPoint point) const;
+  std::span<const tac::TmpID> live_after(tac::ProgramPoint point) const;
 
 private:
   // Indexed by Block::id. The position of the block's first instruction or terminator, counting instructions and
   // terminators in layout order.
   std::vector<u32> _first_positions;
   // Indexed by position.
-  bts::VecGraph<ssa::TmpID> _live_after;
+  bts::VecGraph<tac::TmpID> _live_after;
 };
 
 } // namespace pepp::tc::regalloc

@@ -19,7 +19,7 @@
 #include <string_view>
 #include <utility>
 #include "case_files.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
+#include "core/compile/ir_tac/verifier.hpp"
 
 using namespace c_lower_test;
 
@@ -33,10 +33,10 @@ TEST_CASE("C lowering prints the expected IL", "[scope:core][scope:core.langs][s
       for (const auto &[target, layout] : targets) {
         INFO(target);
         CompileContext ctx(layout);
-        ssa::Module module;
+        tac::Module module;
         lower_source(ctx, case_files::read(input), module);
-        for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
-        for (const auto &data : module.data) CHECK(ssa::verify(data, module).empty());
+        for (const auto &fn : module.functions) CHECK(tac::verify_ssa(*fn, module).empty());
+        for (const auto &data : module.data) CHECK(tac::verify(data, module).empty());
         const auto expected = case_files::expected_path(input, target, "d");
         if (!expected) continue;
         has_expected = true;

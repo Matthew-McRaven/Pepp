@@ -63,7 +63,7 @@ set_tests_properties(corpus/g723_enc_O2 PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARG
 # Compares compiler-rt's Pep/10 assembly with its C versions.
 add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" mutate)
 set_tests_properties(corpus/compiler_rt PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
-# count exits with 0 even if a command fails, so require il's instructions row, ilemu's steps row and the rows of --emu.
+# count exits with 0 even if a command fails, so require the rows of tac (instructions), tacemu (steps) and --emu.
 add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" count -O 1 collatz --emu)
 set_tests_properties(
   corpus/count PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
@@ -73,7 +73,7 @@ add_test(NAME corpus/codegen-passes COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CUR
                                              --codegen-passes --emu)
 set_tests_properties(
   corpus/codegen-passes PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
-                                   PASS_REGULAR_EXPRESSION " lowerswitch +tac +simpljmp +place_blocks.*\
+                                   PASS_REGULAR_EXPRESSION " lowerswitch +destruct_ssa +simpljmp +place_blocks.*\
 \n  emu_steps +[1-9]")
 # Run each --opt-bisect=0-N of one program through the backend, which only --emu reaches.
 add_test(NAME corpus/each-pass COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check collatz -O 1

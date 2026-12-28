@@ -27,15 +27,15 @@
 #include "core/compile/backend/pep10/unsupported.hpp"
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_ssa/constant.hpp"
+#include "core/compile/ir_tac/constant.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
 namespace {
 // Returns .rodata for a constant, .bss if every item is a run of zeros, and otherwise .data.
-asmb::SectionDescriptor section_for(const ssa::DataDefinition &data) {
-  const auto is_zeros = [](const ssa::DataItem &item) { return std::holds_alternative<ssa::DataZeros>(item); };
+asmb::SectionDescriptor section_for(const tac::DataDefinition &data) {
+  const auto is_zeros = [](const tac::DataItem &item) { return std::holds_alternative<tac::DataZeros>(item); };
   if (data.constant) return {.name = ".rodata", .flags = SectionFlags({.r = true})};
   else if (std::ranges::all_of(data.items, is_zeros))
     return {.name = ".bss", .flags = SectionFlags({.r = true, .w = true, .z = true})};
@@ -63,34 +63,34 @@ void append_int_value(asmb::StreamerBase &streamer, u64 value, u32 size) {
     }
 }
 
-void append_item(const ssa::Module &module, const ssa::DataItem &item, asmb::StreamerBase &streamer) {
+void append_item(const tac::Module &module, const tac::DataItem &item, asmb::StreamerBase &streamer) {
   asmb::Context &ctx = streamer.context();
-  if (const auto *zeros = std::get_if<ssa::DataZeros>(&item)) append_zeros(streamer, zeros->count);
-  else if (const auto *string = std::get_if<ssa::DataString>(&item)) {
+  if (const auto *zeros = std::get_if<tac::DataZeros>(&item)) append_zeros(streamer, zeros->count);
+  else if (const auto *string = std::get_if<tac::DataString>(&item)) {
     // The context may outlive the Module, which owns the bytes.
     const std::string_view bytes = ctx.arena().copy_text(module.names.text(string->bytes));
     streamer.append_data(LiteralDirective::Which::ASCII, asmb::String{bytes});
   } else {
-    const auto &[type, constant] = std::get<ssa::DataValue>(item);
+    const auto &[type, constant] = std::get<tac::DataValue>(item);
     const u32 size = type.bits / 8;
-    if (const auto *address = std::get_if<ssa::SymbolAddress>(&constant.value)) {
+    if (const auto *address = std::get_if<tac::SymbolAddress>(&constant.value)) {
       const std::string_view name = module.names.text(address->symbol);
       streamer.append_data(LiteralDirective::Which::Byte2, symbol_reference(ctx, name, address->offset));
-    } else if (std::holds_alternative<ssa::Undefined>(constant.value)) append_zeros(streamer, size);
+    } else if (std::holds_alternative<tac::Undefined>(constant.value)) append_zeros(streamer, size);
     else {
       const auto *integer = std::get_if<i64>(&constant.value);
-      append_int_value(streamer, integer ? static_cast<u64>(*integer) : ssa::float_bits(constant).value(), size);
+      append_int_value(streamer, integer ? static_cast<u64>(*integer) : tac::float_bits(constant).value(), size);
     }
   }
 }
 } // namespace
 
-void append_data(const ssa::Module &module, asmb::StreamerBase &streamer) {
+void append_data(const tac::Module &module, asmb::StreamerBase &streamer) {
   std::string previous_section;
-  for (const ssa::DataDefinition &data : module.data) {
+  for (const tac::DataDefinition &data : module.data) {
     const std::string_view name = module.names.text(data.name);
-    if (ssa::is_declaration_for_linker(data.linkage)) continue;
-    else if (data.duration != ssa::StorageDuration::Static) unsupported(fmt::format("thread storage of '{}'", name));
+    if (tac::is_declaration_for_linker(data.linkage)) continue;
+    else if (data.duration != tac::StorageDuration::Static) unsupported(fmt::format("thread storage of '{}'", name));
     else if (data.section.name) unsupported(fmt::format("the section of '{}'", name));
 
     const asmb::SectionDescriptor section = section_for(data);
@@ -101,7 +101,7 @@ void append_data(const ssa::Module &module, asmb::StreamerBase &streamer) {
       streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
     }
     append_label(streamer, name, data.linkage);
-    for (const ssa::DataItem &item : data.items) append_item(module, item, streamer);
+    for (const tac::DataItem &item : data.items) append_item(module, item, streamer);
   }
 }
 

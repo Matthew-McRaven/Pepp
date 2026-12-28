@@ -28,7 +28,7 @@
 TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   parse_module(R"(define @f(%n: i16, %m: i16) {
 ^start:
@@ -48,7 +48,7 @@ define @g(%m: i16) {
 }
 )",
                module, sources);
-  const ssa::Function &fn = *module.functions[0];
+  const tac::Function &fn = *module.functions[0];
   asmb::Context ctx;
   asmb::StreamerBase streamer(ctx);
   regalloc::RegisterAssignment assignment{std::vector<regalloc::RegisterID>(fn.tmps.size())};

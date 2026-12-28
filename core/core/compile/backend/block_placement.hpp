@@ -18,15 +18,15 @@
 
 #include <functional>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/loops.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/loop_info.hpp"
+#include "core/compile/ir_tac/function.hpp"
 
 namespace pepp::tc::backend {
 
 // Returns the order to place the blocks. Moves a loop's test from its top to its bottom if that may save an
 // unconditional branch in each iteration, as LLVM's MachineBlockPlacement does. A predicate is legal if the target can
 // branch when it holds.
-std::vector<const ssa::Block *> rotate_loops(const ssa::Function &fn, const ssa::LoopInfo &loops,
-                                             const std::function<bool(ssa::Predicate)> &is_predicate_legal);
+std::vector<const tac::Block *> rotate_loops(const tac::Function &fn, const tac::LoopInfo &loops,
+                                             const std::function<bool(tac::Predicate)> &is_predicate_legal);
 
 } // namespace pepp::tc::backend

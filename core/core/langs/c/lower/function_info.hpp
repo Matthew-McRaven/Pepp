@@ -18,7 +18,7 @@
 #pragma once
 
 #include <vector>
-#include "core/compile/ir_ssa/signature.hpp"
+#include "core/compile/ir_tac/signature.hpp"
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/source_site.hpp"
@@ -28,8 +28,8 @@ namespace pepp::tc::c {
 
 // The signature of a function.
 struct FunctionInfo {
-  std::vector<ssa::AbiParam> params;
-  ssa::AbiParam result;
+  std::vector<tac::AbiParam> params;
+  tac::AbiParam result;
 };
 
 // Returns the signature shared by a call and a definition of a function of the type.

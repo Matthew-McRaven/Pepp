@@ -18,9 +18,9 @@
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 function codegen", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(form tac
+  const tac::Function &fn = parse_function(R"(form out_of_ssa
 define @f(%n: i16) -> i16 {
 ^start:
   %i = copy 0 : (i16) -> i16

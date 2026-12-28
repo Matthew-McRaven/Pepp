@@ -17,15 +17,15 @@ set(PEPP_TERM_CORE_SOURCES
     commands/get/fig.cpp
     commands/get/io.cpp
     commands/get/macro.cpp
-    commands/il.cpp
-    commands/ilemu.cpp
     commands/interactive.cpp
     commands/license.cpp
     commands/link_os.cpp
     commands/ls.cpp
     commands/microasm.cpp
     commands/pass_options.cpp
-    commands/preprocessor_options.cpp)
+    commands/preprocessor_options.cpp
+    commands/tac.cpp
+    commands/tacemu.cpp)
 
 set(PEPP_TERM_GUI_SOURCES
     commands/get-qrc.cpp

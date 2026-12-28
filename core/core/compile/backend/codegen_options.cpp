@@ -19,13 +19,13 @@
 
 namespace pepp::tc::backend {
 
-CodeGenOptions default_codegen_options(ssa::OptimizationLevel level) {
+CodeGenOptions default_codegen_options(tac::OptimizationLevel level) {
   using namespace bits;
   using enum CodeGenOptimizations;
   // A lower assignment limit compiles faster to larger code.
-  if (level == ssa::OptimizationLevel::O0) return {.max_assignments = 100};
+  if (level == tac::OptimizationLevel::O0) return {.max_assignments = 100};
   CodeGenOptions ret{.optimizations = ReorderBlocks | RemoveRedundantLoads | Peephole};
-  if (level == ssa::OptimizationLevel::O1) ret.max_assignments = 1000;
+  if (level == tac::OptimizationLevel::O1) ret.max_assignments = 1000;
   return ret;
 }
 

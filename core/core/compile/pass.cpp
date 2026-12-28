@@ -31,7 +31,7 @@ struct PassName {
 constexpr std::array pass_names{
     PassName{Pass::Input, "input"},
     PassName{Pass::BuildSSA, "ssa"},
-    PassName{Pass::BuildTAC, "tac"},
+    PassName{Pass::DestructSSA, "destruct_ssa"},
     PassName{Pass::EliminateRedundantLoads, "loadopt"},
     PassName{Pass::ExpandLibcalls, "expand_libcalls"},
     PassName{Pass::GlobalCodeMotion, "gcm"},

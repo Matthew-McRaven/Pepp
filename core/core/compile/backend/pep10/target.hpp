@@ -17,7 +17,7 @@
 #pragma once
 
 #include "core/compile/ir_machine/machine_liveness.hpp"
-#include "core/compile/ir_ssa/predicate.hpp"
+#include "core/compile/ir_tac/predicate.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb_pep/pep_control_flow.hpp"
 
@@ -34,6 +34,6 @@ struct Pep10Target : asmb_pep::PepControlFlow {
 static_assert(LivenessTarget<Pep10Target>);
 
 // Returns false for ult, since BRC branches only on uge. Selection may still swap the operands to branch on uge.
-bool is_predicate_legal(ssa::Predicate predicate);
+bool is_predicate_legal(tac::Predicate predicate);
 
 } // namespace pepp::tc::backend::pep10

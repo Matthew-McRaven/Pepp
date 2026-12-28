@@ -17,13 +17,13 @@
 
 #pragma once
 
-#include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/ir_tac/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 
 namespace pepp::tc::c {
 
 // Appends a Call, and returns the Ref of its result, the address of a record result, or the null Ref for void.
-ssa::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call);
+tac::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call);
 
 } // namespace pepp::tc::c

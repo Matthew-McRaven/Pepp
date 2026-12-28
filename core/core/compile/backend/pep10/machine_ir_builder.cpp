@@ -24,7 +24,7 @@ namespace pepp::tc::backend::pep10 {
 
 using enum pep::SharedOpBehavior;
 
-MachineIRBuilder::MachineIRBuilder(const ssa::Function &fn, asmb::Streamer<asmb_pep::Instruction> &streamer)
+MachineIRBuilder::MachineIRBuilder(const tac::Function &fn, asmb::Streamer<asmb_pep::Instruction> &streamer)
     : _streamer(streamer), _block_labels(fn.blocks.size()) {
   // The entry block is never a successor, so only later blocks need a label.
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = context().local_symbol();
@@ -71,7 +71,7 @@ void MachineIRBuilder::append_label(core::symbol::Entry *label) {
   if (!_dry_run) _streamer.append_label(label);
 }
 
-void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, const ssa::Block &target) {
+void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, const tac::Block &target) {
   append_branch(behavior, block_label(target));
 }
 

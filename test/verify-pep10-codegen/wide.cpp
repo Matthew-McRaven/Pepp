@@ -21,7 +21,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_ssa/predicate.hpp"
+#include "core/compile/ir_tac/predicate.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 wide move selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -235,10 +235,10 @@ TEST_CASE("Pep/10 wide comparison selection", "[scope:core][scope:core.compile][
                                                       {0x0000'8000'0000'0000, 0x0000'0001'0000'0000},
                                                       {0x0000'0000'8000'0000, 0x0000'0000'0001'0000},
                                                       {0x0000'0000'0000'8000, 0x0000'0000'0000'0001}}};
-  std::string il_items;
+  std::string tac_items;
   for (const auto &[a, b] : pairs)
-    il_items +=
-        fmt::format("{}\n  i64 {}, i64 {}", il_items.empty() ? "" : ",", static_cast<i64>(a), static_cast<i64>(b));
+    tac_items +=
+        fmt::format("{}\n  i64 {}, i64 {}", tac_items.empty() ? "" : ",", static_cast<i64>(a), static_cast<i64>(b));
 
   // @f compares each pair as i64 and its low halves as i32. Each block before the last triples %r and adds 1 if its
   // brif holds, and the last triples %r and adds each cmp's result. Since 3 is odd, one wrong result always changes %r.
@@ -263,7 +263,7 @@ define @f() -> i16 {{
   %d = load %ql : (i16) -> i32
   jump ^c0
 )",
-                               il_items);
+                               tac_items);
   u32 count = 0;
   const auto append_branch = [&](std::string_view brif) {
     const auto taken = fmt::format("^y{}:\n  %r = add %r, 1 : (i16, i16) -> i16\n  jump ^c{}\n", count, count + 1);
@@ -273,27 +273,27 @@ define @f() -> i16 {{
                       count, brif, count % 2 ? skipped : taken, count % 2 ? taken : skipped);
     ++count;
   };
-  using enum ssa::Predicate;
+  using enum tac::Predicate;
   constexpr std::array<std::array<std::string_view, 3>, 6> operands{{{"%a", "%b", "i64"},
                                                                      {"%b", "%a", "i64"},
                                                                      {"%a", "0", "i64"},
                                                                      {"%c", "%d", "i32"},
                                                                      {"%d", "%c", "i32"},
                                                                      {"%c", "0", "i32"}}};
-  for (const ssa::Predicate predicate : {Eq, Ne, Slt, Sle, Sgt, Sge, Ult, Ule, Ugt, Uge})
+  for (const tac::Predicate predicate : {Eq, Ne, Slt, Sle, Sgt, Sge, Ult, Ule, Ugt, Uge})
     for (const auto &[left, right, type] : operands)
       append_branch(
-          fmt::format("brif cmp.{0} {1}, {2} : ({3}, {3})", ssa::predicate_name(predicate), left, right, type));
+          fmt::format("brif cmp.{0} {1}, {2} : ({3}, {3})", tac::predicate_name(predicate), left, right, type));
   append_branch("brif %a");
   append_branch("brif %c");
 
   il += fmt::format("^c{}:\n", count);
   u32 cmps = 0;
-  for (const ssa::Predicate predicate : {Eq, Slt, Ult})
+  for (const tac::Predicate predicate : {Eq, Slt, Ult})
     for (const auto &[left, right, type] : {operands[0], operands[3], operands[5]}) {
       il += fmt::format("  %v{0} = cmp.{1} {2}, {3} : ({4}, {4}) -> i16\n  %u{0} = add %r, %r : (i16, i16) -> i16\n"
                         "  %r = add %u{0}, %r : (i16, i16) -> i16\n  %r = add %r, %v{0} : (i16, i16) -> i16\n",
-                        cmps, ssa::predicate_name(predicate), left, right, type);
+                        cmps, tac::predicate_name(predicate), left, right, type);
       ++cmps;
     }
   il += R"(  %i = add %i, 16 : (i16, i16) -> i16

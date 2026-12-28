@@ -55,9 +55,9 @@ TEST_CASE("Pep/10 copy selection", "[scope:core][scope:core.compile][kind:int][a
   }};
   constexpr std::array<std::pair<std::string_view, u16>, 3> returns{{{"%a", 0x1234}, {"%b", 0x5A79}, {"%d", 0x9BCD}}};
   for (const auto &[returned, expected] : returns) {
-    ssa::Module module;
+    tac::Module module;
     support::SourceFileTable sources;
-    const ssa::Function &fn = parse_function(fmt::format(fmt::runtime(moves), returned), module, sources);
+    const tac::Function &fn = parse_function(fmt::format(fmt::runtime(moves), returned), module, sources);
     for (std::size_t i = 0; i < assignments.size(); ++i) {
       CAPTURE(returned, i);
       check_code(caller, select_code(fn, module, {assignments[i]}), module, expected);

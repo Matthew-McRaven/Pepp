@@ -17,7 +17,7 @@
 
 #include <catch/catch.hpp>
 #include <string>
-#include "core/compile/ir_ssa/verifier.hpp"
+#include "core/compile/ir_tac/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
@@ -27,7 +27,7 @@ TEST_CASE("C lowering copies the constant image of an initializer",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
-    ssa::Module module;
+    tac::Module module;
     lower_source(ctx,
                  "int *q = (int[]){1, 2};\n"
                  "int f(int v) { int a[4] = {[2] = 1, [3] = v}; return a[3]; }\n"
@@ -35,12 +35,12 @@ TEST_CASE("C lowering copies the constant image of an initializer",
                  "char h(void) { char s[4] = \"hi\"; return s[1]; }\n",
                  module);
     REQUIRE(module.functions.size() == 3);
-    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    for (const auto &fn : module.functions) CHECK(tac::verify_ssa(*fn, module).empty());
     const u64 int_size = layout.int_spec(IntKind::Int).size;
     const u64 int_bits = 8 * int_size;
     const std::string text = module_text(module);
     CHECK(text.contains(fmt::format("@.compoundliteral = internal global <{{ i{0} 1, i{0} 2 }}>", int_bits)));
-    CHECK(text.contains(fmt::format("@q = global <{{ i{} @.compoundliteral }}>", ssa::pointer_type(layout).bits)));
+    CHECK(text.contains(fmt::format("@q = global <{{ i{} @.compoundliteral }}>", tac::pointer_type(layout).bits)));
     // The image holds zeros for a non-constant element, and a store after the blit fills it.
     CHECK(text.contains(
         fmt::format("@.const = internal constant <{{ [{} x i8] zeroinitializer, i{} 1, [{} x i8] zeroinitializer }}>",
@@ -63,7 +63,7 @@ TEST_CASE("C lowering exports a plain inline definition in GNU C89",
   CompileOptions c89;
   c89.std = LangStandard::C89;
   CompileContext ctx(pep10_data_layout(), c89);
-  ssa::Module module;
+  tac::Module module;
   lower_source(ctx, "inline int f(void) { return 1; }\n", module);
   CHECK(function_text(module, 0).contains("define @f("));
 }

@@ -19,7 +19,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
-#include "core/compile/ir_ssa/aggregate_type.hpp"
+#include "core/compile/ir_tac/aggregate_type.hpp"
 
 namespace pepp::tc::c {
 
@@ -31,22 +31,22 @@ bts::StringID unique_type_name(ModuleState &state, const RecordType &record) {
 }
 } // namespace
 
-ssa::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site) {
+tac::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site) {
   if (const auto cached = state.record_types.find(&record); cached != state.record_types.end()) return cached->second;
   else if (!record.is_complete()) throw LowerError{LowerErrorCode::IncompleteRecord, site};
   const ObjectLayout layout = record.layout();
   // The verifier rejects a field with no elements.
   if (layout.size == 0 || layout.size > std::numeric_limits<u32>::max())
     throw LowerError{LowerErrorCode::RecordSize, site};
-  ssa::Module &module = state.module;
-  const ssa::Field bytes[] = {{ssa::DataType{ssa::Encoding::Bits, 8}, static_cast<u32>(layout.size)}};
-  const ssa::AggregateType type{.name = unique_type_name(state, record),
-                                .fields = module.arena.copy_array<ssa::Field>(bytes),
+  tac::Module &module = state.module;
+  const tac::Field bytes[] = {{tac::DataType{tac::Encoding::Bits, 8}, static_cast<u32>(layout.size)}};
+  const tac::AggregateType type{.name = unique_type_name(state, record),
+                                .fields = module.arena.copy_array<tac::Field>(bytes),
                                 .declared_alignment = layout.align,
                                 .layout = layout};
-  if (ssa::object_layout(type, module.types, module.layout) != layout)
+  if (tac::object_layout(type, module.types, module.layout) != layout)
     throw std::logic_error("get_or_create_record_type: the IL layout differs from the C layout");
-  const ssa::TypeID id{static_cast<u32>(module.types.size())};
+  const tac::TypeID id{static_cast<u32>(module.types.size())};
   module.types.push_back(type);
   state.record_types.emplace(&record, id);
   return id;

@@ -23,19 +23,19 @@
 
 namespace pepp::tc::backend {
 
-std::vector<std::vector<ssa::TmpID>> color_slots(const ssa::Function &fn, const regalloc::InstructionCFG &cfg,
+std::vector<std::vector<tac::TmpID>> color_slots(const tac::Function &fn, const regalloc::InstructionCFG &cfg,
                                                  const regalloc::InstructionLiveness &liveness,
-                                                 const ssa::LoopInfo &loops, std::span<const ssa::TmpID> tmps) {
+                                                 const tac::LoopInfo &loops, std::span<const tac::TmpID> tmps) {
   // Group by size, since selection may store one word of a result before it reads the next word of an operand.
-  std::vector<std::pair<u32, std::vector<ssa::TmpID>>> groups;
-  for (const ssa::TmpID tmp : tmps) {
-    const u32 size = ssa::size_of(fn.tmps[tmp.value].cls);
+  std::vector<std::pair<u32, std::vector<tac::TmpID>>> groups;
+  for (const tac::TmpID tmp : tmps) {
+    const u32 size = tac::size_of(fn.tmps[tmp.value].cls);
     auto group = std::ranges::lower_bound(groups, size, {}, [](const auto &entry) { return entry.first; });
     if (group == groups.end() || group->first != size) group = groups.insert(group, {size, {}});
     group->second.push_back(tmp);
   }
 
-  std::vector<std::vector<ssa::TmpID>> ret;
+  std::vector<std::vector<tac::TmpID>> ret;
   for (const auto &[size, group] : groups) {
     const std::vector<u32> colors = bts::chaitin_coloring(regalloc::build_tmp_conflict_graph(fn, cfg, liveness, group),
                                                           regalloc::find_copy_hints(fn, loops, group));

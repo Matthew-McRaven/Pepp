@@ -19,32 +19,32 @@
 #include <catch/catch.hpp>
 #include <string>
 #include "../parse/parser.hpp"
-#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_tac/module.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/lower/lower.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "core/langs/tac/printer.hpp"
 
 namespace c_lower_test {
 
 using namespace c_parser_test;
 
 // Lowers the source into the module, requires no errors, then resets the context.
-inline void lower_source(CompileContext &ctx, std::string source, ssa::Module &module) {
-  lower_to_ssa(ctx, parse_source(ctx, std::move(source)), module);
+inline void lower_source(CompileContext &ctx, std::string source, tac::Module &module) {
+  lower_to_tac(ctx, parse_source(ctx, std::move(source)), module);
   REQUIRE_FALSE(ctx.has_errors());
   ctx.reset();
 }
 
 // Returns the text of the module without source locations.
-inline std::string module_text(const ssa::Module &module) {
+inline std::string module_text(const tac::Module &module) {
   const support::SourceFileTable sources;
-  return ssa::to_string(module, sources, {.debug_info = false});
+  return tac::to_string(module, sources, {.debug_info = false});
 }
 
 // Returns the text of the module's function at the index, without source locations.
-inline std::string function_text(const ssa::Module &module, std::size_t index) {
+inline std::string function_text(const tac::Module &module, std::size_t index) {
   const support::SourceFileTable sources;
-  return ssa::to_string(*module.functions[index], module, sources, {.debug_info = false});
+  return tac::to_string(*module.functions[index], module, sources, {.debug_info = false});
 }
 
 } // namespace c_lower_test

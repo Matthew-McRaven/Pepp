@@ -28,7 +28,7 @@
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/format.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/figure_build.hpp"
@@ -71,7 +71,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
     return compile(ctx, pp, pp.open_file(path),
-                   {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
+                   {.level = tac::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
   } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }

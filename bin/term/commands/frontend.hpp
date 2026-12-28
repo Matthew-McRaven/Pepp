@@ -26,7 +26,7 @@
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/target/data_layout.hpp"
 
-namespace pepp::tc::ssa {
+namespace pepp::tc::tac {
 struct Module;
 }
 
@@ -35,8 +35,8 @@ namespace term {
 // Returns the layout for a -march value. If there is none, prints an error and returns nullopt.
 std::optional<pepp::tc::DataLayout> parse_march(std::string_view march);
 // Reads an IL file into the module. A file's target must match -march, and a file without one takes that layout.
-bool parse_il(pepp::tc::ssa::Module &module, pepp::tc::support::SourceFileTable &sources, std::string_view input_file,
-              std::string_view march);
+bool parse_tac(pepp::tc::tac::Module &module, pepp::tc::support::SourceFileTable &sources, std::string_view input_file,
+               std::string_view march);
 // Returns the contents of a regular file, or nullopt if it cannot be read.
 std::optional<std::string> read_text(std::string_view path);
 // Returns the name of an input file for diagnostics and debug information. For "-", returns "<stdin>".
@@ -51,7 +51,8 @@ void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp:
                        const pepp::tc::PresumedLocationOf &presumed_location = {});
 // Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
 bool write_output(const std::string &path, std::string_view text);
-// Rewrites arguments of cc, cpp and il that CLI11 misreads (e.g., -MD as -M -D, or a bare -O taking the next argument).
+// Rewrites arguments of cc, cpp and tac that CLI11 misreads (e.g., -MD as -M -D, or a bare -O taking the next
+// argument).
 void replace_gcc_options(std::vector<const char *> &args);
 
 } // namespace term

@@ -21,64 +21,64 @@
 #include <variant>
 #include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/backend/pep10/unsupported.hpp"
-#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_tac/data_type.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
-ValueLocation VirtRegMap::location_of(ssa::Ref ref) const {
+ValueLocation VirtRegMap::location_of(tac::Ref ref) const {
   // undef may be any value, so choose 0, as the interpreter does.
-  if (ref == ssa::undef) return immediate_location(0);
+  if (ref == tac::undef) return immediate_location(0);
   else if (!ref.is_tmp()) {
-    const std::optional<ssa::BaseOffset> constant = ssa::constant_base_offset(_info.fn, ref);
+    const std::optional<tac::BaseOffset> constant = tac::constant_base_offset(_info.fn, ref);
     if (!constant) unsupported("a constant other than an integer or an address");
     return location_of(*constant);
   }
 
-  const ssa::TmpID tmp = ref.tmp_id();
-  if (const ssa::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
+  const tac::TmpID tmp = ref.tmp_id();
+  if (const tac::BaseOffset *known = _info.base_offsets.find(tmp)) return location_of(*known);
   else if (const regalloc::RegisterID reg = _registers[tmp.value]) return {reg};
   else if (const auto memory = equivalent_memory_location(tmp)) return *memory;
   else if (_labels[tmp.value]) return slot_location(tmp);
   else unsupported("a temporary with neither a register nor a slot label");
 }
 
-ValueLocation VirtRegMap::location_of(const ssa::BaseOffset &value) const {
+ValueLocation VirtRegMap::location_of(const tac::BaseOffset &value) const {
   if (const auto *symbol = std::get_if<bts::StringID>(&value.base)) return symbol_location(*symbol, value.offset);
-  else if (const auto *slot = std::get_if<ssa::TmpID>(&value.base))
+  else if (const auto *slot = std::get_if<tac::TmpID>(&value.base))
     return {.slot_address = slot_location(*slot, value.offset).operand};
   else return immediate_location(value.offset);
 }
 
-std::optional<ValueLocation> VirtRegMap::equivalent_memory_location(ssa::TmpID tmp) const {
+std::optional<ValueLocation> VirtRegMap::equivalent_memory_location(tac::TmpID tmp) const {
   const auto &address = _info.equivalent_memory[tmp.value];
   if (!address || _registers[tmp.value]) return std::nullopt;
   return memory_location(location_of(*address));
 }
 
-const ssa::IndexedAddress *VirtRegMap::find_indexed_address(ssa::TmpID pointer) const {
+const tac::IndexedAddress *VirtRegMap::find_indexed_address(tac::TmpID pointer) const {
   const auto &indexed = _info.indexed_addresses[pointer.value];
   if (!indexed) return nullptr;
   // For a symbol or integer, indexing saves an instruction only if X holds the pointer.
-  else if (!ssa::base_tmp(indexed->known_address) && _registers[pointer.value] != register_x) return nullptr;
+  else if (!tac::base_tmp(indexed->known_address) && _registers[pointer.value] != register_x) return nullptr;
   return &*indexed;
 }
 
-std::optional<ValueLocation> VirtRegMap::indexed_location(ssa::Ref pointer) const {
+std::optional<ValueLocation> VirtRegMap::indexed_location(tac::Ref pointer) const {
   if (!pointer.is_tmp()) return std::nullopt;
-  const ssa::IndexedAddress *indexed = find_indexed_address(pointer.tmp_id());
+  const tac::IndexedAddress *indexed = find_indexed_address(pointer.tmp_id());
   if (!indexed) return std::nullopt;
   return indexed_memory_location(location_of(indexed->known_address));
 }
 
-ValueLocation VirtRegMap::word_location(ssa::Ref ref, u32 word) const {
-  if (ref == ssa::undef) return immediate_location(0);
+ValueLocation VirtRegMap::word_location(tac::Ref ref, u32 word) const {
+  if (ref == tac::undef) return immediate_location(0);
 
-  std::optional<ssa::BaseOffset> constant;
-  if (!ref.is_tmp()) constant = ssa::constant_base_offset(_info.fn, ref);
-  else if (const ssa::BaseOffset *known = _info.base_offsets.find(ref.tmp_id())) constant = *known;
+  std::optional<tac::BaseOffset> constant;
+  if (!ref.is_tmp()) constant = tac::constant_base_offset(_info.fn, ref);
+  else if (const tac::BaseOffset *known = _info.base_offsets.find(ref.tmp_id())) constant = *known;
   else if (_registers[ref.index]) throw std::logic_error("VirtRegMap: a wide temporary has a register");
   else {
-    const u32 offset = word_offset(ssa::size_of(_info.fn.tmps[ref.index].cls), word);
+    const u32 offset = word_offset(tac::size_of(_info.fn.tmps[ref.index].cls), word);
     if (const auto memory = equivalent_memory_location(ref.tmp_id())) return with_offset(*memory, offset);
     else return slot_location(ref.tmp_id(), offset);
   }
@@ -87,7 +87,7 @@ ValueLocation VirtRegMap::word_location(ssa::Ref ref, u32 word) const {
   return immediate_location(constant->offset >> (8 * word_bytes * word));
 }
 
-ValueLocation VirtRegMap::slot_location(ssa::TmpID tmp, i64 offset) const {
+ValueLocation VirtRegMap::slot_location(tac::TmpID tmp, i64 offset) const {
   const asmb::SymbolReference reference{.target = {.symbol = _labels[tmp.value], .addend = offset}, .size = word_bytes};
   return {{}, pep::AddrMode::S, reference};
 }
@@ -100,19 +100,19 @@ ValueLocation VirtRegMap::hidden_pointer_location() const {
   return {{}, pep::AddrMode::S, word_immediate(_frame.size + return_address_bytes)};
 }
 
-bool VirtRegMap::is_register_used(regalloc::RegisterID reg, ssa::ProgramPoint point) const {
+bool VirtRegMap::is_register_used(regalloc::RegisterID reg, tac::ProgramPoint point) const {
   // Ignore the result, since the instruction writes it last. Callers must push an operand sharing the result's register
   // before overwriting that register.
-  const ssa::Ref result = point.ins() ? point.ins()->to : ssa::Ref{};
-  const auto holds = [&](ssa::TmpID tmp) { return ssa::Ref::tmp(tmp) != result && _registers[tmp.value] == reg; };
+  const tac::Ref result = point.ins() ? point.ins()->to : tac::Ref{};
+  const auto holds = [&](tac::TmpID tmp) { return tac::Ref::tmp(tmp) != result && _registers[tmp.value] == reg; };
   return std::ranges::any_of(_info.liveness.live_after(point), holds);
 }
 
-bool VirtRegMap::is_read(ssa::TmpID tmp) const { return !_info.use_defs.uses(tmp).empty(); }
+bool VirtRegMap::is_read(tac::TmpID tmp) const { return !_info.use_defs.uses(tmp).empty(); }
 
-bool VirtRegMap::shares_slot(ssa::Ref ref, ssa::TmpID tmp) const {
+bool VirtRegMap::shares_slot(tac::Ref ref, tac::TmpID tmp) const {
   if (!ref.is_tmp()) return false;
-  const ssa::TmpID source = ref.tmp_id();
+  const tac::TmpID source = ref.tmp_id();
   return !_registers[source.value] && !_registers[tmp.value] && !_info.base_offsets.find(source) &&
          _frame.offsets[source.value] == _frame.offsets[tmp.value];
 }

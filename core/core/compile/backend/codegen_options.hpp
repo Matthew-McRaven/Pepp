@@ -17,7 +17,7 @@
 #pragma once
 
 #include <cstddef>
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/compile/regalloc/register_assignment.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
@@ -38,6 +38,6 @@ struct CodeGenOptions {
   CodeGenOptimizations optimizations = CodeGenOptimizations::None;
 };
 
-CodeGenOptions default_codegen_options(ssa::OptimizationLevel level);
+CodeGenOptions default_codegen_options(tac::OptimizationLevel level);
 
 } // namespace pepp::tc::backend

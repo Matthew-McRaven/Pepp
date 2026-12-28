@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include "parse_function.hpp"
+
+// A function with a diamond followed by a loop.
+struct DiamondLoop {
+  pepp::tc::tac::Module module;
+  pepp::tc::support::SourceFileTable sources;
+  pepp::tc::tac::Function &fn = parse_function(R"(define @f() {
+^start:
+  brif 0, ^left, ^right
+^left:
+  jump ^join
+^right:
+  jump ^join
+^join:
+  jump ^header
+^header:
+  brif 0, ^body, ^done
+^body:
+  jump ^header
+^done:
+  ret
+}
+)",
+                                               module, sources);
+  pepp::tc::tac::Block *start = find_block(fn, module, "start");
+  pepp::tc::tac::Block *left = find_block(fn, module, "left");
+  pepp::tc::tac::Block *right = find_block(fn, module, "right");
+  pepp::tc::tac::Block *join = find_block(fn, module, "join");
+  pepp::tc::tac::Block *header = find_block(fn, module, "header");
+  pepp::tc::tac::Block *body = find_block(fn, module, "body");
+  pepp::tc::tac::Block *done = find_block(fn, module, "done");
+};

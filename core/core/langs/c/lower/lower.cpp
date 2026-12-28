@@ -21,7 +21,7 @@
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
-#include "core/compile/ir_ssa/verifier.hpp"
+#include "core/compile/ir_tac/verifier.hpp"
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/function.hpp"
@@ -45,14 +45,14 @@ void lower_declaration(ModuleState &module_state, const Declaration &declaration
 // Adds a declaration for each used function that no lowered function defines, in order of first use. Skips a function
 // that arrange_free_function_type rejects. A record result defines its IL type, even if the function is skipped.
 void declare_undefined_functions(ModuleState &module_state) {
-  ssa::Module &module = module_state.module;
+  tac::Module &module = module_state.module;
   std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> defined;
   for (const auto &fn : module.functions) defined.insert(fn->name);
   for (const auto &[symbol, type] : module_state.used_functions) {
     if (defined.contains(symbol)) continue;
     try {
       const auto info = arrange_free_function_type(module_state, *type, {});
-      const std::span<ssa::AbiParam> params = module.arena.copy_array<ssa::AbiParam>(info.params);
+      const std::span<tac::AbiParam> params = module.arena.copy_array<tac::AbiParam>(info.params);
       module.declarations.push_back(
           {.name = symbol,
            .signature = {.params = params, .result = info.result, .variadic = type->prototype == Prototype::Variadic}});
@@ -63,9 +63,9 @@ void declare_undefined_functions(ModuleState &module_state) {
 }
 } // namespace
 
-void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module &module) {
+void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module) {
   module.layout = ctx.layout();
-  module.form = ssa::IlForm::SSA;
+  module.form = tac::TACForm::SSA;
   ModuleState module_state(ctx, module);
   for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions}) {
     for (const Declaration &declaration : declarations) {
@@ -79,8 +79,8 @@ void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module 
     }
   }
   declare_undefined_functions(module_state);
-  if (const auto errors = ssa::verify(module); !errors.empty())
-    throw std::logic_error("lower_to_ssa: " + ssa::to_string(errors.front().code, errors.front().argument));
+  if (const auto errors = tac::verify(module); !errors.empty())
+    throw std::logic_error("lower_to_tac: " + tac::to_string(errors.front().code, errors.front().argument));
 }
 
 } // namespace pepp::tc::c

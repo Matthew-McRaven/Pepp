@@ -20,7 +20,7 @@
 #include <functional>
 #include <span>
 #include <vector>
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/ds/opaque_handle.hpp"
@@ -49,7 +49,7 @@ inline constexpr std::size_t default_max_assignments = 3000;
 // Callers must pass a cost function returning infinity for an assignment invalid for the target, and a finite cost when
 // every variable alive at the vertex is in memory. Its result must depend only on the registers of those variables.
 // Throws std::logic_error if no assignment has a finite cost.
-RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
+RegisterAssignment assign_registers(const tac::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
                                     u8 register_count,
                                     const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
                                     std::size_t max_assignments = default_max_assignments);

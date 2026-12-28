@@ -23,6 +23,6 @@ class PassLogModel : public QStandardItemModel {
   Q_OBJECT
 public:
   explicit PassLogModel(QObject *parent = nullptr);
-  // The log must come from ssa::run_passes(), which defines the counter indices.
+  // The log must come from tac::run_passes(), which defines the counter indices.
   void setLog(const pepp::tc::remarks::PassLog &log);
 };

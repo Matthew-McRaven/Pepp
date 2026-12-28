@@ -21,21 +21,21 @@
 
 namespace pepp::tc::c {
 
-std::optional<ssa::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept {
+std::optional<tac::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept {
   // nullptr_t has the size and alignment of a pointer to a character type (C23 7.21.2p3).
-  if (is_pointer(type) || is_nullptr_t(type)) return ssa::pointer_class(layout);
+  if (is_pointer(type) || is_nullptr_t(type)) return tac::pointer_class(layout);
   const auto traits = integer_traits(type);
   const auto size = object_layout(type, layout);
   if (!traits || !size) return std::nullopt;
   // A type of rank at most int holds a value extended to the class of int, since the integer promotions widen it before
   // any arithmetic (C23 6.3.1.1p2).
-  else if (has_rank_at_most_int(type)) return ssa::integer_class(layout, IntKind::Int);
+  else if (has_rank_at_most_int(type)) return tac::integer_class(layout, IntKind::Int);
   // Reject a _BitInt with padding bits, since each operation would need an extension.
   else if (traits->width != 8 * size->size) return std::nullopt;
   // Reject a _BitInt narrower than int (e.g., _BitInt(8)). C23 does not promote it, and the IL holds every value
   // narrower than int in the class of int.
   else if (size->size < layout.int_t.size) return std::nullopt;
-  else return ssa::integer_class(static_cast<u8>(size->size));
+  else return tac::integer_class(static_cast<u8>(size->size));
 }
 
 std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataLayout &layout) noexcept {
@@ -45,21 +45,21 @@ std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataL
   return IntegerTraits{static_cast<u16>(8 * size->size), false};
 }
 
-ssa::DataType integer_data_type(bool is_signed, u8 bits) noexcept {
-  return {is_signed ? ssa::Encoding::Signed : ssa::Encoding::Unsigned, bits};
+tac::DataType integer_data_type(bool is_signed, u8 bits) noexcept {
+  return {is_signed ? tac::Encoding::Signed : tac::Encoding::Unsigned, bits};
 }
 
-ssa::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept {
-  return qualifiers.is_volatile ? ssa::MemFlags::Volatile : ssa::MemFlags{};
+tac::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept {
+  return qualifiers.is_volatile ? tac::MemFlags::Volatile : tac::MemFlags{};
 }
 
-std::optional<ssa::DataType> sub_word_type(const ObjectAccess &access) noexcept {
-  if (access.load.bits >= 8 * ssa::size_of(access.cls)) return std::nullopt;
+std::optional<tac::DataType> sub_word_type(const ObjectAccess &access) noexcept {
+  if (access.load.bits >= 8 * tac::size_of(access.cls)) return std::nullopt;
   return access.load;
 }
 
-ssa::DataType abi_type(const ObjectAccess &access) noexcept {
-  return sub_word_type(access).value_or(ssa::data_type_of(access.cls));
+tac::DataType abi_type(const ObjectAccess &access) noexcept {
+  return sub_word_type(access).value_or(tac::data_type_of(access.cls));
 }
 
 std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept {

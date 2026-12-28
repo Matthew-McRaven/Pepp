@@ -22,8 +22,8 @@ using namespace c_lower_test;
 TEST_CASE("C lowering records source locations",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
   CompileContext ctx(pep10_data_layout());
-  ssa::Module module;
-  lower_to_ssa(ctx,
+  tac::Module module;
+  lower_to_tac(ctx,
                parse_source(ctx, "#define TWICE(x) ((x) * 2)\n"
                                  "int f(int n) {\n"
                                  "  int y = n;\n"
@@ -35,7 +35,7 @@ TEST_CASE("C lowering records source locations",
                                  "void g(void) {\n"
                                  "}\n"),
                module);
-  const std::string f = ssa::to_string(*module.functions[0], module, ctx.sources());
+  const std::string f = tac::to_string(*module.functions[0], module, ctx.sources());
   CAPTURE(f);
   CHECK(f.contains(R"(%n.addr = alloc 2 {align = 2, loc = ["main.c", 2, 11]})"));
   CHECK(f.contains(R"(%y = alloc 2 {align = 2, loc = ["main.c", 3, 7]})"));
@@ -46,5 +46,5 @@ TEST_CASE("C lowering records source locations",
   CHECK(f.contains(R"(= load %y {loc = ["renamed.c", 40, 10]})"));
   CHECK(f.contains(R"(ret %4 {loc = ["renamed.c", 40, 3]})"));
   // The implicit return of g takes the location of its closing brace.
-  CHECK(ssa::to_string(*module.functions[1], module, ctx.sources()).contains(R"(ret {loc = ["renamed.c", 43, 1]})"));
+  CHECK(tac::to_string(*module.functions[1], module, ctx.sources()).contains(R"(ret {loc = ["renamed.c", 43, 1]})"));
 }

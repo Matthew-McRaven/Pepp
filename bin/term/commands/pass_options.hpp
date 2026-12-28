@@ -21,9 +21,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/pass_context.hpp"
+#include "core/compile/ir_tac/pass_manager.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/ds/line_diff.hpp"
 
 namespace CLI {
@@ -44,22 +44,22 @@ struct DiffFormat {
   std::string render(const pepp::bts::LineDiff &lines) const;
 };
 
-// The options shared by cc and il.
+// The options shared by cc and tac.
 struct PipelineOptions {
-  std::optional<pepp::tc::ssa::OptimizationLevel> level;
-  pepp::tc::ssa::OptBisect opt_bisect;
+  std::optional<pepp::tc::tac::OptimizationLevel> level;
+  pepp::tc::tac::OptBisect opt_bisect;
   bool print_pipeline = false;
   bool verify_each = false;
 };
 
-// Adds the options of il that inspect and verify passes.
+// Adds the options of tac that inspect and verify passes.
 struct PassOptions : PipelineOptions {
   std::vector<pepp::tc::Pass> passes;
   std::vector<pepp::tc::Pass> after;
   std::vector<pepp::tc::Pass> remarks;
   std::vector<std::string> functions;
   std::string log_file;
-  pepp::tc::ssa::PrintIRMode print_ir_mode = pepp::tc::ssa::PrintIRMode::None;
+  pepp::tc::tac::PrintIRMode print_ir_mode = pepp::tc::tac::PrintIRMode::None;
   DiffFormat diff_format;
   bool stats = false;
   bool time_passes = false;
@@ -67,7 +67,7 @@ struct PassOptions : PipelineOptions {
   bool verify_determinism = false;
   bool verify_round_trip = false;
 
-  pepp::tc::ssa::PrintIROptions print_ir_options() const;
+  pepp::tc::tac::PrintIROptions print_ir_options() const;
 };
 
 // Returns the -O option.
@@ -80,11 +80,11 @@ std::vector<pepp::tc::Pass> limit_passes(std::span<const pepp::tc::Pass> passes,
 // Prints the passes to stdout in the form accepted by --passes.
 void print_pass_list(std::span<const pepp::tc::Pass> passes);
 // Runs the passes. On failure, prints the command line with --passes and the verification flags appended.
-void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,
-                       pepp::tc::remarks::PassLog &log, pepp::tc::ssa::PassContext &context, const PassOptions &options,
-                       const pepp::tc::ssa::PrintIROptions &print_ir, std::string_view command);
+void run_pass_pipeline(pepp::tc::tac::Module &module, std::span<const pepp::tc::Pass> passes,
+                       pepp::tc::remarks::PassLog &log, pepp::tc::tac::PassContext &context, const PassOptions &options,
+                       const pepp::tc::tac::PrintIROptions &print_ir, std::string_view command);
 bool check_log_destination(std::string_view log_file, std::string_view output_file);
 bool write_pass_reports(const pepp::tc::remarks::PassLog &log, const PassOptions &options,
-                        const pepp::tc::ssa::PrintIROptions &print_ir);
+                        const pepp::tc::tac::PrintIROptions &print_ir);
 
 } // namespace term

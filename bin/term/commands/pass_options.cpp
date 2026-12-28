@@ -30,11 +30,11 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
-#include "core/compile/ir_ssa/il_counters.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
+#include "core/compile/ir_tac/pass_manager.hpp"
+#include "core/compile/ir_tac/tac_counters.hpp"
 #include "core/ds/line_diff.hpp"
-#include "core/langs/ssa/parser.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "core/langs/tac/parser.hpp"
+#include "core/langs/tac/printer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "frontend.hpp"
 
@@ -55,8 +55,8 @@ std::vector<Pass> parse_passes(std::string_view option, const std::vector<std::s
 }
 
 // Returns the level closest to GCC's -O<text>, or nullopt if GCC rejects the text.
-std::optional<ssa::OptimizationLevel> parse_level(std::string_view text) {
-  using enum ssa::OptimizationLevel;
+std::optional<tac::OptimizationLevel> parse_level(std::string_view text) {
+  using enum tac::OptimizationLevel;
   if (text == "0") return O0;
   else if (text == "1" || text == "g") return O1;
   else if (text == "s" || text == "z" || text == "fast") return O2;
@@ -98,11 +98,11 @@ void print_diff(Pass pass, const remarks::FunctionRecord &fn, std::string_view b
 // in each run, so print only its value.
 void print_stats(Pass pass, const remarks::FunctionRecord &fn, std::span<const u64> before) {
   for (u32 i = 0; i < fn.counters.size(); ++i) {
-    const u64 previous_count = i < ssa::first_pass_counter && i < before.size() ? before[i] : 0;
+    const u64 previous_count = i < tac::first_pass_counter && i < before.size() ? before[i] : 0;
     const u64 current_count = fn.counters[i];
     if (previous_count == current_count) continue;
-    const auto name = ssa::counter_name(pass, i);
-    if (i >= ssa::first_pass_counter) {
+    const auto name = tac::counter_name(pass, i);
+    if (i >= tac::first_pass_counter) {
       std::cerr << fmt::format("{} @{}: {} {}\n", to_string(pass), fn.name, name, current_count);
     } else {
       const bool increased = current_count > previous_count;
@@ -118,8 +118,8 @@ struct FunctionSnapshot {
   std::string_view text;
 };
 
-void print_pass_reports(const remarks::PassLog &log, const PassOptions &options, const ssa::PrintIROptions &print_ir) {
-  const bool show_diffs = print_ir.mode == ssa::PrintIRMode::ChangedFunctions;
+void print_pass_reports(const remarks::PassLog &log, const PassOptions &options, const tac::PrintIROptions &print_ir) {
+  const bool show_diffs = print_ir.mode == tac::PrintIRMode::ChangedFunctions;
   std::unordered_map<std::string_view, FunctionSnapshot> previous;
   for (const auto &run : log.runs) {
     if (print_ir.should_print_after_pass(run.pass)) print_after_pass(run);
@@ -139,13 +139,13 @@ void print_pass_reports(const remarks::PassLog &log, const PassOptions &options,
   }
 }
 
-void print_remarks(const remarks::PassLog &log, const ssa::PrintIROptions &print_ir) {
+void print_remarks(const remarks::PassLog &log, const tac::PrintIROptions &print_ir) {
   for (const auto &run : log.runs)
     for (const auto &fn : run.functions) {
       if (!print_ir.is_function_in_print_list(fn.name)) continue;
       for (const auto &remark : fn.remarks) {
         if (remark.location) std::cerr << fmt::format("{}:{}: ", remark.location->file, remark.location->line);
-        const auto &info = ssa::remark_info(run.pass, remark.name);
+        const auto &info = tac::remark_info(run.pass, remark.name);
         std::cerr << fmt::format("remark: @{}: {} [{} {} {}]\n", fn.name, format_message(remark, info),
                                  to_string(run.pass), to_string(info.type), info.name);
       }
@@ -161,7 +161,7 @@ void print_timings(const remarks::PassLog &log) {
 
 // Returns the module's instruction count after a run.
 i64 instruction_count(const remarks::PassRun &run) {
-  return static_cast<i64>(run.counters[std::to_underlying(ssa::IlCounter::Instructions)]);
+  return static_cast<i64>(run.counters[std::to_underlying(tac::TACCounter::Instructions)]);
 }
 
 void print_pass_summary(const remarks::PassLog &log) {
@@ -191,10 +191,10 @@ std::string pass_list_text(std::span<const Pass> passes) {
 }
 
 // Parses IL written by the printer into an empty module. Throws std::logic_error if the parser rejects the text.
-void parse_printed(std::string_view text, ssa::Module &module, support::SourceFileTable &sources,
+void parse_printed(std::string_view text, tac::Module &module, support::SourceFileTable &sources,
                    std::string_view origin) {
   DiagnosticTable diagnostics;
-  ssa::parse(diagnostics, module, sources, text, sources.find_or_add("printed.ssa"));
+  tac::parse(diagnostics, module, sources, text, sources.find_or_add("printed.pept"));
   if (diagnostics.count(Severity::Error) == 0) return;
   print_diagnostics(diagnostics, sources);
   throw std::logic_error(fmt::format("the IL printed {} does not parse", origin));
@@ -207,14 +207,14 @@ void require_same_text(std::string_view expected, std::string_view actual, std::
 }
 
 // Throws std::logic_error if the printed module does not parse, or if the parsed copy prints differently.
-void verify_round_trip(const ssa::Module &module, const support::SourceFileTable &sources, Pass pass) {
-  const auto text = ssa::to_string(module, sources);
+void verify_round_trip(const tac::Module &module, const support::SourceFileTable &sources, Pass pass) {
+  const auto text = tac::to_string(module, sources);
   const auto origin = fmt::format("after {}", to_string(pass));
   support::SourceFileTable parsed_sources;
-  ssa::Module parsed;
+  tac::Module parsed;
   parse_printed(text, parsed, parsed_sources, origin);
   const auto mismatch = fmt::format("the IL printed {} changes when reparsed:", origin);
-  require_same_text(text, ssa::to_string(parsed, parsed_sources), mismatch);
+  require_same_text(text, tac::to_string(parsed, parsed_sources), mismatch);
 }
 
 // Parses the text twice, runs the passes on each module, and throws std::logic_error if the two print differently.
@@ -222,19 +222,19 @@ void verify_determinism(std::string_view input, std::span<const Pass> passes) {
   std::array<std::string, 2> results;
   for (auto &result : results) {
     support::SourceFileTable sources;
-    ssa::Module module;
+    tac::Module module;
     remarks::PassLog log;
     parse_printed(input, module, sources, "before the first pass");
-    ssa::PassContext context(sources);
-    ssa::run_passes(module, passes, log, context, {.records_il = false});
-    result = ssa::to_string(module, sources);
+    tac::PassContext context(sources);
+    tac::run_passes(module, passes, log, context, {.records_tac = false});
+    result = tac::to_string(module, sources);
   }
   require_same_text(results[0], results[1], "the passes gave different IL for two parses of the same input:");
 }
 
 std::string pass_log_json_text(const remarks::PassLog &log) {
-  const auto counter_name = [](Pass pass, u32 index) { return ssa::counter_name(pass, index); };
-  return remarks::pass_log_json(log, counter_name, ssa::remark_info).dump(2) + '\n';
+  const auto counter_name = [](Pass pass, u32 index) { return tac::counter_name(pass, index); };
+  return remarks::pass_log_json(log, counter_name, tac::remark_info).dump(2) + '\n';
 }
 
 // A flag that enables one verification after the passes.
@@ -253,7 +253,7 @@ const std::array verify_flags{
 
 } // namespace
 
-ssa::PrintIROptions PassOptions::print_ir_options() const { return {after, functions, print_ir_mode}; }
+tac::PrintIROptions PassOptions::print_ir_options() const { return {after, functions, print_ir_mode}; }
 
 namespace {
 CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, std::vector<Pass> &passes,
@@ -341,7 +341,7 @@ CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
 }
 
 void add_pass_options(CLI::App &command, PassOptions &options) {
-  using ssa::PrintIRMode;
+  using tac::PrintIRMode;
   auto *passes = add_pass_list_option(command, "--passes", options.passes, "Run the listed IL passes in order");
   add_pipeline_options(command, options)->excludes(passes);
   add_pass_list_option(command, "--pass-remarks", options.remarks, "Print remarks from the listed passes");
@@ -391,13 +391,14 @@ void print_pass_list(std::span<const Pass> passes) {
   std::cout << pass_list_text(passes) << '\n';
 }
 
-void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, remarks::PassLog &log,
-                       ssa::PassContext &context, const PassOptions &options, const ssa::PrintIROptions &print_ir,
+void run_pass_pipeline(tac::Module &module, std::span<const Pass> passes, remarks::PassLog &log,
+                       tac::PassContext &context, const PassOptions &options, const tac::PrintIROptions &print_ir,
                        std::string_view command) {
-  const bool records_il = options.stats || options.pass_summary || !options.log_file.empty();
-  ssa::PassRunOptions run_options{.print_ir = &print_ir, .records_il = records_il, .verify_each = options.verify_each};
+  const bool records_tac = options.stats || options.pass_summary || !options.log_file.empty();
+  tac::PassRunOptions run_options{
+      .print_ir = &print_ir, .records_tac = records_tac, .verify_each = options.verify_each};
   const bool stepped = options.verify_round_trip && !passes.empty();
-  const auto input = options.verify_determinism ? ssa::to_string(module, context.sources()) : std::string{};
+  const auto input = options.verify_determinism ? tac::to_string(module, context.sources()) : std::string{};
   const auto print_command = [&](std::size_t count) {
     if (passes.empty()) return;
     std::cerr << fmt::format("Program arguments: {} --passes={}", command, pass_list_text(passes.first(count)));
@@ -419,12 +420,12 @@ void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, remark
   };
 
   if (!stepped) {
-    ssa::run_passes(module, passes, log, context, run_options);
+    tac::run_passes(module, passes, log, context, run_options);
   } else {
     // Reject an invalid pass list before any pass runs, since each run_passes call below sees one pass.
-    ssa::check_pass_pipeline(passes, module.form);
+    tac::check_pass_pipeline(passes, module.form);
     for (; completed_passes < passes.size(); ++completed_passes) {
-      ssa::run_passes(module, passes.subspan(completed_passes, 1), log, context, run_options);
+      tac::run_passes(module, passes.subspan(completed_passes, 1), log, context, run_options);
       const auto pass = passes[completed_passes];
       check(completed_passes + 1, [&] { verify_round_trip(module, context.sources(), pass); });
     }
@@ -439,7 +440,7 @@ bool check_log_destination(std::string_view log_file, std::string_view output_fi
   return false;
 }
 
-bool write_pass_reports(const remarks::PassLog &log, const PassOptions &options, const ssa::PrintIROptions &print_ir) {
+bool write_pass_reports(const remarks::PassLog &log, const PassOptions &options, const tac::PrintIROptions &print_ir) {
   print_remarks(log, print_ir);
   print_pass_reports(log, options, print_ir);
   if (options.time_passes) print_timings(log);

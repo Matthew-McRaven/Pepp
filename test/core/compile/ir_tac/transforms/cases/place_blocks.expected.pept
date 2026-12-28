@@ -1,0 +1,29 @@
+target pep10
+form out_of_ssa
+
+define @f(%c: i32) -> i32 {
+^start:
+  brif %c, ^then, ^else
+
+^then:
+  jump ^head
+
+^else:
+  jump ^head
+
+^head:
+  %c = add %c, 1 : (i32, i32) -> i32
+  brif %c, ^done, ^back
+
+^back:
+  jump ^head
+
+^done:
+  switch %c, ^default, [1: ^one]
+
+^default:
+  ret 0
+
+^one:
+  ret 1
+}

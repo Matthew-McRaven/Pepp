@@ -32,7 +32,7 @@ namespace pepp::tc::backend::pep10 {
 
 namespace {
 // Rejects a stack frame with bytes that a 16-bit offset cannot reach.
-void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame) {
+void check_stack_frame_size(const tac::Function &fn, const tac::Module &module, const FrameLayout &frame) {
   const u32 size = frame.size + return_address_bytes + locate_arguments(fn.signature, module).stack_bytes;
   constexpr auto limit = bits::mask(word_bytes);
   if (size > limit) throw std::runtime_error(fmt::format("stack frame size ({}) exceeds limit ({})", size, limit));
@@ -40,7 +40,7 @@ void check_stack_frame_size(const ssa::Function &fn, const ssa::Module &module, 
 } // namespace
 
 regalloc::RegisterAssignment
-codegen_function(const ssa::Function &fn, const ssa::Module &module, asmb::Streamer<asmb_pep::Instruction> &streamer,
+codegen_function(const tac::Function &fn, const tac::Module &module, asmb::Streamer<asmb_pep::Instruction> &streamer,
                  const CodeGenOptions &options,
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
   using namespace bits;
@@ -62,7 +62,7 @@ codegen_function(const ssa::Function &fn, const ssa::Module &module, asmb::Strea
   // Weigh each instruction's size by an estimate of how often it runs, so that loop values get registers first.
   // Vertex 0 also pays for the prologue, since each parameter read before any write is alive on entry.
   const auto cost = [&](u32 vertex, std::span<const regalloc::RegisterID> registers) {
-    const ssa::ProgramPoint point = info.instruction_cfg.points[vertex];
+    const tac::ProgramPoint point = info.instruction_cfg.points[vertex];
     const float prologue = vertex == 0 ? selector.prologue_size_in_bytes(registers) : 0;
     return prologue +
            static_cast<float>(info.loops.loop_weight(point.block)) * selector.size_in_bytes(point, registers);

@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/compile/backend/pep10/virt_reg_map.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/regalloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -39,7 +39,7 @@ inline pep::SharedOpBehavior store_behavior(u8 bytes) {
 class MachineIRBuilder {
 public:
   // The streamer must outlive the builder.
-  MachineIRBuilder(const ssa::Function &fn, asmb::Streamer<asmb_pep::Instruction> &streamer);
+  MachineIRBuilder(const tac::Function &fn, asmb::Streamer<asmb_pep::Instruction> &streamer);
 
   asmb::Streamer<asmb_pep::Instruction> &streamer() { return _streamer; }
   asmb::Context &context() { return _streamer.context(); }
@@ -73,11 +73,11 @@ public:
   void append_stack_address(const asmb::Operand &operand);
 
   // Returns null for the entry block.
-  core::symbol::Entry *block_label(const ssa::Block &block) const { return _block_labels[block.id]; }
+  core::symbol::Entry *block_label(const tac::Block &block) const { return _block_labels[block.id]; }
   // Returns a label for branches within the code of one IL instruction, or null in a dry run.
   core::symbol::Entry *next_local_label();
   void append_label(core::symbol::Entry *label);
-  void append_branch(pep::SharedOpBehavior behavior, const ssa::Block &target);
+  void append_branch(pep::SharedOpBehavior behavior, const tac::Block &target);
   void append_branch(pep::SharedOpBehavior behavior, core::symbol::Entry *label);
   // Appends a word holding the label's address.
   void append_address(core::symbol::Entry *label);

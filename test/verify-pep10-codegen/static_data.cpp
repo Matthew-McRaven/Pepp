@@ -66,7 +66,7 @@ define @main() -> i16 {
 }
 )");
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   parse_module(R"(@k = constant <{ i16 258 }>
 @.str = internal constant <{ [3 x i8] c"hi\x00" }>

@@ -53,8 +53,8 @@ TEST_CASE("C lowering reports unimplemented constructs",
     // Only RV32 can hold a 2^24-byte record, and only Pep/10 gives _BitInt(40) a size with no data type.
     CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
     ctx.vfs().add_file("/r.bin", "a");
-    ssa::Module module;
-    lower_to_ssa(ctx, parse_source(ctx, std::string(source)), module);
+    tac::Module module;
+    lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);
     check_messages(ctx, fmt::format("sorry, unimplemented: lowering {}", to_string(code)));
     CHECK(module.functions.empty());
   }

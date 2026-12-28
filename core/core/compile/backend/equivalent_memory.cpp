@@ -17,26 +17,26 @@
 
 #include "core/compile/backend/equivalent_memory.hpp"
 #include <algorithm>
-#include "core/compile/ir_ssa/memory_access.hpp"
+#include "core/compile/ir_tac/memory_access.hpp"
 
 namespace pepp::tc::backend {
 
 namespace {
-bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::TmpID tmp, u32 register_size_in_bytes) {
-  const ssa::Ref ref = ssa::Ref::tmp(tmp);
-  const ssa::Ins *user = use.point.ins();
-  if (use.kind == ssa::UseKind::SuccessorArgument) return false;
+bool can_read_from_memory(const tac::Function &fn, const tac::Use &use, tac::TmpID tmp, u32 register_size_in_bytes) {
+  const tac::Ref ref = tac::Ref::tmp(tmp);
+  const tac::Ins *user = use.point.ins();
+  if (use.kind == tac::UseKind::SuccessorArgument) return false;
   // For an aggregate result, the operand of a Ret is an address.
-  else if (!user) return use.point.block->terminator.op != ssa::TerminatorOp::Ret || !fn.signature.result.aggregate;
+  else if (!user) return use.point.block->terminator.op != tac::TerminatorOp::Ret || !fn.signature.result.aggregate;
   switch (user->op.opcode) {
   // A target may have no mode that reads through a pointer in memory.
-  case ssa::Opcode::Load: [[fallthrough]];
-  case ssa::Opcode::Blit: return false;
+  case tac::Opcode::Load: [[fallthrough]];
+  case tac::Opcode::Blit: return false;
   // A wider store copies one register at a time, so it may overwrite source bytes before reading them.
-  case ssa::Opcode::Store:
-    return user->args[1] != ref && ssa::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
-  case ssa::Opcode::Call: {
-    const ssa::CallSite &call = ssa::call_site(fn, *user);
+  case tac::Opcode::Store:
+    return user->args[1] != ref && tac::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
+  case tac::Opcode::Call: {
+    const tac::CallSite &call = tac::call_site(fn, *user);
     for (std::size_t i = 0; i < call.args.size(); ++i)
       if (call.args[i] == ref && call.signature.params[i].is_byval()) return false;
     return user->args[0] != ref;
@@ -45,32 +45,32 @@ bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::Tmp
   }
 }
 
-bool may_write_memory(const ssa::Ins &ins) {
+bool may_write_memory(const tac::Ins &ins) {
   switch (ins.op.opcode) {
-  case ssa::Opcode::Store: [[fallthrough]];
-  case ssa::Opcode::Blit: [[fallthrough]];
-  case ssa::Opcode::Call: [[fallthrough]];
-  case ssa::Opcode::Vaarg: [[fallthrough]];
-  case ssa::Opcode::Vastart: return true;
+  case tac::Opcode::Store: [[fallthrough]];
+  case tac::Opcode::Blit: [[fallthrough]];
+  case tac::Opcode::Call: [[fallthrough]];
+  case tac::Opcode::Vaarg: [[fallthrough]];
+  case tac::Opcode::Vastart: return true;
   default: return false;
   }
 }
 } // namespace
 
-std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Function &fn,
-                                                                   const ssa::BaseOffsets &base_offsets,
-                                                                   const ssa::UseDefLists &use_defs,
+std::vector<std::optional<tac::BaseOffset>> find_equivalent_memory(const tac::Function &fn,
+                                                                   const tac::BaseOffsets &base_offsets,
+                                                                   const tac::UseDefLists &use_defs,
                                                                    u32 register_size_in_bytes) {
-  std::vector<std::optional<ssa::BaseOffset>> ret(fn.tmps.size());
-  for (const ssa::Block *block : fn.blocks) {
+  std::vector<std::optional<tac::BaseOffset>> ret(fn.tmps.size());
+  for (const tac::Block *block : fn.blocks) {
     // The index of the first later instruction that may write memory, or of the terminator if there is none.
     u32 next_write = static_cast<u32>(block->ins.size());
     for (u32 i = next_write; i-- > 0;) {
-      const ssa::Ins &ins = block->ins[i];
-      if (ins.op.opcode == ssa::Opcode::Load && !ssa::is_volatile(ins.op) && !ssa::is_extending(ins) &&
+      const tac::Ins &ins = block->ins[i];
+      if (ins.op.opcode == tac::Opcode::Load && !tac::is_volatile(ins.op) && !tac::is_extending(ins) &&
           use_defs.def_count(ins.to.tmp_id()) == 1) {
         // The instruction at next_write may use the value, since it reads its operands before writing.
-        const auto can_read_source = [&](const ssa::Use &use) {
+        const auto can_read_source = [&](const tac::Use &use) {
           return use.point.block == block && use.point.index > i && use.point.index <= next_write &&
                  can_read_from_memory(fn, use, ins.to.tmp_id(), register_size_in_bytes);
         };

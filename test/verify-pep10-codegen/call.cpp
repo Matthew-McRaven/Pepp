@@ -115,9 +115,9 @@ g:       ADDA    2,s
 }
 
 TEST_CASE("Pep/10 omits instructions for undef", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(form tac
+  const tac::Function &fn = parse_function(R"(form out_of_ssa
 !pair = { i16, i16 }
 @w = global <{ i16 0 }>
 declare @h(i16, i16, i16 {byval = !pair})

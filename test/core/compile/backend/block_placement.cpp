@@ -19,18 +19,18 @@
 #include <catch/catch.hpp>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/predicate.hpp"
+#include "core/compile/ir_tac/analysis/cfg.hpp"
+#include "core/compile/ir_tac/predicate.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("Loop rotation", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:*]") {
   using namespace pepp::tc;
 
   // Only ^outer and ^inner rotate, since ^unsigned continues on ult, and ^bottom already tests at its end.
-  const auto is_predicate_legal = [](ssa::Predicate predicate) { return predicate != ssa::Predicate::Ult; };
-  ssa::Module module;
+  const auto is_predicate_legal = [](tac::Predicate predicate) { return predicate != tac::Predicate::Ult; };
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(form tac
+  const tac::Function &fn = parse_function(R"(form out_of_ssa
 define @f(%n: i16) {
 ^start:
   jump ^outer
@@ -54,8 +54,8 @@ define @f(%n: i16) {
 )",
                                            module, sources);
   std::vector<std::string_view> names;
-  for (const ssa::Block *block :
-       backend::rotate_loops(fn, ssa::LoopInfo(fn, ssa::ControlFlowGraph(fn)), is_predicate_legal))
+  for (const tac::Block *block :
+       backend::rotate_loops(fn, tac::LoopInfo(fn, tac::ControlFlowGraph(fn)), is_predicate_legal))
     names.push_back(module.names.text(block->name));
   CHECK(names == std::vector<std::string_view>{"start", "body", "inner", "latch", "outer", "unsigned", "count",
                                                "bottom", "done"});

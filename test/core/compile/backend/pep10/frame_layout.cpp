@@ -29,7 +29,7 @@ namespace {
 using namespace pepp::tc;
 
 // Checks the offset of each listed temporary, and that no other temporary has one.
-void check_offsets(const ssa::Function &fn, const ssa::Module &module, const backend::pep10::FrameLayout &frame,
+void check_offsets(const tac::Function &fn, const tac::Module &module, const backend::pep10::FrameLayout &frame,
                    const std::vector<std::pair<std::string_view, u32>> &offsets) {
   std::vector<std::optional<u32>> expected(fn.tmps.size());
   for (const auto &[name, offset] : offsets) expected[find_tmp(fn, module, name).value] = offset;
@@ -41,9 +41,9 @@ TEST_CASE("Pep/10 frame layout",
           "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using regalloc::RegisterID;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(!trio = { i8, i8, i8 }
+  const tac::Function &fn = parse_function(R"(!trio = { i8, i8, i8 }
 define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
 ^start:
   %byte = alloc 1 {align = 1} : (i16) -> i16
@@ -77,8 +77,8 @@ define @f(%a: i16, %b: i16, %s: i16 {byval = !trio}) -> i16 {
   CHECK(frame.size == 14);
 
   // %copy shares the slot of %x, which it is copied from twice. The first copy is from %w, and slot 0 is free too.
-  ssa::Module copy_module;
-  const ssa::Function &copy_fn = parse_function(R"(define @f() -> i16 {
+  tac::Module copy_module;
+  const tac::Function &copy_fn = parse_function(R"(define @f() -> i16 {
 ^start:
   %w = load @g : (i16) -> i16
   %x = load @g : (i16) -> i16

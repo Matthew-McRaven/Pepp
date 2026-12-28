@@ -21,7 +21,7 @@
 #include <unordered_map>
 #include <utility>
 #include "core/compile/ir_machine/attr_comment.hpp"
-#include "core/compile/ir_ssa/traversal.hpp"
+#include "core/compile/ir_tac/traversal.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -36,22 +36,22 @@ std::vector<core::symbol::Entry *> create_slot_labels(const FrameLayout &frame, 
   return ret;
 }
 
-std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> find_slot_names(const ssa::Module &module) {
+std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> find_slot_names(const tac::Module &module) {
   // The function whose temporaries have the name, or null if a second function or a symbol has it too.
-  std::unordered_map<bts::StringID, const ssa::Function *, bts::handle_hash<bts::StringID>> owners;
+  std::unordered_map<bts::StringID, const tac::Function *, bts::handle_hash<bts::StringID>> owners;
   const auto add_symbol = [&](bts::StringID name) { owners[name] = nullptr; };
-  for (const ssa::Declaration &declaration : module.declarations) add_symbol(declaration.name);
-  for (const ssa::DataDefinition &data : module.data) add_symbol(data.name);
+  for (const tac::Declaration &declaration : module.declarations) add_symbol(declaration.name);
+  for (const tac::DataDefinition &data : module.data) add_symbol(data.name);
   // An extern object has no declaration, so visit each use of an address too.
-  ssa::for_each_address_use(module.data, add_symbol);
+  tac::for_each_address_use(module.data, add_symbol);
   for (const auto &fn : module.functions) {
     add_symbol(fn->name);
-    for (const ssa::Con &con : fn->cons)
-      if (const auto *address = std::get_if<ssa::SymbolAddress>(&con.value)) add_symbol(address->symbol);
+    for (const tac::Con &con : fn->cons)
+      if (const auto *address = std::get_if<tac::SymbolAddress>(&con.value)) add_symbol(address->symbol);
   }
   for (const auto &fn : module.functions) {
-    if (ssa::is_declaration_for_linker(fn->linkage)) continue;
-    for (const ssa::Tmp &tmp : fn->tmps)
+    if (tac::is_declaration_for_linker(fn->linkage)) continue;
+    for (const tac::Tmp &tmp : fn->tmps)
       if (const auto [owner, inserted] = owners.try_emplace(tmp.name, fn.get()); owner->second != fn.get())
         owner->second = nullptr;
   }
@@ -63,7 +63,7 @@ std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> find_slot_nam
   return ret;
 }
 
-void replace_slot_labels(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame,
+void replace_slot_labels(const tac::Function &fn, const tac::Module &module, const FrameLayout &frame,
                          const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names,
                          std::span<core::symbol::Entry *> labels, asmb::Context &ctx) {
   // Include the empty name, so that a slot shared with an unnamed temporary keeps its local label.
@@ -88,7 +88,7 @@ void replace_slot_labels(const ssa::Function &fn, const ssa::Module &module, con
   }
 }
 
-void append_slot_equates(const ssa::Function &fn, const ssa::Module &module, const FrameLayout &frame,
+void append_slot_equates(const tac::Function &fn, const tac::Module &module, const FrameLayout &frame,
                          std::span<core::symbol::Entry *const> labels, asmb::StreamerBase &streamer) {
   bts::ObjectArena &arena = streamer.context().arena();
   for (std::size_t tmp = 0; tmp < frame.offsets.size(); ++tmp)
