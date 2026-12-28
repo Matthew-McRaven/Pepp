@@ -17,7 +17,7 @@
 #include "core/langs/c/parse/specifier_enum.hpp"
 #include <algorithm>
 #include <optional>
-#include <utility>
+#include <span>
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
@@ -33,6 +33,11 @@
 namespace pepp::tc::c {
 
 namespace {
+
+struct ParsedEnumerator {
+  IdentID name;
+  EnumerationConstantName constant;
+};
 
 // Returns the constant's value in its type.
 IntegerValue integer_value(const EnumerationConstantName &constant) { return {constant.value, constant.type.type}; }
@@ -54,15 +59,15 @@ std::optional<IntegerValue> increment(IntegerValue value, CompileContext &ctx) {
 
 // ['=' <constant-expression>] (C23 6.7.2.2)
 // Return the enumeration constant's value, in the type C23 6.7.2.2p11 gives a first declaration.
-std::expected<IntegerValue, ParseError>
-parse_enumerator_value(ParserState &parser, const EnumType &enumeration, const Token &name,
-                       const std::vector<std::pair<IdentID, EnumerationConstantName>> &constants) {
+std::expected<IntegerValue, ParseError> parse_enumerator_value(ParserState &parser, const EnumType &enumeration,
+                                                               const Token &name,
+                                                               std::span<const ParsedEnumerator> constants) {
   const TypeRef int_type = parser.ctx.builtin_types().get(IntKind::Int);
   const TypeRef enumerated_type = &enumeration;
   const bool has_fixed_type = enumeration.has_fixed_underlying_type();
   if (!match(parser.tokens, Punct::Eq)) {
     if (constants.empty()) return IntegerValue{0, has_fixed_type ? enumerated_type : int_type};
-    const auto next = increment(integer_value(constants.back().second), parser.ctx);
+    const auto next = increment(integer_value(constants.back().constant), parser.ctx);
     // Adding 1 must neither overflow nor wrap a fixed underlying type (C23 6.7.2.2p3).
     if (has_fixed_type && (!next || !fits(*next, enumerated_type)))
       return std::unexpected(error_at(ParseErrorCode::EnumeratorWrapped, name));
@@ -86,7 +91,7 @@ parse_enumerator_value(ParserState &parser, const EnumType &enumeration, const T
 // <enumerator> ::= <enumeration-constant> ['=' <constant-expression>] (C23 6.7.2.2)
 // Append the enumeration constant, and declare it unless the enumeration is already defined.
 std::expected<void, ParseError> parse_enumerator(ParserState &parser, const EnumType &enumeration,
-                                                 std::vector<std::pair<IdentID, EnumerationConstantName>> &constants) {
+                                                 std::vector<ParsedEnumerator> &constants) {
   const auto name = read_name(parser.tokens, parser.ctx);
   if (!name) return std::unexpected(name.error());
   auto value = parse_enumerator_value(parser, enumeration, *name, constants);
@@ -109,7 +114,7 @@ std::expected<void, ParseError> parse_enumerator(ParserState &parser, const Enum
       return declared;
   }
 
-  constants.emplace_back(name->ident_id(), constant);
+  constants.push_back({name->ident_id(), constant});
   return {};
 }
 
@@ -120,9 +125,9 @@ u64 underlying_bits(const EnumerationConstantName &constant, const BuiltinType *
 
 // Define the enumeration with an enumerator for each constant, first choosing an integer type if it has no fixed
 // underlying type.
-std::expected<void, ParseError>
-define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols, EnumType &enumeration,
-                   const std::vector<std::pair<IdentID, EnumerationConstantName>> &constants, SourceSite keyword_site) {
+std::expected<void, ParseError> define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols,
+                                                   EnumType &enumeration, std::span<const ParsedEnumerator> constants,
+                                                   SourceSite keyword_site) {
   u16 negative_bits = 0, positive_bits = 0;
   bool members_representable_by_int = true;
   for (const auto &[_, constant] : constants) {
@@ -156,9 +161,9 @@ define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols, EnumType &en
 
 // '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Return the enumeration constants in declaration order, consuming through the '}'. Callers must consume the '{' first.
-std::expected<std::vector<std::pair<IdentID, EnumerationConstantName>>, ParseError>
-parse_enumerator_list(ParserState &parser, const EnumType &enumeration) {
-  std::vector<std::pair<IdentID, EnumerationConstantName>> constants;
+std::expected<std::vector<ParsedEnumerator>, ParseError> parse_enumerator_list(ParserState &parser,
+                                                                               const EnumType &enumeration) {
+  std::vector<ParsedEnumerator> constants;
   do {
     if (const auto enumerator = parse_enumerator(parser, enumeration, constants); !enumerator)
       return std::unexpected(enumerator.error());
@@ -170,10 +175,9 @@ parse_enumerator_list(ParserState &parser, const EnumType &enumeration) {
 // Returns an error unless the constants match the enumeration's enumerators (C23 6.2.7p1, 6.7.2.3p1). The
 // enumerators may appear in any order, since 6.2.7p1 orders only structure members. Callers must pass a defined
 // enumeration.
-std::expected<void, ParseError>
-check_redefinition(const EnumType &enumeration,
-                   const std::vector<std::pair<IdentID, EnumerationConstantName>> &constants, const Token &name,
-                   SourceSite previous_site) {
+std::expected<void, ParseError> check_redefinition(const EnumType &enumeration,
+                                                   std::span<const ParsedEnumerator> constants, const Token &name,
+                                                   SourceSite previous_site) {
   std::vector<Enumerator> enumerators;
   bool representable = true;
   for (const auto &[identifier, constant] : constants) {
