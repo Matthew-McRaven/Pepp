@@ -23,6 +23,15 @@ namespace pepp::tc::c {
 
 namespace {
 
+// ['else' <secondary-block>] (C23 6.8.4)
+// Returns the secondary block, or null if no 'else' comes next.
+const Statement *parse_else_body(ParserState &parser, const FunctionScopeInfo &function) {
+  // The innermost recursive call peeks first, so each 'else' binds to the nearest 'if' (C23 6.8.4.1p3).
+  if (keyword_at(parser.tokens.peek(), parser.ctx) != Keyword::Else) return nullptr;
+  parser.tokens.advance();
+  return parse_secondary_block(parser, function);
+}
+
 // <expression> (C23 6.5.17)
 // Returns the controlling expression as an rvalue. The integer promotions determine its type (C23 6.8.4.2p5). Throws
 // ParseError for a non-integer type (C23 6.8.4.2p1).
@@ -36,6 +45,17 @@ Expression parse_switch_condition(ParserState &parser) {
 }
 
 } // namespace
+
+Statement parse_if_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const Token &keyword = parser.tokens.advance();
+  // Tags and enumeration constants declared in the condition end with the if statement, a block (C23 6.8p1, p3).
+  const ParseScope scope(parser.symbols);
+  const auto condition =
+      parse_parenthesized_or_throw(parser.tokens, [&] { return parse_controlling_expression(parser); });
+  const auto when_true = parse_secondary_block(parser, function);
+  const auto when_false = parse_else_body(parser, function);
+  return Statement{keyword, IfStatement{condition, when_true, when_false}};
+}
 
 Statement parse_switch_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &keyword = parser.tokens.advance();

@@ -14,6 +14,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include "core/langs/c/parse/conversion.hpp"
+#include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/statement.hpp"
 
 namespace pepp::tc::c {
@@ -25,6 +27,21 @@ namespace {
 Statement parse_jump_semicolon(Cursor &tokens, const Token &keyword, StatementNode node) {
   value_or_throw(expect_punct(tokens, Punct::Semi));
   return Statement{keyword, node};
+}
+
+// [<expression>] (C23 6.8.6)
+// Returns the expression converted to the result type, or nullopt for 'return;'. A void function accepts only
+// 'return;', and any other function requires an expression (C23 6.8.6.4p1).
+std::optional<Expression> parse_return_value(ParserState &parser, const Token &keyword, TypeRef result) {
+  if (next_is(parser.tokens, Punct::Semi)) {
+    if (is_void(result)) return std::nullopt;
+    else throw ParseError{ParseErrorCode::ReturnMissingExpression, keyword};
+  } else if (const auto value = value_or_throw(parse_expression(parser)); is_void(result))
+    throw ParseError{ParseErrorCode::ReturnHasExpression, keyword};
+  // Convert as if by assignment (C23 6.8.6.4p3).
+  else if (const auto converted = convert_for_assignment(value, {result, {}}, parser.ctx); !converted)
+    throw ParseError{ParseErrorCode::InvalidReturnValue, value.site};
+  else return *converted;
 }
 
 } // namespace
@@ -50,6 +67,13 @@ Statement parse_continue_statement(Cursor &tokens, const FunctionScopeInfo &func
   // A 'continue' must be in a loop body (C23 6.8.6.2p1).
   if (!function.continue_scope) throw ParseError{ParseErrorCode::ContinueNotInLoop, keyword};
   else return parse_jump_semicolon(tokens, keyword, ContinueStatement{});
+}
+
+Statement parse_return_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const Token &keyword = parser.tokens.advance();
+  const auto value = parse_return_value(parser, keyword, function.result);
+  value_or_throw(expect_punct(parser.tokens, Punct::Semi));
+  return Statement{keyword, ReturnStatement{value}};
 }
 
 } // namespace pepp::tc::c
