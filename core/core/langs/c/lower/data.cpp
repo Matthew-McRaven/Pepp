@@ -74,13 +74,12 @@ void place_item(DataItems &data, u64 offset, ssa::DataItem item, u64 size) {
   data.end = offset + size;
 }
 
-// Returns the symbol of an address constant's base entity, or nullopt if the entity has none yet.
-std::optional<bts::StringID> entity_symbol(ModuleState &state, EntityID entity) {
+// Returns the symbol of an address constant's base entity, or the zero ID if the entity has none yet.
+bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
   const auto found = state.declarations.find(entity);
   if (found == state.declarations.end()) {
     const auto known = state.symbols.find(entity);
-    if (known == state.symbols.end()) return std::nullopt;
-    return known->second;
+    return known == state.symbols.end() ? bts::StringID{} : known->second;
   }
   const Declaration &declaration = *found->second;
   if (const auto *function = std::get_if<const FunctionType *>(&declaration.type.type))
@@ -100,9 +99,9 @@ std::expected<std::optional<ssa::DataValue>, Unimplemented> pointer_value(Module
   const i64 offset = static_cast<i64>(address->offset);
   if (std::holds_alternative<std::monostate>(address->base)) return ssa::DataValue{type, {offset}};
   else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
-    const auto symbol = entity_symbol(state, *entity);
+    const bts::StringID symbol = entity_symbol(state, *entity);
     if (!symbol) return std::unexpected(Unimplemented{expression.site, "the address of an undeclared entity"});
-    return ssa::DataValue{type, {ssa::SymbolAddress{*symbol, offset}}};
+    return ssa::DataValue{type, {ssa::SymbolAddress{symbol, offset}}};
   } else if (const auto *base = std::get_if<const Expression *>(&address->base)) {
     if (const auto *literal = std::get_if<StringLiteral>(&(*base)->node))
       return ssa::DataValue{type, {ssa::SymbolAddress{get_or_create_string_symbol(state, *literal), offset}}};
