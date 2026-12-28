@@ -48,7 +48,7 @@ ParseError to_parse_error(ArrayTypeError error, SourceSite site) {
 }
 
 // Returns a qualified pointer to the type. For a function type, rejects restrict (C23 6.7.3p2).
-std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, const PointerOperation &pointer,
+std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, const PointerDeclarator &pointer,
                                                         CompileContext &ctx) {
   if (const auto type = ctx.types().qualify({ctx.types().pointer_to(pointee), {}}, pointer.qualifiers); !type)
     return std::unexpected(ParseError{ParseErrorCode::RestrictedObject, pointer.site});
@@ -57,14 +57,14 @@ std::expected<QualifiedType, ParseError> derive_pointer(QualifiedType pointee, c
 
 // Returns an array of the element type. Rejects an invalid bound, and any element or size rejected by
 // derive_array_type. Ignores 'static' and qualifiers, which the caller rejects or applies.
-std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayOperation &array,
+std::expected<QualifiedType, ParseError> derive_array(QualifiedType element, const ArrayDeclarator &array,
                                                       CompileContext &ctx) {
   if (const auto count = evaluate_bound(array.bound); !count) return std::unexpected(count.error());
   else return derive_array_type(element, *count, array.site, ctx);
 }
 
 // Returns a function type. Rejects an array or function as its result (C23 6.7.6.3p1).
-std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, const FunctionOperation &function,
+std::expected<QualifiedType, ParseError> derive_function(QualifiedType result, const FunctionDeclarator &function,
                                                          CompileContext &ctx) {
   const auto &list = function.list;
   // C23 6.7.6.3p13 reads () as (void). Before C23, () declares no prototype.
@@ -88,26 +88,26 @@ std::expected<QualifiedType, ParseError> derive_array_type(QualifiedType element
   else return QualifiedType{*type, {}};
 }
 
-std::expected<QualifiedType, ParseError>
-derive_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
+std::expected<QualifiedType, ParseError> derive_type(QualifiedType base, std::span<const DeclaratorChunk> chunks,
+                                                     CompileContext &ctx) {
   std::expected<QualifiedType, ParseError> type = base;
-  for (auto operation = operations.rbegin(); type && operation != operations.rend(); ++operation) {
-    if (const auto *pointer = std::get_if<PointerOperation>(&*operation)) type = derive_pointer(*type, *pointer, ctx);
-    else if (const auto *array = std::get_if<ArrayOperation>(&*operation)) {
+  for (auto chunk = chunks.rbegin(); type && chunk != chunks.rend(); ++chunk) {
+    if (const auto *pointer = std::get_if<PointerDeclarator>(&*chunk)) type = derive_pointer(*type, *pointer, ctx);
+    else if (const auto *array = std::get_if<ArrayDeclarator>(&*chunk)) {
       if (array->is_static || array->qualifiers != TypeQualifiers{})
         type = std::unexpected(ParseError{ParseErrorCode::MisplacedBracketKeyword, array->site});
       else type = derive_array(*type, *array, ctx);
-    } else type = derive_function(*type, std::get<FunctionOperation>(*operation), ctx);
+    } else type = derive_function(*type, std::get<FunctionDeclarator>(*chunk), ctx);
   }
   return type;
 }
 
 std::expected<QualifiedType, ParseError>
-derive_parameter_type(QualifiedType base, std::span<const DeclaratorOperation> operations, CompileContext &ctx) {
-  const auto *outermost = operations.empty() ? nullptr : std::get_if<ArrayOperation>(&operations.front());
+derive_parameter_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx) {
+  const auto *outermost = chunks.empty() ? nullptr : std::get_if<ArrayDeclarator>(&chunks.front());
   // derive_type rejects 'static' and qualifiers, which only the outermost array may hold (C23 6.7.6.2p1), so derive
   // that array here.
-  auto derived = derive_type(base, operations.subspan(outermost ? 1 : 0), ctx);
+  auto derived = derive_type(base, chunks.subspan(outermost ? 1 : 0), ctx);
   if (derived && outermost) derived = derive_array(*derived, *outermost, ctx);
   if (!derived) return derived;
   const auto adjusted = ctx.types().adjust_parameter(*derived);

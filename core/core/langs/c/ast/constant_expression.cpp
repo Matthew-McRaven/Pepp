@@ -53,7 +53,7 @@ bool casts_immediate_constant(const Conversion &conversion) noexcept {
   if (const auto *implicit = std::get_if<Conversion>(&operand->node);
       implicit && implicit->kind == ConversionKind::Implicit)
     operand = &ignore_parens(*implicit->operand);
-  return std::holds_alternative<FloatConstant>(operand->node) || named_constant_initializer(*operand).has_value();
+  return std::holds_alternative<FloatingConstant>(operand->node) || named_constant_initializer(*operand).has_value();
 }
 
 // Returns the initializer of a member access on a named constant of structure or union type (C23 6.6p7).
@@ -98,12 +98,12 @@ struct Evaluate {
     return IntegerValue{constant.value, expression.type.type};
   }
 
-  std::expected<ArithmeticValue, ConstantError> operator()(const FloatConstant &constant) const {
-    return FloatValue{constant.value, expression.type.type};
+  std::expected<ArithmeticValue, ConstantError> operator()(const FloatingConstant &constant) const {
+    return FloatingValue{constant.value, expression.type.type};
   }
 
-  std::expected<ArithmeticValue, ConstantError> operator()(const SizeQueryExpression &query) const {
-    return IntegerValue{query.value, expression.type.type};
+  std::expected<ArithmeticValue, ConstantError> operator()(const SizeofAlignofExpression &sizeof_alignof) const {
+    return IntegerValue{sizeof_alignof.value, expression.type.type};
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ParenthesizedExpression &group) const {
@@ -119,7 +119,7 @@ struct Evaluate {
     if (!operand) return operand;
     else if (const auto *integer = std::get_if<IntegerValue>(&*operand))
       return attach_site(apply_unary(unary.op, *integer, expression.type.type), expression);
-    else return apply_unary(unary.op, std::get<FloatValue>(*operand), expression.type.type);
+    else return apply_unary(unary.op, std::get<FloatingValue>(*operand), expression.type.type);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const BinaryExpression &binary) const {
@@ -136,7 +136,7 @@ struct Evaluate {
     // The operands of every other operator are both integer or both floating.
     else if (const auto *left = std::get_if<IntegerValue>(&*lhs))
       return attach_site(apply_binary(binary.op, *left, std::get<IntegerValue>(*rhs), result), expression);
-    else return apply_binary(binary.op, std::get<FloatValue>(*lhs), std::get<FloatValue>(*rhs), result);
+    else return apply_binary(binary.op, std::get<FloatingValue>(*lhs), std::get<FloatingValue>(*rhs), result);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ConditionalExpression &conditional) const {
@@ -173,7 +173,7 @@ struct Evaluate {
     // An empty list holds zero (C23 6.7.10p11). Only arithmetic types reach this overload, because the caller's type
     // test excludes the others.
     else if (const TypeRef type = expression.type.type; is_integer(type)) return IntegerValue{0, type};
-    else return FloatValue{0.0, type};
+    else return FloatingValue{0.0, type};
   }
 };
 
@@ -208,7 +208,7 @@ const Expression &evaluated_operand(const ConditionalExpression &conditional,
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression) {
   const auto value = evaluate(expression, is_integer);
   if (!value) return std::unexpected(value.error());
-  // The is_integer test rules out a FloatValue, so std::get cannot throw.
+  // The is_integer test rules out a FloatingValue, so std::get cannot throw.
   else return std::get<IntegerValue>(*value);
 }
 

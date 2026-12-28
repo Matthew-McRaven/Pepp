@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/parse/string_run.hpp"
+#include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include <string>
 #include "core/langs/c/lex/literal_encoding.hpp"
 
@@ -61,7 +61,8 @@ std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ct
   return ctx.short_arena().copy_array(tokens.matched().last(count));
 }
 
-std::expected<StringRun, ParseError> join_string_literals(std::span<Token *const> literals, CompileContext &ctx) {
+std::expected<AdjacentStringLiterals, ParseError> join_string_literals(std::span<Token *const> literals,
+                                                                       CompileContext &ctx) {
   const auto encoding = joined_encoding(literals);
   if (!encoding) return std::unexpected(encoding.error());
   std::string bytes;
@@ -70,7 +71,7 @@ std::expected<StringRun, ParseError> join_string_literals(std::span<Token *const
     else bytes += *units;
   }
   bytes.append(code_unit_size(*encoding, ctx.layout()), '\0');
-  return StringRun{ctx.long_arena().copy_text(bytes), *encoding, *literals.front()};
+  return AdjacentStringLiterals{ctx.long_arena().copy_text(bytes), *encoding, *literals.front()};
 }
 
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx) {

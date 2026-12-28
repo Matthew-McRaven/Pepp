@@ -51,7 +51,7 @@ public:
 
 private:
   CompileContext &_ctx;
-  PackState _pack;
+  AlignPackStack _pack;
   PragmaFilter _pragma_filter;
   Cursor _tokens;
   ScopedSymbolTable _symbols;

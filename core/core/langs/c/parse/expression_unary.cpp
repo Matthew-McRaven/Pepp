@@ -21,7 +21,7 @@
 #include "core/langs/c/parse/expression_cast.hpp"
 #include "core/langs/c/parse/expression_increment.hpp"
 #include "core/langs/c/parse/expression_postfix.hpp"
-#include "core/langs/c/parse/expression_size_query.hpp"
+#include "core/langs/c/parse/expression_sizeof_alignof.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -42,7 +42,7 @@ std::expected<Expression, ParseError> apply_operator(expr::UnaryOp op, const Tok
 } // namespace
 
 std::expected<Expression, ParseError> parse_unary_expression(ParserState &parser) {
-  if (is_size_query(parser.tokens.peek(), parser.ctx)) return parse_size_query_expression(parser);
+  if (is_sizeof_alignof(parser.tokens.peek(), parser.ctx)) return parse_sizeof_alignof_expression(parser);
   else if (next_is(parser.tokens, Punct::Amp) || next_is(parser.tokens, Punct::Star))
     return parse_address_expression(parser);
   else if (is_increment_op(parser.tokens.peek())) return parse_prefix_increment(parser);

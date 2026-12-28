@@ -21,7 +21,7 @@
 #include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"
 #include "core/langs/c/types/builtin.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 

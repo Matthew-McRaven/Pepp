@@ -26,10 +26,10 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Composes types with the interner, which owns the results.
+// Builds composite types in the TypeTable, which owns them.
 class Composer {
 public:
-  Composer(TypeInfo &types, const BuiltinTypes &builtins) : _types(types), _builtins(builtins) {}
+  Composer(TypeTable &types, const BuiltinTypes &builtins) : _types(types), _builtins(builtins) {}
 
   // Types with different qualifiers are incompatible (C23 6.7.3p11).
   std::optional<QualifiedType> compose(QualifiedType lhs, QualifiedType rhs) {
@@ -153,23 +153,23 @@ private:
     return parameters;
   }
 
-  TypeInfo &_types;
+  TypeTable &_types;
   const BuiltinTypes &_builtins;
   std::vector<std::pair<const RecordType *, const RecordType *>> _comparing;
 };
 
 } // namespace
 
-std::optional<QualifiedType> composite_type(QualifiedType lhs, QualifiedType rhs, TypeInfo &types,
+std::optional<QualifiedType> composite_type(QualifiedType lhs, QualifiedType rhs, TypeTable &types,
                                             const BuiltinTypes &builtins) {
   return Composer(types, builtins).compose(lhs, rhs);
 }
 
-bool are_compatible(TypeRef lhs, TypeRef rhs, TypeInfo &types, const BuiltinTypes &builtins) {
+bool are_compatible(TypeRef lhs, TypeRef rhs, TypeTable &types, const BuiltinTypes &builtins) {
   return Composer(types, builtins).compose(lhs, rhs).has_value();
 }
 
-bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeInfo &types, const BuiltinTypes &builtins) {
+bool are_compatible(QualifiedType lhs, QualifiedType rhs, TypeTable &types, const BuiltinTypes &builtins) {
   return composite_type(lhs, rhs, types, builtins).has_value();
 }
 

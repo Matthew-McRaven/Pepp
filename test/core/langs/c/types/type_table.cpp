@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/types/type_table.hpp"
 #include <catch/catch.hpp>
 #include <optional>
 #include <string_view>
@@ -22,7 +23,6 @@
 #include <vector>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
-#include "core/langs/c/types/type_info.hpp"
 
 TEST_CASE("C pointer types retain qualifiers at each level", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;

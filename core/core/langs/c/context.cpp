@@ -18,7 +18,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/types/builtin.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
@@ -34,8 +34,8 @@ BuiltinTypes &CompileContext::builtin_types() {
   return *_builtin_types;
 }
 
-TypeInfo &CompileContext::types() {
-  if (!_types) _types = _long_arena.make<TypeInfo>(_layout, _options, _long_arena);
+TypeTable &CompileContext::types() {
+  if (!_types) _types = _long_arena.make<TypeTable>(_layout, _options, _long_arena);
   return *_types;
 }
 

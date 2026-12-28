@@ -49,19 +49,19 @@
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
 // One level of pointer indirection in a declarator.
-struct PointerOperation {
+struct PointerDeclarator {
   TypeQualifiers qualifiers = {};
   // The '*'.
   SourceSite site;
 };
 
 // One pair of array brackets.
-struct ArrayOperation {
+struct ArrayDeclarator {
   // Owned by the long arena. Null for empty brackets.
   const Expression *bound = nullptr;
   // Qualifiers in the brackets.
@@ -73,19 +73,19 @@ struct ArrayOperation {
 };
 
 // One parenthesized parameter list.
-struct FunctionOperation {
+struct FunctionDeclarator {
   ParameterList list;
   // The '('.
   SourceSite site;
 };
 
-using DeclaratorOperation = std::variant<PointerOperation, ArrayOperation, FunctionOperation>;
+using DeclaratorChunk = std::variant<PointerDeclarator, ArrayDeclarator, FunctionDeclarator>;
 
 struct Declarator {
   // Unset in an abstract declarator.
   std::optional<Token> name = {};
-  // The first operation is nearest to the name, so apply the last one to the base type first.
-  std::vector<DeclaratorOperation> operations;
+  // The first chunk is nearest to the name, so apply the last one to the base type first.
+  std::vector<DeclaratorChunk> chunks;
 };
 
 // Whether a declarator may omit its name.
@@ -94,7 +94,7 @@ enum class DeclaratorName : u8 { Required, Optional };
 // <declarator> ::= ('*' <type-qualifier>*)* [<identifier> | '(' <declarator> ')'] <suffix>* (C23 6.7.6)
 // <suffix> ::=
 //     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
-// Returns the declarator's operations and any identifier. Consume a token before calling, since errors for missing
+// Returns the declarator's chunks and any identifier. Consume a token before calling, since errors for missing
 // syntax point just past it.
 std::expected<Declarator, ParseError> parse_declarator(ParserState &parser, DeclaratorName name_rule);
 

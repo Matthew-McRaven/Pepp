@@ -33,7 +33,7 @@ namespace pepp::tc::c {
 // The parser recognizes no other pragma (C23 6.10.7p1).
 class PragmaFilter {
 public:
-  PragmaFilter(Preprocessor &preprocessor, CompileContext &ctx, PackState &pack)
+  PragmaFilter(Preprocessor &preprocessor, CompileContext &ctx, AlignPackStack &pack)
       : _preprocessor(preprocessor), _ctx(ctx), _pack(pack) {}
 
   Token *next_token() {
@@ -54,7 +54,7 @@ public:
 private:
   Preprocessor &_preprocessor;
   CompileContext &_ctx;
-  PackState &_pack;
+  AlignPackStack &_pack;
   std::vector<Token> _line;
 };
 

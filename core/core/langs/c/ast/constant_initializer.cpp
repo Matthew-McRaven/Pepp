@@ -130,22 +130,22 @@ std::expected<AddressConstant, ConstantError> evaluate_offset_address(const Expr
   return add_bytes(*address, additive.op == expr::BinaryOp::Subtract ? -bytes : bytes, layout);
 }
 
-// Returns an rvalue of the given type, holding the value as an IntegerConstant or FloatConstant.
+// Returns an rvalue of the given type, holding the value as an IntegerConstant or FloatingConstant.
 Expression constant_of(const ArithmeticValue &value, TypeRef type, SourceSite site) {
   if (const auto *integer = std::get_if<IntegerValue>(&value))
     return {{type, {}}, ValueCategory::RValue, site, IntegerConstant{integer->bits}};
-  else return {{type, {}}, ValueCategory::RValue, site, FloatConstant{std::get<FloatValue>(value).value}};
+  else return {{type, {}}, ValueCategory::RValue, site, FloatingConstant{std::get<FloatingValue>(value).value}};
 }
 
 // Returns true if converting an arithmetic value to another type preserves the value (C23 6.7.1p5).
 bool keeps_value(const ArithmeticValue &value, const ArithmeticValue &converted) {
   const auto *integer = std::get_if<IntegerValue>(&value);
-  const auto *floating = std::get_if<FloatValue>(&value);
+  const auto *floating = std::get_if<FloatingValue>(&value);
   // A round trip restores the sign lost in an unsigned type, so test the range of an integer.
   if (const auto *target = std::get_if<IntegerValue>(&converted); integer && target)
     return fits(*integer, target->type);
   // A NaN is unequal to itself, so the comparison below fails. Every floating type represents a NaN.
-  else if (floating && std::isnan(floating->value)) return std::holds_alternative<FloatValue>(converted);
+  else if (floating && std::isnan(floating->value)) return std::holds_alternative<FloatingValue>(converted);
   const auto restored = convert_arithmetic(converted, integer ? integer->type : floating->type);
   return restored && *restored == value;
 }

@@ -44,7 +44,7 @@ TEST_CASE("C parser resumes after malformed declarators", "[scope:core][scope:co
   // A name declared before an error stays in scope, so `qa` resolves in a later initializer.
   const auto &use = unit.declarations[5].initializer;
   REQUIRE(use);
-  const auto &read = *std::get<SizeQueryExpression>(std::get<Expression>(*use).node).operand;
+  const auto &read = *std::get<SizeofAlignofExpression>(std::get<Expression>(*use).node).operand;
   CHECK(std::get<IdentifierReference>(read.node).name == unit.declarations[3].name);
 }
 

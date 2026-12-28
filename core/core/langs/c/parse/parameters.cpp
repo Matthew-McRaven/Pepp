@@ -51,24 +51,24 @@ namespace {
 // Consume one parameter declaration and declare any name in the innermost scope. Returns the adjusted parameter.
 std::expected<Parameter, ParseError> parse_parameter_declaration(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
-  const auto properties = parse_declaration_specifiers(parser);
-  if (!properties) return std::unexpected(properties.error());
+  const auto specifiers = parse_declaration_specifiers(parser);
+  if (!specifiers) return std::unexpected(specifiers.error());
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
-  else if (const auto error = function_specifier_error(*properties)) return std::unexpected(*error);
+  else if (const auto error = function_specifier_error(*specifiers)) return std::unexpected(*error);
   // Clang rejects an alignment specifier on a parameter, which C23 6.7.5p2 does not list.
-  else if (properties->alignas_site)
-    return std::unexpected(ParseError{ParseErrorCode::AlignasParameter, properties->alignas_site});
+  else if (specifiers->alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasParameter, specifiers->alignas_site});
   // A parameter takes no storage class other than 'register' (C23 6.7.6.3p2).
-  else if (const auto site = properties->storage.constexpr_site ? properties->storage.constexpr_site
-                                                                : properties->storage.auto_site)
+  else if (const auto site =
+               specifiers->storage.constexpr_site ? specifiers->storage.constexpr_site : specifiers->storage.auto_site)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
-  else if (const auto site = storage_site_of(*properties);
-           site && properties->storage.specifier != StorageSpecifier::Register)
+  else if (const auto site = storage_site_of(*specifiers);
+           site && specifiers->storage.specifier != StorageSpecifier::Register)
     return std::unexpected(ParseError{ParseErrorCode::ParameterStorage, site});
-  const auto storage = storage_class_of(properties->storage.specifier);
+  const auto storage = storage_class_of(specifiers->storage.specifier);
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto type = derive_parameter_type(properties->type, declarator->operations, parser.ctx);
+  const auto type = derive_parameter_type(specifiers->type, declarator->chunks, parser.ctx);
   if (!type) return std::unexpected(type.error());
   else if (!declarator->name) return Parameter{{}, *type, start};
 

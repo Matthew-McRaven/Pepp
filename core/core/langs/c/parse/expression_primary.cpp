@@ -20,9 +20,9 @@
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include "core/langs/c/parse/expression_comma.hpp"
 #include "core/langs/c/parse/expression_generic.hpp"
-#include "core/langs/c/parse/string_run.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
@@ -58,7 +58,7 @@ std::expected<Expression, ParseError> float_constant(const Token &token, Compile
   const auto literal = parse_float_literal(token.text, ctx.layout(), ctx.options());
   if (!literal) return std::unexpected(float_error(token, literal.error()));
   const QualifiedType type{ctx.builtin_types().get(literal->kind), {}};
-  return Expression{type, ValueCategory::RValue, token, FloatConstant{literal->value}};
+  return Expression{type, ValueCategory::RValue, token, FloatingConstant{literal->value}};
 }
 
 // Returns the integer or floating constant denoted by a preprocessing number, or an error if it is malformed.
@@ -103,13 +103,13 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
 // Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
 // 6.5.1p4, 6.4.5p6).
 std::expected<Expression, ParseError> string_literal(Cursor &tokens, CompileContext &ctx) {
-  const auto run = join_string_literals(parse_string_literals(tokens, ctx), ctx);
-  if (!run) return std::unexpected(run.error());
-  const QualifiedType element{ctx.builtin_types().code_unit_type(run->encoding), {}};
-  const auto count = run->bytes.size() / code_unit_size(run->encoding, ctx.layout());
+  const auto joined = join_string_literals(parse_string_literals(tokens, ctx), ctx);
+  if (!joined) return std::unexpected(joined.error());
+  const QualifiedType element{ctx.builtin_types().code_unit_type(joined->encoding), {}};
+  const auto count = joined->bytes.size() / code_unit_size(joined->encoding, ctx.layout());
   // A code unit type is complete, so array_of always succeeds.
   const QualifiedType type{*ctx.types().array_of(element, count), {}};
-  return Expression{type, ValueCategory::LValue, run->site, StringLiteral{run->bytes, element.type}};
+  return Expression{type, ValueCategory::LValue, joined->site, StringLiteral{joined->bytes, element.type}};
 }
 
 // Replace the next token, an #embed resource, with one integer constant per byte, separated by ',' (C23 6.10.3.1p6,

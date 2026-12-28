@@ -25,7 +25,7 @@
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 

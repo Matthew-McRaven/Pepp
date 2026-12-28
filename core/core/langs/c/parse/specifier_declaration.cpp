@@ -318,8 +318,8 @@ Qualifiers collect_qualifiers(std::span<const Specifier> specifiers) {
   return result;
 }
 
-// Returns the declaration's properties. Requires at least one specifier.
-std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specifiers &specifiers, CompileContext &ctx) {
+// Callers must pass at least one specifier.
+std::expected<DeclarationSpecifiers, ParseError> resolve_specifiers(const Specifiers &specifiers, CompileContext &ctx) {
   const auto storage = select_storage(specifiers, ctx.options().std);
   if (!storage) return std::unexpected(storage.error());
   const auto function_specifiers = select_function_specifiers(specifiers.keywords);
@@ -333,7 +333,7 @@ std::expected<DeclarationProperties, ParseError> resolve_specifiers(const Specif
   if (const auto type =
           storage->auto_site ? QualifiedType{base->type.type, qualifiers} : ctx.types().qualify(base->type, qualifiers);
       type)
-    return DeclarationProperties{.type = *type,
+    return DeclarationSpecifiers{.type = *type,
                                  .storage = *storage,
                                  .function_specifiers = function_specifiers,
                                  .type_site = base->site,
@@ -352,10 +352,10 @@ bool is_volatile_or_restrict(const TypeQualifiers &qualifiers) noexcept {
 
 // Returns an error for a function specifier (C23 6.7.4p2) or an enum type specifier without an enumerator list (C23
 // 6.7.2.2p6), which a specifier-qualifier-list never has, or nullopt.
-std::optional<ParseError> specifier_list_error(const DeclarationProperties &properties) {
-  if (const auto error = function_specifier_error(properties)) return error;
-  else if (declares_enum_without_enumerator_list(properties))
-    return ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, properties.type_site};
+std::optional<ParseError> specifier_list_error(const DeclarationSpecifiers &specifiers) {
+  if (const auto error = function_specifier_error(specifiers)) return error;
+  else if (declares_enum_without_enumerator_list(specifiers))
+    return ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, specifiers.type_site};
   else return std::nullopt;
 }
 
@@ -412,8 +412,8 @@ StorageClass storage_class_of(StorageSpecifier storage) {
   else return StorageClass::None;
 }
 
-StorageDuration storage_duration_of(const DeclarationProperties &properties, const ScopedSymbolTable &symbols) {
-  const auto &storage = properties.storage;
+StorageDuration storage_duration_of(const DeclarationSpecifiers &specifiers, const ScopedSymbolTable &symbols) {
+  const auto &storage = specifiers.storage;
   // Thread storage duration (C23 6.2.4p4).
   if (storage.thread_local_site) return StorageDuration::Thread;
   // An object with linkage or 'static' has static duration (C23 6.2.4p3). File scope and 'extern' imply linkage.
@@ -424,53 +424,53 @@ StorageDuration storage_duration_of(const DeclarationProperties &properties, con
   else return StorageDuration::Automatic;
 }
 
-SourceSite storage_site_of(const DeclarationProperties &properties) {
-  const auto &storage = properties.storage;
+SourceSite storage_site_of(const DeclarationSpecifiers &specifiers) {
+  const auto &storage = specifiers.storage;
   if (storage.specifier != StorageSpecifier::None) return storage.site;
   else if (storage.thread_local_site) return storage.thread_local_site;
   else if (storage.constexpr_site) return storage.constexpr_site;
   else return storage.auto_site;
 }
 
-std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties) {
-  const auto &[inline_site, noreturn_site] = properties.function_specifiers;
+std::optional<ParseError> function_specifier_error(const DeclarationSpecifiers &specifiers) {
+  const auto &[inline_site, noreturn_site] = specifiers.function_specifiers;
   if (inline_site) return ParseError{ParseErrorCode::InlineNonFunction, inline_site};
   else if (noreturn_site) return ParseError{ParseErrorCode::NoreturnNonFunction, noreturn_site};
   else return std::nullopt;
 }
 
-std::optional<ParseError> alignment_specifier_error(const DeclarationProperties &properties) {
-  const auto site = properties.alignas_site;
+std::optional<ParseError> alignment_specifier_error(const DeclarationSpecifiers &specifiers) {
+  const auto site = specifiers.alignas_site;
   if (!site) return std::nullopt;
-  else if (properties.storage.specifier == StorageSpecifier::Register)
+  else if (specifiers.storage.specifier == StorageSpecifier::Register)
     return ParseError{ParseErrorCode::AlignasRegister, site};
-  else if (properties.storage.specifier == StorageSpecifier::Typedef)
+  else if (specifiers.storage.specifier == StorageSpecifier::Typedef)
     return ParseError{ParseErrorCode::AlignasWrongDeclType, site};
   else return std::nullopt;
 }
 
-std::optional<ParseError> file_scope_storage_error(const DeclarationProperties &properties,
+std::optional<ParseError> file_scope_storage_error(const DeclarationSpecifiers &specifiers,
                                                    const ScopedSymbolTable &symbols) {
   if (!symbols.at_file_scope()) return std::nullopt;
-  else if (properties.storage.specifier == StorageSpecifier::Register)
-    return ParseError{ParseErrorCode::FileScopeRegister, properties.storage.site};
-  else if (properties.storage.specifier == StorageSpecifier::Auto)
-    return ParseError{ParseErrorCode::FileScopeAuto, properties.storage.site};
+  else if (specifiers.storage.specifier == StorageSpecifier::Register)
+    return ParseError{ParseErrorCode::FileScopeRegister, specifiers.storage.site};
+  else if (specifiers.storage.specifier == StorageSpecifier::Auto)
+    return ParseError{ParseErrorCode::FileScopeAuto, specifiers.storage.site};
   else return std::nullopt;
 }
 
-std::optional<ParseError> thread_local_scope_error(const DeclarationProperties &properties,
+std::optional<ParseError> thread_local_scope_error(const DeclarationSpecifiers &specifiers,
                                                    const ScopedSymbolTable &symbols) {
-  const auto &storage = properties.storage;
+  const auto &storage = specifiers.storage;
   if (storage.thread_local_site && !symbols.at_file_scope() && storage.specifier == StorageSpecifier::None)
     return ParseError{ParseErrorCode::ThreadLocalNonGlobal, storage.thread_local_site};
   else return std::nullopt;
 }
 
-std::optional<ParseError> constexpr_type_error(const DeclarationProperties &properties, QualifiedType type,
+std::optional<ParseError> constexpr_type_error(const DeclarationSpecifiers &specifiers, QualifiedType type,
                                                SourceSite object_site) {
   if (is_function(type.type))
-    return ParseError{ParseErrorCode::ConstexprNotVariable, properties.storage.constexpr_site};
+    return ParseError{ParseErrorCode::ConstexprNotVariable, specifiers.storage.constexpr_site};
   else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
     return ParseError{ParseErrorCode::ConstexprInvalidType, object_site};
   else return std::nullopt;
@@ -481,63 +481,63 @@ QualifiedType constexpr_object_type_of(QualifiedType type, CompileContext &ctx) 
   return *ctx.types().qualify(type, {.is_const = true});
 }
 
-std::optional<ParseError> underaligned_error(const DeclarationProperties &properties, TypeRef type,
+std::optional<ParseError> underaligned_error(const DeclarationSpecifiers &specifiers, TypeRef type,
                                              const DataLayout &layout) {
-  if (properties.alignment && properties.alignment < type_alignment(type, layout))
-    return ParseError{ParseErrorCode::AlignasUnderaligned, properties.alignas_site};
+  if (specifiers.alignment && specifiers.alignment < type_alignment(type, layout))
+    return ParseError{ParseErrorCode::AlignasUnderaligned, specifiers.alignas_site};
   else return std::nullopt;
 }
 
-bool declares_enum_without_enumerator_list(const DeclarationProperties &properties) {
-  return std::holds_alternative<const EnumType *>(properties.type.type) && properties.tag_use == TagUse::Declaration;
+bool declares_enum_without_enumerator_list(const DeclarationSpecifiers &specifiers) {
+  return std::holds_alternative<const EnumType *>(specifiers.type.type) && specifiers.tag_use == TagUse::Declaration;
 }
 
-bool declares_or_defines_tag(const DeclarationProperties &properties) {
-  return properties.tag_use && *properties.tag_use != TagUse::Reference;
+bool declares_or_defines_tag(const DeclarationSpecifiers &specifiers) {
+  return specifiers.tag_use && *specifiers.tag_use != TagUse::Reference;
 }
 
-std::optional<ParseError> constexpr_tag_error(const DeclarationProperties &properties) {
-  if (properties.storage.constexpr_site && declares_or_defines_tag(properties))
-    return ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, properties.type_site};
+std::optional<ParseError> constexpr_tag_error(const DeclarationSpecifiers &specifiers) {
+  if (specifiers.storage.constexpr_site && declares_or_defines_tag(specifiers))
+    return ParseError{ParseErrorCode::TagInUnderspecifiedDeclaration, specifiers.type_site};
   else return std::nullopt;
 }
 
-bool defines_untagged_record(const DeclarationProperties &properties) {
-  const auto *record = std::get_if<const RecordType *>(&properties.type.type);
-  return record && !(*record)->tag() && properties.tag_use == TagUse::Definition;
+bool defines_untagged_record(const DeclarationSpecifiers &specifiers) {
+  const auto *record = std::get_if<const RecordType *>(&specifiers.type.type);
+  return record && !(*record)->tag() && specifiers.tag_use == TagUse::Definition;
 }
 
-std::expected<DeclarationProperties, ParseError> parse_declaration_specifiers(ParserState &parser) {
+std::expected<DeclarationSpecifiers, ParseError> parse_declaration_specifiers(ParserState &parser) {
   const auto specifiers = parse_nonempty_specifiers(parser);
   if (!specifiers) return std::unexpected(specifiers.error());
   else return resolve_specifiers(*specifiers, parser.ctx);
 }
 
-std::expected<DeclarationProperties, ParseError> parse_specifier_qualifier_list(ParserState &parser) {
-  const auto properties = parse_declaration_specifiers(parser);
+std::expected<DeclarationSpecifiers, ParseError> parse_specifier_qualifier_list(ParserState &parser) {
+  const auto specifiers = parse_declaration_specifiers(parser);
   // A specifier-qualifier-list has no storage class (C23 6.7.2.1p1, 6.7.7p1).
-  if (const auto site = properties ? storage_site_of(*properties) : SourceSite{})
+  if (const auto site = specifiers ? storage_site_of(*specifiers) : SourceSite{})
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, site});
-  else if (const auto error = properties ? specifier_list_error(*properties) : std::nullopt)
+  else if (const auto error = specifiers ? specifier_list_error(*specifiers) : std::nullopt)
     return std::unexpected(*error);
-  else return properties;
+  else return specifiers;
 }
 
-std::expected<DeclarationProperties, ParseError> parse_compound_literal_specifiers(ParserState &parser) {
-  const auto specifiers = parse_nonempty_specifiers(parser);
-  if (!specifiers) return std::unexpected(specifiers.error());
+std::expected<DeclarationSpecifiers, ParseError> parse_compound_literal_specifiers(ParserState &parser) {
+  const auto written = parse_nonempty_specifiers(parser);
+  if (!written) return std::unexpected(written.error());
   // Reject a storage-class specifier after another kind of specifier (C23 6.5.2.5p1), and 'extern', 'typedef' and
   // 'auto' anywhere (C23 6.5.2.5p5).
-  const auto misplaced = std::ranges::find_if(specifiers->keywords, [&](const Specifier &specifier) {
-    return specifier.site == specifiers->misplaced_storage_site || specifier.keyword == Keyword::Extern ||
+  const auto misplaced = std::ranges::find_if(written->keywords, [&](const Specifier &specifier) {
+    return specifier.site == written->misplaced_storage_site || specifier.keyword == Keyword::Extern ||
            specifier.keyword == Keyword::Typedef || specifier.keyword == Keyword::Auto;
   });
-  if (misplaced != specifiers->keywords.end())
+  if (misplaced != written->keywords.end())
     return std::unexpected(ParseError{ParseErrorCode::StorageInTypeName, misplaced->site});
-  const auto properties = resolve_specifiers(*specifiers, parser.ctx);
-  if (!properties) return properties;
-  else if (const auto error = specifier_list_error(*properties)) return std::unexpected(*error);
-  else return properties;
+  const auto specifiers = resolve_specifiers(*written, parser.ctx);
+  if (!specifiers) return specifiers;
+  else if (const auto error = specifier_list_error(*specifiers)) return std::unexpected(*error);
+  else return specifiers;
 }
 
 } // namespace pepp::tc::c

@@ -19,7 +19,7 @@
 #include <optional>
 #include <span>
 #include "core/compile/target/data_layout.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 

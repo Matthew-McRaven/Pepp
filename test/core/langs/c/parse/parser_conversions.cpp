@@ -37,20 +37,20 @@ TEST_CASE("C parser types size queries", "[scope:core][scope:core.langs][kind:in
     const auto init = [&](std::string_view name) -> const Expression & {
       return initializer_of(find_declaration(ctx, unit, name));
     };
-    // A size query is a size_t rvalue. 'sizeof' gives an array operand the size of the whole array, and accepts a
-    // parenthesized type name or expression.
-    const auto query_of = [&](const Expression &expression) -> const SizeQueryExpression & {
-      return std::get<SizeQueryExpression>(expression.node);
+    // 'sizeof' and 'alignof' give a size_t rvalue. 'sizeof' gives an array operand the size of the whole array, and
+    // accepts a parenthesized type name or expression.
+    const auto node_of = [&](const Expression &expression) -> const SizeofAlignofExpression & {
+      return std::get<SizeofAlignofExpression>(expression.node);
     };
     CHECK(init("sq").type == QualifiedType{ctx.builtin_types().size_type(), {}});
-    CHECK(query_of(init("sq")).value == layout.ptr_t.size);
-    CHECK(query_of(init("sr")).value == 2u * layout.ptr_t.size);
-    CHECK(query_of(init("ss")).value == layout.long_t.align);
-    CHECK(query_of(init("ss")).op == SizeQueryOp::Alignof);
-    CHECK_FALSE(query_of(init("sq")).operand);
-    CHECK(query_of(init("sr")).operand);
-    CHECK(query_of(*std::get<BinaryExpression>(init("st").node).lhs).value == 2u * layout.ptr_t.size);
-    CHECK(query_of(*std::get<BinaryExpression>(init("su").node).lhs).value == layout.int_t.size);
+    CHECK(node_of(init("sq")).value == layout.ptr_t.size);
+    CHECK(node_of(init("sr")).value == 2u * layout.ptr_t.size);
+    CHECK(node_of(init("ss")).value == layout.long_t.align);
+    CHECK(node_of(init("ss")).op == SizeofAlignofOp::Alignof);
+    CHECK_FALSE(node_of(init("sq")).operand);
+    CHECK(node_of(init("sr")).operand);
+    CHECK(node_of(*std::get<BinaryExpression>(init("st").node).lhs).value == 2u * layout.ptr_t.size);
+    CHECK(node_of(*std::get<BinaryExpression>(init("su").node).lhs).value == layout.int_t.size);
   }
 }
 

@@ -18,7 +18,7 @@
 
 #include <expected>
 #include <optional>
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 #include "core/langs/expr/ir.hpp"
 
 namespace pepp::tc::c {
@@ -85,7 +85,7 @@ struct BinaryOperandTypes {
 // pointer constant opposite a pointer to that pointer's type. For '==' and '!=', callers must accept a nullptr_t
 // operand opposite a null pointer constant of another type, which this function rejects because only the value
 // identifies the constant.
-std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeInfo &types,
+std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs, TypeTable &types,
                                                        const BuiltinTypes &builtins);
 
 // Return the converted operand types and result type of a compound assignment, or an empty result if the operator
@@ -93,7 +93,7 @@ std::optional<BinaryOperandTypes> binary_operand_types(expr::BinaryOp op, TypeRe
 // the right, or arithmetic operands (C23 6.5.16.2p1). Every other operator accepts what its binary operator accepts,
 // provided the left operand is arithmetic (C23 6.5.16.2p2).
 std::optional<BinaryOperandTypes> compound_assignment_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
-                                                            TypeInfo &types, const BuiltinTypes &builtins);
+                                                            TypeTable &types, const BuiltinTypes &builtins);
 
 // Returns true if the cast constraints (C23 6.5.4) allow converting the operand type to the target type.
 bool can_cast(TypeRef target, TypeRef operand) noexcept;
@@ -101,7 +101,7 @@ bool can_cast(TypeRef target, TypeRef operand) noexcept;
 // Returns true if simple assignment may convert the source type to the target, the unqualified type of an object (C23
 // 6.5.16.1p1). Callers must first decay an array or function source. Callers must accept a null pointer constant for
 // any pointer target before calling, since only a value, not a type, identifies the constant.
-bool can_assign(TypeRef target, TypeRef source, TypeInfo &types, const BuiltinTypes &builtins);
+bool can_assign(TypeRef target, TypeRef source, TypeTable &types, const BuiltinTypes &builtins);
 
 // The part of a conditional operation rejected by its type rule.
 enum class ConditionalError : u8 { Condition, Operands };
@@ -110,7 +110,7 @@ enum class ConditionalError : u8 { Condition, Operands };
 // Callers must first decay arrays and functions. Callers must also convert a null pointer constant to the type of the
 // pointer opposite it.
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
-                                                                 TypeRef when_false, TypeInfo &types,
+                                                                 TypeRef when_false, TypeTable &types,
                                                                  const BuiltinTypes &builtins);
 
 } // namespace pepp::tc::c

@@ -25,7 +25,7 @@
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/floating_value.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 #include "core/langs/expr/ir.hpp"
 
 namespace pepp::tc::c {
@@ -43,7 +43,7 @@ struct EnumerationConstant {
 };
 
 // A floating constant (C23 6.4.4.2).
-struct FloatConstant {
+struct FloatingConstant {
   // The value rounded to the format of the expression's type. A binary32 value widens exactly.
   double value;
 };
@@ -181,11 +181,11 @@ struct IncrementExpression {
   TypeRef computation_result;
 };
 
-enum class SizeQueryOp : u8 { Sizeof, Alignof };
+enum class SizeofAlignofOp : u8 { Sizeof, Alignof };
 
 // A 'sizeof' or 'alignof' expression, which has type size_t (C23 6.5.3.4p5).
-struct SizeQueryExpression {
-  SizeQueryOp op;
+struct SizeofAlignofExpression {
+  SizeofAlignofOp op;
   // The type being measured, either written as a type name or taken from the operand expression.
   QualifiedType operand_type;
   // The operand of 'sizeof', or null for a type name. Never evaluated. Owned by the long arena.
@@ -246,11 +246,11 @@ struct Conversion {
 };
 
 using ExpressionNode =
-    std::variant<IntegerConstant, EnumerationConstant, FloatConstant, NullptrConstant, StringLiteral, EmbedExpression,
-                 IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression, ConditionalExpression,
-                 AssignmentExpression, CommaExpression, SizeQueryExpression, AddressOfExpression, IndirectionExpression,
-                 MemberAccessExpression, CallExpression, IncrementExpression, Conversion, GenericSelectionExpression,
-                 CompoundLiteral>;
+    std::variant<IntegerConstant, EnumerationConstant, FloatingConstant, NullptrConstant, StringLiteral,
+                 EmbedExpression, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
+                 ConditionalExpression, AssignmentExpression, CommaExpression, SizeofAlignofExpression,
+                 AddressOfExpression, IndirectionExpression, MemberAccessExpression, CallExpression,
+                 IncrementExpression, Conversion, GenericSelectionExpression, CompoundLiteral>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

@@ -26,15 +26,15 @@ namespace {
 // <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
 // Returns the derived type with the specifiers it was read with.
 std::expected<TypeName, ParseError> parse_type_name_with_specifiers(ParserState &parser) {
-  const auto properties = parse_compound_literal_specifiers(parser);
-  if (!properties) return std::unexpected(properties.error());
+  const auto specifiers = parse_compound_literal_specifiers(parser);
+  if (!specifiers) return std::unexpected(specifiers.error());
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
   if (!declarator) return std::unexpected(declarator.error());
   // A type name's declarator is abstract (C23 6.7.7p1).
   else if (declarator->name) return std::unexpected(error_at(ParseErrorCode::NameInTypeName, *declarator->name));
-  const auto type = derive_type(properties->type, declarator->operations, parser.ctx);
+  const auto type = derive_type(specifiers->type, declarator->chunks, parser.ctx);
   if (!type) return std::unexpected(type.error());
-  else return TypeName{*type, *properties};
+  else return TypeName{*type, *specifiers};
 }
 
 } // namespace

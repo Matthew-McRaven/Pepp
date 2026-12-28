@@ -110,7 +110,7 @@ TEST_CASE("C parser checks arithmetic constant initializers", "[scope:core][scop
   check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, ConstantOverflow);
   const auto sum = evaluate_arithmetic_constant(initializer_of(find_declaration(ctx, unit, "sum")));
   REQUIRE(sum);
-  CHECK(std::get<FloatValue>(*sum).value == 3.0);
+  CHECK(std::get<FloatingValue>(*sum).value == 3.0);
 }
 
 TEST_CASE("C parser checks address constants with an offset", "[scope:core][scope:core.langs][kind:int][arch:*]") {
@@ -300,7 +300,7 @@ TEST_CASE("C parser reads bit-precise integer types", "[scope:core][scope:core.l
     CHECK(std::get<const PointerType *>(type_of("bb"))->pointee.type == bit_int(3, false));
     // A type name reads the same specifier. A 9-bit type occupies 2 bytes.
     const auto &size = unconverted(initializer_of(find_declaration(ctx, unit, "bh")));
-    CHECK(std::get<SizeQueryExpression>(size.node).value == 2);
+    CHECK(std::get<SizeofAlignofExpression>(size.node).value == 2);
   }
 }
 

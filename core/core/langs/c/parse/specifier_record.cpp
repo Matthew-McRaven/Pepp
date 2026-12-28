@@ -98,7 +98,7 @@ std::expected<MemberDeclarator, ParseError> parse_optional_declarator(ParserStat
   if (next_is(parser.tokens, Punct::Colon)) return MemberDeclarator{.type = base};
   const auto declarator = parse_declarator(parser, DeclaratorName::Required);
   if (!declarator) return std::unexpected(declarator.error());
-  const auto type = derive_type(base, declarator->operations, parser.ctx);
+  const auto type = derive_type(base, declarator->chunks, parser.ctx);
   if (!type) return std::unexpected(type.error());
   else return MemberDeclarator{declarator->name, *type};
 }
@@ -133,9 +133,9 @@ std::expected<u16, ParseError> parse_bit_field_width(ParserState &parser, const 
 
 // <member-declarator> ::= <declarator> | [<declarator>] ':' <constant-expression> (C23 6.7.2.1)
 // Read one declarator or bit-field and append its member to the list.
-std::expected<void, ParseError> parse_member_declarator(ParserState &parser, const DeclarationProperties &properties,
+std::expected<void, ParseError> parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
                                                         MemberList &list) {
-  const auto declarator = parse_optional_declarator(parser, properties.type);
+  const auto declarator = parse_optional_declarator(parser, specifiers.type);
   if (!declarator) return std::unexpected(declarator.error());
   const auto &[name, type] = *declarator;
   const Token *colon = match(parser.tokens, Punct::Colon);
@@ -143,8 +143,8 @@ std::expected<void, ParseError> parse_member_declarator(ParserState &parser, con
   const Token &name_or_colon = name ? *name : *colon;
   std::optional<u16> width;
   // C23 6.7.5p2 forbids an alignment specifier on a bit-field.
-  if (colon && properties.alignas_site)
-    return std::unexpected(ParseError{ParseErrorCode::AlignasBitField, properties.alignas_site});
+  if (colon && specifiers.alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasBitField, specifiers.alignas_site});
   else if (colon) {
     const auto bit_width = parse_bit_field_width(parser, *declarator, name_or_colon);
     if (!bit_width) return std::unexpected(bit_width.error());
@@ -159,13 +159,13 @@ std::expected<void, ParseError> parse_member_declarator(ParserState &parser, con
   // A flexible array member must follow a named member (C23 6.7.2.1p3).
   else if (is_flexible && !has_named_member(list.members))
     return std::unexpected(error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name_or_colon));
-  else if (const auto error = underaligned_error(properties, type.type, parser.ctx.layout()))
+  else if (const auto error = underaligned_error(specifiers, type.type, parser.ctx.layout()))
     return std::unexpected(*error);
   else if (const auto added = add_member(parser.ctx, list,
                                          {.name = name ? name->ident_id() : IdentID{},
                                           .type = type,
                                           .width = width,
-                                          .alignment = properties.alignment},
+                                          .alignment = specifiers.alignment},
                                          name_or_colon, name_or_colon.text);
            !added)
     return added;
@@ -180,17 +180,17 @@ std::expected<void, ParseError> parse_member_declarator(ParserState &parser, con
 std::expected<void, ParseError> parse_member_declaration(ParserState &parser, MemberList &list) {
   if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
     return parse_static_assert_declaration(parser);
-  const auto properties = parse_specifier_qualifier_list(parser);
-  if (!properties) return std::unexpected(properties.error());
+  const auto specifiers = parse_specifier_qualifier_list(parser);
+  if (!specifiers) return std::unexpected(specifiers.error());
   // An untagged struct or union specifier without a declarator declares an anonymous member (C23 6.7.2.1p15).
-  else if (defines_untagged_record(*properties) && match(parser.tokens, Punct::Semi)) {
-    if (const auto error = underaligned_error(*properties, properties->type.type, parser.ctx.layout()))
+  else if (defines_untagged_record(*specifiers) && match(parser.tokens, Punct::Semi)) {
+    if (const auto error = underaligned_error(*specifiers, specifiers->type.type, parser.ctx.layout()))
       return std::unexpected(*error);
     else
-      return add_member(parser.ctx, list, {.type = properties->type, .alignment = properties->alignment},
-                        properties->type_site);
+      return add_member(parser.ctx, list, {.type = specifiers->type, .alignment = specifiers->alignment},
+                        specifiers->type_site);
   } else
-    return parse_declarator_list(parser.tokens, [&] { return parse_member_declarator(parser, *properties, list); });
+    return parse_declarator_list(parser.tokens, [&] { return parse_member_declarator(parser, *specifiers, list); });
 }
 
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)

@@ -21,7 +21,7 @@
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 

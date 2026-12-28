@@ -45,7 +45,7 @@ TEST_CASE("C parser types floating constants", "[scope:core][scope:core.langs][k
       return initializer_of(find_declaration(ctx, unit, name));
     };
     CHECK(init("fg").type == QualifiedType{builtins.get(BuiltinKind::Float), {}});
-    CHECK(std::holds_alternative<FloatConstant>(init("fg").node));
+    CHECK(std::holds_alternative<FloatingConstant>(init("fg").node));
     // A floating constant expression can initialize an integer object.
     CHECK(unconverted(init("fi")).type.type == TypeRef{builtins.get(BuiltinKind::Double)});
   }
@@ -131,8 +131,9 @@ const char *p = "p" "q";
       const auto *array = std::get<const ArrayType *>(string.type.type);
       CHECK(array->element == QualifiedType{builtins.code_unit_type(encoding), {}});
       CHECK(array->count == bytes.size() / code_unit_size(encoding, layout));
-      const auto &query = std::get<SizeQueryExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
-      CHECK(query.value == bytes.size());
+      const auto &sizeof_expression =
+          std::get<SizeofAlignofExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
+      CHECK(sizeof_expression.value == bytes.size());
     }
     // A string literal has a constant address, so it may initialize a pointer. The initializer decays, then adds const.
     const auto &decayed = unconverted(initializer_of(find_declaration(ctx, unit, "p")));

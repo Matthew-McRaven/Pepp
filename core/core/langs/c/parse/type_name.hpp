@@ -22,7 +22,7 @@
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
@@ -40,7 +40,7 @@ std::expected<QualifiedType, ParseError> parse_parenthesized_type_name(ParserSta
 // (C23 6.7.5p2) or a storage-class specifier (C23 6.5.2.5p1).
 struct TypeName {
   QualifiedType type;
-  DeclarationProperties specifiers;
+  DeclarationSpecifiers specifiers;
 };
 
 // '(' <type-name> ')' (C23 6.5.2.5p1, 6.5.4)

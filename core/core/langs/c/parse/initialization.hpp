@@ -38,7 +38,7 @@ struct InitializedObject {
 // type (C23 6.7.1p12) and its own storage duration (e.g., Automatic at block scope).
 std::expected<InitializedObject, ParseError> initialize_object(const ParsedInitializer &parsed, QualifiedType type,
                                                                StorageDuration duration,
-                                                               const DeclarationProperties &properties,
+                                                               const DeclarationSpecifiers &specifiers,
                                                                CompileContext &ctx);
 
 // Returns the unconverted expression of a scalar's initializer, with or without braces (C23 6.7.9p2, 6.7.10p12).

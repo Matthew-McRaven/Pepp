@@ -23,7 +23,7 @@
 #include "core/langs/c/lower/function_state.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/source_site.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 

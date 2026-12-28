@@ -26,7 +26,7 @@
 namespace pepp::tc::c {
 
 // The result of joining adjacent string literals, before it becomes an expression.
-struct StringRun {
+struct AdjacentStringLiterals {
   // As StringLiteral::bytes.
   std::string_view bytes;
   LiteralEncoding encoding;
@@ -38,15 +38,15 @@ struct StringRun {
 bool next_is_string(Cursor &tokens);
 
 // <string> ::= <string-literal>+ (C23 6.4.5)
-// Consume the adjacent string literals starting at the next token, including literals from different macro expansions,
-// and return them. Consume all of them even if their prefixes conflict. `next_is_string` must hold. The tokens and the
-// returned array live until the short arena resets.
+// Returns the literals, even if their prefixes conflict. next_is_string must hold. The tokens and the returned array
+// live until the short arena resets.
 std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ctx);
 
 // Concatenate the literals and append a zero code unit. A literal without a prefix takes the prefix of the others.
 // Return MixedStringPrefixes at the first prefixed literal whose prefix differs from an earlier one (C23 6.4.5p2), or
 // UnconvertibleString at a literal the joined prefix cannot encode. Must have at least one literal.
-std::expected<StringRun, ParseError> join_string_literals(std::span<Token *const> literals, CompileContext &ctx);
+std::expected<AdjacentStringLiterals, ParseError> join_string_literals(std::span<Token *const> literals,
+                                                                       CompileContext &ctx);
 
 // Copy the source text of the literals into the long arena, separated by single spaces, and return a view of the copy.
 std::string_view joined_source_text(std::span<Token *const> literals, CompileContext &ctx);

@@ -26,10 +26,10 @@
 namespace pepp::tc::c {
 
 // Returns true if the token is 'sizeof' or 'alignof'.
-bool is_size_query(const Token &token, const CompileContext &ctx);
+bool is_sizeof_alignof(const Token &token, const CompileContext &ctx);
 
 // <unary-expression> ::= 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3.4)
-// Returns an rvalue size query of type size_t, sited at the keyword. The next token must be the keyword.
-std::expected<Expression, ParseError> parse_size_query_expression(ParserState &parser);
+// Returns an rvalue of type size_t, sited at the keyword. The next token must be the keyword.
+std::expected<Expression, ParseError> parse_sizeof_alignof_expression(ParserState &parser);
 
 } // namespace pepp::tc::c

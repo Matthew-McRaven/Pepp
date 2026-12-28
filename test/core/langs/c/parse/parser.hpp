@@ -83,9 +83,9 @@ inline std::string initializer_text(const Initializer &initializer) {
 // Returns the operand of the 'sizeof' initializing the declaration, without the parentheses around it. A static
 // initializer cannot read an object, but 'sizeof' does not evaluate its operand.
 inline const Expression &sizeof_operand_of(const Declaration &declaration) {
-  const auto &query = std::get<SizeQueryExpression>(initializer_of(declaration).node);
-  REQUIRE(query.operand);
-  return *std::get<ParenthesizedExpression>(query.operand->node).inner;
+  const auto &sizeof_expression = std::get<SizeofAlignofExpression>(initializer_of(declaration).node);
+  REQUIRE(sizeof_expression.operand);
+  return *std::get<ParenthesizedExpression>(sizeof_expression.operand->node).inner;
 }
 
 // Returns the operand of a conversion of any kind, or the expression itself.

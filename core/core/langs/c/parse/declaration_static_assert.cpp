@@ -16,8 +16,8 @@
  */
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include "core/langs/c/parse/expression_conditional.hpp"
-#include "core/langs/c/parse/string_run.hpp"
 
 namespace pepp::tc::c {
 

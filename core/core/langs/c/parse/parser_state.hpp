@@ -28,7 +28,7 @@ struct ParserState {
   Cursor &tokens;
   CompileContext &ctx;
   ScopedSymbolTable &symbols;
-  const PackState &pack;
+  const AlignPackStack &pack;
 };
 
 } // namespace pepp::tc::c

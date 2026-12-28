@@ -30,7 +30,7 @@
 #include "core/langs/c/types/composite.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/langs/c/types/layout.hpp"
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -553,7 +553,7 @@ std::expected<Expression, ParseError> scalar_initializer_expression(const Parsed
 
 std::expected<InitializedObject, ParseError> initialize_object(const ParsedInitializer &parsed, QualifiedType type,
                                                                StorageDuration duration,
-                                                               const DeclarationProperties &properties,
+                                                               const DeclarationSpecifiers &specifiers,
                                                                CompileContext &ctx) {
   const auto initializer = convert_parsed_initializer(parsed, type, duration, ctx);
   if (!initializer) return std::unexpected(initializer.error());
@@ -563,7 +563,7 @@ std::expected<InitializedObject, ParseError> initialize_object(const ParsedIniti
     type = *completed;
   }
   InitializedObject object{.type = type, .initializer = *initializer};
-  if (!properties.storage.constexpr_site) return object;
+  if (!specifiers.storage.constexpr_site) return object;
   const auto constant = make_named_constant(*initializer, type, ctx);
   if (!constant) return std::unexpected(constant.error());
   object.named_constant = ctx.long_arena().make<Initializer>(*constant);

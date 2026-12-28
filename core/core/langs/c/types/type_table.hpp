@@ -111,10 +111,10 @@ struct Member {
   // The strictest alignment specified by the member's declaration, in bytes, or 0 (C23 6.7.5p7).
   u8 alignment = 0;
   // In bytes from the start of the record. For a bit-field, the offset of its storage unit, which is aligned for the
-  // declared type. TypeInfo::complete_record sets it.
+  // declared type. TypeTable::complete_record sets it.
   u64 offset = 0;
   // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
-  // from the most significant bit down. TypeInfo::complete_record sets it and leaves 0 for any other member.
+  // from the most significant bit down. TypeTable::complete_record sets it and leaves 0 for any other member.
   u16 bit_position = 0;
 
   // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
@@ -138,8 +138,8 @@ public:
   ObjectLayout layout() const noexcept { return _object_layout; }
 
 private:
-  // TypeInfo creates these.
-  friend class TypeInfo;
+  // TypeTable creates these.
+  friend class TypeTable;
 
   RecordType(StructOrUnion kind, IdentID tag) noexcept : _kind(kind), _tag(tag) {}
 
@@ -177,8 +177,8 @@ public:
   std::span<const Enumerator> enumerators() const noexcept { return _enumerators; }
 
 private:
-  // TypeInfo creates these.
-  friend class TypeInfo;
+  // TypeTable creates these.
+  friend class TypeTable;
 
   EnumType(IdentID tag, const BuiltinType *fixed_underlying_type) noexcept
       : _tag(tag), _underlying_type(fixed_underlying_type),
@@ -242,7 +242,7 @@ bool is_complete_object(TypeRef type) noexcept;
 // 6.5.2.2p1, 6.9.1p3). An array passes, so function_of rejects an array result.
 bool is_void_or_complete_object(TypeRef type) noexcept;
 
-// Returns the type name (C23 6.7.7), e.g. "const char *" or "int (*)[4]".
+// Returns the type name of C23 6.7.7 (e.g., "const char *", "int (*)[4]").
 std::string to_string(const QualifiedType &type, const bts::HashedStringPool &idents);
 
 // Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
@@ -250,11 +250,11 @@ std::string to_string(const QualifiedType &type, const bts::HashedStringPool &id
 // is negative. The second is in bits of the largest nonnegative value. Returns nullopt if no type is wide enough.
 std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept;
 
-class TypeInfo {
+class TypeTable {
 public:
-  TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);
-  TypeInfo(const TypeInfo &) = delete;
-  TypeInfo &operator=(const TypeInfo &) = delete;
+  TypeTable(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);
+  TypeTable(const TypeTable &) = delete;
+  TypeTable &operator=(const TypeTable &) = delete;
 
   const CompileOptions &options() const noexcept { return _options; }
   // Intern a pointer to a type from this compilation. The descriptor lives until arena reset.
@@ -299,7 +299,7 @@ private:
     std::size_t operator()(const FunctionType &function) const noexcept;
   };
 
-  // Owned by the compile context, which must outlive this TypeInfo.
+  // Owned by the compile context, which must outlive this TypeTable.
   const DataLayout &_layout;
   const CompileOptions &_options;
   bts::ObjectArena &_arena;

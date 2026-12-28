@@ -255,9 +255,10 @@ TEST_CASE("C parser types generic selections", "[scope:core][scope:core.langs][k
     REQUIRE(unit.declarations.size() == 10);
     const auto &builtins = ctx.builtin_types();
     const auto operand_of = [&](std::string_view name) -> const Expression & {
-      const auto &query = std::get<SizeQueryExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
-      REQUIRE(query.operand);
-      return *query.operand;
+      const auto &sizeof_expression =
+          std::get<SizeofAlignofExpression>(initializer_of(find_declaration(ctx, unit, name)).node);
+      REQUIRE(sizeof_expression.operand);
+      return *sizeof_expression.operand;
     };
     // Conversion of the controlling expression drops qualifiers and decays an array before matching, so s1 selects
     // 'int *' and s2 selects 'int'. A selection copies the type and category of its result expression, an lvalue here.
@@ -400,7 +401,7 @@ TEST_CASE("C parser reads compound literals", "[scope:core][scope:core.langs][ki
   CHECK(std::get<CompoundLiteral>(aligned.node).duration == StorageDuration::Automatic);
   CHECK(std::get<CompoundLiteral>(aligned.node).alignment == 8);
   CHECK(aligned.category == ValueCategory::LValue);
-  CHECK(std::get<SizeQueryExpression>(unconverted(local(1)).node).value == 12);
+  CHECK(std::get<SizeofAlignofExpression>(unconverted(local(1)).node).value == 12);
   CHECK(std::holds_alternative<MemberAccessExpression>(unconverted(local(0)).node));
 }
 

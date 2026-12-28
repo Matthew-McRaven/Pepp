@@ -515,8 +515,8 @@ std::expected<ssa::Ref, Unimplemented> lower_expression(FunctionState &state, co
   else if (const auto *enumeration_constant = std::get_if<EnumerationConstant>(&expression.node))
     return lower_integer_constant(state, expression, enumeration_constant->value);
   // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
-  else if (const auto *query = std::get_if<SizeQueryExpression>(&expression.node))
-    return lower_integer_constant(state, expression, query->value);
+  else if (const auto *sizeof_alignof = std::get_if<SizeofAlignofExpression>(&expression.node))
+    return lower_integer_constant(state, expression, sizeof_alignof->value);
   else if (const Expression &inner = ignore_parens(expression); &inner != &expression)
     return lower_expression(state, inner);
   else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node))

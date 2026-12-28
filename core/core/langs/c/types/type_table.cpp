@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/types/type_info.hpp"
+#include "core/langs/c/types/type_table.hpp"
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
@@ -272,31 +272,31 @@ bool is_complete_object(TypeRef type) noexcept {
 
 bool is_void_or_complete_object(TypeRef type) noexcept { return is_void(type) || is_complete_object(type); }
 
-TypeInfo::TypeInfo(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena)
+TypeTable::TypeTable(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena)
     : _layout(layout), _options(options), _arena(arena) {}
 
-std::size_t TypeInfo::QualifiedTypeHash::operator()(const QualifiedType &type) const noexcept {
+std::size_t TypeTable::QualifiedTypeHash::operator()(const QualifiedType &type) const noexcept {
   const auto [is_const, is_volatile, is_restrict] = type.qualifiers;
   const auto qualifier_bits = static_cast<std::size_t>(is_const) | (static_cast<std::size_t>(is_volatile) << 1) |
                               (static_cast<std::size_t>(is_restrict) << 2);
   return std::hash<TypeRef>{}(type.type) ^ qualifier_bits;
 }
 
-std::size_t TypeInfo::ArrayHash::operator()(const ArrayType &array) const noexcept {
+std::size_t TypeTable::ArrayHash::operator()(const ArrayType &array) const noexcept {
   return QualifiedTypeHash{}(array.element) ^ (std::hash<std::optional<u64>>{}(array.count) << 3);
 }
 
-std::size_t TypeInfo::FunctionHash::operator()(const FunctionType &function) const noexcept {
+std::size_t TypeTable::FunctionHash::operator()(const FunctionType &function) const noexcept {
   auto hash = std::hash<TypeRef>{}(function.result) ^ static_cast<std::size_t>(function.prototype);
   for (const auto &parameter : function.parameters) hash = hash * 31 + std::hash<TypeRef>{}(parameter);
   return hash;
 }
 
-const PointerType *TypeInfo::pointer_to(QualifiedType pointee) {
+const PointerType *TypeTable::pointer_to(QualifiedType pointee) {
   return intern(_pointers, pointee, PointerType{pointee, _layout.ptr_t}, _arena);
 }
 
-std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedType element, std::optional<u64> count) {
+std::expected<const ArrayType *, ArrayTypeError> TypeTable::array_of(QualifiedType element, std::optional<u64> count) {
   if (is_function(element.type)) return std::unexpected(ArrayTypeError::FunctionElement);
   else if (!is_complete_object(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
   // An array element may not have a flexible array member (C23 6.7.2.1p3).
@@ -306,7 +306,7 @@ std::expected<const ArrayType *, ArrayTypeError> TypeInfo::array_of(QualifiedTyp
 }
 
 std::expected<const FunctionType *, FunctionTypeError>
-TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype) {
+TypeTable::function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype) {
   if (is_array(result.type) || is_function(result.type))
     return std::unexpected(FunctionTypeError::ArrayOrFunctionResult);
   const FunctionType key{result.type, parameters, prototype};
@@ -316,14 +316,14 @@ TypeInfo::function_of(QualifiedType result, std::span<const TypeRef> parameters,
   return intern(_functions, function, function, _arena);
 }
 
-RecordType *TypeInfo::make_record(StructOrUnion kind, IdentID tag) {
+RecordType *TypeTable::make_record(StructOrUnion kind, IdentID tag) {
   static_assert(std::is_trivially_destructible_v<RecordType>, "only ObjectArena::make registers a destructor");
   ++_tag_type_count;
   return ::new (_arena.allocate(sizeof(RecordType), alignof(RecordType))) RecordType(kind, tag);
 }
 
-std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, std::span<const Member> members,
-                                                           u8 maximum_field_alignment) {
+std::expected<void, LayoutError> TypeTable::complete_record(RecordType &record, std::span<const Member> members,
+                                                            u8 maximum_field_alignment) {
   if (record.is_complete()) throw std::logic_error("complete_record: the record is already complete");
   else if (members.empty()) throw std::logic_error("complete_record: the member list is empty");
   // Only the last member of a structure may be a flexible array member (C23 6.7.2.1p3).
@@ -338,14 +338,14 @@ std::expected<void, LayoutError> TypeInfo::complete_record(RecordType &record, s
   return {};
 }
 
-EnumType *TypeInfo::make_enum(IdentID tag, const BuiltinType *fixed_underlying_type) {
+EnumType *TypeTable::make_enum(IdentID tag, const BuiltinType *fixed_underlying_type) {
   static_assert(std::is_trivially_destructible_v<EnumType>, "only ObjectArena::make registers a destructor");
   ++_tag_type_count;
   return ::new (_arena.allocate(sizeof(EnumType), alignof(EnumType))) EnumType(tag, fixed_underlying_type);
 }
 
-void TypeInfo::define_enum(EnumType &enumeration, const BuiltinType *underlying,
-                           std::span<const Enumerator> enumerators) {
+void TypeTable::define_enum(EnumType &enumeration, const BuiltinType *underlying,
+                            std::span<const Enumerator> enumerators) {
   if (enumeration.is_defined()) throw std::logic_error("define_enum: the enumeration is already defined");
   else if (enumeration.has_fixed_underlying_type() && underlying != enumeration._underlying_type)
     throw std::logic_error("define_enum: the enumeration fixes a different underlying type");
@@ -353,18 +353,18 @@ void TypeInfo::define_enum(EnumType &enumeration, const BuiltinType *underlying,
   enumeration._enumerators = _arena.copy_array(enumerators);
 }
 
-std::optional<TypeRef> TypeInfo::decayed_type(TypeRef type) {
+std::optional<TypeRef> TypeTable::decayed_type(TypeRef type) {
   if (const auto *array = std::get_if<const ArrayType *>(&type)) return TypeRef{pointer_to((*array)->element)};
   else if (const auto *function = std::get_if<const FunctionType *>(&type)) return TypeRef{pointer_to({*function, {}})};
   else return std::nullopt;
 }
 
-QualifiedType TypeInfo::adjust_parameter(QualifiedType type) {
+QualifiedType TypeTable::adjust_parameter(QualifiedType type) {
   if (const auto pointer = decayed_type(type.type)) return {*pointer, {}};
   else return type;
 }
 
-std::expected<QualifiedType, TypeQualifierError> TypeInfo::qualify(QualifiedType type, TypeQualifiers added) {
+std::expected<QualifiedType, TypeQualifierError> TypeTable::qualify(QualifiedType type, TypeQualifiers added) {
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
     const auto element = qualify((*array)->element, added);
     if (!element) return element;
@@ -383,7 +383,7 @@ std::expected<QualifiedType, TypeQualifierError> TypeInfo::qualify(QualifiedType
   else return QualifiedType{type.type, qualifiers};
 }
 
-QualifiedType TypeInfo::unqualified(QualifiedType type) {
+QualifiedType TypeTable::unqualified(QualifiedType type) {
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
     const ArrayType stripped{unqualified((*array)->element), (*array)->count};
     return QualifiedType{intern(_arrays, stripped, stripped, _arena), {}};

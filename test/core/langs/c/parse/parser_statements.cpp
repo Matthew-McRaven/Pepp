@@ -63,7 +63,7 @@ TEST_CASE("C parser reads function definitions with return statements",
   const auto h_value = value_of("h");
   REQUIRE(h_value);
   const auto int_pointer = ctx.types().pointer_to({builtins.get(IntKind::Int), {}});
-  CHECK(std::get<SizeQueryExpression>(unconverted(*h_value).node).operand_type.type == TypeRef{int_pointer});
+  CHECK(std::get<SizeofAlignofExpression>(unconverted(*h_value).node).operand_type.type == TypeRef{int_pointer});
 }
 
 TEST_CASE("C parser rejects invalid function definitions and resumes",
@@ -143,7 +143,7 @@ TEST_CASE("C parser reads local declarations and nested blocks", "[scope:core][s
   // The outer typedef is visible again after the blocks.
   const auto &value = std::get<ReturnStatement>(body->statements[4].node).value;
   REQUIRE(value);
-  CHECK(std::get<SizeQueryExpression>(unconverted(*value).node).operand_type.type ==
+  CHECK(std::get<SizeofAlignofExpression>(unconverted(*value).node).operand_type.type ==
         TypeRef{builtins.get(BuiltinKind::Char)});
 
   const auto expression_of = [&](std::size_t index) {

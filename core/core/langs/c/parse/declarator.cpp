@@ -55,10 +55,10 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
 }
 
 // Consume and return the leading pointers in source order. Reject an _Atomic qualifier.
-std::expected<std::vector<PointerOperation>, ParseError> parse_pointer(Cursor &tokens, const CompileContext &ctx) {
-  std::vector<PointerOperation> pointers;
+std::expected<std::vector<PointerDeclarator>, ParseError> parse_pointer(Cursor &tokens, const CompileContext &ctx) {
+  std::vector<PointerDeclarator> pointers;
   while (const Token *star = match(tokens, Punct::Star)) {
-    PointerOperation pointer{.site = *star};
+    PointerDeclarator pointer{.site = *star};
     while (const auto keyword = qualifier_at(tokens.peek(), ctx)) {
       if (!add_qualifier(pointer.qualifiers, *keyword))
         return std::unexpected(ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()});
@@ -76,11 +76,11 @@ bool starts_parameter_list(Cursor &tokens, const CompileContext &ctx, const Scop
          starts_specifier(tokens.peek(), ctx, symbols);
 }
 
-// Consume the parameter list after a '(' and return a function operation located at that '('.
-std::expected<DeclaratorOperation, ParseError> parse_function_suffix(ParserState &parser, SourceSite open) {
+// Consume the parameter list after a '(' and return a function chunk located at that '('.
+std::expected<DeclaratorChunk, ParseError> parse_function_suffix(ParserState &parser, SourceSite open) {
   auto list = parse_parameter_type_list(parser);
   if (!list) return std::unexpected(list.error());
-  else return FunctionOperation{std::move(*list), open};
+  else return FunctionDeclarator{std::move(*list), open};
 }
 
 // Consume and return a name, a parenthesized declarator, or an abstract declarator's parameter list. With an optional
@@ -113,8 +113,8 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 }
 
 // Consume one array suffix, rejecting _Atomic and 'static' without a bound (C23 6.7.6.2p3).
-std::expected<DeclaratorOperation, ParseError> parse_array_suffix(ParserState &parser) {
-  ArrayOperation array{.site = parser.tokens.advance()};
+std::expected<DeclaratorChunk, ParseError> parse_array_suffix(ParserState &parser) {
+  ArrayDeclarator array{.site = parser.tokens.advance()};
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
     if (parser.ctx.options().std < CStd::C99)
       return std::unexpected(ParseError{ParseErrorCode::BracketKeywordRequiresC99, parser.tokens.peek()});
@@ -134,13 +134,13 @@ std::expected<DeclaratorOperation, ParseError> parse_array_suffix(ParserState &p
   else return array;
 }
 
-// Consume array and function suffixes, appending their operations left to right.
-std::expected<void, ParseError> parse_suffixes(ParserState &parser, std::vector<DeclaratorOperation> &operations) {
+// Consume array and function suffixes, appending their chunks left to right.
+std::expected<void, ParseError> parse_suffixes(ParserState &parser, std::vector<DeclaratorChunk> &chunks) {
   while (next_is(parser.tokens, Punct::LBrack) || next_is(parser.tokens, Punct::LParen)) {
     const auto suffix = next_is(parser.tokens, Punct::LBrack) ? parse_array_suffix(parser)
                                                               : parse_function_suffix(parser, parser.tokens.advance());
     if (!suffix) return std::unexpected(suffix.error());
-    operations.push_back(*suffix);
+    chunks.push_back(*suffix);
   }
   return {};
 }
@@ -152,10 +152,10 @@ std::expected<Declarator, ParseError> parse_declarator(ParserState &parser, Decl
   if (!pointers) return std::unexpected(pointers.error());
   auto declarator = parse_direct_declarator(parser, name_rule);
   if (!declarator) return declarator;
-  else if (const auto suffixes = parse_suffixes(parser, declarator->operations); !suffixes)
+  else if (const auto suffixes = parse_suffixes(parser, declarator->chunks); !suffixes)
     return std::unexpected(suffixes.error());
   // The last '*' is nearest to the name.
-  declarator->operations.insert(declarator->operations.end(), pointers->rbegin(), pointers->rend());
+  declarator->chunks.insert(declarator->chunks.end(), pointers->rbegin(), pointers->rend());
   return declarator;
 }
 

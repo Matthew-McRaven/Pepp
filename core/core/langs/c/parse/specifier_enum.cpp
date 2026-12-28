@@ -203,20 +203,20 @@ std::expected<std::optional<Token>, ParseError> parse_optional_identifier(Cursor
 std::expected<const BuiltinType *, ParseError> parse_enum_type_specifier(ParserState &parser) {
   if (!starts_type_name_after(parser.tokens, Punct::Colon, parser.ctx, parser.symbols)) return nullptr;
   const Token &colon = parser.tokens.advance();
-  const auto properties = parse_specifier_qualifier_list(parser);
-  if (!properties) return std::unexpected(properties.error());
+  const auto specifiers = parse_specifier_qualifier_list(parser);
+  if (!specifiers) return std::unexpected(specifiers.error());
   // C23 6.7.5p2 excludes 'alignas' from an enum type specifier.
-  else if (properties->alignas_site)
-    return std::unexpected(ParseError{ParseErrorCode::AlignasInTypeName, properties->alignas_site});
+  else if (specifiers->alignas_site)
+    return std::unexpected(ParseError{ParseErrorCode::AlignasInTypeName, specifiers->alignas_site});
   // Read the type before checking the standard, since recovery treats a type keyword as the start of the next
   // declaration.
   else if (parser.ctx.options().std < CStd::C23)
     return std::unexpected(ParseError{ParseErrorCode::EnumFixedUnderlyingTypeRequiresC23, colon});
   // The underlying type must be an integer type other than an enumeration or a bit-precise type (C23 6.7.2.2p5). Drop
   // any qualifiers, as GCC and Clang do.
-  const auto *builtin = std::get_if<const BuiltinType *>(&properties->type.type);
+  const auto *builtin = std::get_if<const BuiltinType *>(&specifiers->type.type);
   if (!builtin || !is_integer(*builtin))
-    return std::unexpected(ParseError{ParseErrorCode::EnumInvalidUnderlying, properties->type_site});
+    return std::unexpected(ParseError{ParseErrorCode::EnumInvalidUnderlying, specifiers->type_site});
   else return *builtin;
 }
 

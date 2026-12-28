@@ -28,7 +28,7 @@ namespace pepp::tc::c {
 class CompileContext;
 
 // The effect of the #pragma pack directives read so far.
-struct PackState {
+struct AlignPackStack {
   // The cap on a member's alignment in bytes, or 0 for none.
   u8 maximum_field_alignment = 0;
   // The caps saved by push, newest last.
@@ -36,7 +36,7 @@ struct PackState {
 };
 
 // A malformed or unusable #pragma pack, reported in GCC's wording. JunkAtEndOfPack still applies the request, and the
-// others leave the state unchanged.
+// others leave the stack unchanged.
 enum class PragmaPackWarning : u8 {
   AlignmentNotSmallPowerOfTwo,
   PopWithoutMatchingPush,
@@ -51,8 +51,8 @@ enum class PragmaPackWarning : u8 {
 // Returns the warning's message, with the quoted text for the two warnings that take it.
 std::string to_string(PragmaPackWarning warning, std::string_view quoted_text = {});
 
-// Apply a pragma line to the state. The line must start with '#' and 'pragma'. Other pragmas are skipped, and a
-// malformed pack warns and leaves the state unchanged.
-void apply_pragma(PackState &state, CompileContext &ctx, std::span<const Token> line);
+// Apply a line starting with '#' and 'pragma' to the stack. Skip other pragmas, and only warn about a malformed
+// '#pragma pack'.
+void apply_pragma(AlignPackStack &stack, CompileContext &ctx, std::span<const Token> line);
 
 } // namespace pepp::tc::c

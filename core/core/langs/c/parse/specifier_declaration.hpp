@@ -75,7 +75,7 @@ struct FunctionSpecifiers {
   SourceSite noreturn_site;
 };
 
-struct DeclarationProperties {
+struct DeclarationSpecifiers {
   // 'void' plus the declaration's qualifiers until the initializer supplies an inferred type (C23 6.7.9p2).
   QualifiedType type;
   Storage storage;
@@ -94,41 +94,41 @@ struct DeclarationProperties {
 StorageClass storage_class_of(StorageSpecifier storage);
 // Returns the storage duration of an object or compound literal with these specifiers in the innermost scope (C23
 // 6.2.4p3 to p5, 6.5.2.5p4).
-StorageDuration storage_duration_of(const DeclarationProperties &properties, const ScopedSymbolTable &symbols);
+StorageDuration storage_duration_of(const DeclarationSpecifiers &specifiers, const ScopedSymbolTable &symbols);
 // Returns the site of the storage-class specifier, else of 'thread_local', else of 'constexpr', else of an inferring
 // 'auto'. Returns the default site if none is written.
-SourceSite storage_site_of(const DeclarationProperties &properties);
+SourceSite storage_site_of(const DeclarationSpecifiers &specifiers);
 // Returns the error for 'inline', else for '_Noreturn', or nullopt if neither is written. Callers must report it only
 // where no function is declared (C23 6.7.4p2).
-std::optional<ParseError> function_specifier_error(const DeclarationProperties &properties);
+std::optional<ParseError> function_specifier_error(const DeclarationSpecifiers &specifiers);
 // Returns an error for an alignment specifier beside 'register' or 'typedef' (C23 6.7.5p2), or nullopt.
-std::optional<ParseError> alignment_specifier_error(const DeclarationProperties &properties);
+std::optional<ParseError> alignment_specifier_error(const DeclarationSpecifiers &specifiers);
 // Returns an error for 'register' or 'auto' at file scope (C23 6.9p2), or nullopt.
-std::optional<ParseError> file_scope_storage_error(const DeclarationProperties &properties,
+std::optional<ParseError> file_scope_storage_error(const DeclarationSpecifiers &specifiers,
                                                    const ScopedSymbolTable &symbols);
 // Returns an error for 'thread_local' in a block without 'static' or 'extern' (C23 6.7.1p3), or nullopt.
-std::optional<ParseError> thread_local_scope_error(const DeclarationProperties &properties,
+std::optional<ParseError> thread_local_scope_error(const DeclarationSpecifiers &specifiers,
                                                    const ScopedSymbolTable &symbols);
 // Returns an error at the 'constexpr' for an object of function type, or at object_site for a volatile or restrict
 // element or member (C23 6.7.1p5), or nullopt.
-std::optional<ParseError> constexpr_type_error(const DeclarationProperties &properties, QualifiedType type,
+std::optional<ParseError> constexpr_type_error(const DeclarationSpecifiers &specifiers, QualifiedType type,
                                                SourceSite object_site);
 // Returns an error at the type specifier if a 'constexpr' declaration declares a tag, since an underspecified
 // declaration allows only ordinary identifiers (C23 6.7p5), otherwise nullopt.
-std::optional<ParseError> constexpr_tag_error(const DeclarationProperties &properties);
+std::optional<ParseError> constexpr_tag_error(const DeclarationSpecifiers &specifiers);
 // Returns the type plus 'const', the type of a 'constexpr' object (C23 6.7.1p12).
 QualifiedType constexpr_object_type_of(QualifiedType type, CompileContext &ctx);
 // Returns an error if the specified alignment is less strict than the type's (C23 6.7.5p5), or nullopt. Also returns
 // nullopt for an incomplete type other than an array of unknown size.
-std::optional<ParseError> underaligned_error(const DeclarationProperties &properties, TypeRef type,
+std::optional<ParseError> underaligned_error(const DeclarationSpecifiers &specifiers, TypeRef type,
                                              const DataLayout &layout);
 // Returns true for 'enum' <identifier> <enum-type-specifier> without an enumerator list (C23 6.7.2.2p6). The other ways
 // to give an enumerated type without a list (i.e., 'enum' <identifier>, a typedef name, typeof) declare no tag.
-bool declares_enum_without_enumerator_list(const DeclarationProperties &properties);
+bool declares_enum_without_enumerator_list(const DeclarationSpecifiers &specifiers);
 // Returns true if a struct, union or enum specifier declares a tag or defines a type.
-bool declares_or_defines_tag(const DeclarationProperties &properties);
+bool declares_or_defines_tag(const DeclarationSpecifiers &specifiers);
 // Returns true for an untagged struct or union definition.
-bool defines_untagged_record(const DeclarationProperties &properties);
+bool defines_untagged_record(const DeclarationSpecifiers &specifiers);
 // Returns true for const, volatile, restrict, and _Atomic.
 bool is_type_qualifier(Keyword keyword);
 // Set the keyword's qualifier, and return true. Returns false for non-qualifiers and for _Atomic, which is unsupported.
@@ -142,17 +142,17 @@ bool starts_specifier(const Token &token, const CompileContext &ctx, const Scope
 // <declaration-specifiers> ::= <declaration-specifier>+ (C23 6.7)
 // Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations and an invalid _BitInt
 // width.
-std::expected<DeclarationProperties, ParseError> parse_declaration_specifiers(ParserState &parser);
+std::expected<DeclarationSpecifiers, ParseError> parse_declaration_specifiers(ParserState &parser);
 
 // <specifier-qualifier-list> ::= <type-specifier-qualifier>+ (C23 6.7.2.1)
-// Return the leading specifiers' properties as parse_declaration_specifiers does, but reject a storage class and 'enum'
+// Return the leading specifiers as parse_declaration_specifiers does, but reject a storage class and 'enum'
 // <identifier> <enum-type-specifier> without an enumerator list.
-std::expected<DeclarationProperties, ParseError> parse_specifier_qualifier_list(ParserState &parser);
+std::expected<DeclarationSpecifiers, ParseError> parse_specifier_qualifier_list(ParserState &parser);
 
 // [<storage-class-specifiers>] <specifier-qualifier-list> (C23 6.5.2.5p1)
-// Returns the properties of a type name's specifiers as parse_specifier_qualifier_list does, but accepts leading
+// Returns a type name's specifiers as parse_specifier_qualifier_list does, but accepts leading
 // 'static', 'thread_local', 'register' or 'constexpr' (C23 6.5.2.5p5) and rejects any other storage-class specifier.
 // Callers must reject a leading storage-class specifier unless a compound literal follows.
-std::expected<DeclarationProperties, ParseError> parse_compound_literal_specifiers(ParserState &parser);
+std::expected<DeclarationSpecifiers, ParseError> parse_compound_literal_specifiers(ParserState &parser);
 
 } // namespace pepp::tc::c
