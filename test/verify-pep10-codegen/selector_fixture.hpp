@@ -71,7 +71,7 @@ inline std::string context_source(const AsmbContext &ctx) {
 // Returns true for a copy within one slot, which final selection drops and a dry run counts in full.
 inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::FrameLayout &frame,
                                 const regalloc::RegisterAssignment &assignment) {
-  if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) return false;
+  if (ins.op.opcode != ssa::Opcode::Copy || !ins.args[0].is_tmp()) return false;
   const u32 from = ins.args[0].tmp_id().value, to = ins.to.tmp_id().value;
   return !assignment.registers[from] && !assignment.registers[to] && frame.offsets[from] == frame.offsets[to];
 }

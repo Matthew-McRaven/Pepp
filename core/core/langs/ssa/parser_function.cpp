@@ -21,26 +21,71 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "core/compile/diagnostic/severity.hpp"
+#include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/parser_detail.hpp"
 #include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc::ssa::detail {
 
+// A value or block name of one function. A Ref is an index, so a use before the definition needs no rewriting.
+template <typename T> struct NameEntry {
+  T target{};
+  bool defined = false;
+  // Set once a definition or trailing type gives the value its class. Unused for blocks.
+  bool typed = false;
+  support::SourceLocation first_location;
+};
+
+// A literal argument of a successor, converted once the class of its parameter is known.
+struct LiteralArgument {
+  Block *from;
+  // Indexes into Terminator::successors and BlockCall::args.
+  std::size_t successor_index, arg_index;
+  Token literal;
+};
+
+// A partly read function. Its names and literals may depend on later text.
+struct Body {
+  Function &fn;
+  Builder builder;
+  std::unordered_map<bts::StringID, NameEntry<Ref>, bts::handle_hash<bts::StringID>> values{};
+  std::unordered_map<bts::StringID, NameEntry<Block *>, bts::handle_hash<bts::StringID>> blocks{};
+  std::vector<LiteralArgument> literals{};
+  // Indexed by Block::id. Each entry locates the block's label, instructions and terminator, in that order.
+  std::vector<std::vector<support::SourceLocation>> locations{};
+};
+
+// The attribute dictionary of an instruction.
+struct Attributes {
+  // In bytes.
+  std::optional<u32> alignment;
+  // In bytes.
+  std::optional<u32> size;
+  MemFlags memory_flags{};
+  support::SourceLocation location;
+};
+
+// A parameter of the function and of its entry block.
+struct Parameter {
+  Token name;
+  ValueClass cls;
+};
+
 namespace {
-// Returns nullopt if the suffix is wrong or a required one is missing. Without a data type in the suffix, uses the
-// class of the first operand. Uses only the attributes that the op takes. The alignment must be a power of two.
-std::optional<Operation> make_operation(Op op, std::optional<std::string_view> suffix, ValueClass first,
+// Returns nullopt for a wrong or missing suffix. Without a data type in the suffix, uses the first operand's class.
+std::optional<Operation> make_operation(Opcode opcode, std::optional<std::string_view> suffix, ValueClass first,
                                         const Attributes &attributes) {
-  const OpInfo &info = op_info(op);
+  const OpcodeInfo &info = opcode_info(opcode);
   if (info.format == OperationFormat::Compare) {
     const auto predicate = suffix ? find_predicate(*suffix) : std::nullopt;
-    const DataType type = unsuffixed_type(op, first);
+    const DataType type = unsuffixed_type(opcode, first);
     if (!predicate || !applies_to(*predicate, type)) return std::nullopt;
-    return Operation{op, *predicate, type};
+    return Operation{opcode, *predicate, type};
   } else if (info.format == OperationFormat::Alignment) {
     if (suffix) return std::nullopt;
     return Operation::alloc(attributes.alignment.value_or(1));
@@ -48,33 +93,32 @@ std::optional<Operation> make_operation(Op op, std::optional<std::string_view> s
     if (suffix) return std::nullopt;
     return Operation::blit(attributes.size.value_or(0));
   }
-  const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(op, first);
-  if (!type || !accepts_type({op, *type})) return std::nullopt;
-  else if (info.format == OperationFormat::Memory) return Operation::memory(op, *type, attributes.memory_flags);
-  return Operation{op, *type};
+  const std::optional<DataType> type = suffix ? parse_data_type(*suffix) : unsuffixed_type(opcode, first);
+  if (!type || !accepts_type({opcode, *type})) return std::nullopt;
+  else if (info.format == OperationFormat::Memory) return Operation::memory(opcode, *type, attributes.memory_flags);
+  return Operation{opcode, *type};
 }
 // Ignores the suffix (e.g., returns cmp for cmp.slt).
-std::optional<Op> find_op_name(std::string_view text) { return find_op(text.substr(0, text.find('.'))); }
+std::optional<Opcode> find_opcode_name(std::string_view text) { return find_opcode(text.substr(0, text.find('.'))); }
 } // namespace
 
-std::unique_ptr<Function> Parser::function() {
+std::unique_ptr<Function> Parser::read_function() {
   auto ret = std::make_unique<Function>();
-  ret->linkage = linkage();
-  ret->name = new_symbol();
-  const auto params = signature(*ret);
+  ret->linkage = read_linkage();
+  ret->name = read_new_symbol();
+  const auto params = read_signature(*ret);
   Body body{*ret, Builder(*ret)};
   expect_punct(Punct::LBrace);
-  entry_block(body, params);
-  while (!match_punct(Punct::RBrace)) block(body);
+  read_entry_block(body, params);
+  while (!match_punct(Punct::RBrace)) read_block(body);
   if (!finish(body)) return nullptr;
   auto errors = verify(*ret, _module);
   if (errors.empty()) errors = verify_form(*ret, _module);
   for (const VerifierError &error : errors) {
-    // The grammar requires an entry block and data_type() rejects invalid types, so each subject is a Block or
-    // ProgramPoint.
+    // The parser already rejected any other subject (e.g., an invalid section), so each has a block.
     const auto *point = std::get_if<ProgramPoint>(&error.subject);
     const Block *block = block_of(error.subject);
-    if (!block) throw std::logic_error("Parser::function: the error's subject has no block");
+    if (!block) throw std::logic_error("Parser::read_function: the error's subject has no block");
     const auto &locations = body.locations[block->id];
     _diag.add_message(locations[point ? point->index + 1 : 0], to_string(error.code, error.argument), Severity::Error);
   }
@@ -82,67 +126,70 @@ std::unique_ptr<Function> Parser::function() {
   return ret;
 }
 
-Linkage Parser::linkage() {
+Linkage Parser::read_linkage() {
   if (match_keyword(Keyword::Internal)) return Linkage::Internal;
   else if (match_keyword(Keyword::Common)) return Linkage::Common;
   else if (match_keyword(Keyword::AvailableExternally)) return Linkage::AvailableExternally;
   return Linkage::External;
 }
 
-std::vector<Parameter> Parser::signature(Function &fn) {
+std::vector<Parameter> Parser::read_signature(Function &fn) {
   std::vector<Parameter> ret;
   std::vector<AbiParam> params;
-  const bool variadic = param_list([&] {
+  const bool variadic = read_param_list([&] {
     const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
     expect_punct(Punct::Colon);
-    const AbiParam param = abi_param();
+    const AbiParam param = read_abi_param();
     ret.push_back({name, *promoted_class(param.type, _module.layout)});
     params.push_back(param);
   });
-  const AbiParam result = signature_result();
+  const AbiParam result = read_signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
-  if (match_keyword(Keyword::Attributes))
-    dictionary([&](AttributeKey key) { return section_attribute(key, fn.section); });
+  if (match_keyword(Keyword::Attributes)) {
+    const auto location = _cursor.peek().location;
+    read_dictionary_attribute([&](AttributeKey key) { return read_section_attribute(key, fn.section); });
+    check_section(fn.section, location);
+  }
   return ret;
 }
 
-void Parser::entry_block(Body &body, std::span<const Parameter> params) {
+void Parser::read_entry_block(Body &body, std::span<const Parameter> params) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   expect_punct(Punct::Colon);
-  Block *start = define_block(body, label);
-  for (const auto &[name, cls] : params) body.builder.append_block_param(start, define_value(body, name, cls));
-  block_body(body, start, label.location);
+  Block *entry = define_block(body, label);
+  for (const auto &[name, cls] : params) body.builder.append_block_param(entry, define_value(body, name, cls));
+  read_block_body(body, entry, label.location);
 }
 
-void Parser::block(Body &body) {
+void Parser::read_block(Body &body) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   Block *block = define_block(body, label);
   if (_cursor.peek().is_punct(Punct::LParen)) {
-    parenthesized([&] {
+    read_parenthesized([&] {
       const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
       expect_punct(Punct::Colon);
-      const ValueClass cls = value_class_name();
+      const ValueClass cls = read_value_class();
       body.builder.append_block_param(block, define_value(body, name, cls));
     });
   }
   expect_punct(Punct::Colon);
-  block_body(body, block, label.location);
+  read_block_body(body, block, label.location);
 }
 
-void Parser::block_body(Body &body, Block *block, const support::SourceLocation &label_location) {
+void Parser::read_block_body(Body &body, Block *block, const support::SourceLocation &label_location) {
   body.builder.switch_to_block(block);
-  // The reader enters blocks in text order, so the locations of a block sit at its id.
+  // The parser enters blocks in text order, so the locations of a block sit at its id.
   auto &locations = body.locations.emplace_back();
   locations.push_back(label_location);
   while (at_instruction()) {
     locations.push_back(_cursor.peek().location);
-    instruction(body);
+    read_instruction(body);
   }
   locations.push_back(_cursor.peek().location);
-  terminator(body, block);
+  read_terminator(body, block);
 }
 
-void Parser::instruction(Body &body) {
+void Parser::read_instruction(Body &body) {
   std::optional<Token> result;
   if (_cursor.peek().is_category(Category::ValueId)) {
     result = _cursor.advance();
@@ -151,21 +198,21 @@ void Parser::instruction(Body &body) {
   // Leave a bad token unread, so that synchronize() can stop at it if it is define or declare.
   const Token &next = _cursor.peek();
   if (!is_bare_id(next)) throw missing(NullaryError::Operation_Expected);
-  const auto op = find_op_name(next.text);
-  if (!op) throw ParserError(UnaryError::Operation_Unknown, next.text, next.location);
+  const auto opcode = find_opcode_name(next.text);
+  if (!opcode) throw ParserError(UnaryError::Operation_Unknown, next.location, next.text);
   const Token name = _cursor.advance();
-  if (*op != Op::Call) operation_instruction(body, result, name, *op);
-  else if (name.text == op_info(*op).name) call_instruction(body, result, name);
-  else throw ParserError(UnaryError::Suffix_Invalid, name.text, name.location);
+  if (*opcode != Opcode::Call) read_operation_instruction(body, result, name, *opcode);
+  else if (name.text == opcode_info(*opcode).name) read_call_instruction(body, result, name);
+  else throw ParserError(UnaryError::Suffix_Invalid, name.location, name.text);
 }
 
-void Parser::call_instruction(Body &body, const std::optional<Token> &result, const Token &name) {
+void Parser::read_call_instruction(Body &body, const std::optional<Token> &result, const Token &name) {
   const Operand callee = read_operand();
   std::vector<Operand> args;
-  parenthesized_or_empty([&] { args.push_back(read_operand()); });
-  const Attributes attributes = instruction_attributes(Op::Call);
+  read_parenthesized_or_empty([&] { args.push_back(read_operand()); });
+  const Attributes attributes = read_instruction_attributes(Opcode::Call);
   expect_punct(Punct::Colon);
-  auto [params, returned] = function_type();
+  auto [params, returned] = read_function_type();
   if (result && !returned.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
   else if (args.size() != params.size()) throw ParserError(NullaryError::Type_Count, name.location);
 
@@ -173,57 +220,59 @@ void Parser::call_instruction(Body &body, const std::optional<Token> &result, co
   std::vector<Ref> refs;
   for (std::size_t i = 0; i < args.size(); ++i)
     refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type, _module.layout)));
-  const Ref site = body.builder.new_call_site({refs, {params, returned, false}});
+  const Ref site = body.fn.new_call_site({refs, {params, returned, false}});
   // A call may discard a result listed in its function type.
   const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::None;
-  place(body, result, Op::Call, cls, {target, site}, attributes.location);
+  place(body, result, Opcode::Call, cls, {target, site}, attributes.location);
 }
 
-void Parser::operation_instruction(Body &body, const std::optional<Token> &result, const Token &name, Op op) {
-  const std::vector<Operand> operands = operand_list(op);
-  const Attributes attributes = instruction_attributes(op);
-  const std::vector<ValueClass> classes = operand_classes();
+void Parser::read_operation_instruction(Body &body, const std::optional<Token> &result, const Token &name,
+                                        Opcode opcode) {
+  const std::vector<Operand> operands = read_operand_list(opcode);
+  const Attributes attributes = read_instruction_attributes(opcode);
+  const std::vector<ValueClass> classes = read_operand_classes();
   expect_punct(Punct::Arrow);
   const auto where = _cursor.peek().location;
-  const auto returned = result_class();
+  const auto returned = read_result_class();
   if (returned.has_value() != result.has_value()) throw ParserError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::None);
-  const auto [operation, args] = bind_operands(body, name, op, operands, classes, cls, attributes);
+  const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, cls, attributes);
   place(body, result, operation, cls, args, attributes.location);
 }
 
-void Parser::comparison(Body &body, Jump &jump, Op op) {
+void Parser::read_comparison(Body &body, Terminator &terminator, Opcode opcode) {
   const Token name = _cursor.advance();
-  const std::vector<Operand> operands = operand_list(op);
-  const std::vector<ValueClass> classes = operand_classes();
-  const auto [operation, args] = bind_operands(body, name, op, operands, classes, ValueClass::I16, {});
-  jump.comparison = operation;
-  jump.arg = args[0];
-  jump.rhs = args[1];
+  const std::vector<Operand> operands = read_operand_list(opcode);
+  const std::vector<ValueClass> classes = read_operand_classes();
+  const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, ValueClass::I16, {});
+  terminator.comparison = operation;
+  terminator.arg = args[0];
+  terminator.rhs = args[1];
 }
 
-std::vector<Operand> Parser::operand_list(Op op) {
+std::vector<Operand> Parser::read_operand_list(Opcode opcode) {
   std::vector<Operand> ret;
-  if (op_info(op).first_operand != OperandConstraint::None) comma_list([&] { ret.push_back(read_operand()); });
+  if (opcode_info(opcode).first_operand != OperandConstraint::None)
+    read_comma_list([&] { ret.push_back(read_operand()); });
   return ret;
 }
 
-std::vector<ValueClass> Parser::operand_classes() {
+std::vector<ValueClass> Parser::read_operand_classes() {
   expect_punct(Punct::Colon);
   std::vector<ValueClass> ret;
-  parenthesized_or_empty([&] { ret.push_back(value_class_name()); });
+  read_parenthesized_or_empty([&] { ret.push_back(read_value_class()); });
   return ret;
 }
 
-std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const Token &name, Op op,
+std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const Token &name, Opcode opcode,
                                                                std::span<const Operand> operands,
                                                                std::span<const ValueClass> classes, ValueClass cls,
                                                                const Attributes &attributes) {
-  const OpInfo &info = op_info(op);
+  const OpcodeInfo &info = opcode_info(opcode);
   const std::size_t arity =
       (info.first_operand != OperandConstraint::None) + (info.second_operand != OperandConstraint::None);
   const auto constraints = info.operand_constraints();
-  if (operands.size() != arity) throw ParserError(UnaryError::Operand_Count, name.text, name.location);
+  if (operands.size() != arity) throw ParserError(VerifierErrorCode::Operand_Count, name.location, name.text);
   else if (classes.size() != arity) throw ParserError(NullaryError::Type_Count, name.location);
   else if (info.format == OperationFormat::Alignment && !attributes.alignment)
     throw ParserError(NullaryError::Alignment_Expected, name.location);
@@ -232,15 +281,16 @@ std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const
   std::optional<std::string_view> suffix;
   // Skip the period.
   if (name.text.size() > info.name.size()) suffix = name.text.substr(info.name.size() + 1);
-  const auto operation = make_operation(op, suffix, classes.empty() ? ValueClass::I16 : classes.front(), attributes);
-  if (!operation) throw ParserError(UnaryError::Suffix_Invalid, name.text, name.location);
+  const auto operation =
+      make_operation(opcode, suffix, classes.empty() ? ValueClass::I16 : classes.front(), attributes);
+  if (!operation) throw ParserError(UnaryError::Suffix_Invalid, name.location, name.text);
 
   std::array<Ref, 2> args;
   for (std::size_t i = 0; i < arity; ++i) {
     const Token &tok = operands[i].token;
     if (tok.is_category(Category::ValueId)) args[i] = typed_entry(body, tok, classes[i]).target;
     else if (classes[i] != operand_class(constraints[i], cls, _module.layout, operation->unchecked_type()))
-      throw ParserError(UnaryError::Constant_Class, tok.text, tok.location);
+      throw ParserError(UnaryError::Constant_Class, tok.location, tok.text);
     else args[i] = operand_ref(body, operands[i], classes[i]);
   }
   return {*operation, args};
@@ -253,23 +303,24 @@ void Parser::place(Body &body, const std::optional<Token> &result, Operation ope
   body.builder.place({operation, cls, to, args});
 }
 
-Attributes Parser::instruction_attributes(Op op) {
+Attributes Parser::read_instruction_attributes(Opcode opcode) {
   using namespace bits;
   Attributes ret;
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
-  dictionary([&](AttributeKey key) {
-    if (key == AttributeKey::Align && op_info(op).format == OperationFormat::Alignment) ret.alignment = alignment();
-    else if (key == AttributeKey::Size && op_info(op).format == OperationFormat::Size) ret.size = size();
-    else if (key == AttributeKey::Volatile && op_info(op).format == OperationFormat::Memory)
+  read_dictionary_attribute([&](AttributeKey key) {
+    if (key == AttributeKey::Align && opcode_info(opcode).format == OperationFormat::Alignment)
+      ret.alignment = read_alignment();
+    else if (key == AttributeKey::Size && opcode_info(opcode).format == OperationFormat::Size) ret.size = read_size();
+    else if (key == AttributeKey::Volatile && opcode_info(opcode).format == OperationFormat::Memory)
       ret.memory_flags |= MemFlags::Volatile;
-    else if (key == AttributeKey::Loc) ret.location = source_location();
+    else if (key == AttributeKey::Loc) ret.location = read_source_location();
     else return false;
     return true;
   });
   return ret;
 }
 
-u32 Parser::alignment() {
+u32 Parser::read_alignment() {
   const Token &next = _cursor.peek();
   if (next.category != TokenCategory::Int || !std::has_single_bit(next.value) ||
       next.value > std::numeric_limits<u32>::max())
@@ -277,26 +328,26 @@ u32 Parser::alignment() {
   return static_cast<u32>(_cursor.advance().value);
 }
 
-u32 Parser::size() {
+u32 Parser::read_size() {
   const Token &next = _cursor.peek();
   if (next.category != TokenCategory::Int || next.value > Operation::max_size)
     throw missing(NullaryError::Size_Expected);
   return static_cast<u32>(_cursor.advance().value);
 }
 
-support::SourceLocation Parser::source_location() {
+support::SourceLocation Parser::read_source_location() {
   expect_punct(Punct::LBrack);
   const Token file = expect(TokenCategory::String, NullaryError::String_Expected);
   expect_punct(Punct::Comma);
-  const u32 line = line_or_column();
+  const u32 line = read_line_or_column();
   expect_punct(Punct::Comma);
-  const u32 column = line_or_column();
+  const u32 column = read_line_or_column();
   expect_punct(Punct::RBrack);
   // Location is zero-based.
   return {_sources.find_or_add(file.string_value()), support::Location{line - 1, column - 1}};
 }
 
-u32 Parser::line_or_column() {
+u32 Parser::read_line_or_column() {
   const Token &next = _cursor.peek();
   // An Int stores a negative value in two's complement, which exceeds Location::MAX.
   if (next.category != TokenCategory::Int || next.value == 0 || next.value > support::Location::MAX)
@@ -304,66 +355,67 @@ u32 Parser::line_or_column() {
   return static_cast<u32>(_cursor.advance().value);
 }
 
-std::optional<ValueClass> Parser::result_class() {
-  if (!match_punct(Punct::LParen)) return value_class_name();
+std::optional<ValueClass> Parser::read_result_class() {
+  if (!match_punct(Punct::LParen)) return read_value_class();
   expect_punct(Punct::RParen);
   return std::nullopt;
 }
 
-std::pair<std::vector<AbiParam>, AbiParam> Parser::function_type() {
+std::pair<std::vector<AbiParam>, AbiParam> Parser::read_function_type() {
   std::vector<AbiParam> params;
-  parenthesized_or_empty([&] { params.push_back(abi_param()); });
+  read_parenthesized_or_empty([&] { params.push_back(read_abi_param()); });
   expect_punct(Punct::Arrow);
   AbiParam result;
-  if (!match_punct(Punct::LParen)) result = result_type();
+  if (!match_punct(Punct::LParen)) result = read_result_type();
   else expect_punct(Punct::RParen);
   return {std::move(params), result};
 }
 
-void Parser::terminator(Body &body, Block *block) {
+void Parser::read_terminator(Body &body, Block *block) {
   const Token &next = _cursor.peek();
-  const auto op = next.category == TokenCategory::Ident ? find_jump_op(next.text) : std::nullopt;
+  const auto op = next.category == TokenCategory::Ident ? find_terminator_op(next.text) : std::nullopt;
   if (!op) throw missing(NullaryError::Terminator_Expected);
   _cursor.advance();
-  Jump jump{*op};
-  const JumpInfo &info = jump_info(*op);
-  if (*op == JumpOp::Brif || info.has_cases) {
+  Terminator terminator{*op};
+  const TerminatorInfo &info = terminator_info(*op);
+  if (*op == TerminatorOp::Brif || info.has_cases) {
     const Token &condition = _cursor.peek();
-    const auto compare = *op == JumpOp::Brif && is_bare_id(condition) ? find_op_name(condition.text) : std::nullopt;
-    if (compare) comparison(body, jump, *compare);
-    else jump.arg = operand_ref(body, read_operand(), std::nullopt);
+    const auto compare =
+        *op == TerminatorOp::Brif && is_bare_id(condition) ? find_opcode_name(condition.text) : std::nullopt;
+    if (compare) read_comparison(body, terminator, *compare);
+    else terminator.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);
-  } else if (*op == JumpOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
+  } else if (*op == TerminatorOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
              !_cursor.peek().is_category(Category::CaretId)) {
     // Only the closing brace or a block can follow a ret without an operand.
-    jump.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
+    terminator.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
   }
-  for (std::size_t i = 0; i < info.target_count; ++i) {
+  for (std::size_t i = 0; i < info.successor_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);
-    successor(body, block, i, jump.targets.emplace_back());
+    read_successor(body, block, i, terminator.successors.emplace_back());
   }
-  if (info.has_cases) cases(body, block, jump);
-  body.builder.place_jump(jump);
+  if (info.has_cases) read_switch_cases(body, block, terminator);
+  body.builder.place_terminator(terminator);
 }
 
-void Parser::cases(Body &body, Block *block, Jump &jump) {
+void Parser::read_switch_cases(Body &body, Block *block, Terminator &terminator) {
   expect_punct(Punct::Comma);
-  bracketed_or_empty([&] {
+  read_bracketed_or_empty([&] {
     const Token value = expect(TokenCategory::Int, NullaryError::Constant_Expected);
-    jump.case_values.push_back(static_cast<i64>(value.value));
+    terminator.case_values.push_back(static_cast<i64>(value.value));
     expect_punct(Punct::Colon);
-    const std::size_t index = jump.targets.size();
-    successor(body, block, index, jump.targets.emplace_back());
+    const std::size_t index = terminator.successors.size();
+    read_successor(body, block, index, terminator.successors.emplace_back());
   });
 }
 
-void Parser::successor(Body &body, Block *from, std::size_t target, BlockCall &call) {
+void Parser::read_successor(Body &body, Block *from, std::size_t successor_index, BlockCall &call) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   call.block = block_entry(body, label).target;
   if (!_cursor.peek().is_punct(Punct::LParen)) return;
-  parenthesized([&] {
+  read_parenthesized([&] {
     if (at_literal()) {
-      body.literals.push_back({from, target, call.args.size(), _cursor.advance()});
+      body.literals.push_back({from, successor_index, call.args.size(), _cursor.advance()});
       call.args.push_back(Ref{});
     } else call.args.push_back(operand_ref(body, read_operand(), std::nullopt));
   });
@@ -372,7 +424,7 @@ void Parser::successor(Body &body, Block *from, std::size_t target, BlockCall &c
 Operand Parser::read_operand() {
   if (!at_operand()) throw missing(NullaryError::Operand_Expected);
   Operand ret{_cursor.advance()};
-  if (ret.token.is_category(Category::SymbolRefId)) ret.offset = offset();
+  if (ret.token.is_category(Category::SymbolRefId)) ret.offset = read_offset();
   return ret;
 }
 
@@ -380,7 +432,7 @@ Ref Parser::operand_ref(Body &body, const Operand &operand, std::optional<ValueC
   const Token &tok = operand.token;
   if (tok.is_category(Category::ValueId)) return value_entry(body, tok).target;
   else if (tok.is_keyword(Keyword::Undef)) return undef;
-  return body.builder.get_con(operand_con(operand, cls));
+  return body.fn.get_con(operand_con(operand, cls));
 }
 
 Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
@@ -391,7 +443,7 @@ Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
   return literal_con(tok, cls);
 }
 
-i64 Parser::offset() {
+i64 Parser::read_offset() {
   const Token &next = _cursor.peek();
   if (next.has_space()) return 0;
   else if (next.category == TokenCategory::Int && next.text.starts_with('-'))
@@ -408,25 +460,25 @@ i64 Parser::offset() {
 
 bool Parser::finish(Body &body) {
   bool complete = true;
-  const auto report = [&](UnaryError error, std::string_view name, const support::SourceLocation &where) {
-    _diag.add_message(where, ParserError::to_string(error, name), Severity::Error);
+  const auto report = [&](const ParserErrorCode &error, bts::StringID name, const support::SourceLocation &where) {
+    _diag.add_message(where, to_string(error, _module.names.text(name)), Severity::Error);
     complete = false;
   };
   for (const auto &[name, value] : body.values)
-    if (!value.defined) report(UnaryError::Value_Undefined, name, value.first_location);
+    if (!value.defined) report(VerifierErrorCode::Value_Undefined, name, value.first_location);
   for (const auto &[name, block] : body.blocks)
     if (!block.defined) report(UnaryError::Block_Undefined, name, block.first_location);
   if (!complete) return false;
-  for (const auto &[from, target, index, literal] : body.literals) {
-    BlockCall &call = from->jump.targets[target];
+  for (const auto &[from, successor_index, arg_index, literal] : body.literals) {
+    BlockCall &call = from->terminator.successors[successor_index];
     const auto &params = call.block->params;
     std::optional<ValueClass> cls;
-    if (index < params.size()) cls = body.fn.tmps[params[index].value].cls;
+    if (arg_index < params.size()) cls = body.fn.tmps[params[arg_index].value].cls;
     // Catch here, because synchronize() would pass over text after this function.
     try {
-      call.args[index] = body.builder.get_con(literal_con(literal, cls));
+      call.args[arg_index] = body.fn.get_con(literal_con(literal, cls));
     } catch (const ParserError &e) {
-      _diag.add_message(e.loc, e.what(), Severity::Error);
+      _diag.add_message(e.location, e.what(), Severity::Error);
       complete = false;
     }
   }
@@ -434,25 +486,22 @@ bool Parser::finish(Body &body) {
 }
 
 NameEntry<Ref> &Parser::value_entry(Body &body, const Token &name) {
-  const auto [it, added] = body.values.try_emplace(name.text);
+  const auto [it, added] = body.values.try_emplace(_module.names.intern(name.text));
   // I16 is a placeholder until typed_entry() sets the class.
-  if (added)
-    it->second = {.target = body.builder.new_tmp(ValueClass::I16, _module.names.intern(name.text)),
-                  .first_location = name.location};
+  if (added) it->second = {.target = body.fn.new_tmp(ValueClass::I16, it->first), .first_location = name.location};
   return it->second;
 }
 
 NameEntry<Block *> &Parser::block_entry(Body &body, const Token &label) {
-  const auto [it, added] = body.blocks.try_emplace(label.text);
-  if (added)
-    it->second = {.target = body.builder.new_block(_module.names.intern(label.text)), .first_location = label.location};
+  const auto [it, added] = body.blocks.try_emplace(_module.names.intern(label.text));
+  if (added) it->second = {.target = body.fn.new_block(it->first), .first_location = label.location};
   return it->second;
 }
 
 NameEntry<Ref> &Parser::typed_entry(Body &body, const Token &name, ValueClass cls) {
   NameEntry<Ref> &entry = value_entry(body, name);
   if (entry.typed && body.fn.tmps[entry.target.index].cls != cls)
-    throw ParserError(UnaryError::Class_Mismatch, name.text, name.location);
+    throw ParserError(VerifierErrorCode::Class_Mismatch, name.location, name.text);
   body.builder.set_tmp_class(entry.target, cls);
   entry.typed = true;
   return entry;
@@ -466,14 +515,14 @@ Ref Parser::define_value(Body &body, const Token &name, ValueClass cls) {
 
 Block *Parser::define_block(Body &body, const Token &label) {
   auto &block = block_entry(body, label);
-  if (block.defined) throw ParserError(UnaryError::Block_Redefined, label.text, label.location);
+  if (block.defined) throw ParserError(UnaryError::Block_Redefined, label.location, label.text);
   block.defined = true;
   return block.target;
 }
 
 bool Parser::at_instruction() {
   const Token &next = _cursor.peek();
-  if (is_bare_id(next)) return !find_jump_op(next.text) && !starts_item(next);
+  if (is_bare_id(next)) return !find_terminator_op(next.text) && !starts_item(next);
   return next.is_category(Category::ValueId);
 }
 

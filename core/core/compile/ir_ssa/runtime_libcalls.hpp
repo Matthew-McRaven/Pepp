@@ -20,26 +20,26 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
 
 namespace pepp::tc::ssa {
 
 // The compiler-rt function of an operation. Its name is the prefix, a letter for the width, and "i3".
 struct Libcall {
-  Op op;
+  Opcode opcode;
   std::string_view prefix;
   // A shift takes its count as an int, whatever the width of the value.
   bool is_shift = false;
 };
-// Returns the compiler-rt function for an operation, or nullptr if the operation has none.
-const Libcall *find_libcall(Op op);
+// Returns the compiler-rt function for an opcode, or nullptr if there is none.
+const Libcall *find_libcall(Opcode opcode);
 // Returns the name of the compiler-rt function for the operation in an integer class (e.g., __mulhi3).
 std::string libcall_name(const Libcall &libcall, ValueClass cls);
 
 // An integer operation performed by a compiler-rt function.
 struct LibcallOperation {
-  Op op;
+  Opcode opcode;
   ValueClass cls;
 };
 // Returns the operation replaced by a compiler-rt function (e.g., mul in i16 for __mulhi3), or nullopt for any other

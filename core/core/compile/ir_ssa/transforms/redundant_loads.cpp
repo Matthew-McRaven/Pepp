@@ -85,7 +85,7 @@ struct Replacement {
 // Returns nullopt if no single operation converts every value to the load's result.
 std::optional<Replacement> choose_replacement(const Function &fn, const DataLayout &layout, const Ins &load,
                                               std::span<const AvailableValue> values) {
-  if (values.empty()) return Replacement{Op::Copy, load.cls, load.op};
+  if (values.empty()) return Replacement{Opcode::Copy, load.cls, load.op};
   const auto integer_operand_class =
       is_extending(load) ? promoted_class(load.op.type(), layout) : integer_class(size_of(load.cls));
   ValueClass cls = integer_operand_class.value();
@@ -99,10 +99,10 @@ std::optional<Replacement> choose_replacement(const Function &fn, const DataLayo
   // A load with this operation and class produced each value, so a copy keeps the extension.
   else if (cls == load.cls &&
            std::ranges::all_of(values, [&](const AvailableValue &available) { return available.load_op == load.op; }))
-    return Replacement{Op::Copy, cls, load.op};
+    return Replacement{Opcode::Copy, cls, load.op};
   else if (is_extending(load) ? cls != integer_operand_class : size_of(cls) != size_of(load.cls)) return std::nullopt;
   // An untyped load reads as many bytes as its class holds, so a wider class needs the load's data type.
-  const Operation load_op = size_of(cls) == load_store_size(load) ? Operation{Op::Load} : load.op;
+  const Operation load_op = size_of(cls) == load_store_size(load) ? Operation{Opcode::Load} : load.op;
   return Replacement{load_replacement(load, cls), cls, load_op};
 }
 
@@ -132,19 +132,19 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
   };
   for (const Block *to : result.inherited)
     if (params[to->id])
-      for (const auto &[pred, target] : state.search.cfg.incoming_edges(to))
-        builder.append_argument(pred, target, value_at_end(pred));
+      for (const auto &[pred, successor_index] : state.search.cfg.incoming_edges(to))
+        builder.append_argument(pred, successor_index, value_at_end(pred));
   return params[block.id] ? params[block.id] : value_at_end(state.search.cfg.preds(&block).front());
 }
 
 // A temporary base must dominate the builder's block.
-Ref place_address(PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
+Ref place_address(Function &fn, PassState &state, Builder &builder, Ref address, const BaseOffset &resolved,
                   const DataLayout &layout) {
   if (address.kind == RefKind::Con) return address;
   else if (const bts::StringID symbol = base_symbol(resolved))
-    return builder.get_con(Con{SymbolAddress{symbol, resolved.offset}});
+    return fn.get_con(Con{SymbolAddress{symbol, resolved.offset}});
   const TmpID base = base_tmp(resolved);
-  if (!base) return builder.get_con(Con{resolved.offset});
+  if (!base) return fn.get_con(Con{resolved.offset});
   else if (resolved.offset == 0) return Ref::tmp(base);
   const Ref ret = builder.place_offset_address(pointer_class(layout).value(), Ref::tmp(base), resolved.offset);
   state.search.inserted_addresses.emplace(ret.tmp_id(), resolved);
@@ -164,7 +164,7 @@ void replace_load(Function &fn, PassState &state, const DataLayout &layout, cons
   std::vector<SearchPoint> inserted;
   for (Block *pred : result->load_preds) {
     builder.switch_to_block(pred);
-    const Ref operand = place_address(state, builder, address, location.address, layout);
+    const Ref operand = place_address(fn, state, builder, address, location.address, layout);
     const Ref value = builder.place(replacement->load_op, replacement->cls, {operand});
     result->end_values.emplace(pred->id, AvailableValue{value, replacement->load_op});
     inserted.push_back({pred, pred->ins.size() - 1, location});
@@ -191,7 +191,7 @@ void replace_function_loads(Function &fn, const DataLayout &layout, const Global
   for (Block *block : cfg.rpo)
     for (std::size_t i = 0; i < block->ins.size(); ++i) {
       const Ins &ins = block->ins[i];
-      if (ins.op.op != Op::Load || is_volatile(ins.op)) continue;
+      if (ins.op.opcode != Opcode::Load || is_volatile(ins.op)) continue;
       if (const auto location = location_of(state.search, *read_access(ins)))
         replace_load(fn, state, layout, {block, i, *location});
     }

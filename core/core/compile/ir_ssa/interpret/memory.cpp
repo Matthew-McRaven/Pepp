@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstring>
 #include "core/math/bitmanip/copy.hpp"
+#include "core/math/bitmanip/log2.hpp"
 #include "core/math/geom/interval.hpp"
 
 namespace pepp::tc::ssa {
@@ -37,7 +38,7 @@ u64 capacity_for(u8 pointer_bytes) {
 Memory::Memory(bits::Order order, u8 pointer_bytes) : _order(order), _capacity(capacity_for(pointer_bytes)) {}
 
 std::expected<u64, RunErrorCode> Memory::allocate(u64 size, u64 alignment) {
-  const u64 start = (first_address + _bytes.size() + alignment - 1) & ~(alignment - 1);
+  const u64 start = bits::align_up(first_address + _bytes.size(), alignment);
   const u64 offset = start - first_address;
   if (offset > _capacity || size > _capacity - offset) return std::unexpected(RunErrorCode::OutOfMemory);
   _bytes.resize(offset + size);

@@ -89,14 +89,14 @@ struct Renaming {
 
 Ref make_ssa_name(Renaming &renaming, TmpID original) {
   const Tmp tmp = renaming.fn.tmps[original.value];
-  return renaming.builder.new_tmp(tmp.cls, tmp.name);
+  return renaming.fn.new_tmp(tmp.cls, tmp.name);
 }
 
 // Returns an error for each temporary read before any definition on some path.
 std::vector<VerifierError> find_uninitialized(const Function &fn, const Module &module, const Liveness &liveness) {
-  bts::DynamicBitset uninitialized = liveness.live_in(fn.start());
-  // live_in() includes a block's parameters, but entering the function defines those of the start block.
-  for (const TmpID param : fn.start()->params) uninitialized.reset(param.value);
+  bts::DynamicBitset uninitialized = liveness.live_in(fn.entry());
+  // live_in() includes a block's parameters, but entering the function defines those of the entry block.
+  for (const TmpID param : fn.entry()->params) uninitialized.reset(param.value);
   NameState names(fn, module);
   std::vector<VerifierError> ret;
   for (const std::size_t id : uninitialized.set_bits())
@@ -126,8 +126,8 @@ void rename_dead_defs(Renaming &renaming, Block &block, TmpID tmp) {
       });
     if (ins.to == original) ins.to = latest = make_ssa_name(renaming, tmp);
   }
-  // Jump arguments are live out, so only a condition or returned value can read a dead definition.
-  if (latest && block.jump.arg == original) block.jump.arg = latest;
+  // Successor arguments are live out, so only a condition or returned value can read a dead definition.
+  if (latest && block.terminator.arg == original) block.terminator.arg = latest;
 }
 
 // Appends a parameter wherever a redefined temporary is live on entry in the iterated dominance frontier of its
@@ -205,11 +205,11 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
     for_each_operand(renaming.fn, ins, [&](Ref &arg) { rename_use(renaming, arg, block); });
     rename_def(renaming, ins.to, block);
   }
-  rename_use(renaming, block.jump.arg, block);
-  const std::span<BlockCall> successors = block.jump.successors();
-  for (BlockCall &target : successors)
-    for (Ref &arg : target.args) rename_use(renaming, arg, block);
-  // Each target takes its own arguments, even if a brif lists one block twice.
+  rename_use(renaming, block.terminator.arg, block);
+  const std::span<BlockCall> successors = block.terminator.successors;
+  for (BlockCall &successor : successors)
+    for (Ref &arg : successor.args) rename_use(renaming, arg, block);
+  // Each successor takes its own arguments, even if a brif lists one block twice.
   for (std::size_t i = 0; i < successors.size(); ++i) {
     const Block *to = successors[i].block;
     for (const TmpID param : std::span(to->params).subspan(input_param_counts[to->id])) {
@@ -236,7 +236,7 @@ std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassCon
   Renaming renaming(fn, tree);
   insert_block_params(renaming, lists, liveness, frontiers);
   // Use an explicit stack, since a deep dominator tree would overflow the call stack.
-  std::vector<Block *> stack{fn.start()};
+  std::vector<Block *> stack{fn.entry()};
   while (!stack.empty()) {
     Block *block = stack.back();
     stack.pop_back();

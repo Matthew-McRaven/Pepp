@@ -104,7 +104,7 @@ bts::UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const Ins
 
   bts::UndirectedGraph ret(tmps.size());
   // Every parameter holds a value on entry without an instruction writing it, so add their edges before the walk.
-  if (const ssa::Block *start = fn.start()) std::ranges::for_each(start->params, add_tmp);
+  if (const ssa::Block *entry = fn.entry()) std::ranges::for_each(entry->params, add_tmp);
   add_clique(ret, clique);
 
   for (const ssa::ProgramPoint point : cfg.points) {
@@ -124,7 +124,7 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
   std::vector<std::map<u32, float>> weights(tmps.size());
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins) {
-      if (ins.op.op != ssa::Op::Copy || !ins.args[0].is_tmp()) continue;
+      if (ins.op.opcode != ssa::Opcode::Copy || !ins.args[0].is_tmp()) continue;
       const std::optional<u32> from = positions[ins.args[0].tmp_id().value], to = positions[ins.to.tmp_id().value];
       if (!from || !to) continue;
       const auto weight = static_cast<float>(loops.loop_weight(block));
@@ -167,7 +167,7 @@ ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG
       add_ref(ins->to);
       ssa::for_each_operand(fn, *ins, add_ref);
     } else {
-      ssa::for_each_operand(point.block->jump, add_ref);
+      ssa::for_each_operand(point.block->terminator, add_ref);
     }
     bts::sort_unique(point_variables);
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);

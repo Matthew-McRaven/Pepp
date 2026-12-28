@@ -28,35 +28,35 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Clears the arguments. Adds a block to the edge if neither its source nor its target can hold the copies.
-void place_copies(Function &fn, Block &pred, BlockCall &target, std::span<const u32> incoming) {
-  const std::vector<Ins> copies = sequence_copies(fn, target.block->params, target.args);
-  target.args.clear();
+// Clears the arguments. Adds a block to the edge if neither its source nor its successor can hold the copies.
+void place_copies(Function &fn, Block &pred, BlockCall &successor, std::span<const u32> incoming) {
+  const std::vector<Ins> copies = sequence_copies(fn, successor.block->params, successor.args);
+  successor.args.clear();
   if (copies.empty()) return;
-  // A copy ahead of a switch could overwrite the switched value, even if the switch has one target.
-  if (pred.jump.op == JumpOp::Jump) pred.ins.insert(pred.ins.end(), copies.begin(), copies.end());
-  else if (incoming[target.block->id] == 1)
-    target.block->ins.insert(target.block->ins.begin(), copies.begin(), copies.end());
+  // A copy ahead of a switch could overwrite the switched value, even if the switch has one successor.
+  if (pred.terminator.op == TerminatorOp::Jump) pred.ins.insert(pred.ins.end(), copies.begin(), copies.end());
+  else if (incoming[successor.block->id] == 1)
+    successor.block->ins.insert(successor.block->ins.begin(), copies.begin(), copies.end());
   else {
     Builder builder(fn);
-    Block *split = builder.new_block(target.block->name);
+    Block *split = fn.new_block(successor.block->name);
     builder.switch_to_block(split);
     for (const Ins &copy : copies) builder.place(copy);
-    builder.place_jump({JumpOp::Jump, {}, {BlockCall{target.block}}});
-    target.block = split;
+    builder.place_terminator({TerminatorOp::Jump, {}, {BlockCall{successor.block}}});
+    successor.block = split;
   }
 }
 
 // Moves an integer cmp into its block's brif if the brif is the only use of the result.
 void move_comparison(Block &block, const UseDefLists &lists) {
-  Jump &jump = block.jump;
-  if (jump.op != JumpOp::Brif) return;
-  const auto cmp = std::ranges::find(block.ins, jump.arg, &Ins::to);
-  if (cmp == block.ins.end() || cmp->op.op != Op::Cmp || cmp->op.type().encoding == Encoding::Float) return;
+  Terminator &terminator = block.terminator;
+  if (terminator.op != TerminatorOp::Brif) return;
+  const auto cmp = std::ranges::find(block.ins, terminator.arg, &Ins::to);
+  if (cmp == block.ins.end() || cmp->op.opcode != Opcode::Cmp || cmp->op.type().encoding == Encoding::Float) return;
   if (lists.uses(cmp->to.tmp_id()).size() != 1) return;
-  jump.comparison = cmp->op;
-  jump.arg = cmp->args[0];
-  jump.rhs = cmp->args[1];
+  terminator.comparison = cmp->op;
+  terminator.arg = cmp->args[0];
+  terminator.rhs = cmp->args[1];
   block.ins.erase(cmp);
 }
 
@@ -69,11 +69,11 @@ void build_tac(Function &fn) {
   // Iterate over a copy, since adding a block invalidates iterators into fn.blocks.
   const std::vector<Block *> blocks = fn.blocks;
   for (Block *block : blocks)
-    for (BlockCall &target : block->jump.successors()) place_copies(fn, *block, target, incoming);
-  // Clear parameters only after placing every copy, since each incoming edge needs its target's parameters.
+    for (BlockCall &successor : block->terminator.successors) place_copies(fn, *block, successor, incoming);
+  // Clear parameters only after placing every copy, since each incoming edge needs its successor's parameters.
   for (Block *block : blocks) {
-    if (block != fn.start()) block->params.clear();
-    std::erase_if(block->ins, [](const Ins &ins) { return ins.op.op == Op::Nop; });
+    if (block != fn.entry()) block->params.clear();
+    std::erase_if(block->ins, [](const Ins &ins) { return ins.op.opcode == Opcode::Nop; });
   }
   const UseDefLists lists(fn);
   for (Block *block : fn.blocks) move_comparison(*block, lists);

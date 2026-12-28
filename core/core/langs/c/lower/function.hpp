@@ -27,8 +27,7 @@
 namespace pepp::tc::c {
 
 // Returns the IL for a function definition, or Unimplemented for a construct not lowered yet. Callers must pass a
-// function Declaration with a body, and must record its symbol in the ModuleState first. Throws std::logic_error if
-// the function fails ssa::verify().
+// function Declaration with a body, and must record its symbol in the ModuleState first.
 std::expected<std::unique_ptr<ssa::Function>, Unimplemented>
 lower_function(ModuleState &module_state, const Declaration &declaration);
 

@@ -177,8 +177,7 @@ define @null() -> i16 {
   const auto factorial = run(module, "main");
   REQUIRE(factorial);
   CHECK(factorial->value == std::optional<i64>{120});
-  // @main executes a call and a ret. For each n from 5 down to 2, @fact executes 7 instructions and jumps. For n = 1,
-  // it executes 3. The total excludes the nop.
+  // @main takes 2 steps. @fact takes 7 for each n from 5 down to 2 and 3 for n = 1. The total excludes the nop.
   CHECK(factorial->steps == 2 + 4 * 7 + 3);
   const auto wide = run(module, "wide");
   REQUIRE(wide);
@@ -225,7 +224,7 @@ define @null() -> i16 {
   CHECK(to_string(missing.error()) == "no function @missing");
   // Run @fact again with its cmp inside the brif.
   for (const auto &fn : module.functions) build_tac(*fn);
-  CHECK(module.functions.front()->start()->jump.has_comparison());
+  CHECK(module.functions.front()->entry()->terminator.has_comparison());
   const auto tac_result = run(module, "main");
   REQUIRE(tac_result);
   CHECK(tac_result->value == factorial->value);

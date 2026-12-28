@@ -26,25 +26,25 @@
 
 namespace pepp::tc::ssa {
 
-// A rule broken by a function or data definition.
+// A rule broken by a Module or one of its definitions.
 enum class VerifierErrorCode : u8 {
   Block_Invalid,
   BlockID_Invalid,
   // An operand, result, argument or parameter is out of range or of the wrong kind.
   Value_Invalid,
-  // For the next two, the argument is the target's name without its sigil.
-  Start_Targeted,
+  // For the next two, the argument is the successor's name without its sigil.
+  EntrySuccessor_Unexpected,
   Argument_Count,
   Return_Mismatch,
   Block_Expected,
-  Jump_Expected, // Argument is the block's name without its sigil.
-  // Only for the start block, whose parameter count must match the signature's. Argument is the block's name without
+  Terminator_Expected, // Argument is the block's name without its sigil.
+  // Only for the entry block, whose parameter count must match the signature's. Argument is the block's name without
   // its sigil.
   Parameter_Count,
-  // A start block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's name
-  // without its sigil.
+  // An entry block parameter's class is not the promoted_class() of its signature type. Argument is the parameter's
+  // name without its sigil.
   Parameter_Mismatch,
-  Parameter_Repeated, // Argument is the parameter's name without its sigil.
+  Parameter_Duplicate, // Argument is the parameter's name without its sigil.
   // Only for a missing second operand, since any other invalid one is Value_Invalid.
   CallSite_Invalid,
   CallArgument_Count,
@@ -60,8 +60,8 @@ enum class VerifierErrorCode : u8 {
   Aggregate_Invalid,  // The aggregate is not a type of the module. Argument is its index.
   Aggregate_Mismatch, // The data type is not the i type as wide as a pointer. Argument is the type's text form.
   // For the next two, the subject is a FieldSite and the argument is the field's index.
-  FieldType_Invalid,  // A field uses a type that is absent or does not precede the aggregate type.
-  FieldCount_Invalid, // A field has no elements.
+  FieldType_Invalid, // A field uses a type that is absent or does not precede the aggregate type.
+  Field_Count,       // A field has no elements.
   // For the next three, the argument is the operation's name.
   Operation_Invalid,
   Operand_Count,
@@ -81,12 +81,12 @@ enum class VerifierErrorCode : u8 {
   // A switch case value does not fit the class of the switched value.
   CaseValue_Invalid,
   // Two case values of a switch are equal in the class of the switched value.
-  CaseValue_Repeated,
+  CaseValue_Duplicate,
   // For the next three, the argument is the temporary's name without its sigil.
-  Definition_Repeated,
+  Definition_Duplicate,
   Value_Undefined,
   Use_NotDominated,
-  // Only verify() reports this code. Outside TAC, a brif cannot have a comparison.
+  // Only verify_form() reports this code. Outside TAC, a brif cannot have a comparison.
   Comparison_Unexpected,
   // Only verify_tac() reports this code. The argument is the parameter's name without its sigil.
   Parameter_Unexpected,
@@ -94,6 +94,10 @@ enum class VerifierErrorCode : u8 {
   Alloc_Dynamic,
   // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
   Value_Uninitialized,
+  // A Module declares or defines a symbol more than once. Argument is the symbol without its sigil.
+  Symbol_Redefined,
+  // The Section of a function or data definition fails is_valid(). Argument is its flags.
+  Section_Invalid,
 };
 
 struct DataItemSite {
@@ -106,10 +110,11 @@ struct FieldSite {
   u32 index = 0;
 };
 
-// What breaks a rule. A Block stands for its parameters, and std::monostate for the function or its signature.
+// What breaks a rule. A Block stands for its parameters. std::monostate stands for a function, signature, section or
+// symbol.
 using VerifierErrorSubject = std::variant<std::monostate, const Block *, ProgramPoint, DataItemSite, FieldSite>;
 
-// Where a function or data definition breaks a rule.
+// Where a Module or one of its definitions breaks a rule.
 struct VerifierError {
   VerifierErrorCode code;
   VerifierErrorSubject subject = {};
@@ -120,20 +125,23 @@ struct VerifierError {
 // Returns the block of a ProgramPoint or Block subject, or null for other subjects.
 const Block *block_of(const VerifierErrorSubject &subject);
 
-// The Module must hold the function's names. Errors come in block order, after the signature's.
+// The Module must hold the function's names. Errors of the signature and section come before those of the blocks.
 std::vector<VerifierError> verify(const Function &fn, const Module &module);
-// Returns the definition's errors in item order. The Module must hold the definition's names.
+// Returns the errors of the section, then of each item in order. The Module must hold the definition's names.
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module);
 // Returns the errors of an entry of Module::types in field order. A field may use only the types before the entry.
 std::vector<VerifierError> verify(TypeID type, const Module &module);
 // Returns an error for each repeated definition and undefined use, in TmpID order. The function must pass verify().
 std::vector<VerifierError> verify_definitions(const Function &fn, const Module &module);
-// Returns verify_definitions() errors, then dominance errors of reachable uses. The function must pass verify().
+// Returns the errors of verify_definitions(), then the dominance errors. The function must pass verify().
 std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module);
-// Returns an error for each dynamic alloc and each parameter outside the start block. The function must pass verify().
+// Returns the errors under IlForm::TAC, in block order. The function must pass verify().
 std::vector<VerifierError> verify_tac(const Function &fn, const Module &module);
 // Returns the function's errors under Module::form. The function must pass verify().
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module);
+// Returns the errors of each type, data definition and function, then of repeated symbols. To learn which definition
+// an error is in, call the overload for that definition.
+std::vector<VerifierError> verify(const Module &module);
 std::string to_string(VerifierErrorCode code, std::string_view argument = {});
 
 } // namespace pepp::tc::ssa

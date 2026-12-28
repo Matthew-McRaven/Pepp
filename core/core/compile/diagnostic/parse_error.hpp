@@ -15,16 +15,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch/catch.hpp>
-#include "core/compile/ir_ssa/ref.hpp"
+#pragma once
 
-TEST_CASE("IL references", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include "core/compile/source/source_table.hpp"
 
-  CHECK(!Ref{});
-  CHECK(undef);
-  CHECK(Ref{RefKind::Tmp, 1} != Ref{RefKind::Con, 1});
-  CHECK(Ref::tmp(TmpID{3}).tmp_id() == TmpID{3});
-  CHECK(Ref::con(ConID{5}).con_id() == ConID{5});
-  CHECK(Ref::con(ConID{}) == undef);
-}
+namespace pepp::tc {
+
+// A syntax error thrown by a parser. The namespace of its code must declare to_string(code, argument).
+template <typename Code> struct ParseError : std::runtime_error {
+  ParseError(Code code, support::SourceLocation location, std::string_view argument = {})
+      : std::runtime_error(to_string(code, argument)), code(std::move(code)), location(location), argument(argument) {}
+
+  Code code;
+  support::SourceLocation location; // The file is invalid if the parser does not know it.
+  std::string argument;
+};
+
+} // namespace pepp::tc

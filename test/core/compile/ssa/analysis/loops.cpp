@@ -19,38 +19,42 @@
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
-#include "core/compile/ir_ssa/builder.hpp"
+#include "../parse_function.hpp"
 
 TEST_CASE("IL loops", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
   // Two nested loops. The inner loop has two back edges, and an unreachable block jumps into it.
-  Function fn;
-  Builder builder(fn);
-  Block *start = builder.new_block({});
-  Block *outer = builder.new_block({});
-  Block *inner = builder.new_block({});
-  Block *body = builder.new_block({});
-  Block *tail = builder.new_block({});
-  Block *latch = builder.new_block({});
-  Block *done = builder.new_block({});
-  Block *dead = builder.new_block({});
-  builder.switch_to_block(start);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{outer}}});
-  builder.switch_to_block(outer);
-  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{inner}, BlockCall{done}}});
-  builder.switch_to_block(inner);
-  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{body}, BlockCall{latch}}});
-  builder.switch_to_block(body);
-  builder.place_jump({JumpOp::Brif, zero_con, {BlockCall{inner}, BlockCall{tail}}});
-  builder.switch_to_block(tail);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{inner}}});
-  builder.switch_to_block(latch);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{outer}}});
-  builder.switch_to_block(done);
-  builder.place_jump({JumpOp::Ret});
-  builder.switch_to_block(dead);
-  builder.place_jump({JumpOp::Jump, {}, {BlockCall{inner}}});
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  const Function &fn = parse_function(R"(define @f() {
+^start:
+  jump ^outer
+^outer:
+  brif 0, ^inner, ^done
+^inner:
+  brif 0, ^body, ^latch
+^body:
+  brif 0, ^inner, ^tail
+^tail:
+  jump ^inner
+^latch:
+  jump ^outer
+^done:
+  ret
+^dead:
+  jump ^inner
+}
+)",
+                                      module, sources);
+  const Block *start = find_block(fn, module, "start");
+  const Block *outer = find_block(fn, module, "outer");
+  const Block *inner = find_block(fn, module, "inner");
+  const Block *body = find_block(fn, module, "body");
+  const Block *tail = find_block(fn, module, "tail");
+  const Block *latch = find_block(fn, module, "latch");
+  const Block *done = find_block(fn, module, "done");
+  const Block *dead = find_block(fn, module, "dead");
 
   const LoopInfo loops(fn, ControlFlowGraph(fn));
   CHECK(std::ranges::equal(loops.blocks(outer), std::array{outer, inner, body, tail, latch}));

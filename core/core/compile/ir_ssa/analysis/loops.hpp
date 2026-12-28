@@ -26,7 +26,7 @@
 namespace pepp::tc::ssa {
 
 // One loop for each target of a back edge, an edge to a block at or before its source in reverse postorder. A change to
-// the blocks or jumps invalidates the loops.
+// the blocks or terminators invalidates the loops.
 class LoopInfo {
 public:
   LoopInfo(const Function &fn, const ControlFlowGraph &cfg);

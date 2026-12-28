@@ -38,7 +38,7 @@ public:
 
   // Includes the block's parameters, except unused ones.
   const bts::DynamicBitset &live_in(const Block *block) const;
-  // Includes the arguments of the jump. Excludes the jump's other operands unless they are also live into a successor.
+  // Includes the terminator's arguments. Includes its other operands only if they are live into a successor.
   const bts::DynamicBitset &live_out(const Block *block) const;
   // Takes each class's maximum separately, so the two maxima may come from different points.
   RegisterPressure max_pressure(const Block *block) const;

@@ -36,23 +36,23 @@ template <typename Instruction, typename F> void for_each_operand(const Function
   }
 }
 
-// Call f on each non-null operand of the jump. for_each_use() also visits the arguments of the targets.
-template <typename Terminator, typename F> void for_each_operand(Terminator &jump, F &&f) {
-  for (auto *operand : {&jump.arg, &jump.rhs})
+// Call f on each non-null operand of the terminator. for_each_use() also visits the arguments of the successors.
+template <typename T, typename F> void for_each_operand(T &terminator, F &&f) {
+  for (auto *operand : {&terminator.arg, &terminator.rhs})
     if (*operand) f(*operand);
 }
 
-// Call f on each non-null operand of the jump and on each argument of its targets.
-template <typename Terminator, typename F> void for_each_use(Terminator &jump, F &&f) {
-  for_each_operand(jump, f);
-  for (auto &target : jump.successors())
-    for (auto &arg : target.args) f(arg);
+// Call f on each non-null operand of the terminator and on each argument of its successors.
+template <typename T, typename F> void for_each_use(T &terminator, F &&f) {
+  for_each_operand(terminator, f);
+  for (auto &successor : terminator.successors)
+    for (auto &arg : successor.args) f(arg);
 }
 
 // Call f on each use in the block, and on the null operands of its instructions.
 template <typename BasicBlock, typename F> void for_each_use(const Function &fn, BasicBlock &block, F &&f) {
   for (auto &ins : block.ins) for_each_operand(fn, ins, f);
-  for_each_use(block.jump, f);
+  for_each_use(block.terminator, f);
 }
 
 // Calls f on the symbol of each address in the data definitions.
@@ -66,15 +66,14 @@ template <typename F> void for_each_address_use(std::span<const DataDefinition> 
 // Returns true if the alloc has a non-negative constant size and runs once per call.
 inline bool is_static_alloc(const Function &fn, const Block &block, const Ins &ins) {
   const auto size = integer_constant(fn, ins.args[0]);
-  // No jump targets the start block, so its instructions run once per call.
-  return &block == fn.start() && size && *size >= 0;
+  // The entry block has no predecessor, so its instructions run once per call.
+  return &block == fn.entry() && size && *size >= 0;
 }
 
 inline bool has_only_static_allocs(const Function &fn) {
   return std::ranges::all_of(fn.blocks, [&](const Block *block) {
-    return std::ranges::all_of(block->ins, [&](const Ins &ins) {
-      return ins.op.op != Op::Alloc || is_static_alloc(fn, *block, ins);
-    });
+    return std::ranges::all_of(
+        block->ins, [&](const Ins &ins) { return ins.op.opcode != Opcode::Alloc || is_static_alloc(fn, *block, ins); });
   });
 }
 

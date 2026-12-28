@@ -28,7 +28,6 @@
 #include <vector>
 #include "core/compile/ir_ssa/data.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/ast/initializer.hpp"
@@ -223,14 +222,6 @@ std::expected<void, Unimplemented> place_object(ModuleState &state, DataItems &d
   return {};
 }
 
-// Appends the definition to the module. Throws std::logic_error if it fails verification, since lowering built a
-// malformed definition.
-void push_definition(ssa::Module &module, const ssa::DataDefinition &definition) {
-  if (const auto errors = ssa::verify(definition, module); !errors.empty())
-    throw std::logic_error("push_definition: " + ssa::to_string(errors.front().code, errors.front().argument));
-  module.data.push_back(definition);
-}
-
 // The placed items of a data object.
 struct DefinitionItems {
   std::span<ssa::DataItem> items;
@@ -271,12 +262,12 @@ std::expected<void, Unimplemented> define_object(ModuleState &state, const Decla
                                              declaration.initializer ? &*declaration.initializer : nullptr,
                                              declaration.name_site, nullptr);
   if (!placed) return std::unexpected(placed.error());
-  push_definition(state.module, {.name = symbol,
-                                 .linkage = linkage,
-                                 .duration = data_duration(declaration.duration),
-                                 .constant = declaration.type.qualifiers.is_const,
-                                 .alignment = std::max<u32>(placed->layout.align, declaration.alignment),
-                                 .items = placed->items});
+  state.module.data.push_back({.name = symbol,
+                               .linkage = linkage,
+                               .duration = data_duration(declaration.duration),
+                               .constant = declaration.type.qualifiers.is_const,
+                               .alignment = std::max<u32>(placed->layout.align, declaration.alignment),
+                               .items = placed->items});
   return {};
 }
 
@@ -294,11 +285,11 @@ bts::StringID get_or_create_string_symbol(ModuleState &module_state, const Strin
   const std::size_t index = module_state.string_symbols.size() - 1;
   entry->second = module.names.intern(index == 0 ? ".str" : ".str." + std::to_string(index));
   const std::array items{ssa::DataItem{ssa::DataString{bytes}}};
-  push_definition(module, {.name = entry->second,
-                           .linkage = ssa::Linkage::Internal,
-                           .constant = true,
-                           .alignment = alignment,
-                           .items = module.arena.copy_array<ssa::DataItem>(items)});
+  module.data.push_back({.name = entry->second,
+                         .linkage = ssa::Linkage::Internal,
+                         .constant = true,
+                         .alignment = alignment,
+                         .items = module.arena.copy_array<ssa::DataItem>(items)});
   return entry->second;
 }
 
@@ -310,11 +301,11 @@ std::expected<InitializerImage, Unimplemented> create_initializer_image(ModuleSt
   if (!placed) return std::unexpected(placed.error());
   ssa::Module &module = module_state.module;
   image.symbol = anonymous_object_name(module, ".const");
-  push_definition(module, {.name = image.symbol,
-                           .linkage = ssa::Linkage::Internal,
-                           .constant = true,
-                           .alignment = placed->layout.align,
-                           .items = placed->items});
+  module.data.push_back({.name = image.symbol,
+                         .linkage = ssa::Linkage::Internal,
+                         .constant = true,
+                         .alignment = placed->layout.align,
+                         .items = placed->items});
   return image;
 }
 
@@ -328,12 +319,12 @@ std::expected<bts::StringID, Unimplemented> get_or_create_compound_literal_symbo
   if (!placed) return std::unexpected(placed.error());
   ssa::Module &module = module_state.module;
   const bts::StringID symbol = anonymous_object_name(module, ".compoundliteral");
-  push_definition(module, {.name = symbol,
-                           .linkage = ssa::Linkage::Internal,
-                           .duration = data_duration(literal.duration),
-                           .constant = expression.type.qualifiers.is_const,
-                           .alignment = std::max<u32>(placed->layout.align, literal.alignment),
-                           .items = placed->items});
+  module.data.push_back({.name = symbol,
+                         .linkage = ssa::Linkage::Internal,
+                         .duration = data_duration(literal.duration),
+                         .constant = expression.type.qualifiers.is_const,
+                         .alignment = std::max<u32>(placed->layout.align, literal.alignment),
+                         .items = placed->items});
   module_state.symbols.emplace(literal.entity, symbol);
   return symbol;
 }

@@ -131,9 +131,9 @@ define internal @drop() -> !pair { ^start: ret @zero }
   const auto &caller = functions[0];
   CHECK(counter_value(caller, InlineCounter::CallsInlined) == 3);
   // Blits copy the byval argument and the value returned by each ret of @pick.
-  CHECK(caller.counters[op_counter(Op::Blit)] == 3);
+  CHECK(caller.counters[opcode_counter(Opcode::Blit)] == 3);
   // The slots are for the byval copy, %own and the result of @pick, but nothing for the unused result of @drop.
-  CHECK(caller.counters[op_counter(Op::Alloc)] == 3);
+  CHECK(caller.counters[opcode_counter(Opcode::Alloc)] == 3);
   // Only the allocs lack a location. The pass must give each blit and copy the call's, since the callees have none.
   CHECK(counter_value(caller, IlCounter::MissingLocations) == 3);
 }

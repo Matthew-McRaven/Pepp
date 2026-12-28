@@ -24,7 +24,7 @@
 
 namespace pepp::tc::ssa {
 
-// A change to the blocks or jumps invalidates the frontiers.
+// A change to the blocks or terminators invalidates the frontiers.
 class DominanceFrontier {
 public:
   DominanceFrontier(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &tree);

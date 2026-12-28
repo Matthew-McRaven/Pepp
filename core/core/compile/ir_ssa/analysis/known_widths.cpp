@@ -17,7 +17,7 @@
 
 #include "core/compile/ir_ssa/analysis/known_widths.hpp"
 #include <algorithm>
-#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/value_class.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
@@ -58,39 +58,39 @@ Widths extended_widths(DataType type, Widths source, ValueClass cls) {
 Widths extended_widths(DataType type, ValueClass cls) { return extended_widths(type, class_widths(cls), cls); }
 
 // Returns the widths of `and`, `or` or `xor`.
-Widths bitwise_widths(Op op, Widths lhs, Widths rhs, ValueClass cls) {
+Widths bitwise_widths(Opcode opcode, Widths lhs, Widths rhs, ValueClass cls) {
   const u8 active =
-      op == Op::And ? std::min(lhs.active_bits, rhs.active_bits) : std::max(lhs.active_bits, rhs.active_bits);
+      opcode == Opcode::And ? std::min(lhs.active_bits, rhs.active_bits) : std::max(lhs.active_bits, rhs.active_bits);
   return clamp_widths(active, std::max(lhs.significant_bits, rhs.significant_bits), cls);
 }
 
 // Returns the widths of an add, sub or mul.
-Widths arithmetic_widths(Op op, Widths lhs, Widths rhs, ValueClass cls) {
+Widths arithmetic_widths(Opcode opcode, Widths lhs, Widths rhs, ValueClass cls) {
   const int active = std::max(lhs.active_bits, rhs.active_bits);
   const int significant = std::max(lhs.significant_bits, rhs.significant_bits);
-  if (op == Op::Add) return clamp_widths(active + 1, significant + 1, cls);
+  if (opcode == Opcode::Add) return clamp_widths(active + 1, significant + 1, cls);
   // A difference may be negative and so have its top bit set.
-  else if (op == Op::Sub) return clamp_widths(width_of(cls), significant + 1, cls);
+  else if (opcode == Opcode::Sub) return clamp_widths(width_of(cls), significant + 1, cls);
   return clamp_widths(lhs.active_bits + rhs.active_bits, lhs.significant_bits + rhs.significant_bits, cls);
 }
 
 // Returns the widths of a shl, shr or sar. Callers must pass a count below the width of the class.
-Widths shifted_widths(Op op, Widths lhs, int count, ValueClass cls) {
+Widths shifted_widths(Opcode opcode, Widths lhs, int count, ValueClass cls) {
   const int width = width_of(cls);
-  if (op == Op::Shl) return clamp_widths(lhs.active_bits + count, lhs.significant_bits + count, cls);
-  else if (op == Op::Shr) return clamp_widths(lhs.active_bits - count, width, cls);
+  if (opcode == Opcode::Shl) return clamp_widths(lhs.active_bits + count, lhs.significant_bits + count, cls);
+  else if (opcode == Opcode::Shr) return clamp_widths(lhs.active_bits - count, width, cls);
   const bool may_be_negative = lhs.active_bits == width;
   return clamp_widths(may_be_negative ? width : lhs.active_bits - count, lhs.significant_bits - count, cls);
 }
 
 // Returns class widths for a zero divisor, or a negative one in a div or rem.
-Widths divided_widths(Op op, Widths lhs, i64 divisor, ValueClass cls) {
-  const bool is_signed = op == Op::Div || op == Op::Rem;
+Widths divided_widths(Opcode opcode, Widths lhs, i64 divisor, ValueClass cls) {
+  const bool is_signed = opcode == Opcode::Div || opcode == Opcode::Rem;
   const u64 unsigned_divisor = static_cast<u64>(divisor) & mask_of(cls);
   if (unsigned_divisor == 0 || (is_signed && sign_extend(unsigned_divisor, cls) < 0)) return class_widths(cls);
   const int width = width_of(cls);
   const bool may_be_negative = is_signed && lhs.active_bits == width;
-  if (op == Op::Urem || op == Op::Rem) {
+  if (opcode == Opcode::Urem || opcode == Opcode::Rem) {
     // The magnitude of a remainder is at most divisor - 1.
     const int limit = bits::unsigned_bitcount(unsigned_divisor - 1);
     return clamp_widths(may_be_negative ? width : limit, limit + 1, cls);
@@ -103,35 +103,35 @@ Widths divided_widths(Op op, Widths lhs, i64 divisor, ValueClass cls) {
 // Returns the widths of an integer instruction's result, computed from those of its operands.
 Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &ins) {
   const ValueClass cls = ins.cls;
-  const Op op = ins.op.op;
+  const Opcode opcode = ins.op.opcode;
   const auto operand = [&](u32 index) { return known.resolve(ins.args[index], cls); };
-  switch (op) {
-  case Op::Copy: [[fallthrough]];
-  case Op::Trunc: return clamp_widths(operand(0).active_bits, operand(0).significant_bits, cls);
-  case Op::Load: return extended_widths(ins.op.type(), cls);
-  case Op::Call: return extended_widths(call_site(fn, ins).signature.result.type, cls);
-  case Op::Ext: return extended_widths(ins.op.type(), operand(0), cls);
-  case Op::Cmp: return constant_widths(1, cls);
-  case Op::And: [[fallthrough]];
-  case Op::Or: [[fallthrough]];
-  case Op::Xor: return bitwise_widths(op, operand(0), operand(1), cls);
-  case Op::Add: [[fallthrough]];
-  case Op::Sub: [[fallthrough]];
-  case Op::Mul: return arithmetic_widths(op, operand(0), operand(1), cls);
-  case Op::Shl: [[fallthrough]];
-  case Op::Shr: [[fallthrough]];
-  case Op::Sar: {
+  switch (opcode) {
+  case Opcode::Copy: [[fallthrough]];
+  case Opcode::Trunc: return clamp_widths(operand(0).active_bits, operand(0).significant_bits, cls);
+  case Opcode::Load: return extended_widths(ins.op.type(), cls);
+  case Opcode::Call: return extended_widths(call_site(fn, ins).signature.result.type, cls);
+  case Opcode::Ext: return extended_widths(ins.op.type(), operand(0), cls);
+  case Opcode::Cmp: return constant_widths(1, cls);
+  case Opcode::And: [[fallthrough]];
+  case Opcode::Or: [[fallthrough]];
+  case Opcode::Xor: return bitwise_widths(opcode, operand(0), operand(1), cls);
+  case Opcode::Add: [[fallthrough]];
+  case Opcode::Sub: [[fallthrough]];
+  case Opcode::Mul: return arithmetic_widths(opcode, operand(0), operand(1), cls);
+  case Opcode::Shl: [[fallthrough]];
+  case Opcode::Shr: [[fallthrough]];
+  case Opcode::Sar: {
     const auto count = integer_constant(fn, ins.args[1]);
     if (count && static_cast<u64>(*count) < width_of(cls))
-      return shifted_widths(op, operand(0), static_cast<int>(*count), cls);
+      return shifted_widths(opcode, operand(0), static_cast<int>(*count), cls);
     return class_widths(cls);
   }
-  case Op::Udiv: [[fallthrough]];
-  case Op::Div: [[fallthrough]];
-  case Op::Urem: [[fallthrough]];
-  case Op::Rem: {
+  case Opcode::Udiv: [[fallthrough]];
+  case Opcode::Div: [[fallthrough]];
+  case Opcode::Urem: [[fallthrough]];
+  case Opcode::Rem: {
     const auto divisor = integer_constant(fn, ins.args[1]);
-    return divisor ? divided_widths(op, operand(0), *divisor, cls) : class_widths(cls);
+    return divisor ? divided_widths(opcode, operand(0), *divisor, cls) : class_widths(cls);
   }
   default: return class_widths(cls);
   }
@@ -140,9 +140,9 @@ Widths result_widths(const Function &fn, const KnownWidths &known, const Ins &in
 } // namespace
 
 KnownWidths::KnownWidths(const Function &fn, const ControlFlowGraph &cfg) : _fn(fn), _widths(fn.tmps.size()) {
-  if (const Block *start = fn.start())
-    for (std::size_t i = 0; i < start->params.size(); ++i) {
-      const TmpID param = start->params[i];
+  if (const Block *entry = fn.entry())
+    for (std::size_t i = 0; i < entry->params.size(); ++i) {
+      const TmpID param = entry->params[i];
       _widths[param.value] = extended_widths(fn.signature.params[i].type, fn.tmps[param.value].cls);
     }
   bool changed = false;
@@ -159,10 +159,10 @@ KnownWidths::KnownWidths(const Function &fn, const ControlFlowGraph &cfg) : _fn(
     for (const Block *block : cfg.rpo) {
       for (const Ins &ins : block->ins)
         if (ins.to && is_integer(ins.cls)) join(TmpID{ins.to.index}, result_widths(fn, *this, ins));
-      for (const BlockCall &target : block->jump.successors())
-        for (std::size_t i = 0; i < target.args.size(); ++i) {
-          const TmpID param = target.block->params[i];
-          join(param, resolve(target.args[i], fn.tmps[param.value].cls));
+      for (const BlockCall &successor : block->terminator.successors)
+        for (std::size_t i = 0; i < successor.args.size(); ++i) {
+          const TmpID param = successor.block->params[i];
+          join(param, resolve(successor.args[i], fn.tmps[param.value].cls));
         }
     }
   } while (changed);

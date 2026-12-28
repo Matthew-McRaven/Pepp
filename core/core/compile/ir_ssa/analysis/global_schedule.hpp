@@ -58,8 +58,8 @@ public:
   GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &dominators,
                  const LoopInfo &loops, const UseDefLists &lists);
 
-  // Returns null for an undefined temporary, and for a parameter or removable result that no jump or kept instruction
-  // reads, even indirectly. A parameter of the start block gets the start block.
+  // Returns null for an undefined temporary, and for a parameter or removable result that no terminator or kept
+  // instruction reads, even indirectly. A parameter of the entry block gets the entry block.
   const Block *block_of(TmpID tmp) const;
 
 private:

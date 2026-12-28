@@ -15,22 +15,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/compile/diagnostic/parse_error.hpp"
 #include <catch/catch.hpp>
-#include "core/compile/ir_ssa/value_class.hpp"
+#include <stdexcept>
+#include "core/langs/expr/error.hpp"
 
-TEST_CASE("IL value classes on IP16L32 and ILP32", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("Parse error", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
-  using namespace pepp::tc::ssa;
-  const auto pep = pep10_data_layout();
-  const auto rv = rv32_data_layout();
+  using enum expr::UnaryError;
+  using SyntaxError = ParseError<expr::ErrorCode>;
+  const support::SourceLocation where{{}, support::Location(3, 1)};
 
-  CHECK(is_integer(ValueClass::I64));
-  CHECK(is_floating(ValueClass::F32));
-
-  CHECK(pointer_class(pep) == ValueClass::I16);
-  CHECK(pointer_class(rv) == ValueClass::I32);
-  CHECK(integer_class(pep, IntKind::Int) == ValueClass::I16);
-  CHECK(integer_class(rv, IntKind::Int) == ValueClass::I32);
-  CHECK(integer_class(rv, IntKind::LLong) == ValueClass::I64);
-  CHECK(integer_class(rv, IntKind::SChar) == std::nullopt);
+  try {
+    throw SyntaxError(Symbol_NoValue, where, "x");
+  } catch (const std::runtime_error &caught) {
+    CHECK(caught.what() == to_string(Symbol_NoValue, "x"));
+    const auto &error = dynamic_cast<const SyntaxError &>(caught);
+    CHECK(error.code == expr::ErrorCode{Symbol_NoValue});
+    CHECK(error.location == where);
+    CHECK(error.argument == "x");
+  }
 }

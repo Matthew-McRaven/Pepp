@@ -20,7 +20,7 @@
 
 namespace pepp::tc::ssa {
 
-// Sorts the reachable blocks into reverse postorder, so that more jumps reach the next block and need no branch.
+// Sorts the reachable blocks into reverse postorder, so that more blocks fall through to the next one.
 // Removes the other blocks and renumbers Block::id.
 void place_blocks(Function &fn);
 

@@ -84,13 +84,13 @@ void sink_addresses(Function &fn) {
   Builder builder(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     if (ins.to && sunk[ins.to.index]) return;
-    else if (ins.op.op == Op::Load || ins.op.op == Op::Store) {
-      Ref &address = ins.args[address_operand(ins.op.op)];
+    else if (ins.op.opcode == Opcode::Load || ins.op.opcode == Opcode::Store) {
+      Ref &address = ins.args[address_operand(ins.op.opcode)];
       if (address.is_tmp() && sunk[address.index]) {
         const auto &[object, index] = *sunk[address.index];
         const ValueClass pointer = fn.tmps[address.index].cls;
         const Ref base = builder.place_offset_address(pointer, Ref::tmp(base_tmp(object)), object.offset);
-        address = builder.place(Operation{Op::Add}, pointer, {base, Ref::tmp(index)});
+        address = builder.place(Operation{Opcode::Add}, pointer, {base, Ref::tmp(index)});
       }
     }
     builder.place(ins);

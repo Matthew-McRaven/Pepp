@@ -48,8 +48,8 @@
 namespace pepp::tc::ssa {
 namespace {
 
-// Returns flags indexed by TmpID, true for the start block's parameters and for temporaries read, even indirectly, by a
-// jump or non-removable instruction. Parameters that only pass values to each other stay false.
+// Returns flags indexed by TmpID, true for the entry block's parameters and for temporaries read, even indirectly, by a
+// terminator or non-removable instruction. Parameters that only pass values to each other stay false.
 std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists) {
   std::vector<bool> used(fn.tmps.size());
   std::vector<TmpID> work;
@@ -59,12 +59,12 @@ std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, con
       work.push_back(ref.tmp_id());
     }
   };
-  if (const Block *start = fn.start())
-    for (const TmpID param : start->params) mark_used(Ref::tmp(param));
+  if (const Block *entry = fn.entry())
+    for (const TmpID param : entry->params) mark_used(Ref::tmp(param));
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins)
       if (!is_removable(ins)) for_each_operand(fn, ins, mark_used);
-    mark_used(block->jump.arg);
+    mark_used(block->terminator.arg);
   }
   while (!work.empty()) {
     const TmpID tmp = work.back();
@@ -72,8 +72,8 @@ std::vector<bool> find_used(const Function &fn, const ControlFlowGraph &cfg, con
     if (const Ins *ins = lists.def_ins(tmp)) for_each_operand(fn, *ins, mark_used);
     else if (const Block *block = lists.def_block(tmp)) {
       const auto index = std::ranges::find(block->params, tmp) - block->params.begin();
-      for (const auto &[pred, target] : cfg.incoming_edges(block))
-        mark_used(pred->jump.successors()[target].args.at(index));
+      for (const auto &[pred, successor_index] : cfg.incoming_edges(block))
+        mark_used(pred->terminator.successors[successor_index].args.at(index));
     }
   }
   return used;
@@ -97,7 +97,7 @@ struct EarlyScheduler {
     if (!def_block) throw std::logic_error("global_schedule: an operand has no definition");
     const Ins *ins = lists.def_ins(tmp);
     if (!ins) return blocks[tmp.value] = def_block;
-    const Block *deepest = fn.start();
+    const Block *deepest = fn.entry();
     for_each_operand(fn, *ins, [&](Ref arg) {
       if (!arg.is_tmp()) return;
       const Block *operand_block = schedule(arg.tmp_id());
@@ -143,17 +143,18 @@ struct LateScheduler {
       const Ins &reader = *use.point.ins();
       return reader.to ? schedule(reader.to.tmp_id()) : use.point.block;
     }
-    case UseKind::Jump: return use.point.block;
-    // The predecessor reads a jump argument at its end.
-    case UseKind::JumpArgument: return passes_to_used_param(use.point.block->jump, tmp) ? use.point.block : nullptr;
+    case UseKind::Terminator: return use.point.block;
+    // The predecessor reads a successor argument at its end.
+    case UseKind::SuccessorArgument:
+      return passes_to_used_param(use.point.block->terminator, tmp) ? use.point.block : nullptr;
     }
     PEPP_UNREACHABLE();
   }
 
-  bool passes_to_used_param(const Jump &jump, TmpID tmp) const {
-    for (const BlockCall &target : jump.successors())
-      for (std::size_t i = 0; i < target.args.size(); ++i)
-        if (target.args[i] == Ref::tmp(tmp) && used[target.block->params.at(i).value]) return true;
+  bool passes_to_used_param(const Terminator &terminator, TmpID tmp) const {
+    for (const BlockCall &successor : terminator.successors)
+      for (std::size_t i = 0; i < successor.args.size(); ++i)
+        if (successor.args[i] == Ref::tmp(tmp) && used[successor.block->params.at(i).value]) return true;
     return false;
   }
 

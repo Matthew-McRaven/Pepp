@@ -15,9 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/compile/ir_ssa/opcode.hpp"
 #include <catch/catch.hpp>
 #include <stdexcept>
-#include "core/compile/ir_ssa/op.hpp"
 #include "core/compile/ir_ssa/operation.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
 
@@ -28,12 +28,12 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   const auto rv = rv32_data_layout();
   const auto i32 = DataType{Encoding::Bits, 32};
 
-  // The reader and verifier tests reach the remaining rejections.
-  CHECK(accepts_class(Operation{Op::Alloc}, ValueClass::I32, rv));
-  CHECK(!accepts_class(Operation{Op::Alloc}, ValueClass::I32, pep));
-  CHECK(!accepts_class(Operation{Op::Load, {Encoding::Signed, 16}}, ValueClass::F64, pep));
-  CHECK(!accepts_class(Operation{Op::Trunc, {Encoding::Bits, 16}}, ValueClass::I16, pep));
-  CHECK(!accepts_type(Operation{Op::Store}));
+  // The parser and verifier tests reach the remaining rejections.
+  CHECK(accepts_class(Operation{Opcode::Alloc}, ValueClass::I32, rv));
+  CHECK(!accepts_class(Operation{Opcode::Alloc}, ValueClass::I32, pep));
+  CHECK(!accepts_class(Operation{Opcode::Load, {Encoding::Signed, 16}}, ValueClass::F64, pep));
+  CHECK(!accepts_class(Operation{Opcode::Trunc, {Encoding::Bits, 16}}, ValueClass::I16, pep));
+  CHECK(!accepts_type(Operation{Opcode::Store}));
 
   CHECK(!operand_class(OperandConstraint::None, ValueClass::I16, pep, {}));
   CHECK(operand_class(OperandConstraint::Pointer, ValueClass::F64, pep, {}) == ValueClass::I16);
@@ -46,6 +46,9 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(operand_class(OperandConstraint::Int, ValueClass::I64, pep, {}) == ValueClass::I16);
   CHECK(operand_class(OperandConstraint::Int, ValueClass::I64, rv, {}) == ValueClass::I32);
 
+  CHECK(integer_class(rv, IntKind::LLong) == ValueClass::I64);
+  CHECK(!integer_class(rv, IntKind::SChar));
+
   // A type narrower than int takes the class of int.
   CHECK(promoted_class({Encoding::Signed, 8}, pep) == ValueClass::I16);
   CHECK(promoted_class({Encoding::Signed, 16}, rv) == ValueClass::I32);
@@ -56,7 +59,7 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(!applies_to(Predicate::Slt, {Encoding::Float, 64}));
   CHECK(!applies_to(Predicate::Eq, {Encoding::Bits, 8}));
 
-  const auto slt = Operation{Op::Cmp, Predicate::Slt, i32};
+  const auto slt = Operation{Opcode::Cmp, Predicate::Slt, i32};
   CHECK(slt.predicate() == Predicate::Slt);
   CHECK(slt.type() == i32);
 
@@ -65,10 +68,10 @@ TEST_CASE("IL operation table", "[scope:core][scope:core.compile][kind:unit][arc
   CHECK(Operation::blit(0xabcdef).size() == 0xabcdef);
   CHECK_THROWS_AS(Operation::blit(Operation::max_size + 1), std::logic_error);
 
-  const auto volatile_load = Operation::memory(Op::Load, i32, MemFlags::Volatile);
+  const auto volatile_load = Operation::memory(Opcode::Load, i32, MemFlags::Volatile);
   CHECK(is_volatile(volatile_load));
   CHECK(volatile_load.flags() == MemFlags::Volatile);
-  CHECK(volatile_load != Operation{Op::Load, i32});
-  CHECK(!is_volatile(Operation{Op::Load, i32}));
+  CHECK(volatile_load != Operation{Opcode::Load, i32});
+  CHECK(!is_volatile(Operation{Opcode::Load, i32}));
   CHECK(!is_volatile(slt));
 }

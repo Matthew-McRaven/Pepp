@@ -40,48 +40,50 @@ std::optional<i64> power_of_two(const Function &fn, Ref ref, ValueClass cls) {
 i64 low_mask(i64 exponent) { return static_cast<i64>(bits::mask_bits(static_cast<u8>(exponent))); }
 
 // Replaces the instruction's operation and operands, and returns true.
-bool rewrite(Ins &ins, Op op, Ref lhs, Ref rhs = {}) {
-  ins.op = Operation{op};
+bool rewrite(Ins &ins, Opcode opcode, Ref lhs, Ref rhs = {}) {
+  ins.op = Operation{opcode};
   ins.args = {lhs, rhs};
   return true;
 }
 
 // Returns false unless it rewrites a udiv or urem by a power of two. Callers must pass an integer instruction.
-bool strength_reduce_unsigned(Builder &builder, const Function &fn, Ins &ins) {
-  const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
+bool strength_reduce_unsigned(Function &fn, Ins &ins) {
+  const auto con = [&](i64 value) { return fn.get_con(Con{value}); };
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
   if (!exponent) return false;
-  if (ins.op.op == Op::Udiv) return rewrite(ins, Op::Shr, ins.args[0], con(*exponent));
-  else if (ins.op.op == Op::Urem) return rewrite(ins, Op::And, ins.args[0], con(low_mask(*exponent)));
+  if (ins.op.opcode == Opcode::Udiv) return rewrite(ins, Opcode::Shr, ins.args[0], con(*exponent));
+  else if (ins.op.opcode == Opcode::Urem) return rewrite(ins, Opcode::And, ins.args[0], con(low_mask(*exponent)));
   return false;
 }
 
 // Returns false unless it rewrites a div or rem by a positive power of two. Callers must pass an integer instruction
 // and place it after this call, which places its new operands.
-bool strength_reduce_signed(Builder &builder, const Function &fn, Ins &ins) {
-  if (ins.op.op != Op::Div && ins.op.op != Op::Rem) return false;
+bool strength_reduce_signed(Builder &builder, Function &fn, Ins &ins) {
+  if (ins.op.opcode != Opcode::Div && ins.op.opcode != Opcode::Rem) return false;
   const auto exponent = power_of_two(fn, ins.args[1], ins.cls);
   const i64 sign_bit_index = width_of(ins.cls) - 1;
   // The sign bit alone is the class's minimum, a negative divisor.
   if (!exponent || *exponent == sign_bit_index) return false;
 
-  const bool is_division = ins.op.op == Op::Div;
+  const bool is_division = ins.op.opcode == Opcode::Div;
   const Ref dividend = ins.args[0];
-  const auto con = [&](i64 value) { return builder.get_con(Con{value}); };
-  if (*exponent == 0) return rewrite(ins, Op::Copy, is_division ? dividend : con(0));
+  const auto con = [&](i64 value) { return fn.get_con(Con{value}); };
+  if (*exponent == 0) return rewrite(ins, Opcode::Copy, is_division ? dividend : con(0));
 
   // C division truncates toward zero (C23 6.5.5p7) and sar rounds down, so bias a negative dividend.
-  const auto place = [&](Op op, Ref lhs, Ref rhs) { return builder.place(Operation{op}, ins.cls, {lhs, rhs}); };
+  const auto place = [&](Opcode opcode, Ref lhs, Ref rhs) {
+    return builder.place(Operation{opcode}, ins.cls, {lhs, rhs});
+  };
   const i64 mask = low_mask(*exponent);
   Ref bias;
-  if (*exponent == 1) bias = place(Op::Shr, dividend, con(sign_bit_index));
+  if (*exponent == 1) bias = place(Opcode::Shr, dividend, con(sign_bit_index));
   else {
-    const Ref sign = place(Op::Sar, dividend, con(sign_bit_index));
-    bias = place(Op::And, sign, con(mask));
+    const Ref sign = place(Opcode::Sar, dividend, con(sign_bit_index));
+    bias = place(Opcode::And, sign, con(mask));
   }
-  const Ref sum = place(Op::Add, dividend, bias);
-  if (is_division) return rewrite(ins, Op::Sar, sum, con(*exponent));
-  return rewrite(ins, Op::Sub, dividend, place(Op::And, sum, con(~mask)));
+  const Ref sum = place(Opcode::Add, dividend, bias);
+  if (is_division) return rewrite(ins, Opcode::Sar, sum, con(*exponent));
+  return rewrite(ins, Opcode::Sub, dividend, place(Opcode::And, sum, con(~mask)));
 }
 
 // The nonzero digits of a number written with the digits 1, 0 and -1, each held as the bit at its index.
@@ -119,49 +121,49 @@ std::optional<SignedDigits> multiplier_digits(const Function &fn, Ref ref, Value
 }
 
 // Places the shifts, adds and subs computing the product, rewrites the mul as the last one, and returns true.
-bool rewrite_as_shifts(Builder &builder, Ins &ins, Ref x, SignedDigits digits) {
+bool rewrite_as_shifts(Builder &builder, Function &fn, Ins &ins, Ref x, SignedDigits digits) {
   u64 rest = digits.positive | digits.negative;
   // The index of the last digit applied to the product.
   i64 index = std::bit_width(rest) - 1;
   Ref product = x;
   for (rest ^= u64{1} << index; rest != 0; rest ^= u64{1} << index) {
     const i64 next = std::bit_width(rest) - 1;
-    const Ref shifted = builder.place(Operation{Op::Shl}, ins.cls, {product, builder.get_con(Con{index - next})});
+    const Ref shifted = builder.place(Operation{Opcode::Shl}, ins.cls, {product, fn.get_con(Con{index - next})});
     index = next;
-    const Op op = (digits.negative >> index) & 1 ? Op::Sub : Op::Add;
+    const Opcode opcode = (digits.negative >> index) & 1 ? Opcode::Sub : Opcode::Add;
     // No shift follows the digit at index 0.
-    if (index == 0) return rewrite(ins, op, shifted, x);
-    product = builder.place(Operation{op}, ins.cls, {shifted, x});
+    if (index == 0) return rewrite(ins, opcode, shifted, x);
+    product = builder.place(Operation{opcode}, ins.cls, {shifted, x});
   }
-  return rewrite(ins, Op::Shl, product, builder.get_con(Con{index}));
+  return rewrite(ins, Opcode::Shl, product, fn.get_con(Con{index}));
 }
 
 // Returns false unless it rewrites a mul by a constant as shifts, adds and subs. Callers must pass an integer
 // instruction and place it after this call, which places its new operands.
-bool strength_reduce_mul(Builder &builder, const Function &fn, Ins &ins, Architecture arch) {
-  if (ins.op.op != Op::Mul) return false;
+bool strength_reduce_mul(Builder &builder, Function &fn, Ins &ins, Architecture arch) {
+  if (ins.op.opcode != Opcode::Mul) return false;
   for (std::size_t i = 0; i < 2; ++i)
     if (const auto digits = multiplier_digits(fn, ins.args[i], ins.cls, max_mul_adds(arch, ins.cls)))
-      return rewrite_as_shifts(builder, ins, ins.args[1 - i], *digits);
+      return rewrite_as_shifts(builder, fn, ins, ins.args[1 - i], *digits);
   return false;
 }
 
 // Returns false unless it rewrites a rem or urem to reuse an earlier quotient. Callers must place it after this call.
-bool decompose_remainder(Builder &builder, const Function &fn, Ins &ins, Architecture arch) {
-  if (ins.op.op != Op::Rem && ins.op.op != Op::Urem) return false;
+bool decompose_remainder(Builder &builder, Function &fn, Ins &ins, Architecture arch) {
+  if (ins.op.opcode != Opcode::Rem && ins.op.opcode != Opcode::Urem) return false;
   const auto digits = multiplier_digits(fn, ins.args[1], ins.cls, max_mul_adds(arch, ins.cls));
   // Skip an undef dividend, since two reads of it may differ.
   if (!digits || ins.args[0] == undef) return false;
-  const Op division_op = ins.op.op == Op::Rem ? Op::Div : Op::Udiv;
+  const Opcode division_opcode = ins.op.opcode == Opcode::Rem ? Opcode::Div : Opcode::Udiv;
   const auto &placed = builder.current()->ins;
   const auto division = std::ranges::find_if(placed, [&](const Ins &earlier) {
-    return earlier.op.op == division_op && earlier.cls == ins.cls && earlier.args == ins.args;
+    return earlier.op.opcode == division_opcode && earlier.cls == ins.cls && earlier.args == ins.args;
   });
   if (division == placed.end()) return false;
-  Ins product{Operation{Op::Mul}, ins.cls, builder.new_tmp(ins.cls)};
-  rewrite_as_shifts(builder, product, division->to, *digits);
+  Ins product{Operation{Opcode::Mul}, ins.cls, fn.new_tmp(ins.cls)};
+  rewrite_as_shifts(builder, fn, product, division->to, *digits);
   builder.place(product);
-  return rewrite(ins, Op::Sub, ins.args[0], product.to);
+  return rewrite(ins, Opcode::Sub, ins.args[0], product.to);
 }
 
 // Returns the index of the cmp's operand which is not the value.
@@ -171,9 +173,10 @@ std::size_t other_operand(const Ins &cmp, Ref value) { return cmp.args[0] == val
 bool is_only_used_in_equality_comparison(const Function &fn, const UseDefLists &lists, Ref value, DataType type) {
   const auto uses = lists.uses(value.tmp_id());
   return !uses.empty() && std::ranges::all_of(uses, [&](const Use &use) {
-    if (use.kind != UseKind::Ins) return use.kind == UseKind::Jump && use.point.block->jump.op == JumpOp::Brif;
+    if (use.kind != UseKind::Ins)
+      return use.kind == UseKind::Terminator && use.point.block->terminator.op == TerminatorOp::Brif;
     const Ins &cmp = *use.point.ins();
-    if (cmp.op.op != Op::Cmp || !is_equality(cmp.op.predicate())) return false;
+    if (cmp.op.opcode != Opcode::Cmp || !is_equality(cmp.op.predicate())) return false;
     const auto constant = integer_constant(fn, cmp.args[other_operand(cmp, value)]);
     if (!constant) return false;
     // Sign-extend from the class's width first, since 65535 in i16 is also -1.
@@ -188,64 +191,64 @@ bool has_all_n_bit_users(const UseDefLists &lists, Ref value, u8 width) {
   return !uses.empty() && std::ranges::all_of(uses, [&](const Use &use) {
     if (use.kind != UseKind::Ins) return false;
     const Ins &user = *use.point.ins();
-    if (user.op.op == Op::Store)
+    if (user.op.opcode == Opcode::Store)
       return user.args[1] != value && user.op.type().encoding == Encoding::Bits && user.op.type().bits <= width;
-    return user.op.op == Op::Ext && user.op.type().encoding != Encoding::Float && user.op.type().bits <= width;
+    return user.op.opcode == Opcode::Ext && user.op.type().encoding != Encoding::Float && user.op.type().bits <= width;
   });
 }
 
 // Callers must pass a load or ext.
 void rewrite_as_unsigned(Ins &ins) {
   const DataType type{Encoding::Unsigned, ins.op.type().bits};
-  ins.op = ins.op.op == Op::Load ? Operation::memory(Op::Load, type, ins.op.flags()) : Operation{Op::Ext, type};
+  ins.op = ins.op.opcode == Opcode::Load ? Operation::memory(Opcode::Load, type, ins.op.flags())
+                                         : Operation{Opcode::Ext, type};
 }
 
 // Zero-extends the constants compared with the result of the load or ext.
-void zero_extend_constants(Builder &builder, Function &fn, const UseDefLists &lists, const Ins &ins) {
+void zero_extend_constants(Function &fn, const UseDefLists &lists, const Ins &ins) {
   for (const Use &use : lists.uses(ins.to.tmp_id())) {
     if (use.kind != UseKind::Ins) continue;
     Ins &cmp = ins_at(fn, use.point);
     Ref &constant = cmp.args[other_operand(cmp, ins.to)];
     const u64 extended = *extended_value(ins.op.type(), static_cast<u64>(*integer_constant(fn, constant)));
-    constant = builder.get_con(Con{static_cast<i64>(extended)});
+    constant = fn.get_con(Con{static_cast<i64>(extended)});
   }
 }
 
 // Rewrites a load or ext if no user needs its upper bits, and returns the number of instructions changed.
-u64 rewrite_extension(Builder &builder, Function &fn, const UseDefLists &lists, Ins &ins) {
+u64 rewrite_extension(Function &fn, const UseDefLists &lists, Ins &ins) {
   const bool is_signed = ins.op.type().encoding == Encoding::Signed;
   if (is_signed && is_only_used_in_equality_comparison(fn, lists, ins.to, ins.op.type())) {
     rewrite_as_unsigned(ins);
-    zero_extend_constants(builder, fn, lists, ins);
+    zero_extend_constants(fn, lists, ins);
     return 1;
   } else if (!has_all_n_bit_users(lists, ins.to, ins.op.type().bits)) return 0;
-  else if (ins.op.op == Op::Load && is_signed) {
+  else if (ins.op.opcode == Opcode::Load && is_signed) {
     rewrite_as_unsigned(ins);
     u64 ret = 1;
     for (const Use &use : lists.uses(ins.to.tmp_id())) {
       Ins &user = ins_at(fn, use.point);
-      if (user.op != Operation{Op::Ext, ins.op.type()} || user.cls != ins.cls) continue;
-      rewrite(user, Op::Copy, ins.to);
+      if (user.op != Operation{Opcode::Ext, ins.op.type()} || user.cls != ins.cls) continue;
+      rewrite(user, Opcode::Copy, ins.to);
       ++ret;
     }
     return ret;
-  } else if (ins.op.op == Op::Ext && class_of(fn, ins.args[0]) == ins.cls) {
-    rewrite(ins, Op::Copy, ins.args[0]);
+  } else if (ins.op.opcode == Opcode::Ext && class_of(fn, ins.args[0]) == ins.cls) {
+    rewrite(ins, Opcode::Copy, ins.args[0]);
     return 1;
   }
   return 0;
 }
 
 // Rewrites loads and exts whose upper bits no user needs, and returns the rewrite count.
-u64 rewrite_extensions(Builder &builder, Function &fn) {
+u64 rewrite_extensions(Function &fn) {
   const UseDefLists lists(fn);
   u64 ret = 0;
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
-      if (ins.op.op != Op::Load && ins.op.op != Op::Ext) continue;
+      if (ins.op.opcode != Opcode::Load && ins.op.opcode != Opcode::Ext) continue;
       const Encoding encoding = ins.op.type().encoding;
-      if (encoding == Encoding::Signed || encoding == Encoding::Unsigned)
-        ret += rewrite_extension(builder, fn, lists, ins);
+      if (encoding == Encoding::Signed || encoding == Encoding::Unsigned) ret += rewrite_extension(fn, lists, ins);
     }
   return ret;
 }
@@ -255,12 +258,11 @@ u64 rewrite_extensions(Builder &builder, Function &fn) {
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
   Builder builder(fn);
   // The walk below empties the blocks, so rewrite the extensions first.
-  u64 strength_reductions = rewrite_extensions(builder, fn);
+  u64 strength_reductions = rewrite_extensions(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
-    if (is_integer(ins.cls) &&
-        (strength_reduce_unsigned(builder, fn, ins) || strength_reduce_signed(builder, fn, ins) ||
-         strength_reduce_mul(builder, fn, ins, module.layout.arch) ||
-         decompose_remainder(builder, fn, ins, module.layout.arch)))
+    if (is_integer(ins.cls) && (strength_reduce_unsigned(fn, ins) || strength_reduce_signed(builder, fn, ins) ||
+                                strength_reduce_mul(builder, fn, ins, module.layout.arch) ||
+                                decompose_remainder(builder, fn, ins, module.layout.arch)))
       ++strength_reductions;
     builder.place(ins);
   });

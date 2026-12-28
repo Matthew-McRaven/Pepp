@@ -24,16 +24,16 @@
 
 namespace pepp::tc::ssa {
 
-// A change to the blocks or jumps invalidates the tree.
+// A change to the blocks or terminators invalidates the tree.
 class DominatorTree {
 public:
   DominatorTree(const Function &fn, const ControlFlowGraph &cfg);
 
-  // Returns the immediate dominator, or null for an unreachable or start block.
+  // Returns the immediate dominator, or null for an unreachable or entry block.
   Block *idom(const Block *block) const;
   // Returns the immediately dominated blocks in layout order.
   std::span<Block *const> children(const Block *block) const;
-  // Returns the depth in the tree, or zero for an unreachable or start block.
+  // Returns the depth in the tree, or zero for an unreachable or entry block.
   u32 level(const Block *block) const;
   // An unreachable block dominates only itself and has no other dominator.
   bool dominates(const Block *a, const Block *b) const;
@@ -50,7 +50,7 @@ private:
 
   const DominatorTreeNode &node(const Block *block) const { return _nodes.at(block->id); }
   // Returns the nearest common dominator of two blocks, or the second block if the first is null. Both idom chains must
-  // reach the start block.
+  // reach the entry block.
   Block *intersect(const ControlFlowGraph &cfg, Block *a, Block *b) const;
 
   // Indexed by Block::id.

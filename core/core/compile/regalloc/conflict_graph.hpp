@@ -30,8 +30,8 @@
 
 namespace pepp::tc::regalloc {
 
-// A variable is a temporary that the allocator may keep in a register. It fits in a register, some instruction or
-// jump reads it, and it has no BaseOffsets entry, since selection recomputes a temporary with an entry at each use.
+// A variable is a temporary that the allocator may keep in a register. It fits in a register, is read, and has no
+// BaseOffsets entry, since selection recomputes a temporary with an entry at each use.
 struct ConflictGraph {
   // Indexed by variable, in increasing order.
   std::vector<ssa::TmpID> tmps;

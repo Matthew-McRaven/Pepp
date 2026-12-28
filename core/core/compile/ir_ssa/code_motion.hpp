@@ -42,8 +42,8 @@
 
 namespace pepp::tc::ssa {
 
-// Returns true for an OpInfo::pinned operation, or an integer division, remainder or shift that may trap. Code motion
-// must keep such an instruction in its block and in order among pinned instructions.
+// Returns true for an OpcodeInfo::pinned operation, or an integer division, remainder or shift that may trap. Code
+// motion must keep such an instruction in its block and in order among pinned instructions.
 bool is_pinned(const Function &fn, const Ins &ins);
 
 // Returns true if a pass may delete the instruction when nothing reads its result. False for a store, blit, call,

@@ -57,8 +57,8 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
 
   for (const ssa::Block *block : fn.blocks)
     for (const ssa::Ins &ins : block->ins)
-      if (ins.op.op == ssa::Op::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
-      else if (ins.op.op == ssa::Op::Call && ins.to) {
+      if (ins.op.opcode == ssa::Opcode::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
+      else if (ins.op.opcode == ssa::Opcode::Call && ins.to) {
         if (const ssa::TypeID type = ssa::call_site(fn, ins).signature.result.aggregate) {
           const ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
           place(ins.to.index, layout.size, layout.align);
@@ -70,7 +70,7 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
   std::vector<std::optional<u32>> stack_offsets(fn.tmps.size());
   for (std::size_t i = 0; i < locations.arguments.size(); ++i)
     if (!locations.arguments[i].reg)
-      stack_offsets[fn.start()->params.at(i).value] = locations.arguments[i].stack_offset;
+      stack_offsets[fn.entry()->params.at(i).value] = locations.arguments[i].stack_offset;
 
   std::vector<ssa::TmpID> in_memory;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {

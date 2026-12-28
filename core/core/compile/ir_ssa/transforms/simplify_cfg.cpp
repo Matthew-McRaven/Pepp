@@ -54,14 +54,14 @@ namespace {
 u64 replace_params(Function &fn, std::span<const u32> incoming) {
   u64 ret = 0;
   for (Block *block : fn.blocks)
-    for (BlockCall &target : block->jump.successors()) {
-      Block &to = *target.block;
+    for (BlockCall &successor : block->terminator.successors) {
+      Block &to = *successor.block;
       if (incoming[to.id] != 1) continue;
-      const std::vector<Ins> copies = sequence_copies(fn, to.params, target.args);
+      const std::vector<Ins> copies = sequence_copies(fn, to.params, successor.args);
       to.ins.insert(to.ins.begin(), copies.begin(), copies.end());
       ret += to.params.size();
       to.params.clear();
-      target.args.clear();
+      successor.args.clear();
     }
   return ret;
 }
@@ -71,12 +71,13 @@ u64 replace_params(Function &fn, std::span<const u32> incoming) {
 u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
   u64 ret = 0;
   for (Block *block : fn.blocks)
-    while (block->jump.op == JumpOp::Jump && incoming[block->jump.targets.front().block->id] == 1) {
-      // No jump may target the start block, so a reachable block's only incoming edge is never its own.
-      Block &next = *block->jump.targets.front().block;
+    while (block->terminator.op == TerminatorOp::Jump &&
+           incoming[block->terminator.successors.front().block->id] == 1) {
+      // The entry block has no predecessor, so a reachable block's only incoming edge is never its own.
+      Block &next = *block->terminator.successors.front().block;
       block->ins.insert(block->ins.end(), next.ins.begin(), next.ins.end());
-      // Moving the successor's jump changes only the source of each edge, so the counts need no update.
-      block->jump = std::exchange(next.jump, {});
+      // Moving the successor's terminator changes only the source of each edge, so the counts need no update.
+      block->terminator = std::exchange(next.terminator, {});
       ++ret;
     }
   return ret;

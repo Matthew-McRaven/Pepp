@@ -25,7 +25,7 @@
 namespace pepp::tc::ssa {
 
 bts::StringID callee_symbol(const Function &fn, const Ins &ins) {
-  if (ins.op.op != Op::Call) return {};
+  if (ins.op.opcode != Opcode::Call) return {};
   const SymbolAddress *address = symbol_address(fn, ins.args[0]);
   return address && address->offset == 0 ? address->symbol : bts::StringID{};
 }
@@ -43,7 +43,7 @@ template <typename F, typename G> void for_each_symbol_use(const Function &fn, F
         for (const Ref arg : call_site(fn, ins).args) visit(arg);
       } else for_each_operand(fn, ins, visit);
     }
-    for_each_use(block->jump, visit);
+    for_each_use(block->terminator, visit);
   }
 }
 } // namespace

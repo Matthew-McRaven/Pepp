@@ -22,17 +22,15 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_ssa/builder.hpp"
 
 TEST_CASE("IL parallel copy sequencing", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
   Function fn;
-  Builder builder(fn);
-  const Ref a = builder.new_tmp(ValueClass::I16), b = builder.new_tmp(ValueClass::I16);
-  const Ref c = builder.new_tmp(ValueClass::I16), d = builder.new_tmp(ValueClass::I16);
-  const Ref x = builder.new_tmp(ValueClass::I32), y = builder.new_tmp(ValueClass::I32);
-  const Ref constant = builder.get_con(Con{i64{100}});
+  const Ref a = fn.new_tmp(ValueClass::I16), b = fn.new_tmp(ValueClass::I16);
+  const Ref c = fn.new_tmp(ValueClass::I16), d = fn.new_tmp(ValueClass::I16);
+  const Ref x = fn.new_tmp(ValueClass::I32), y = fn.new_tmp(ValueClass::I32);
+  const Ref constant = fn.get_con(Con{i64{100}});
 
   struct Row {
     std::string_view name;
@@ -65,7 +63,7 @@ TEST_CASE("IL parallel copy sequencing", "[scope:core][scope:core.compile][kind:
     std::vector<i64> expected;
     for (const Ref arg : args) expected.push_back(read(arg));
     for (const Ins &copy : copies) {
-      CHECK(copy.op.op == Op::Copy);
+      CHECK(copy.op.opcode == Opcode::Copy);
       CHECK(copy.cls == fn.tmps[copy.to.index].cls);
       if (copy.args[0].is_tmp()) CHECK(copy.cls == fn.tmps[copy.args[0].index].cls);
       values[copy.to.index] = read(copy.args[0]);

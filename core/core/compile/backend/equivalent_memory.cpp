@@ -25,16 +25,17 @@ namespace {
 bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::TmpID tmp, u32 register_size_in_bytes) {
   const ssa::Ref ref = ssa::Ref::tmp(tmp);
   const ssa::Ins *user = use.point.ins();
-  if (use.kind == ssa::UseKind::JumpArgument) return false;
+  if (use.kind == ssa::UseKind::SuccessorArgument) return false;
   // For an aggregate result, the operand of a Ret is an address.
-  else if (!user) return use.point.block->jump.op != ssa::JumpOp::Ret || !fn.signature.result.aggregate;
-  switch (user->op.op) {
+  else if (!user) return use.point.block->terminator.op != ssa::TerminatorOp::Ret || !fn.signature.result.aggregate;
+  switch (user->op.opcode) {
   // A target may have no mode that reads through a pointer in memory.
-  case ssa::Op::Load: [[fallthrough]];
-  case ssa::Op::Blit: return false;
+  case ssa::Opcode::Load: [[fallthrough]];
+  case ssa::Opcode::Blit: return false;
   // A wider store copies one register at a time, so it may overwrite source bytes before reading them.
-  case ssa::Op::Store: return user->args[1] != ref && ssa::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
-  case ssa::Op::Call: {
+  case ssa::Opcode::Store:
+    return user->args[1] != ref && ssa::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
+  case ssa::Opcode::Call: {
     const ssa::CallSite &call = ssa::call_site(fn, *user);
     for (std::size_t i = 0; i < call.args.size(); ++i)
       if (call.args[i] == ref && call.signature.params[i].is_byval()) return false;
@@ -45,12 +46,12 @@ bool can_read_from_memory(const ssa::Function &fn, const ssa::Use &use, ssa::Tmp
 }
 
 bool may_write_memory(const ssa::Ins &ins) {
-  switch (ins.op.op) {
-  case ssa::Op::Store: [[fallthrough]];
-  case ssa::Op::Blit: [[fallthrough]];
-  case ssa::Op::Call: [[fallthrough]];
-  case ssa::Op::Vaarg: [[fallthrough]];
-  case ssa::Op::Vastart: return true;
+  switch (ins.op.opcode) {
+  case ssa::Opcode::Store: [[fallthrough]];
+  case ssa::Opcode::Blit: [[fallthrough]];
+  case ssa::Opcode::Call: [[fallthrough]];
+  case ssa::Opcode::Vaarg: [[fallthrough]];
+  case ssa::Opcode::Vastart: return true;
   default: return false;
   }
 }
@@ -62,11 +63,11 @@ std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Fu
                                                                    u32 register_size_in_bytes) {
   std::vector<std::optional<ssa::BaseOffset>> ret(fn.tmps.size());
   for (const ssa::Block *block : fn.blocks) {
-    // The index of the first later instruction that may write memory, or of the jump if there is none.
+    // The index of the first later instruction that may write memory, or of the terminator if there is none.
     u32 next_write = static_cast<u32>(block->ins.size());
     for (u32 i = next_write; i-- > 0;) {
       const ssa::Ins &ins = block->ins[i];
-      if (ins.op.op == ssa::Op::Load && !ssa::is_volatile(ins.op) && !ssa::is_extending(ins) &&
+      if (ins.op.opcode == ssa::Opcode::Load && !ssa::is_volatile(ins.op) && !ssa::is_extending(ins) &&
           use_defs.def_count(ins.to.tmp_id()) == 1) {
         // The instruction at next_write may use the value, since it reads its operands before writing.
         const auto can_read_source = [&](const ssa::Use &use) {

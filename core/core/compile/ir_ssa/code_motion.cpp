@@ -45,20 +45,20 @@ namespace {
 
 bool may_trap(const Function &fn, const Ins &ins) {
   const std::optional<i64> right = integer_constant(fn, ins.args[1]);
-  switch (ins.op.op) {
-  case Op::Div: [[fallthrough]];
-  case Op::Rem: [[fallthrough]];
-  case Op::Udiv: [[fallthrough]];
-  case Op::Urem: {
+  switch (ins.op.opcode) {
+  case Opcode::Div: [[fallthrough]];
+  case Opcode::Rem: [[fallthrough]];
+  case Opcode::Udiv: [[fallthrough]];
+  case Opcode::Urem: {
     if (!is_integer(ins.cls)) return false;
     else if (!right) return true;
     const i64 divisor = sign_extend(static_cast<u64>(*right), ins.cls);
     return divisor == 0 || divisor == -1;
   }
   // The count is an int, so do not truncate it to the class. A negative count then exceeds every width.
-  case Op::Sar: [[fallthrough]];
-  case Op::Shr: [[fallthrough]];
-  case Op::Shl: return !right || static_cast<u64>(*right) >= width_of(ins.cls);
+  case Opcode::Sar: [[fallthrough]];
+  case Opcode::Shr: [[fallthrough]];
+  case Opcode::Shl: return !right || static_cast<u64>(*right) >= width_of(ins.cls);
   default: return false;
   }
 }
@@ -66,11 +66,11 @@ bool may_trap(const Function &fn, const Ins &ins) {
 } // namespace
 
 // Trapping instructions are pinned, since a hoisted one would also trap on paths that skip its block.
-bool is_pinned(const Function &fn, const Ins &ins) { return op_info(ins.op.op).pinned || may_trap(fn, ins); }
+bool is_pinned(const Function &fn, const Ins &ins) { return opcode_info(ins.op.opcode).pinned || may_trap(fn, ins); }
 
 bool is_removable(const Ins &ins) {
-  const Op op = ins.op.op;
-  return !op_info(op).pinned || op == Op::Alloc || (op == Op::Load && !is_volatile(ins.op));
+  const Opcode opcode = ins.op.opcode;
+  return !opcode_info(opcode).pinned || opcode == Opcode::Alloc || (opcode == Opcode::Load && !is_volatile(ins.op));
 }
 
 } // namespace pepp::tc::ssa

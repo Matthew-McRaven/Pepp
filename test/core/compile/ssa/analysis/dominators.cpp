@@ -25,7 +25,7 @@ TEST_CASE("IL dominator tree", "[scope:core][scope:core.compile][kind:unit][arch
   using namespace pepp::tc::ssa;
 
   DiamondLoop shape;
-  auto &[fn, start, left, right, join, header, body, done, dead] = shape;
+  auto &[module, sources, fn, start, left, right, join, header, body, done, dead] = shape;
 
   const DominatorTree tree(fn, ControlFlowGraph(fn));
   CHECK(tree.idom(start) == nullptr);

@@ -126,13 +126,13 @@ void add_field(Candidate &candidate, const ByteRange &bytes, DataType type) {
 }
 
 DataType access_type(const Ins &ins) {
-  if (ins.op.op == Op::Store) return ins.op.type();
+  if (ins.op.opcode == Opcode::Store) return ins.op.type();
   else if (is_extending(ins)) return {Encoding::Bits, ins.op.type().bits};
   return data_type_of(ins.cls);
 }
 
 void add_access(Candidates &candidates, const Ins &ins) {
-  const bool is_store = ins.op.op == Op::Store;
+  const bool is_store = ins.op.opcode == Opcode::Store;
   const MemoryAccess access = (is_store ? write_access(ins) : read_access(ins)).value();
   const AddressOperand at = in_bounds_operand(candidates, access.address, access.size);
   if (!at.candidate) return;
@@ -149,21 +149,21 @@ std::vector<Blit> collect_fields(const Function &fn, Candidates &candidates) {
   };
   for (const Block *block : fn.blocks) {
     for (const Ins &ins : block->ins) {
-      if (ins.op.op == Op::Load || ins.op.op == Op::Store) add_access(candidates, ins);
-      else if (ins.op.op == Op::Blit) {
+      if (ins.op.opcode == Opcode::Load || ins.op.opcode == Opcode::Store) add_access(candidates, ins);
+      else if (ins.op.opcode == Opcode::Blit) {
         const i64 size = ins.op.size();
         const Blit blit{in_bounds_operand(candidates, ins.args[0], size),
                         in_bounds_operand(candidates, ins.args[1], size), size};
         for (const AddressOperand &operand : {blit.source, blit.destination})
           if (operand.candidate) operand.candidate->needs_rewrite = true;
         ret.push_back(blit);
-      } else if (ins.op.op == Op::Call) {
+      } else if (ins.op.opcode == Opcode::Call) {
         const CallSite &call = call_site(fn, ins);
         for (std::size_t i = 0; i < call.args.size(); ++i)
           if (call.signature.params[i].is_byval()) keep_whole(call.args[i]);
       }
     }
-    if (block->jump.op == JumpOp::Ret && fn.signature.result.aggregate) keep_whole(block->jump.arg);
+    if (block->terminator.op == TerminatorOp::Ret && fn.signature.result.aggregate) keep_whole(block->terminator.arg);
   }
   return ret;
 }
@@ -260,8 +260,8 @@ Ref address_at(Builder &builder, ValueClass pointer, const AddressOperand &opera
 
 Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand &source, i64 distance, DataType type) {
   const ValueClass cls = promoted_class(type, layout).value();
-  const Operation load =
-      type.bits < 8 * size_of(cls) ? Operation{Op::Load, DataType{Encoding::Unsigned, type.bits}} : Operation{Op::Load};
+  const Operation load = type.bits < 8 * size_of(cls) ? Operation{Opcode::Load, DataType{Encoding::Unsigned, type.bits}}
+                                                      : Operation{Opcode::Load};
   const ValueClass pointer = pointer_class(layout).value();
   return builder.place(load, cls, {address_at(builder, pointer, source, distance)});
 }
@@ -287,7 +287,7 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
           destination.candidate ? partition_at(*destination.candidate, destination.offset + done).type : partition.type;
       const Ref value = load_field(builder, layout, source, done, type);
       const Ref to = address_at(builder, pointer, destination, done);
-      builder.place(Ins{{Op::Store, type}, ValueClass::None, {}, {value, to}});
+      builder.place(Ins{{Opcode::Store, type}, ValueClass::None, {}, {value, to}});
     }
     done += length;
   }
@@ -295,8 +295,8 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
 
 // Overwrites each computation of a split candidate's address with a nop.
 void rewrite_ins(Builder &builder, Candidates &candidates, Ins &ins) {
-  if (ins.op.op == Op::Load || ins.op.op == Op::Store) {
-    const std::size_t operand = address_operand(ins.op.op);
+  if (ins.op.opcode == Opcode::Load || ins.op.opcode == Opcode::Store) {
+    const std::size_t operand = address_operand(ins.op.opcode);
     const AddressOperand at = candidates.find_split(ins.args[operand]);
     if (!at.candidate) return;
     ins.args[operand] = partition_at(*at.candidate, at.offset).slot;
@@ -314,7 +314,7 @@ u32 rewrite(Builder &builder, Function &fn, const DataLayout &layout, Candidates
   u32 ret = 0;
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     AddressOperand source, destination;
-    if (ins.op.op == Op::Blit) {
+    if (ins.op.opcode == Opcode::Blit) {
       source = candidates.find_split(ins.args[0]);
       destination = candidates.find_split(ins.args[1]);
     }

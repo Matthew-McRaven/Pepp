@@ -67,27 +67,27 @@ SearchStep search_instruction(const SearchState &state, const Ins &ins, const Me
   const TmpID base = base_tmp(location.address);
   // AliasAnalysis requires a base to hold one value, so end the search at its definition.
   if (base && ins.to == Ref::tmp(base)) return std::unexpected(Clobbered{});
-  switch (ins.op.op) {
+  switch (ins.op.opcode) {
   // A replaced load is no longer a Load, so the search finds its value again higher up.
-  case Op::Load: {
+  case Opcode::Load: {
     const auto read = location_of(state, *read_access(ins));
     if (!is_volatile(ins.op) && read && covers_exactly(state.aliases, *read, location))
       return AvailableValue{ins.to, ins.op};
     return std::nullopt;
   }
-  case Op::Store: {
+  case Opcode::Store: {
     const auto written = location_of(state, *write_access(ins));
     if (!is_volatile(ins.op) && written && covers_exactly(state.aliases, *written, location))
       return AvailableValue{ins.args[0], std::nullopt};
     else if (may_write(state.aliases, written, location)) return std::unexpected(Clobbered{});
     return std::nullopt;
   }
-  case Op::Blit:
+  case Opcode::Blit:
     if (may_write(state.aliases, location_of(state, *write_access(ins)), location)) return std::unexpected(Clobbered{});
     return std::nullopt;
-  case Op::Call: [[fallthrough]];
-  case Op::Vaarg: [[fallthrough]];
-  case Op::Vastart:
+  case Opcode::Call: [[fallthrough]];
+  case Opcode::Vaarg: [[fallthrough]];
+  case Opcode::Vastart:
     if (state.aliases.escapes(location.address)) return std::unexpected(Clobbered{});
     return std::nullopt;
   default: return std::nullopt;
@@ -96,7 +96,7 @@ SearchStep search_instruction(const SearchState &state, const Ins &ins, const Me
 
 // Returns the resolved address from which a blit copies all of the location's bytes, or nullopt.
 std::optional<MemoryLocation> blit_source(const SearchState &state, const Ins &ins, const MemoryLocation &location) {
-  if (ins.op.op != Op::Blit) return std::nullopt;
+  if (ins.op.opcode != Opcode::Blit) return std::nullopt;
   const auto written = location_of(state, *write_access(ins));
   if (!written) return std::nullopt;
   const AliasResult overlap = state.aliases.alias(location, *written);
@@ -139,7 +139,7 @@ SearchStep search_instructions(const SearchState &state, SearchPoint point, std:
         first = 0;
         loads = LoadValues::Use;
         past_blit = true;
-      } else if (loads == LoadValues::Use || ins.op.op != Op::Load)
+      } else if (loads == LoadValues::Use || ins.op.opcode != Opcode::Load)
         ret = search_instruction(state, ins, point.location);
     } else if (ret = search_top(state, *point.block, point.location); ret && !*ret) {
       // The search adds no block parameter for a blit's source, so it fails at a join.
@@ -160,15 +160,15 @@ SearchStep search_block(const SearchState &state, const SearchPoint &point) {
   return ret;
 }
 
-// Returns the predecessors eligible for an inserted load. Each has a lower loop weight than the block, and jumps only
-// to a join from which execution always reaches the block.
+// Returns the predecessors eligible for an inserted load. Each has a lower loop weight than the block, and its one
+// successor is a join from which execution always reaches the block.
 std::vector<Block *> find_load_preds(const SearchState &state, const Block &block) {
   const Block *join = &block;
-  while (state.incoming_edge_counts[join->id] == 1 && state.cfg.preds(join).front()->jump.successors().size() == 1)
+  while (state.incoming_edge_counts[join->id] == 1 && state.cfg.preds(join).front()->terminator.successors.size() == 1)
     join = state.cfg.preds(join).front();
   std::vector<Block *> ret;
   for (Block *pred : state.cfg.preds(join))
-    if (pred->jump.successors().size() == 1 && state.loops.loop_weight(pred) < state.loops.loop_weight(&block))
+    if (pred->terminator.successors.size() == 1 && state.loops.loop_weight(pred) < state.loops.loop_weight(&block))
       ret.push_back(pred);
   return ret;
 }

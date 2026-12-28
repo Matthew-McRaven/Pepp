@@ -26,8 +26,6 @@
 
 namespace {
 using namespace pepp::tc::ssa;
-using NullaryError = ParserError::NullaryError;
-using UnaryError = ParserError::UnaryError;
 
 struct Parsed {
   Module module;
@@ -46,7 +44,7 @@ void check_round_trip(std::string_view text) {
 }
 } // namespace
 
-TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   // A printed function reads back as itself. The text uses %later before defining it.
   check_round_trip(
       R"(define available_externally @f(%c: s8, %n: i16, ...) -> f64 {
@@ -65,7 +63,7 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
 )");
 
   // The example of grammar.md, with a narrowing conversion, two calls without results and a nop.
-  check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+  check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "rx"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %x.1 = load.s8 %x : (i16) -> i16
@@ -93,10 +91,10 @@ TEST_CASE("IL reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   REQUIRE(numbers.diag.count() == 0);
   const Function &g = *numbers.module.functions.at(0);
   const auto con = [&](Ref ref) { return g.cons[ref.index].value; };
-  const auto args = g.blocks[0]->jump.targets[0].args;
+  const auto args = g.blocks[0]->terminator.successors[0].args;
   CHECK(std::bit_cast<u32>(std::get<float>(con(args[0]))) == 1u);
   CHECK(std::bit_cast<u64>(std::get<double>(con(args[1]))) == 1u);
-  CHECK(std::get<double>(con(g.blocks[1]->jump.arg)) == 2.0);
+  CHECK(std::get<double>(con(g.blocks[1]->terminator.arg)) == 2.0);
 
   // After an error, reading resumes at the next define or declare.
   const Parsed resumed("define @bad() {\n^a:\n  nope\n}\ndefine common @good() {\n^a:\n  ret\n}\n");
@@ -153,7 +151,7 @@ define internal @g() {
   REQUIRE(data.diag.count() == 0);
   CHECK(to_string(data.module, data.sources) == globals);
 
-  // After an error, the reader skips symbol operands and resumes at the next data definition.
+  // After an error, the parser skips symbol operands and resumes at the next data definition.
   const Parsed recovered("@a = global <{ i8 256, i16 @b }>\n!t = { i8 }\n@b = global <{ i16 @a }>\n");
   CHECK(recovered.diag.count() == 1);
   CHECK(recovered.module.types.size() == 2);
@@ -192,14 +190,14 @@ define @give(%q: i16 {byval = !pair}) -> !pair {
   CHECK(passed.module.functions.at(0)->signature.result.type == DataType{Encoding::Bits, 16});
 }
 
-TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   struct Case {
     std::string_view text;
     std::string message;
     u32 row, column;
   };
-  const auto nullary = [](NullaryError err) { return ParserError::to_string(err); };
-  const auto unary = [](UnaryError err, std::string_view arg) { return ParserError::to_string(err, arg); };
+  const auto nullary = [](NullaryError err) { return to_string(err); };
+  const auto unary = [](UnaryError err, std::string_view arg) { return to_string(err, arg); };
   const std::vector<Case> cases{
       {"nope", unary(UnaryError::Token_Invalid, "Identifier(nope)"), 0, 0},
       {"@a = global <{ i8 256 }>", unary(UnaryError::Literal_OutOfRange, "256"), 0, 18},
@@ -210,10 +208,10 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"@a = global <{ i8 %x }>", nullary(NullaryError::Constant_Expected), 0, 18},
       {"!a = { !b }", unary(UnaryError::Type_Unknown, "b"), 0, 7},
       {"declare @f(i16 {byval = !p})", unary(UnaryError::Type_Unknown, "p"), 0, 24},
-      {"!p = { i8 }\ndeclare @f(i32 {byval = !p})", unary(UnaryError::Byval_Type, "i16"), 1, 11},
+      {"!p = { i8 }\ndeclare @f(i32 {byval = !p})", to_string(VerifierErrorCode::Aggregate_Mismatch, "i32"), 1, 11},
       {"declare @f(i16 {align = 2})", unary(UnaryError::Attribute_Unknown, "align"), 0, 16},
       {"declare @f(i16 {byval = 2})", nullary(NullaryError::Aggregate_Expected), 0, 24},
-      {"!a = { s8 }", nullary(NullaryError::Field_Type_Expected), 0, 7},
+      {"!a = { s8 }", nullary(NullaryError::FieldType_Expected), 0, 7},
       {"!a = { i8 }\n!a = { i8 }", unary(UnaryError::Type_Redefined, "a"), 1, 0},
       {"!a = { [2 x [3 x i8]] }", nullary(NullaryError::Type_Expected), 0, 12},
       {"!a = { [4294967296 x i8] }", unary(UnaryError::Literal_OutOfRange, "4294967296"), 0, 8},
@@ -224,9 +222,12 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f(%x i32)", unary(UnaryError::Token_Expected, ":"), 0, 13},
       {"define @f(%x: q8)", nullary(NullaryError::Type_Expected), 0, 14},
       {"define @f() attributes {align = 2}", unary(UnaryError::Attribute_Unknown, "align"), 0, 24},
-      {"define @f() attributes {section = \"a\", section = \"b\"}", unary(UnaryError::Attribute_Repeated, "section"), 0,
-       39},
+      {"define @f() attributes {section = \"a\", section = \"b\"}", unary(UnaryError::Attribute_Duplicate, "section"),
+       0, 39},
       {"define @f() attributes {section = 2}", nullary(NullaryError::String_Expected), 0, 34},
+      {"define @f() attributes {section_flags = \"r\"}", to_string(VerifierErrorCode::Section_Invalid, "r"), 0, 23},
+      {"@a = global <{ i8 0 }> {section = \"a\", section_flags = \"aw\"}",
+       to_string(VerifierErrorCode::Section_Invalid, "aw"), 0, 23},
       {"define @f() {\n}", nullary(NullaryError::Block_Expected), 1, 0},
       {"define @f() {\n^a:\n}", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"define @f() {\n^a:\n  brif , ^a, ^a\n}", nullary(NullaryError::Operand_Expected), 2, 7},
@@ -236,15 +237,16 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  jump ^b(1e+999)\n^b(%x: f64):\n  trap\n}",
        unary(UnaryError::Literal_OutOfRange, "1e+999"), 2, 10},
       {"define @f() {\n^a:\n  jump ^b\n}", unary(UnaryError::Block_Undefined, "b"), 2, 7},
-      {"define @f() {\n^a:\n  ret %x\n}", unary(UnaryError::Value_Undefined, "x"), 2, 6},
+      {"define @f() {\n^a:\n  ret %x\n}", to_string(VerifierErrorCode::Value_Undefined, "x"), 2, 6},
       {"define @f() {\n^a:\n  trap\n^a:\n  trap\n}", unary(UnaryError::Block_Redefined, "a"), 3, 0},
-      {"define @f(%x: i32) {\n^a:\n  trap\n^b(%x: i64):\n  trap\n}", unary(UnaryError::Class_Mismatch, "x"), 3, 3},
+      {"define @f(%x: i32) {\n^a:\n  trap\n^b(%x: i64):\n  trap\n}", to_string(VerifierErrorCode::Class_Mismatch, "x"),
+       3, 3},
       {"define @f() {\n^a:\n  %x = 5\n}", nullary(NullaryError::Operation_Expected), 2, 7},
       {"define @f() {\n^a:\n  frob 1\n}", unary(UnaryError::Operation_Unknown, "frob"), 2, 2},
       {"define @f() {\n^a:\n  %x = add.s8 1, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Suffix_Invalid, "add.s8"), 2,
        7},
       {"define @f() {\n^a:\n  %x = load.s3 1 : (i16) -> i16\n}", unary(UnaryError::Suffix_Invalid, "load.s3"), 2, 7},
-      {"define @f() {\n^a:\n  %x = add 1 : (i16) -> i16\n}", unary(UnaryError::Operand_Count, "add"), 2, 7},
+      {"define @f() {\n^a:\n  %x = add 1 : (i16) -> i16\n}", to_string(VerifierErrorCode::Operand_Count, "add"), 2, 7},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16) -> i16\n}", nullary(NullaryError::Type_Count), 2, 7},
       {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
@@ -255,21 +257,21 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  %x = copy 1 {loc = [\"a.c\", 0, 1]} : (i16) -> i16\n}",
        nullary(NullaryError::LineColumn_Expected), 2, 29},
       {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",
-       unary(UnaryError::Class_Mismatch, "x"), 3, 2},
+       to_string(VerifierErrorCode::Class_Mismatch, "x"), 3, 2},
       {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Constant_Class, "1.5"), 2, 11},
       {"define @f() {\n^a:\n  call -0.0() : () -> ()\n}", unary(UnaryError::Constant_Class, "-0.0"), 2, 7},
       {"define @f() {\n^a:\ntarget rv32", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"target z80", unary(UnaryError::Target_Unknown, "z80"), 0, 7},
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
       {"target rv32\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
-      {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", unary(UnaryError::Symbol_Redefined, "f"), 1, 7},
+      {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Symbol_Redefined, "f"), 1, 7},
       {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form general", unary(UnaryError::Form_Unknown, "general"), 0, 5},
-      // The reader reports each verifier error at its label, instruction, jump or data item.
+      // The parser reports each verifier error at its label, instruction, terminator or data item.
       {"form ssa_dominance_broken\ndefine @f() {\n^a:\n"
        "  %x = copy 1 : (i16) -> i16\n  %x = copy 2 : (i16) -> i16\n  ret\n}",
-       to_string(VerifierErrorCode::Definition_Repeated, "x"), 4, 2},
+       to_string(VerifierErrorCode::Definition_Duplicate, "x"), 4, 2},
       {"define @f() {\n^a:\n  %x = rem 1.0, 2.0 : (f64, f64) -> f64\n  ret\n}",
        to_string(VerifierErrorCode::Operation_Invalid, "rem"), 2, 2},
       {"define @f() {\n^a:\n  %x = load.s16 undef : (i16) -> i16\n  ret\n}",
@@ -291,10 +293,10 @@ TEST_CASE("IL reader errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"@a = global <{ f32 @a }>", to_string(VerifierErrorCode::DataType_Mismatch, "a"), 0, 15},
       {"@a = global <{ i8 0, i8 @a }>", to_string(VerifierErrorCode::DataType_Mismatch, "a"), 0, 21},
       {"define @f() {\n^a:\n  jump ^b(1, 2)\n^b(%x: i16, %x: i16):\n  trap\n}",
-       to_string(VerifierErrorCode::Parameter_Repeated, "x"), 3, 0},
+       to_string(VerifierErrorCode::Parameter_Duplicate, "x"), 3, 0},
       {"define @f() {\n^a:\n  %x = copy 1 : (i32) -> i32\n  call @g(%x) : (i16) -> ()\n  ret\n}",
        to_string(VerifierErrorCode::CallArgument_Mismatch, "x"), 3, 2},
-      {"define @f() {\n^a:\n  jump ^a\n}", to_string(VerifierErrorCode::Start_Targeted, "a"), 2, 2},
+      {"define @f() {\n^a:\n  jump ^a\n}", to_string(VerifierErrorCode::EntrySuccessor_Unexpected, "a"), 2, 2},
       {"define @f() -> i16 {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Return_Mismatch), 2, 2},
       {"define @f() {\n^a:\n  jump ^b(1)\n^b:\n  trap\n}", to_string(VerifierErrorCode::Argument_Count, "b"), 2, 2},
       {"define @f() {\n^a:\n  %x = copy 1 : (i16) -> i16\n  ret %x\n}", to_string(VerifierErrorCode::Return_Mismatch),

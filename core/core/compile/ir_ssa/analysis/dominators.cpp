@@ -50,9 +50,9 @@ DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : 
     changed = false;
     for (Block *block : cfg.rpo | std::views::drop(1)) {
       Block *idom = nullptr;
-      // Skip predecessors with no idom yet, except the start block.
+      // Skip predecessors with no idom yet, except the entry block.
       for (Block *pred : cfg.preds(block))
-        if (node(pred).idom || pred == fn.start()) idom = intersect(cfg, idom, pred);
+        if (node(pred).idom || pred == fn.entry()) idom = intersect(cfg, idom, pred);
       if (idom != node(block).idom) {
         _nodes[block->id].idom = idom;
         changed = true;
@@ -88,7 +88,7 @@ u32 DominatorTree::level(const Block *block) const { return node(block).level; }
 bool DominatorTree::dominates(const Block *a, const Block *b) const { return a == b || properly_dominates(a, b); }
 
 bool DominatorTree::properly_dominates(const Block *a, const Block *b) const {
-  // The start block and unreachable blocks have no proper dominator.
+  // The entry block and unreachable blocks have no proper dominator.
   if (a == b || !idom(b)) return false;
   // A proper dominator has a smaller level, so stop climbing at the first argument's level.
   while (level(b) > level(a)) b = idom(b);

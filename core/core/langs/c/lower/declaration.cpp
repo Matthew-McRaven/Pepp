@@ -27,13 +27,13 @@
 namespace pepp::tc::c {
 
 namespace {
-// Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the start block,
+// Returns the address of the slot of the entity's object. The alloc goes after the earlier allocs of the entry block,
 // where promote looks for allocs.
 ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
   const ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
-  auto &ins = state.start->ins;
+  auto &ins = state.entry->ins;
   ins.insert(ins.begin() + state.allocations, alloc);
   ++state.allocations;
   state.slots.emplace(entity, alloc.to);
@@ -78,7 +78,7 @@ std::expected<void, Unimplemented> lower_object_initializer(FunctionState &state
   else if (type.qualifiers.is_volatile) return std::unexpected(Unimplemented{site, "a volatile aggregate initializer"});
   const auto image = create_initializer_image(state.module_state, type, initializer, site);
   if (!image) return std::unexpected(image.error());
-  const ssa::Ref image_address = state.builder.get_con({ssa::SymbolAddress{image->symbol}});
+  const ssa::Ref image_address = state.fn.get_con({ssa::SymbolAddress{image->symbol}});
   if (const auto copied = place_aggregate_copy(state, image_address, slot, type, site); !copied) return copied;
   // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
   for (const NonConstantElement &element : image->non_constant_elements)
@@ -95,12 +95,12 @@ std::expected<void, Unimplemented> lower_local_alloca(FunctionState &state, cons
   return lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
 }
 
-// Appends a temporary holding the address of the record to the start block. If the parameter is named, the temporary is
+// Appends a temporary holding the address of the record to the entry block. If the parameter is named, the temporary is
 // its slot, with no alloc or store.
 void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
   const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
   const ssa::Ref address =
-      state.builder.append_block_param(state.start, pointer, state.module_state.intern_name(parameter.name));
+      state.builder.append_block_param(state.entry, pointer, state.module_state.intern_name(parameter.name));
   if (parameter.entity) state.slots.emplace(parameter.entity, address);
 }
 } // namespace
@@ -110,7 +110,7 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
   const ssa::Ref value =
-      state.builder.append_block_param(state.start, access->cls, state.module_state.intern_name(parameter.name));
+      state.builder.append_block_param(state.entry, access->cls, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
     const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, access->layout, 0);
@@ -123,7 +123,7 @@ std::expected<ssa::Ref, Unimplemented> lower_compound_literal(FunctionState &sta
   if (literal.duration != StorageDuration::Automatic) {
     const auto symbol = get_or_create_compound_literal_symbol(state.module_state, expression);
     if (!symbol) return std::unexpected(symbol.error());
-    return state.builder.get_con({ssa::SymbolAddress{*symbol}});
+    return state.fn.get_con({ssa::SymbolAddress{*symbol}});
   }
   const auto layout = object_layout(expression.type.type, state.layout());
   if (!layout) return std::unexpected(Unimplemented{expression.site, "an object with no size"});
@@ -139,7 +139,7 @@ std::expected<void, Unimplemented> lower_local_declaration(FunctionState &state,
   // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
   if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return {};
   else if (declaration.duration != StorageDuration::Automatic)
-    return lower_static_local(state.module_state, state.function_symbol, declaration);
+    return lower_static_local(state.module_state, state.fn.name, declaration);
   else if (is_array(declaration.type.type) || is_record(declaration.type.type))
     return lower_local_alloca(state, declaration);
   const auto access = object_access(declaration.type.type, state.layout());

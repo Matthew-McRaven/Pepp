@@ -3,7 +3,7 @@
 ## Example
 
 ```
-define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "ax"} {
+define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "rx"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %x.1 = load.s8 %x : (i16) -> i16
@@ -52,13 +52,14 @@ string-literal  ::= `"` ([^"\\\x00-\x1f\x7f] | escape)* `"`
 hex-byte        ::= hex_digit hex_digit
 escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` hex-byte hex-byte hex-byte hex-byte)
 
-// Below, each quoted word is a keyword, except a data type (e.g., i8), `call` and the jumps (e.g., ret). A bare-id may
-// be a keyword.
+// Below, each quoted word is a keyword, except a data type (e.g., i8), `call` and the terminators (e.g., ret). A
+// bare-id may be a keyword.
 
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
-// Give form `ssa`, `ssa_dominance_broken` or `tac`, or omit the line for general IL. In both SSA forms, define each
-// temporary once. In `ssa` form, make each definition dominate its uses. In `tac` form, put parameters and `alloc`s
-// only in the entry block, and give each `alloc` a non-negative constant size.
+// Give form `ssa`, `ssa_dominance_broken` or `tac`, or omit the line for general IL. In both SSA forms, each used
+// temporary has one definition. In `ssa` form, that definition dominates every reachable use. In `tac` form and
+// general IL, a temporary may have several. In `tac` form, only the entry block has parameters and `alloc`s, and each
+// `alloc` has a non-negative constant size.
 module          ::= target? form? (type-def | declare | data-def | function)*
 target          ::= `target` bare-id
 form            ::= `form` bare-id
@@ -69,13 +70,12 @@ function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` re
 linkage         ::= `internal` | `common` | `available_externally`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` abi-param
-// An abi-param's dictionary accepts only byval = type-alias. With byval, the data-type must be the i type as wide as a
-// pointer (i16 on pep10). A type-alias result-type also has that i type. With byval, the argument is the address of the
-// bytes, and the callee receives the address of its own copy, so a write through it never reaches the caller's object.
-// A type-alias result is returned as the address of the bytes, and the caller receives the address of its own copy.
-// That copy lasts until the same `call` instruction runs again or the caller returns.
-// If an s or u data-type is narrower than its value class, the caller sign- or zero-extends the argument to the class,
-// and the callee the result.
+// With byval, the data-type must be the i type as wide as a pointer (i16 on pep10). A type-alias result-type also has
+// that i type. With byval, the argument is the address of the bytes, and the callee receives the address of its own
+// copy, so a write through it never reaches the caller's object. A type-alias result is returned as the address of the
+// bytes, and the caller receives the address of its own copy. That copy lasts until the same `call` instruction runs
+// again or the caller returns. If an s or u data-type is narrower than its value class, the caller sign- or
+// zero-extends the argument to the class, and the callee the result.
 abi-param       ::= data-type dictionary-attribute?
 result-type     ::= data-type | type-alias
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
@@ -93,11 +93,21 @@ data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data
 data-item       ::= data-type constant
                   | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
 
-// Attributes. Only thread_local and volatile have no value.
+// Attributes. section_flags takes only the letters r, w, x and z, and requires section in the same dictionary. An
+// `alloc` requires align, and a `blit` requires size.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id
                   | `[` attribute-value (`,` attribute-value)* `]`
+//   Key            Value                                                   Accepted by
+//   align          a power of two below 2^32                               type-def, data-def, alloc
+//   byval          type-alias                                              abi-param
+//   loc            [string-literal, line, column], line and column from 1  every instruction
+//   section        string-literal                                          function, data-def
+//   section_flags  string-literal                                          function, data-def
+//   size           a positive integer below 2^24                           blit
+//   thread_local   none                                                    data-def
+//   volatile       none                                                    load, store
 
 // Blocks. No block repeats a parameter.
 entry-block     ::= caret-id `:` instruction* terminator
@@ -108,12 +118,12 @@ block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)*
 // Instructions
 instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute? `:` trailing-type
                   | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
-// An operation lexes as one bare-id. An op-name is any OpInfo::name except `call`, and a predicate is any result of
+// An operation lexes as one bare-id. An op-name is any OpcodeInfo::name except `call`, and a predicate is any result of
 // predicate_name(). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
 // operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
 // a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
 // operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may
-// discard a result. Only `alloc` has `align`, only `blit` has `size`, and only `load` and `store` have `volatile`.
+// discard a result.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant
@@ -122,12 +132,12 @@ constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-liter
 trailing-type   ::= `(` (value-class (`,` value-class)*)? `)` `->` (value-class | `(` `)`)
 function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
-// Terminators. No jump targets the entry block. A successor has one operand for each parameter of its block, and a ret
-// has one if and only if the function has a result. A temporary in either place has the class of the parameter or
-// result it fills. A brif condition is an operand of an integer class, a constant other than a float, or, only in
-// three-address code, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp`
-// instruction. A switch value is a temporary of an integer class, and its case values are distinct and fit that class as
-// a signed or unsigned integer. The first successor of a switch is its default.
+// Terminators. The entry block is never a successor. A successor has one operand for each parameter of its block, and a
+// ret has one if and only if the function has a result. A temporary in either place has the class of the parameter or
+// result it fills. A brif condition is an operand of an integer class, a constant other than a float, or, in `tac`
+// form, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp` instruction. A
+// switch value is a temporary of an integer class, and its case values are distinct and fit that class as a signed or
+// unsigned integer. The first successor of a switch is its default.
 terminator      ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
                   | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
 condition       ::= operand | operation operand-list `:` `(` value-class (`,` value-class)* `)`

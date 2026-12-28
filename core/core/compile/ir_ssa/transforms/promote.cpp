@@ -91,10 +91,10 @@ std::expected<SlotInfo, MissedReason> analyze_slot(const UseDefLists &lists, con
     if (use.kind != UseKind::Ins) return std::unexpected(MissedReason::Escapes);
     const Ins &ins = *use.point.ins();
     if (is_volatile(ins.op)) return std::unexpected(MissedReason::Volatile);
-    else if (ins.op.op == Op::Load) {
+    else if (ins.op.opcode == Opcode::Load) {
       if (!ret.load) ret.load = use.point;
       extended = extended || is_extending(ins);
-    } else if (ins.op.op == Op::Store && ins.args[1] == address && ins.args[0] != address) {
+    } else if (ins.op.opcode == Opcode::Store && ins.args[1] == address && ins.args[0] != address) {
       const auto cls = promoted_class(ins.op.type(), layout);
       if (ret.cls && ret.cls != cls) return std::unexpected(MissedReason::MixedClasses);
       ret.cls = cls;
@@ -117,12 +117,12 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 } // namespace
 
 void promote(Function &fn, const Module &module, PassContext &context) {
-  Block *start = fn.start();
+  Block *entry = fn.entry();
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
   NameState names(fn, module);
-  for (Ins &ins : start->ins) {
-    if (ins.op.op != Op::Alloc) continue;
+  for (Ins &ins : entry->ins) {
+    if (ins.op.opcode != Opcode::Alloc) continue;
     const TmpID slot = ins.to.tmp_id();
     const auto info = analyze_slot(lists, module.layout, slot);
     if (!info) {
@@ -139,14 +139,14 @@ void promote(Function &fn, const Module &module, PassContext &context) {
     const Ref tmp = info.address;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
       Ins &ins = ins_at(fn, use.point);
-      if (ins.op.op == Op::Store) {
-        ins.op = Op::Copy;
+      if (ins.op.opcode == Opcode::Store) {
+        ins.op = Opcode::Copy;
         ins.cls = *info.cls;
         ins.to = tmp;
         ins.args[1] = {};
       } else if (info.cls) ins.op = load_replacement(ins, *info.cls);
       else {
-        ins.op = Op::Copy;
+        ins.op = Opcode::Copy;
         ins.args = {undef, Ref{}};
       }
     }
@@ -155,12 +155,12 @@ void promote(Function &fn, const Module &module, PassContext &context) {
     // Liveness must not see the alloc as a definition.
     alloc->to = {};
   }
-  // If a temporary is live into the start block, some path loads the slot before storing to it.
+  // If a temporary is live into the entry block, some path loads the slot before storing to it.
   const Liveness liveness(fn, ControlFlowGraph(fn));
   for (const auto &[alloc, info] : slots)
-    if (liveness.live_in(start).test(info.address.index)) {
+    if (liveness.live_in(entry).test(info.address.index)) {
       alloc->to = info.address;
-      alloc->op = Op::Copy;
+      alloc->op = Opcode::Copy;
       alloc->cls = *info.cls;
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;

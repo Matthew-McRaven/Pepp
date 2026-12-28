@@ -39,6 +39,7 @@
 
 #include "core/compile/ir_ssa/fold_constants.hpp"
 #include "core/compile/ir_ssa/arithmetic.hpp"
+#include "core/math/bitmanip/arithmetic.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -52,18 +53,12 @@ std::optional<SymbolAddress> symbol_and_offset(const Con &con) {
 
 // Returns a null ID for an integer result, or nullopt if the operation does not fold such operands. An address folds
 // only when adding or subtracting an integer, or subtracting an address of the same symbol.
-std::optional<bts::StringID> result_symbol(Op op, bts::StringID lhs, bts::StringID rhs) {
+std::optional<bts::StringID> result_symbol(Opcode opcode, bts::StringID lhs, bts::StringID rhs) {
   if (!lhs && !rhs) return bts::StringID{};
-  else if (op == Op::Add && !(lhs && rhs)) return lhs ? lhs : rhs;
-  else if (op == Op::Sub && !rhs) return lhs;
-  else if (op == Op::Sub && lhs == rhs) return bts::StringID{};
+  else if (opcode == Opcode::Add && !(lhs && rhs)) return lhs ? lhs : rhs;
+  else if (opcode == Opcode::Sub && !rhs) return lhs;
+  else if (opcode == Opcode::Sub && lhs == rhs) return bts::StringID{};
   return std::nullopt;
-}
-
-// True for a signed division or remainder of the minimum value by -1, which may trap although evaluate() wraps it.
-bool divides_minimum_by_minus_one(Op op, ValueClass cls, u64 lhs, u64 rhs) {
-  const u64 minimum = u64{1} << (width_of(cls) - 1);
-  return (op == Op::Div || op == Op::Rem) && (lhs & mask_of(cls)) == minimum && sign_extend(rhs, cls) == -1;
 }
 
 } // namespace
@@ -71,9 +66,13 @@ bool divides_minimum_by_minus_one(Op op, ValueClass cls, u64 lhs, u64 rhs) {
 std::optional<Con> fold_constants(const Operation &operation, ValueClass cls, const Con &lhs, const Con &rhs) {
   const std::optional<SymbolAddress> left = symbol_and_offset(lhs), right = symbol_and_offset(rhs);
   if (!left || !right || is_floating(cls)) return std::nullopt;
-  const std::optional<bts::StringID> symbol = result_symbol(operation.op, left->symbol, right->symbol);
+  const std::optional<bts::StringID> symbol = result_symbol(operation.opcode, left->symbol, right->symbol);
   const u64 left_offset = static_cast<u64>(left->offset), right_offset = static_cast<u64>(right->offset);
-  if (!symbol || divides_minimum_by_minus_one(operation.op, cls, left_offset, right_offset)) return std::nullopt;
+  if (!symbol) return std::nullopt;
+  // A signed Div or Rem of the minimum value by -1 may trap, although evaluate() wraps it.
+  else if ((operation.opcode == Opcode::Div || operation.opcode == Opcode::Rem) &&
+           !bits::checked_sdiv(left_offset, right_offset, width_of(cls)))
+    return std::nullopt;
   const auto result = evaluate(operation, cls, left_offset, right_offset);
   if (!result) return std::nullopt;
   const i64 offset = sign_extend(*result, cls);

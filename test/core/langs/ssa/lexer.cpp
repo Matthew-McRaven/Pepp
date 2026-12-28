@@ -19,20 +19,18 @@
 #include <limits>
 #include <string>
 #include <vector>
+#include "../../compile/lex/lex_all.hpp"
 #include "fmt/format.h"
 
 namespace {
 using pepp::tc::ssa::Lexer;
 using pepp::tc::support::SeekableData;
 
-// Returns the token_repr() of every token through EoF.
+// Returns the token_repr() of each token through Eof.
 std::vector<std::string> reprs(std::string text) {
   Lexer lexer{SeekableData(text)};
   std::vector<std::string> ret;
-  do {
-    ret.push_back(token_repr(*lexer.next_token()));
-    REQUIRE(ret.size() < 100); // A lexer that stops advancing never returns EoF, so cap the count.
-  } while (ret.back() != "EoF()");
+  for (const auto &token : lex_all(lexer, 100)) ret.push_back(token_repr(token));
   return ret;
 }
 } // namespace

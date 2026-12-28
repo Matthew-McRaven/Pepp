@@ -105,26 +105,29 @@ void append_jump_table_header(const VirtRegMap &vrm, MachineIRBuilder &builder, 
 }
 
 // A value in the range without a case gets the default's address.
-void append_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump,
+void append_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
                        core::symbol::Entry *table, i16 low, u32 size) {
-  std::vector<core::symbol::Entry *> entries(size, builder.block_label(*jump.targets[0].block));
-  for (std::size_t i = 0; i < jump.case_values.size(); ++i)
-    entries[case_word(jump.case_values[i]) - low] = builder.block_label(*jump.targets[i + 1].block);
+  std::vector<core::symbol::Entry *> entries(size, builder.block_label(*terminator.successors[0].block));
+  for (std::size_t i = 0; i < terminator.case_values.size(); ++i)
+    entries[case_word(terminator.case_values[i]) - low] = builder.block_label(*terminator.successors[i + 1].block);
   builder.append_label(table);
   for (core::symbol::Entry *entry : entries) builder.append_address(entry);
 }
 
 // Branches through a table of target addresses, indexed by the value.
-void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump, ssa::ProgramPoint point) {
+void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
+                   ssa::ProgramPoint point) {
   // The verifier accepts only a temporary as the operand of a switch.
-  if (!jump.arg.is_tmp()) throw std::logic_error("InstructionSelector: a switch on an operand other than a temporary");
-  else if (ssa::is_wide(vrm.info().fn.tmps[jump.arg.index].cls)) unsupported("a switch on a wide value");
-  else if (jump.case_values.empty()) unsupported("a switch without cases");
-  const auto [low, high] = std::ranges::minmax(jump.case_values | std::views::transform(case_word));
+  if (!terminator.arg.is_tmp())
+    throw std::logic_error("InstructionSelector: a switch on an operand other than a temporary");
+  else if (ssa::is_wide(vrm.info().fn.tmps[terminator.arg.index].cls)) unsupported("a switch on a wide value");
+  else if (terminator.case_values.empty()) unsupported("a switch without cases");
+  const auto [low, high] = std::ranges::minmax(terminator.case_values | std::views::transform(case_word));
   const u32 size = high - low + 1;
   // X holds twice the index.
   if (size > u32{1} << (word_bits - 1)) unsupported("a jump table of over 32768 entries");
-  core::symbol::Entry *table = builder.next_local_label(), *default_label = builder.block_label(*jump.targets[0].block);
+  core::symbol::Entry *table = builder.next_local_label(),
+                      *default_label = builder.block_label(*terminator.successors[0].block);
   const ValueLocation entry = indexed_memory_location(label_location(table));
 
   // Indexing the table overwrites X. If a target reads X, save X, store the target's address in a word above the saved
@@ -133,7 +136,7 @@ void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::
     builder.reserve_bytes(2 * word_bytes);
     builder.append_instruction(STW, register_x, builder.stack_location());
     core::symbol::Entry *outside = builder.next_local_label(), *chosen = builder.next_local_label();
-    append_jump_table_header(vrm, builder, jump.arg, low, size, outside);
+    append_jump_table_header(vrm, builder, terminator.arg, low, size, outside);
     builder.append_instruction(LDW, register_x, entry);
     builder.append_branch(BR, chosen);
     builder.append_label(outside);
@@ -143,10 +146,10 @@ void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::
     builder.pop(register_x);
     builder.return_to_pushed_address();
   } else {
-    append_jump_table_header(vrm, builder, jump.arg, low, size, default_label);
+    append_jump_table_header(vrm, builder, terminator.arg, low, size, default_label);
     builder.append_instruction(BR, entry);
   }
-  append_jump_table(vrm, builder, jump, table, low, size);
+  append_jump_table(vrm, builder, terminator, table, low, size);
 }
 
 // Moves the predicate's result into C, overwriting A, and returns uge (true if C is set) or ult (true if C is clear).
@@ -314,34 +317,35 @@ void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins
   if (scratch.pushed) builder.pop(scratch.reg);
 }
 
-void select_jump(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Jump &jump, ssa::ProgramPoint point,
-                 const ssa::Block *next) {
+void select_terminator(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
+                       ssa::ProgramPoint point, const ssa::Block *next) {
   const ssa::Function &fn = vrm.info().fn;
-  switch (jump.op) {
-  case ssa::JumpOp::Ret:
+  switch (terminator.op) {
+  case ssa::TerminatorOp::Ret:
     // Any word will do for an undef result that needs no extension.
-    if (jump.arg && (jump.arg != ssa::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
-      append_return_value(vrm, builder, jump.arg);
+    if (terminator.arg &&
+        (terminator.arg != ssa::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
+      append_return_value(vrm, builder, terminator.arg);
     if (vrm.frame_size() != 0) builder.append_instruction(ADDSP, pep::AddrMode::I, word_immediate(vrm.frame_size()));
     return builder.append_instruction(RET);
-  case ssa::JumpOp::Jump: return append_jump(builder, *jump.targets[0].block, next);
-  case ssa::JumpOp::Brif: {
-    const ssa::Block &if_true = *jump.targets[0].block, &if_false = *jump.targets[1].block;
+  case ssa::TerminatorOp::Jump: return append_jump(builder, *terminator.successors[0].block, next);
+  case ssa::TerminatorOp::Brif: {
+    const ssa::Block &if_true = *terminator.successors[0].block, &if_false = *terminator.successors[1].block;
     ssa::Predicate predicate = ssa::Predicate::Ne;
     ssa::ValueClass cls = ssa::ValueClass::I16;
-    if (jump.has_comparison()) {
-      cls = compared_class(jump.comparison);
-      predicate = jump.comparison.predicate();
-    } else if (const auto constant = ssa::integer_constant(fn, jump.arg)) {
+    if (terminator.has_comparison()) {
+      cls = compared_class(terminator.comparison);
+      predicate = terminator.comparison.predicate();
+    } else if (const auto constant = ssa::integer_constant(fn, terminator.arg)) {
       // A constant condition may exceed a word (e.g., 65536), so test all of its bits.
       return append_jump(builder, *constant != 0 ? if_true : if_false, next);
-    } else if (jump.arg.is_tmp()) cls = fn.tmps[jump.arg.index].cls;
-    const ssa::Ref right = jump.has_comparison() ? jump.rhs : ssa::zero_con;
-    return append_branches(vrm, builder, select_comparison(vrm, builder, cls, predicate, jump.arg, right, point),
+    } else if (terminator.arg.is_tmp()) cls = fn.tmps[terminator.arg.index].cls;
+    const ssa::Ref right = terminator.has_comparison() ? terminator.rhs : ssa::zero_con;
+    return append_branches(vrm, builder, select_comparison(vrm, builder, cls, predicate, terminator.arg, right, point),
                            if_true, if_false, next);
   }
-  case ssa::JumpOp::Switch: return select_switch(vrm, builder, jump, point);
-  default: unsupported(fmt::format("the jump {}", ssa::jump_info(jump.op).name));
+  case ssa::TerminatorOp::Switch: return select_switch(vrm, builder, terminator, point);
+  default: unsupported(fmt::format("the terminator {}", ssa::terminator_info(terminator.op).name));
   }
 }
 

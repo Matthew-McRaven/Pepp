@@ -87,7 +87,7 @@ define @main() -> i16 {
   ret 0
 }
 
-; Returns min(x, 10). The slot makes inline move an alloc to the caller's start block.
+; Returns min(x, 10). The slot makes inline move an alloc to the caller's entry block.
 define internal @clamp(%x: i16) -> i16 {
 ^start:
   %slot = alloc 2 {align = 2} : (i16) -> i16

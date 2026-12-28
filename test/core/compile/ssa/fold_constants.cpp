@@ -35,19 +35,19 @@ TEST_CASE("IL constant folding", "[scope:core][scope:core.compile][kind:unit][ar
   const pepp::bts::StringID symbol{1}, other{2};
   const Con address{SymbolAddress{symbol, 8}}, zero{i64{0}}, one{i64{1}}, two{i64{2}}, minimum{i64{-32768}};
 
-  CHECK(fold_to<SymbolAddress>(Op::Add, address, two) == SymbolAddress{symbol, 10});
-  CHECK(fold_to<SymbolAddress>(Op::Add, two, address) == SymbolAddress{symbol, 10});
-  CHECK(fold_to<SymbolAddress>(Op::Sub, address, two) == SymbolAddress{symbol, 6});
-  CHECK(fold_to<i64>(Op::Sub, address, Con{SymbolAddress{symbol, 10}}) == -2);
-  CHECK(!fold_constants(Op::Add, ValueClass::I16, address, address));
-  CHECK(!fold_constants(Op::Sub, ValueClass::I16, address, Con{SymbolAddress{other, 0}}));
-  CHECK(!fold_constants(Op::Sub, ValueClass::I16, two, address));
-  CHECK(!fold_constants({Op::Ext, {Encoding::Unsigned, 16}}, ValueClass::I32, address, zero));
+  CHECK(fold_to<SymbolAddress>(Opcode::Add, address, two) == SymbolAddress{symbol, 10});
+  CHECK(fold_to<SymbolAddress>(Opcode::Add, two, address) == SymbolAddress{symbol, 10});
+  CHECK(fold_to<SymbolAddress>(Opcode::Sub, address, two) == SymbolAddress{symbol, 6});
+  CHECK(fold_to<i64>(Opcode::Sub, address, Con{SymbolAddress{symbol, 10}}) == -2);
+  CHECK(!fold_constants(Opcode::Add, ValueClass::I16, address, address));
+  CHECK(!fold_constants(Opcode::Sub, ValueClass::I16, address, Con{SymbolAddress{other, 0}}));
+  CHECK(!fold_constants(Opcode::Sub, ValueClass::I16, two, address));
+  CHECK(!fold_constants({Opcode::Ext, {Encoding::Unsigned, 16}}, ValueClass::I32, address, zero));
 
-  CHECK(fold_to<i64>(Op::Add, Con{i64{32767}}, one) == -32768);
-  CHECK(!fold_constants(Op::Div, ValueClass::I16, one, zero));
-  CHECK(!fold_constants(Op::Div, ValueClass::I16, minimum, Con{i64{-1}}));
-  CHECK(!fold_constants(Op::Div, ValueClass::I16, minimum, Con{i64{65535}}));
-  CHECK(!fold_constants(Op::Add, ValueClass::I16, Con{Undefined{}}, one));
-  CHECK(!fold_constants(Op::Bitcast, ValueClass::F32, one, zero));
+  CHECK(fold_to<i64>(Opcode::Add, Con{i64{32767}}, one) == -32768);
+  CHECK(!fold_constants(Opcode::Div, ValueClass::I16, one, zero));
+  CHECK(!fold_constants(Opcode::Div, ValueClass::I16, minimum, Con{i64{-1}}));
+  CHECK(!fold_constants(Opcode::Div, ValueClass::I16, minimum, Con{i64{65535}}));
+  CHECK(!fold_constants(Opcode::Add, ValueClass::I16, Con{Undefined{}}, one));
+  CHECK(!fold_constants(Opcode::Bitcast, ValueClass::F32, one, zero));
 }

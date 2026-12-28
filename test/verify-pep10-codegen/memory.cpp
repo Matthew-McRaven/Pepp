@@ -41,10 +41,10 @@ TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][ki
   const regalloc::RegisterAssignment assignment = in_memory(fn);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
-  CHECK(selector.size_in_bytes({fn.start(), 1}, assignment.registers) != 0);
-  CHECK(selector.size_in_bytes({fn.start(), 3}, assignment.registers) == 0);
-  CHECK(selector.size_in_bytes({fn.start(), 5}, assignment.registers) == 0);
-  CHECK(selector.size_in_bytes({fn.start(), 4}, assignment.registers) != 0);
+  CHECK(selector.size_in_bytes({fn.entry(), 1}, assignment.registers) != 0);
+  CHECK(selector.size_in_bytes({fn.entry(), 3}, assignment.registers) == 0);
+  CHECK(selector.size_in_bytes({fn.entry(), 5}, assignment.registers) == 0);
+  CHECK(selector.size_in_bytes({fn.entry(), 4}, assignment.registers) != 0);
 
   selector.select_function(assignment.registers);
   std::vector<std::string_view> volatile_mnemonics;

@@ -26,8 +26,7 @@
 namespace pepp::tc::c {
 
 // Returns the IL type of a complete structure or union, defining it on first use. Returns Unimplemented for an
-// incomplete record or one the IL cannot represent. Throws std::logic_error if the IL layout differs from the C layout
-// or the verifier rejects the type.
+// incomplete record or one the IL cannot represent. Throws std::logic_error if the IL and C layouts differ.
 std::expected<ssa::TypeID, Unimplemented> get_or_create_record_type(ModuleState &state, const RecordType &record,
                                                                     SourceSite site);
 

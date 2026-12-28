@@ -139,9 +139,9 @@ private:
   std::expected<void, RunError> check_call(const Frame &frame, const CallSite &site, const Ins &ins,
                                            std::span<const u64> args, const Callee &callee) const;
   // Returns the next block, or null after a ret.
-  std::expected<const Block *, RunError> jump(Frame &frame);
-  // Assigns the arguments of a jump to its target's parameters, and returns the target.
-  std::expected<const Block *, RunError> enter(Frame &frame, const BlockCall &target);
+  std::expected<const Block *, RunError> execute_terminator(Frame &frame);
+  // Assigns a successor's arguments to its block's parameters, and returns the block.
+  std::expected<const Block *, RunError> enter(Frame &frame, const BlockCall &successor);
 
   std::span<const Module *const> _modules;
   // The layout of every module.
@@ -152,8 +152,8 @@ private:
   u64 _steps = 0;
   // The running function's frame is last. A deque keeps the caller's frame in place when a call pushes another.
   std::deque<Frame> _frames;
-  // For each module, the address of every symbol it can refer to, keyed by StringID::value.
-  std::unordered_map<const Module *, std::unordered_map<u32, u64>> _addresses;
+  // For each module, the address of each symbol visible to it, indexed by StringID::value.
+  std::unordered_map<const Module *, std::vector<std::optional<u64>>> _addresses;
   // Keyed by address.
   std::unordered_map<u64, Callee> _functions;
 };
@@ -163,10 +163,13 @@ std::expected<u64, RunError> Interpreter::place(const Module &module, bts::Strin
   const auto address = _memory.allocate(size, alignment);
   if (!address) return std::unexpected(RunError{.code = RunErrorCode::OutOfMemory});
   // A module's internal symbol wins over a chosen definition of its name, whichever is placed first.
-  if (linkage == Linkage::Internal) _addresses[&module][name.value] = *address;
+  if (linkage == Linkage::Internal) _addresses.at(&module)[name.value] = *address;
   else
     for (const Module *other : _modules)
-      if (const auto id = other->names.find(module.names.text(name))) _addresses[other].try_emplace(id.value, *address);
+      if (const auto id = other->names.find(module.names.text(name))) {
+        auto &other_address = _addresses.at(other)[id.value];
+        if (!other_address) other_address = *address;
+      }
   return *address;
 }
 
@@ -179,6 +182,8 @@ std::expected<void, RunError> Interpreter::place_function(const Module &module, 
 }
 
 std::expected<void, RunError> Interpreter::place_symbols() {
+  // StringIDs start at 1.
+  for (const Module *module : _modules) _addresses[module].resize(module->names.size() + 1);
   // The definition chosen for each non-internal name. The first module wins a tie.
   std::unordered_map<std::string_view, std::pair<Linkage, const Module *>> chosen;
   const auto choose = [&](const Module &module, bts::StringID name, Linkage linkage) {
@@ -210,7 +215,7 @@ std::expected<void, RunError> Interpreter::place_symbols() {
   for (const Module *module : _modules)
     for (const Declaration &declaration : module->declarations) {
       // Skip a name already placed by a non-internal definition or an earlier declaration.
-      if (_addresses[module].contains(declaration.name.value)) continue;
+      if (_addresses.at(module)[declaration.name.value]) continue;
       const auto placed = place_function(*module, declaration.name, Linkage::External, nullptr);
       if (!placed) return placed;
     }
@@ -223,7 +228,7 @@ std::expected<void, RunError> Interpreter::place_symbols() {
 }
 
 std::expected<void, RunError> Interpreter::write_data(const Module &module, const DataDefinition &data) {
-  u64 address = _addresses.at(&module).at(data.name.value);
+  u64 address = _addresses.at(&module)[data.name.value].value();
   for (const DataItem &item : data.items) {
     const u64 size = item_size(item, module);
     const auto bytes = _memory.bytes(address, size);
@@ -243,13 +248,12 @@ std::expected<void, RunError> Interpreter::write_data(const Module &module, cons
 std::expected<u64, RunError> Interpreter::constant(const Module &module, const Con &con) const {
   if (const auto *number = std::get_if<i64>(&con.value)) return static_cast<u64>(*number);
   else if (const auto *address = std::get_if<SymbolAddress>(&con.value)) {
-    const auto &addresses = _addresses.at(&module);
-    const auto found = addresses.find(address->symbol.value);
-    if (found == addresses.end()) {
+    const auto base_address = _addresses.at(&module)[address->symbol.value];
+    if (!base_address) {
       const auto name = module.names.text(address->symbol);
       return std::unexpected(RunError{.code = RunErrorCode::UndefinedSymbol, .argument = std::string(name)});
     }
-    return (found->second + static_cast<u64>(address->offset)) & _pointer_mask;
+    return (*base_address + static_cast<u64>(address->offset)) & _pointer_mask;
   } else if (const auto bits = float_bits(con)) return *bits;
   return 0;
 }
@@ -291,7 +295,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &modul
     if (frame.next_ins < ins.size()) {
       if (const auto executed = execute(frame, ins[frame.next_ins++]); !executed)
         return std::unexpected(executed.error());
-    } else if (const auto next = jump(frame); !next) return std::unexpected(next.error());
+    } else if (const auto next = execute_terminator(frame); !next) return std::unexpected(next.error());
     else if (*next) {
       frame.block = *next;
       frame.next_ins = 0;
@@ -307,7 +311,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &modul
 std::expected<void, RunError> Interpreter::push_frame(const Module &module, const Function &fn,
                                                       std::span<const u64> args) {
   Frame &frame = _frames.emplace_back(
-      Frame{.module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.start()});
+      Frame{.module = module, .fn = fn, .tmps = std::vector<u64>(fn.tmps.size()), .block = fn.entry()});
   if (_frames.size() - 1 > _limits.call_depth) return std::unexpected(fail(RunErrorCode::CallDepth, frame));
   // Allocate an aggregate result before taking the mark, because the caller reads it after release(). It lasts until
   // the caller returns, as an alloc does.
@@ -345,7 +349,7 @@ std::expected<std::optional<u64>, RunError> Interpreter::pop_frame() {
   const Ins &call = caller.block->ins[caller.next_ins - 1];
   if (!call.to) return result;
   const u64 value = result.value_or(0);
-  // jump() checks the result against the callee's type, which may differ from the call site's.
+  // execute_terminator() checks the result against the callee's type, which may differ from the call site's.
   if (!is_extended(call_site(caller.fn, call).signature.result.type, value, _layout))
     return std::unexpected(fail(RunErrorCode::UnextendedValue, caller, callee.module, callee.fn.name));
   assign(caller, call.to, value);
@@ -368,20 +372,20 @@ std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, Typ
 }
 
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {
-  if (ins.op.op == Op::Nop) return {};
+  if (ins.op.opcode == Opcode::Nop) return {};
   else if (const auto stepped = step(frame); !stepped) return stepped;
-  else if (ins.op.op == Op::Call) return execute_call(frame, ins);
-  else if (ins.op.op == Op::Load) return load(frame, ins);
-  else if (ins.op.op == Op::Vaarg || ins.op.op == Op::Vastart)
-    return std::unexpected(fail(RunErrorCode::Unsupported, frame, std::string(op_info(ins.op.op).name)));
+  else if (ins.op.opcode == Opcode::Call) return execute_call(frame, ins);
+  else if (ins.op.opcode == Opcode::Load) return load(frame, ins);
+  else if (ins.op.opcode == Opcode::Vaarg || ins.op.opcode == Opcode::Vastart)
+    return std::unexpected(fail(RunErrorCode::Unsupported, frame, std::string(opcode_info(ins.op.opcode).name)));
   const auto args = operands(frame, ins);
   if (!args) return std::unexpected(args.error());
   const auto [lhs, rhs] = *args;
   const auto memory_error = [&](RunErrorCode code) { return fail(code, frame); };
-  switch (ins.op.op) {
-  case Op::Store: return _memory.write(rhs, load_store_size(ins), lhs).transform_error(memory_error);
-  case Op::Blit: return _memory.copy(lhs, rhs, ins.op.size()).transform_error(memory_error);
-  case Op::Alloc:
+  switch (ins.op.opcode) {
+  case Opcode::Store: return _memory.write(rhs, load_store_size(ins), lhs).transform_error(memory_error);
+  case Opcode::Blit: return _memory.copy(lhs, rhs, ins.op.size()).transform_error(memory_error);
+  case Opcode::Alloc:
     return _memory.allocate(lhs, ins.op.alignment())
         .transform([&](u64 address) { assign(frame, ins.to, address); })
         .transform_error(memory_error);
@@ -390,7 +394,7 @@ std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins)
         .transform([&](u64 result) { assign(frame, ins.to, result); })
         .transform_error([&](RunErrorCode code) {
           if (code != RunErrorCode::Unsupported) return fail(code, frame);
-          return fail(code, frame, fmt::format("floating-point {}", op_info(ins.op.op).name));
+          return fail(code, frame, fmt::format("floating-point {}", opcode_info(ins.op.opcode).name));
         });
   }
 }
@@ -430,7 +434,7 @@ std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins 
   const auto operation = find_libcall_operation(name);
   if (!operation) return std::unexpected(fail(RunErrorCode::UndefinedSymbol, frame, name));
   else if (args.size() != 2) return std::unexpected(fail(RunErrorCode::CallMismatch, frame, name));
-  const auto result = evaluate(Operation{operation->op}, operation->cls, args[0], args[1]);
+  const auto result = evaluate(Operation{operation->opcode}, operation->cls, args[0], args[1]);
   if (!result) return std::unexpected(fail(result.error(), frame));
   if (ins.to) assign(frame, ins.to, *result);
   return {};
@@ -453,13 +457,13 @@ std::expected<void, RunError> Interpreter::check_call(const Frame &frame, const 
   return {};
 }
 
-std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
+std::expected<const Block *, RunError> Interpreter::execute_terminator(Frame &frame) {
   if (const auto stepped = step(frame); !stepped) return std::unexpected(stepped.error());
-  const Jump &terminator = frame.block->jump;
+  const Terminator &terminator = frame.block->terminator;
   const auto arg = terminator.arg ? value(frame, terminator.arg) : std::expected<u64, RunError>{0};
   if (!arg) return std::unexpected(arg.error());
   switch (terminator.op) {
-  case JumpOp::Ret:
+  case TerminatorOp::Ret:
     if (terminator.arg) {
       const DataType type = frame.fn.signature.result.type;
       frame.result = *arg & mask_of(promoted_class(type, _layout).value());
@@ -467,8 +471,8 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
         return std::unexpected(fail(RunErrorCode::UnextendedValue, frame, frame.module, frame.fn.name));
     }
     return nullptr;
-  case JumpOp::Jump: return enter(frame, terminator.targets[0]);
-  case JumpOp::Brif:
+  case TerminatorOp::Jump: return enter(frame, terminator.successors[0]);
+  case TerminatorOp::Brif:
     if (terminator.has_comparison()) {
       const Ins compare = terminator.comparison_ins();
       const auto args = operands(frame, compare);
@@ -476,28 +480,28 @@ std::expected<const Block *, RunError> Interpreter::jump(Frame &frame) {
       const auto holds = evaluate(compare.op, compare.cls, (*args)[0], (*args)[1]);
       if (!holds)
         return std::unexpected(
-            fail(holds.error(), frame, fmt::format("floating-point {}", op_info(compare.op.op).name)));
-      return enter(frame, terminator.targets[*holds ? 0 : 1]);
+            fail(holds.error(), frame, fmt::format("floating-point {}", opcode_info(compare.op.opcode).name)));
+      return enter(frame, terminator.successors[*holds ? 0 : 1]);
     }
     [[fallthrough]];
-  case JumpOp::Switch: return enter(frame, taken_target(terminator, *arg, class_of(frame.fn, terminator.arg)));
-  case JumpOp::Trap: return std::unexpected(fail(RunErrorCode::Trap, frame));
-  case JumpOp::None: break;
+  case TerminatorOp::Switch: return enter(frame, taken_successor(terminator, *arg, class_of(frame.fn, terminator.arg)));
+  case TerminatorOp::Trap: return std::unexpected(fail(RunErrorCode::Trap, frame));
+  case TerminatorOp::None: break;
   }
-  throw std::logic_error("Interpreter: a block has no jump");
+  throw std::logic_error("Interpreter: a block has no terminator");
 }
 
-std::expected<const Block *, RunError> Interpreter::enter(Frame &frame, const BlockCall &target) {
-  // Read every argument before assigning any, since an argument may read a parameter of the target.
+std::expected<const Block *, RunError> Interpreter::enter(Frame &frame, const BlockCall &successor) {
+  // Read every argument before assigning any, since an argument may read a parameter of the successor.
   std::vector<u64> args;
-  args.reserve(target.args.size());
-  for (const Ref arg : target.args) {
+  args.reserve(successor.args.size());
+  for (const Ref arg : successor.args) {
     const auto read = value(frame, arg);
     if (!read) return std::unexpected(read.error());
     args.push_back(*read);
   }
-  for (std::size_t i = 0; i < args.size(); ++i) assign(frame, Ref::tmp(target.block->params[i]), args[i]);
-  return target.block;
+  for (std::size_t i = 0; i < args.size(); ++i) assign(frame, Ref::tmp(successor.block->params[i]), args[i]);
+  return successor.block;
 }
 
 std::string message(const RunError &error) {

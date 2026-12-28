@@ -48,7 +48,7 @@
 
 namespace pepp::tc::ssa {
 
-enum class Op : u8 {
+enum class Opcode : u8 {
   Add,
   Sub,
   Neg,
@@ -118,7 +118,7 @@ enum class OperandConstraint : u8 {
 };
 
 // Wider and Narrower require a class and data type both integer or both floating-point. Without a data type, every
-// constraint but Pointer accepts any class in OpInfo::result_classes.
+// constraint but Pointer accepts any class in OpcodeInfo::result_classes.
 enum class ResultConstraint : u8 {
   // No comparison.
   Any,
@@ -154,8 +154,8 @@ constexpr bool has_type(OperationFormat format) noexcept {
   return format == OperationFormat::Type || format == OperationFormat::Compare || format == OperationFormat::Memory;
 }
 
-struct OpInfo {
-  Op op;
+struct OpcodeInfo {
+  Opcode opcode;
   std::string_view name;
   // The classes allowed for a result of the operation. Empty for ResultCount::ZeroResults.
   ClassSet result_classes;
@@ -185,9 +185,9 @@ struct OpInfo {
   }
 };
 
-const OpInfo &op_info(Op op) noexcept;
-// Returns the operation with the given name, or nullopt if there is none.
-std::optional<Op> find_op(std::string_view name) noexcept;
+const OpcodeInfo &opcode_info(Opcode opcode) noexcept;
+// Returns the opcode with the given name, or nullopt if there is none.
+std::optional<Opcode> find_opcode(std::string_view name) noexcept;
 
 // Returns nullopt for None and CallSite, and if no class fits (e.g., SameSizeAsResult in I16). Callers must check the
 // instruction's class with accepts_class().

@@ -26,7 +26,7 @@ using enum pep::SharedOpBehavior;
 
 MachineIRBuilder::MachineIRBuilder(const ssa::Function &fn, Streamer<PepInstruction> &streamer)
     : _streamer(streamer), _block_labels(fn.blocks.size()) {
-  // The verifier rejects a jump to the start block, so only later blocks need a label.
+  // The entry block is never a successor, so only later blocks need a label.
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = context().local_symbol();
 }
 

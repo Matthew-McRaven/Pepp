@@ -22,9 +22,9 @@
 namespace pepp::tc::ssa {
 namespace {
 constexpr std::array libcalls{
-    Libcall{Op::Mul, "__mul"},        Libcall{Op::Div, "__div"},        Libcall{Op::Udiv, "__udiv"},
-    Libcall{Op::Rem, "__mod"},        Libcall{Op::Urem, "__umod"},      Libcall{Op::Shl, "__ashl", true},
-    Libcall{Op::Sar, "__ashr", true}, Libcall{Op::Shr, "__lshr", true},
+    Libcall{Opcode::Mul, "__mul"},        Libcall{Opcode::Div, "__div"},        Libcall{Opcode::Udiv, "__udiv"},
+    Libcall{Opcode::Rem, "__mod"},        Libcall{Opcode::Urem, "__umod"},      Libcall{Opcode::Shl, "__ashl", true},
+    Libcall{Opcode::Sar, "__ashr", true}, Libcall{Opcode::Shr, "__lshr", true},
 };
 
 // Returns the compiler-rt letter for the width of an integer class (h, s or d).
@@ -37,8 +37,8 @@ char width_letter(ValueClass cls) {
 }
 } // namespace
 
-const Libcall *find_libcall(Op op) {
-  const auto it = std::ranges::find(libcalls, op, &Libcall::op);
+const Libcall *find_libcall(Opcode opcode) {
+  const auto it = std::ranges::find(libcalls, opcode, &Libcall::opcode);
   return it == libcalls.end() ? nullptr : &*it;
 }
 
@@ -49,7 +49,7 @@ std::string libcall_name(const Libcall &libcall, ValueClass cls) {
 std::optional<LibcallOperation> find_libcall_operation(std::string_view symbol) {
   for (const Libcall &libcall : libcalls)
     for (const ValueClass cls : {ValueClass::I16, ValueClass::I32, ValueClass::I64})
-      if (libcall_name(libcall, cls) == symbol) return LibcallOperation{libcall.op, cls};
+      if (libcall_name(libcall, cls) == symbol) return LibcallOperation{libcall.opcode, cls};
   return std::nullopt;
 }
 

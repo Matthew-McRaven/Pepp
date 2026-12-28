@@ -45,7 +45,7 @@ struct RunError {
 std::string to_string(const RunError &error);
 
 struct RunLimits {
-  // The most instructions and jumps a run may execute, excluding nops.
+  // The most instructions and terminators a run may execute, excluding nops.
   u64 steps = 10'000'000;
   // The most nested calls.
   u32 call_depth = 1000;
@@ -54,7 +54,7 @@ struct RunLimits {
 struct RunResult {
   // The entry function's result, sign-extended from its class, or nullopt if the function returns no value.
   std::optional<i64> value;
-  // The number of executed instructions and jumps, counted as for RunLimits::steps.
+  // The number of executed instructions and terminators, counted as for RunLimits::steps.
   u64 steps = 0;
 };
 

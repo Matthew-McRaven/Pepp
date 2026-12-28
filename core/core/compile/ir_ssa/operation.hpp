@@ -21,7 +21,7 @@
 #include <stdexcept>
 #include <utility>
 #include "core/compile/ir_ssa/data_type.hpp"
-#include "core/compile/ir_ssa/op.hpp"
+#include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
 
 namespace pepp::tc::ssa {
@@ -30,56 +30,58 @@ namespace pepp::tc::ssa {
 enum class MemFlags : u8 { Volatile = 1 << 0 };
 consteval void is_bitflags(MemFlags);
 
-// An Op with the data required by its OperationFormat.
+// An Opcode with the data required by its OperationFormat.
 struct Operation {
-  Op op;
-  // Use type accessors to read these bytes. Interpretation depends on op.
+  Opcode opcode;
+  // Use type accessors to read these bytes. Interpretation depends on opcode.
   std::array<u8, 3> properties{};
 
-  // The constructors store any predicate and data type, whatever the OperationFormat of the Op.
-  constexpr Operation(Op op, Predicate predicate = Predicate::None, DataType type = {}) noexcept : op(op) {
+  // The constructors store any predicate and data type, whatever the OperationFormat of the Opcode.
+  constexpr Operation(Opcode opcode, Predicate predicate = Predicate::None, DataType type = {}) noexcept
+      : opcode(opcode) {
     const auto bytes = std::bit_cast<std::array<u8, 2>>(type);
     properties = {bytes[0], bytes[1], std::to_underlying(predicate)};
   }
-  constexpr Operation(Op op, DataType type) noexcept : Operation(op, Predicate::None, type) {}
-  static constexpr Operation memory(Op op, DataType type, MemFlags flags) noexcept {
-    Operation ret{op, type};
+  constexpr Operation(Opcode opcode, DataType type) noexcept : Operation(opcode, Predicate::None, type) {}
+  static constexpr Operation memory(Opcode opcode, DataType type, MemFlags flags) noexcept {
+    Operation ret{opcode, type};
     ret.properties[2] = std::to_underlying(flags);
     return ret;
   }
   // The alignment is in bytes.
   static constexpr Operation alloc(u32 alignment) {
     if (!std::has_single_bit(alignment)) throw std::logic_error("Operation: the alignment is not a power of two");
-    Operation ret{Op::Alloc};
+    Operation ret{Opcode::Alloc};
     ret.properties[0] = static_cast<u8>(std::countr_zero(alignment));
     return ret;
   }
   // The size is in bytes.
   static constexpr Operation blit(u32 size) {
     if (size > max_size) throw std::logic_error("Operation: the size does not fit in three bytes");
-    Operation ret{Op::Blit};
+    Operation ret{Opcode::Blit};
     ret.properties = {static_cast<u8>(size), static_cast<u8>(size >> 8), static_cast<u8>(size >> 16)};
     return ret;
   }
 
-  // Constant evaluation skips the format checks, since op_info() is not constexpr.
+  // Constant evaluation skips the format checks, since opcode_info() is not constexpr.
   constexpr Predicate predicate() const {
     if !consteval {
-      if (op_info(op).format != OperationFormat::Compare) throw std::logic_error("Operation: the Op has no predicate");
+      if (opcode_info(opcode).format != OperationFormat::Compare)
+        throw std::logic_error("Operation: the Opcode has no predicate");
     }
     return static_cast<Predicate>(properties[2]);
   }
   constexpr DataType type() const {
     if !consteval {
-      if (!has_type(op_info(op).format)) throw std::logic_error("Operation: the Op has no data type");
+      if (!has_type(opcode_info(opcode).format)) throw std::logic_error("Operation: the Opcode has no data type");
     }
     return unchecked_type();
   }
   // Returns the alignment in bytes.
   constexpr u32 alignment() const {
     if !consteval {
-      if (op_info(op).format != OperationFormat::Alignment)
-        throw std::logic_error("Operation: the Op has no alignment");
+      if (opcode_info(opcode).format != OperationFormat::Alignment)
+        throw std::logic_error("Operation: the Opcode has no alignment");
     }
     return u32{1} << properties[0];
   }
@@ -88,14 +90,15 @@ struct Operation {
   // Returns the size in bytes.
   constexpr u32 size() const {
     if !consteval {
-      if (op_info(op).format != OperationFormat::Size) throw std::logic_error("Operation: the Op has no size");
+      if (opcode_info(opcode).format != OperationFormat::Size)
+        throw std::logic_error("Operation: the Opcode has no size");
     }
     return u32{properties[0]} | u32{properties[1]} << 8 | u32{properties[2]} << 16;
   }
   constexpr MemFlags flags() const {
     if !consteval {
-      if (op_info(op).format != OperationFormat::Memory)
-        throw std::logic_error("Operation: the Op has no memory flags");
+      if (opcode_info(opcode).format != OperationFormat::Memory)
+        throw std::logic_error("Operation: the Opcode has no memory flags");
     }
     return static_cast<MemFlags>(properties[2]);
   }
@@ -110,7 +113,7 @@ struct Operation {
 // Returns true for a volatile load or store, and false for any other operation.
 bool is_volatile(const Operation &operation) noexcept;
 
-// Returns true for an OpInfo::commutative operation, and for an eq, ne, o or uo cmp.
+// Returns true for an OpcodeInfo::commutative operation, and for an eq, ne, o or uo cmp.
 bool is_commutative(const Operation &operation) noexcept;
 
 // Returns true if the operation's text form needs a data type suffix. A Bits or Float type as wide as a value class
@@ -119,9 +122,9 @@ bool has_type_suffix(const Operation &operation) noexcept;
 
 // Returns the data type of an operation written without a suffix, or 0 bits if the operation accepts no Bits or Float
 // type.
-DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept;
+DataType unsuffixed_type(Opcode opcode, ValueClass first_operand_class) noexcept;
 
-// Returns true if an instruction of the operation may have the class. None passes unless OpInfo requires a result.
+// Returns true if an instruction of the operation may have the class. None passes unless OpcodeInfo requires a result.
 bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept;
 
 // Returns false for a type failing is_valid() or with an encoding the operation rejects. Returns true for alloc and

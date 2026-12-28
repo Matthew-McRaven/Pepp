@@ -47,7 +47,7 @@ define @g(%a: i16) -> i16 {
                module, sources);
 
   // Tmps excludes a temporary without a definition.
-  Builder(*module.functions[0]).new_tmp(ValueClass::I16);
+  module.functions[0]->new_tmp(ValueClass::I16);
 
   pepp::tc::observe::PassLog log;
   record_run(log, Pass::Input, module);
@@ -71,12 +71,12 @@ define @g(%a: i16) -> i16 {
   CHECK(counter(IlCounter::SlotBytes) == 6);
   CHECK(counter(IlCounter::RuntimeCalls) == 1);
   CHECK(counter(IlCounter::MissingLocations) == 5);
-  CHECK(f.counters[op_counter(Op::Call)] == 2);
-  CHECK(f.counters[op_counter(Op::Nop)] == 1);
-  CHECK(f.counters[jump_counter(JumpOp::Jump)] == 1);
-  CHECK(f.counters[jump_counter(JumpOp::Ret)] == 1);
-  CHECK(f.counters[jump_counter(JumpOp::Brif)] == 0);
-  CHECK(il_counter_name(op_counter(Op::Load)) == "load");
-  CHECK(il_counter_name(jump_counter(JumpOp::Trap)) == "trap");
+  CHECK(f.counters[opcode_counter(Opcode::Call)] == 2);
+  CHECK(f.counters[opcode_counter(Opcode::Nop)] == 1);
+  CHECK(f.counters[terminator_counter(TerminatorOp::Jump)] == 1);
+  CHECK(f.counters[terminator_counter(TerminatorOp::Ret)] == 1);
+  CHECK(f.counters[terminator_counter(TerminatorOp::Brif)] == 0);
+  CHECK(il_counter_name(opcode_counter(Opcode::Load)) == "load");
+  CHECK(il_counter_name(terminator_counter(TerminatorOp::Trap)) == "trap");
   CHECK(il_counter_name(std::to_underlying(IlCounter::Count)).empty());
 }

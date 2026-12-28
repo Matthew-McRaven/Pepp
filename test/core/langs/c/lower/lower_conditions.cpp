@@ -58,7 +58,7 @@ TEST_CASE("C lowering branches on conditions and joins the value of &&, || and ?
   ret %3
 }
 )");
-  // '!' on the left operand swaps the targets of its branch.
+  // '!' on the left operand swaps the successors of its brif.
   CHECK(function_text(module, 1) == R"(define @g(%a: i16, %b: i16) -> i16 {
 ^bb0:
   %a.addr = alloc 2 {align = 2} : (i16) -> i16
@@ -105,7 +105,7 @@ TEST_CASE("C lowering branches on conditions and joins the value of &&, || and ?
   ret %4
 }
 )");
-  // The ?: on the left of the && branches each operand to the targets of the &&.
+  // The ?: on the left of the && branches each operand to the successors of the &&.
   CHECK(function_text(module, 3) == R"(define @k(%a: i16, %b: i16) -> i16 {
 ^bb0:
   %a.addr = alloc 2 {align = 2} : (i16) -> i16

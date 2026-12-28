@@ -43,6 +43,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
@@ -84,7 +85,7 @@ bool is_call_site(const Function &fn, Ref ref) {
 // constraint requires.
 bool has_valid_refs(const Function &fn, const Ins &ins) {
   if (ins.to && (ins.to.kind != RefKind::Tmp || !fn.is_valid(ins.to))) return false;
-  const auto constraints = op_info(ins.op.op).operand_constraints();
+  const auto constraints = opcode_info(ins.op.opcode).operand_constraints();
   for (std::size_t i = 0; i < ins.args.size(); ++i) {
     const Ref arg = ins.args[i];
     const bool wants_site = constraints[i] == OperandConstraint::CallSite;
@@ -93,20 +94,22 @@ bool has_valid_refs(const Function &fn, const Ins &ins) {
   return true;
 }
 
-// Returns true if each operand of the jump is null or a value, and each argument to a target is a value.
-bool has_valid_refs(const Function &fn, const Jump &jump) {
-  return (!jump.arg || is_value(fn, jump.arg)) && (!jump.rhs || is_value(fn, jump.rhs)) &&
-         std::ranges::all_of(jump.successors(), [&](const BlockCall &target) { return all_values(fn, target.args); });
+// Returns true if each operand of the terminator is null or a value, and each argument to a successor is a value.
+bool has_valid_refs(const Function &fn, const Terminator &terminator) {
+  return (!terminator.arg || is_value(fn, terminator.arg)) && (!terminator.rhs || is_value(fn, terminator.rhs)) &&
+         std::ranges::all_of(terminator.successors,
+                             [&](const BlockCall &successor) { return all_values(fn, successor.args); });
 }
 
-// Rejects a non-empty field unused by the op, rhs without a comparison, and the wrong number of targets.
-bool has_only_used_fields(const Jump &jump) {
-  const JumpInfo &info = jump_info(jump.op);
-  const bool uses_arg = jump.op == JumpOp::Ret || jump.op == JumpOp::Brif || info.has_cases;
-  const std::size_t cases = info.has_cases ? jump.case_values.size() : 0;
-  return (uses_arg || !jump.arg) && jump.targets.size() == info.target_count + cases &&
-         (info.has_cases || jump.case_values.empty()) && (jump.op == JumpOp::Brif || !jump.has_comparison()) &&
-         (jump.has_comparison() || !jump.rhs);
+// Rejects a non-empty field unused by the op, rhs without a comparison, and the wrong number of successors.
+bool has_only_used_fields(const Terminator &terminator) {
+  const TerminatorInfo &info = terminator_info(terminator.op);
+  const bool uses_arg = terminator.op == TerminatorOp::Ret || terminator.op == TerminatorOp::Brif || info.has_cases;
+  const std::size_t cases = info.has_cases ? terminator.case_values.size() : 0;
+  return (uses_arg || !terminator.arg) && terminator.successors.size() == info.successor_count + cases &&
+         (info.has_cases || terminator.case_values.empty()) &&
+         (terminator.op == TerminatorOp::Brif || !terminator.has_comparison()) &&
+         (terminator.has_comparison() || !terminator.rhs);
 }
 
 // Returns true if the value is in the signed or unsigned range of the class.
@@ -115,36 +118,36 @@ bool fits_class(i64 value, ValueClass cls) {
 }
 
 // Returns true if two case values are equal after truncation to the size of the class.
-bool has_repeated_case(const Jump &jump, ValueClass cls) {
+bool has_repeated_case(const Terminator &terminator, ValueClass cls) {
   std::unordered_set<u64> seen;
   const u64 width = bits::mask(size_of(cls));
-  return std::ranges::any_of(jump.case_values,
+  return std::ranges::any_of(terminator.case_values,
                              [&](i64 value) { return !seen.insert(static_cast<u64>(value) & width).second; });
 }
 
-// Returns nullopt if the op has no cases or no rule is broken. The jump must pass has_valid_refs() and
+// Returns nullopt if the op has no cases or no rule is broken. The terminator must pass has_valid_refs() and
 // has_only_used_fields().
-std::optional<VerifierErrorCode> case_error(const Function &fn, const Jump &jump) {
-  if (!jump_info(jump.op).has_cases) return std::nullopt;
+std::optional<VerifierErrorCode> case_error(const Function &fn, const Terminator &terminator) {
+  if (!terminator_info(terminator.op).has_cases) return std::nullopt;
   const std::optional<ValueClass> cls =
-      jump.arg.kind == RefKind::Tmp ? std::optional{fn.tmps[jump.arg.index].cls} : std::nullopt;
+      terminator.arg.kind == RefKind::Tmp ? std::optional{fn.tmps[terminator.arg.index].cls} : std::nullopt;
   if (!cls || !is_integer(*cls)) return VerifierErrorCode::SwitchValue_Mismatch;
-  else if (!std::ranges::all_of(jump.case_values, [&](i64 value) { return fits_class(value, *cls); }))
+  else if (!std::ranges::all_of(terminator.case_values, [&](i64 value) { return fits_class(value, *cls); }))
     return VerifierErrorCode::CaseValue_Invalid;
-  else if (has_repeated_case(jump, *cls)) return VerifierErrorCode::CaseValue_Repeated;
+  else if (has_repeated_case(terminator, *cls)) return VerifierErrorCode::CaseValue_Duplicate;
   return std::nullopt;
 }
 
-// Returns the subject of the instruction or jump at the index, or of the block when there is no index.
+// Returns the subject of the instruction or terminator at the index, or of the block when there is no index.
 VerifierErrorSubject subject_at(const Block *block, std::optional<u32> ins) {
   if (ins) return ProgramPoint{block, *ins};
   else return block;
 }
 
-// Skips the result, since a jump's comparison has none. The instruction must pass has_valid_refs().
+// Skips the result, since a terminator's comparison has none. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_operands(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
-  const OpInfo &info = op_info(ins.op.op);
+  const OpcodeInfo &info = opcode_info(ins.op.opcode);
   // operand_class() relies on accepts_class() to check the instruction's class.
   if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
       (info.format == OperationFormat::Compare && !applies_to(ins.op.predicate(), ins.op.type())) ||
@@ -169,7 +172,7 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
 // Stops at a wrong result count. The instruction must pass has_valid_refs().
 template <typename Report>
 void verify_ins(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
-  const OpInfo &info = op_info(ins.op.op);
+  const OpcodeInfo &info = opcode_info(ins.op.opcode);
   if (static_cast<bool>(ins.to) != (ins.cls != ValueClass::None) ||
       (info.result_count == ResultCount::ZeroResults && ins.to) ||
       (info.result_count == ResultCount::OneResult && !ins.to))
@@ -237,10 +240,28 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
       ret.push_back({.code = code, .subject = subject, .argument = std::string(names.tmp(tmp))});
     };
     if (lists.def_count(tmp) > 1)
-      report(VerifierErrorCode::Definition_Repeated, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
+      report(VerifierErrorCode::Definition_Duplicate, subject_at(lists.def_block(tmp), def_index(lists, tmp)));
     else if (lists.def_count(tmp) == 0)
       for (const Use &use : lists.uses(tmp)) report(VerifierErrorCode::Value_Undefined, use.point);
   }
+  return ret;
+}
+
+VerifierError section_error(const Section &section, const Module &module) {
+  return {.code = VerifierErrorCode::Section_Invalid, .argument = std::string(module.names.text(section.flags))};
+}
+
+// Returns an error for each symbol declared or defined more than once.
+std::vector<VerifierError> symbol_errors(const Module &module) {
+  std::vector<VerifierError> ret;
+  std::unordered_map<bts::StringID, std::size_t, bts::handle_hash<bts::StringID>> counts;
+  const auto add = [&](bts::StringID symbol) {
+    if (++counts[symbol] == 2)
+      ret.push_back({.code = VerifierErrorCode::Symbol_Redefined, .argument = std::string(module.names.text(symbol))});
+  };
+  for (const Declaration &declaration : module.declarations) add(declaration.name);
+  for (const DataDefinition &data : module.data) add(data.name);
+  for (const auto &fn : module.functions) add(fn->name);
   return ret;
 }
 } // namespace
@@ -255,13 +276,16 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
   if (fn.blocks.empty()) return {{VerifierErrorCode::Block_Expected}};
   std::vector<VerifierError> ret;
   for (u32 i = 0; i < fn.blocks.size(); ++i)
-    if (fn.blocks[i]->id != i) ret.push_back({.code = VerifierErrorCode::BlockID_Invalid, .subject = fn.blocks[i]});
-  // Return early, since is_valid() rejects a misnumbered jump target.
+    if (!fn.blocks[i]) ret.push_back({VerifierErrorCode::Block_Invalid});
+    else if (fn.blocks[i]->id != i)
+      ret.push_back({.code = VerifierErrorCode::BlockID_Invalid, .subject = fn.blocks[i]});
+  // Return early, since later checks require non-null, correctly numbered blocks.
   if (!ret.empty()) return ret;
   NameState names(fn, module);
   verify_signature(fn.signature, module, [&](VerifierErrorCode code, std::string_view argument) {
     ret.push_back({.code = code, .argument = std::string(argument)});
   });
+  if (!is_valid(fn.section, module.names)) ret.push_back(section_error(fn.section, module));
   for (const Block *block : fn.blocks) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
       ret.push_back({.code = code, .subject = subject_at(block, ins), .argument = std::string(argument)});
@@ -269,8 +293,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     for (auto it = block->params.begin(); it != block->params.end(); ++it)
       if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
       else if (std::ranges::contains(block->params.begin(), it, *it))
-        report(VerifierErrorCode::Parameter_Repeated, std::nullopt, names.tmp(*it));
-    if (block == fn.start()) {
+        report(VerifierErrorCode::Parameter_Duplicate, std::nullopt, names.tmp(*it));
+    if (block == fn.entry()) {
       const auto params = fn.signature.params;
       if (block->params.size() != params.size())
         report(VerifierErrorCode::Parameter_Count, std::nullopt, names.block(block));
@@ -288,45 +312,48 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       if (!has_valid_refs(fn, block->ins[i])) report_ins(VerifierErrorCode::Value_Invalid);
       else {
         verify_ins(fn, module, names, block->ins[i], report_ins);
-        if (block->ins[i].op.op == Op::Call) verify_call(fn, module, names, block->ins[i], report_ins);
+        if (block->ins[i].op.opcode == Opcode::Call) verify_call(fn, module, names, block->ins[i], report_ins);
       }
     }
 
-    const Jump &jump = block->jump;
-    const auto jump_ins = static_cast<u32>(block->ins.size());
-    if (jump.op == JumpOp::None) report(VerifierErrorCode::Jump_Expected, jump_ins, names.block(block));
-    const bool valid_jump = has_valid_refs(fn, jump);
-    if (!valid_jump) report(VerifierErrorCode::Value_Invalid, jump_ins);
-    else if (jump.op == JumpOp::Ret && static_cast<bool>(jump.arg) != (fn.signature.result.type.bits != 0))
-      report(VerifierErrorCode::Return_Mismatch, jump_ins);
-    else if (jump.op == JumpOp::Ret && jump.arg &&
-             !accepts_use(fn, jump.arg, promoted_class(fn.signature.result.type, module.layout)))
-      report(VerifierErrorCode::ReturnValue_Mismatch, jump_ins, names.tmp(jump.arg.tmp_id()));
-    else if (jump.op == JumpOp::Brif && !jump.has_comparison() && !(jump.arg && is_integer_value(fn, jump.arg)))
-      report(VerifierErrorCode::Condition_Mismatch, jump_ins);
-    else if (!has_only_used_fields(jump)) report(VerifierErrorCode::Operand_Count, jump_ins, jump_info(jump.op).name);
-    else if (jump.has_comparison() && module.form != IlForm::TAC)
-      report(VerifierErrorCode::Comparison_Unexpected, jump_ins);
-    else if (jump.has_comparison()) {
-      const auto report_jump = [&](VerifierErrorCode code, std::string_view argument = {}) {
-        report(code, jump_ins, argument);
+    const Terminator &terminator = block->terminator;
+    const auto terminator_index = static_cast<u32>(block->ins.size());
+    if (terminator.op == TerminatorOp::None)
+      report(VerifierErrorCode::Terminator_Expected, terminator_index, names.block(block));
+    const bool valid_terminator = has_valid_refs(fn, terminator);
+    if (!valid_terminator) report(VerifierErrorCode::Value_Invalid, terminator_index);
+    else if (terminator.op == TerminatorOp::Ret &&
+             static_cast<bool>(terminator.arg) != (fn.signature.result.type.bits != 0))
+      report(VerifierErrorCode::Return_Mismatch, terminator_index);
+    else if (terminator.op == TerminatorOp::Ret && terminator.arg &&
+             !accepts_use(fn, terminator.arg, promoted_class(fn.signature.result.type, module.layout)))
+      report(VerifierErrorCode::ReturnValue_Mismatch, terminator_index, names.tmp(terminator.arg.tmp_id()));
+    else if (terminator.op == TerminatorOp::Brif && !terminator.has_comparison() &&
+             !(terminator.arg && is_integer_value(fn, terminator.arg)))
+      report(VerifierErrorCode::Condition_Mismatch, terminator_index);
+    else if (!has_only_used_fields(terminator))
+      report(VerifierErrorCode::Operand_Count, terminator_index, terminator_info(terminator.op).name);
+    else if (terminator.has_comparison()) {
+      const auto report_terminator = [&](VerifierErrorCode code, std::string_view argument = {}) {
+        report(code, terminator_index, argument);
       };
-      if (jump.comparison.op != Op::Cmp)
-        report_jump(VerifierErrorCode::Operation_Invalid, op_info(jump.comparison.op).name);
-      else verify_operands(fn, module, names, jump.comparison_ins(), report_jump);
-    } else if (const auto code = case_error(fn, jump)) report(*code, jump_ins);
-    for (const BlockCall &target : jump.successors()) {
-      const Block *to = target.block;
-      if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, jump_ins);
-      else if (to == fn.start()) report(VerifierErrorCode::Start_Targeted, jump_ins, names.block(to));
-      else if (target.args.size() != to->params.size())
-        report(VerifierErrorCode::Argument_Count, jump_ins, names.block(to));
-      else if (valid_jump)
+      if (terminator.comparison.opcode != Opcode::Cmp)
+        report_terminator(VerifierErrorCode::Operation_Invalid, opcode_info(terminator.comparison.opcode).name);
+      else verify_operands(fn, module, names, terminator.comparison_ins(), report_terminator);
+    } else if (const auto code = case_error(fn, terminator)) report(*code, terminator_index);
+    for (const BlockCall &successor : terminator.successors) {
+      const Block *to = successor.block;
+      if (!fn.is_valid(to)) report(VerifierErrorCode::Block_Invalid, terminator_index);
+      else if (to == fn.entry())
+        report(VerifierErrorCode::EntrySuccessor_Unexpected, terminator_index, names.block(to));
+      else if (successor.args.size() != to->params.size())
+        report(VerifierErrorCode::Argument_Count, terminator_index, names.block(to));
+      else if (valid_terminator)
         for (std::size_t i = 0; i < to->params.size(); ++i)
-          // Skip an invalid parameter, since the parameter loop reports it for the target block.
+          // Skip an invalid parameter, since the parameter loop reports it for the successor.
           if (fn.is_valid(Ref::tmp(to->params[i])) &&
-              !accepts_use(fn, target.args[i], fn.tmps[to->params[i].value].cls))
-            report(VerifierErrorCode::Argument_Mismatch, jump_ins, names.tmp(target.args[i].tmp_id()));
+              !accepts_use(fn, successor.args[i], fn.tmps[to->params[i].value].cls))
+            report(VerifierErrorCode::Argument_Mismatch, terminator_index, names.tmp(successor.args[i].tmp_id()));
     }
   }
   return ret;
@@ -334,6 +361,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
 
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module) {
   std::vector<VerifierError> ret;
+  if (!is_valid(data.section, module.names)) ret.push_back(section_error(data.section, module));
   const DataType pointer = pointer_type(module.layout);
   for (u32 i = 0; i < data.items.size(); ++i) {
     const auto *item = std::get_if<DataValue>(&data.items[i]);
@@ -362,7 +390,7 @@ std::vector<VerifierError> verify(TypeID type, const Module &module) {
         report(VerifierErrorCode::DataType_Invalid, to_string(*data));
     } else if (const TypeID used = std::get<TypeID>(fields[i].type); !used || used.value >= type.value)
       report(VerifierErrorCode::FieldType_Invalid, std::to_string(i));
-    if (fields[i].count == 0) report(VerifierErrorCode::FieldCount_Invalid, std::to_string(i));
+    if (fields[i].count == 0) report(VerifierErrorCode::Field_Count, std::to_string(i));
   }
   return ret;
 }
@@ -398,39 +426,59 @@ std::vector<VerifierError> verify_tac(const Function &fn, const Module &module) 
   NameState names(fn, module);
   std::vector<VerifierError> ret;
   for (const Block *block : fn.blocks) {
-    if (block != fn.start())
+    if (block != fn.entry())
       for (const TmpID param : block->params)
         ret.push_back({.code = VerifierErrorCode::Parameter_Unexpected,
                        .subject = block,
                        .argument = std::string(names.tmp(param))});
     for (u32 i = 0; i < block->ins.size(); ++i)
-      if (block->ins[i].op.op == Op::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
+      if (block->ins[i].op.opcode == Opcode::Alloc && !is_static_alloc(fn, *block, block->ins[i]))
         ret.push_back({.code = VerifierErrorCode::Alloc_Dynamic, .subject = ProgramPoint{block, i}});
   }
   return ret;
 }
 
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module) {
-  if (module.form == IlForm::SSA) return verify_ssa(fn, module);
-  else if (module.form == IlForm::SSADominanceBroken) return verify_definitions(fn, module);
-  else if (module.form == IlForm::TAC) return verify_tac(fn, module);
-  return {};
+  if (module.form == IlForm::TAC) return verify_tac(fn, module);
+  std::vector<VerifierError> ret;
+  if (module.form == IlForm::SSA) ret = verify_ssa(fn, module);
+  else if (module.form == IlForm::SSADominanceBroken) ret = verify_definitions(fn, module);
+  for (const Block *block : fn.blocks)
+    if (block->terminator.has_comparison())
+      ret.push_back({VerifierErrorCode::Comparison_Unexpected, subject_at(block, static_cast<u32>(block->ins.size()))});
+  return ret;
+}
+
+std::vector<VerifierError> verify(const Module &module) {
+  std::vector<VerifierError> ret;
+  const auto append = [&](const std::vector<VerifierError> &errors) {
+    ret.insert(ret.end(), errors.begin(), errors.end());
+  };
+  for (u32 i = 1; i < module.types.size(); ++i) append(verify(TypeID{i}, module));
+  for (const DataDefinition &data : module.data) append(verify(data, module));
+  for (const auto &fn : module.functions) {
+    const auto errors = verify(*fn, module);
+    append(errors.empty() ? verify_form(*fn, module) : errors);
+  }
+  append(symbol_errors(module));
+  return ret;
 }
 
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
-  case VerifierErrorCode::Block_Invalid: return "A jump target is not a block of the function";
+  case VerifierErrorCode::Block_Invalid: return "A block is null, or a successor is not a block of the function";
   case VerifierErrorCode::BlockID_Invalid: return "A block's number is not its position in the function";
   case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
-  case VerifierErrorCode::Start_Targeted: return fmt::format("A jump cannot target the start block ^{}", argument);
+  case VerifierErrorCode::EntrySuccessor_Unexpected:
+    return fmt::format("The entry block ^{} cannot be a successor", argument);
   case VerifierErrorCode::Argument_Count: return fmt::format("Wrong number of arguments for ^{}", argument);
   case VerifierErrorCode::Return_Mismatch: return "A ret must have a value if and only if the function has a result";
   case VerifierErrorCode::Block_Expected: return "A function must have a block";
-  case VerifierErrorCode::Jump_Expected: return fmt::format("Block ^{} has no jump", argument);
+  case VerifierErrorCode::Terminator_Expected: return fmt::format("Block ^{} has no terminator", argument);
   case VerifierErrorCode::Parameter_Count: return fmt::format("Wrong number of parameters for ^{}", argument);
   case VerifierErrorCode::Parameter_Mismatch:
     return fmt::format("The class of parameter %{} does not match the signature", argument);
-  case VerifierErrorCode::Parameter_Repeated: return fmt::format("Repeated parameter %{}", argument);
+  case VerifierErrorCode::Parameter_Duplicate: return fmt::format("Repeated parameter %{}", argument);
   case VerifierErrorCode::CallSite_Invalid: return "A call's second operand is not a call site of the function";
   case VerifierErrorCode::CallArgument_Count: return "A call needs one argument for each parameter of its signature";
   case VerifierErrorCode::CallArgument_Mismatch:
@@ -449,7 +497,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
                        argument);
   case VerifierErrorCode::FieldType_Invalid:
     return fmt::format("Field {} uses a type that is absent or does not precede the aggregate type", argument);
-  case VerifierErrorCode::FieldCount_Invalid: return fmt::format("Field {} has no elements", argument);
+  case VerifierErrorCode::Field_Count: return fmt::format("Field {} has no elements", argument);
   case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);
   case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
   case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
@@ -463,18 +511,21 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
   case VerifierErrorCode::SwitchValue_Mismatch: return "The value of a switch must be an integer temporary";
   case VerifierErrorCode::CaseValue_Invalid: return "A switch case value does not fit the class of the switched value";
-  case VerifierErrorCode::CaseValue_Repeated:
+  case VerifierErrorCode::CaseValue_Duplicate:
     return "Two switch case values are equal in the class of the switched value";
-  case VerifierErrorCode::Definition_Repeated: return fmt::format("Value %{} is defined more than once", argument);
+  case VerifierErrorCode::Definition_Duplicate: return fmt::format("Value %{} is defined more than once", argument);
   case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("The definition of %{} does not dominate a use", argument);
   case VerifierErrorCode::Comparison_Unexpected: return "A comparison in a brif requires three-address code";
   case VerifierErrorCode::Parameter_Unexpected:
-    return fmt::format("Parameter %{} is outside the start block", argument);
+    return fmt::format("Parameter %{} is outside the entry block", argument);
   case VerifierErrorCode::Alloc_Dynamic:
-    return "In three-address code, an alloc must be in the start block and have a non-negative constant size";
+    return "In three-address code, an alloc must be in the entry block and have a non-negative constant size";
   case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
+  case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
+  case VerifierErrorCode::Section_Invalid:
+    return fmt::format("The section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

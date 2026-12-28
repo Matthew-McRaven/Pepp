@@ -23,31 +23,31 @@ namespace pepp::tc::ssa {
 
 bool is_volatile(const Operation &operation) noexcept {
   using namespace bits;
-  return op_info(operation.op).format == OperationFormat::Memory && any(operation.flags() & MemFlags::Volatile);
+  return opcode_info(operation.opcode).format == OperationFormat::Memory && any(operation.flags() & MemFlags::Volatile);
 }
 
 bool is_commutative(const Operation &operation) noexcept {
-  if (operation.op != Op::Cmp) return op_info(operation.op).commutative;
+  if (operation.opcode != Opcode::Cmp) return opcode_info(operation.opcode).commutative;
   const Predicate predicate = operation.predicate();
   return predicate == Predicate::Eq || predicate == Predicate::Ne || predicate == Predicate::O ||
          predicate == Predicate::Uo;
 }
 
 bool has_type_suffix(const Operation &operation) noexcept {
-  if (!has_type(op_info(operation.op).format)) return false;
+  if (!has_type(opcode_info(operation.opcode).format)) return false;
   const DataType type = operation.type();
   const auto cls = value_class(type);
   return type.bits != 0 && !(cls && type == data_type_of(*cls));
 }
 
-DataType unsuffixed_type(Op op, ValueClass first_operand_class) noexcept {
+DataType unsuffixed_type(Opcode opcode, ValueClass first_operand_class) noexcept {
   using namespace bits;
-  if (none(op_info(op).encodings & (Encoding::Bits | Encoding::Float))) return {};
+  if (none(opcode_info(opcode).encodings & (Encoding::Bits | Encoding::Float))) return {};
   return data_type_of(first_operand_class);
 }
 
 bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout &layout) noexcept {
-  const auto &info = op_info(operation.op);
+  const auto &info = opcode_info(operation.opcode);
   const auto type = has_type(info.format) ? operation.type() : DataType{};
   const auto class_bits = 8 * size_of(cls);
   if (cls == ValueClass::None) return info.result_count != ResultCount::OneResult;
@@ -66,7 +66,7 @@ bool accepts_class(const Operation &operation, ValueClass cls, const DataLayout 
 
 bool accepts_type(const Operation &operation) noexcept {
   using namespace bits;
-  const auto &info = op_info(operation.op);
+  const auto &info = opcode_info(operation.opcode);
   // The Alignment and Size formats hold no data type in properties, so accept without reading one.
   if (info.format == OperationFormat::Alignment || info.format == OperationFormat::Size) return true;
   const auto type = operation.unchecked_type();
