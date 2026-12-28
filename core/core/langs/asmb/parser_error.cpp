@@ -62,14 +62,14 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
 std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Token_Invalid: return fmt::format("unrecognized token: {}", arg);
-  case UnaryError::Dot_Invalid: return fmt::format("invalid pseudo-operation \"{}\".", arg);
+  case UnaryError::Directive_Invalid: return fmt::format("invalid pseudo-operation \"{}\".", arg);
   case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
   case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\".", arg);
   case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\".", arg);
   case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\".", arg);
   case UnaryError::AddressingMode_InvalidForMnemonic:
     return fmt::format("illegal addressing mode \"{}\" for this instruction", arg);
-  case UnaryError::Dot_UserError: return std::string{arg};
+  case UnaryError::Directive_UserError: return std::string{arg};
   }
   PEPP_UNREACHABLE();
 }

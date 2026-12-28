@@ -26,7 +26,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/conditionals.hpp"
@@ -77,7 +77,7 @@ protected:
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
   // Directives shared by the assemblers. A function taking a symbol throws if the line declares one.
   MachineIR *parse_ascii();
-  MachineIR *parse_literal(DotLiteral::Which width);
+  MachineIR *parse_literal(LiteralDirective::Which width);
   MachineIR *parse_block();
   MachineIR *parse_org(OptionalSymbol symbol);
   MachineIR *parse_section(OptionalSymbol symbol);

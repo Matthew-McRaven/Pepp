@@ -32,8 +32,8 @@ struct ProgramObjectCodeResult;
 // Relative sizes for each column in the listing.
 struct RISCVFormatOptions {
   static constexpr int col0_width = 9;  // Symbol declaration
-  static constexpr int col1_width = 8;  // Mnemonic or dot command
-  static constexpr int col2_width = 18; // Operands, dot command arguments
+  static constexpr int col1_width = 8;  // Mnemonic or directive
+  static constexpr int col2_width = 18; // Operands, directive arguments
 };
 
 // Helper which formats 4 columns of text using the default column widths for RISC-V.

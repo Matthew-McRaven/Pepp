@@ -256,21 +256,21 @@ pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(const expr::Error &err
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_ascii() {
   const Argument arg{parser::string_operand(_ctx.arena(), parse_string_argument())};
-  return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
+  return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_literal(DotLiteral::Which width) {
-  return _ctx.make_line<DotLiteral>(width, Argument{parse_literal_argument()});
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_literal(LiteralDirective::Which width) {
+  return _ctx.make_line<LiteralDirective>(width, Argument{parse_literal_argument()});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
-  return _ctx.make_line<DotBlock>(Argument{parse_numeric_argument()});
+  return _ctx.make_line<BlockDirective>(Argument{parse_numeric_argument()});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(OptionalSymbol symbol) {
   auto arg = parse_hex_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  return _ctx.make_line<DotOrg>(DotOrg::Behavior::ORG, Argument{arg});
+  return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::ORG, Argument{arg});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_section(OptionalSymbol symbol) {
@@ -285,8 +285,8 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_section(OptionalSymbol symbol
     auto flags = bits::to_lower(maybeFlags->text);
     using bits::contains;
     bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-    return _ctx.make_line<DotSection>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
-                                      SectionFlags({.r = r, .w = w, .x = x, .z = z}));
+    return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
+                                            SectionFlags({.r = r, .w = w, .x = x, .z = z}));
   }
 }
 
@@ -306,7 +306,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(OptionalSymbol symbol) {
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   _conditionals.on_if(condition_holds(arg));
-  return _ctx.make_line<DotConditional>(DotConditional::Behavior::IF, Argument{arg});
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::IF, Argument{arg});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(OptionalSymbol symbol) {
@@ -315,19 +315,19 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(OptionalSymbol symbol)
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   if (const auto ok = _conditionals.on_elseif([&] { return condition_holds(arg); }); !ok)
     throw error(conditional_error(ok.error()));
-  return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSEIF, Argument{arg});
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ELSEIF, Argument{arg});
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(OptionalSymbol symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
-  return _ctx.make_line<DotConditional>(DotConditional::Behavior::ELSE);
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ELSE);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(OptionalSymbol symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
-  return _ctx.make_line<DotConditional>(DotConditional::Behavior::ENDIF);
+  return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ENDIF);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
@@ -395,7 +395,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
   _instantiation_location = enclosing;
   if (!definition->list_conditionals)
     for (const auto &line : ret->lines)
-      if (line->type() == DotConditional::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
+      if (line->type() == ConditionalDirective::TYPE) line->line_flags |= MachineIR::Flags::HiddenFromListing;
   _lexer_stack.pop();
   return ret;
 }

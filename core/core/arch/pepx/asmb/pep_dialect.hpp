@@ -50,7 +50,7 @@ inline constexpr auto register_names = std::to_array<NamedEnum<Register>>({
     {Register::OS, "OS"},
 });
 
-// Dot commands accepted by the assembler
+// Directives accepted by the assembler
 enum class Directive : u8 {
   ADDRSS,
   ALIGN,

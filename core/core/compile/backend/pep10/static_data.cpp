@@ -26,7 +26,7 @@
 #include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/backend/pep10/unsupported.hpp"
 #include "core/compile/ir_machine/attr_argument.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_ssa/constant.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
@@ -44,20 +44,20 @@ SectionDescriptor section_for(const ssa::DataDefinition &data) {
 
 void append_zeros(StreamerBase &streamer, u64 count) {
   if (count > bits::mask(word_bytes)) unsupported("a run of more than 0xFFFF zero bytes");
-  else if (count != 0) streamer.allocate_line<DotBlock>(Argument{Immediate{.value = count, .size = word_bytes}});
+  else if (count != 0) streamer.allocate_line<BlockDirective>(Argument{Immediate{.value = count, .size = word_bytes}});
 }
 
 // Appends one .BYTE, or .WORDs with the high word first.
 void append_int_value(StreamerBase &streamer, u64 value, u32 size) {
   if (size == 1)
-    streamer.append_data(DotLiteral::Which::Byte1,
+    streamer.append_data(LiteralDirective::Which::Byte1,
                          Immediate{.value = value & bits::mask(1), .size = 1, .radix = Radix::Hexadecimal});
   else if (size == 0 || size % word_bytes != 0)
     throw std::logic_error("append_int_value: the size is neither 1 nor a positive multiple of word_bytes");
   else
     for (u32 end = size; end != 0; end -= word_bytes) {
       const u64 word = (value >> (8 * (end - word_bytes))) & bits::mask(word_bytes);
-      streamer.append_data(DotLiteral::Which::Byte2,
+      streamer.append_data(LiteralDirective::Which::Byte2,
                            Immediate{.value = word, .size = word_bytes, .radix = Radix::Hexadecimal});
     }
 }
@@ -68,13 +68,13 @@ void append_item(const ssa::Module &module, const ssa::DataItem &item, StreamerB
   else if (const auto *string = std::get_if<ssa::DataString>(&item)) {
     // The context may outlive the Module, which owns the bytes.
     const std::string_view bytes = ctx.arena().copy_text(module.names.text(string->bytes));
-    streamer.append_data(DotLiteral::Which::ASCII, String{bytes});
+    streamer.append_data(LiteralDirective::Which::ASCII, String{bytes});
   } else {
     const auto &[type, constant] = std::get<ssa::DataValue>(item);
     const u32 size = type.bits / 8;
     if (const auto *address = std::get_if<ssa::SymbolAddress>(&constant.value)) {
       const std::string_view name = module.names.text(address->symbol);
-      streamer.append_data(DotLiteral::Which::Byte2, symbol_reference(ctx, name, address->offset));
+      streamer.append_data(LiteralDirective::Which::Byte2, symbol_reference(ctx, name, address->offset));
     } else if (std::holds_alternative<ssa::Undefined>(constant.value)) append_zeros(streamer, size);
     else {
       const auto *integer = std::get_if<i64>(&constant.value);
@@ -97,7 +97,7 @@ void append_data(const ssa::Module &module, StreamerBase &streamer) {
     previous_section = section.name;
     if (data.alignment > 1) {
       const Immediate alignment{.value = data.alignment, .size = word_bytes};
-      streamer.allocate_line<DotAlign>(DotAlign::Which::ByteCount, Argument{alignment});
+      streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
     }
     append_label(streamer, name, data.linkage);
     for (const ssa::DataItem &item : data.items) append_item(module, item, streamer);

@@ -60,7 +60,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
     if (!active && contributes_nothing(line)) {
       pending.emplace_back(line);
       continue;
-    } else if (line->type() != DotSection::TYPE && !active)
+    } else if (line->type() != SectionDirective::TYPE && !active)
       open_section(initial_section); // Code-generating lines must belong to a section.
 
     // TODO: Check all symbol usages are not undefined
@@ -69,10 +69,10 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
 
     // Compile-time visitor pattern where the only virtual call should be type().
     switch (line->type()) {
-    case DotSection::TYPE: {
+    case SectionDirective::TYPE: {
       // If no existing section has the same name, create a new section with the provided flags.
       // When the section already exists, ensure that the flags match before switching to that section,
-      auto *as_section = static_cast<pepp::tc::DotSection *>(line);
+      auto *as_section = static_cast<pepp::tc::SectionDirective *>(line);
       auto flags = as_section->flags;
       auto name = std::string(as_section->name.value);
       auto existing_sec =
@@ -93,14 +93,14 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
       }
       break;
     }
-    case DotAlign::TYPE: {
-      auto *as_align = static_cast<pepp::tc::DotAlign *>(line);
+    case AlignDirective::TYPE: {
+      auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
       active->first.alignment =
           std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
       break;
     }
     // A .ORG's padding is never listed.
-    case DotOrg::TYPE: suppress_object_code(*line); break;
+    case OrgDirective::TYPE: suppress_object_code(*line); break;
     case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
     default: break;
     }
@@ -191,13 +191,13 @@ struct RISCVObjectVistitor : public RISCVIRVisitor {
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
   void visit(const IntegerInstruction *) override;
-  void visit(const DotAlign *) override;
-  void visit(const DotLiteral *) override;
-  void visit(const DotBlock *) override;
-  void visit(const DotEquate *) override;
-  void visit(const DotSection *) override;
-  void visit(const DotOrg *) override;
-  void visit(const DotConditional *) override;
+  void visit(const AlignDirective *) override;
+  void visit(const LiteralDirective *) override;
+  void visit(const BlockDirective *) override;
+  void visit(const EquateDirective *) override;
+  void visit(const SectionDirective *) override;
+  void visit(const OrgDirective *) override;
+  void visit(const ConditionalDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -288,7 +288,7 @@ static_assert(std::ranges::is_sorted(fixup_rules, {}, &FixupRule::format), "Rule
 
 std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
   using Type = riscv::MnemonicDescriptor::Type;
-  using Which = pepp::tc::DotLiteral::Which;
+  using Which = pepp::tc::LiteralDirective::Which;
   if (const auto *instruction = dynamic_cast<const pepp::tc::IntegerInstruction *>(&line)) {
     switch (instruction->mnemonic.mn.type()) {
     case Type::B: return IRFormat::B;
@@ -298,7 +298,7 @@ std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
     case Type::S: return IRFormat::S;
     default: return std::nullopt;
     }
-  } else if (const auto *literal = dynamic_cast<const pepp::tc::DotLiteral *>(&line)) {
+  } else if (const auto *literal = dynamic_cast<const pepp::tc::LiteralDirective *>(&line)) {
     switch (literal->which) {
     case Which::Byte1: return IRFormat::Byte;
     case Which::Byte2: return IRFormat::Half;
@@ -438,14 +438,14 @@ void pepp::tc::RISCVObjectVistitor::emit_far_branch(const IntegerInstruction *li
   out_bytes = out_bytes.subspan(8);
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotAlign *line) {
+void pepp::tc::RISCVObjectVistitor::visit(const AlignDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotLiteral *line) {
+void pepp::tc::RISCVObjectVistitor::visit(const LiteralDirective *line) {
   auto addr_info = ir_to_address.at(line);
   const auto &value = line->argument.operand;
   const auto bytes = out_bytes.first(addr_info.size);
@@ -460,22 +460,22 @@ void pepp::tc::RISCVObjectVistitor::visit(const DotLiteral *line) {
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotBlock *line) {
+void pepp::tc::RISCVObjectVistitor::visit(const BlockDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotEquate *) {
+void pepp::tc::RISCVObjectVistitor::visit(const EquateDirective *) {
   // Does not generate object code
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotSection *) {
+void pepp::tc::RISCVObjectVistitor::visit(const SectionDirective *) {
   // Does not generate object code
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotOrg *line) {
+void pepp::tc::RISCVObjectVistitor::visit(const OrgDirective *line) {
   // Suppress address if no object code is generated.
   const auto found = ir_to_address.find(line);
   if (found == ir_to_address.end()) return;
@@ -485,7 +485,7 @@ void pepp::tc::RISCVObjectVistitor::visit(const DotOrg *line) {
   out_bytes = out_bytes.subspan(size);
 }
 
-void pepp::tc::RISCVObjectVistitor::visit(const DotConditional *) {
+void pepp::tc::RISCVObjectVistitor::visit(const ConditionalDirective *) {
   // Does not generate object code
 }
 
@@ -499,10 +499,10 @@ void pepp::tc::RISCVObjectVistitor::visit(const MacroInstantiation *) {
 
 } // namespace pepp::tc
 std::optional<pepp::tc::ArgumentConstraint> pepp::tc::riscv_argument_constraint(const MachineIR &line) {
-  using Which = DotLiteral::Which;
+  using Which = LiteralDirective::Which;
   using Destination = riscv::Operand::Destination;
   using enum expr::Signedness;
-  if (const auto *literal = dynamic_cast<const DotLiteral *>(&line)) {
+  if (const auto *literal = dynamic_cast<const LiteralDirective *>(&line)) {
     switch (literal->which) {
     case Which::ASCII: return std::nullopt;
     case Which::Byte1: return ArgumentConstraint{8, Bits};

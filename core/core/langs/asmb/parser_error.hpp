@@ -65,7 +65,7 @@ enum class NullaryError : u8 {
 };
 enum class UnaryError : u8 {
   Token_Invalid,
-  Dot_Invalid,
+  Directive_Invalid,
   Expression_Invalid, // Argument is the expression parser's message.
   Macro_Redefinition,
   Macro_WrongArgumentCount,
@@ -73,7 +73,7 @@ enum class UnaryError : u8 {
   Mnemonic_Invalid,
   AddressingMode_InvalidForMnemonic,
   // RISC-V only
-  Dot_UserError, // Argument is the whole message.
+  Directive_UserError, // Argument is the whole message.
 };
 using ParserErrorCode = std::variant<NullaryError, UnaryError>;
 

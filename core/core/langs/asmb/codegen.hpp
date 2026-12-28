@@ -30,7 +30,7 @@
 #include <type_traits>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -50,7 +50,8 @@ struct SectionOffsets {
 } // namespace detail
 
 inline bool is_org(const MachineIR &line) {
-  return line.type() == DotOrg::TYPE && static_cast<const DotOrg &>(line).behavior == DotOrg::Behavior::ORG;
+  return line.type() == OrgDirective::TYPE &&
+         static_cast<const OrgDirective &>(line).behavior == OrgDirective::Behavior::ORG;
 }
 
 // For all symbol-only lines, find the next line which generates object code and assign it to the SymbolLine's target
@@ -100,7 +101,8 @@ inline void suppress_zeroed_object_code(std::vector<std::pair<SectionDescriptor,
 // Hide the object code of every line before the first .BURN, in program order.
 inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
   const auto is_burn = [](const auto &line) {
-    return line->type() == DotOrg::TYPE && static_cast<const DotOrg &>(*line).behavior == DotOrg::Behavior::BURN;
+    return line->type() == OrgDirective::TYPE &&
+           static_cast<const OrgDirective &>(*line).behavior == OrgDirective::Behavior::BURN;
   };
   const auto burn = std::ranges::find_if(prog, is_burn);
   if (burn == prog.end()) return;
@@ -137,12 +139,12 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
       const addr_t symbol_base = base_address;
       const auto size = maybe_size.value_or(0);
 
-      // Perform special handling for non-code-generating dot commands
+      // Perform special handling for non-code-generating directives
       using Type = MachineIR::Type;
       switch (line->type()) {
-      case (int)Type::DotOrg: {
+      case (int)Type::OrgDirective: {
         if (!is_org(*line)) break;
-        const addr_t target = static_cast<addr_t>(static_cast<DotOrg *>(line)->argument.immediate_value());
+        const addr_t target = static_cast<addr_t>(static_cast<OrgDirective *>(line)->argument.immediate_value());
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
@@ -157,7 +159,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         continue;
       }
       // The parser values an equate's symbol, which must not be clobbered with an address below.
-      case (int)Type::DotEquate: continue;
+      case (int)Type::EquateDirective: continue;
       default: break;
       }
 

@@ -76,7 +76,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
   SECTION("Symbols") {
     CHECK(reprs("a: bCd: b0: b9: a_word:", p10) ==
           std::vector<std::string>{"Symbol(a)", "Symbol(bCd)", "Symbol(b0)", "Symbol(b9)", "Symbol(a_word)", "EoF()"});
-    // Only ".L" followed by a colon is a local symbol. .local still parses as a dot command.
+    // Only ".L" followed by a colon is a local symbol. .local still parses as a directive.
     CHECK(reprs(".Lloop: .L1: .local", rv) ==
           std::vector<std::string>{"Symbol(.Lloop)", "Symbol(.L1)", "DotCommand(local)", "EoF()"});
     CHECK(reprs(".Lloop", p10) == std::vector<std::string>{"DotCommand(Lloop)", "EoF()"});
@@ -92,7 +92,7 @@ TEST_CASE("Assembly lexer", "[scope:core][scope:core.langs][level:asmb3][level:a
     CHECK(reprs("18446744073709551616 0x10000000000000000", p10) ==
           std::vector<std::string>{"Integer(18446744073709551615)", "Integer(0xFFFFFFFFFFFFFFFF)", "EoF()"});
   }
-  SECTION("Dot commands") {
+  SECTION("Directives") {
     CHECK(reprs(".a .bCd .b0 .b9 .a_word ", p10) == std::vector<std::string>{"DotCommand(a)", "DotCommand(bCd)",
                                                                              "DotCommand(b0)", "DotCommand(b9)",
                                                                              "DotCommand(a_word)", "EoF()"});

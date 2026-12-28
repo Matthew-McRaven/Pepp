@@ -52,7 +52,7 @@ void append_label(StreamerBase &streamer, std::string_view name, ssa::Linkage li
   if (linkage != ssa::Linkage::Internal) {
     symbol->binding = core::symbol::Binding::Global;
     const SymbolReference reference{.target = {.symbol = symbol}, .size = word_bytes};
-    streamer.allocate_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{reference});
+    streamer.allocate_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, Argument{reference});
   }
   streamer.append_label(symbol);
 }

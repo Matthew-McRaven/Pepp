@@ -17,7 +17,7 @@
 #include "../asmb/parser.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
@@ -143,36 +143,36 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   }
 }
 
-TEST_CASE("RISCV ASM parser dot commands",
+TEST_CASE("RISCV ASM parser directives",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
   SECTION(".ALIGN") {
-    CHECK(parse_line<DotAlign, Parser>(ctx, ".ALIGN 1")->which == DotAlign::Which::Pow2);
-    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .ALIGN 3"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, ".ALIGN 1")->which == AlignDirective::Which::Pow2);
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .ALIGN 3"));
   }
 
   SECTION(".BALIGN") {
-    CHECK(parse_line<DotAlign, Parser>(ctx, ".BALIGN 1"));
-    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .BALIGN 3"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, ".BALIGN 1"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .BALIGN 3"));
   }
 
   SECTION(".P2ALIGN") {
-    CHECK(parse_line<DotAlign, Parser>(ctx, ".P2ALIGN 1"));
-    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .P2ALIGN 3"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, ".P2ALIGN 1"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .P2ALIGN 3"));
   }
 
   SECTION(".ASCIZ") {
-    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCIZ \"hi\""));
-    CHECK(parse_line<DotLiteral, Parser>(ctx, ".STRING \"\""));
+    CHECK(parse_line<LiteralDirective, Parser>(ctx, ".ASCIZ \"hi\""));
+    CHECK(parse_line<LiteralDirective, Parser>(ctx, ".STRING \"\""));
   }
 
   SECTION(".BLOCK") {
-    CHECK(parse_line<DotBlock, Parser>(ctx, ".BLOCK 7"));
-    CHECK(parse_line<DotBlock, Parser>(ctx, ".ZERO 7"));
-    CHECK(parse_line<DotBlock, Parser>(ctx, ".skip 7"));
+    CHECK(parse_line<BlockDirective, Parser>(ctx, ".BLOCK 7"));
+    CHECK(parse_line<BlockDirective, Parser>(ctx, ".ZERO 7"));
+    CHECK(parse_line<BlockDirective, Parser>(ctx, ".skip 7"));
   }
 
   SECTION(".EQUATE") {
@@ -180,17 +180,17 @@ TEST_CASE("RISCV ASM parser dot commands",
     const auto results = parse<Parser>(ctx, "s: .EQUATE 10\n"
                                             "w: .EQUATE 0x12345678");
     REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotEquate *>(results[0]));
+    CHECK(dynamic_cast<EquateDirective *>(results[0]));
     auto masked = ctx.symbol_table()->get("s").value()->value->value();
     CHECK(masked() == 10);
     CHECK(ctx.symbol_table()->get("w").value()->value->value()() == 0x12345678);
   }
 
-  SECTION(".HALF") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".HALF 0xFFFF")); }
+  SECTION(".HALF") { CHECK(parse_line<LiteralDirective, Parser>(ctx, ".HALF 0xFFFF")); }
 
   SECTION("Directives that select a section") {
     {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".TEXT");
+      const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".TEXT");
       CHECK(r0->name.value == ".text");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == false);
@@ -198,7 +198,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(r0->flags.z == false);
     }
     {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".BSS");
+      const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".BSS");
       CHECK(r0->name.value == ".bss");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
@@ -206,7 +206,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(r0->flags.z == true);
     }
     {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".data");
+      const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".data");
       CHECK(r0->name.value == ".data");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == true);
@@ -214,7 +214,7 @@ TEST_CASE("RISCV ASM parser dot commands",
       CHECK(r0->flags.z == false);
     }
     {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".rodata");
+      const auto *r0 = parse_line<SectionDirective, Parser>(ctx, ".rodata");
       CHECK(r0->name.value == ".rodata");
       CHECK(r0->flags.r == true);
       CHECK(r0->flags.w == false);
@@ -223,12 +223,14 @@ TEST_CASE("RISCV ASM parser dot commands",
     }
   }
 
-  SECTION(".WORD") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".WORD 0xFEEDBEEF")); }
+  SECTION(".WORD") { CHECK(parse_line<LiteralDirective, Parser>(ctx, ".WORD 0xFEEDBEEF")); }
   SECTION("Data and .EQUATE allow expressions") {
     const auto results =
         parse<Parser>(ctx, ".WORD 1 << 4\n.HALF 0xFF + 1\n.BYTE 'a' + 1\na: .EQUATE 2\nb: .EQUATE a * 3\n.WORD 'a'");
     REQUIRE(results.size() == 6);
-    const auto literal = [&](size_t index) { return dynamic_cast<DotLiteral *>(results[index])->argument.operand; };
+    const auto literal = [&](size_t index) {
+      return dynamic_cast<LiteralDirective *>(results[index])->argument.operand;
+    };
     CHECK(value_as<u32>(literal(0), *ctx.symbol_table()) == 16);
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
     CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');
@@ -316,7 +318,7 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
   REQUIRE(dynamic_cast<IntegerInstruction *>(results[4]));
   CHECK(results[4]->typed_attribute<SymbolDeclaration>()->entry->name == "c");
   symbol_line(5, "d");
-  REQUIRE(dynamic_cast<DotLiteral *>(results[6]));
+  REQUIRE(dynamic_cast<LiteralDirective *>(results[6]));
   // A symbol-only line's symbol does not belong to the following line.
   CHECK(!results[6]->typed_attribute<SymbolDeclaration>());
   symbol_line(7, "e");

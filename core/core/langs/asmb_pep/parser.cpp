@@ -18,16 +18,16 @@
 #include "core/langs/asmb_pep/parser.hpp"
 #include <optional>
 #include <utility>
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/types.hpp"
 #include "core/compile/symbol/value.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/macros.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace {
@@ -156,7 +156,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = _dialect->parse_directive(dot_str);
-  if (!directive) throw error(UnaryError::Dot_Invalid, dot_str);
+  if (!directive) throw error(UnaryError::Directive_Invalid, dot_str);
 
   using D = pep::Directive;
   switch (*directive) {
@@ -164,11 +164,11 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
     auto arg = parse_numeric_argument();
     const auto value = value_as<u16>(arg, *_symtab);
     if (!(value == 1 || value == 2 || value == 4 || value == 8)) throw error(NullaryError::Argument_ExpectedPowerOfTwo);
-    return _ctx.make_line<DotAlign>(DotAlign::Which::ByteCount, Argument{arg});
+    return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{arg});
   }
   case D::ASCII: return parse_ascii();
   case D::BLOCK: return parse_block();
-  case D::BYTE: return parse_literal(DotLiteral::Which::Byte1);
+  case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
   case D::EQUATE: {
     auto arg = parse_argument();
     if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
@@ -177,37 +177,37 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
     const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
     if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
     (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 2);
-    return _ctx.make_line<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
+    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case D::END: {
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::END, Argument{});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::END, Argument{});
   }
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
     entry->binding = pepp::core::symbol::Binding::Global;
-    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::EXPORT, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::INPUT, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::INPUT, Argument{arg});
   }
   case D::ORG: return parse_org(symbol);
   case D::OUTPUT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::OUTPUT, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::OUTPUT, Argument{arg});
   }
   case D::SCALL: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    return _ctx.make_line<DotAnnotate>(DotAnnotate::Which::SCALL, Argument{arg});
+    return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, Argument{arg});
   }
   case D::SECTION: return parse_section(symbol);
-  case D::WORD: return parse_literal(DotLiteral::Which::Byte2);
+  case D::WORD: return parse_literal(LiteralDirective::Which::Byte2);
   case D::IF: return parse_if(symbol);
   case D::ELSEIF: return parse_elseif(symbol);
   case D::ELSE: return parse_else(symbol);
@@ -216,7 +216,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ADDRSS: {
     auto ident = parse_identifier_argument();
-    return _ctx.make_line<DotLiteral>(DotLiteral::Which::Address2, Argument{ident});
+    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::Address2, Argument{ident});
   }
   case D::BURN: {
     auto arg = parse_hex_argument();
@@ -226,7 +226,7 @@ pepp::tc::MachineIR *pepp::tc::parser::PepParser::parse_directive(OptionalSymbol
     auto burn = _symtab->define(".BURN");
     burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);
     burn->binding = pepp::core::symbol::Binding::Global;
-    return _ctx.make_line<DotOrg>(DotOrg::Behavior::BURN, Argument{arg});
+    return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::BURN, Argument{arg});
   }
   }
   PEPP_UNREACHABLE();

@@ -18,7 +18,7 @@
 #include "ir_visitor.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
@@ -31,13 +31,13 @@ void pepp::tc::accept(RISCVIRVisitor &visitor, const MachineIR *line) {
   case CommentLine::TYPE: visitor.visit(static_cast<const CommentLine *>(line)); break;
   case SymbolLine::TYPE: visitor.visit(static_cast<const SymbolLine *>(line)); break;
   case IntegerInstruction::TYPE: visitor.visit(static_cast<const IntegerInstruction *>(line)); break;
-  case DotAlign::TYPE: visitor.visit(static_cast<const DotAlign *>(line)); break;
-  case DotLiteral::TYPE: visitor.visit(static_cast<const DotLiteral *>(line)); break;
-  case DotBlock::TYPE: visitor.visit(static_cast<const DotBlock *>(line)); break;
-  case DotEquate::TYPE: visitor.visit(static_cast<const DotEquate *>(line)); break;
-  case DotSection::TYPE: visitor.visit(static_cast<const DotSection *>(line)); break;
-  case DotOrg::TYPE: visitor.visit(static_cast<const DotOrg *>(line)); break;
-  case DotConditional::TYPE: visitor.visit(static_cast<const DotConditional *>(line)); break;
+  case AlignDirective::TYPE: visitor.visit(static_cast<const AlignDirective *>(line)); break;
+  case LiteralDirective::TYPE: visitor.visit(static_cast<const LiteralDirective *>(line)); break;
+  case BlockDirective::TYPE: visitor.visit(static_cast<const BlockDirective *>(line)); break;
+  case EquateDirective::TYPE: visitor.visit(static_cast<const EquateDirective *>(line)); break;
+  case SectionDirective::TYPE: visitor.visit(static_cast<const SectionDirective *>(line)); break;
+  case OrgDirective::TYPE: visitor.visit(static_cast<const OrgDirective *>(line)); break;
+  case ConditionalDirective::TYPE: visitor.visit(static_cast<const ConditionalDirective *>(line)); break;
   case InlineMacroDefinition::TYPE: visitor.visit(static_cast<const InlineMacroDefinition *>(line)); break;
   case MacroInstantiation::TYPE: visitor.visit(static_cast<const MacroInstantiation *>(line)); break;
   default: throw std::logic_error("Unknown IR line type");

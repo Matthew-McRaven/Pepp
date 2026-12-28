@@ -20,7 +20,7 @@
 #include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
@@ -69,7 +69,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(diag.count(Severity::Fatal) == 0);
     CHECK(diag.begin()->second.message == message);
     REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotEquate *>(results[1]));
+    CHECK(dynamic_cast<EquateDirective *>(results[1]));
 
     // A warning must not reject a macro that shares its name with an instruction.
     pepp::tc::AsmbContext expansion_ctx;
@@ -166,7 +166,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     REQUIRE(results.size() == 8);
     // parse_statement() sets the location of empty, comment, and other lines in separate branches.
     for (const auto &line : results) CHECK(line->location.file == file);
-    CHECK(dynamic_cast<DotLiteral *>(results[5]));
+    CHECK(dynamic_cast<LiteralDirective *>(results[5]));
     auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
     CHECK(r0->instruction.row->mnemonic == "BR");
@@ -175,20 +175,19 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
 }
 
-TEST_CASE("Pepp ASM parser dot commands",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+TEST_CASE("Pepp ASM parser directives", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
   SECTION(".ALIGN") {
-    CHECK(parse_line<DotAlign, Parser>(ctx, ".ALIGN 1")->which == DotAlign::Which::ByteCount);
-    CHECK(parse_line<DotAlign, Parser>(ctx, "s: .ALIGN 4")->which == DotAlign::Which::ByteCount);
+    CHECK(parse_line<AlignDirective, Parser>(ctx, ".ALIGN 1")->which == AlignDirective::Which::ByteCount);
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .ALIGN 4")->which == AlignDirective::Which::ByteCount);
   }
 
-  SECTION(".BLOCK") { CHECK(parse_line<DotBlock, Parser>(ctx, ".BLOCK 7")); }
+  SECTION(".BLOCK") { CHECK(parse_line<BlockDirective, Parser>(ctx, ".BLOCK 7")); }
 
-  SECTION(".EQUATE") { CHECK(parse_line<DotEquate, Parser>(ctx, "s: .EQUATE 10")); }
+  SECTION(".EQUATE") { CHECK(parse_line<EquateDirective, Parser>(ctx, "s: .EQUATE 10")); }
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
     (void)parse<Parser>(ctx, "a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b");
     const auto value = [&](const char *name) {
@@ -199,24 +198,24 @@ TEST_CASE("Pepp ASM parser dot commands",
     CHECK(value("c") == 7);
   }
 
-  SECTION(".EXPORT") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".EXPORT charIn")); }
+  SECTION(".EXPORT") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".EXPORT charIn")); }
 
   SECTION(".END") {
-    const auto *end = parse_line<DotAnnotate, Parser>(ctx, ".END ;done");
-    CHECK(end->which == DotAnnotate::Which::END);
+    const auto *end = parse_line<AnnotateDirective, Parser>(ctx, ".END ;done");
+    CHECK(end->which == AnnotateDirective::Which::END);
   }
 
-  SECTION(".INPUT") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".INPUT charIn")); }
+  SECTION(".INPUT") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".INPUT charIn")); }
 
-  SECTION(".OUTPUT") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".OUTPUT charOut")); }
+  SECTION(".OUTPUT") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".OUTPUT charOut")); }
 
-  SECTION(".SCALL") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".SCALL feed")); }
+  SECTION(".SCALL") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".SCALL feed")); }
 
   SECTION(".WORD") {
     const auto results = parse<Parser>(ctx, ".WORD 0xFFFF\n.WORD arr+4");
     REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    CHECK(dynamic_cast<DotLiteral *>(results[1]));
+    CHECK(dynamic_cast<LiteralDirective *>(results[0]));
+    CHECK(dynamic_cast<LiteralDirective *>(results[1]));
   }
 }
 

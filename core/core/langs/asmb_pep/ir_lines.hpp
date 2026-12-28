@@ -21,12 +21,12 @@
 #include "core/arch/pepx/isa/pep_instructions.hpp"
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/instruction.hpp"
 
 namespace pepp::tc {
-enum class PepIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), DotAnnotate };
+enum class PepIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), AnnotateDirective };
 
 struct PepInstructionLine;
 
@@ -49,11 +49,11 @@ struct PepInstructionLine : public MachineIR {
   PepInstruction instruction;
 };
 
-struct DotAnnotate : public MachineIR {
-  static constexpr int TYPE = static_cast<int>(PepIRType::DotAnnotate);
+struct AnnotateDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(PepIRType::AnnotateDirective);
   enum class Which { END, EXPORT, INPUT, OUTPUT, SCALL } which;
   // Arg is an identifier, except for END, which has none
-  DotAnnotate(Which dir, Argument arg);
+  AnnotateDirective(Which dir, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;
   Argument argument;
@@ -62,5 +62,5 @@ struct DotAnnotate : public MachineIR {
 bool defines_symbol(const MachineIR &line);
 
 static_assert(std::is_trivially_destructible_v<PepInstructionLine>);
-static_assert(std::is_trivially_destructible_v<DotAnnotate>);
+static_assert(std::is_trivially_destructible_v<AnnotateDirective>);
 } // namespace pepp::tc

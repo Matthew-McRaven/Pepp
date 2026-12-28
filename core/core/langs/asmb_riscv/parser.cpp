@@ -22,7 +22,7 @@
 #include "core/arch/riscv/asmb/rv_directives.hpp"
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -242,15 +242,16 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = riscv::parse_directive(dot_str);
-  if (!directive) throw error(UnaryError::Dot_Invalid, dot_str);
+  if (!directive) throw error(UnaryError::Directive_Invalid, dot_str);
 
   using D = riscv::Directive;
   switch (*directive) {
   case D::P2ALIGN: [[fallthrough]];
   case D::BALIGN: {
     auto arg = parse_numeric_argument();
-    DotAlign::Which w = (*directive == D::P2ALIGN) ? DotAlign::Which::Pow2 : DotAlign::Which::ByteCount;
-    return _ctx.make_line<DotAlign>(w, Argument{arg});
+    AlignDirective::Which w =
+        (*directive == D::P2ALIGN) ? AlignDirective::Which::Pow2 : AlignDirective::Which::ByteCount;
+    return _ctx.make_line<AlignDirective>(w, Argument{arg});
   }
   case D::GLOBAL: [[fallthrough]];
   case D::HIDDEN: [[fallthrough]];
@@ -258,34 +259,34 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::WEAK: {
     auto arg = parse_identifier_argument();
     const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
-    DotSymbol::Which w;
+    SymbolDirective::Which w;
     if (*directive == D::GLOBAL) {
-      w = DotSymbol::Which::Global;
+      w = SymbolDirective::Which::Global;
       entry->binding = pepp::core::symbol::Binding::Global;
     } else if (*directive == D::HIDDEN) {
-      w = DotSymbol::Which::Hidden;
+      w = SymbolDirective::Which::Hidden;
       entry->visibility = pepp::core::symbol::Visibility::Hidden;
     } else if (*directive == D::LOCAL) {
-      w = DotSymbol::Which::Local;
+      w = SymbolDirective::Which::Local;
       entry->binding = pepp::core::symbol::Binding::Local;
     } else {
-      w = DotSymbol::Which::Weak;
+      w = SymbolDirective::Which::Weak;
       entry->binding = pepp::core::symbol::Binding::Weak;
     }
 
-    return _ctx.make_line<DotSymbol>(w, Argument{arg});
+    return _ctx.make_line<SymbolDirective>(w, Argument{arg});
   }
 
   case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
     const Argument arg{string_operand(_ctx.arena(), text)};
-    return _ctx.make_line<DotLiteral>(DotLiteral::Which::ASCII, arg);
+    return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
   }
   case D::BLOCK: return parse_block();
-  case D::BYTE: return parse_literal(DotLiteral::Which::Byte1);
-  case D::HALF: return parse_literal(DotLiteral::Which::Byte2);
-  case D::WORD: return parse_literal(DotLiteral::Which::Byte4);
+  case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
+  case D::HALF: return parse_literal(LiteralDirective::Which::Byte2);
+  case D::WORD: return parse_literal(LiteralDirective::Which::Byte4);
   case D::EQUATE: {
     auto arg = parse_argument();
     if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
@@ -299,13 +300,13 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
       const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
       (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 4);
     }
-    return _ctx.make_line<DotEquate>(SymbolDeclaration{symbol->get()}, Argument{arg});
+    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol->get()}, Argument{arg});
   }
   case D::IF: return parse_if(symbol);
   case D::ELSEIF: return parse_elseif(symbol);
   case D::ELSE: return parse_else(symbol);
   case D::ENDIF: return parse_endif(symbol);
-  case D::USER_ERROR: throw error(UnaryError::Dot_UserError, parse_string_argument());
+  case D::USER_ERROR: throw error(UnaryError::Directive_UserError, parse_string_argument());
   case D::MACRO: return parse_macro_definition();
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ORG: return parse_org(symbol);
@@ -313,22 +314,22 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::TEXT: {
     static const std::string name = ".text";
     SectionFlags flags({.r = true, .x = true});
-    return _ctx.make_line<DotSection>(Identifier(name), flags);
+    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
   }
   case D::BSS: {
     static const std::string name = ".bss";
     SectionFlags flags({.r = true, .w = true, .z = true});
-    return _ctx.make_line<DotSection>(Identifier(name), flags);
+    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
   }
   case D::RODATA: {
     static const std::string name = ".rodata";
     SectionFlags flags({.r = true});
-    return _ctx.make_line<DotSection>(Identifier(name), flags);
+    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
   }
   case D::DATA: {
     static const std::string name = ".data";
     SectionFlags flags({.r = true, .w = true});
-    return _ctx.make_line<DotSection>(Identifier(name), flags);
+    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
   }
   }
   throw std::logic_error("parse_directive: unhandled directive");

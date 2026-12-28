@@ -21,7 +21,7 @@
 #include <ranges>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
@@ -73,9 +73,9 @@ const pepp::tc::PepInstructionLine *with_operand_specifier(const pepp::tc::Machi
 }
 
 std::optional<IRFormat> format_of(const pepp::tc::MachineIR &line) {
-  using Which = pepp::tc::DotLiteral::Which;
+  using Which = pepp::tc::LiteralDirective::Which;
   if (with_operand_specifier(line)) return IRFormat::OperandSpecifier;
-  else if (const auto *literal = dynamic_cast<const pepp::tc::DotLiteral *>(&line)) {
+  else if (const auto *literal = dynamic_cast<const pepp::tc::LiteralDirective *>(&line)) {
     if (literal->which == Which::Byte1) return IRFormat::Byte;
     else if (literal->which == Which::Byte2 || literal->which == Which::Address2) return IRFormat::Word;
   }
@@ -129,7 +129,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     if (!active && contributes_nothing(line)) {
       pending.emplace_back(line);
       continue;
-    } else if (line->type() != DotSection::TYPE && !active)
+    } else if (line->type() != SectionDirective::TYPE && !active)
       open_section(initial_section); // Code-generating lines must belong to a section.
 
     // TODO: Check all symbol usages are not undefined
@@ -137,10 +137,10 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
 
     // Compile-time visitor pattern where the only virtual call should be type().
     switch (line->type()) {
-    case DotSection::TYPE: {
+    case SectionDirective::TYPE: {
       // If no existing section has the same name, create a new section with the provided flags.
       // When the section already exists, ensure that the flags match before switching to that section,
-      auto *as_section = static_cast<pepp::tc::DotSection *>(line);
+      auto *as_section = static_cast<pepp::tc::SectionDirective *>(line);
       auto flags = as_section->flags;
       auto name = std::string(as_section->name.value);
       auto existing_sec =
@@ -161,32 +161,33 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       }
       break;
     }
-    case DotAlign::TYPE: {
-      auto *as_align = static_cast<pepp::tc::DotAlign *>(line);
+    case AlignDirective::TYPE: {
+      auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
       active->first.alignment =
           std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
       break;
     }
-    case DotAnnotate::TYPE: {
-      auto *as_annotate = static_cast<pepp::tc::DotAnnotate *>(line);
-      if (as_annotate->which == DotAnnotate::Which::END || as_annotate->which == DotAnnotate::Which::EXPORT) break;
+    case AnnotateDirective::TYPE: {
+      auto *as_annotate = static_cast<pepp::tc::AnnotateDirective *>(line);
+      if (as_annotate->which == AnnotateDirective::Which::END || as_annotate->which == AnnotateDirective::Which::EXPORT)
+        break;
       auto arg_str = as_annotate->argument.string();
       const auto &symbol = *std::get<SymbolReference>(as_annotate->argument.operand).target.symbol;
-      if (as_annotate->which == DotAnnotate::Which::SCALL) ret.system_calls.emplace_back(arg_str);
+      if (as_annotate->which == AnnotateDirective::Which::SCALL) ret.system_calls.emplace_back(arg_str);
       // A port's ELF note needs a symbol, and .symtab omits local labels.
       else if (!symbol.is_undefined() && is_local_label(symbol)) {
         const auto message = CodegenError::to_string(CodegenError::UnaryError::Port_LocalLabel, arg_str);
         diag.add_message(line->location, message, Severity::Error);
-      } else if (as_annotate->which == DotAnnotate::Which::INPUT)
+      } else if (as_annotate->which == AnnotateDirective::Which::INPUT)
         ret.mmios.emplace_back(IO{.name = arg_str, .type = IO::Type::kInput});
-      else if (as_annotate->which == DotAnnotate::Which::OUTPUT)
+      else if (as_annotate->which == AnnotateDirective::Which::OUTPUT)
         ret.mmios.emplace_back(IO{.name = arg_str, .type = IO::Type::kOutput});
       break;
     }
-    case DotOrg::TYPE: {
-      auto *as_org = static_cast<pepp::tc::DotOrg *>(line);
+    case OrgDirective::TYPE: {
+      auto *as_org = static_cast<pepp::tc::OrgDirective *>(line);
       // A .ORG's padding is never listed.
-      if (as_org->behavior == DotOrg::Behavior::ORG) suppress_object_code(*line);
+      if (as_org->behavior == OrgDirective::Behavior::ORG) suppress_object_code(*line);
       else if (burn_count++ > 0) {
         diag.add_message(line->location, "only one .BURN is allowed", Severity::Fatal);
       }
@@ -199,7 +200,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       }
       break;
     }
-    case DotLiteral::TYPE: check_operand(*line, static_cast<DotLiteral *>(line)->argument.operand); break;
+    case LiteralDirective::TYPE: check_operand(*line, static_cast<LiteralDirective *>(line)->argument.operand); break;
     case InlineMacroDefinition::TYPE: [[fallthrough]];
     case MacroInstantiation::TYPE: throw std::logic_error("Cannot perform code generation on macros");
     case MachineFunction::TYPE: throw std::logic_error("Cannot perform code generation on function nodes");
@@ -257,14 +258,14 @@ struct PeppObjectVistitor : public PepIRVisitor {
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
   void visit(const PepInstructionLine *) override;
-  void visit(const DotAlign *) override;
-  void visit(const DotLiteral *) override;
-  void visit(const DotBlock *) override;
-  void visit(const DotEquate *) override;
-  void visit(const DotSection *) override;
-  void visit(const DotAnnotate *) override;
-  void visit(const DotOrg *) override;
-  void visit(const DotConditional *) override;
+  void visit(const AlignDirective *) override;
+  void visit(const LiteralDirective *) override;
+  void visit(const BlockDirective *) override;
+  void visit(const EquateDirective *) override;
+  void visit(const SectionDirective *) override;
+  void visit(const AnnotateDirective *) override;
+  void visit(const OrgDirective *) override;
+  void visit(const ConditionalDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -324,14 +325,14 @@ void pepp::tc::PeppObjectVistitor::visit(const PepInstructionLine *line) {
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotAlign *line) {
+void pepp::tc::PeppObjectVistitor::visit(const AlignDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotLiteral *line) {
+void pepp::tc::PeppObjectVistitor::visit(const LiteralDirective *line) {
   auto addr_info = ir_to_address.at(line);
   const auto &operand = line->argument.operand;
   // R_PEP10_ABS8 truncates an address to a byte, so every Pep argument may hold an address.
@@ -345,26 +346,26 @@ void pepp::tc::PeppObjectVistitor::visit(const DotLiteral *line) {
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotBlock *line) {
+void pepp::tc::PeppObjectVistitor::visit(const BlockDirective *line) {
   auto addr_info = ir_to_address.at(line);
   std::ranges::fill(out_bytes.first(addr_info.size), 0);
   ir_to_object_code.container.emplace_back(IR2ObjectPair{line, out_bytes.first(addr_info.size)});
   out_bytes = out_bytes.subspan(addr_info.size);
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotEquate *) {
+void pepp::tc::PeppObjectVistitor::visit(const EquateDirective *) {
   // Does not generate object code
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotSection *) {
+void pepp::tc::PeppObjectVistitor::visit(const SectionDirective *) {
   // Does not generate object code
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotAnnotate *) {
+void pepp::tc::PeppObjectVistitor::visit(const AnnotateDirective *) {
   // Does not generate object code
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotOrg *line) {
+void pepp::tc::PeppObjectVistitor::visit(const OrgDirective *line) {
   // Suppress address if no object code is generated.
   const auto found = ir_to_address.find(line);
   if (found == ir_to_address.end()) return;
@@ -374,7 +375,7 @@ void pepp::tc::PeppObjectVistitor::visit(const DotOrg *line) {
   out_bytes = out_bytes.subspan(size);
 }
 
-void pepp::tc::PeppObjectVistitor::visit(const DotConditional *) {
+void pepp::tc::PeppObjectVistitor::visit(const ConditionalDirective *) {
   // Does not generate object code
 }
 
@@ -387,9 +388,9 @@ void pepp::tc::PeppObjectVistitor::visit(const MacroInstantiation *) {
 }
 
 std::optional<ArgumentConstraint> pepp_argument_constraint(const MachineIR &line) {
-  using Which = DotLiteral::Which;
+  using Which = LiteralDirective::Which;
   using enum expr::Signedness;
-  if (const auto *literal = dynamic_cast<const DotLiteral *>(&line)) {
+  if (const auto *literal = dynamic_cast<const LiteralDirective *>(&line)) {
     switch (literal->which) {
     case Which::ASCII: return std::nullopt;
     case Which::Byte1: return ArgumentConstraint{8, Bits};

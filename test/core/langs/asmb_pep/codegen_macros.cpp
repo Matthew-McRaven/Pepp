@@ -17,7 +17,7 @@
 #include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
@@ -108,7 +108,7 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
       auto symbol = dynamic_cast<pepp::tc::SymbolLine *>(code[0]);
       REQUIRE(symbol);
       CHECK(symbol->symbol.entry->name == "hi");
-      CHECK(dynamic_cast<pepp::tc::DotLiteral *>(code[1]));
+      CHECK(dynamic_cast<pepp::tc::LiteralDirective *>(code[1]));
     }
   }
 }

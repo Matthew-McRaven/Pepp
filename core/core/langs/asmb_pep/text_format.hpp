@@ -36,8 +36,8 @@ struct ProgramObjectCodeResult;
 // Relative sizes for each column in the listing.
 struct FormatOptions {
   static constexpr int col0_width = 9;  // Symbol Declaration
-  static constexpr int col1_width = 8;  // Mnemonics, dot commands, macro
-  static constexpr int col2_width = 12; // Operand specifier + addressing mode, dot command arguments, macro arguments
+  static constexpr int col1_width = 8;  // Mnemonics, directives, macro
+  static constexpr int col2_width = 12; // Operand specifier + addressing mode, directive arguments, macro arguments
 };
 
 // Helper which formats 4 columns of text using the default column width for pep/10.

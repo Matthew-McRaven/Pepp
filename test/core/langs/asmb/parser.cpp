@@ -17,7 +17,7 @@
 #include "./parser.hpp"
 #include <memory>
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/macro/macro_registry.hpp"
 #include "core/langs/asmb/parser_error.hpp"
@@ -38,8 +38,8 @@ using asmb_test::parse_line;
 std::string kinds_of(std::span<MachineIR *const> lines) {
   std::string ret;
   for (const auto *line : lines)
-    if (line->type() == DotConditional::TYPE) ret += 'c';
-    else if (line->type() == DotLiteral::TYPE) ret += 'l';
+    if (line->type() == ConditionalDirective::TYPE) ret += 'c';
+    else if (line->type() == LiteralDirective::TYPE) ret += 'l';
     else if (line->type() == MacroInstantiation::TYPE) ret += 'm';
     else if (line->type() == CommentLine::TYPE) ret += ';';
     else ret += '.';
@@ -51,7 +51,7 @@ void define_macro(AsmbContext &ctx, MacroDefinition definition) {
 }
 
 u16 value_of(const AsmbContext &ctx, const MachineIR *line) {
-  const auto *literal = dynamic_cast<const DotLiteral *>(line);
+  const auto *literal = dynamic_cast<const LiteralDirective *>(line);
   REQUIRE(literal);
   return value_as<u16>(literal->argument.operand, *ctx.symbol_table());
 }
@@ -60,19 +60,19 @@ u16 value_of(const AsmbContext &ctx, const MachineIR *line) {
 TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   AsmbContext ctx;
   SECTION("Data") {
-    using Which = DotLiteral::Which;
+    using Which = LiteralDirective::Which;
     const auto [source, which] = GENERATE(table<const char *, Which>({{".ASCII \"hi\"", Which::ASCII},
                                                                       {".ASCII \"\"", Which::ASCII},
                                                                       {".BYTE 255", Which::Byte1},
                                                                       {".BYTE 0", Which::Byte1}}));
-    CHECK(parse_line<DotLiteral, Parser>(ctx, source)->which == which);
+    CHECK(parse_line<LiteralDirective, Parser>(ctx, source)->which == which);
   }
-  SECTION(".ORG") { CHECK(parse_line<DotOrg, Parser>(ctx, ".ORG 0xfeed")); }
+  SECTION(".ORG") { CHECK(parse_line<OrgDirective, Parser>(ctx, ".ORG 0xfeed")); }
   SECTION(".SECTION") {
-    const auto *text = parse_line<DotSection, Parser>(ctx, ".SECTION \".text\", \"rw\"");
+    const auto *text = parse_line<SectionDirective, Parser>(ctx, ".SECTION \".text\", \"rw\"");
     CHECK(text->name.value == ".text");
     CHECK((text->flags.r && text->flags.w && !text->flags.x));
-    const auto *dot = parse_line<DotSection, Parser>(ctx, ".SECTION \".\", \"x\"");
+    const auto *dot = parse_line<SectionDirective, Parser>(ctx, ".SECTION \".\", \"x\"");
     CHECK(dot->name.value == ".");
     CHECK((!dot->flags.r && !dot->flags.w && dot->flags.x));
   }
@@ -195,7 +195,8 @@ TEST_CASE("Assembler macro instantiations",
     using namespace bits;
     for (const auto *line : body) {
       CAPTURE(line->type());
-      CHECK(any(line->line_flags & MachineIR::Flags::HiddenFromListing) == (line->type() == DotConditional::TYPE));
+      CHECK(any(line->line_flags & MachineIR::Flags::HiddenFromListing) ==
+            (line->type() == ConditionalDirective::TYPE));
       CHECK(!any(line->line_flags & MachineIR::Flags::HiddenFromSource));
     }
   }

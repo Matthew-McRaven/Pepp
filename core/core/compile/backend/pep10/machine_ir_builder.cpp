@@ -81,7 +81,7 @@ void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, core::symbo
 
 void MachineIRBuilder::append_address(core::symbol::Entry *label) {
   if (_dry_run) _dry_run_bytes += word_bytes;
-  else _streamer.append_data(DotLiteral::Which::Byte2, label_location(label).operand);
+  else _streamer.append_data(LiteralDirective::Which::Byte2, label_location(label).operand);
 }
 
 // Copy through the stack, since no Pep/10 instruction moves one register to the other.
