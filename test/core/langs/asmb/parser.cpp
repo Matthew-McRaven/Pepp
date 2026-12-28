@@ -57,7 +57,8 @@ u16 value_of(const asmb::Context &ctx, const MachineIR *line) {
 }
 } // namespace
 
-TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+TEST_CASE("Assembler directives",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
   asmb::Context ctx;
   SECTION("Data") {
     using Which = LiteralDirective::Which;
@@ -75,6 +76,26 @@ TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][l
     const auto *dot = parse_line<SectionDirective, Parser>(ctx, ".SECTION \".\", \"x\"");
     CHECK(dot->name.value == ".");
     CHECK((!dot->flags.r && !dot->flags.w && dot->flags.x));
+  }
+  SECTION(".FILE and .LOC") {
+    const auto *file = parse_line<FileDirective, Parser>(ctx, ".FILE 1 \"a\\\\b.c\"");
+    CHECK(file->number == 1);
+    CHECK(file->name.string() == "\"a\\\\b.c\"");
+    const auto *loc = parse_line<LocDirective, Parser>(ctx, ".LOC 1 22 5");
+    CHECK(loc->operands() == "1 22 5");
+
+    const auto [source, message] = GENERATE(
+        table<const char *, std::string>({{".FILE 0 \"a.c\"", to_string(NullaryError::File_NumberZero)},
+                                          {".FILE \"a.c\"", to_string(NullaryError::Argument_ExpectedInteger)},
+                                          {".FILE 1 \"other.c\"", to_string(NullaryError::File_NumberReassigned)},
+                                          {".LOC 1", to_string(NullaryError::Argument_ExpectedInteger)},
+                                          {".LOC 1 4294967296", to_string(NullaryError::Argument_Exceeded4Bytes)},
+                                          {".LOC 1 22 5 is_stmt 1", to_string(NullaryError::Token_MissingNewline)},
+                                          {".LOC 2 1", to_string(NullaryError::Loc_UnassignedFile)}}));
+    CAPTURE(source);
+    CHECK(parse_errors<Parser>(ctx, source) == std::vector<std::string>{"1: " + message});
+    CHECK(parse_errors<Parser>(ctx, ".MACRO m\n.LOC 1 5\n.ENDM\nm") ==
+          std::vector<std::string>{"4: " + to_string(NullaryError::Loc_InMacro)});
   }
 }
 

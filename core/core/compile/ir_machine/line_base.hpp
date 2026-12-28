@@ -33,6 +33,8 @@ struct MachineIR {
     OrgDirective,
     SectionDirective,
     ConditionalDirective,
+    FileDirective,
+    LocDirective,
     MacroInstantiation,
     MacroDefinition,
     MachineFunction,

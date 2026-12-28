@@ -17,6 +17,7 @@
 #include "core/langs/asmb/parser.hpp"
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <utility>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
@@ -287,6 +288,38 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_section(OptionalSymbol symbol
     return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
                                             SectionFlags({.r = r, .w = w, .x = x, .z = z}));
   }
+}
+
+u32 pepp::tc::asmb::Parser::parse_integer_constant() {
+  const auto number = match(active_cursor(), lex::TokenCategory::IntegerConstant);
+  if (!number) throw error(NullaryError::Argument_ExpectedInteger);
+  else if (number->value > std::numeric_limits<u32>::max()) throw error(NullaryError::Argument_Exceeded4Bytes);
+  return static_cast<u32>(number->value);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
+  const u32 number = parse_integer_constant();
+  if (number == 0) throw error(NullaryError::File_NumberZero);
+  const auto name = string_operand(_ctx.arena(), parse_string_argument());
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else if (!_ctx.loc_directives().add_file(number, _ctx.sources().find_or_add(std::string(name.bytes))))
+    throw error(NullaryError::File_NumberReassigned);
+  return _ctx.make_line<FileDirective>(number, Argument{name});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
+  const u32 number = parse_integer_constant();
+  const auto file = _ctx.loc_directives().file(number);
+  if (!file) throw error(NullaryError::Loc_UnassignedFile);
+  const u32 line = parse_integer_constant();
+  std::optional<u32> column;
+  if (active_cursor().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  // Every line of an expansion has the location of its instantiation.
+  else if (_instantiation_location) throw error(NullaryError::Loc_InMacro);
+  const support::SourceLocation location{active_lexer().file(), matched_interval(active_cursor())};
+  _ctx.loc_directives().add_loc(location.file, location.physical_line() + 1, {file, line});
+  return _ctx.make_line<LocDirective>(number, line, column);
 }
 
 u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {

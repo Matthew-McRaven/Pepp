@@ -62,6 +62,8 @@ public:
       : _context(files.context), _names{std::string(source_unit_name(files))} {}
   // Returns the presumed coordinates of a location, and adds its file to the table if new.
   DeclarationCoordinates coordinates(const support::SourceLocation &location);
+  // Like coordinates(), but .loc directives override it. Returns nullopt before a file's first .loc.
+  std::optional<DeclarationCoordinates> instruction_coordinates(const support::SourceLocation &location);
   // Returns the file number, and adds the file to the table if new.
   u32 file_number(support::SourceFileID file);
   // The source, then each other file in order of first use.
@@ -88,12 +90,14 @@ source_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<Mach
       if (line->type() == static_cast<int>(MachineIR::Type::Symbol)) continue;
       const auto it = addrs.find(line);
       if (line->location.physical_line() == 0 || it == addrs.cend()) continue;
-      const auto [file, number] = file_table.coordinates(line->location);
-      ret.push_back({.line = number,
+      const auto coordinates =
+          desc.flags.x ? file_table.instruction_coordinates(line->location) : file_table.coordinates(line->location);
+      if (!coordinates) continue;
+      ret.push_back({.line = coordinates->line,
                      .section = desc.section_index,
                      .start = it->second.address,
                      .end = u64(it->second.address) + it->second.size,
-                     .file = file});
+                     .file = coordinates->file});
     }
   }
   return ret;

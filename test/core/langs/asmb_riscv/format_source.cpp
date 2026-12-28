@@ -47,7 +47,7 @@ struct Case {
   const char *expected;
 };
 
-static const std::array<Case, 30> CASES{{
+static const std::array<Case, 31> CASES{{
     {"add x1, x2, x3", "         add     x1, x2, x3"},                  // R: rd, rs1, rs2
     {"addi x1, x2, -12", "         addi    x1, x2, -12"},               // I_ALU, negative decimal
     {"slli x1, x2, 5", "         slli    x1, x2, 5"},                   // I_Shift: shamt
@@ -78,6 +78,7 @@ static const std::array<Case, 30> CASES{{
     {".word 5", "         .word   5"},                                  // literal directive
     {".byte 1", "         .byte   1"},                                  // literal directive
     {"bar: .equ 5", "bar:     .equ    5"},                              // equate directive
+    {".file 1 \"a.c\"", "         .file   1 \"a.c\""},                  // file directive
 }};
 } // namespace
 
@@ -94,6 +95,11 @@ TEST_CASE("RISCV ASM source formatting",
       CHECK(actual == c.expected);
       CHECK(reformatted == c.expected);
     }
+  }
+  SECTION(".loc directive after its .file directive") {
+    const std::string expected = "         .file   1 \"a.c\"\n         .loc    1 2 3";
+    CHECK(parse_format_all(".file 1 \"a.c\"\n.loc 1 2 3") == expected);
+    CHECK(parse_format_all(expected) == expected);
   }
 }
 

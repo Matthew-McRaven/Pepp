@@ -311,6 +311,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ORG: return parse_org(symbol);
   case D::SECTION: return parse_section(symbol);
+  case D::FILE: return parse_file(symbol);
+  case D::LOC: return parse_loc(symbol);
   case D::TEXT: {
     static const std::string name = ".text";
     SectionFlags flags({.r = true, .x = true});

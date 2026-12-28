@@ -115,6 +115,8 @@ struct SourceVisitor : public IRVisitor {
   void visit(const SectionDirective *) override;
   void visit(const OrgDirective *) override;
   void visit(const ConditionalDirective *) override;
+  void visit(const FileDirective *) override;
+  void visit(const LocDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -191,6 +193,14 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const InlineMacroDefinition *lin
   text = fmt::format("{}\n{}\n{}",
                      format_as_columns("", ".macro " + std::string(line->name), parameters, ::comment_of(line)),
                      bits::rtrimmed_view(line->body), format_as_columns("", ".endm", "", ""));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const FileDirective *line) {
+  text = format_as_columns("", ".file", fmt::format("{} {}", line->number, line->name.string()), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const LocDirective *line) {
+  text = format_as_columns("", ".loc", line->operands(), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const MacroInstantiation *line) {

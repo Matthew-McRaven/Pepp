@@ -207,6 +207,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, Argument{arg});
   }
   case D::SECTION: return parse_section(symbol);
+  case D::FILE: return parse_file(symbol);
+  case D::LOC: return parse_loc(symbol);
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte2);
   case D::IF: return parse_if(symbol);
   case D::ELSEIF: return parse_elseif(symbol);

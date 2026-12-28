@@ -64,8 +64,10 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
       listings.push_back(layout_listing(kind, asmb_riscv::listing_style,
                                         listing_file(options.debug_files, kind, ".lst"), flattened, addresses, format));
   }
+  auto files = options.debug_files;
+  files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), options.debug_files,
+  result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), files,
                                     asmb::defined_macros(program), listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;

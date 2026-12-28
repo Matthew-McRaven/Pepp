@@ -70,6 +70,7 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
         std::make_tuple(R"(.SECTION "text",    "rx")", R"(         .SECTION "text", "rx")"),
         std::make_tuple(".export     feed  ", "         .EXPORT feed"),
         std::make_tuple(".end ;done", "         .END                ;done"),
+        std::make_tuple(".FILE 1 \"a.c\"", "         .FILE   1 \"a.c\""),
         std::make_tuple(".ORG     0xfeed  ", "         .ORG    0xFEED"));
     CAPTURE(input);
     const auto r = parse<Parser>(ctx, input);

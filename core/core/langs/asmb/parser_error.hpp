@@ -46,6 +46,10 @@ enum class NullaryError : u8 {
   Macro_Unterminated,
   Macro_UnmatchedEndm,
   Macro_ExcessiveRecursion,
+  File_NumberZero,
+  File_NumberReassigned,
+  Loc_UnassignedFile,
+  Loc_InMacro,
   // Pep only
   Argument_Exceeded2Bytes,
   Argument_ExpectedPowerOfTwo,

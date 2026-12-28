@@ -73,6 +73,8 @@ enum class Directive : u8 {
   ENDIF,
   MACRO,
   ENDM,
+  FILE,
+  LOC,
 };
 using DirectiveMask = u32;
 constexpr DirectiveMask mask_of(Directive d) { return static_cast<DirectiveMask>(1u << static_cast<u8>(d)); }
@@ -90,6 +92,7 @@ inline constexpr auto directive_names = std::to_array<NamedEnum<Directive>>({
     {Directive::SCALL, "SCALL"},   {Directive::SECTION, "SECTION"}, {Directive::WORD, "WORD"},
     {Directive::IF, "IF"},         {Directive::ELSEIF, "ELSEIF"}, {Directive::ELSE, "ELSE"},
     {Directive::ENDIF, "ENDIF"},   {Directive::MACRO, "MACRO"},   {Directive::ENDM, "ENDM"},
+    {Directive::FILE, "FILE"},     {Directive::LOC, "LOC"},
 });
 
 // The details about a Pep assembly language needed by the assembler.

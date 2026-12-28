@@ -1,4 +1,5 @@
 #include "core/compile/ir_machine/line_directive.hpp"
+#include <fmt/format.h>
 #include "core/macros.hpp"
 
 pepp::tc::AlignDirective::AlignDirective(Which kind, Argument arg) : which(kind), argument(arg) {}
@@ -92,3 +93,22 @@ const pepp::tc::AAttribute *pepp::tc::ConditionalDirective::attribute(int type) 
   if (type == Argument::TYPE) return &argument;
   else return MachineIR::attribute(type);
 }
+
+pepp::tc::FileDirective::FileDirective(u32 number, Argument name) : number(number), name(name) {}
+
+const pepp::tc::AAttribute *pepp::tc::FileDirective::attribute(int type) const {
+  if (type == Argument::TYPE) return &name;
+  else return MachineIR::attribute(type);
+}
+
+int pepp::tc::FileDirective::type() const { return TYPE; }
+
+pepp::tc::LocDirective::LocDirective(u32 file, u32 line, std::optional<u32> column)
+    : file(file), line(line), column(column) {}
+
+std::string pepp::tc::LocDirective::operands() const {
+  const auto ret = fmt::format("{} {}", file, line);
+  return column ? fmt::format("{} {}", ret, *column) : ret;
+}
+
+int pepp::tc::LocDirective::type() const { return TYPE; }

@@ -16,11 +16,32 @@
  */
 
 #include "core/langs/asmb/debug_line.hpp"
-#include "core/langs/asmb/debug_macro.hpp"
 #include <catch.hpp>
+#include <fmt/format.h>
 #include <iterator>
+#include <string>
+#include <vector>
+#include "assemble.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/langs/asmb/debug_macro.hpp"
+
+namespace {
+// Returns each source row as "address: file:line" (e.g., "4: 2:9").
+std::vector<std::string> source_rows(pepp::tc::DriverResult result) {
+  REQUIRE(result.elf() != nullptr);
+  const auto input = pepp::tc::asmb::to_input_elf(*result.elf());
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
+  REQUIRE(tables.has_value());
+  const auto source = tables->find(pepp::tc::asmb::debugLineSourceFile);
+  REQUIRE(source != tables->end());
+  std::vector<std::string> ret;
+  for (const auto &row : source->second.ranges())
+    ret.push_back(fmt::format("{}: {}:{}", row.start, row.file, row.line));
+  return ret;
+}
+} // namespace
 
 TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::bts;
@@ -71,6 +92,16 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
   // The units are not merged, and keep their section order.
   const auto second_ranges = std::next(tables->find(asmb::debugLineSourceFile))->second.ranges();
   CHECK(std::vector<LineRange>(second_ranges.begin(), second_ranges.end()) == std::vector<LineRange>{{9, text, 0, 4}});
+}
+
+TEST_CASE("Rows of .loc directives", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+  using namespace pepp::tc;
+  // Like GNU as, omit the instructions before the first .loc. Other sections keep their own lines.
+  const char *pep = "ASLA\n.FILE 1 \"a.c\"\n.FILE 2 \"a.h\"\n.LOC 1 5\nASLA\nASLA\n.LOC 2 9\nASLA\n"
+                    ".SECTION \".data\", \"rw\"\n.BYTE 1\n";
+  CHECK(source_rows(asmb_test::assemble(pep)) == std::vector<std::string>{"1: 2:5", "2: 2:5", "3: 3:9", "0: 1:10"});
+  const char *riscv = "nop\n.file 1 \"a.c\"\n.loc 1 5\nnop\n";
+  CHECK(source_rows(asmb_test::assemble<RISCVDriverOptions>(riscv)) == std::vector<std::string>{"4: 2:5"});
 }
 
 TEST_CASE("Listing file names", "[scope:core][scope:core.langs][kind:unit][arch:*]") {

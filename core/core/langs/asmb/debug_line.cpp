@@ -28,6 +28,14 @@ pepp::tc::asmb::DebugFileTable::coordinates(const support::SourceLocation &locat
   return {file_number(file), line};
 }
 
+std::optional<pepp::tc::asmb::DeclarationCoordinates>
+pepp::tc::asmb::DebugFileTable::instruction_coordinates(const support::SourceLocation &location) {
+  if (!_context || !_context->loc_directives().has_loc(location.file)) return coordinates(location);
+  const auto [file, line] = _context->loc_directives().find(location.file, location.physical_line());
+  if (!file) return std::nullopt;
+  else return DeclarationCoordinates{file_number(file), line};
+}
+
 u32 pepp::tc::asmb::DebugFileTable::file_number(support::SourceFileID file) {
   const auto name = _context->sources().name(file);
   auto it = std::ranges::find(_names, name);

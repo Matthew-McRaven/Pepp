@@ -85,6 +85,10 @@ protected:
   MachineIR *parse_elseif(OptionalSymbol symbol);
   MachineIR *parse_else(OptionalSymbol symbol);
   MachineIR *parse_endif(OptionalSymbol symbol);
+  // Parse `.file NUMBER NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
+  MachineIR *parse_file(OptionalSymbol symbol);
+  // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
+  MachineIR *parse_loc(OptionalSymbol symbol);
   // Parse a .MACRO line. The parser captures the body from the lines that follow.
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
@@ -125,6 +129,8 @@ private:
   MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // Returns an integer constant. No separator ends it, so an expression could consume the next operand.
+  u32 parse_integer_constant();
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
   // Returns true for a nonzero condition. Evaluate conditions while parsing, since they choose which lines to parse.

@@ -83,6 +83,8 @@ struct SourceVisitor : public IRVisitor {
   void visit(const AnnotateDirective *);
   void visit(const OrgDirective *);
   void visit(const ConditionalDirective *);
+  void visit(const FileDirective *);
+  void visit(const LocDirective *);
   void visit(const InlineMacroDefinition *);
   void visit(const MacroInstantiation *);
 };
@@ -204,6 +206,14 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const ConditionalDirective *line) 
   case Behavior::ENDIF: dot = ".ENDIF"; break;
   }
   text = format_as_columns("", dot, line->argument.string(), comment);
+}
+
+void pepp::tc::asmb_pep::SourceVisitor::visit(const FileDirective *line) {
+  text = format_as_columns("", ".FILE", fmt::format("{} {}", line->number, line->name.string()), ::comment_of(line));
+}
+
+void pepp::tc::asmb_pep::SourceVisitor::visit(const LocDirective *line) {
+  text = format_as_columns("", ".LOC", line->operands(), ::comment_of(line));
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const MacroInstantiation *line) {
