@@ -164,11 +164,6 @@ TEST_CASE("RISCV ASM parser dot commands",
     CHECK(parse_line<DotAlign, Parser>(ctx, "s: .P2ALIGN 3"));
   }
 
-  SECTION(".ASCII") {
-    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCII \"hi\""));
-    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCII \"\""));
-  }
-
   SECTION(".ASCIZ") {
     CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCIZ \"hi\""));
     CHECK(parse_line<DotLiteral, Parser>(ctx, ".STRING \"\""));
@@ -179,10 +174,6 @@ TEST_CASE("RISCV ASM parser dot commands",
     CHECK(parse_line<DotBlock, Parser>(ctx, ".ZERO 7"));
     CHECK(parse_line<DotBlock, Parser>(ctx, ".skip 7"));
   }
-
-  SECTION(".BYTE") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".BYTE 255")); }
-
-  SECTION(".BYTE 0") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".BYTE 0")); }
 
   SECTION(".EQUATE") {
     // Equates are as wide as a word.
@@ -197,23 +188,7 @@ TEST_CASE("RISCV ASM parser dot commands",
 
   SECTION(".HALF") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".HALF 0xFFFF")); }
 
-  SECTION(".ORG") { CHECK(parse_line<DotOrg, Parser>(ctx, ".ORG 0xfeed")); }
-
-  SECTION(".SECTION") {
-    {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".SECTION \".text\", \"rw\"");
-      CHECK(r0->name.value == ".text");
-      CHECK(r0->flags.r == true);
-      CHECK(r0->flags.w == true);
-      CHECK(r0->flags.x == false);
-    }
-    {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".SECTION \".\", \"x\"");
-      CHECK(r0->name.value == ".");
-      CHECK(r0->flags.r == false);
-      CHECK(r0->flags.w == false);
-      CHECK(r0->flags.x == true);
-    }
+  SECTION("Directives that select a section") {
     {
       const auto *r0 = parse_line<DotSection, Parser>(ctx, ".TEXT");
       CHECK(r0->name.value == ".text");

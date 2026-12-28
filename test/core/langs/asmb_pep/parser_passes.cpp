@@ -186,16 +186,7 @@ TEST_CASE("Pepp ASM parser dot commands",
     CHECK(parse_line<DotAlign, Parser>(ctx, "s: .ALIGN 4")->which == DotAlign::Which::ByteCount);
   }
 
-  SECTION(".ASCII") {
-    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCII \"hi\""));
-    CHECK(parse_line<DotLiteral, Parser>(ctx, ".ASCII \"\""));
-  }
-
   SECTION(".BLOCK") { CHECK(parse_line<DotBlock, Parser>(ctx, ".BLOCK 7")); }
-
-  SECTION(".BYTE") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".BYTE 255")); }
-
-  SECTION(".BYTE0") { CHECK(parse_line<DotLiteral, Parser>(ctx, ".BYTE 0")); }
 
   SECTION(".EQUATE") { CHECK(parse_line<DotEquate, Parser>(ctx, "s: .EQUATE 10")); }
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
@@ -217,26 +208,8 @@ TEST_CASE("Pepp ASM parser dot commands",
 
   SECTION(".INPUT") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".INPUT charIn")); }
 
-  SECTION(".ORG") { CHECK(parse_line<DotOrg, Parser>(ctx, ".ORG 0xfeed")); }
-
   SECTION(".OUTPUT") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".OUTPUT charOut")); }
 
-  SECTION(".SECTION") {
-    {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".SECTION \".text\", \"rw\"");
-      CHECK(r0->name.value == ".text");
-      CHECK(r0->flags.r == true);
-      CHECK(r0->flags.w == true);
-      CHECK(r0->flags.x == false);
-    }
-    {
-      const auto *r0 = parse_line<DotSection, Parser>(ctx, ".SECTION \".\", \"x\"");
-      CHECK(r0->name.value == ".");
-      CHECK(r0->flags.r == false);
-      CHECK(r0->flags.w == false);
-      CHECK(r0->flags.x == true);
-    }
-  }
   SECTION(".SCALL") { CHECK(parse_line<DotAnnotate, Parser>(ctx, ".SCALL feed")); }
 
   SECTION(".WORD") {

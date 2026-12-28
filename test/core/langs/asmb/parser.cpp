@@ -32,6 +32,7 @@ using asmb::NullaryError;
 using asmb::UnaryError;
 using asmb_test::parse;
 using asmb_test::parse_errors;
+using asmb_test::parse_line;
 
 // Returns a character per line (e.g., "clc" for a literal between two conditionals), or '.' for any other line.
 std::string kinds_of(std::span<MachineIR *const> lines) {
@@ -55,6 +56,27 @@ u16 value_of(const AsmbContext &ctx, const MachineIR *line) {
   return value_as<u16>(literal->argument.operand, *ctx.symbol_table());
 }
 } // namespace
+
+TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+  AsmbContext ctx;
+  SECTION("Data") {
+    using Which = DotLiteral::Which;
+    const auto [source, which] = GENERATE(table<const char *, Which>({{".ASCII \"hi\"", Which::ASCII},
+                                                                      {".ASCII \"\"", Which::ASCII},
+                                                                      {".BYTE 255", Which::Byte1},
+                                                                      {".BYTE 0", Which::Byte1}}));
+    CHECK(parse_line<DotLiteral, Parser>(ctx, source)->which == which);
+  }
+  SECTION(".ORG") { CHECK(parse_line<DotOrg, Parser>(ctx, ".ORG 0xfeed")); }
+  SECTION(".SECTION") {
+    const auto *text = parse_line<DotSection, Parser>(ctx, ".SECTION \".text\", \"rw\"");
+    CHECK(text->name.value == ".text");
+    CHECK((text->flags.r && text->flags.w && !text->flags.x));
+    const auto *dot = parse_line<DotSection, Parser>(ctx, ".SECTION \".\", \"x\"");
+    CHECK(dot->name.value == ".");
+    CHECK((!dot->flags.r && !dot->flags.w && dot->flags.x));
+  }
+}
 
 TEST_CASE("Assembler conditionals", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   AsmbContext ctx;
