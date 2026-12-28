@@ -31,6 +31,7 @@ enum class ParseErrorCode {
   ExpectedSpecifier,
   DeclaresNothing,
   UnsupportedSpecifier,
+  UnsupportedAttribute,
   ExpectedType,
   ConflictingTypes,
   ConflictingStorage,

@@ -41,6 +41,7 @@
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 
 namespace pepp::tc::c {
@@ -54,12 +55,18 @@ std::optional<Keyword> qualifier_at(const Token &token, const CompileContext &ct
   else return keyword;
 }
 
+// Consume any GNU attributes, and return the qualifier at the token after them, if any.
+std::optional<Keyword> next_pointer_qualifier(Cursor &tokens, CompileContext &ctx) {
+  parse_gnu_attributes(tokens, ctx);
+  return qualifier_at(tokens.peek(), ctx);
+}
+
 // Consume and return the leading pointers in source order. Reject an _Atomic qualifier.
-std::vector<PointerDeclarator> parse_pointer(Cursor &tokens, const CompileContext &ctx) {
+std::vector<PointerDeclarator> parse_pointer(Cursor &tokens, CompileContext &ctx) {
   std::vector<PointerDeclarator> pointers;
   while (const Token *star = match(tokens, Punct::Star)) {
     PointerDeclarator pointer{.site = *star};
-    while (const auto keyword = qualifier_at(tokens.peek(), ctx)) {
+    while (const auto keyword = next_pointer_qualifier(tokens, ctx)) {
       if (!add_qualifier(pointer.qualifiers, *keyword))
         throw ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()};
       tokens.advance();
@@ -90,6 +97,7 @@ Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule
     return Declarator{expect_name(parser.tokens, parser.ctx), {}};
   }
   const SourceSite open = parser.tokens.advance();
+  parse_gnu_attributes(parser.tokens, parser.ctx);
   if (name_rule == DeclaratorName::Optional && starts_parameter_list(parser.tokens, parser.ctx, parser.symbols))
     return Declarator{std::nullopt, {parse_function_suffix(parser, open)}};
   auto grouped = parse_declarator(parser, name_rule);

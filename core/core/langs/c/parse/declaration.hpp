@@ -41,20 +41,25 @@
 
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
 
 namespace pepp::tc::c {
 
-// Parse a declarator after each ',', then require ';'. The caller must have parsed the first declarator.
-template <class Parse> void parse_remaining_declarators(Cursor &tokens, Parse parse) {
-  while (match(tokens, Punct::Comma)) parse();
-  expect_punct(tokens, Punct::Semi);
+// (',' <gnu-attributes> <item>)* ';'
+// Callers must parse the first <item>.
+template <class Parse> void parse_remaining_declarators(ParserState &parser, Parse parse) {
+  while (match(parser.tokens, Punct::Comma)) {
+    parse_gnu_attributes(parser.tokens, parser.ctx);
+    parse();
+  }
+  expect_punct(parser.tokens, Punct::Semi);
 }
 
 // <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
-// <function-definition> ::= <declaration-specifiers> <declarator> <function-body> (C23 6.9.1)
+// <function-definition> ::= <declaration-specifiers> <declarator> <gnu-attributes> <function-body> (C23 6.9.1)
 // Read either one, add its names to the innermost scope, and append any objects and functions. A thrown ParseError
 // keeps the names and declarations already added.
 void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations);

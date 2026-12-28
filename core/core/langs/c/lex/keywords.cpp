@@ -74,6 +74,8 @@ constexpr KeywordEntry keywords[] = {
     {"__alignof__", Keyword::Alignof},
     {"__asm", Keyword::Asm},
     {"__asm__", Keyword::Asm},
+    {"__attribute", Keyword::Attribute},
+    {"__attribute__", Keyword::Attribute},
     {"__auto_type", Keyword::AutoType},
     {"__const", Keyword::Const},
     {"__const__", Keyword::Const},

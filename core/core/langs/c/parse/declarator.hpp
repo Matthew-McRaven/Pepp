@@ -89,7 +89,8 @@ struct Declarator {
 // Whether a declarator may omit its name.
 enum class DeclaratorName : u8 { Required, Optional };
 
-// <declarator> ::= ('*' <type-qualifier>*)* [<identifier> | '(' <declarator> ')'] <suffix>* (C23 6.7.6)
+// <declarator> ::= ('*' (<gnu-attribute> | <type-qualifier>)*)*
+//                  [<identifier> | '(' <gnu-attributes> <declarator> ')'] <suffix>* (C23 6.7.6)
 // <suffix> ::=
 //     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
 // Returns the declarator's chunks and any identifier. Consume a token before calling, since errors for missing

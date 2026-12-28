@@ -21,6 +21,7 @@
 #include <string_view>
 #include <variant>
 #include "./parser.hpp"
+#include "core/langs/c/ast/printer.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/pragma_pack.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -293,6 +294,47 @@ TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
   };
   CHECK(layout_of("a") == ObjectLayout{6, 2});
   CHECK(layout_of("b") == ObjectLayout{5, 1});
+}
+
+TEST_CASE("C parser discards GNU attributes in each position",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+  constexpr std::string_view source =
+      "\nA static A int A a A = 1, A *A const A b A;\n"
+      "struct A S { A int A i A, A *j A; unsigned k : 3 A; struct { int l; } A; } A s A;\n"
+      "enum A E { X A, Y A = 4 } A;\n"
+      "typedef int T A;\n"
+      "int f(A int x A, int (A *y)(void) A, int (A z)) A;\n"
+      "A int f(int x, int (*y)(void), int z) {\n"
+      "  A T t A = (A T)x;\n"
+      "  for (int A i = 0; i < 2; ++i) A;\n"
+      "  switch (x) { case 1: ++t; A; case 2: A; default: goto done; }\n"
+      "done: A;\n"
+      "  return t + sizeof(int *A);\n"
+      "}\n";
+  const auto tree_of = [&](std::string attributes) {
+    CompileContext ctx(rv32_data_layout());
+    const auto unit = parse_source(ctx, "#define A " + attributes + std::string(source));
+    check_messages(ctx);
+    return to_string(unit, ctx);
+  };
+  CHECK(tree_of("__attribute__((unused, , __const__)) __attribute((alloc_size((1), 2)))") == tree_of(""));
+}
+
+TEST_CASE("C parser diagnoses unknown, unsupported and malformed GNU attributes",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  CompileContext ctx(rv32_data_layout());
+  // Parsing continues past 'packed' and 'aligned', so 'p' gets no other error.
+  const auto unit = parse_source(ctx, "struct __attribute__((__packed__, aligned(2))) { char c; int i; } p;\n"
+                                      "int a __attribute__((__bogus__(1, (2)), unused));\n"
+                                      "int b __attribute__((unused(1);\n"
+                                      "int c __attribute__((1));\n"
+                                      "int d __attribute__(unused);\n"
+                                      "int f(void) { __attribute__((unused)) return 1; }\n"
+                                      "int last;\n");
+  check_messages(ctx, to_string(UnsupportedAttribute, "packed"), to_string(UnsupportedAttribute, "aligned"),
+                 std::string("'bogus' attribute directive ignored"), ExpectedRightParen, ExpectedName,
+                 ExpectedLeftParen, ExpectedSpecifier);
+  CHECK(ctx.idents().text(unit.declarations.back().name) == "last");
 }
 
 TEST_CASE("C parser diagnoses invalid member lists",

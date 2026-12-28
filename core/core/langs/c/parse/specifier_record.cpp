@@ -26,6 +26,7 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
@@ -121,7 +122,7 @@ u16 parse_bit_field_width(ParserState &parser, const MemberDeclarator &declarato
   else return static_cast<u16>(value->bits);
 }
 
-// <member-declarator> ::= <declarator> | [<declarator>] ':' <constant-expression> (C23 6.7.2.1)
+// <member-declarator> ::= (<declarator> | [<declarator>] ':' <constant-expression>) <gnu-attributes> (C23 6.7.2.1)
 // Read one declarator or bit-field and append its member to the list.
 void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers, MemberList &list) {
   const auto declarator = parse_optional_declarator(parser, specifiers.type);
@@ -133,6 +134,7 @@ void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &s
   // C23 6.7.5p2 forbids an alignment specifier on a bit-field.
   if (colon && specifiers.alignas_site) throw ParseError{ParseErrorCode::AlignasBitField, specifiers.alignas_site};
   else if (colon) width = parse_bit_field_width(parser, declarator, name_or_colon);
+  parse_gnu_attributes(parser.tokens, parser.ctx);
   if (is_function(type.type)) throw error_at(ParseErrorCode::FunctionMember, name_or_colon);
   // A member has a complete object type (C23 6.7.2.1p3). In a structure, an incomplete array is instead a flexible
   // array member.
@@ -163,7 +165,7 @@ void parse_member_declaration(ParserState &parser, MemberList &list) {
     add_member(parser.ctx, list, {.type = specifiers.type, .alignment = specifiers.alignment}, specifiers.type_site);
   } else {
     parse_member_declarator(parser, specifiers, list);
-    parse_remaining_declarators(parser.tokens, [&] { parse_member_declarator(parser, specifiers, list); });
+    parse_remaining_declarators(parser, [&] { parse_member_declarator(parser, specifiers, list); });
   }
 }
 

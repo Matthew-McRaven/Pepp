@@ -78,6 +78,7 @@ enum class Keyword : u16 {
   Countof,
   Alignof,
   Asm,
+  Attribute,
   StaticAssert,
   True,
   False,

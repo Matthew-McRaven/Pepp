@@ -75,4 +75,9 @@ std::string expand_ucns(std::string_view text) {
   return out;
 }
 
+std::string_view strip_underscores(std::string_view name) noexcept {
+  if (name.size() > 4 && name.starts_with("__") && name.ends_with("__")) return name.substr(2, name.size() - 4);
+  else return name;
+}
+
 } // namespace pepp::tc::c

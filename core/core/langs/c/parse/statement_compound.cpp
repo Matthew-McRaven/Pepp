@@ -17,6 +17,7 @@
 #include <span>
 #include <vector>
 #include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
@@ -53,7 +54,10 @@ void record_inline_statics(ScopedSymbolTable &symbols, IdentID function, std::sp
 Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   if (starts_label(parser.tokens, parser.ctx)) return parse_block_item_label(parser, function);
-  else if (!starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols))
+  // Attributes start a null statement before a ';', and a declaration elsewhere.
+  const bool has_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
+  if (has_attributes ? next_is(parser.tokens, Punct::Semi)
+                     : !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols))
     return parse_statement(parser, function);
   const auto statement = parse_declaration_statement(parser);
   if (function.inline_function)

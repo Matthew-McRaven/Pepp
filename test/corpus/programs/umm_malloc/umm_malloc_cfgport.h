@@ -29,6 +29,5 @@ typedef unsigned long long uint64_t;
 
 #define UMM_INTEGRITY_CHECK
 
-// Empty, since Pepp has no __attribute__. The structs need no packing, as uint16_t and uint8_t
-// members leave no padding.
+// Empty, since cc rejects 'packed'. The uint16_t and uint8_t members leave no padding.
 #define UMM_H_ATTPACKSUF

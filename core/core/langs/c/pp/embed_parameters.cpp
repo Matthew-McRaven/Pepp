@@ -19,18 +19,13 @@
 #include <algorithm>
 #include <string_view>
 #include <vector>
+#include "core/langs/c/lex/identifier.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
 
 using lex::TokenCategory;
-
-// Returns a standard parameter's name without its optional leading and trailing "__" (C23 6.10p5).
-std::string_view strip_underscores(std::string_view name) {
-  if (name.size() > 4 && name.starts_with("__") && name.ends_with("__")) name = name.substr(2, name.size() - 4);
-  return name;
-}
 
 // Returns the field holding a standard parameter's clause, or nullptr for any other name (C23 6.10.3.2p1,
 // 6.10.3.3p1, 6.10.3.4p1, 6.10.3.5p1).
@@ -76,6 +71,7 @@ std::expected<EmbedParameters, PPError> read_embed_parameters(SpanCursor &cursor
       const auto spelling = fmt::format("{}::{}", name.text, cursor.advance().text);
       return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, spelling));
     }
+    // A standard parameter's name may have "__" on both sides (C23 6.10p5).
     const auto standard_name = strip_underscores(name.text);
     auto *field = name.category == TokenCategory::Identifier ? clause_of(parameters, standard_name) : nullptr;
     if (!field) return std::unexpected(PPError(name, PPUnaryError::UnknownEmbedParameter, name.text));

@@ -44,6 +44,7 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/function_body.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/initialization.hpp"
 #include "core/langs/c/parse/initializer.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
@@ -298,13 +299,14 @@ DeclaratorInitializer parse_underspecified_declarator_initializer(ParserState &p
   else return DeclaratorInitializer{.initializer = parsed, .specifiers = specifiers};
 }
 
-// ['=' <initializer>] (C23 6.7)
+// <gnu-attributes> ['=' <initializer>] (C23 6.7)
 // Declare the identifier in the innermost scope, append any object or function, and return the declaration, or null for
 // a typedef name. An underspecified declaration reads its initializer first, since its identifier's scope starts when
 // the definition is complete (C23 6.2.1p7, 6.7p12).
 Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpecifiers &specifiers,
                                       const Declarator &declarator, std::vector<Declaration> &declarations) {
   const Token &name = *declarator.name;
+  parse_gnu_attributes(parser.tokens, parser.ctx);
   const Token *equal = match(parser.tokens, Punct::Eq);
   if (const auto error = auto_declarator_error(specifiers, declarator, equal)) throw *error;
   else if (equal && is_block_scope_extern(storage_class_of(specifiers.storage.specifier), parser.symbols))
@@ -324,14 +326,14 @@ Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpec
   return declaration;
 }
 
-// <init-declarator> ::= <declarator> ['=' <initializer>] (C23 6.7)
+// <init-declarator> ::= <declarator> <gnu-attributes> ['=' <initializer>] (C23 6.7)
 // Appends the declared object or function to the declarations.
 void parse_init_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
                            std::vector<Declaration> &declarations) {
   declare_with_initializer(parser, specifiers, parse_declarator(parser, DeclaratorName::Required), declarations);
 }
 
-// <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
+// <init-declarator-list> ';' | <declarator> <gnu-attributes> <function-body> (C23 6.7, 6.9.1)
 void parse_declarators(ParserState &parser, const DeclarationSpecifiers &specifiers,
                        std::vector<Declaration> &declarations) {
   const auto declarator = parse_declarator(parser, DeclaratorName::Required);
@@ -339,7 +341,7 @@ void parse_declarators(ParserState &parser, const DeclarationSpecifiers &specifi
   // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
   if (declaration && function_body_follows(parser.tokens, declarator, parser.symbols))
     parse_function_body(parser, *declaration, function_declarator_of(declarator)->list.prototype_scope);
-  else parse_remaining_declarators(parser.tokens, [&] { parse_init_declarator(parser, specifiers, declarations); });
+  else parse_remaining_declarators(parser, [&] { parse_init_declarator(parser, specifiers, declarations); });
 }
 
 } // namespace

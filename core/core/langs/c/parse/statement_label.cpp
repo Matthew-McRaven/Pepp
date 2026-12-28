@@ -17,6 +17,7 @@
 #include <utility>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/statement.hpp"
 
 namespace pepp::tc::c {
@@ -81,6 +82,7 @@ bool starts_label(Cursor &tokens, const CompileContext &ctx) {
 
 Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function) {
   auto label = parse_label(parser, function);
+  parse_gnu_attributes(parser.tokens, parser.ctx);
   const auto substatement = parse_statement(parser, function);
   std::get<LabeledStatement>(label.node).substatement = parser.ctx.long_arena().make<Statement>(substatement);
   return label;
@@ -88,6 +90,7 @@ Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &
 
 Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function) {
   auto label = parse_label(parser, function);
+  parse_gnu_attributes(parser.tokens, parser.ctx);
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   const bool precedes_label = starts_label(parser.tokens, parser.ctx);
   const Token &next = parser.tokens.peek();

@@ -40,7 +40,7 @@ Expression parse_controlling_expression(ParserState &parser);
 // Returns true if the next tokens start a <label> (C23 6.8.1p1). Consumes nothing.
 bool starts_label(Cursor &tokens, const CompileContext &ctx);
 
-// <labeled-statement> ::= <label> <statement> (C23 6.8.1)
+// <labeled-statement> ::= <label> <gnu-attributes> <statement> (C23 6.8.1)
 // Returns the label with its statement. The next tokens must start a label.
 Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function);
 
@@ -49,7 +49,7 @@ Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &
 // The next token must be the '{', and callers open the block's scope.
 CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function);
 
-// <block-item> ::= <label> (C23 6.8.2)
+// <block-item> ::= <label> <gnu-attributes> (C23 6.8.2)
 // Returns the label with the statement after it, or with no statement when a declaration or '}' follows, which is an
 // error before C23. The next tokens must start a label.
 Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function);
@@ -61,8 +61,8 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
 // Returns a declaration statement, and adds its names to the innermost scope.
 Statement parse_declaration_statement(ParserState &parser);
 
-// <expression-statement> ::= [<expression>] ';' (C23 6.8.3)
-// Returns the statement, with no expression for a lone ';'.
+// <expression-statement> ::= <expression> ';' | <gnu-attributes> ';' (C23 6.8.3)
+// Returns the statement, with no expression for a null statement.
 Statement parse_expression_statement(ParserState &parser);
 
 // 'if' '(' <expression> ')' <secondary-block> ['else' <secondary-block>] (C23 6.8.4)

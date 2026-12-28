@@ -41,6 +41,7 @@
 #include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declarator.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
@@ -65,6 +66,7 @@ Parameter parse_parameter_declaration(ParserState &parser) {
     throw ParseError{ParseErrorCode::ParameterStorage, site};
   const auto storage = storage_class_of(specifiers.storage.specifier);
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
+  parse_gnu_attributes(parser.tokens, parser.ctx);
   const auto type = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
   if (!declarator.name) return Parameter{{}, type, start};
 

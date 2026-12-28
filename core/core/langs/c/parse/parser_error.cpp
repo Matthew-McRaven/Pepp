@@ -47,6 +47,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedSpecifier: return "expected declaration specifier";
   case ParseErrorCode::DeclaresNothing: return "declaration does not declare anything";
   case ParseErrorCode::UnsupportedSpecifier: return "unsupported declaration specifier";
+  case ParseErrorCode::UnsupportedAttribute: return fmt::format("unsupported attribute '{}'", quoted_text);
   case ParseErrorCode::ExpectedType: return "expected type specifier in declaration";
   case ParseErrorCode::ConflictingTypes: return "conflicting type specifiers";
   case ParseErrorCode::ConflictingStorage: return "multiple storage class specifiers";

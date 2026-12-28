@@ -47,6 +47,7 @@
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_alignment.hpp"
 #include "core/langs/c/parse/specifier_builtin.hpp"
 #include "core/langs/c/parse/specifier_enum.hpp"
@@ -110,12 +111,14 @@ bool is_storage_keyword(Keyword keyword) {
 // A keyword specifier, or the type of a typedef name.
 using SpecifierValue = std::variant<Keyword, QualifiedType>;
 
-// Returns the token's specifier, if any. After a type specifier, an identifier is not a typedef name.
-std::optional<SpecifierValue> specifier_at(const Token &token, const CompileContext &ctx,
-                                           const ScopedSymbolTable &symbols, bool follows_type) {
-  if (const auto keyword = specifier_keyword_at(token, ctx)) return *keyword;
+// Consume any GNU attributes, and return the next token's specifier, if any.
+std::optional<SpecifierValue> next_specifier(ParserState &parser, bool follows_type) {
+  parse_gnu_attributes(parser.tokens, parser.ctx);
+  const Token &token = parser.tokens.peek();
+  if (const auto keyword = specifier_keyword_at(token, parser.ctx)) return *keyword;
+  // After a type specifier, an identifier is not a typedef name.
   else if (follows_type) return std::nullopt;
-  else if (const auto type = typedef_type_at(token, symbols)) return *type;
+  else if (const auto type = typedef_type_at(token, parser.symbols)) return *type;
   else return std::nullopt;
 }
 
@@ -140,6 +143,7 @@ BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, Sou
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
     else return BaseType{parser.ctx.types().unqualified(operand), site};
   } else {
+    parse_gnu_attributes(parser.tokens, parser.ctx);
     const auto specifier = keyword == Keyword::Enum ? parse_enum_specifier(parser, site)
                                                     : parse_struct_or_union_specifier(parser, keyword, site);
     return BaseType{{specifier.type, {}}, site, specifier.use};
@@ -150,7 +154,7 @@ BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, Sou
 Specifiers parse_specifiers(ParserState &parser) {
   Specifiers result;
   bool seen_non_storage = false;
-  while (const auto specifier = specifier_at(parser.tokens.peek(), parser.ctx, parser.symbols, result.has_type)) {
+  while (const auto specifier = next_specifier(parser, result.has_type)) {
     const Token &token = parser.tokens.advance();
     result.last_site = token;
     const auto *keyword = std::get_if<Keyword>(&*specifier);
@@ -384,7 +388,8 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
 }
 
 bool starts_specifier(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
-  return specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols);
+  return specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols) ||
+         keyword_at(token, ctx) == Keyword::Attribute;
 }
 
 StorageClass storage_class_of(StorageSpecifier storage) {
