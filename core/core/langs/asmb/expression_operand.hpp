@@ -30,7 +30,6 @@ namespace pepp::core::symbol {
 class LeafTable;
 }
 
-// Expression operands for the assemblers, which share expression syntax but not their parsers.
 namespace pepp::tc::parser {
 
 // An operand parsed as an expression, but not yet given a meaning. lower() converts it to an Operand.

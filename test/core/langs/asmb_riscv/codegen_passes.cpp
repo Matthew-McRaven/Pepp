@@ -43,7 +43,6 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 
 TEST_CASE("RISCV ASM code generator",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
-  using Lexer = pepp::langs::RISCVLexer;
   using Parser = pepp::tc::parser::RISCVParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;

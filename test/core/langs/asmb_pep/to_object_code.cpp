@@ -38,7 +38,6 @@ BR 0
 
 TEST_CASE("Pepp ASM object code output",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;

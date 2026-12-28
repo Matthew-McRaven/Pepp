@@ -22,17 +22,14 @@
 #include "core/arch/riscv/asmb/rv_directives.hpp"
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_dot.hpp"
-#include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -135,79 +132,22 @@ NullaryError conditional_error(pepp::tc::parser::Conditionals::Error error) {
   PEPP_UNREACHABLE();
 }
 
-ParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error) {
-  using K = pepp::tc::parser::MacroCapture::Error::Kind;
-  switch (error.kind) {
-  case K::MissingNewline: return ParserError(NullaryError::Token_MissingNewline, {{}, error.location});
-  case K::Unterminated: return ParserError(NullaryError::Macro_Unterminated, {{}, error.location});
-  case K::Redefinition: return ParserError(UnaryError::Macro_Redefinition, {{}, error.location}, error.macro);
-  }
-  PEPP_UNREACHABLE();
-}
-
 // Assume that an expansion nested deeper than this recurses forever.
 constexpr std::size_t max_expansion_depth = 4;
 
-// RAII helper to prevent a macro expansion from sharing its host line's location counter.
-struct Restore {
-  std::shared_ptr<pepp::core::symbol::Entry> &slot, saved;
-  ~Restore() { slot = std::move(saved); }
-};
-
-// Re-use existing location counter for this line if possible.
-pepp::tc::expr::NameLocationCounter resolve_location_counter(pepp::core::symbol::LeafTable &symtab,
-                                                             std::shared_ptr<pepp::core::symbol::Entry> &counter) {
-  return [&symtab, &counter] {
-    if (!counter) counter = symtab.location_counter();
-    return std::string{counter->name};
-  };
-}
 } // namespace
 
 pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file)
-    : _symtab(ctx.symbol_table()), _ctx(ctx), _streamer(ctx), _macros(ctx.macros()) {
+    : Parser(ctx, std::move(data), {.lexer = langs::RISCVLexer::options(), .expressions = options}, file) {
   riscv_insert_pseudo_instructions(*_macros);
-  auto root_lexer = std::make_shared<langs::RISCVLexer>(std::move(data), file);
-  _lexer_stack.emplace(root_lexer, std::make_shared<lex::AsmbCursor>(*root_lexer));
-}
-
-std::span<pepp::tc::MachineIR *const> pepp::tc::parser::RISCVParser::parse(DiagnosticTable &diag) {
-  const auto first = _ctx.lines().size();
-  parse_statements(diag, nullptr);
-  return _ctx.lines().subspan(first);
-}
-
-void pepp::tc::parser::RISCVParser::parse_statements(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
-  auto &cursor = active_cursor();
-  const auto &lexer = active_lexer();
-  while (input_remains(cursor, lexer)) {
-    try {
-      if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
-      else if (line) _streamer.append_line(line);
-    } catch (const ParserError &e) {
-      synchronize();
-      diag.add_message(_instantiation_location.value_or(support::SourceLocation{lexer.file(), e.location.span}),
-                       e.what(), Severity::Fatal);
-    }
-  }
-}
-
-ParserError pepp::tc::parser::RISCVParser::error(asmb::ParserErrorCode code, std::string_view argument) {
-  return ParserError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
-}
-
-ParserError pepp::tc::parser::RISCVParser::error(const expr::Error &err) {
-  return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
 }
 
 pepp::tc::Operand pepp::tc::parser::RISCVParser::parse_argument() {
   auto &cursor = active_cursor();
-  const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
+  const auto counter = [this] { return location_counter(); };
   const auto constant_of = constants_of(*_symtab, options.default_type);
 
-  if (const auto expr =
-          parse_expression(cursor, active_lexer(), _expressions, options, location_counter, constant_of);
-      !expr)
+  if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, options, counter, constant_of); !expr)
     throw error(expr.error());
   else if (*expr) {
     if (const auto value = lower(_ctx.arena(), **expr, *_symtab, options.default_type, 4); !value)
@@ -325,16 +265,14 @@ std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
 
 std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::parse_operands() {
   auto &cursor = active_cursor();
-  const auto location_counter = resolve_location_counter(*_symtab, _location_counter);
+  const auto counter = [this] { return location_counter(); };
   const auto constant_of = constants_of(*_symtab, options.default_type);
   std::vector<RISCVOperand> ret;
   bool comma = false;
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
   // previous one without a comma, as (x3) does in 0(x3).
   while (true) {
-    if (const auto expr =
-            parse_expression(cursor, active_lexer(), _expressions, options, location_counter, constant_of);
-        !expr)
+    if (const auto expr = parse_expression(cursor, active_lexer(), _expressions, options, counter, constant_of); !expr)
       throw error(expr.error());
     else if (*expr) ret.push_back({*expr, std::exchange(comma, false)});
     else if (!comma && match_punct(cursor, lex::Punct::Comma)) comma = true;
@@ -630,8 +568,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag
   const auto &body =
       _expansion_text.emplace_back(bits::rtrimmed(replace_macro_arguments(definition->body, replacements)));
   // Pass no file, since positions in the body do not index the source. flatten_macros() replaces each line's location.
-  auto new_lexer = std::make_shared<langs::RISCVLexer>(support::SeekableData{body});
-  _lexer_stack.emplace(new_lexer, std::make_shared<lex::AsmbCursor>(*new_lexer));
+  push_lexer(support::SeekableData{body});
 
   auto *ret = _ctx.make_line<MacroInstantiation>(definition, _ctx.arena().copy_texts(args));
   using namespace bits;
@@ -649,96 +586,3 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::expand(DiagnosticTable &diag
   return ret;
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_line(DiagnosticTable &diag, OptionalSymbol symbol) {
-  auto &cursor = active_cursor();
-  // This line gets its own location counter, and a macro expanded from it does not share the line's.
-  Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
-  pepp::tc::MachineIR *ret = nullptr;
-  if (auto dot = parse_directive(symbol); dot) ret = dot;
-  else if (auto instruction = parse_instruction(diag); instruction) ret = instruction;
-  else return nullptr;
-
-  if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
-    ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
-
-  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol->get());
-  if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
-    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(4, symbol->get());
-    ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter.get());
-  }
-  return ret;
-}
-
-pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_statement(DiagnosticTable &diag) {
-  const ExpressionScope expressions(_expressions);
-  auto &cursor = active_cursor();
-  auto &lexer = active_lexer();
-  pepp::tc::MachineIR *ret = nullptr;
-  {
-    // Close the checkpoint before the skip loop so the buffer can release tokens.
-    lex::AsmbCursor::Checkpoint cp(cursor);
-
-    if (const auto next = cursor.peek(); match_line_end(cursor)) {
-      auto line = _ctx.make_line<EmptyLine>();
-      line->location = next.location;
-      return line;
-    }
-
-    if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
-      auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
-      line->location = comment->location;
-      ret = line;
-    } else {
-      auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
-      auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
-      // Lookahead for a comment or newline, which would indicate that this is a symbol-only line.
-      // Symbol-only lines share a prefix with "normal" lines with symbols
-      if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
-          symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
-        ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
-        if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
-      } else ret = parse_line(diag, symbol_decl);
-
-      if (!ret) {
-        // The matched interval is invalid if the unrecognized token starts the line.
-        const auto matched = matched_interval(cursor);
-        throw ParserError(UnaryError::Token_Invalid,
-                          {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
-                          lex::token_repr(cursor.peek()));
-      } else {
-        ret->location = {lexer.file(), matched_interval(cursor)};
-      }
-    }
-
-    if (!match_line_end(cursor)) throw error(NullaryError::Token_MissingNewline);
-  }
-
-  // Start skip loop _after_ parsing the statement which entered the skip loop.
-  // This way we can preserve an invariant that the first token consumed by statement is a part of the returned IR line.
-  // This is particularly helpful for macros definitions where we need to associate the macro IR object with its inline
-  // body.
-  if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(cursor, lexer, _ctx); !ok) throw macro_error(ok.error());
-  }
-  const auto start_depth = _conditionals.depth();
-  const auto start_ival = lexer.cursor().location();
-  // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
-  while (_conditionals.skipping() && input_remains(cursor, lexer) &&
-         !_conditionals.resumes_at(cursor.peek(), start_depth)) {
-    cursor.advance();
-    cursor.release();
-  }
-  if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor)
-    throw ParserError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
-  return ret;
-}
-
-void pepp::tc::parser::RISCVParser::synchronize() {
-  auto &cursor = active_cursor();
-  // Scan until we reach a newline.
-  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) {
-    cursor.advance();
-    cursor.release();
-  }
-}

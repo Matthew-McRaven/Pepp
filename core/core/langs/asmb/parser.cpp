@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2025-2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "core/langs/asmb/parser.hpp"
+#include <algorithm>
+#include <functional>
+#include <utility>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/line_empty.hpp"
+#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/symbol/entry.hpp"
+#include "core/compile/symbol/leaf_table.hpp"
+#include "core/compile/symbol/value.hpp"
+#include "core/ds/unicode/utf8.hpp"
+#include "core/macros.hpp"
+
+pepp::tc::asmb::Parser::Parser(AsmbContext &ctx, support::SeekableData &&data, Options options,
+                               support::SourceFileID file)
+    : _ctx(ctx), _options(std::move(options)), _symtab(ctx.symbol_table()), _macros(ctx.macros()), _streamer(ctx) {
+  push_lexer(std::move(data), file);
+}
+
+pepp::tc::asmb::Parser::~Parser() = default;
+
+std::span<pepp::tc::MachineIR *const> pepp::tc::asmb::Parser::parse(DiagnosticTable &diag) {
+  const auto first = _ctx.lines().size();
+  parse_statements(diag, nullptr);
+  return _ctx.lines().subspan(first);
+}
+
+namespace {
+using pepp::tc::asmb::NullaryError;
+using pepp::tc::asmb::ParserError;
+using pepp::tc::asmb::UnaryError;
+
+ParserError macro_error(const pepp::tc::parser::MacroCapture::Error &error, pepp::tc::support::SourceFileID file) {
+  using K = pepp::tc::parser::MacroCapture::Error::Kind;
+  switch (error.kind) {
+  case K::MissingNewline: return ParserError(NullaryError::Token_MissingNewline, {file, error.location});
+  case K::Unterminated: return ParserError(NullaryError::Macro_Unterminated, {file, error.location});
+  case K::Redefinition: return ParserError(UnaryError::Macro_Redefinition, {file, error.location}, error.macro);
+  }
+  PEPP_UNREACHABLE();
+}
+
+// Restores the enclosing line's location counter on scope exit.
+struct Restore {
+  std::shared_ptr<pepp::core::symbol::Entry> &slot, saved;
+  ~Restore() { slot = std::move(saved); }
+};
+} // namespace
+
+void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
+  auto &cursor = active_cursor();
+  const auto &lexer = active_lexer();
+  while (input_remains(cursor, lexer)) {
+    try {
+      if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
+      else if (line) _streamer.append_line(line);
+    } catch (const ParserError &e) {
+      synchronize();
+      diag.add_message(_instantiation_location.value_or(e.location), e.what(), Severity::Fatal);
+    }
+  }
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &diag) {
+  const parser::ExpressionScope expressions(_expressions);
+  auto &cursor = active_cursor();
+  auto &lexer = active_lexer();
+  pepp::tc::MachineIR *ret = nullptr;
+
+  {
+    // Close the checkpoint before the skip loop so the buffer can release tokens.
+    lex::AsmbCursor::Checkpoint cp(cursor);
+    if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, _ctx)) {
+      auto line = _ctx.make_line<EmptyLine>();
+      line->location = next.location;
+      return line;
+    }
+    if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
+      auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
+      line->location = comment->location;
+      ret = line;
+    } else {
+      auto symbol = match(cursor, lex::AsmbCategory::SymbolDeclaration);
+      // The limit counts characters, so skip the continuation bytes of UTF-8.
+      if (symbol && _options.max_symbol_length &&
+          std::cmp_greater(std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)),
+                           *_options.max_symbol_length))
+        diag.add_message(
+            _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
+            to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
+
+      auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
+      if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
+          symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
+        ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
+        if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
+      } else ret = parse_line(diag, symbol_decl);
+      if (!ret) {
+        // The matched interval is invalid if the unrecognized token starts the line.
+        const auto matched = matched_interval(cursor);
+        throw ParserError(UnaryError::Token_Invalid,
+                          {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
+                          lex::token_repr(cursor.peek()));
+      } else {
+        ret->location = {lexer.file(), matched_interval(cursor)};
+      }
+    }
+
+    if (!match_line_end(cursor)) throw error(NullaryError::Token_MissingNewline);
+  }
+  // Capture or skip after parsing the statement that starts it, so that a .MACRO's line excludes the body.
+  if (_macro_capture.capturing()) {
+    if (const auto ok = _macro_capture.capture(cursor, lexer, _ctx); !ok) throw macro_error(ok.error(), lexer.file());
+  }
+
+  const auto start_depth = _conditionals.depth();
+  const auto start_ival = lexer.cursor().location();
+  // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
+  while (_conditionals.skipping() && input_remains(cursor, lexer) &&
+         !_conditionals.resumes_at(cursor.peek(), start_depth)) {
+    if (!match_line_marker(cursor, _ctx)) cursor.advance();
+    cursor.release();
+  }
+
+  if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor)
+    throw ParserError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
+
+  return ret;
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, OptionalSymbol symbol) {
+  // This line gets its own location counter, and a macro expanded from it does not share the line's.
+  Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
+  auto &cursor = active_cursor();
+  pepp::tc::MachineIR *ret = nullptr;
+  if (auto dot = parse_directive(symbol); dot) ret = dot;
+  else if (auto instruction = parse_instruction(diag); instruction) ret = instruction;
+  else return nullptr;
+
+  if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
+    ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
+
+  // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol->get());
+
+  if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
+    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(address_size(), symbol->get());
+    ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter.get());
+  }
+  return ret;
+}
+
+std::string pepp::tc::asmb::Parser::location_counter() {
+  if (!_location_counter) _location_counter = _symtab->location_counter();
+  return std::string{_location_counter->name};
+}
+
+pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(ParserErrorCode code, std::string_view argument) {
+  return ParserError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
+}
+
+pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(const expr::Error &err) {
+  return ParserError(UnaryError::Expression_Invalid, {active_lexer().file(), err.location}, err.message());
+}
+
+void pepp::tc::asmb::Parser::synchronize() {
+  auto &cursor = active_cursor();
+  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) {
+    cursor.advance();
+    cursor.release();
+  }
+}
+
+void pepp::tc::asmb::Parser::push_lexer(support::SeekableData &&data, support::SourceFileID file) {
+  auto lexer = std::make_shared<lex::AsmbLexer>(std::move(data), _options.lexer, file);
+  _lexer_stack.emplace(lexer, std::make_shared<lex::AsmbCursor>(*lexer));
+}

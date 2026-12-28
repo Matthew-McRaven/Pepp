@@ -25,7 +25,6 @@ static auto data = [](std::string_view str) { return pepp::tc::support::Seekable
 
 TEST_CASE("Pepp ASM parser errors",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using pepp::tc::support::Location;

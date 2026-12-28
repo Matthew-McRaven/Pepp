@@ -25,7 +25,6 @@
 #include "core/driver/executable.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
-#include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "spdlog/spdlog.h"
 
@@ -138,7 +137,6 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 
 TEST_CASE("Pepp ASM listing formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using namespace pepp::tc::lex;
   using pepp::tc::format_source;

@@ -1,0 +1,120 @@
+/*
+ * Copyright (c) 2025-2026 J. Stanley Warford, Matthew McRaven
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+#include <cstddef>
+#include <deque>
+#include <memory>
+#include <optional>
+#include <span>
+#include <stack>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include "core/compile/macro/macro_replacement.hpp"
+#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/conditionals.hpp"
+#include "core/langs/asmb/context.hpp"
+#include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb/macros.hpp"
+#include "core/langs/asmb/parser_error.hpp"
+#include "core/langs/asmb/streamer.hpp"
+
+namespace pepp::core::symbol {
+class Entry;
+class LeafTable;
+} // namespace pepp::core::symbol
+
+namespace pepp::tc {
+class DiagnosticTable;
+class MacroRegistry;
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb {
+
+// Syntax and target facts that differ between the assemblers.
+struct Options {
+  lex::AsmbOptions lexer;
+  // The default type must be as wide as an address.
+  expr::Options expressions;
+  // Warn about a declared symbol longer than this many characters.
+  std::optional<std::size_t> max_symbol_length = std::nullopt;
+};
+
+// The base of the assembler parsers. A derived parser reads the directives and instructions of its target.
+class Parser {
+public:
+  virtual ~Parser();
+  Parser(const Parser &) = delete;
+  Parser &operator=(const Parser &) = delete;
+
+  // Returns the lines this call appends to the context. A later append invalidates the view.
+  std::span<MachineIR *const> parse(DiagnosticTable &);
+
+protected:
+  using OptionalSymbol = std::optional<std::shared_ptr<core::symbol::Entry>>;
+  Parser(AsmbContext &ctx, support::SeekableData &&data, Options options, support::SourceFileID file);
+
+  // Returns nullptr if the line does not start with a directive.
+  virtual MachineIR *parse_directive(OptionalSymbol symbol) = 0;
+  // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
+  virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
+  // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
+  void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
+  // The name of this line's location counter, created on first use.
+  std::string location_counter();
+  // Returns an error at the matched tokens.
+  ParserError error(ParserErrorCode code, std::string_view argument = {});
+  // Returns an Expression_Invalid error at the expression parser's location.
+  ParserError error(const expr::Error &err);
+  u8 address_size() const { return _options.expressions.default_type.bits / 8; }
+
+  // The lexer for the text being parsed, either the source or a macro body expanded within it.
+  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
+  lex::AsmbLexer &active_lexer() { return *_lexer_stack.top().first; }
+  void push_lexer(support::SeekableData &&data, support::SourceFileID file = {});
+
+  AsmbContext &_ctx;
+  const Options _options;
+  std::shared_ptr<core::symbol::LeafTable> _symtab;
+  std::shared_ptr<MacroRegistry> _macros;
+  std::stack<std::pair<std::shared_ptr<lex::AsmbLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
+  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
+  std::deque<std::string> _expansion_text;
+  // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
+  std::optional<support::SourceLocation> _instantiation_location;
+  // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
+  std::vector<parser::ExpressionResult> _expressions;
+  MacroCounters _counters;
+  parser::MacroCapture _macro_capture;
+  parser::Conditionals _conditionals;
+  // Depth of conditionals opened outside the current macro body.
+  std::size_t _conditional_floor = 0;
+
+private:
+  MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
+  MachineIR *parse_statement(DiagnosticTable &);
+  // Skip to the end of the line after an error.
+  void synchronize();
+
+  StreamerBase _streamer;
+  // The location counter (`.`) of the line being parsed. Null until the line uses it.
+  std::shared_ptr<core::symbol::Entry> _location_counter;
+};
+
+} // namespace pepp::tc::asmb
