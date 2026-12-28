@@ -35,7 +35,7 @@ failing the check. To run a kept IL file:
   pepp-term ilemu corpus/collatz.O0.ssa $(printf -- '--extra-module=%s ' corpus/libc/*.ssa)
 
 check lets the stderr of cc and ilemu through to its own. --each-pass limits cc with --opt-bisect and discards the
-stderr of each command that exits with 0. cc then restores SSA form with gcm or ssa if needed. cc legalizes the IL only
+stderr of each command that exits with 0. cc then restores SSA form with gcm if needed. cc legalizes the IL only
 for the backend, so only --emu checks legalization.
 
 --emu links each program with compiler-rt and the C library, and runs it under the Pep/10 OS, so a failure that appears

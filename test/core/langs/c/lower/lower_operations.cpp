@@ -85,6 +85,7 @@ define @t() -> i32 {
     // takes. c's comparisons yield an int. The (unsigned char)(_Bool)2 in n gets no extension after its cast, since u8
     // holds every _Bool. Promoting a sub-word value to int places no instruction, since both have the class of int.
     const auto expected = fmt::format(R"(target {0}
+form ssa
 
 define @main() -> {1} {{
 ^bb0:

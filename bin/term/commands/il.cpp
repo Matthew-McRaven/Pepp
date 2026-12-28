@@ -15,12 +15,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "il.hpp"
+#include <algorithm>
 #include <exception>
 #include <iostream>
+#include <iterator>
 #include <utility>
-#include "core/compile/observe/pass_log.hpp"
+#include <vector>
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/observe/pass_log.hpp"
 #include "core/langs/ssa/printer.hpp"
 #include "frontend.hpp"
 
@@ -47,8 +50,11 @@ int IlTask::run() {
   std::string command = "pepp-term il";
   if (!_opts.march.empty()) command += " -march " + _opts.march;
   command += " " + _opts.input_file;
+  // The passes of a level need SSA form.
+  std::vector<Pass> selected = pass_options.level ? ssa::ssa_repair_passes(module.form) : std::vector<Pass>{};
+  std::ranges::copy(passes(), std::back_inserter(selected));
   try {
-    term::run_pass_pipeline(module, passes(), log, context, pass_options, snapshots, command);
+    term::run_pass_pipeline(module, selected, log, context, pass_options, snapshots, command);
   } catch (const std::exception &error) {
     std::cerr << _opts.input_file << ": error: " << error.what() << '\n';
     return 1;

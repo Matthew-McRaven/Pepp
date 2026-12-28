@@ -60,9 +60,9 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 0);
   CHECK(log.runs[2].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 1);
 
-  constexpr std::array continuation{Pass::BuildSSA, Pass::ExpandLibcalls, Pass::Promote, Pass::BuildSSA};
+  constexpr std::array continuation{Pass::Promote, Pass::GlobalValueNumbering, Pass::GlobalCodeMotion};
   CHECK(check_pass_pipeline(continuation, module.form) ==
-        std::vector{IlForm::SSA, IlForm::SSA, IlForm::General, IlForm::SSA});
+        std::vector{IlForm::SSA, IlForm::SSADominanceBroken, IlForm::SSA});
 }
 
 TEST_CASE("SSA checks the full pipeline before recording runs",
@@ -116,9 +116,10 @@ TEST_CASE("SSA pipeline accepts undef from Promote and ends in TAC form",
   ret %r
 }
 )", module, sources);
+  module.form = IlForm::SSA;
 
-  constexpr std::array passes{Pass::Promote,       Pass::BuildSSA,      Pass::ExpandLibcalls, Pass::BuildTAC,
-                              Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};
+  constexpr std::array passes{Pass::Promote,  Pass::ExpandLibcalls, Pass::LowerSwitches,
+                              Pass::BuildTAC, Pass::SimplifyJumps,  Pass::PlaceBlocks};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
   // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any

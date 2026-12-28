@@ -51,6 +51,7 @@
 #include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -116,7 +117,7 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 }
 } // namespace
 
-void promote(Function &fn, const Module &module, PassContext &context) {
+std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context) {
   Block *entry = fn.entry();
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
@@ -165,6 +166,11 @@ void promote(Function &fn, const Module &module, PassContext &context) {
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;
   context.count(fn, PromoteCounter::SlotsPromoted, slots.size());
+  if (slots.empty()) return {};
+  const auto params_inserted = build_ssa(fn, module);
+  if (!params_inserted) return params_inserted.error();
+  context.count(fn, PromoteCounter::BlockParamsInserted, *params_inserted);
+  return {};
 }
 
 } // namespace pepp::tc::ssa

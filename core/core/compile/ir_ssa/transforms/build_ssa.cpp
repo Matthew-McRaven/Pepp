@@ -220,13 +220,20 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 } // namespace
 
 std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext &context) {
-  if (fn.blocks.empty()) return {};
+  const auto params_inserted = build_ssa(fn, module);
+  if (!params_inserted) return params_inserted.error();
+  context.count(fn, BuildSSACounter::BlockParamsInserted, *params_inserted);
+  return {};
+}
+
+std::expected<u64, std::vector<VerifierError>> build_ssa(Function &fn, const Module &module) {
+  if (fn.blocks.empty()) return 0;
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
   const DominanceFrontier frontiers(fn, cfg, tree);
   const Liveness liveness(fn, cfg);
   std::vector<VerifierError> errors = find_uninitialized(fn, module, liveness);
-  if (!errors.empty()) return errors;
+  if (!errors.empty()) return std::unexpected(std::move(errors));
   const UseDefLists lists(fn);
   std::vector<std::size_t> input_param_counts;
   for (const Block *block : fn.blocks) input_param_counts.push_back(block->params.size());
@@ -242,8 +249,7 @@ std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassCon
     const std::span<Block *const> children = tree.children(block);
     stack.insert(stack.end(), children.rbegin(), children.rend());
   }
-  context.count(fn, BuildSSACounter::BlockParamsInserted, renaming.params_inserted);
-  return {};
+  return renaming.params_inserted;
 }
 
 } // namespace pepp::tc::ssa

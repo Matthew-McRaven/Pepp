@@ -58,7 +58,7 @@ struct PassRunOptions {
 // pass_manager.cpp lists each pass's IL forms. verify() must accept each pass's input and output.
 
 // Returns the output form of each scheduled pass. Throws std::invalid_argument for an invalid sequence.
-std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form = IlForm::General);
+std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm input_form = IlForm::SSA);
 
 // Returns the name of a shared counter or of one of the pass's own, or an empty view for an unknown index.
 std::string_view counter_name(Pass pass, u32 index) noexcept;
