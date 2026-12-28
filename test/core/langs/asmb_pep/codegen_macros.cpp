@@ -95,11 +95,11 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
     for (const auto *body : {".byte 17", "bye: .byte 17"}) {
       CAPTURE(body);
       pepp::tc::AsmbContext local_ctx;
-      const auto mr = local_ctx.macros();
+      const auto macros = local_ctx.macros();
       auto md = std::make_shared<MacroDefinition>();
       md->name = "test";
       md->body = body;
-      CHECK(mr->insert(md));
+      CHECK(macros->insert(md));
       const auto lines = parse<Parser>(local_ctx, "hi:test");
       REQUIRE(lines.size() == 1);
       CHECK(lines[0]->has_attribute<SymbolDeclaration>());

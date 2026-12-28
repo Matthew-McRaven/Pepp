@@ -26,7 +26,7 @@
 #include <vector>
 #include "core/architectures.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/listing.hpp"
@@ -52,12 +52,12 @@ FormattingConfig default_formatting(Architecture arch);
 // Per-architecture assembler configuration.
 struct RISCVDriverConfig {
   std::vector<std::pair<std::string, u32>> symdefs;
-  std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr;
+  std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   DebugLineFiles debug_files;
 };
 struct Pep10DriverConfig {
   std::vector<std::pair<std::string, u32>> symdefs;
-  std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr;
+  std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   DebugLineFiles debug_files;
 };
 // Pep/9 does not support macros.

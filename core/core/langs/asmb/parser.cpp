@@ -25,7 +25,7 @@
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -335,12 +335,11 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
   // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
   auto name = match(cursor, lex::TokenCategory::Ident);
   if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
-  // Token index of the start of the macro's arguments.
-  lex::AsmbCursor::Checkpoint arguments(cursor);
+  lex::AsmbCursor::Checkpoint parameters(cursor);
   skip_to_line_end(cursor, false);
   auto *definition = _ctx.make_line<InlineMacroDefinition>(
       _ctx.arena().copy_text(name->text),
-      _ctx.arena().copy_texts(parser::split_arguments(cursor.matched_after(arguments.token_index()), active_lexer())));
+      _ctx.arena().copy_texts(parser::split_arguments(cursor.matched_after(parameters.token_index()), active_lexer())));
   _macro_capture.begin(definition);
   return definition;
 }
@@ -353,7 +352,7 @@ pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const s
   lex::AsmbCursor::Checkpoint arguments(cursor);
   skip_to_line_end(cursor, true);
   const auto args = parser::split_arguments(cursor.matched_after(arguments.token_index()), active_lexer());
-  // A name may have one definition per number of arguments.
+  // A name may have one definition per number of parameters.
   const auto definition = _macros->find(macro, args.size());
   if (!definition && operand_error) throw *operand_error;
   else if (!definition) throw error(UnaryError::Macro_WrongArgumentCount, written_name);
@@ -374,9 +373,9 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
   const auto enclosing = _instantiation_location;
   if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
   auto replacements = _counters.counters_for(definition->name);
-  for (std::size_t it = 0; it < definition->arguments.size(); it++) {
-    const auto &argument = definition->arguments[it];
-    replacements["\\" + argument.name] = it < args.size() ? args[it] : argument.default_value.value_or("");
+  for (std::size_t it = 0; it < definition->parameters.size(); it++) {
+    const auto &parameter = definition->parameters[it];
+    replacements["\\" + parameter.name] = it < args.size() ? args[it] : parameter.default_value.value_or("");
   }
 
   const auto &body =

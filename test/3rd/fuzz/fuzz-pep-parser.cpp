@@ -14,13 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <fuzztest/fuzztest.h>
 #include <memory>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include <fuzztest/fuzztest.h>
 #include "fuzz-asm.hpp"
 #include "fuzz-pep-program.hpp"
 

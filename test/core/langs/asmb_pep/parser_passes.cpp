@@ -73,8 +73,9 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
 
     // A warning must not reject a macro that shares its name with an instruction.
     pepp::tc::AsmbContext expansion_ctx;
-    const auto mr = expansion_ctx.macros();
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
+    const auto macros = expansion_ctx.macros();
+    macros->insert(
+        std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
     pepp::tc::DiagnosticTable expanded;
     // `ctx` already defines `abcdefghij`, which the expansion declares.
     auto shared = Parser(expansion_ctx, data("NOTA 5")).parse(expanded);

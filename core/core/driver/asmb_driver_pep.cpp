@@ -19,11 +19,11 @@
 #include <optional>
 #include <string_view>
 #include <utility>
-#include "core/driver/asmb_driver.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/seekable.hpp"
+#include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
@@ -75,9 +75,8 @@ DriverResult assemble_context(DriverResult result, const pep::Dialect &dialect, 
 
 // The pipeline shared by every Pep architecture.
 DriverResult assemble_pep(const pep::Dialect &dialect, bts::ElfMachineType machine,
-                          const std::vector<std::pair<std::string, u32>> &symdefs,
-                          std::shared_ptr<MacroRegistry> macros, const DebugLineFiles &debug_files,
-                          const FormattingConfig &fmtcfg, std::string source) {
+                          const std::vector<std::pair<std::string, u32>> &symdefs, std::shared_ptr<MacroTable> macros,
+                          const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg, std::string source) {
   DriverResult result;
   result.context = std::make_unique<AsmbContext>(std::move(macros));
   auto &ctx = *result.context;

@@ -173,7 +173,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
   const auto input = result.open();
   const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, input);
   REQUIRE(macros.has_value());
-  // Pseudo-instructions are registry macros, so only inc is exported.
+  // Pseudo-instructions are macros in the table, so only inc is exported.
   REQUIRE(macros->size() == 1);
   CHECK((*macros)[0].definition->name == "inc");
   CHECK((*macros)[0].line == 1);

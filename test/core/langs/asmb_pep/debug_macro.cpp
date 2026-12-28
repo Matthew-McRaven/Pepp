@@ -24,8 +24,8 @@ TEST_CASE("Pepp ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][ar
   using namespace pepp::tc;
   using namespace pepp::bts;
   // Stands in for a book macro, which is not the source's to export.
-  auto registry = std::make_shared<MacroRegistry>();
-  REQUIRE(registry->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@BOOK", {}, "ASLA"})));
+  auto table = std::make_shared<MacroTable>();
+  REQUIRE(table->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@BOOK", {}, "ASLA"})));
   const auto source = R"(LDWA 1,i
 .MACRO twice a
 .WORD \a
@@ -40,7 +40,7 @@ twice 5
 outer
 )";
   ExecutableSpec spec;
-  spec.sources.push_back(AssemblySource{"macros.pep", Pep10DriverConfig{.macros = registry}, {}, source});
+  spec.sources.push_back(AssemblySource{"macros.pep", Pep10DriverConfig{.macros = table}, {}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -69,8 +69,8 @@ outer
   const auto &twice = (*read)[0];
   CHECK(twice.line == 2);
   CHECK(twice.definition->name == "twice");
-  REQUIRE(twice.definition->arguments.size() == 1);
-  CHECK(twice.definition->arguments[0].name == "a");
+  REQUIRE(twice.definition->parameters.size() == 1);
+  CHECK(twice.definition->parameters[0].name == "a");
   CHECK(twice.definition->body == ".WORD \\a\n.WORD \\a");
   CHECK((*read)[1].definition->name == "outer");
   CHECK((*read)[1].line == 6);

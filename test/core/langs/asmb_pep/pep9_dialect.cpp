@@ -23,7 +23,7 @@
 #include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"

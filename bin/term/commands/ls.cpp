@@ -80,7 +80,7 @@ int ListTask::run() {
   if (!macros.empty() && this->showMacros) {
     std::cout << "\nMacros: \n";
     for (const auto &macro : macros)
-      std::cout << fmt::format("{:<{}}{}", macro->name, maxMacroWidth + 2, macro->arguments.size()) << std::endl;
+      std::cout << fmt::format("{:<{}}{}", macro->name, maxMacroWidth + 2, macro->parameters.size()) << std::endl;
   }
   return 0;
 }

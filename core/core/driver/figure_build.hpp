@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 #include "core/architectures.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/driver/executable.hpp"
 #include "core/langs/ldscript/ir.hpp"
 
@@ -39,8 +39,8 @@ std::shared_ptr<const Figure> find_standard_os(const Book &book, Architecture ar
 // Parse the linker script in fragment of os (e.g., "ld", "relink"). Returns nullopt if os has none, or it does not parse.
 std::optional<ldscript::Script> parse_os_script(const Figure &os, const std::string &fragment = "ld");
 
-// Parse book's Pep/10 macro files into a new registry. Returns an error if a file does not parse.
-std::expected<std::shared_ptr<MacroRegistry>, std::string> pep10_book_macros(const Book &book);
+// Parse book's Pep/10 macro files into a new table. Returns an error if a file does not parse.
+std::expected<std::shared_ptr<MacroTable>, std::string> pep10_book_macros(const Book &book);
 // Format definition from its .MACRO line through its .ENDM line.
 std::string format_macro_definition(const MacroDefinition &definition);
 
@@ -48,8 +48,8 @@ std::string format_macro_definition(const MacroDefinition &definition);
 struct LinkedOS {
   Architecture arch = Architecture::NO_ARCH;
   std::shared_ptr<ExecutableResult> executable;
-  // Parent of each user program's registry. Null for Pep/9, which has no macros.
-  std::shared_ptr<const MacroRegistry> macros;
+  // Parent of each user program's table. Null for Pep/9, which has no macros.
+  std::shared_ptr<const MacroTable> macros;
 };
 
 // Assemble os with an assembler listing and link it with its "ld" fragment.

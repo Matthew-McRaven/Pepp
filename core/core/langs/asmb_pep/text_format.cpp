@@ -16,8 +16,8 @@
  */
 
 #include "core/langs/asmb_pep/text_format.hpp"
-#include <fmt/format.h>
 #include <algorithm>
+#include <fmt/format.h>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -27,7 +27,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -187,10 +187,10 @@ void pepp::tc::SourceVisitor::visit(const OrgDirective *line) {
 void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
   std::string symbol = "", comment = comment_of(line);
 
-  const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
+  const auto parameters = fmt::format("{}", fmt::join(line->parameters, ", "));
 
   // The body is printed without trailing whitespace, since we cannot format it.
-  text = fmt::format("{}\n{}\n{}", format_as_columns("", ".MACRO " + std::string(line->name), args, comment),
+  text = fmt::format("{}\n{}\n{}", format_as_columns("", ".MACRO " + std::string(line->name), parameters, comment),
                      bits::rtrimmed_view(line->body), format_as_columns("", ".ENDM", "", ""));
 }
 

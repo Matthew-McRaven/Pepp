@@ -43,7 +43,7 @@ class LeafTable;
 
 namespace pepp::tc {
 class DiagnosticTable;
-class MacroRegistry;
+class MacroTable;
 } // namespace pepp::tc
 
 namespace pepp::tc::asmb {
@@ -115,7 +115,7 @@ protected:
 
   AsmbContext &_ctx;
   std::shared_ptr<core::symbol::LeafTable> _symtab;
-  std::shared_ptr<MacroRegistry> _macros;
+  std::shared_ptr<MacroTable> _macros;
 
 private:
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }

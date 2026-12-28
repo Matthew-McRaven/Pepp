@@ -109,11 +109,11 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
   }
   SECTION("Macro Instance") {
     static const auto txt = R"(execErr:   my_macro  ;comment)";
-    const auto mr = ctx.macros();
+    const auto macros = ctx.macros();
     auto md = std::make_shared<pepp::tc::MacroDefinition>();
     md->name = "my_macro";
     md->body = "";
-    CHECK(mr->insert(md));
+    CHECK(macros->insert(md));
     const auto r = parse<Parser>(ctx, txt);
     CHECK(r.size() == 1);
     auto source = format_source(pep::pep10::dialect(), r[0]);

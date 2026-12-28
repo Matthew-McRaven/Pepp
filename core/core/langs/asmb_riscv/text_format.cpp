@@ -31,7 +31,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -186,9 +186,9 @@ void pepp::tc::RISCVSourceVisitor::visit(const ConditionalDirective *line) {
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const InlineMacroDefinition *line) {
-  const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
+  const auto parameters = fmt::format("{}", fmt::join(line->parameters, ", "));
   text = fmt::format("{}\n{}\n{}",
-                     riscv_format_as_columns("", ".macro " + std::string(line->name), args, ::comment_of(line)),
+                     riscv_format_as_columns("", ".macro " + std::string(line->name), parameters, ::comment_of(line)),
                      bits::rtrimmed_view(line->body), riscv_format_as_columns("", ".endm", "", ""));
 }
 

@@ -19,7 +19,7 @@
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
@@ -131,16 +131,16 @@ TEST_CASE("Assembler macro definitions",
     CHECK(dynamic_cast<InlineMacroDefinition *>(lines[1]));
     const auto nullary = ctx.macros()->find("@A"), unary = ctx.macros()->find("@B");
     REQUIRE((nullary && unary));
-    CHECK((nullary->arguments.empty() && nullary->body == ".byte 0xfe"));
-    REQUIRE(unary->arguments.size() == 1);
-    CHECK((unary->arguments[0].name == "feed" && unary->body == ".byte \\feed"));
+    CHECK((nullary->parameters.empty() && nullary->body == ".byte 0xfe"));
+    REQUIRE(unary->parameters.size() == 1);
+    CHECK((unary->parameters[0].name == "feed" && unary->body == ".byte \\feed"));
   }
-  SECTION("Allow one definition per number of arguments") {
+  SECTION("Allow one definition per number of parameters") {
     const std::string macros = ".macro @M a\n.byte \\a\n.endm\n.macro @M a, b\n.word \\b\n.endm\n";
     const auto lines = parse<Parser>(ctx, macros + "@M 1\n@M 2, 3");
     REQUIRE(kinds_of(lines) == "..mm");
-    CHECK(static_cast<MacroInstantiation *>(lines[2])->macro->arguments.size() == 1);
-    CHECK(static_cast<MacroInstantiation *>(lines[3])->macro->arguments.size() == 2);
+    CHECK(static_cast<MacroInstantiation *>(lines[2])->macro->parameters.size() == 1);
+    CHECK(static_cast<MacroInstantiation *>(lines[3])->macro->parameters.size() == 2);
     CHECK(parse_errors<Parser>(ctx, "@M 1, 2, 3") ==
           std::vector<std::string>{"1: " + to_string(UnaryError::Macro_WrongArgumentCount, "@M")});
   }

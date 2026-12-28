@@ -19,7 +19,7 @@
 #include "../asmb/assemble.hpp"
 #include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"

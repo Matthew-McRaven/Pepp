@@ -19,12 +19,11 @@
 #include <string>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/driver/asmb_driver.hpp"
 
 namespace {
-std::vector<std::string> listing_of(const std::string &source,
-                                    std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr) {
+std::vector<std::string> listing_of(const std::string &source, std::shared_ptr<pepp::tc::MacroTable> macros = nullptr) {
   auto result =
       pepp::tc::assemble_riscv({.macros = std::move(macros)}, {.listings = {pepp::tc::ListingKind::Assembler}}, source);
   CAPTURE(source);
@@ -93,7 +92,7 @@ TEST_CASE("RISCV ASM listing", "[scope:core][scope:core.langs][level:asmb3][leve
 
   SECTION("a macro's conditionals may be hidden") {
     const auto rows_with = [](bool conditionals) {
-      auto macros = std::make_shared<pepp::tc::MacroRegistry>();
+      auto macros = std::make_shared<pepp::tc::MacroTable>();
       REQUIRE(macros->insert(std::make_shared<pepp::tc::MacroDefinition>(
           pepp::tc::MacroDefinition{"m", {}, ".if 1\n.byte 1\n.endif", false, conditionals})));
       return listing_of("m", macros);

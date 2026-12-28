@@ -128,8 +128,8 @@ std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const RISCVOp
 }
 
 std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Options &arch) {
-  using pepp::tc::MacroRegistry;
-  std::shared_ptr<MacroRegistry> macros = nullptr;
+  using pepp::tc::MacroTable;
+  std::shared_ptr<MacroTable> macros = nullptr;
   if (arch.default_macros) {
     auto book_macros = pepp::tc::pep10_book_macros(term::pep10_book());
     if (!book_macros) return std::unexpected(book_macros.error());
@@ -139,7 +139,7 @@ std::expected<pepp::tc::DriverConfig, std::string> AsTask::prepare(const PEP10Op
     const auto source = pepp::bts::MappedFileSource::open(path);
     const auto elf = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
     if (!elf) return std::unexpected(path + " is not a readable ELF file");
-    auto file_macros = pepp::tc::read_macro_registry(*elf, std::move(macros));
+    auto file_macros = pepp::tc::read_macro_table(*elf, std::move(macros));
     if (!file_macros) return std::unexpected(path + ": " + file_macros.error());
     macros = std::move(*file_macros);
   }

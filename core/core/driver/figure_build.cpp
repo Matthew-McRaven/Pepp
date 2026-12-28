@@ -59,12 +59,12 @@ std::optional<pepp::tc::ldscript::Script> pepp::tc::parse_os_script(const Figure
   return script;
 }
 
-std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string> pepp::tc::pep10_book_macros(const Book &book) {
-  auto ret = std::make_shared<MacroRegistry>();
+std::expected<std::shared_ptr<pepp::tc::MacroTable>, std::string> pepp::tc::pep10_book_macros(const Book &book) {
+  auto ret = std::make_shared<MacroTable>();
   for (const auto &file : book.macros()) {
     if (file->arch != Architecture::PEP10) continue;
-    // The parser inserts without attributes, so parse into a scratch registry and insert into ret with them.
-    const auto scratch = std::make_shared<MacroRegistry>();
+    // The parser inserts without attributes, so parse into a scratch table and insert into ret with them.
+    const auto scratch = std::make_shared<MacroTable>();
     DiagnosticTable diagnostics;
     AsmbContext ctx(scratch);
     parser::PepParser pep_parser(ctx, support::SeekableData{file->text});
@@ -74,20 +74,20 @@ std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string> pepp::tc::p
         return std::unexpected(fmt::format("book macro line {}: {}", where.span.lower().row + 1, diagnostic.message));
     const MacroAttributes attributes{file->arch, file->family, file->hidden};
     for (const auto &record : scratch->records())
-      if (!ret->insert(record.definition, MacroRegistry::SearchMode::LocalThenParent, attributes))
+      if (!ret->insert(record.definition, MacroTable::SearchMode::LocalThenParent, attributes))
         return std::unexpected(fmt::format("book macro {} is defined twice", record.definition->name));
   }
   return ret;
 }
 
 std::string pepp::tc::format_macro_definition(const MacroDefinition &definition) {
-  std::string arguments;
-  for (const auto &argument : definition.arguments) arguments += (arguments.empty() ? " " : ", ") + argument.name;
-  return fmt::format(".MACRO {}{}\n{}\n.ENDM\n", definition.name, arguments, definition.body);
+  std::string parameters;
+  for (const auto &parameter : definition.parameters) parameters += (parameters.empty() ? " " : ", ") + parameter.name;
+  return fmt::format(".MACRO {}{}\n{}\n.ENDM\n", definition.name, parameters, definition.body);
 }
 
 namespace {
-pepp::tc::DriverConfig driver_config(pepp::Architecture arch, std::shared_ptr<pepp::tc::MacroRegistry> macros) {
+pepp::tc::DriverConfig driver_config(pepp::Architecture arch, std::shared_ptr<pepp::tc::MacroTable> macros) {
   if (arch == pepp::Architecture::PEP9) return pepp::tc::Pep9DriverConfig{};
   return pepp::tc::Pep10DriverConfig{.macros = std::move(macros)};
 }
@@ -101,12 +101,12 @@ pepp::tc::LinkedOS pepp::tc::link_pep_os(const Figure &os, const Book &book) {
 
 pepp::tc::LinkedOS pepp::tc::link_pep_os(Architecture arch, std::string name, std::string source,
                                          ldscript::Script script, const Book &book) {
-  std::shared_ptr<MacroRegistry> macros;
+  std::shared_ptr<MacroTable> macros;
   if (arch == Architecture::PEP10) {
     auto book_macros = pep10_book_macros(book);
     if (!book_macros) return {};
-    // The OS inserts its own definitions, so it gets a child of the book's registry.
-    macros = std::make_shared<MacroRegistry>(std::move(*book_macros));
+    // The OS inserts its own definitions, so it gets a child of the book's table.
+    macros = std::make_shared<MacroTable>(std::move(*book_macros));
   }
   ExecutableSpec spec;
   auto formatting = default_formatting(arch);
@@ -128,8 +128,8 @@ pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string
 
 pepp::tc::ExecutableResult pepp::tc::link_pep_user(std::string name, std::string source, const LinkedOS &os,
                                                    const FormattingConfig &formatting) {
-  // A fresh registry per program, so that one program's .MACRO cannot leak into the next.
-  auto macros = os.macros ? std::make_shared<MacroRegistry>(os.macros) : nullptr;
+  // A fresh table per program, so that one program's .MACRO cannot leak into the next.
+  auto macros = os.macros ? std::make_shared<MacroTable>(os.macros) : nullptr;
   ExecutableSpec spec;
   spec.sources.push_back(
       AssemblySource{std::move(name), driver_config(os.arch, macros), formatting, std::move(source)});
