@@ -14,5 +14,5 @@
 headers\.o: headers\.c
 int from_resource_dir;
 int from_header;
-headers\.c:[0-9]+:[0-9]+: error: header 'iso646\.h' not found
+headers\.c:[0-9]+:[0-9]+: error: header 'assert\.h' not found
 #...
