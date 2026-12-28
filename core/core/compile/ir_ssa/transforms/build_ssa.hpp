@@ -18,8 +18,8 @@
 
 #include <expected>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 

@@ -26,7 +26,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"

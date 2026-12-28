@@ -93,8 +93,7 @@ void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive,
 } // namespace
 
 bts::UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                              const ssa::InstructionLiveness &liveness,
-                                              std::span<const ssa::TmpID> tmps) {
+                                              const InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
   // The listed temporaries holding a value at the current vertex, or on entry.
   std::vector<u32> clique;
@@ -141,7 +140,7 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
 }
 
 ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                   const ssa::InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
+                                   const InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
                                    const ssa::UseDefLists &use_defs, u32 register_size_in_bytes) {
   std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets, use_defs, register_size_in_bytes);
   const std::vector<std::optional<u32>> variable_of = tmp_positions(fn, tmps);

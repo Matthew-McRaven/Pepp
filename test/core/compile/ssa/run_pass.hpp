@@ -20,7 +20,7 @@
 #include <catch/catch.hpp>
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"

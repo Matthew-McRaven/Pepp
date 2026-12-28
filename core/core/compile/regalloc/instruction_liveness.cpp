@@ -15,45 +15,45 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/analysis/instruction_liveness.hpp"
+#include "core/compile/regalloc/instruction_liveness.hpp"
 #include <utility>
 #include "core/compile/ir_ssa/traversal.hpp"
 
-namespace pepp::tc::ssa {
+namespace pepp::tc::regalloc {
 
-InstructionLiveness::InstructionLiveness(const Function &fn, const Liveness &liveness)
+InstructionLiveness::InstructionLiveness(const ssa::Function &fn, const ssa::Liveness &liveness)
     : _first_positions(fn.blocks.size()) {
   u32 position_count = 0;
-  std::vector<std::pair<u32, TmpID>> edges;
-  for (const Block *block : fn.blocks) {
+  std::vector<std::pair<u32, ssa::TmpID>> edges;
+  for (const ssa::Block *block : fn.blocks) {
     _first_positions[block->id] = position_count;
     const auto terminator_index = static_cast<u32>(block->ins.size());
     bts::DynamicBitset live = liveness.live_out(block);
     const auto record = [&](u32 index) {
       for (const std::size_t tmp : live.set_bits())
-        edges.emplace_back(position_count + index, TmpID{static_cast<u32>(tmp)});
+        edges.emplace_back(position_count + index, ssa::TmpID{static_cast<u32>(tmp)});
     };
 
     record(terminator_index);
-    for_each_operand(block->terminator, [&](Ref arg) {
+    ssa::for_each_operand(block->terminator, [&](ssa::Ref arg) {
       if (arg.is_tmp()) live.set(arg.index);
     });
     for (u32 index = terminator_index; index-- > 0;) {
-      const Ins &ins = block->ins[index];
+      const ssa::Ins &ins = block->ins[index];
       record(index);
       // Reset the result before setting the operands, since an instruction may read the temporary it writes.
       if (ins.to) live.reset(ins.to.index);
-      for_each_operand(fn, ins, [&](Ref arg) {
+      ssa::for_each_operand(fn, ins, [&](ssa::Ref arg) {
         if (arg.is_tmp()) live.set(arg.index);
       });
     }
     position_count += terminator_index + 1;
   }
-  _live_after = bts::VecGraph<TmpID>(position_count, edges);
+  _live_after = bts::VecGraph<ssa::TmpID>(position_count, edges);
 }
 
-std::span<const TmpID> InstructionLiveness::live_after(ProgramPoint point) const {
+std::span<const ssa::TmpID> InstructionLiveness::live_after(ssa::ProgramPoint point) const {
   return _live_after.successors(_first_positions.at(point.block->id) + point.index);
 }
 
-} // namespace pepp::tc::ssa
+} // namespace pepp::tc::regalloc

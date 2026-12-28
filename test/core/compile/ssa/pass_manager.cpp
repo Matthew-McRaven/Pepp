@@ -19,10 +19,10 @@
 #include <catch/catch.hpp>
 #include <utility>
 #include <vector>
-#include "core/compile/observe/pass_log.hpp"
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/observe/pass_log.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {

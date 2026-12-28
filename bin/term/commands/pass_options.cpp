@@ -30,7 +30,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/ds/line_diff.hpp"
 #include "core/langs/ssa/parser.hpp"

@@ -16,8 +16,8 @@
  */
 #pragma once
 
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 
 namespace pepp::tc::ssa {
 

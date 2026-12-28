@@ -14,10 +14,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include <catch/catch.hpp>
-#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL counters", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using pepp::tc::Pass;
