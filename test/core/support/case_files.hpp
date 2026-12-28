@@ -21,8 +21,9 @@
 #include <vector>
 
 // The inputs and large expected texts of tests under test/core, embedded from each directory named "cases".
-// To add a case, write the input and an empty expected file per target, build, and record with
+// To add a whole expected text, write the input and an empty expected file per target, build, and record with
 // `PEPP_TEST_RECORD=test/core test-core "<test name>"` at the repository root. Review the diff before committing.
+// Expected files with the extension .d hold line patterns, written by hand.
 namespace case_files {
 
 // Returns the paths of the directory's inputs with the extension, in alphabetical order. Paths start at test/core.
@@ -40,5 +41,8 @@ std::string read(const std::string &path);
 
 // Fails the test at the first line where the text differs from the expected file.
 void check_text(const std::string &expected_path, const std::string &text);
+
+// Returns the first mismatch, or "" if none. The patterns use the syntax of test/run_dump_test.py, each for one line.
+std::string regexp_diff(const std::string &text, const std::string &expected);
 
 } // namespace case_files

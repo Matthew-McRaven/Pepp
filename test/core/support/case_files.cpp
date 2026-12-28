@@ -21,7 +21,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <regex>
 #include <string_view>
+#include <utility>
 #include "core/integers.h"
 #include "core/resources/tar_filesystem_provider.hpp"
 #include "fmt/format.h"
@@ -51,6 +53,44 @@ std::string_view read_line(std::string_view &text) {
   text.remove_prefix(std::min(line.size() + 1, text.size()));
   return line;
 }
+
+std::vector<std::string> nonempty_lines(std::string_view text) {
+  std::vector<std::string> lines;
+  while (!text.empty())
+    if (const auto line = read_line(text); !line.empty()) lines.emplace_back(line);
+  return lines;
+}
+
+struct LinePattern {
+  std::string text;
+  // Is nullopt for "#...", which matches any number of lines.
+  std::optional<std::regex> regex;
+};
+
+std::vector<LinePattern> parse_patterns(std::string_view expected) {
+  std::vector<LinePattern> patterns;
+  for (const auto &line : nonempty_lines(expected)) {
+    if (line == "#...") patterns.emplace_back(line, std::nullopt);
+    else if (!line.starts_with('#')) patterns.emplace_back(line, std::regex(line));
+  }
+  return patterns;
+}
+
+struct MatchProgress {
+  const std::vector<LinePattern> &patterns;
+  // reached[p] is true if the first p patterns match the lines read so far.
+  std::vector<bool> reached = std::vector<bool>(patterns.size() + 1);
+  std::size_t furthest_pattern = 0, furthest_line = 0;
+
+  // Also reaches the patterns behind each "#...", since it may match zero lines.
+  void reach(std::size_t pattern, std::size_t line) {
+    reached[pattern] = true;
+    while (pattern < patterns.size() && !patterns[pattern].regex) reached[++pattern] = true;
+    if (pattern <= furthest_pattern) return;
+    furthest_pattern = pattern;
+    furthest_line = line;
+  }
+};
 
 } // namespace
 
@@ -97,4 +137,37 @@ void case_files::check_text(const std::string &expected_path, const std::string 
   }
   // Catch a missing or extra final newline, which the loop ignores.
   CHECK(text.size() == expected.size());
+}
+
+std::string case_files::regexp_diff(const std::string &text, const std::string &expected) {
+  const auto lines = nonempty_lines(text);
+  const auto patterns = parse_patterns(expected);
+  MatchProgress progress{patterns};
+  progress.reach(0, 0);
+  for (std::size_t line = 0; line < lines.size(); ++line) {
+    const auto previous = std::exchange(progress.reached, std::vector<bool>(patterns.size() + 1));
+    for (std::size_t p = 0; p < patterns.size(); ++p) {
+      if (!previous[p]) continue;
+      else if (!patterns[p].regex) progress.reach(p, line + 1);
+      else if (std::regex_match(lines[line], *patterns[p].regex)) progress.reach(p + 1, line + 1);
+    }
+  }
+  if (progress.reached.back()) return "";
+  return fmt::format("expected: {}\nactual: {}",
+                     progress.furthest_pattern < patterns.size() ? patterns[progress.furthest_pattern].text
+                                                                 : "end of text",
+                     progress.furthest_line < lines.size() ? lines[progress.furthest_line] : "end of text");
+}
+
+TEST_CASE("regexp_diff matches each pattern against one line", "[scope:core][kind:unit][arch:*]") {
+  using case_files::regexp_diff;
+  const std::string text = "a 1\nb\n\na 2\nc\n";
+  for (const auto *expected : {"a 1\nb\na 2\nc\n", "# comment\na \\d+\n\n#...\nc", "#...\na 2\n#...\nc\n#...\n"}) {
+    INFO(expected);
+    CHECK(regexp_diff(text, expected) == "");
+  }
+  CHECK(regexp_diff(text, "a\n#...\n") == "expected: a\nactual: a 1");
+  CHECK(regexp_diff(text, "#...\na 2\n") == "expected: end of text\nactual: c");
+  CHECK(regexp_diff(text, "#...\nc\nd\n") == "expected: d\nactual: end of text");
+  CHECK(regexp_diff(text, "#...\na 2\n#...\nb\n#...\n") == "expected: b\nactual: c");
 }

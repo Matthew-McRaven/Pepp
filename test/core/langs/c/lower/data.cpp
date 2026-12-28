@@ -57,3 +57,13 @@ TEST_CASE("C lowering copies the constant image of an initializer",
     CHECK(function_text(module, 2).contains("blit @.const.2, %s"));
   }
 }
+
+TEST_CASE("C lowering exports a plain inline definition in GNU C89",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:pep10]") {
+  CompileOptions c89;
+  c89.std = CStd::C89;
+  CompileContext ctx(pep10_data_layout(), c89);
+  ssa::Module module;
+  lower_source(ctx, "inline int f(void) { return 1; }\n", module);
+  CHECK(function_text(module, 0).contains("define @f("));
+}
