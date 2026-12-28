@@ -14,7 +14,6 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-_Thread_local int value = 1;
 int call_stack(void) {
   int code = 1;
   return ((int (*)(void))&code)();
