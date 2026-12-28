@@ -24,7 +24,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 CRT = HERE.parents[1] / "core" / "crt"
-# Defines _exit for tacemu, since the only other definition is Pep/10 assembly.
+# Defines _exit and charOut for tacemu, since their only other definitions are in Pep/10 assembly.
 EXIT_MODULE = HERE / "_exit.pept"
 LEVELS = [0, 1, 2]
 

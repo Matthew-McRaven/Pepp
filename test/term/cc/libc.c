@@ -16,6 +16,7 @@
  */
 #include <ctype.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -40,6 +41,16 @@ static int check_strings(void) {
   return abs(-3) == 3 && isprint(' ') && isprint('~') && !isprint('\n') && !isprint(127);
 }
 
+// Returns 1 if snprintf and sprintf format each accepted conversion, and snprintf truncates the text to fit.
+static int check_formats(void) {
+  char text[64];
+  const int length = snprintf(text, sizeof text, "%d %i %u %ld %lx %#o %#x %hhd %hhu %c%s", -5, 0, 60000u,
+                              -2147483647L - 1, 0xBEEFCAFEul, 8, 255, 511, 300, 'c', "str");
+  if (length != 51 || strcmp(text, "-5 0 60000 -2147483648 beefcafe 010 0xff -1 44 cstr") != 0) return 0;
+  if (snprintf(text, 4, "%s", "abcdef") != 6 || strcmp(text, "abc") != 0) return 0;
+  return snprintf(NULL, 0, "%p", (void *)text) > 2 && sprintf(text, "%s", "") == 0 && text[0] == '\0';
+}
+
 int main(void) {
   char number[4];
   size_t length;
@@ -49,5 +60,8 @@ int main(void) {
   charOut = (unsigned char)('0' + length);
   charOut = isdigit(number[0]) && !isdigit(number[2]) ? 'y' : 'n';
   charOut = check_strings() ? 'y' : 'n';
+  charOut = check_formats() ? 'y' : 'n';
+  if (__builtin_printf(" %s", "out") != 4 || fprintf(stderr, " %d", 7) != 2) return 1;
+  puts("");
   return 0;
 }

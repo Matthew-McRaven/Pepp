@@ -36,6 +36,7 @@ struct BuiltinFunction {
   // None fills the unused trailing slots.
   std::array<PrototypeType, 3> parameters;
   bool is_noreturn = false;
+  bool is_variadic = false;
 };
 
 // Returns the function for a built-in name (e.g., __builtin_abort), or null for any other name.

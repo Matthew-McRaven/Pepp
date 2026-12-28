@@ -40,6 +40,10 @@ constexpr BuiltinFunction builtin_functions[] = {
     {.name = "memcpy", .result = Pointer, .parameters = {Pointer, ConstPointer, Size}},
     {.name = "memmove", .result = Pointer, .parameters = {Pointer, ConstPointer, Size}},
     {.name = "memset", .result = Pointer, .parameters = {Pointer, Int, Size}},
+    {.name = "printf", .result = Int, .parameters = {ConstString}, .is_variadic = true},
+    {.name = "puts", .result = Int, .parameters = {ConstString}},
+    {.name = "snprintf", .result = Int, .parameters = {String, Size, ConstString}, .is_variadic = true},
+    {.name = "sprintf", .result = Int, .parameters = {String, ConstString}, .is_variadic = true},
     {.name = "strchr", .result = String, .parameters = {ConstString, Int}},
     {.name = "strcmp", .result = Int, .parameters = {ConstString, ConstString}},
     {.name = "strcpy", .result = String, .parameters = {String, ConstString}},
@@ -86,7 +90,7 @@ const FunctionType *function_type_of(const BuiltinFunction &function, TypeTable 
   for (const PrototypeType parameter : function.parameters)
     if (parameter != None) parameters.push_back(type_of(parameter, types, builtins));
   const QualifiedType result{type_of(function.result, types, builtins), {}};
-  return types.function_of(result, parameters, Prototype::Fixed).value();
+  return types.function_of(result, parameters, function.is_variadic ? Prototype::Variadic : Prototype::Fixed).value();
 }
 
 } // namespace pepp::tc::c
