@@ -38,48 +38,88 @@
  */
 
 #include "core/compile/ir_ssa/transforms/global_code_motion.hpp"
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/global_schedule.hpp"
+#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
-// Callers must first remove unreachable blocks.
-GlobalSchedule schedule_function(const Function &fn) {
-  const ControlFlowGraph cfg(fn);
-  return GlobalSchedule(fn, cfg, DominatorTree(fn, cfg), LoopInfo(fn, cfg), UseDefLists(fn));
+// Returns a bit set indexed by TmpID, marking each temporary needed by a terminator or a non-removable instruction.
+bts::DynamicBitset find_used(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists) {
+  bts::DynamicBitset used(fn.tmps.size());
+  std::vector<TmpID> work;
+  const auto mark_used = [&](Ref ref) {
+    if (ref.is_tmp() && !used.test(ref.index)) {
+      used.set(ref.index);
+      work.push_back(ref.tmp_id());
+    }
+  };
+  if (const Block *entry = fn.entry())
+    for (const TmpID param : entry->params) mark_used(Ref::tmp(param));
+  for (const Block *block : fn.blocks) {
+    for (const Ins &ins : block->ins)
+      if (!is_removable(ins)) for_each_operand(fn, ins, mark_used);
+    mark_used(block->terminator.arg);
+  }
+  while (!work.empty()) {
+    const TmpID tmp = work.back();
+    work.pop_back();
+    if (const Ins *ins = lists.def_ins(tmp)) for_each_operand(fn, *ins, mark_used);
+    else if (const Block *block = lists.def_block(tmp)) {
+      const auto index = std::ranges::find(block->params, tmp) - block->params.begin();
+      for (const auto &[pred, successor_index] : cfg.incoming_edges(block))
+        mark_used(pred->terminator.successors[successor_index].args.at(index));
+    }
+  }
+  return used;
 }
 
-u64 remove_unused_params(Function &fn, const GlobalSchedule &schedule) {
+struct RemovalCounts {
+  u64 instructions = 0;
+  u64 params = 0;
+};
+
+// Removes the unused parameters, their arguments, and the unused removable instructions.
+RemovalCounts eliminate_dead_code(Function &fn) {
+  const ControlFlowGraph cfg(fn);
+  const bts::DynamicBitset used = find_used(fn, cfg, UseDefLists(fn));
+  const auto is_unused = [&](TmpID tmp) { return !used.test(tmp.value); };
   // Compact the arguments before erasing any parameter, since argument i belongs to parameter i.
   for (Block *block : fn.blocks)
     for (BlockCall &successor : block->terminator.successors) {
       const std::vector<TmpID> &params = successor.block->params;
       std::size_t kept = 0;
       for (std::size_t i = 0; i < params.size(); ++i)
-        if (schedule.block_of(params[i])) successor.args[kept++] = successor.args[i];
+        if (!is_unused(params[i])) successor.args[kept++] = successor.args[i];
       successor.args.resize(kept);
     }
-  u64 ret = 0;
-  for (Block *block : fn.blocks)
-    ret += std::erase_if(block->params, [&](TmpID param) { return !schedule.block_of(param); });
+  RemovalCounts ret;
+  for (Block *block : fn.blocks) {
+    ret.params += std::erase_if(block->params, is_unused);
+    ret.instructions += std::erase_if(
+        block->ins, [&](const Ins &ins) { return ins.to && is_removable(ins) && is_unused(ins.to.tmp_id()); });
+  }
   return ret;
 }
 
-struct MotionCounts {
-  u64 moved = 0;
-  u64 removed = 0;
-};
+GlobalSchedule schedule_function(const Function &fn) {
+  const ControlFlowGraph cfg(fn);
+  return GlobalSchedule(fn, cfg, DominatorTree(fn, cfg), LoopInfo(fn, cfg), UseDefLists(fn));
+}
 
-// Appends moved instructions and clears their source locations. Also removes nops and unused instructions.
-MotionCounts move_instructions(Function &fn, const GlobalSchedule &schedule) {
-  MotionCounts ret;
+// Appends moved instructions to their new blocks without source locations. Also removes nops. Returns the number moved.
+u64 move_instructions(Function &fn, const GlobalSchedule &schedule) {
+  u64 ret = 0;
   // Indexed by Block::id.
   std::vector<std::vector<Ins>> moved_ins(fn.blocks.size());
   for (Block *block : fn.blocks) {
@@ -88,12 +128,11 @@ MotionCounts move_instructions(Function &fn, const GlobalSchedule &schedule) {
       if (ins.op.opcode == Opcode::Nop) continue;
       // An instruction without a result is absent from the schedule, so it keeps its block.
       const Block *chosen = ins.to ? schedule.block_of(ins.to.tmp_id()) : block;
-      if (!chosen) ++ret.removed;
-      else if (chosen == block) kept.push_back(ins);
+      if (chosen == block) kept.push_back(ins);
       else {
         ins.set_location({});
         moved_ins[chosen->id].push_back(ins);
-        ++ret.moved;
+        ++ret;
       }
     }
     block->ins = std::move(kept);
@@ -145,13 +184,12 @@ void order_instructions(Function &fn) {
 
 void global_code_motion(Function &fn, const Module &, PassContext &context) {
   remove_unreachable_blocks(fn);
-  const GlobalSchedule schedule = schedule_function(fn);
-  const u64 params_removed = remove_unused_params(fn, schedule);
-  const MotionCounts motion = move_instructions(fn, schedule);
+  const RemovalCounts removed = eliminate_dead_code(fn);
+  const u64 moved = move_instructions(fn, schedule_function(fn));
   order_instructions(fn);
-  context.count(fn, GlobalCodeMotionCounter::InstructionsMoved, motion.moved);
-  context.count(fn, GlobalCodeMotionCounter::InstructionsRemoved, motion.removed);
-  context.count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, params_removed);
+  context.count(fn, GlobalCodeMotionCounter::InstructionsMoved, moved);
+  context.count(fn, GlobalCodeMotionCounter::InstructionsRemoved, removed.instructions);
+  context.count(fn, GlobalCodeMotionCounter::BlockParamsRemoved, removed.params);
 }
 
 } // namespace pepp::tc::ssa

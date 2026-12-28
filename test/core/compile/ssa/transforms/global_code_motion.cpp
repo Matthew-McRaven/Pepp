@@ -104,6 +104,30 @@ TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][
   CHECK(counter_value(record, GlobalCodeMotionCounter::InstructionsRemoved) == 2);
   CHECK(counter_value(record, GlobalCodeMotionCounter::BlockParamsRemoved) == 1);
 
+  // The back edge passes %i.1 to the unused %unread before the used %i.
+  const auto unused = rewrite(R"(define @unused(%p: i16, %n: i16) {
+^start:
+  %wasted = mul %n, 3 : (i16, i16) -> i16
+  jump ^loop(%wasted, 0, 0)
+
+^loop(%unread: i16, %i: i16, %spin: i16):
+  %lone.addr = add %p, 4 : (i16, i16) -> i16
+  %lone = load %lone.addr : (i16) -> i16
+  %vol.addr = add %p, 2 : (i16, i16) -> i16
+  %vol = load %vol.addr {volatile} : (i16) -> i16
+  store %i, %p : (i16, i16) -> ()
+  %spin.1 = add %spin, 1 : (i16, i16) -> i16
+  %i.1 = add %i, 1 : (i16, i16) -> i16
+  brif %n, ^loop(%i.1, %i.1, %spin.1), ^done
+
+^done:
+  ret
+}
+)");
+  CHECK(counter_value(unused, GlobalCodeMotionCounter::InstructionsRemoved) == 4);
+  CHECK(counter_value(unused, GlobalCodeMotionCounter::BlockParamsRemoved) == 2);
+  CHECK(unused.text->contains("brif %n, ^loop(%i.1), ^done"));
+
   // The store reads the result of a later load, so ordering the block would move that load above the store.
   CHECK_THROWS_WITH(rewrite(R"(define @g(%p: i16) {
 ^start:

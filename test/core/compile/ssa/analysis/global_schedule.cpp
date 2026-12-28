@@ -26,8 +26,7 @@
 TEST_CASE("IL global schedule", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
-  // Parses one function and maps each temporary's name to the name of its chosen block, or to an empty string if the
-  // temporary has no block.
+  // Parses one function and maps each temporary's name to the name of its chosen block.
   const auto schedule = [](std::string_view text) {
     Module module;
     pepp::tc::support::SourceFileTable sources;
@@ -36,8 +35,7 @@ TEST_CASE("IL global schedule", "[scope:core][scope:core.compile][kind:unit][arc
     const GlobalSchedule gcm(fn, cfg, DominatorTree(fn, cfg), LoopInfo(fn, cfg), UseDefLists(fn));
     std::map<std::string, std::string> ret;
     for (u32 i = 1; i < fn.tmps.size(); ++i) {
-      const Block *block = gcm.block_of(TmpID{i});
-      ret.emplace(module.names.text(fn.tmps[i].name), block ? module.names.text(block->name) : "");
+      ret.emplace(module.names.text(fn.tmps[i].name), module.names.text(gcm.block_of(TmpID{i})->name));
     }
     return ret;
   };
@@ -107,40 +105,6 @@ TEST_CASE("IL global schedule", "[scope:core][scope:core.compile][kind:unit][arc
                                           {"out.shift", "loop"},
                                           {"ok", "start"},
                                           {"guarded", "shift"}});
-
-  // Code motion removes a value passed only to an unused parameter, an unused load with its address, and %spin, whose
-  // only reader is its own back edge. The back edge passes %i.1 to the unused %unread before the used %i, so a use
-  // search must read past the first argument.
-  CHECK(schedule(R"(define @unused(%p: i16, %n: i16) {
-^start:
-  %wasted = mul %n, 3 : (i16, i16) -> i16
-  jump ^loop(%wasted, 0, 0)
-
-^loop(%unread: i16, %i: i16, %spin: i16):
-  %lone.addr = add %p, 4 : (i16, i16) -> i16
-  %lone = load %lone.addr : (i16) -> i16
-  %vol.addr = add %p, 2 : (i16, i16) -> i16
-  %vol = load %vol.addr {volatile} : (i16) -> i16
-  store %i, %p : (i16, i16) -> ()
-  %spin.1 = add %spin, 1 : (i16, i16) -> i16
-  %i.1 = add %i, 1 : (i16, i16) -> i16
-  brif %n, ^loop(%i.1, %i.1, %spin.1), ^done
-
-^done:
-  ret
-}
-)") == std::map<std::string, std::string>{{"p", "start"},
-                                          {"n", "start"},
-                                          {"wasted", ""},
-                                          {"unread", ""},
-                                          {"i", "loop"},
-                                          {"spin", ""},
-                                          {"lone.addr", ""},
-                                          {"lone", ""},
-                                          {"vol", "loop"},
-                                          {"spin.1", ""},
-                                          {"vol.addr", "start"},
-                                          {"i.1", "loop"}});
 
   // Each operand of %s is a load pinned in its own branch, so no block has both.
   CHECK_THROWS_AS(schedule(R"(define @split(%c: i16, %p: i16) -> i16 {
