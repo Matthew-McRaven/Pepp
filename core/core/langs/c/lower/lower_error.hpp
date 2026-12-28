@@ -50,12 +50,7 @@ enum class UnimplementedCode {
   UnknownAddressBase,
   IncompleteRecord,
   RecordSize,
-  EmptyUnion,
   BitFieldMember,
-  FlexibleArrayMember,
-  ArrayMemberLength,
-  MemberWithoutSize,
-  MemberType,
 };
 
 // A construct rejected by lowering for now.

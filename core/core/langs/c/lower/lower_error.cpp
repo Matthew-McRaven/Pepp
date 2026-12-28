@@ -49,12 +49,7 @@ std::string_view to_string(UnimplementedCode code) {
   case UnimplementedCode::UnknownAddressBase: return "an address constant with an unknown base";
   case UnimplementedCode::IncompleteRecord: return "an incomplete record";
   case UnimplementedCode::RecordSize: return "a record of this size";
-  case UnimplementedCode::EmptyUnion: return "a union with no members";
   case UnimplementedCode::BitFieldMember: return "a bit-field member";
-  case UnimplementedCode::FlexibleArrayMember: return "a flexible array member";
-  case UnimplementedCode::ArrayMemberLength: return "an array member of this length";
-  case UnimplementedCode::MemberWithoutSize: return "a member with no size";
-  case UnimplementedCode::MemberType: return "a member of this type";
   }
   PEPP_UNREACHABLE();
 }

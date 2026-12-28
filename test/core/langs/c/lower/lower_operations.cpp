@@ -169,8 +169,6 @@ TEST_CASE("C lowering reports unimplemented constructs", "[scope:core][scope:cor
       {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
       {BitFieldMember, "struct s { int a : 3; }; void f(struct s *p) { p->a = 1; }"},
-      {MemberWithoutSize, "struct s { int n, a[]; }; void f(struct s x) {}"},
-      {MemberType, "struct s { double a; }; void f(struct s x) {}"},
   };
   for (const auto &[code, source] : sources) {
     INFO(source);
