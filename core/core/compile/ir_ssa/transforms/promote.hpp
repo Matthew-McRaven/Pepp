@@ -35,8 +35,9 @@ enum class PromoteCounter : u32 {
 inline constexpr auto promote_counter_names =
     pass_counter_names<PromoteCounter>("slots_promoted", "block_params_inserted");
 
-// Turns each qualifying stack slot into temporaries. A load reads undef on a path with no earlier store. If any slot
-// qualifies, rewrites the function into SSA form and returns the errors of build_ssa().
+// Turns each qualifying stack slot into temporaries, after QBE's promote and LLVM's mem2reg. A load reads undef on a
+// path with no earlier store. If any slot qualifies, rewrites the function into SSA form and returns the errors of
+// build_ssa().
 std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

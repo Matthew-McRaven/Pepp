@@ -24,8 +24,8 @@ class PassContext;
 struct Module;
 
 // Computes the address of each stack array element again before every load and store, like address sinking in LLVM's
-// CodeGenPrepare, so that Pep/10 can use indexed addressing. Keeps an address used as a value, or if computing it again
-// saves no instructions.
+// CodeGenPrepare, so that a target can use its indexed addressing mode. Keeps an address used as a value, and
+// one that is no cheaper to compute again.
 void sink_addresses(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

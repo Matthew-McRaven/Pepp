@@ -20,8 +20,8 @@
 
 namespace pepp::tc::ssa {
 
-// Sorts the reachable blocks into reverse postorder, so that more blocks fall through to the next one.
-// Removes the other blocks and renumbers Block::id.
+// Sorts the blocks into reverse postorder, so that more blocks fall through to the next one. Orders the successors of a
+// block by loop weight, after QBE's porec. Renumbers Block::id.
 void place_blocks(Function &fn);
 
 } // namespace pepp::tc::ssa

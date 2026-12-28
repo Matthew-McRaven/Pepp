@@ -54,9 +54,10 @@ inline bts::StringID base_symbol(const BaseOffset &address) {
   return base ? *base : bts::StringID{};
 }
 
-// The bases and offsets of a function's operands. Known bases are Allocs, aggregate call results, byval arguments and
-// symbols. A byval argument must be on the stack. A temporary without an integer class, or with several definitions, is
-// its own unknown base at offset 0. Any change to the function invalidates the offsets.
+// The bases and offsets of a function's operands, like QBE's Alias and LLVM's GetPointerBaseWithConstantOffset. Known
+// bases are Allocs, aggregate call results, byval arguments and symbols. A byval argument must be on the stack. A
+// temporary without an integer class, or with several definitions, is its own unknown base at offset 0. Any change to
+// the function invalidates the offsets.
 class BaseOffsets {
 public:
   // The function must outlive the offsets.
