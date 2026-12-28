@@ -61,11 +61,14 @@ void check_for_loop_declarations(const Token &first, CompileContext &ctx, const 
 // Returns clause-1 of a 'for' statement, stored in the long arena, or null if it is omitted.
 const Statement *parse_for_init(ParserState &parser) {
   if (match(parser.tokens, Punct::Semi)) return nullptr;
+  // Only the declaration form of clause-1 takes attributes.
+  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
   const Token &first = parser.tokens.peek();
-  const bool is_declaration = starts_declaration(first, parser.ctx, parser.symbols);
+  const bool is_declaration = attributes.site || starts_declaration(first, parser.ctx, parser.symbols);
   if (is_declaration && parser.ctx.options().std < LangStandard::C99)
     throw ParseError{ParseErrorCode::ForDeclarationRequiresC99, first};
-  const auto init = is_declaration ? parse_declaration_statement(parser) : parse_expression_statement(parser);
+  const auto init =
+      is_declaration ? parse_declaration_statement(parser, attributes) : parse_expression_statement(parser);
   if (is_declaration) check_for_loop_declarations(first, parser.ctx, parser.symbols);
   return parser.ctx.long_arena().make<Statement>(init);
 }

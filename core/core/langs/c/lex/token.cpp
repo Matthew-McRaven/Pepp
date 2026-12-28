@@ -51,4 +51,11 @@ std::string token_repr(const Token &tok) {
   }
 }
 
+std::optional<Punct> closing_bracket(const Token &tok) {
+  if (tok.is_punct(Punct::LParen)) return Punct::RParen;
+  else if (tok.is_punct(Punct::LBrack)) return Punct::RBrack;
+  else if (tok.is_punct(Punct::LBrace)) return Punct::RBrace;
+  else return std::nullopt;
+}
+
 } // namespace pepp::tc::c

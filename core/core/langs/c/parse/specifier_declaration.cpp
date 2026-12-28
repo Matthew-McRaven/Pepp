@@ -143,9 +143,18 @@ BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, Sou
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
     else return BaseType{parser.ctx.types().unqualified(operand), site};
   } else {
+    const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+    const bool has_attributes = static_cast<bool>(attributes.site);
     parse_gnu_attributes(parser.tokens, parser.ctx);
-    const auto specifier = keyword == Keyword::Enum ? parse_enum_specifier(parser, site)
-                                                    : parse_struct_or_union_specifier(parser, keyword, site);
+    const auto specifier = keyword == Keyword::Enum
+                               ? parse_enum_specifier(parser, site)
+                               : parse_struct_or_union_specifier(parser, keyword, site, has_attributes);
+    const bool is_definition = specifier.use == TagUse::Definition;
+    // Without a definition, only a whole declaration takes attributes (C23 6.7.2.1p6).
+    if (has_attributes && !is_definition && !next_is(parser.tokens, Punct::Semi))
+      throw missing_syntax(ParseErrorCode::ExpectedSemicolon, parser.tokens);
+    report_misplaced_attributes(attributes, is_definition ? AttributeSubject::TagDefinition : AttributeSubject::Tag,
+                                parser.ctx);
     return BaseType{{specifier.type, {}}, site, specifier.use};
   }
 }
@@ -179,6 +188,11 @@ Specifiers parse_specifiers(ParserState &parser) {
       result.has_type = true;
     }
   }
+  // The attributes after the specifiers appertain to their type (C23 6.7p9).
+  const bool gives_function_type = result.type && is_function(result.type->type.type);
+  report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
+                              gives_function_type ? AttributeSubject::FunctionType : AttributeSubject::OtherType,
+                              parser.ctx);
   return result;
 }
 

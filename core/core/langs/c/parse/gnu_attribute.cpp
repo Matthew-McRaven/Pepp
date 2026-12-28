@@ -104,11 +104,9 @@ void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx) {
   else if (tokens.peek().category != lex::TokenCategory::Identifier)
     throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
   const Token &word = tokens.advance();
-  const auto name = strip_underscores(word.text);
-  if (std::ranges::contains(unsupported_attributes, name))
-    report_error(ctx, ParseError{ParseErrorCode::UnsupportedAttribute, word, name}, word);
-  else if (!std::ranges::contains(discarded_attributes, name))
-    report_diagnostic(ctx, word, Severity::Warning, fmt::format("'{}' attribute directive ignored", name));
+  if (!check_gnu_attribute(word, ctx))
+    report_diagnostic(ctx, word, Severity::Warning,
+                      fmt::format("'{}' attribute directive ignored", strip_underscores(word.text)));
   skip_gnu_attribute_arguments(tokens);
 }
 
@@ -128,6 +126,13 @@ bool parse_gnu_attributes(Cursor &tokens, CompileContext &ctx) {
     expect_punct(tokens, Punct::RParen);
   }
   return has_attributes;
+}
+
+bool check_gnu_attribute(const Token &word, CompileContext &ctx) {
+  const auto name = strip_underscores(word.text);
+  const bool is_unsupported = std::ranges::contains(unsupported_attributes, name);
+  if (is_unsupported) report_error(ctx, ParseError{ParseErrorCode::UnsupportedAttribute, word, name}, word);
+  return is_unsupported || std::ranges::contains(discarded_attributes, name);
 }
 
 } // namespace pepp::tc::c

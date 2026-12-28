@@ -337,6 +337,84 @@ TEST_CASE("C parser diagnoses unknown, unsupported and malformed GNU attributes"
   CHECK(ctx.idents().text(unit.declarations.back().name) == "last");
 }
 
+TEST_CASE("C parser accepts attribute specifiers in each position of C23",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
+  constexpr std::string_view source = "\nA static int A a A = 1, *A const b A;\n"
+                                      "struct A S { A int A i A, *A j; A unsigned k A : 3; struct { int l; }; } A s;\n"
+                                      "enum A E { X A, Y A = 4 } A;\n"
+                                      "A typedef int T A;\n"
+                                      "A int f A (A int A x A, A int (*A y A)(A int) A, int [3] A) A;\n"
+                                      "A int f(int x, int (*y)(int), int *z) {\n"
+                                      "  A T A t A = (T A *A)z == 0;\n"
+                                      "  for (A int i = 0; i < 2; ++i) A {}\n"
+                                      "  if (t) A ++t; else A { A return 1; }\n"
+                                      "  A switch (x) { A case 1: ++t; A default: goto done; }\n"
+                                      "A done: ;\n"
+                                      "  return t + sizeof(int *A);\n"
+                                      "}\n";
+  const auto tree_of = [&](std::string attributes) {
+    CompileContext ctx(rv32_data_layout());
+    const auto unit = parse_source(ctx, "#define A " + attributes + std::string(source));
+    check_messages(ctx);
+    return to_string(unit, ctx);
+  };
+  CHECK(tree_of("[[]] [[gnu::unused, , __gnu__::__const__([1], {2; 3}, (4))]]") == tree_of(""));
+}
+
+TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifiers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  const auto ignored = [](std::string name) { return "'" + name + "' attribute ignored"; };
+  {
+    CompileContext ctx(rv32_data_layout());
+    // Each standard attribute appears where C23 allows it.
+    parse_source(ctx,
+                 "struct [[nodiscard(\"a\" \"b\"), deprecated]] S { [[maybe_unused]] int i [[deprecated]]; };\n"
+                 "struct [[deprecated]] S; enum [[__nodiscard__]] E { X [[maybe_unused]] };\n"
+                 "[[_Noreturn, nodiscard]] int f [[deprecated(\"c\")]] ([[maybe_unused]] int) [[unsequenced]];\n"
+                 "typedef int F(void); F [[reproducible]] *p; [[deprecated]] typedef int T;\n"
+                 "void g(int n) {\n"
+                 "  switch (n) { case 0: [[fallthrough]]; case 1: { [[fallthrough]]; } [[maybe_unused]] case 2:; }\n"
+                 "}\n");
+    check_messages(ctx);
+  }
+  {
+    CompileContext ctx(rv32_data_layout());
+    parse_source(ctx, "[[noreturn]] int a [[nodiscard]]; int b[1] [[deprecated]]; int *[[deprecated]] c;\n"
+                      "int [[maybe_unused]] d; [[unsequenced]] int e(void) [[noreturn]];\n"
+                      "struct [[nodiscard]] S; [[deprecated]] struct T { int i [[noreturn]]; };\n"
+                      "struct U { [[maybe_unused]] struct { int i; }; };\n"
+                      "[[bogus(1)]] int g; [[hal::daisy, gnu::daisy]] int h; [[fallthrough]];\n"
+                      "void f(int n) {\n"
+                      "  [[fallthrough]]; [[deprecated]] n = 1; [[nodiscard]] L: ;\n"
+                      "  switch (n) { case 0: [[fallthrough]]; n = 2; }\n"
+                      "}\n");
+    check_messages(ctx, ignored("noreturn"), ignored("nodiscard"), ignored("deprecated"), ignored("deprecated"),
+                   ignored("maybe_unused"), ignored("unsequenced"), ignored("noreturn"), ignored("nodiscard"),
+                   ignored("deprecated"), ignored("noreturn"), ignored("maybe_unused"), ignored("bogus"),
+                   std::string("'hal::daisy' scoped attribute directive ignored"),
+                   std::string("'gnu::daisy' scoped attribute directive ignored"), ignored("fallthrough"),
+                   ignored("fallthrough"), ignored("deprecated"), ignored("nodiscard"),
+                   std::string("attribute 'fallthrough' not preceding a case label or default label"));
+  }
+  {
+    CompileContext ctx(rv32_data_layout());
+    const auto unit = parse_source(ctx, "struct [[deprecated]] S *a;\n"
+                                        "[[maybe_unused(1)]] int b;\n"
+                                        "[[nodiscard()]] int c(void);\n"
+                                        "[[gnu::packed]] int d;\n"
+                                        "[[hal::x(])]] int e;\n"
+                                        "[[1]] int g;\n"
+                                        "void f(void) { while (0) [[]]; }\n"
+                                        "[[deprecated]] _Static_assert(1, \"\");\n"
+                                        "int last;\n");
+    check_messages(ctx, ExpectedSemicolon, to_string(AttributeTakesNoArguments, "maybe_unused"), ExpectedStringLiteral,
+                   to_string(UnsupportedAttribute, "packed"),
+                   std::string("'hal::x' scoped attribute directive ignored"), ExpectedRightParen, ExpectedName,
+                   ExpectedExpression, ExpectedSpecifier);
+    CHECK(ctx.idents().text(unit.declarations.back().name) == "last");
+  }
+}
+
 TEST_CASE("C parser diagnoses invalid member lists",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());

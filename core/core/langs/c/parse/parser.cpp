@@ -55,7 +55,7 @@ std::optional<Declaration> Parser::next_declaration() {
   while (!_tokens.peek().is_eof()) {
     Cursor::Checkpoint checkpoint(_tokens);
     try {
-      parse_declaration(parser, _pending_declarations);
+      parse_declaration(parser, _pending_declarations, parse_attribute_specifier_sequence(_tokens, _ctx));
     } catch (const ParseError &error) {
       report_error(_ctx, error, _tokens.peek());
       synchronize(_tokens, _tokens.matched(), _ctx, _symbols, error.code);

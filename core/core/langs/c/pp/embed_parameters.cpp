@@ -37,14 +37,6 @@ std::optional<std::span<Token>> *clause_of(EmbedParameters &parameters, std::str
   else return nullptr;
 }
 
-// Returns the closing bracket for an opening bracket token, or nothing for any other token.
-std::optional<Punct> closing_bracket(const Token &tok) {
-  if (tok.is_punct(Punct::LParen)) return Punct::RParen;
-  else if (tok.is_punct(Punct::LBrack)) return Punct::RBrack;
-  else if (tok.is_punct(Punct::LBrace)) return Punct::RBrace;
-  else return std::nullopt;
-}
-
 // <pp-parameter-clause> ::= '(' <pp-balanced-token-sequence>? ')'  (C23 6.10p1)
 // Returns the clause with its parentheses, or nothing if the '(' has no match. The next token must be the '('.
 std::optional<std::span<Token>> read_balanced_clause(SpanCursor &cursor) {

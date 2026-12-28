@@ -91,6 +91,8 @@ Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &
 Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function) {
   auto label = parse_label(parser, function);
   parse_gnu_attributes(parser.tokens, parser.ctx);
+  // Attributes start the next block item, so the label takes a null statement (C23 6.8.2p2).
+  if (starts_attribute_specifier(parser.tokens)) return label;
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
   const bool precedes_label = starts_label(parser.tokens, parser.ctx);
   const Token &next = parser.tokens.peek();

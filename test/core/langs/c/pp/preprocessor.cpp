@@ -842,12 +842,13 @@ TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
   CHECK(ctx.short_arena().capacity() == pepp::bts::ObjectArena::DEFAULT_CHUNK_SIZE);
 }
 
-TEST_CASE("C Preprocessor __has_attribute and __has_builtin leave the next token pending",
+TEST_CASE("C Preprocessor __has_attribute, __has_c_attribute and __has_builtin leave the next token pending",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n"
                   "__has_builtin(__builtin_abort) __has_builtin(abort) __has_builtin(__builtin_va_arg) "
-                  "__has_builtin(__builtin_offsetof)\n") ==
-        std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1"});
+                  "__has_builtin(__builtin_offsetof)\n"
+                  "__has_c_attribute(__nodiscard__) __has_c_attribute(_Noreturn) __has_c_attribute(gnu::unused) x\n") ==
+        std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1", "202003", "202202", "0", "x"});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",

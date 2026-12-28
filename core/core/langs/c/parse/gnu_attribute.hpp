@@ -26,4 +26,7 @@ namespace pepp::tc::c {
 // is a warning.
 bool parse_gnu_attributes(Cursor &tokens, CompileContext &ctx);
 
+// Returns true if the attribute is known, and reports an error for an unsupported one.
+bool check_gnu_attribute(const Token &word, CompileContext &ctx);
+
 } // namespace pepp::tc::c

@@ -16,6 +16,7 @@
  */
 #include <span>
 #include <vector>
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
@@ -29,10 +30,10 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
   return keyword_at(token, ctx) == Keyword::StaticAssert || starts_specifier(token, ctx, symbols);
 }
 
-Statement parse_declaration_statement(ParserState &parser) {
+Statement parse_declaration_statement(ParserState &parser, const AttributeSpecifiers &attributes) {
   const SourceSite start = parser.tokens.peek();
   std::vector<Declaration> declarations;
-  parse_declaration(parser, declarations);
+  parse_declaration(parser, declarations, attributes);
   const auto stored_declarations = parser.ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
   return Statement{start, DeclarationStatement{stored_declarations}};
 }
@@ -49,17 +50,36 @@ void record_inline_statics(ScopedSymbolTable &symbols, IdentID function, std::sp
       symbols.record_inline_static({function, declaration.name_site});
 }
 
-// <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
+// Warn if no label follows a fallthrough declaration (C23 6.7.12.5p1). Also accept a '}' or an attribute specifier,
+// since only the control flow graph shows which item control reaches next.
+void check_fallthrough(ParserState &parser, const AttributeSpecifiers &attributes) {
+  if (!next_is(parser.tokens, Punct::RBrace) && !starts_attribute_specifier(parser.tokens) &&
+      !starts_label(parser.tokens, parser.ctx))
+    report_diagnostic(parser.ctx, attributes.site, Severity::Warning,
+                      "attribute 'fallthrough' not preceding a case label or default label");
+}
+
+// <block-item> ::= [<attribute-specifier-sequence>] (<declaration> | <unlabeled-statement> | <label>) (C23 6.8.2)
 // Returns the block item as a statement.
 Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
+  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
-  if (starts_label(parser.tokens, parser.ctx)) return parse_block_item_label(parser, function);
+  if (starts_label(parser.tokens, parser.ctx)) {
+    report_misplaced_statement_attributes(parser, function, attributes);
+    return parse_block_item_label(parser, function);
+  }
   // Attributes start a null statement before a ';', and a declaration elsewhere.
   const bool has_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
   if (has_attributes ? next_is(parser.tokens, Punct::Semi)
-                     : !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols))
-    return parse_statement(parser, function);
-  const auto statement = parse_declaration_statement(parser);
+                     : !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols)) {
+    report_misplaced_statement_attributes(parser, function, attributes);
+    const bool is_fallthrough = attributes.contains(StandardAttribute::Fallthrough) && function.innermost_switch &&
+                                next_is(parser.tokens, Punct::Semi);
+    const auto statement = parse_statement(parser, function);
+    if (is_fallthrough) check_fallthrough(parser, attributes);
+    return statement;
+  }
+  const auto statement = parse_declaration_statement(parser, attributes);
   if (function.inline_function)
     record_inline_statics(parser.symbols, function.inline_function,
                           std::get<DeclarationStatement>(statement.node).declarations);

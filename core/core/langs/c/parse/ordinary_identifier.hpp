@@ -64,7 +64,7 @@ struct FunctionName {
   bool is_inline = false;
   // True while every file-scope declaration has 'inline' without 'extern' (C23 6.7.4p7).
   bool allows_inline_definition = false;
-  // True once a declaration has '_Noreturn'.
+  // True once a declaration has '_Noreturn' or the noreturn attribute.
   bool is_noreturn = false;
 };
 

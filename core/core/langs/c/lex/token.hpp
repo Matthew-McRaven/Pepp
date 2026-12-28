@@ -39,6 +39,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -76,5 +77,8 @@ static_assert(std::is_trivially_destructible_v<Token>);
 
 // Formats a token for diagnostics and tests (e.g., Identifier(x)).
 std::string token_repr(const Token &tok);
+
+// Returns the punctuator closing an opening bracket, or nullopt for any other token.
+std::optional<Punct> closing_bracket(const Token &tok);
 
 } // namespace pepp::tc::c

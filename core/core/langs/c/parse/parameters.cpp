@@ -52,6 +52,9 @@ namespace {
 // Consume one parameter declaration and declare any name in the innermost scope. Returns the adjusted parameter.
 Parameter parse_parameter_declaration(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
+  // The attributes appertain to the parameter (C23 6.7.6.3p12).
+  report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx), AttributeSubject::Object,
+                              parser.ctx);
   const auto specifiers = parse_declaration_specifiers(parser);
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   if (const auto error = function_specifier_error(specifiers)) throw *error;
@@ -66,6 +69,7 @@ Parameter parse_parameter_declaration(ParserState &parser) {
     throw ParseError{ParseErrorCode::ParameterStorage, site};
   const auto storage = storage_class_of(specifiers.storage.specifier);
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
+  report_misplaced_attributes(declarator.attributes, AttributeSubject::Object, parser.ctx);
   parse_gnu_attributes(parser.tokens, parser.ctx);
   const auto type = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
   if (!declarator.name) return Parameter{{}, type, start};

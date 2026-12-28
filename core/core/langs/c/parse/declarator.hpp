@@ -43,6 +43,7 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/ast/expression.hpp"
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -84,13 +85,16 @@ struct Declarator {
   std::optional<Token> name = {};
   // The first chunk is nearest to the name, so apply the last one to the base type first.
   std::vector<DeclaratorChunk> chunks;
+  // The attributes after the name, which appertain to the declared entity (C23 6.7.6p5).
+  AttributeSpecifiers attributes = {};
 };
 
 // Whether a declarator may omit its name.
 enum class DeclaratorName : u8 { Required, Optional };
 
-// <declarator> ::= ('*' (<gnu-attribute> | <type-qualifier>)*)*
-//                  [<identifier> | '(' <gnu-attributes> <declarator> ')'] <suffix>* (C23 6.7.6)
+// <declarator> ::= ('*' [<attribute-specifier-sequence>] (<gnu-attribute> | <type-qualifier>)*)*
+//                  [<identifier> [<attribute-specifier-sequence>] | '(' <gnu-attributes> <declarator> ')']
+//                  (<suffix> [<attribute-specifier-sequence>])* (C23 6.7.6)
 // <suffix> ::=
 //     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
 // Returns the declarator's chunks and any identifier. Consume a token before calling, since errors for missing

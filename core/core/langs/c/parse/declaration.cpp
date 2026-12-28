@@ -106,7 +106,7 @@ DefinitionKind definition_of(Cursor &tokens, StorageSpecifier storage, Qualified
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
 OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, QualifiedType type, SourceSite site,
-                                 Linkage linkage, EntityID entity, DefinitionKind definition,
+                                 Linkage linkage, EntityID entity, DefinitionKind definition, bool is_noreturn,
                                  const ScopedSymbolTable &symbols) {
   if (specifiers.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site};
   else if (is_function(type.type)) {
@@ -122,7 +122,7 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                         .is_defined = definition == DefinitionKind::Definition,
                         .is_inline = is_inline,
                         .allows_inline_definition = allows_inline_definition,
-                        .is_noreturn = static_cast<bool>(specifiers.function_specifiers.noreturn_site)};
+                        .is_noreturn = is_noreturn};
   } else
     return ObjectName{.type = type,
                       .site = site,
@@ -178,11 +178,17 @@ std::optional<ParseError> not_initializable_error(const Declaration &declaration
 }
 
 // Declare an identifier, and return the innermost scope's entry for it.
-const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Token &name,
+const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &declarator,
                                   const DeclarationSpecifiers &specifiers, QualifiedType type,
                                   DefinitionKind definition, CompileContext &ctx) {
+  const Token &name = *declarator.name;
+  // The noreturn attribute has the meaning of '_Noreturn' (C23 6.7.12.6).
+  const bool is_noreturn = specifiers.function_specifiers.noreturn_site ||
+                           specifiers.attributes.contains(StandardAttribute::Noreturn) ||
+                           declarator.attributes.contains(StandardAttribute::Noreturn);
   const auto linkage = declaration_linkage(specifiers, type, name, symbols);
-  const auto identifier = identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, symbols);
+  const auto identifier =
+      identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, is_noreturn, symbols);
   declare_identifier(symbols, name, identifier, ctx);
   return symbols.lookup_innermost(name.ident_id());
 }
@@ -230,7 +236,12 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
 
   const auto definition =
       definition_of(parser.tokens, storage.specifier, type, declarator, parser.symbols, has_initializer);
-  const auto *entry = declare(parser.symbols, name, specifiers, type, definition, parser.ctx);
+  const auto subject = is_typedef               ? AttributeSubject::TypedefName
+                       : is_function(type.type) ? AttributeSubject::Function
+                                                : AttributeSubject::Object;
+  report_misplaced_attributes(specifiers.attributes, subject, parser.ctx);
+  report_misplaced_attributes(declarator.attributes, subject, parser.ctx);
+  const auto *entry = declare(parser.symbols, declarator, specifiers, type, definition, parser.ctx);
   if (is_typedef) return nullptr;
   // A tentative definition with internal linkage (C23 6.9.2p3), or an object with no linkage and no initializer (C23
   // 6.7p8), must have a complete type.
@@ -346,11 +357,21 @@ void parse_declarators(ParserState &parser, const DeclarationSpecifiers &specifi
 
 } // namespace
 
-void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations) {
-  if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
+void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
+                       const AttributeSpecifiers &attributes) {
+  if (attributes.site && match(parser.tokens, Punct::Semi))
+    return report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
+  else if (!attributes.site && keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
     return parse_static_assert_declaration(parser);
-  else if (starts_forward_declaration(parser.tokens, parser.ctx)) return parse_forward_declaration(parser);
-  const auto specifiers = parse_declaration_specifiers(parser);
+  else if (starts_forward_declaration(parser.tokens, parser.ctx)) {
+    report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
+    return parse_forward_declaration(parser);
+  }
+  auto specifiers = parse_declaration_specifiers(parser);
+  specifiers.attributes = attributes;
+  // Attributes before declaration specifiers require a declarator (C23 6.7p1).
+  if (next_is(parser.tokens, Punct::Semi))
+    report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
   if (const auto error = file_scope_storage_error(specifiers, parser.symbols)) throw *error;
   // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(specifiers); error && next_is(parser.tokens, Punct::Semi))

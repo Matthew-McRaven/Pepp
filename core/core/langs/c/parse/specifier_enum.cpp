@@ -86,10 +86,13 @@ IntegerValue parse_enumerator_value(ParserState &parser, const EnumType &enumera
   else return *value;
 }
 
-// <enumerator> ::= <enumeration-constant> <gnu-attributes> ['=' <constant-expression>] (C23 6.7.2.2)
+// <enumerator> ::= <enumeration-constant> [<attribute-specifier-sequence>] <gnu-attributes>
+//                  ['=' <constant-expression>] (C23 6.7.2.2)
 // Append the enumeration constant, and declare it unless the enumeration is already defined.
 void parse_enumerator(ParserState &parser, const EnumType &enumeration, std::vector<ParsedEnumerator> &constants) {
   const auto name = expect_name(parser.tokens, parser.ctx);
+  report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
+                              AttributeSubject::Enumerator, parser.ctx);
   parse_gnu_attributes(parser.tokens, parser.ctx);
   auto value = parse_enumerator_value(parser, enumeration, name, constants);
   if (parser.ctx.options().std < LangStandard::C23 && !fits(value, parser.ctx.builtin_types().get(IntKind::Int)))

@@ -41,6 +41,7 @@
 
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -58,10 +59,13 @@ template <class Parse> void parse_remaining_declarators(ParserState &parser, Par
   expect_punct(parser.tokens, Punct::Semi);
 }
 
-// <declaration> ::= <declaration-specifiers> [<init-declarator-list>] ';' | <static_assert-declaration> (C23 6.7)
-// <function-definition> ::= <declaration-specifiers> <declarator> <gnu-attributes> <function-body> (C23 6.9.1)
-// Read either one, add its names to the innermost scope, and append any objects and functions. A thrown ParseError
-// keeps the names and declarations already added.
-void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations);
+// <declaration> ::= [<attribute-specifier-sequence>] <declaration-specifiers> [<init-declarator-list>] ';'
+//                 | <static_assert-declaration> | <attribute-specifier-sequence> ';' (C23 6.7)
+// <function-definition> ::= [<attribute-specifier-sequence>] <declaration-specifiers> <declarator> <gnu-attributes>
+//                           <function-body> (C23 6.9.1)
+// Read either one, add its names to the innermost scope, and append any objects and functions. Callers must consume
+// any leading attributes first. A thrown ParseError keeps the names and declarations already added.
+void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
+                       const AttributeSpecifiers &attributes);
 
 } // namespace pepp::tc::c

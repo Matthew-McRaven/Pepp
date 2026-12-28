@@ -41,6 +41,7 @@
 
 #include <optional>
 #include "core/langs/c/ast/translation_unit.hpp"
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -86,6 +87,8 @@ struct DeclarationSpecifiers {
   u8 alignment = 0;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
+  // The attributes before a declaration, which appertain to each declared entity (C23 6.7p7).
+  AttributeSpecifiers attributes = {};
 };
 
 // Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic

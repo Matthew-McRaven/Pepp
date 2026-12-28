@@ -66,6 +66,8 @@ std::vector<PointerDeclarator> parse_pointer(Cursor &tokens, CompileContext &ctx
   std::vector<PointerDeclarator> pointers;
   while (const Token *star = match(tokens, Punct::Star)) {
     PointerDeclarator pointer{.site = *star};
+    // The attributes after a '*' appertain to the pointer type (C23 6.7.6.1p1).
+    report_misplaced_attributes(parse_attribute_specifier_sequence(tokens, ctx), AttributeSubject::OtherType, ctx);
     while (const auto keyword = next_pointer_qualifier(tokens, ctx)) {
       if (!add_qualifier(pointer.qualifiers, *keyword))
         throw ParseError{ParseErrorCode::UnsupportedSpecifier, tokens.peek()};
@@ -79,7 +81,7 @@ std::vector<PointerDeclarator> parse_pointer(Cursor &tokens, CompileContext &ctx
 // Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
 bool starts_parameter_list(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   // A typedef name starts a parameter list, since C23 6.7.6.3p10 takes it as a type.
-  return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) ||
+  return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) || starts_attribute_specifier(tokens) ||
          starts_specifier(tokens.peek(), ctx, symbols);
 }
 
@@ -94,7 +96,8 @@ Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule
   if (!next_is(parser.tokens, Punct::LParen)) {
     if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Identifier)
       return Declarator{};
-    return Declarator{expect_name(parser.tokens, parser.ctx), {}};
+    const auto name = expect_name(parser.tokens, parser.ctx);
+    return Declarator{name, {}, parse_attribute_specifier_sequence(parser.tokens, parser.ctx)};
   }
   const SourceSite open = parser.tokens.advance();
   parse_gnu_attributes(parser.tokens, parser.ctx);
@@ -132,9 +135,13 @@ DeclaratorChunk parse_array_suffix(ParserState &parser) {
 
 // Consume array and function suffixes, appending their chunks left to right.
 void parse_suffixes(ParserState &parser, std::vector<DeclaratorChunk> &chunks) {
-  while (next_is(parser.tokens, Punct::LBrack) || next_is(parser.tokens, Punct::LParen))
-    chunks.push_back(next_is(parser.tokens, Punct::LBrack) ? parse_array_suffix(parser)
-                                                           : parse_function_suffix(parser, parser.tokens.advance()));
+  while (next_is(parser.tokens, Punct::LBrack) || next_is(parser.tokens, Punct::LParen)) {
+    const bool is_array = next_is(parser.tokens, Punct::LBrack);
+    chunks.push_back(is_array ? parse_array_suffix(parser) : parse_function_suffix(parser, parser.tokens.advance()));
+    // The attributes after a suffix appertain to the array or function type (C23 6.7.6.2p3, 6.7.6.3p4).
+    report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
+                                is_array ? AttributeSubject::OtherType : AttributeSubject::FunctionType, parser.ctx);
+  }
 }
 
 } // namespace

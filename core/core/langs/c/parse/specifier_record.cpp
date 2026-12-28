@@ -94,6 +94,7 @@ struct MemberDeclarator {
 MemberDeclarator parse_optional_declarator(ParserState &parser, const QualifiedType &base) {
   if (next_is(parser.tokens, Punct::Colon)) return MemberDeclarator{.type = base};
   const auto declarator = parse_declarator(parser, DeclaratorName::Required);
+  report_misplaced_attributes(declarator.attributes, AttributeSubject::Member, parser.ctx);
   return MemberDeclarator{declarator.name, derive_type(base, declarator.chunks, parser.ctx)};
 }
 
@@ -143,16 +144,21 @@ void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &s
   if (is_flexible) list.flexible_name = *name;
 }
 
-// <member-declaration> ::= <specifier-qualifier-list> [<member-declarator-list>] ';' | <static_assert-declaration>
-//                          (C23 6.7.2.1)
+// <member-declaration> ::= [<attribute-specifier-sequence>] <specifier-qualifier-list> [<member-declarator-list>] ';'
+//                        | <static_assert-declaration> (C23 6.7.2.1)
 // Read one member declaration and append its members, if any. Only an anonymous structure or union may omit the
 // declarator list (C23 6.7.2.1p2).
 void parse_member_declaration(ParserState &parser, MemberList &list) {
   if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
     return parse_static_assert_declaration(parser);
+  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
   const auto specifiers = parse_specifier_qualifier_list(parser);
   // An untagged struct or union specifier without a declarator declares an anonymous member (C23 6.7.2.1p15).
-  if (defines_untagged_record(specifiers) && match(parser.tokens, Punct::Semi)) {
+  const bool is_anonymous = defines_untagged_record(specifiers) && match(parser.tokens, Punct::Semi);
+  // Attributes appertain to the members declared by declarators (C23 6.7.2.1p9).
+  report_misplaced_attributes(
+      attributes, is_anonymous ? AttributeSubject::AttributeDeclaration : AttributeSubject::Member, parser.ctx);
+  if (is_anonymous) {
     if (const auto error = underaligned_error(specifiers, specifiers.type.type, parser.ctx.layout())) throw *error;
     add_member(parser.ctx, list, {.type = specifiers.type, .alignment = specifiers.alignment}, specifiers.type_site);
   } else {
@@ -206,14 +212,14 @@ TagDecl bind_record_tag(CompileContext &ctx, ScopedSymbolTable &symbols, TagUse 
 
 } // namespace
 
-TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keyword, SourceSite keyword_site) {
+TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keyword, SourceSite keyword_site,
+                                             bool has_attributes) {
   if (match(parser.tokens, Punct::LBrace)) return parse_untagged_definition(parser, keyword, keyword_site);
   const auto name = expect_name(parser.tokens, parser.ctx);
-  // A specifier without a member list declares a tag only if none is visible (C23 6.7.2.3p12, p13).
+  // A specifier without a member list or attributes declares a tag only if none is visible (C23 6.7.2.3p12, p13).
   const bool has_member_list = match(parser.tokens, Punct::LBrace);
-  const auto use = has_member_list                              ? TagUse::Definition
-                   : parser.symbols.lookup_tag(name.ident_id()) ? TagUse::Reference
-                                                                : TagUse::Declaration;
+  const bool is_reference = !has_attributes && parser.symbols.lookup_tag(name.ident_id());
+  const auto use = has_member_list ? TagUse::Definition : is_reference ? TagUse::Reference : TagUse::Declaration;
   const auto declared = bind_record_tag(parser.ctx, parser.symbols, use, keyword, keyword_site, name);
   RecordType *const record = std::get<RecordType *>(declared.type);
   if (!has_member_list) return TagSpecifier{record, use};

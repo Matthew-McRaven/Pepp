@@ -17,6 +17,7 @@
 #pragma once
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
 #include "core/langs/c/parse/scope.hpp"
@@ -25,7 +26,11 @@
 // callers must consume a token before a parser whose comment does not state its next token.
 namespace pepp::tc::c {
 
-// <statement> ::= <labeled-statement> | <unlabeled-statement> (C23 6.8p1)
+// Warn about each attribute that may not precede the label, statement or ';' at the next token.
+void report_misplaced_statement_attributes(ParserState &parser, const FunctionScopeInfo &function,
+                                           const AttributeSpecifiers &attributes);
+
+// <statement> ::= [<attribute-specifier-sequence>] (<labeled-statement> | <unlabeled-statement>) (C23 6.8p1)
 // Returns the statement. Rejects a declaration.
 Statement parse_statement(ParserState &parser, const FunctionScopeInfo &function);
 
@@ -50,16 +55,17 @@ Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &
 CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function);
 
 // <block-item> ::= <label> <gnu-attributes> (C23 6.8.2)
-// Returns the label with the statement after it, or with no statement when a declaration or '}' follows, which is an
-// error before C23. The next tokens must start a label.
+// Returns the label with the statement after it, or with no statement when an attribute specifier, a declaration or '}'
+// follows. Before C23, a declaration or '}' there is an error. The next tokens must start a label.
 Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function);
 
 // Returns true if the token starts a <declaration>, including a static assertion (C23 6.7p1).
 bool starts_declaration(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
 // <declaration> (C23 6.7)
-// Returns a declaration statement, and adds its names to the innermost scope.
-Statement parse_declaration_statement(ParserState &parser);
+// Returns a declaration statement, and adds its names to the innermost scope. Callers must consume any leading
+// attributes.
+Statement parse_declaration_statement(ParserState &parser, const AttributeSpecifiers &attributes);
 
 // <expression-statement> ::= <expression> ';' | <gnu-attributes> ';' (C23 6.8.3)
 // Returns the statement, with no expression for a null statement.

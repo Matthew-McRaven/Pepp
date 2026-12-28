@@ -38,6 +38,7 @@
  * SOFTWARE.
  */
 
+#include "core/langs/c/lex/standard_attribute.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin_function.hpp"
@@ -108,11 +109,17 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
     // A one-token operand makes four tokens, with the operand at index 2.
     return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_builtin(call[2], _ctx));
   }
-  case BuiltinMacro::HasAttribute: [[fallthrough]];
-  case BuiltinMacro::HasStdAttribute:
+  case BuiltinMacro::HasAttribute:
     collect_operand(_sources, *tok);
-    // Answer 0 until the compiler supports attributes.
+    // Answer 0, since the compiler implements no GNU attribute.
     return make_synthetic_int(_ctx.short_arena(), *tok, 0);
+  case BuiltinMacro::HasStdAttribute: {
+    const auto call = collect_operand(_sources, *tok);
+    // Only a one-token operand can match a standard attribute.
+    const auto attribute = call.size() == 4 ? find_standard_attribute(call[2].text) : std::nullopt;
+    const u32 date = attribute ? standard_attributes[static_cast<std::size_t>(*attribute)].date : 0;
+    return make_synthetic_int(_ctx.short_arena(), *tok, date);
+  }
   default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
   }
 }
