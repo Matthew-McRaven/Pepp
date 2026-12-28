@@ -30,7 +30,7 @@ public:
   DominanceFrontier(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &tree);
 
   // Returns in layout order the blocks with a predecessor dominated by the argument, excluding those the argument
-  // properly dominates. Empty for an unreachable block, which is also in no frontier.
+  // properly dominates.
   std::span<Block *const> find(const Block *block) const;
 
 private:

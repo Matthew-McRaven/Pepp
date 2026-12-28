@@ -30,8 +30,8 @@ struct RegisterPressure {
   u32 floating = 0;
 };
 
-// The temporaries live at the head and end of each block, as bit sets indexed by TmpID. An unreachable block's sets are
-// empty. Any change to the function invalidates the liveness.
+// The temporaries live at the head and end of each block, as bit sets indexed by TmpID. Any change to the function
+// invalidates the liveness.
 class Liveness {
 public:
   Liveness(const Function &fn, const ControlFlowGraph &cfg);

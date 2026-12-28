@@ -29,15 +29,14 @@ class DominatorTree {
 public:
   DominatorTree(const Function &fn, const ControlFlowGraph &cfg);
 
-  // Returns the immediate dominator, or null for an unreachable or entry block.
+  // Returns the immediate dominator, or null for the entry block.
   Block *idom(const Block *block) const;
   // Returns the immediately dominated blocks in layout order.
   std::span<Block *const> children(const Block *block) const;
-  // An unreachable block dominates only itself and has no other dominator.
   bool dominates(const Block *a, const Block *b) const;
   // Returns true if the two blocks differ and the first dominates the second.
   bool properly_dominates(const Block *a, const Block *b) const;
-  // Returns the non-null block if one is null, and null if the blocks differ and either is unreachable.
+  // Returns the non-null block if one is null.
   const Block *find_nearest_common_dominator(const Block *a, const Block *b) const;
 
 private:
@@ -47,7 +46,7 @@ private:
   };
 
   const DominatorTreeNode &node(const Block *block) const { return _nodes.at(block->id); }
-  // Returns the depth in the tree, or zero for an unreachable or entry block.
+  // Returns the depth in the tree, starting at zero for the entry block.
   u32 level(const Block *block) const;
   // Returns the nearest common dominator of two blocks, or the second block if the first is null. Both idom chains must
   // reach the entry block.

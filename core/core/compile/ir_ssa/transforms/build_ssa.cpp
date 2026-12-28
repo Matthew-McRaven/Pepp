@@ -51,7 +51,6 @@
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
 
@@ -221,7 +220,6 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 } // namespace
 
 std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext &context) {
-  remove_unreachable_blocks(fn);
   if (fn.blocks.empty()) return {};
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);

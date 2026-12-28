@@ -116,10 +116,7 @@ SearchStep search_top(const SearchState &state, const Block &block, const Memory
   if (base && std::ranges::contains(block.params, base)) return std::unexpected(Clobbered{});
   for (const AddedParam &param : state.added_params[block.id])
     if (param.location == location) return param.available;
-  const auto preds = state.cfg.preds(&block);
-  // An unreachable predecessor has no value to pass.
-  if (preds.empty() || !std::ranges::all_of(preds, [&](const Block *pred) { return state.cfg.is_reachable(pred); }))
-    return std::unexpected(Clobbered{});
+  if (state.cfg.preds(&block).empty()) return std::unexpected(Clobbered{});
   return std::nullopt;
 }
 
@@ -130,7 +127,7 @@ enum class LoadValues : u8 { Use, Skip };
 SearchStep search_instructions(const SearchState &state, SearchPoint point, std::size_t first, LoadValues loads) {
   bool past_blit = false;
   SearchStep ret;
-  // The walk ends, since every cycle of reachable blocks has a join.
+  // The walk ends, since every cycle has a join.
   while (ret && !*ret && (point.index > first || past_blit)) {
     if (point.index > first) {
       const Ins &ins = point.block->ins[--point.index];

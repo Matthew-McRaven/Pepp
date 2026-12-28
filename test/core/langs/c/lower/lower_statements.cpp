@@ -290,22 +290,13 @@ TEST_CASE("C lowering switch", "[scope:core][scope:core.langs][kind:int][arch:pe
   ret 0
 }
 )");
-  // A constant selects its case, so the switch becomes a jump. The other cases stay as unreachable blocks.
+  // A constant selects its case, so the switch becomes a jump and lowering drops the other cases.
   CHECK(function_text(module, 2) == R"(define @folded() -> i16 {
 ^bb0:
-  jump ^sw.bb.1
+  jump ^sw.bb
 
 ^sw.bb:
-  ret 1
-
-^sw.bb.1:
   ret 5
-
-^sw.default:
-  ret 7
-
-^sw.epilog:
-  ret 0
 }
 )");
   // 'continue' in a switch jumps to the header block of the enclosing loop.

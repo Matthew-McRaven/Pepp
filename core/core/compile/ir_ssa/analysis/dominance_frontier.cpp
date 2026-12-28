@@ -48,17 +48,14 @@ DominanceFrontier::DominanceFrontier(const Function &fn, const ControlFlowGraph 
   // The last block added to each frontier, indexed by Block::id.
   std::vector<const Block *> added(fn.blocks.size(), nullptr);
   for (Block *block : fn.blocks)
-    for (const Block *pred : cfg.preds(block)) {
-      if (!cfg.is_reachable(pred)) continue;
+    for (const Block *pred : cfg.preds(block))
       // Stop at a frontier already holding the block. An earlier predecessor's walk already added the block to that
       // frontier and to each frontier above it.
-      for (const Block *runner = pred;
-           runner && added[runner->id] != block && !tree.properly_dominates(runner, block);
+      for (const Block *runner = pred; added[runner->id] != block && !tree.properly_dominates(runner, block);
            runner = tree.idom(runner)) {
         edges.emplace_back(runner->id, block);
         added[runner->id] = block;
       }
-    }
   _frontiers = bts::VecGraph<Block *>(fn.blocks.size(), edges);
 }
 

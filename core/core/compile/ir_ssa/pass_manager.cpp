@@ -44,7 +44,6 @@
 #include "core/compile/ir_ssa/transforms/sroa.hpp"
 #include "core/compile/ir_ssa/transforms/strength_reduction.hpp"
 #include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
 #include "core/langs/ssa/printer.hpp"
@@ -143,9 +142,6 @@ constexpr std::array pass_infos{
              .run = run_on_functions<promote>,
              .counter_names = promote_counter_names,
              .introduces_undef = true},
-    PassInfo{.pass = Pass::RemoveUnreachableBlocks,
-             .inputs = mask({IlForm::General, IlForm::SSA, IlForm::TAC}),
-             .run = run_on_functions<remove_unreachable_blocks>},
     PassInfo{.pass = Pass::ScalarReplacementOfAggregates,
              .inputs = general_or_ssa,
              .run = run_on_functions<sroa>,

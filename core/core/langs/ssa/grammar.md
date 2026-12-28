@@ -57,7 +57,7 @@ escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` h
 
 // Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
 // Give form `ssa`, `ssa_dominance_broken` or `tac`, or omit the line for general IL. In both SSA forms, each used
-// temporary has one definition. In `ssa` form, that definition dominates every reachable use. In `tac` form and
+// temporary has one definition. In `ssa` form, that definition dominates every use. In `tac` form and
 // general IL, a temporary may have several. In `tac` form, only the entry block has parameters and `alloc`s, and each
 // `alloc` has a non-negative constant size.
 module          ::= target? form? (type-def | declare | data-def | function)*

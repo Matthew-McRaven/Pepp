@@ -40,7 +40,6 @@ constexpr std::array pass_names{
     PassName{Pass::LowerSwitches, "lowerswitch"},
     PassName{Pass::PlaceBlocks, "place_blocks"},
     PassName{Pass::Promote, "promote"},
-    PassName{Pass::RemoveUnreachableBlocks, "remove_unreachable_blocks"},
     PassName{Pass::ScalarReplacementOfAggregates, "sroa"},
     PassName{Pass::SimplifyCFG, "simplcfg"},
     PassName{Pass::SimplifyJumps, "simpljmp"},

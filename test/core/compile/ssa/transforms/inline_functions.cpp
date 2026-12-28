@@ -103,6 +103,23 @@ define internal @clamp(%x: i16) -> i16 {
 )");
 }
 
+TEST_CASE("IL inlining removes the code after a call that never returns",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  const auto functions = run_inline(R"(define @main(%x: i16) -> i16 {
+^start:
+  call @spin() : () -> ()
+  ret %x
+}
+define internal @spin() {
+^start:
+  jump ^loop
+^loop:
+  jump ^loop
+}
+)");
+  CHECK_FALSE(functions[0].text->contains("ret"));
+}
+
 TEST_CASE("IL inlining of aggregate arguments and results", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const auto functions = run_inline(R"(!pair = {i16, i16}
 declare @sink(i16)

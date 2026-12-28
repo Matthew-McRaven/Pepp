@@ -23,7 +23,6 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/transforms/parallel_copy.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -63,7 +62,6 @@ void move_comparison(Block &block, const UseDefLists &lists) {
 } // namespace
 
 void build_tac(Function &fn) {
-  remove_unreachable_blocks(fn);
   if (fn.blocks.empty()) return;
   const std::vector<u32> incoming = count_incoming_edges(fn);
   // Iterate over a copy, since adding a block invalidates iterators into fn.blocks.

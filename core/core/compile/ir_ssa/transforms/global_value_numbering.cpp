@@ -56,6 +56,7 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
+#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
 #include "core/ds/hash/fnv.hpp"
@@ -81,13 +82,6 @@ struct InsEqual {
 // Orders temporaries before constants, and lower indices before higher ones.
 bool is_out_of_order(Ref first, Ref second) {
   return std::pair{first.kind, first.index} > std::pair{second.kind, second.index};
-}
-
-std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, const Block &block) {
-  std::vector<const BlockCall *> ret;
-  for (const auto &[pred, successor_index] : cfg.incoming_edges(&block))
-    if (cfg.is_reachable(pred)) ret.push_back(&pred->terminator.successors[successor_index]);
-  return ret;
 }
 
 // A temporary's value in the blocks dominated by `block`. A null constant means only that it is nonzero.
@@ -172,7 +166,7 @@ void record_condition(ValueNumbering &numbering, const Block &block, Ref conditi
   else if (is_equal) numbering.facts[lhs.index].push_back({&block, cmp->args[1]});
 }
 
-// Records facts from the `brif` or `switch` ending the block. Only a successor with one reachable incoming edge gets
+// Records facts from the `brif` or `switch` ending the block. Only a successor with one incoming edge gets
 // facts, since another edge may bring a different value.
 void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
   const Terminator &terminator = block.terminator;
@@ -181,7 +175,7 @@ void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const 
   const auto &successors = terminator.successors;
   for (std::size_t i = 0; i < successors.size(); ++i) {
     const Block &successor = *successors[i].block;
-    if (reachable_edges(cfg, successor).size() != 1) continue;
+    if (cfg.incoming_edges(&successor).size() != 1) continue;
     else if (terminator.op == TerminatorOp::Brif) record_condition(numbering, successor, value, i == 0);
     // Skips successors[0], the default, which many values reach.
     else if (terminator.op == TerminatorOp::Switch && i > 0) {
@@ -193,12 +187,12 @@ void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const 
 }
 
 // Returns the one value passed to the parameter, ignoring edges passing it back, or null if the values differ.
-Ref only_argument(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
+Ref only_argument(const ValueNumbering &numbering, std::span<const IncomingEdge> edges, const Block &block,
                   std::size_t index) {
   const Ref param = Ref::tmp(block.params[index]);
   Ref ret;
-  for (const BlockCall *edge : edges) {
-    const Ref arg = numbering.resolve(edge->args[index]);
+  for (const IncomingEdge &edge : edges) {
+    const Ref arg = numbering.resolve(edge.incoming_value(index));
     if (arg == param) continue;
     else if (ret && ret != arg) return {};
     ret = arg;
@@ -207,11 +201,11 @@ Ref only_argument(const ValueNumbering &numbering, std::span<const BlockCall *co
 }
 
 // Returns the value of an earlier parameter with equal arguments on every edge, or null.
-Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
+Ref earlier_param(const ValueNumbering &numbering, std::span<const IncomingEdge> edges, const Block &block,
                   std::size_t index) {
   for (std::size_t earlier = 0; earlier < index; ++earlier)
-    if (std::ranges::all_of(edges, [&](const BlockCall *edge) {
-          return numbering.resolve(edge->args[earlier]) == numbering.resolve(edge->args[index]);
+    if (std::ranges::all_of(edges, [&](const IncomingEdge &edge) {
+          return numbering.resolve(edge.incoming_value(earlier)) == numbering.resolve(edge.incoming_value(index));
         }))
       return numbering.resolve(Ref::tmp(block.params[earlier]));
   return {};
@@ -219,7 +213,7 @@ Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *co
 
 // Returns true if this call replaces any parameter.
 bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
-  const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
+  const std::vector<IncomingEdge> edges = cfg.incoming_edges(&block);
   bool replaced = false;
   for (std::size_t i = 0; i < block.params.size(); ++i) {
     if (numbering.replacements[block.params[i].value]) continue;
@@ -314,8 +308,8 @@ void rewrite_terminator(ValueNumbering &numbering, Block &block) {
   } else if (terminator.op != TerminatorOp::Switch || value.kind != RefKind::Con) terminator.arg = value;
 }
 
-// Rewrites every operand and terminator, since the walk skips unreachable blocks and reaches a loop's parameters before
-// numbering back-edge arguments.
+// Rewrites every operand and terminator, since the walk reaches a loop's parameters before numbering back-edge
+// arguments.
 void rewrite_uses(ValueNumbering &numbering) {
   for (Block *block : numbering.fn.blocks) {
     const auto rewrite = [&](Ref &arg) { rewrite_operand(numbering, arg, *block); };
@@ -328,16 +322,17 @@ void rewrite_uses(ValueNumbering &numbering) {
 // Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the entry block. Callers
 // must pass the reverse postorder from before the folds.
 void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
-  const ControlFlowGraph folded(fn);
+  const bts::DynamicBitset reachable = find_reachable_blocks(fn);
   bts::DynamicBitset needed(fn.tmps.size());
   const auto need = [&](Ref ref) {
     if (ref.is_tmp()) needed.set(ref.index);
   };
-  for (const Block *block : folded.rpo) for_each_use(fn, *block, need);
+  for (const Block *block : fn.blocks)
+    if (reachable.test(block->id)) for_each_use(fn, *block, need);
   // One backward pass finds every needed definition, since each precedes its readers in rpo.
   std::vector<Ins> moved;
   for (Block *block : std::views::reverse(rpo)) {
-    if (folded.is_reachable(block)) continue;
+    if (reachable.test(block->id)) continue;
     for (std::size_t i = block->ins.size(); i-- > 0;) {
       Ins &ins = block->ins[i];
       if (!ins.to || !needed.test(ins.to.index) || is_pinned(fn, ins)) continue;
@@ -372,7 +367,10 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
   } while (replaced);
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
-  if (numbering.count(GlobalValueNumberingCounter::JumpsFolded) > 0) hoist_needed_definitions(fn, cfg.rpo);
+  if (numbering.count(GlobalValueNumberingCounter::JumpsFolded) > 0) {
+    hoist_needed_definitions(fn, cfg.rpo);
+    remove_unreachable_blocks(fn);
+  }
   for (u32 i = 0; i < numbering.counts.size(); ++i)
     context.count(fn, static_cast<GlobalValueNumberingCounter>(first_pass_counter + i), numbering.counts[i]);
 }

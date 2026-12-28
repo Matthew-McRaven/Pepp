@@ -124,8 +124,6 @@ struct LateScheduler {
 GlobalSchedule::GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &dominators,
                                const LoopInfo &loops, const UseDefLists &lists)
     : _blocks(fn.tmps.size()) {
-  if (cfg.rpo.size() != fn.blocks.size())
-    throw std::logic_error("global_schedule: the function has an unreachable block");
   EarlyScheduler early{fn, dominators, lists, std::vector<const Block *>(fn.tmps.size()),
                        bts::DynamicBitset(fn.tmps.size())};
   // Visiting blocks in reverse postorder schedules most operands before their readers, keeping the recursion shallow.

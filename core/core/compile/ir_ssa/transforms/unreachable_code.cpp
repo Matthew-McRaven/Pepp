@@ -17,13 +17,11 @@
 
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 
 void remove_unreachable_blocks(Function &fn) {
-  bts::DynamicBitset reachable(fn.blocks.size());
-  for (const Block *block : post_order(fn)) reachable.set(block->id);
+  const bts::DynamicBitset reachable = find_reachable_blocks(fn);
   std::erase_if(fn.blocks, [&](const Block *block) { return !reachable.test(block->id); });
   renumber_blocks(fn);
 }

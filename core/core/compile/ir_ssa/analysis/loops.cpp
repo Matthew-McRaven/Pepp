@@ -53,7 +53,7 @@ LoopInfo::LoopInfo(const Function &fn, const ControlFlowGraph &cfg) : _weights(f
     for (const Block *pred : cfg.preds(header))
       if (cfg.rpo_number(pred) >= cfg.rpo_number(header)) work.push_back(pred);
     const bool heads_loop = !work.empty();
-    // Walk backward from the sources of the back edges. Stop at unreachable blocks and at blocks before the header.
+    // Walk backward from the sources of the back edges.
     while (!work.empty()) {
       const Block *block = work.back();
       work.pop_back();

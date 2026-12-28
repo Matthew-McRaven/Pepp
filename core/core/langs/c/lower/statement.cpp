@@ -242,7 +242,7 @@ std::expected<void, Unimplemented> lower_statement(FunctionState &state, const S
     return lower_labeled_statement(state, *labeled);
   else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
     return lower_compound_statement(state, *compound);
-  // Code after a jump is unreachable, so open a block that remove_unreachable_blocks drops later.
+  // Code after a jump is unreachable, so open a block that lower_function() removes.
   if (!state.builder.current()) state.builder.switch_to_block(state.fn.new_block({}));
   if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))
     return lower_return(state, *returned);

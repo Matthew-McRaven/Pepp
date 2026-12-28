@@ -413,8 +413,7 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
     const auto index = def_index(lists, tmp);
     for (const Use &use : lists.uses(tmp))
       // A parameter's index is empty, which compares less than every index.
-      if (cfg.is_reachable(use.point.block) &&
-          (use.point.block == def ? use.point.index <= index : !tree.dominates(def, use.point.block)))
+      if (use.point.block == def ? use.point.index <= index : !tree.dominates(def, use.point.block))
         ret.push_back({.code = VerifierErrorCode::Use_NotDominated,
                        .subject = use.point,
                        .argument = std::string(names.tmp(tmp))});

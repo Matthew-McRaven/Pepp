@@ -19,8 +19,7 @@
 #include "../run_pass.hpp"
 
 TEST_CASE("IL block placement", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // The brif lists the exit first and ^back is last in the text, but ^back has the larger loop weight, so ^back follows
-  // ^head. Among equal weights, the then arm and the switch's default come first. ^dead is unreachable.
+  // ^back has the larger loop weight, so it follows ^head. The then arm and the switch's default win their ties.
   const auto record = run_pass(R"(define @f(%c: i32) -> i32 {
 ^start:
   brif %c, ^then, ^else
@@ -43,9 +42,6 @@ TEST_CASE("IL block placement", "[scope:core][scope:core.compile][kind:unit][arc
 
 ^default:
   ret 0
-
-^dead:
-  jump ^head
 
 ^back:
   jump ^head

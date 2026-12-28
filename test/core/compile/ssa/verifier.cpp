@@ -157,7 +157,6 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   CHECK(
       text.contains("call undef(<<UNKNOWN SSA VALUE>>, <<UNKNOWN SSA VALUE>>) {loc = <<NULL VALUE>>} : (i16) -> ()\n"));
 
-  // verify_ssa() reports nothing for the %d in ^dead, since the block is unreachable.
   Module parsed;
   pepp::tc::support::SourceFileTable parsed_sources;
   const Function &broken = parse_function(R"(define @f(%c: i32) -> i32 {
@@ -173,9 +172,6 @@ TEST_CASE("IL verifier", "[scope:core][scope:core.compile][kind:unit][arch:*]") 
   jump ^end
 
 ^end:
-  ret %d
-
-^dead:
   ret %d
 }
 )",

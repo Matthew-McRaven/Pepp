@@ -34,7 +34,6 @@ enum class Pass {
   LowerSwitches,
   PlaceBlocks,
   Promote,
-  RemoveUnreachableBlocks,
   ScalarReplacementOfAggregates,
   SimplifyCFG,
   SimplifyJumps,

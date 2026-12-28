@@ -115,9 +115,6 @@ TEST_CASE("IL redundant load elimination across blocks", "[scope:core][scope:cor
       {"brif %q, ^then, ^else ^then: store %f, @g : (f32, i16) -> () jump ^join "
        "^else: store %n, @g : (i32, i16) -> () jump ^join ^join: %r = load @g : (i16) -> i32",
        "load @g"},
-      {"store %v, @g : (i16, i16) -> () jump ^join ^dead: store %v, @g : (i16, i16) -> () jump ^join "
-       "^join: %r = load @g : (i16) -> i16",
-       "load @g"},
       // The search first skips %a, leaving %v as the only value.
       {"store %v, @g : (i16, i16) -> () jump ^loop ^loop: %r = load @g : (i16) -> i16 "
        "%a = load @g : (i16) -> i16 brif %q, ^loop, ^exit ^exit:",

@@ -1,6 +1,6 @@
 #name: il saves the pass log as JSON and reports pass timings
-#run: il --passes=remove_unreachable_blocks --print-changed --filter-print-funcs=main --save-log=pass.json -o out.ssa observability.ssa
-#run: il --passes=remove_unreachable_blocks --print-changed --filter-print-funcs=main --time-passes --save-log=- observability.ssa
+#run: il --passes=simplcfg --print-changed --filter-print-funcs=main --save-log=pass.json -o out.ssa observability.ssa
+#run: il --passes=simplcfg --print-changed --filter-print-funcs=main --time-passes --save-log=- observability.ssa
 
 #...
 \{
@@ -12,10 +12,10 @@
       "duration_ns": [0-9]+,
 #...
       "index": 1,
-      "pass": "remove_unreachable_blocks"
+      "pass": "simplcfg"
     \}
   \]
 \}
-; \*\*\* IL Diff After remove_unreachable_blocks on @main \*\*\*
+; \*\*\* IL Diff After simplcfg on @main \*\*\*
 #...
-run 1 \(remove_unreachable_blocks\): [0-9]+ ns
+run 1 \(simplcfg\): [0-9]+ ns

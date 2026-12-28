@@ -1,4 +1,4 @@
 #name: il runs no pass with --opt-bisect=0
-#run: il --passes=remove_unreachable_blocks --opt-bisect=0 --print-changed -o out.ssa observability.ssa
+#run: il --passes=simplcfg --opt-bisect=0 --print-changed -o out.ssa observability.ssa
 
-BISECT: NOT running pass \(1\) remove_unreachable_blocks
+BISECT: NOT running pass \(1\) simplcfg

@@ -53,8 +53,7 @@ namespace pepp::tc::ssa {
 // From Click, "Global Code Motion / Global Value Numbering", PLDI 1995.
 class GlobalSchedule {
 public:
-  // Needs SSA form without unreachable blocks or dead code, but a definition need not dominate its uses. Throws
-  // std::logic_error if no block can hold a definition (e.g., operands on separate branches).
+  // Needs SSA form without dead code, but a definition need not dominate its uses.
   GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &dominators,
                  const LoopInfo &loops, const UseDefLists &lists);
 

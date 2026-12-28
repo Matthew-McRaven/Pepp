@@ -125,5 +125,4 @@ TEST_CASE("IL global schedule", "[scope:core][scope:core.compile][kind:unit][arc
 }
 )"),
                   std::logic_error);
-  CHECK_THROWS_AS(schedule("define @unreachable() {\n^start:\n  ret\n\n^dead:\n  ret\n}\n"), std::logic_error);
 }

@@ -17,10 +17,12 @@
 
 #include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include <catch/catch.hpp>
+#include <stdexcept>
 #include <vector>
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 
-TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
   Function fn;
@@ -35,6 +37,7 @@ TEST_CASE("IL unreachable block removal", "[scope:core][scope:core.compile][kind
   builder.switch_to_block(done);
   builder.place_terminator({TerminatorOp::Ret});
 
+  CHECK_THROWS_AS(ControlFlowGraph(fn), std::logic_error);
   remove_unreachable_blocks(fn);
   CHECK(fn.blocks == std::vector{entry, done});
   CHECK(done->id == 1);

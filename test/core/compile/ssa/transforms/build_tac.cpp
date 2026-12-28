@@ -23,8 +23,7 @@
 TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const auto rewrite = [](std::string_view text) { return *run_pass(text, pepp::tc::Pass::BuildTAC).text; };
 
-  // Covers all three places for copies. They go at the end of ^start, at the top of ^done, which only the brif enters
-  // once ^dead is removed, and in a new block on the edge from the brif back to ^loop.
+  // The copies go at the end of ^start, at the top of ^done, and on the edge from the brif back to ^loop.
   CHECK(rewrite(R"(define @f(%n: i32) -> i32 {
 ^start:
   jump ^loop(0, %n)
@@ -36,9 +35,6 @@ TEST_CASE("IL TAC construction", "[scope:core][scope:core.compile][kind:unit][ar
 
 ^done(%r: i32):
   ret %r
-
-^dead:
-  jump ^done(0)
 }
 )") == R"(define @f(%n: i32) -> i32 {
 ^start:

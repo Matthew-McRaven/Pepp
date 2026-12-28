@@ -24,7 +24,7 @@ namespace pepp::tc::ssa {
 enum class IlForm {
   // A temporary may have several definitions.
   General,
-  // Each used temporary has one definition, which dominates every reachable use.
+  // Each used temporary has one definition, which dominates every use.
   SSA,
   // Each used temporary has one definition, which need not dominate every use.
   SSADominanceBroken,

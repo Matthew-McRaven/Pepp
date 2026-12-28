@@ -47,7 +47,6 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/code_motion.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
 
@@ -77,8 +76,7 @@ bts::DynamicBitset find_used(const Function &fn, const ControlFlowGraph &cfg, co
     if (const Ins *ins = lists.def_ins(tmp)) for_each_operand(fn, *ins, mark_used);
     else if (const Block *block = lists.def_block(tmp)) {
       const auto index = std::ranges::find(block->params, tmp) - block->params.begin();
-      for (const auto &[pred, successor_index] : cfg.incoming_edges(block))
-        mark_used(pred->terminator.successors[successor_index].args.at(index));
+      for (const IncomingEdge &edge : cfg.incoming_edges(block)) mark_used(edge.incoming_value(index));
     }
   }
   return used;
@@ -183,7 +181,6 @@ void order_instructions(Function &fn) {
 } // namespace
 
 void global_code_motion(Function &fn, const Module &, PassContext &context) {
-  remove_unreachable_blocks(fn);
   const RemovalCounts removed = eliminate_dead_code(fn);
   const u64 moved = move_instructions(fn, schedule_function(fn));
   order_instructions(fn);
