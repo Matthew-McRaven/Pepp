@@ -97,7 +97,7 @@ void append_slot_equates(const ssa::Function &fn, const ssa::Module &module, con
       // The temporaries of one slot may share a symbol.
       if (label && label->is_constant()) continue;
       // Append the line before setting the value, since append_equate() throws on a null label.
-      DotEquate *line = streamer.append_equate(label, Immediate{.value = *offset, .size = 2});
+      EquateDirective *line = streamer.append_equate(label, Immediate{.value = *offset, .size = 2});
       label->value = std::make_shared<core::symbol::ConstantValue>(*offset, 2);
       const std::string_view name = module.names.text(fn.tmps[tmp].name);
       // The context may outlive the Module, which owns the name.

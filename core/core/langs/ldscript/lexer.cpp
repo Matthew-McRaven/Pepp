@@ -20,6 +20,7 @@
 
 namespace pepp::tc::ldscript {
 namespace {
+using lex::Punct;
 
 // Character set for unquoted names. Excludes = and : so that x=1 and .text: lex without spaces.
 bool is_ident_char(char c) noexcept {
@@ -45,8 +46,8 @@ bool is_ident_char(char c) noexcept {
 std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) noexcept {
   if (rest.empty()) return std::nullopt;
   // Match assignment operators before names, since * and - are in the identifier character set.
-  if (rest.starts_with("<<=")) return {{Punct::ShlEq, 3}};
-  if (rest.starts_with(">>=")) return {{Punct::ShrEq, 3}};
+  if (rest.starts_with("<<=")) return {{Punct::LAngle2Eq, 3}};
+  if (rest.starts_with(">>=")) return {{Punct::RAngle2Eq, 3}};
   if (rest.size() >= 2 && rest[1] == '=') {
     switch (rest[0]) {
     case '+': return {{Punct::PlusEq, 2}};
@@ -73,41 +74,10 @@ std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) 
 
 } // namespace
 
-std::string_view to_string(Punct p) noexcept {
-  switch (p) {
-  case Punct::LBrace: return "{";
-  case Punct::RBrace: return "}";
-  case Punct::LParen: return "(";
-  case Punct::RParen: return ")";
-  case Punct::Semi: return ";";
-  case Punct::Colon: return ":";
-  case Punct::Comma: return ",";
-  case Punct::Eq: return "=";
-  case Punct::PlusEq: return "+=";
-  case Punct::MinusEq: return "-=";
-  case Punct::StarEq: return "*=";
-  case Punct::SlashEq: return "/=";
-  case Punct::AmpEq: return "&=";
-  case Punct::PipeEq: return "|=";
-  case Punct::ShlEq: return "<<=";
-  case Punct::ShrEq: return ">>=";
-  }
-  return {};
-}
-
 std::string token_repr(const Token &tok) {
-  using lex::TokenCategory;
-  switch (tok.category) {
-  case TokenCategory::Eof: return "EoF()";
-  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
-  case TokenCategory::String: return fmt::format("StringConstant({})", tok.text);
-  case TokenCategory::Punct: return fmt::format("Literal({})", tok.text);
-  case lex::category_of(Category::ExpressionPlaceholder): return fmt::format("ExpressionPlaceholder({})", tok.text);
-  case TokenCategory::Comment:
-    return tok.comment_kind() == CommentKind::Line ? fmt::format("InlineComment({})", tok.text)
-                                                   : fmt::format("BlockComment({})", tok.text);
-  default: return fmt::format("Invalid({})", tok.text);
-  }
+  if (tok.category != lex::TokenCategory::Comment) return lex::token_repr(tok);
+  else if (tok.comment_kind() == CommentKind::Line) return fmt::format("InlineComment({})", tok.text);
+  else return fmt::format("BlockComment({})", tok.text);
 }
 
 bool is_unquoted_identifier(std::string_view text) {
@@ -115,12 +85,6 @@ bool is_unquoted_identifier(std::string_view text) {
   for (char c : text)
     if (!is_ident_char(c)) return false;
   return true;
-}
-
-Token Lexer::make_token(lex::TokenCategory category, support::Location start, std::string_view text) const noexcept {
-  Token tok;
-  static_cast<lex::TokenHeader &>(tok) = make_header(category, start, text);
-  return tok;
 }
 
 Token Lexer::make_comment(CommentKind kind, support::Location start, std::string_view text) const noexcept {
@@ -135,16 +99,9 @@ Token Lexer::make_punct(Punct kind, support::Location start, std::string_view te
   return tok;
 }
 
-Token *Lexer::next_token() { return token_arena().make<Token>(read_token()); }
+Token *Lexer::next_token() { return token_arena().make<Token>(lex_token()); }
 
-Token *Lexer::resume_after(support::SeekableData after, const support::SeekableData &start) {
-  resume_at(std::move(after));
-  const auto tok =
-      make_token(lex::category_of(Category::ExpressionPlaceholder), start.location(), text_since(start));
-  return token_arena().make<Token>(tok);
-}
-
-Token Lexer::read_token() {
+Token Lexer::lex_token() {
   using lex::TokenCategory;
   skip_whitespace(/*skip_newlines=*/true);
   const auto start = _cursor.location();

@@ -38,17 +38,17 @@ SymbolLine *StreamerBase::append_label(core::symbol::Entry *symbol) {
   return allocate_line<SymbolLine>(SymbolDeclaration{symbol});
 }
 
-DotEquate *StreamerBase::append_equate(core::symbol::Entry *symbol, Operand operand) {
+EquateDirective *StreamerBase::append_equate(core::symbol::Entry *symbol, Operand operand) {
   if (!symbol) throw std::logic_error("Streamer::append_equate: null symbol");
-  return allocate_line<DotEquate>(SymbolDeclaration{symbol}, Argument{operand});
+  return allocate_line<EquateDirective>(SymbolDeclaration{symbol}, Argument{operand});
 }
 
-DotSection *StreamerBase::append_section(std::string_view name, SectionFlags flags) {
-  return allocate_line<DotSection>(Identifier(_ctx.arena().copy_text(name)), flags);
+SectionDirective *StreamerBase::append_section(std::string_view name, SectionFlags flags) {
+  return allocate_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), flags);
 }
 
-DotLiteral *StreamerBase::append_data(DotLiteral::Which which, Operand operand) {
-  return allocate_line<DotLiteral>(which, Argument{operand});
+LiteralDirective *StreamerBase::append_data(LiteralDirective::Which which, Operand operand) {
+  return allocate_line<LiteralDirective>(which, Argument{operand});
 }
 
 CommentLine *StreamerBase::append_comment(std::string_view text) {

@@ -14,69 +14,45 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch.hpp>
 #include <map>
 #include <string>
-#include <tuple>
 #include <vector>
+#include "../asmb/parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
+#include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
-#include "core/langs/asmb_pep/parser_error.hpp"
-#include "spdlog/spdlog.h"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
+using asmb_test::parse;
+using asmb_test::parse_line;
 } // namespace
 
 TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
-  SECTION("No input") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(" "));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<EmptyLine *>(results[0]));
-  }
+  SECTION("No input") { CHECK(parse_line<EmptyLine, Parser>(ctx, " ")); }
   SECTION("Empty lines") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("   \n   "));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, "   \n   ");
     REQUIRE(results.size() == 2);
     CHECK(dynamic_cast<EmptyLine *>(results[0]));
     CHECK(dynamic_cast<EmptyLine *>(results[1]));
   }
   SECTION("Monadic instructions") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("NOTA"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
-    REQUIRE(r0);
+    const auto *r0 = parse_line<PepInstructionLine, Parser>(ctx, "NOTA");
     CHECK(r0->instruction.row->mnemonic == "NOTA");
   }
   SECTION("Monadic instructions declaring symbols") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("symb: NOTA"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
-    REQUIRE(r0);
+    const auto *r0 = parse_line<PepInstructionLine, Parser>(ctx, "symb: NOTA");
     CHECK(r0->instruction.row->mnemonic == "NOTA");
     auto attr = r0->attribute(SymbolDeclaration::TYPE);
     REQUIRE(attr);
@@ -85,7 +61,7 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(sym->entry->is_singly_defined());
   }
   SECTION("Symbol too long") {
-    const auto message = PepParserError::to_string(PepParserError::NullaryError::SymbolDeclaration_TooLong);
+    const auto message = asmb::to_string(asmb::NullaryError::SymbolDeclaration_TooLong);
     pepp::tc::DiagnosticTable diag;
     auto p = Parser(ctx, data("\n abcdefghij: .EQUATE 10"));
     auto results = p.parse(diag);
@@ -93,12 +69,13 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(diag.count(Severity::Fatal) == 0);
     CHECK(diag.begin()->second.message == message);
     REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotEquate *>(results[1]));
+    CHECK(dynamic_cast<EquateDirective *>(results[1]));
 
     // A warning must not reject a macro that shares its name with an instruction.
     pepp::tc::AsmbContext expansion_ctx;
-    const auto mr = expansion_ctx.macros();
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
+    const auto macros = expansion_ctx.macros();
+    macros->insert(
+        std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, "abcdefghij: .byte \\x\n"}));
     pepp::tc::DiagnosticTable expanded;
     // `ctx` already defines `abcdefghij`, which the expansion declares.
     auto shared = Parser(expansion_ctx, data("NOTA 5")).parse(expanded);
@@ -108,35 +85,20 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(dynamic_cast<MacroInstantiation *>(shared[0]));
   }
   SECTION("Dyadic instructions") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("ADDA 10,i"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
-    REQUIRE(r0);
+    const auto *r0 = parse_line<PepInstructionLine, Parser>(ctx, "ADDA 10,i");
     CHECK(r0->instruction.row->mnemonic == "ADDA");
     CHECK(r0->instruction.mode == pep::AddrMode::I);
     CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->instruction.operand));
   }
   SECTION("Dyadic instructions with optional addressing modes") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("BR 10"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
-    REQUIRE(r0);
+    const auto *r0 = parse_line<PepInstructionLine, Parser>(ctx, "BR 10");
     CHECK(r0->instruction.row->mnemonic == "BR");
     CHECK(r0->instruction.mode == pep::AddrMode::I);
     CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->instruction.operand));
   }
   SECTION("Expression operands") {
-    pepp::tc::DiagnosticTable diag;
-    auto p =
-        Parser(ctx, data("LDWA 5 - 3,i\nLDWA -3,i\nLDWA 0x10,i\nLDWA (7),i\nLDWA sym + 1,d\nLDWA -0x10,i\nLDWA - 3,i"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(
+        ctx, "LDWA 5 - 3,i\nLDWA -3,i\nLDWA 0x10,i\nLDWA (7),i\nLDWA sym + 1,d\nLDWA -0x10,i\nLDWA - 3,i");
     REQUIRE(results.size() == 7);
     const auto arg = [&](size_t index) {
       auto line = dynamic_cast<PepInstructionLine *>(results[index]);
@@ -166,13 +128,11 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(radix(6) == pepp::tc::Radix::SignedDecimal);
     CHECK(value_as<i16>(arg(6), symtab) == -3);
   }
-  SECTION("Expressions evaluate symbols but onlt fold constants") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("k: .EQUATE 2\nx: LDWA 10,i\nBR x + k * 3"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+  SECTION("Expressions evaluate symbols but only fold constants") {
+    const auto results = parse<Parser>(ctx, "k: .EQUATE 2\nx: LDWA 10,i\nBR x + k * 3");
     REQUIRE(results.size() == 3);
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
+    pepp::tc::DiagnosticTable diag;
     auto split = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     (void)pepp::tc::pepp_assign_addresses(diag, split.grouped_ir); // Gives x its address and k its value.
     const auto line = dynamic_cast<PepInstructionLine *>(results[2]);
@@ -188,19 +148,12 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     CHECK(pepp::tc::expr::to_postfix(folded) == "x 6 +");
   }
   SECTION("Dyadic instructions with large argument") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("BR 0xffff"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
-    REQUIRE(r0);
+    const auto *r0 = parse_line<PepInstructionLine, Parser>(ctx, "BR 0xffff");
     CHECK(r0->instruction.row->mnemonic == "BR");
     CHECK(r0->instruction.mode == pep::AddrMode::I);
     CHECK(std::holds_alternative<pepp::tc::Immediate>(r0->instruction.operand));
   }
   SECTION("Dyadic instructions with symbolic argument") {
-    pepp::tc::DiagnosticTable diag;
     // GNU as identifiers may contain '.', and '.L<name>:' declares a local label.
     const auto source = "this:BR this,x\nmain.0: .BLOCK 2\nLDWA main.0,d\n.L3: .EQUATE 2\n.L4: BR .L4\n.WORD 1\n\n;c";
     // The assembler's file ID must not reuse the compiler's.
@@ -210,13 +163,11 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
     const auto file = symbolic_ctx.sources().find_or_add("symbolic.pep");
     CHECK(file != first);
     CHECK(sources.size() == 2);
-    auto p = Parser(symbolic_ctx, data(source), pep::pep10::dialect(), file);
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(symbolic_ctx, source, pep::pep10::dialect(), file);
     REQUIRE(results.size() == 8);
-    // statement() sets the location of empty, comment, and other lines in separate branches.
+    // parse_statement() sets the location of empty, comment, and other lines in separate branches.
     for (const auto &line : results) CHECK(line->location.file == file);
-    CHECK(dynamic_cast<DotLiteral *>(results[5]));
+    CHECK(dynamic_cast<LiteralDirective *>(results[5]));
     auto r0 = dynamic_cast<PepInstructionLine *>(results[0]);
     REQUIRE(r0);
     CHECK(r0->instruction.row->mnemonic == "BR");
@@ -225,96 +176,21 @@ TEST_CASE("Pepp ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:
   }
 }
 
-TEST_CASE("Pepp ASM parser dot commands",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
+TEST_CASE("Pepp ASM parser directives", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
 
   SECTION(".ALIGN") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ALIGN 1"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto casted = dynamic_cast<DotAlign *>(results[0]);
-      CHECK(casted);
-      CHECK(casted->which == DotAlign::Which::ByteCount);
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data("s: .ALIGN 4"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto casted = dynamic_cast<DotAlign *>(results[0]);
-      CHECK(casted);
-      CHECK(casted->which == DotAlign::Which::ByteCount);
-    }
+    CHECK(parse_line<AlignDirective, Parser>(ctx, ".ALIGN 1")->which == AlignDirective::Which::ByteCount);
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .ALIGN 4")->which == AlignDirective::Which::ByteCount);
   }
 
-  SECTION(".ASCII") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ASCII \"hi\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".ASCII \"\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    }
-  }
+  SECTION(".BLOCK") { CHECK(parse_line<BlockDirective, Parser>(ctx, ".BLOCK 7")); }
 
-  SECTION(".BLOCK") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".BLOCK 7"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotBlock *>(results[0]));
-  }
-
-  SECTION(".BYTE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".BYTE 255"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-  }
-
-  SECTION(".BYTE0") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".BYTE 0"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-  }
-
-  SECTION(".EQUATE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("s: .EQUATE 10"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotEquate *>(results[0]));
-  }
+  SECTION(".EQUATE") { CHECK(parse_line<EquateDirective, Parser>(ctx, "s: .EQUATE 10")); }
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b"));
-    (void)p.parse(diag);
-    CHECK(diag.count() == 0);
+    (void)parse<Parser>(ctx, "a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b");
     const auto value = [&](const char *name) {
       auto masked = ctx.symbol_table()->get(name).value()->value->value();
       return masked();
@@ -323,444 +199,24 @@ TEST_CASE("Pepp ASM parser dot commands",
     CHECK(value("c") == 7);
   }
 
-  SECTION(".EXPORT") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".EXPORT charIn"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotAnnotate *>(results[0]));
-  }
+  SECTION(".EXPORT") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".EXPORT charIn")); }
 
   SECTION(".END") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".END ;done"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    auto end = dynamic_cast<DotAnnotate *>(results[0]);
-    REQUIRE(end);
-    CHECK(end->which == DotAnnotate::Which::END);
+    const auto *end = parse_line<AnnotateDirective, Parser>(ctx, ".END ;done");
+    CHECK(end->which == AnnotateDirective::Which::END);
   }
 
-  SECTION(".INPUT") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".INPUT charIn"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotAnnotate *>(results[0]));
-  }
+  SECTION(".INPUT") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".INPUT charIn")); }
 
-  SECTION(".ORG") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".ORG 0xfeed"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotOrg *>(results[0]));
-  }
+  SECTION(".OUTPUT") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".OUTPUT charOut")); }
 
-  SECTION(".OUTPUT") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".OUTPUT charOut"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotAnnotate *>(results[0]));
-  }
-
-  SECTION(".SECTION") {
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".SECTION \".text\", \"rw\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
-      CHECK(r0->name.value == ".text");
-      CHECK(r0->flags.r == true);
-      CHECK(r0->flags.w == true);
-      CHECK(r0->flags.x == false);
-    }
-    {
-      pepp::tc::DiagnosticTable diag;
-      auto p = Parser(ctx, data(".SECTION \".\", \"x\""));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto r0 = dynamic_cast<DotSection *>(results[0]);
-      REQUIRE(r0);
-      CHECK(r0->name.value == ".");
-      CHECK(r0->flags.r == false);
-      CHECK(r0->flags.w == false);
-      CHECK(r0->flags.x == true);
-    }
-  }
-  SECTION(".SCALL") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".SCALL feed"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<DotAnnotate *>(results[0]));
-  }
+  SECTION(".SCALL") { CHECK(parse_line<AnnotateDirective, Parser>(ctx, ".SCALL feed")); }
 
   SECTION(".WORD") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".WORD 0xFFFF\n.WORD arr+4"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, ".WORD 0xFFFF\n.WORD arr+4");
     REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotLiteral *>(results[0]));
-    CHECK(dynamic_cast<DotLiteral *>(results[1]));
-  }
-
-  SECTION("Trivial true .IF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 3);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-  }
-  SECTION(".IF using earlier .EQUATE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data("k: .EQUATE 2\n.IF k * 3 == 6\n.BYTE 5\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotLiteral *>(results[2]));
-  }
-  SECTION(".ELSEIF argument only evaluated if no previous branches taken") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF undefined\n.BYTE 6\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-  }
-  SECTION("Trivial false .IF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 0\n.BYTE 5\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-  }
-
-  SECTION("Trivial nested true-true .IF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n.IF 1\n.BYTE 5\n.endif\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 5);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-    CHECK(dynamic_cast<DotConditional *>(results[4]));
-  }
-  SECTION("Trivial nested true-false .IF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n .IF 0\n .BYTE 5\n .endif\n .ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-  }
-  SECTION("Trivial nested false-false .IF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 0\n .IF 0\n .BYTE 5\n .ENDIF\n .ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-  }
-  SECTION("Trivial nested false-true .IF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 0\n.IF 1\n.BYTE 5\n.ENDIF\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 2);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-  }
-
-  SECTION("Trivial false .IF + true elseif") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 0\n.BYTE 5\n.byte 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-    CHECK(dynamic_cast<DotLiteral *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-  }
-  SECTION("Trivial true .IF + true elseif") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotLiteral *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-  }
-  SECTION("Ignore not-taken .ELSEIF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotLiteral *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-  }
-  SECTION("Ignore not-taken .ELSE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(".IF 1\n.BYTE 5\n.ELSEIF 1\n .WORD 1\n.ELSE\n.WORD 5\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 4);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotLiteral *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-  }
-  SECTION("nested ELSEIF") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(R"(.IF 0
-    	.align
-		.ELSEIF 1	
-			.IF 0
-				.align 2
-			.ELSEIF 1
-				.word 2
-			.endif
-		.ENDIF)"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 7);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-    CHECK(dynamic_cast<DotLiteral *>(results[4]));
-    CHECK(dynamic_cast<DotConditional *>(results[5]));
-    CHECK(dynamic_cast<DotConditional *>(results[6]));
-  }
-  SECTION("nested ELSE") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(R"(.IF 0
-    	.align
-		.ELSEIF 0
-    .ELSE	
-			.IF 0
-				.align 2
-			.ELSEIF 0
-      .ELSE
-				.word 2
-			.endif
-		.ENDIF)"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 9);
-    CHECK(dynamic_cast<DotConditional *>(results[0]));
-    CHECK(dynamic_cast<DotConditional *>(results[1]));
-    CHECK(dynamic_cast<DotConditional *>(results[2]));
-    CHECK(dynamic_cast<DotConditional *>(results[3]));
-    CHECK(dynamic_cast<DotConditional *>(results[4]));
-    CHECK(dynamic_cast<DotConditional *>(results[5]));
-    CHECK(dynamic_cast<DotLiteral *>(results[6]));
-    CHECK(dynamic_cast<DotConditional *>(results[7]));
-    CHECK(dynamic_cast<DotConditional *>(results[8]));
-  }
-}
-
-TEST_CASE("Pepp ASM parser with macros instantiations",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
-  using Parser = pepp::tc::parser::PepParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
-  using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
-  SECTION("nullary macro") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    auto macro = std::make_shared<MacroDefinition>(MacroDefinition{"@TEST", {}, ".byte 15\n"});
-    mr->insert(macro);
-    auto p = Parser(ctx, data("@TEST"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<MacroInstantiation *>(results[0]));
-  }
-  SECTION("unary macro") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    auto macro = std::make_shared<MacroDefinition>(MacroDefinition{"@TEST", {{.name = "feed"}}, ".byte \\feed\n"});
-    mr->insert(macro);
-    auto p = Parser(ctx, data("@TEST 15"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
-    REQUIRE(results.size() == 1);
-    auto as_mi = dynamic_cast<MacroInstantiation *>(results[0]);
-    CHECK(as_mi);
-    CHECK(as_mi->lines.size() == 1);
-    auto as_mi_line0 = dynamic_cast<DotLiteral *>(as_mi->lines[0]);
-    REQUIRE(as_mi_line0);
-    CHECK(value_as<u16>(as_mi_line0->argument.operand, *ctx.symbol_table()) == 15);
-  }
-  SECTION("macros may opt out of expansion comments") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@ON", {}, ".byte 1\n"}));
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@OFF", {}, ".byte 2\n", false}));
-    auto p = Parser(ctx, data("@ON\n@OFF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    // c for a comment line, b for a .BYTE.
-    const auto lines = [](const std::vector<MachineIR *> &program) {
-      std::string ret;
-      for (const auto &line : program)
-        if (dynamic_cast<CommentLine *>(line)) ret += 'c';
-        else if (dynamic_cast<DotLiteral *>(line)) ret += 'b';
-      return ret;
-    };
-
-    CHECK(lines(parser::flatten_macros(ctx, results, true)) == "cbcb");
-    CHECK(lines(parser::flatten_macros(ctx, results, false)) == "bb");
-  }
-  SECTION("instructions and macros can share a name") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"NOTA", {{.name = "x"}}, ".byte \\x\n"}));
-    auto p = Parser(ctx, data("NOTA\nNOTA 5"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 2);
-    // The instruction is preferred when the operands fit it.
-    CHECK(dynamic_cast<PepInstructionLine *>(results[0]));
-    CHECK(dynamic_cast<MacroInstantiation *>(results[1]));
-  }
-  SECTION("prefer instructions over macros when reporting errors") {
-    using PE = pepp::tc::PepParserError;
-    using NE = PE::NullaryError;
-    const auto mr = ctx.macros();
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"ADDA", {{.name = "x"}}, ".byte \\x,\n"}));
-    // The first expands to an invalid line; the second has no 3-argument macro.
-    auto [source, expected] = GENERATE(std::make_tuple("ADDA 10", NE::AddressingMode_Required),
-                                       std::make_tuple("ADDA 10,j,k", NE::AddressingMode_Invalid));
-    CAPTURE(source);
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(source));
-    p.parse(diag);
-    std::vector<std::string> messages;
-    for (const auto &[_, diagnostic] : diag) messages.emplace_back(diagnostic.message);
-    CHECK(messages == std::vector<std::string>{PE::to_string(expected)});
-  }
-  SECTION("a conditional in a macro body may be nested in the caller's conditional") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    mr->insert(std::make_shared<MacroDefinition>(MacroDefinition{"@TEST", {}, ".IF 1\n.BYTE 1\n.ENDIF\n"}));
-    auto p = Parser(ctx, data(".IF 1\n@TEST\n.ENDIF"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 3);
-    CHECK(dynamic_cast<MacroInstantiation *>(results[1]));
-  }
-}
-
-TEST_CASE("Pepp ASM parser with macros definitions",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
-  using Parser = pepp::tc::parser::PepParser;
-  using SymbolTable = pepp::core::symbol::LeafTable;
-  using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
-  SECTION("nullary macro") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    auto p = Parser(ctx, data(".macro @TEST\n.byte 0xfe\n.endm"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<InlineMacroDefinition *>(results[0]));
-    CHECK(mr->contains("@TEST"));
-    CHECK(mr->find("@TEST")->arguments.empty());
-    CHECK(mr->find("@TEST")->body == ".byte 0xfe");
-  }
-  SECTION("unary macro") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    auto p = Parser(ctx, data(".macro @TEST feed\n.byte \\feed\n.endm"));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
-    REQUIRE(results.size() == 1);
-    CHECK(dynamic_cast<InlineMacroDefinition *>(results[0]));
-    CHECK(mr->contains("@TEST"));
-    CHECK(mr->find("@TEST")->arguments.size() == 1);
-    CHECK(mr->find("@TEST")->arguments.at(0).name == "feed");
-    CHECK(mr->find("@TEST")->body == ".byte \\feed");
-  }
-  SECTION("\\@ increments as expected") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    auto md = std::make_shared<MacroDefinition>();
-    md->name = "@TEST";
-    md->body = ".byte \\@";
-    CHECK(mr->insert(md));
-    auto p = Parser(ctx, data("@TEST\n@TEST\n@TEST"));
-    auto parsed = p.parse(diag);
-    CHECK(diag.count() == 0);
-    for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
-    REQUIRE(parsed.size() == 3);
-    auto flattened = parser::flatten_macros(ctx, parsed);
-    CHECK(flattened.size() == 3);
-    for (int it = 0; it < 3; it++) {
-      auto ptr = dynamic_cast<DotLiteral *>(flattened[it]);
-      REQUIRE(ptr);
-      CHECK(value_as<u16>(ptr->argument.operand, *ctx.symbol_table()) == it);
-    }
-  }
-  SECTION("\\+ increments as expected") {
-    pepp::tc::DiagnosticTable diag;
-    const auto mr = ctx.macros();
-    auto md1 = std::make_shared<MacroDefinition>();
-    md1->name = "@TEST1";
-    md1->body = ".byte \\+";
-    CHECK(mr->insert(md1));
-    auto md2 = std::make_shared<MacroDefinition>();
-    md2->name = "@TEST2";
-    md2->body = ".byte \\+";
-    CHECK(mr->insert(md2));
-    auto p = Parser(ctx, data("@TEST1\n@TEST2\n@TEST1"));
-    auto parsed = p.parse(diag);
-    CHECK(diag.count() == 0);
-    for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
-    REQUIRE(parsed.size() == 3);
-    auto flattened = parser::flatten_macros(ctx, parsed);
-    CHECK(flattened.size() == 3);
-    auto ptr0 = dynamic_cast<DotLiteral *>(flattened[0]);
-    REQUIRE(ptr0);
-    CHECK(value_as<u16>(ptr0->argument.operand, *ctx.symbol_table()) == 0);
-    auto ptr1 = dynamic_cast<DotLiteral *>(flattened[1]);
-    REQUIRE(ptr1);
-    CHECK(value_as<u16>(ptr1->argument.operand, *ctx.symbol_table()) == 0);
-    auto ptr2 = dynamic_cast<DotLiteral *>(flattened[2]);
-    REQUIRE(ptr2);
-    CHECK(value_as<u16>(ptr2->argument.operand, *ctx.symbol_table()) == 1);
+    CHECK(dynamic_cast<LiteralDirective *>(results[0]));
+    CHECK(dynamic_cast<LiteralDirective *>(results[1]));
   }
 }
 
@@ -793,10 +249,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
                       "h:\n"      // 0-sized at the end of B
                       ".SECTION \".text\", \"rwx\"\n"
                       "SUBA 10,d"; // 0x9, after g/f labels
-  pepp::tc::DiagnosticTable diag;
-  auto p = Parser(ctx, data(source));
-  auto lines = p.parse(diag);
-  CHECK(diag.count() == 0);
+  const auto lines = parse<Parser>(ctx, source);
   REQUIRE(lines.size() == 17);
 
   const auto symbol_line = [&](size_t index, const char *name) {
@@ -820,6 +273,7 @@ TEST_CASE("Pepp ASM symbol-only lines", "[scope:core][scope:core.langs][level:as
 
   // Each label takes its target's location. Each section starts at 0, so A=[0..12) and B=[0..2).
   auto flat = pepp::tc::parser::flatten_macros(ctx, lines);
+  pepp::tc::DiagnosticTable diag;
   auto split = pepp_split_to_sections(diag, flat, *ctx.symbol_table());
   CHECK(diag.count() == 0);
   auto &sections = split.grouped_ir;

@@ -15,7 +15,6 @@
  */
 
 #include <algorithm>
-#include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <iterator>
 #include <optional>
@@ -24,11 +23,12 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/driver/asmb_driver.hpp"
@@ -97,7 +97,7 @@ const Symbol &symbol_named(const std::vector<Symbol> &symbols, std::string_view 
   return *it;
 }
 
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::data;
 // First line is empty!!
 static const auto ex1 = R"(
 .SECTION ".text", "rwx"
@@ -187,7 +187,6 @@ Assembled assemble(const char *source, Options options = {}) {
 } // namespace
 
 TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
@@ -195,10 +194,10 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     auto a = assemble(ex1, {.listing = true});
     REQUIRE(a.code.size() == 11);
     CHECK(dynamic_cast<EmptyLine *>(a.code[0]));
-    CHECK(dynamic_cast<DotSection *>(a.code[1]));
-    CHECK(dynamic_cast<DotSection *>(a.code[3]));
-    CHECK(dynamic_cast<DotSection *>(a.code[6]));
-    CHECK(dynamic_cast<DotSection *>(a.code[8]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[1]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[3]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[6]));
+    CHECK(dynamic_cast<SectionDirective *>(a.code[8]));
     const auto &sections = a.split.grouped_ir;
     REQUIRE(sections.size() == 3);
     auto elf = read_back(a.elf);
@@ -409,7 +408,7 @@ TEST_CASE("Pepp ASM codegen elf", "[scope:core][scope:core.langs][level:asmb3][l
     // A compiler builds a reference with an addend without parsing one.
     const SymbolReference reference{.target = {.symbol = ctx.symbol_table()->reference("u").get(), .addend = 6},
                                     .size = 2};
-    code.push_back(ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{reference}));
+    code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, Argument{reference}));
     auto a = assemble_lines(ctx, diag, std::move(code), {});
     auto elf = read_back(a.elf);
     const auto symbols = symbols_of(elf);
@@ -504,7 +503,7 @@ TEST_CASE("Pepp ASM local labels", "[scope:core][scope:core.langs][level:asmb3][
   // A label declared and referenced only on erased lines leaves no .symtab entry.
   code.push_back(declare(dropped));
   code.erase(code.end() - 2, code.end());
-  code.push_back(ctx.make_line<DotEquate>(SymbolDeclaration{equate}, Argument{Immediate{.value = 8, .size = 2}}));
+  code.push_back(ctx.make_line<EquateDirective>(SymbolDeclaration{equate}, Argument{Immediate{.value = 8, .size = 2}}));
   std::string text;
   for (const auto &line : format_source(pep::pep10::dialect(), code)) text += line + "\n";
 

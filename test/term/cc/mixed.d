@@ -11,5 +11,5 @@
 #run: emu --system pep10 --max-steps 10000 mixed.elf --mmo charOut=-
 
 7
-quadruple\.pep:17:1: warning: Symbol declaration too long
+quadruple\.pep:17:1: warning: symbol declaration too long
 M

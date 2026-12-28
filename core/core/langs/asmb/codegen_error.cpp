@@ -17,28 +17,23 @@
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
-const std::string pepp::tc::CodegenError::to_string(NullaryError err) {
+std::string pepp::tc::CodegenError::to_string(NullaryError err) {
   switch (err) {
-  case NullaryError::Argument_OddOffset: return "Branch and jump offsets must be even";
+  case NullaryError::Argument_OddOffset: return "branch and jump offsets must be even";
   case NullaryError::Argument_UnpairedPcrelLo: return "%pcrel_lo must target an auipc using %pcrel_hi";
-  case NullaryError::Argument_NotRelocatable: return "This use of a symbol cannot be relocated";
+  case NullaryError::Argument_NotRelocatable: return "this use of a symbol cannot be relocated";
   }
   PEPP_UNREACHABLE();
 }
 
-const std::string pepp::tc::CodegenError::to_string(UnaryError err, const std::string &arg) {
+std::string pepp::tc::CodegenError::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
-  case UnaryError::Argument_ValueDoesNotFit: return fmt::format("Argument does not fit in {}", arg);
-  case UnaryError::Argument_AddressDoesNotFit: return fmt::format("A symbol's address does not fit in {}", arg);
-  case UnaryError::Expression_Invalid: return fmt::format("Invalid expression: {}", arg);
-  case UnaryError::Section_FlagsChanged: return fmt::format("Modifying flags for existing section {}", arg);
-  case UnaryError::Symbol_MultiplyDefined: return fmt::format("Multiply defined symbol {}", arg);
+  case UnaryError::Argument_ValueDoesNotFit: return fmt::format("argument does not fit in {}", arg);
+  case UnaryError::Argument_AddressDoesNotFit: return fmt::format("a symbol's address does not fit in {}", arg);
+  case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
+  case UnaryError::Section_FlagsChanged: return fmt::format("modifying flags for existing section {}", arg);
+  case UnaryError::Symbol_MultiplyDefined: return fmt::format("multiply defined symbol {}", arg);
+  case UnaryError::Port_LocalLabel: return fmt::format("port {} cannot be a local label", arg);
   }
   PEPP_UNREACHABLE();
 }
-
-pepp::tc::CodegenError::CodegenError(NullaryError err, support::LocationInterval loc)
-    : std::logic_error(to_string(err)), loc(loc) {}
-
-pepp::tc::CodegenError::CodegenError(UnaryError err, std::string arg1, support::LocationInterval loc)
-    : std::logic_error(to_string(err, arg1)), loc(loc) {}

@@ -28,13 +28,13 @@
 
 namespace pepp::tc {
 class AsmbContext;
-class MacroRegistry;
+class MacroTable;
 struct InlineMacroDefinition;
 } // namespace pepp::tc
 
 namespace pepp::tc::parser {
 
-// Split a token list into the source text of each comma-separated argument (e.g., `.MACRO name a, b` or `name 1, 2`).
+// Split a token list into the source text of each comma-separated item (e.g., `.MACRO name a, b` or `name 1, 2`).
 std::vector<std::string> split_arguments(std::span<lex::AsmbToken *const> tokens, const lex::AsmbLexer &lexer);
 
 // Reads the body of a .MACRO definition, then registers the macro.

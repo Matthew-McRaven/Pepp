@@ -11,20 +11,19 @@
 namespace pepp::tc {
 
 struct MacroDefinition {
-  struct Argument {
+  struct Parameter {
     std::string name;
     std::optional<std::string> default_value;
   };
   std::string name;
-  std::vector<Argument> arguments;
+  std::vector<Parameter> parameters;
   std::string body;
   // If false, disable start/end comments on expansion even if the language would usually generate them.
   bool expansion_comments = true;
   // If false, an expansion's .IF / .ELSEIF / .ELSE / .ENDIF lines are hidden from listings.
   bool list_conditionals = true;
 
-  // True if an instantiation with count arguments may use this definition. Trailing arguments with default values may be
-  // omitted.
+  // Returns true if this many arguments suffice, given the defaults of the trailing parameters.
   bool accepts(std::size_t count) const;
 };
 
@@ -42,42 +41,42 @@ struct MacroAttributes {
 };
 
 // A collection of macro definitions searchable by name and argument count, so a name may have one definition per arity
-// (e.g., RISC-V's `call sym` and `call rd, sym`). A registry can have a parent which can be searched on misses in
+// (e.g., RISC-V's `call sym` and `call rd, sym`). A table can have a parent which can be searched on misses in
 // this instance. This hierarchy allows for macro definitions to be reused across multiple assembly source files without
-// additional reallocations. If a child registry wishes to redefine a macro from the parent, it can insert a new
+// additional reallocations. If a child table wishes to redefine a macro from the parent, it can insert a new
 // definition with the same name and SearchMode::Local. If redefining an already-existing macro in this instance, pair a
 // purge+insert(...,SearchMode::Local).
-class MacroRegistry {
+class MacroTable {
 public:
   enum class SearchMode {
-    Local,           // Operation only checks this registry instance.
+    Local,           // Operation only checks this table instance.
     Parent,          // Operation only checks this instance's ancestors.
-    LocalThenParent, // Operation check this instance before ancestors.
+    LocalThenParent, // Operation checks this instance before ancestors.
   };
   struct MacroRecord {
     std::shared_ptr<const MacroDefinition> definition;
     MacroAttributes attributes;
   };
-  explicit MacroRegistry(std::shared_ptr<const MacroRegistry> parent = nullptr);
+  explicit MacroTable(std::shared_ptr<const MacroTable> parent = nullptr);
   // True if any definition of name exists, whatever its arity.
   bool contains(const std::string &name, SearchMode mode = SearchMode::LocalThenParent) const;
   // Any definition of name, whatever its arity.
   std::shared_ptr<const MacroDefinition> find(const std::string &name,
                                               SearchMode mode = SearchMode::LocalThenParent) const;
-  // The definition of name for an instantiation with count arguments. One declaring exactly count arguments is
-  // preferred over one which reaches count by omitting arguments with defaults.
+  // The definition of name for an instantiation with count arguments. One declaring exactly count parameters is
+  // preferred over one which reaches count by omitting arguments for parameters with defaults.
   std::shared_ptr<const MacroDefinition> find(const std::string &name, std::size_t count,
                                               SearchMode mode = SearchMode::LocalThenParent) const;
-  // Remove all definitions of name from this registry without affecting the (const) parents.
+  // Remove all definitions of name from this table without affecting the (const) parents.
   // Inserts a marker matching every argument count, which prevents LocalThenParent from recursing into the parent.
   // Definitions inserted afterwards are found before the marker.
   // Existing macros instantiations will continue to use their existing MacroDefinition after a purge.
   void purge(const std::string &name);
 
-  // If a macro of the same name and number of arguments exists in the given search path that is not purged, return
-  // false. Otherwise, the macro is inserted into this registry and returns true.
+  // If a macro of the same name and number of parameters exists in the given search path that is not purged, return
+  // false. Otherwise, the macro is inserted into this table and returns true.
   // To overwrite a macro definition from a parent, insert with SearchMode::Local.
-  // To replace an existing definition in this registry, purge(name)+insert(...,SearchMode::Local).
+  // To replace an existing definition in this table, purge(name)+insert(...,SearchMode::Local).
   bool insert(std::shared_ptr<const MacroDefinition> definition, SearchMode mode = SearchMode::LocalThenParent,
               MacroAttributes attributes = {});
   // Returns a view of the records inserted into this instance, in no particular order. Omits purged markers and the
@@ -108,7 +107,7 @@ private:
       return a.definition->name == b.definition->name;
     }
   };
-  std::shared_ptr<const MacroRegistry> _parent = nullptr;
+  std::shared_ptr<const MacroTable> _parent = nullptr;
   std::unordered_multiset<MacroRecord, Hash, Equals> _macros;
 };
 } // namespace pepp::tc

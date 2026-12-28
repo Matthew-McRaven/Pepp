@@ -16,8 +16,8 @@
  */
 
 #include "core/langs/asmb_pep/text_format.hpp"
-#include <fmt/format.h>
 #include <algorithm>
+#include <fmt/format.h>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -27,7 +27,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -75,14 +75,14 @@ struct SourceVisitor : public PepIRVisitor {
   void visit(const CommentLine *);
   void visit(const SymbolLine *);
   void visit(const PepInstructionLine *);
-  void visit(const DotAlign *);
-  void visit(const DotLiteral *);
-  void visit(const DotBlock *);
-  void visit(const DotEquate *);
-  void visit(const DotSection *);
-  void visit(const DotAnnotate *);
-  void visit(const DotOrg *);
-  void visit(const DotConditional *);
+  void visit(const AlignDirective *);
+  void visit(const LiteralDirective *);
+  void visit(const BlockDirective *);
+  void visit(const EquateDirective *);
+  void visit(const SectionDirective *);
+  void visit(const AnnotateDirective *);
+  void visit(const OrgDirective *);
+  void visit(const ConditionalDirective *);
   void visit(const InlineMacroDefinition *);
   void visit(const MacroInstantiation *);
 };
@@ -115,42 +115,42 @@ void pepp::tc::SourceVisitor::visit(const PepInstructionLine *line) {
                            comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotAlign *line) {
+void pepp::tc::SourceVisitor::visit(const AlignDirective *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   text = format_as_columns(symbol, ".ALIGN", line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotLiteral *line) {
+void pepp::tc::SourceVisitor::visit(const LiteralDirective *line) {
   std::string symbol = "", dot = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
-  using Which = DotLiteral::Which;
+  using Which = LiteralDirective::Which;
   switch (line->which) {
   case Which::ASCII: dot = ".ASCII"; break;
   case Which::Byte1: dot = ".BYTE"; break;
   case Which::Byte2: dot = ".WORD"; break;
   case Which::Address2: dot = ".ADDRSS"; break;
-  default: throw std::invalid_argument("Invalid DotLiteral kind");
+  default: throw std::logic_error("Invalid LiteralDirective kind");
   }
 
   text = format_as_columns(symbol, dot, line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotBlock *line) {
+void pepp::tc::SourceVisitor::visit(const BlockDirective *line) {
   std::string symbol = "", comment = comment_of(line);
   if (auto maybe_symbol = line->typed_attribute<SymbolDeclaration>(); maybe_symbol)
     symbol = std::string{maybe_symbol->entry->name} + ":";
   text = format_as_columns(symbol, ".BLOCK", line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotEquate *line) {
+void pepp::tc::SourceVisitor::visit(const EquateDirective *line) {
   std::string comment = comment_of(line);
   text = format_as_columns(std::string{line->symbol.entry->name} + ":", ".EQUATE", line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotSection *line) {
+void pepp::tc::SourceVisitor::visit(const SectionDirective *line) {
   std::array<std::string, 2> args;
   args[0] = fmt::format("\"{}\"", line->name.value);
   args[1] = fmt::format("\"{}\"", line->flags.to_string());
@@ -159,9 +159,9 @@ void pepp::tc::SourceVisitor::visit(const DotSection *line) {
   text = format_as_columns("", ".SECTION", joined_args, comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotAnnotate *line) {
+void pepp::tc::SourceVisitor::visit(const AnnotateDirective *line) {
   std::string dot = "", comment = comment_of(line);
-  using Which = DotAnnotate::Which;
+  using Which = AnnotateDirective::Which;
   switch (line->which) {
   case Which::END: dot = ".END"; break;
   case Which::EXPORT: dot = ".EXPORT"; break;
@@ -173,9 +173,9 @@ void pepp::tc::SourceVisitor::visit(const DotAnnotate *line) {
   text = format_as_columns("", dot, line->argument.string(), comment);
 }
 
-void pepp::tc::SourceVisitor::visit(const DotOrg *line) {
+void pepp::tc::SourceVisitor::visit(const OrgDirective *line) {
   std::string dot = "", comment = comment_of(line);
-  using Behavior = DotOrg::Behavior;
+  using Behavior = OrgDirective::Behavior;
   switch (line->behavior) {
   case Behavior::BURN: dot = ".BURN"; break;
   case Behavior::ORG: dot = ".ORG"; break;
@@ -187,16 +187,16 @@ void pepp::tc::SourceVisitor::visit(const DotOrg *line) {
 void pepp::tc::SourceVisitor::visit(const InlineMacroDefinition *line) {
   std::string symbol = "", comment = comment_of(line);
 
-  const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
+  const auto parameters = fmt::format("{}", fmt::join(line->parameters, ", "));
 
   // The body is printed without trailing whitespace, since we cannot format it.
-  text = fmt::format("{}\n{}\n{}", format_as_columns("", ".MACRO " + std::string(line->name), args, comment),
+  text = fmt::format("{}\n{}\n{}", format_as_columns("", ".MACRO " + std::string(line->name), parameters, comment),
                      bits::rtrimmed_view(line->body), format_as_columns("", ".ENDM", "", ""));
 }
 
-void pepp::tc::SourceVisitor::visit(const DotConditional *line) {
+void pepp::tc::SourceVisitor::visit(const ConditionalDirective *line) {
   std::string dot = "", comment = comment_of(line);
-  using Behavior = DotConditional::Behavior;
+  using Behavior = ConditionalDirective::Behavior;
   switch (line->behavior) {
   case Behavior::IF: dot = ".IF"; break;
   case Behavior::ELSEIF: dot = ".ELSEIF"; break;

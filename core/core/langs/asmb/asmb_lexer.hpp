@@ -16,10 +16,10 @@
  */
 #pragma once
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include "core/compile/lex/lexer_base.hpp"
+#include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/asmb_tokens.hpp"
 #include "core/langs/expr/parser.hpp"
@@ -31,10 +31,7 @@ class AsmbContext;
 namespace pepp::tc::lex {
 // Syntax choices that differ between the assemblers.
 struct AsmbOptions {
-  bool allow_parens = false;          // Lex ( and ) as punctuation rather than invalid tokens.
-  bool allow_macro_arguments = false; // Macros arguments start with a backslash like \arg1
-  bool allow_at_in_ident = false;     // Allow @ in identifiers, which is used for macros instantiations in Pep/10.
-  bool allow_local_labels = false;    // Declare a GNU local label, .L<name>:, rather than lexing a dot command.
+  bool allow_parens = false; // Lex ( and ) as punctuation rather than invalid tokens.
   std::string line_comment_leader = ";";
 };
 
@@ -45,28 +42,16 @@ public:
 
   // Returns the next token, valid until release_tokens() frees it.
   AsmbToken *next_token();
-  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
-  // release_tokens() frees it.
-  AsmbToken *resume_after(support::SeekableData after, const support::SeekableData &start);
 
 private:
   // Lexes the next token without storing it, leaving storage to next_token().
-  AsmbToken read_token();
-  AsmbToken make_token(TokenCategory category, support::Location start, std::string_view text) const noexcept;
-  template <typename Kind>
-  AsmbToken make_token(Kind kind, support::Location start, std::string_view text) const noexcept;
-  // Returns the length of the identifier starting the text, or 0 if there is none.
-  std::size_t identifier_length(std::string_view rest) const noexcept;
+  AsmbToken lex_token();
 
   AsmbOptions _opts;
 };
 
 using AsmbCursor = TokenBuffer<AsmbToken, AsmbLexer>;
 
-// Consume and return the next token if it has the given category.
-std::optional<AsmbToken> match(AsmbCursor &cursor, TokenCategory c);
-std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbPunct p);
-std::optional<AsmbToken> match(AsmbCursor &cursor, AsmbCategory kind);
 // Returns true if declarations and operands both accept the text as a symbol. Excludes local labels (e.g., .L1).
 bool is_symbol_name(std::string_view text) noexcept;
 // Consume a newline or the end of input, and return false without consuming anything if neither is next.

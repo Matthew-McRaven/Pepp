@@ -23,7 +23,7 @@
 #include <string_view>
 #include <vector>
 #include "core/compile/ir_machine/line_macro.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/formats/dwarf/macro.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
@@ -101,7 +101,7 @@ std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts:
   return ret;
 }
 
-// Insert the macros of elf's .debug_macro into a new registry with a given parent.
-std::expected<std::shared_ptr<MacroRegistry>, std::string>
-read_macro_registry(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroRegistry> parent);
+// Insert the macros of elf's .debug_macro into a new table with a given parent.
+std::expected<std::shared_ptr<MacroTable>, std::string> read_macro_table(const pepp::bts::AnyInputElf &elf,
+                                                                         std::shared_ptr<const MacroTable> parent);
 } // namespace pepp::tc

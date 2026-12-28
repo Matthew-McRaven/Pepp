@@ -104,15 +104,13 @@ pepp::tc::parser::equate_value(const Operand &arg, const core::symbol::LeafTable
 }
 
 std::expected<pepp::tc::parser::ExpressionResult, pepp::tc::expr::Error>
-pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, ExpressionCache &cache,
-                                   const expr::Options &options,
-                                   const expr::NameLocationCounter &location_counter,
+pepp::tc::parser::parse_expression(lex::AsmbCursor &cursor, lex::AsmbLexer &lexer, std::vector<ExpressionResult> &cache,
+                                   const expr::Options &options, const expr::NameLocationCounter &location_counter,
                                    const expr::ValueOf &constant_of) {
   if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
     // Re-use the previously-parsed result.
-    if (lookahead.front()->is_category(lex::AsmbCategory::ExpressionPlaceholder))
-      return cache[cursor.advance().value];
-    // Host lexer already consumed so text. Expression parser can't "unwind" the parent. This is a bug in the caller,
+    if (lookahead.front()->is_category(lex::TokenCategory::ExpressionPlaceholder)) return cache[cursor.advance().value];
+    // Host lexer already consumed some text. Expression parser can't "unwind" the parent. This is a bug in the caller,
     // but is reported as an error in the source rather than ending the program.
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
   }

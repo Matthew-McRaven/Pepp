@@ -30,7 +30,7 @@
 #include <type_traits>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
@@ -50,7 +50,8 @@ struct SectionOffsets {
 } // namespace detail
 
 inline bool is_org(const MachineIR &line) {
-  return line.type() == DotOrg::TYPE && static_cast<const DotOrg &>(line).behavior == DotOrg::Behavior::ORG;
+  return line.type() == OrgDirective::TYPE &&
+         static_cast<const OrgDirective &>(line).behavior == OrgDirective::Behavior::ORG;
 }
 
 // For all symbol-only lines, find the next line which generates object code and assign it to the SymbolLine's target
@@ -100,7 +101,8 @@ inline void suppress_zeroed_object_code(std::vector<std::pair<SectionDescriptor,
 // Hide the object code of every line before the first .BURN, in program order.
 inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
   const auto is_burn = [](const auto &line) {
-    return line->type() == DotOrg::TYPE && static_cast<const DotOrg &>(*line).behavior == DotOrg::Behavior::BURN;
+    return line->type() == OrgDirective::TYPE &&
+           static_cast<const OrgDirective &>(*line).behavior == OrgDirective::Behavior::BURN;
   };
   const auto burn = std::ranges::find_if(prog, is_burn);
   if (burn == prog.end()) return;
@@ -137,12 +139,12 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
       const addr_t symbol_base = base_address;
       const auto size = maybe_size.value_or(0);
 
-      // Perform special handling for non-code-generating dot commands
+      // Perform special handling for non-code-generating directives
       using Type = MachineIR::Type;
       switch (line->type()) {
-      case (int)Type::DotOrg: {
+      case (int)Type::OrgDirective: {
         if (!is_org(*line)) break;
-        const addr_t target = static_cast<addr_t>(static_cast<DotOrg *>(line)->argument.immediate_value());
+        const addr_t target = static_cast<addr_t>(static_cast<OrgDirective *>(line)->argument.immediate_value());
         if (target < base_address) {
           const auto message =
               fmt::format("cannot move location counter backwards (from {:#x} to {:#x})", base_address, target);
@@ -157,7 +159,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         continue;
       }
       // The parser values an equate's symbol, which must not be clobbered with an address below.
-      case (int)Type::DotEquate: continue;
+      case (int)Type::EquateDirective: continue;
       default: break;
       }
 
@@ -220,16 +222,6 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
   std::sort(ret.container.begin(), ret.container.end(), detail::IRComparator<Address>{});
   return ret;
 }
-
-// Create a lookup data structure that converts IR pointers back to the generated object code.
-// Since IR no longer know their own address, we need to cache the object code because it cannot easily be regenerated.
-using IR2ObjectPair = std::pair<const MachineIR *, std::span<u8>>;
-struct IR2ObjectComparator {
-  bool operator()(const IR2ObjectPair &lhs, const IR2ObjectPair &rhs) const { return lhs.first < rhs.first; }
-  bool operator()(MachineIR *const lhs, MachineIR *const rhs) const { return lhs < rhs; }
-  bool operator()(const MachineIR *const lhs, const MachineIR *const rhs) const { return lhs < rhs; }
-};
-using IR2ObjectCodeMap = fc::flat_map<std::vector<IR2ObjectPair>, IR2ObjectComparator>;
 
 struct Relocation {
   SymbolOffset target; // S + A
@@ -296,7 +288,6 @@ bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Opera
 bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 struct ProgramObjectCodeResult {
-  IR2ObjectCodeMap ir_to_object_code;
   // Indexed like prog, with each sections' relocations kept in insertion order.
   std::vector<std::vector<Relocation>> relocations;
   // A common arena for all sections' object code.
@@ -317,18 +308,16 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
                                        const Extra &...extra) {
   ProgramObjectCodeResult ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
-  u64 object_size = 0, ir_count = 0;
+  u64 object_size = 0;
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &sec = prog[it];
     if (sec.first.flags.z) continue; // No bytes in ELF for Z section; no relocations possible.
     offsets[it].object_code_size = sec.first.byte_count;
     offsets[it].object_code_offset = object_size;
     object_size += sec.first.byte_count;
-    ir_count += sec.second.size();
   }
   ret.object_code = std::make_shared<pepp::bts::BlockStorage>();
   ret.object_code->allocate(object_size);
-  ret.ir_to_object_code.container.reserve(ir_count);
   ret.section_slices.reserve(prog.size());
   ret.relocations.resize(prog.size());
 
@@ -344,12 +333,9 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
     // Establish flat-map invariant
     std::sort(lines_by_address.container.begin(), lines_by_address.container.end());
     Visitor visitor(diag, addresses, lines_by_address, sec.section_index, slice.get(0, slice.size()),
-                    ret.relocations[it], ret.ir_to_object_code, extra...);
+                    ret.relocations[it], extra...);
     for (const auto &line : ir) visitor.accept(line);
   }
-
-  //  Establish flat-map invariant
-  std::sort(ret.ir_to_object_code.container.begin(), ret.ir_to_object_code.container.end(), IR2ObjectComparator{});
   return ret;
 }
 } // namespace pepp::tc

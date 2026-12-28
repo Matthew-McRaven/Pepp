@@ -16,27 +16,14 @@
  */
 
 #pragma once
-#include <deque>
-#include <memory>
-#include <optional>
 #include <span>
-#include <stack>
-#include <string>
 #include <vector>
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
-#include "core/compile/macro/macro_registry.hpp"
-#include "core/compile/macro/macro_replacement.hpp"
-#include "core/compile/source/seekable.hpp"
-#include "core/langs/asmb/conditionals.hpp"
-#include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
-#include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/asmb/macros.hpp"
-#include "core/langs/asmb/streamer.hpp"
+#include "core/langs/asmb/parser.hpp"
 
 /*
- * N= { <argument>, <expr_arg>, <expression>, <instruction>, <line>, <pseudo>, <statement> }
+ * N= { <argument>, <directive>, <expr_arg>, <expression>, <instruction>, <line>, <statement> }
  * T= { HEX, DECICMAL, COMMA, EMPTY, IDENTIFIER, SYMBOL, DOT, PLUS, MINUS}
  * P= the productions
  *   1. <argument> -> <integer> | IDENTIFIER | STRING | CHAR
@@ -44,81 +31,28 @@
  *      <integer> -> HEX | DECIMAL | (PLUS | MINUS) DECIMAL
  *   3. <expression> -> <expr_arg> (PLUS | MINUS) expr_arg
  *   4. <instruction> -> IDENTIFIER [(<expression> | <argument>) [COMMA IDENTIFIER]]
- *   5. <pseudo> -> DOT <argument>
+ *   5. <directive> -> DOT <argument>
  *   6. <macro> - > MACRO <argument> (COMMA ARGUMENT)*
- *   7. <line> -> (<pseudo> | <instruction> | <macro>) [COMMENT]
+ *   7. <line> -> (<directive> | <instruction> | <macro>) [COMMENT]
  *   8. <statement> -> [SYMBOL] [COMMENT | <line>] EMPTY
  * S= <statement>
  */
 namespace pepp {
 
-namespace core::symbol {
-class LeafTable;
-}
 namespace tc {
-namespace lex {
-class PepLexer;
-}
-class DiagnosticTable;
 namespace parser {
-struct PepParser {
+struct PepParser : asmb::Parser {
   PepParser(AsmbContext &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
             support::SourceFileID file = {});
 
-  // Returns the lines this call appends to the context. A later append invalidates the view.
-  std::span<MachineIR *const> parse(DiagnosticTable &);
-
 private:
-  // One macro instantiation being parsed.
-  struct Expansion {
-    // Where errors in the expansion are reported.
-    support::SourceLocation root;
-    std::vector<MachineIR *> lines;
-  };
-  using OptionalSymbol = std::optional<std::shared_ptr<pepp::core::symbol::Entry>>;
-  Operand argument();
-  Operand numeric_argument();
-  // A number, symbol, character or expression, as .BYTE and .WORD accept.
-  Operand literal_argument();
-  Operand hex_argument();
-  Operand identifier_argument();
-  std::vector<ExpressionResult> mnemonic_operands();
+  std::vector<ExpressionResult> parse_operands();
   MachineIR *match_alternative(const pep::MnemonicMap::value_type &entry, std::span<const ExpressionResult> ops);
-  // An instruction or a macro instantiation. Names containing @ are always treated as macros.
-  MachineIR *mnemonic(DiagnosticTable &);
-  // The name of this line's location counter, created on first use.
-  std::string location_counter();
-  MachineIR *expand(DiagnosticTable &, const MacroDefinition *definition, std::span<const std::string> args);
-  MachineIR *pseudo(OptionalSymbol symbol);
-  MachineIR *line(DiagnosticTable &, OptionalSymbol symbol);
-  // Reports warnings at the root location if one is given, otherwise at the symbol.
-  MachineIR *statement(DiagnosticTable &, std::optional<support::SourceLocation> root_loc);
-  // Parse until the top lexer in _lexer_stack is exhausted. If an expansion is given, collect its lines and report
-  // errors at its instantiation. Otherwise, append the lines to the streamer.
-  void do_parse(DiagnosticTable &diag, Expansion *expansion);
+  // Always treats a name containing @ as a macro.
+  MachineIR *parse_instruction(DiagnosticTable &) override;
+  MachineIR *parse_directive(OptionalSymbol symbol) override;
 
-  void synchronize();
-
-  lex::AsmbCursor &active_cursor() { return *_lexer_stack.top().second; }
-  lex::PepLexer &active_lexer() { return *_lexer_stack.top().first; }
-  std::stack<std::pair<std::shared_ptr<lex::PepLexer>, std::shared_ptr<lex::AsmbCursor>>> _lexer_stack;
-  // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
-  std::deque<std::string> _expansion_text;
-  // The expressions read by the statements being parsed, one scope per nested statement.
-  ExpressionCache _expressions;
-  std::shared_ptr<pepp::core::symbol::LeafTable> _symtab;
-  AsmbContext &_ctx;
-  StreamerBase _streamer;
-  std::shared_ptr<pepp::tc::MacroRegistry> _macros;
   const pep::Dialect *_dialect;
-
-  MacroCounters _counters;
-  Conditionals _conditionals;
-  // Depth of conditionals opened outside the current macro body.
-  std::size_t _conditional_floor = 0;
-  // The location counter (`.`) of the line being parsed, if used on the current line.
-  std::shared_ptr<pepp::core::symbol::Entry> _location_counter;
-  MacroCapture _macro_capture;
 };
 
 // If macro_comments and definitions, list each .MACRO definition as comment lines.

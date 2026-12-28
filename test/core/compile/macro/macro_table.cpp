@@ -14,16 +14,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include <catch/catch.hpp>
 
-TEST_CASE("Macro Registry v2", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using MR = pepp::tc::MacroRegistry;
+TEST_CASE("Macro table", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using pepp::tc::MacroTable;
   using MD = pepp::tc::MacroDefinition;
-  using SM = MR::SearchMode;
+  using SM = MacroTable::SearchMode;
   SECTION("Contains (only in child)") {
-    auto parent = std::make_shared<MR>();
-    auto child = std::make_shared<MR>(parent);
+    auto parent = std::make_shared<MacroTable>();
+    auto child = std::make_shared<MacroTable>(parent);
     auto md = std::make_shared<MD>();
     md->name = "feed";
     md->body = "beef";
@@ -34,8 +34,8 @@ TEST_CASE("Macro Registry v2", "[scope:core][scope:core.compile][kind:unit][arch
     CHECK(!parent->contains("feed", SM::Local));
   }
   SECTION("Contains (both child && parent)") {
-    auto parent = std::make_shared<MR>();
-    auto child = std::make_shared<MR>(parent);
+    auto parent = std::make_shared<MacroTable>();
+    auto child = std::make_shared<MacroTable>(parent);
     auto md_c = std::make_shared<MD>();
     md_c->name = "feed";
     md_c->body = "beef";
@@ -53,8 +53,8 @@ TEST_CASE("Macro Registry v2", "[scope:core][scope:core.compile][kind:unit][arch
   }
 
   SECTION("Contains (both child && parent)") {
-    auto parent = std::make_shared<MR>();
-    auto child = std::make_shared<MR>(parent);
+    auto parent = std::make_shared<MacroTable>();
+    auto child = std::make_shared<MacroTable>(parent);
     auto md_c = std::make_shared<MD>();
     md_c->name = "feed";
     md_c->body = "beef";
@@ -72,38 +72,38 @@ TEST_CASE("Macro Registry v2", "[scope:core][scope:core.compile][kind:unit][arch
   }
 
   SECTION("Definitions are found by argument count") {
-    auto registry = std::make_shared<MR>();
+    auto table = std::make_shared<MacroTable>();
     auto one = std::make_shared<MD>(MD{"call", {{.name = "sym"}}, "one"});
     auto two = std::make_shared<MD>(MD{"call", {{.name = "rd"}, {.name = "sym"}}, "two"});
-    CHECK(registry->insert(one));
-    CHECK(registry->insert(two));
-    // Only a definition with the same number of arguments conflicts.
-    CHECK(!registry->insert(std::make_shared<MD>(MD{"call", {{.name = "other"}}, "three"})));
-    CHECK(registry->find("call", 1) == one);
-    CHECK(registry->find("call", 2) == two);
-    CHECK(registry->find("call", 0) == nullptr);
-    CHECK(registry->find("call", 3) == nullptr);
+    CHECK(table->insert(one));
+    CHECK(table->insert(two));
+    // Only a definition with the same number of parameters conflicts.
+    CHECK(!table->insert(std::make_shared<MD>(MD{"call", {{.name = "other"}}, "three"})));
+    CHECK(table->find("call", 1) == one);
+    CHECK(table->find("call", 2) == two);
+    CHECK(table->find("call", 0) == nullptr);
+    CHECK(table->find("call", 3) == nullptr);
     // Purging a name removes every arity.
-    registry->purge("call");
-    CHECK(!registry->contains("call"));
-    CHECK(registry->find("call", 1) == nullptr);
+    table->purge("call");
+    CHECK(!table->contains("call"));
+    CHECK(table->find("call", 1) == nullptr);
   }
   SECTION("Trailing arguments with defaults may be omitted") {
-    auto registry = std::make_shared<MR>();
+    auto table = std::make_shared<MacroTable>();
     auto defaults = std::make_shared<MD>(MD{"m", {{.name = "a"}, {.name = "b", .default_value = "0"}}, ""});
-    CHECK(registry->insert(defaults));
-    CHECK(registry->find("m", 0) == nullptr);
-    CHECK(registry->find("m", 1) == defaults);
-    CHECK(registry->find("m", 2) == defaults);
+    CHECK(table->insert(defaults));
+    CHECK(table->find("m", 0) == nullptr);
+    CHECK(table->find("m", 1) == defaults);
+    CHECK(table->find("m", 2) == defaults);
     // An exact number of arguments is preferred.
     auto exact = std::make_shared<MD>(MD{"m", {{.name = "a"}}, ""});
-    CHECK(registry->insert(exact));
-    CHECK(registry->find("m", 1) == exact);
-    CHECK(registry->find("m", 2) == defaults);
+    CHECK(table->insert(exact));
+    CHECK(table->find("m", 1) == exact);
+    CHECK(table->find("m", 2) == defaults);
   }
   SECTION("Arities may be split between child and parent") {
-    auto parent = std::make_shared<MR>();
-    auto child = std::make_shared<MR>(parent);
+    auto parent = std::make_shared<MacroTable>();
+    auto child = std::make_shared<MacroTable>(parent);
     auto one = std::make_shared<MD>(MD{"call", {{.name = "sym"}}, "one"});
     auto two = std::make_shared<MD>(MD{"call", {{.name = "rd"}, {.name = "sym"}}, "two"});
     CHECK(parent->insert(one));
@@ -113,8 +113,8 @@ TEST_CASE("Macro Registry v2", "[scope:core][scope:core.compile][kind:unit][arch
     CHECK(child->find("call", 1, SM::Local) == nullptr);
   }
   SECTION("Purging a macro always hides parent definitions") {
-    auto parent = std::make_shared<MR>();
-    auto child = std::make_shared<MR>(parent);
+    auto parent = std::make_shared<MacroTable>();
+    auto child = std::make_shared<MacroTable>(parent);
     CHECK(parent->insert(std::make_shared<MD>(MD{"call", {{.name = "sym"}}, "one"})));
     CHECK(parent->insert(std::make_shared<MD>(MD{"call", {{.name = "rd"}, {.name = "sym"}}, "two"})));
     child->purge("call");
@@ -129,8 +129,8 @@ TEST_CASE("Macro Registry v2", "[scope:core][scope:core.compile][kind:unit][arch
   }
 
   SECTION("Purge in child ") {
-    auto parent = std::make_shared<MR>();
-    auto child = std::make_shared<MR>(parent);
+    auto parent = std::make_shared<MacroTable>();
+    auto child = std::make_shared<MacroTable>(parent);
     auto md_c = std::make_shared<MD>();
     md_c->name = "feed";
     md_c->body = "beef";

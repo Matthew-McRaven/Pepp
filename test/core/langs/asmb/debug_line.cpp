@@ -83,7 +83,7 @@ TEST_CASE("Listing file names", "[scope:core][scope:core.langs][kind:unit][arch:
   CHECK(listing_file({}, ListingKind::Binary, ".pepb") == "source.pepb");
 }
 
-TEST_CASE("Macro define strings keep default arguments", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("Macro define strings keep default values", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   const MacroDefinition macro{
       "m", {{.name = "a"}, {.name = "b", .default_value = "0"}, {.name = "c", .default_value = ""}}, ".WORD \\a"};
@@ -91,14 +91,14 @@ TEST_CASE("Macro define strings keep default arguments", "[scope:core][scope:cor
   CHECK(string == "m(a,b=0,c=) .WORD \\a");
   const auto parsed = detail::parse_define_string(string);
   REQUIRE(parsed.has_value());
-  const auto &arguments = (*parsed)->arguments;
-  REQUIRE(arguments.size() == 3);
-  CHECK(arguments[0].name == "a");
-  CHECK(!arguments[0].default_value.has_value());
-  CHECK(arguments[1].name == "b");
-  CHECK(arguments[1].default_value == "0");
+  const auto &parameters = (*parsed)->parameters;
+  REQUIRE(parameters.size() == 3);
+  CHECK(parameters[0].name == "a");
+  CHECK(!parameters[0].default_value.has_value());
+  CHECK(parameters[1].name == "b");
+  CHECK(parameters[1].default_value == "0");
   // An empty default is still a default.
-  CHECK(arguments[2].name == "c");
-  CHECK(arguments[2].default_value == "");
+  CHECK(parameters[2].name == "c");
+  CHECK(parameters[2].default_value == "");
   CHECK((*parsed)->body == ".WORD \\a");
 }

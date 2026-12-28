@@ -14,13 +14,11 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <stdexcept>
 #include <string>
-#include "core/compile/source/location.hpp"
+#include <string_view>
 
 namespace pepp::tc {
-class CodegenError final : public std::logic_error {
-public:
+struct CodegenError {
   enum class NullaryError {
     Argument_OddOffset,
     Argument_NotRelocatable,
@@ -32,12 +30,10 @@ public:
     Expression_Invalid,
     Section_FlagsChanged, // The argument is the section's name.
     Symbol_MultiplyDefined,
+    Port_LocalLabel, // The argument is the port's name.
   };
 
-  static const std::string to_string(NullaryError);
-  static const std::string to_string(UnaryError, const std::string &arg);
-  explicit CodegenError(NullaryError err, pepp::tc::support::LocationInterval);
-  explicit CodegenError(UnaryError err, std::string arg1, pepp::tc::support::LocationInterval);
-  const pepp::tc::support::LocationInterval loc;
+  static std::string to_string(NullaryError err);
+  static std::string to_string(UnaryError err, std::string_view arg);
 };
 } // namespace pepp::tc

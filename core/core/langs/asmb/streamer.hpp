@@ -20,7 +20,7 @@
 #include <utility>
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
@@ -52,9 +52,9 @@ public:
   // Throws std::logic_error if the symbol is null.
   SymbolLine *append_label(core::symbol::Entry *symbol);
   // Throws std::logic_error if the symbol is null.
-  DotEquate *append_equate(core::symbol::Entry *symbol, Operand operand);
-  DotSection *append_section(std::string_view name, SectionFlags flags);
-  DotLiteral *append_data(DotLiteral::Which which, Operand operand);
+  EquateDirective *append_equate(core::symbol::Entry *symbol, Operand operand);
+  SectionDirective *append_section(std::string_view name, SectionFlags flags);
+  LiteralDirective *append_data(LiteralDirective::Which which, Operand operand);
   CommentLine *append_comment(std::string_view text);
   // Append a line without stamping the current location. Throws std::logic_error if the line is null.
   MachineIR *append_line(MachineIR *line);

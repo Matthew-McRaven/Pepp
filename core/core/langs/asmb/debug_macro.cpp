@@ -20,7 +20,7 @@
 
 std::string pepp::tc::detail::define_string(const MacroDefinition &definition) {
   std::vector<std::string> parameters;
-  for (const auto &[name, default_value] : definition.arguments) {
+  for (const auto &[name, default_value] : definition.parameters) {
     // A name containing = would read back as a default.
     if (name.find('=') != name.npos) throw std::logic_error("define_string: parameter name contains =");
     parameters.push_back(default_value ? name + "=" + *default_value : name);
@@ -40,20 +40,20 @@ pepp::tc::detail::parse_define_string(std::string_view string) {
   ret->name = parsed->name;
   for (const auto &parameter : *parsed->parameters) {
     const auto equals = parameter.find('=');
-    if (equals == parameter.npos) ret->arguments.push_back({.name = std::string(parameter)});
+    if (equals == parameter.npos) ret->parameters.push_back({.name = std::string(parameter)});
     else
-      ret->arguments.push_back({.name = std::string(parameter.substr(0, equals)),
-                                .default_value = std::string(parameter.substr(equals + 1))});
+      ret->parameters.push_back({.name = std::string(parameter.substr(0, equals)),
+                                 .default_value = std::string(parameter.substr(equals + 1))});
   }
   ret->body = parsed->definition;
   return ret;
 }
 
-std::expected<std::shared_ptr<pepp::tc::MacroRegistry>, std::string>
-pepp::tc::read_macro_registry(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroRegistry> parent) {
+std::expected<std::shared_ptr<pepp::tc::MacroTable>, std::string>
+pepp::tc::read_macro_table(const pepp::bts::AnyInputElf &elf, std::shared_ptr<const MacroTable> parent) {
   const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, elf);
   if (!macros) return std::unexpected(macros.error());
-  auto ret = std::make_shared<MacroRegistry>(std::move(parent));
-  for (const auto &macro : *macros) ret->insert(macro.definition, MacroRegistry::SearchMode::Local);
+  auto ret = std::make_shared<MacroTable>(std::move(parent));
+  for (const auto &macro : *macros) ret->insert(macro.definition, MacroTable::SearchMode::Local);
   return ret;
 }

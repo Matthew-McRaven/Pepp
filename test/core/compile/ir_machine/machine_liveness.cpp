@@ -16,7 +16,7 @@
  */
 #include "core/compile/ir_machine/machine_liveness.hpp"
 #include <catch/catch.hpp>
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/langs/asmb/context.hpp"
 
@@ -55,7 +55,7 @@ TEST_CASE("MachineLiveness propagates live registers across branches to a fixed 
   };
   const auto word = [&](const Entry *entry) {
     const SymbolReference reference{.target = {.symbol = entry}, .size = 2};
-    ctx.append_line(ctx.make_line<DotLiteral>(DotLiteral::Which::Byte2, Argument{reference}));
+    ctx.append_line(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, Argument{reference}));
   };
   append(0, 0);
   label(loop);

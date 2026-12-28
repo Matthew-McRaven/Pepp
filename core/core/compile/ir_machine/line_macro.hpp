@@ -22,11 +22,11 @@ struct MacroInstantiation : public MachineIR {
 
 struct InlineMacroDefinition : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::MacroDefinition);
-  explicit InlineMacroDefinition(std::string_view name, std::span<const std::string_view> args);
+  explicit InlineMacroDefinition(std::string_view name, std::span<const std::string_view> parameters);
   const AAttribute *attribute(int type) const override;
   int type() const override;
   std::string_view name;
-  std::span<const std::string_view> arguments;
+  std::span<const std::string_view> parameters;
   std::string_view body;
   // The raw text of the definition, including the .MACRO and .ENDM
   std::string_view source;

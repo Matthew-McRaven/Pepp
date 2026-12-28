@@ -16,9 +16,9 @@
 #pragma once
 
 namespace pepp::tc {
-class MacroRegistry;
+class MacroTable;
 
-// Insert RISC-V's pseudo-instructions (e.g., li, mv) into registry as macros.
+// Insert RISC-V's pseudo-instructions (e.g., li, mv) into the table as macros.
 // Macros with clashing names will not be replaced.
-void riscv_insert_pseudo_instructions(MacroRegistry &registry);
+void riscv_insert_pseudo_instructions(MacroTable &table);
 } // namespace pepp::tc

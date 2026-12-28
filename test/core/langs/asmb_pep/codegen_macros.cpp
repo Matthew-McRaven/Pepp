@@ -14,10 +14,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch.hpp>
+#include "../asmb/parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
@@ -25,10 +25,9 @@
 #include "core/langs/asmb_pep/codegen.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
-#include "spdlog/spdlog.h"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::parse;
 // First line is empty!!
 static const auto ex1 = R"(
 .macro HELLO amt
@@ -55,21 +54,17 @@ MyByte 0
 
 TEST_CASE("Pepp macro ASM codegen address assignment",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Lexer = pepp::tc::lex::PepLexer;
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
   SECTION("No ORG") {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(ex1));
-    auto results = p.parse(diag);
-    CHECK(diag.count() == 0);
+    const auto results = parse<Parser>(ctx, ex1);
     REQUIRE(results.size() == 14);
+    pepp::tc::DiagnosticTable diag;
     auto code = pepp::tc::parser::flatten_macros(ctx, results);
     auto result = pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 0);
-    for (const auto &d : diag) SPDLOG_WARN("Diagnostic:  {}", d.second.message);
     auto &sections = result.grouped_ir;
     auto addresses = pepp::tc::pepp_assign_addresses(diag, sections);
     CHECK(sections.size() == 3);
@@ -99,26 +94,21 @@ TEST_CASE("Pepp macro ASM codegen address assignment",
     // The symbol is declared on its own line before the body, even if the body's first line has a symbol.
     for (const auto *body : {".byte 17", "bye: .byte 17"}) {
       CAPTURE(body);
-      pepp::tc::DiagnosticTable diag;
       pepp::tc::AsmbContext local_ctx;
-      const auto mr = local_ctx.macros();
+      const auto macros = local_ctx.macros();
       auto md = std::make_shared<MacroDefinition>();
       md->name = "test";
       md->body = body;
-      CHECK(mr->insert(md));
-      auto p = Parser(local_ctx, data("hi:test"));
-      auto results = p.parse(diag);
-      CHECK(diag.count() == 0);
-      REQUIRE(results.size() == 1);
-      auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
-      REQUIRE(macro);
-      CHECK(macro->has_attribute<SymbolDeclaration>());
-      auto code = pepp::tc::parser::flatten_macros(local_ctx, results);
+      CHECK(macros->insert(md));
+      const auto lines = parse<Parser>(local_ctx, "hi:test");
+      REQUIRE(lines.size() == 1);
+      CHECK(lines[0]->has_attribute<SymbolDeclaration>());
+      const auto code = pepp::tc::parser::flatten_macros(local_ctx, lines);
       REQUIRE(code.size() == 2);
       auto symbol = dynamic_cast<pepp::tc::SymbolLine *>(code[0]);
       REQUIRE(symbol);
       CHECK(symbol->symbol.entry->name == "hi");
-      CHECK(dynamic_cast<pepp::tc::DotLiteral *>(code[1]));
+      CHECK(dynamic_cast<pepp::tc::LiteralDirective *>(code[1]));
     }
   }
 }

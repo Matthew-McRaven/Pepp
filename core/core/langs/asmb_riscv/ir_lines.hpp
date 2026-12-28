@@ -20,26 +20,12 @@
 #include <type_traits>
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
 
 namespace pepp::tc {
-enum class RISCVDotCommands : int {
-  ASCIZ = static_cast<int>(DotCommands::FIRST_USER),
-  ALIGN_P2,
-  ALIGN_BYTE,
-  SYMBOL_GLOBAL,
-  SYMBOL_LOCAL,
-  SYMBOL_WEAK,
-  SYMBOL_HIDDEN,
-  SECTION_TEXT,
-  SECTION_BSS,
-  SECTION_RODATA,
-  SECTION_DATA,
-  USER_ERROR,
-};
 enum class RISCVIRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser) };
 
 struct IntegerInstruction : public MachineIR {
@@ -70,16 +56,16 @@ struct ParsedOperands {
 IntegerInstruction *make_instruction(AsmbContext &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
                                      const ParsedOperands &operands);
 
-struct DotSymbol : public MachineIR {
-  static constexpr int TYPE = static_cast<int>(MachineIR::Type::DotSymbol);
+struct SymbolDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::SymbolDirective);
   enum class Which { Global, Local, Weak, Hidden } which;
   // Arg must always be an identifier
-  DotSymbol(Which which, Argument arg);
+  SymbolDirective(Which which, Argument arg);
   const AAttribute *attribute(int type) const override;
   int type() const override;
   Argument argument;
 };
 
 static_assert(std::is_trivially_destructible_v<IntegerInstruction>);
-static_assert(std::is_trivially_destructible_v<DotSymbol>);
+static_assert(std::is_trivially_destructible_v<SymbolDirective>);
 } // namespace pepp::tc

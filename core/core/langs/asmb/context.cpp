@@ -26,8 +26,8 @@
 namespace pepp::tc {
 
 AsmbContext::AsmbContext() : AsmbContext(nullptr) {}
-AsmbContext::AsmbContext(std::shared_ptr<MacroRegistry> macros)
-    : _sources(_owned_sources.emplace()), _macros(macros ? std::move(macros) : std::make_shared<MacroRegistry>()) {}
+AsmbContext::AsmbContext(std::shared_ptr<MacroTable> macros)
+    : _sources(_owned_sources.emplace()), _macros(macros ? std::move(macros) : std::make_shared<MacroTable>()) {}
 AsmbContext::AsmbContext(support::SourceFileTable &sources) : _sources(sources) {}
 
 support::SourceFileTable &AsmbContext::sources() noexcept { return _sources; }
@@ -36,7 +36,7 @@ support::LineTable &AsmbContext::line_directives() noexcept { return _line_direc
 const support::LineTable &AsmbContext::line_directives() const noexcept { return _line_directives; }
 std::shared_ptr<core::symbol::LeafTable> AsmbContext::symbol_table() noexcept { return _symtab; }
 std::shared_ptr<const core::symbol::LeafTable> AsmbContext::symbol_table() const noexcept { return _symtab; }
-std::shared_ptr<MacroRegistry> AsmbContext::macros() noexcept { return _macros; }
+std::shared_ptr<MacroTable> AsmbContext::macros() noexcept { return _macros; }
 bts::ObjectArena &AsmbContext::arena() noexcept { return _arena; }
 
 MachineFunction *AsmbContext::make_function(std::size_t first) {

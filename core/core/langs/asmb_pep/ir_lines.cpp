@@ -25,14 +25,14 @@ std::optional<u64> pepp::tc::PepInstructionLine::object_size(u64) const { return
 
 int pepp::tc::PepInstructionLine::type() const { return TYPE; }
 
-pepp::tc::DotAnnotate::DotAnnotate(Which which, Argument arg) : which(which), argument(arg) {}
+pepp::tc::AnnotateDirective::AnnotateDirective(Which which, Argument arg) : which(which), argument(arg) {}
 
-const pepp::tc::AAttribute *pepp::tc::DotAnnotate::attribute(int type) const {
+const pepp::tc::AAttribute *pepp::tc::AnnotateDirective::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
   else return MachineIR::attribute(type);
 }
 
-int pepp::tc::DotAnnotate::type() const { return TYPE; }
+int pepp::tc::AnnotateDirective::type() const { return TYPE; }
 
 bool pepp::tc::defines_symbol(const MachineIR &line) {
   auto sym = line.attribute(SymbolDeclaration::TYPE);

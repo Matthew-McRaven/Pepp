@@ -121,5 +121,5 @@ TEST_CASE("linker scripts", "[scope:core][scope:core.link][kind:unit][arch:*]") 
 
   write_text("link_script_bad.ld", "ENTRY(");
   CHECK(messages_of(do_link(config_of(path("link_script_bad.ld")))) ==
-        std::vector<std::string>{"link_script_bad.ld:1:7: Expected a name"});
+        std::vector<std::string>{"link_script_bad.ld:1:7: expected a name"});
 }

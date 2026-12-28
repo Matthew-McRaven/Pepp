@@ -30,14 +30,14 @@ int pepp::tc::IntegerInstruction::type() const { return TYPE; }
 
 std::optional<u64> pepp::tc::IntegerInstruction::object_size(u64) const { return far ? 8 : 4; }
 
-pepp::tc::DotSymbol::DotSymbol(Which which, Argument arg) : which(which), argument(arg) {}
+pepp::tc::SymbolDirective::SymbolDirective(Which which, Argument arg) : which(which), argument(arg) {}
 
-const pepp::tc::AAttribute *pepp::tc::DotSymbol::attribute(int type) const {
+const pepp::tc::AAttribute *pepp::tc::SymbolDirective::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
   else return MachineIR::attribute(type);
 }
 
-int pepp::tc::DotSymbol::type() const { return TYPE; }
+int pepp::tc::SymbolDirective::type() const { return TYPE; }
 
 pepp::tc::IntegerInstruction *pepp::tc::make_instruction(AsmbContext &ctx, std::string_view name,
                                                          const riscv::MnemonicDescriptor &desc,

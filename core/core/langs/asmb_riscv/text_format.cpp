@@ -26,12 +26,12 @@
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -107,13 +107,13 @@ struct RISCVSourceVisitor : public RISCVIRVisitor {
   void visit(const CommentLine *) override;
   void visit(const SymbolLine *) override;
   void visit(const IntegerInstruction *) override;
-  void visit(const DotAlign *) override;
-  void visit(const DotLiteral *) override;
-  void visit(const DotBlock *) override;
-  void visit(const DotEquate *) override;
-  void visit(const DotSection *) override;
-  void visit(const DotOrg *) override;
-  void visit(const DotConditional *) override;
+  void visit(const AlignDirective *) override;
+  void visit(const LiteralDirective *) override;
+  void visit(const BlockDirective *) override;
+  void visit(const EquateDirective *) override;
+  void visit(const SectionDirective *) override;
+  void visit(const OrgDirective *) override;
+  void visit(const ConditionalDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -134,47 +134,47 @@ void pepp::tc::RISCVSourceVisitor::visit(const IntegerInstruction *line) {
                                  ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotAlign *line) {
+void pepp::tc::RISCVSourceVisitor::visit(const AlignDirective *line) {
   // RISC-V spells the two alignment forms separately rather than inferring from the argument.
-  const auto dot = line->which == DotAlign::Which::Pow2 ? ".p2align" : ".balign";
+  const auto dot = line->which == AlignDirective::Which::Pow2 ? ".p2align" : ".balign";
   text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotLiteral *line) {
+void pepp::tc::RISCVSourceVisitor::visit(const LiteralDirective *line) {
   std::string dot = "";
-  using Which = DotLiteral::Which;
+  using Which = LiteralDirective::Which;
   switch (line->which) {
   case Which::ASCII: dot = ".ascii"; break;
   case Which::Byte1: dot = ".byte"; break;
   case Which::Byte2: dot = ".half"; break;
   case Which::Byte4: dot = ".word"; break;
-  case Which::Address2: throw std::invalid_argument("Invalid DotLiteral kind");
+  case Which::Address2: throw std::logic_error("Invalid LiteralDirective kind");
   }
   text = riscv_format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotBlock *line) {
+void pepp::tc::RISCVSourceVisitor::visit(const BlockDirective *line) {
   text = riscv_format_as_columns(::symbol_of(line), ".skip", line->argument.string(), ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotEquate *line) {
+void pepp::tc::RISCVSourceVisitor::visit(const EquateDirective *line) {
   text = riscv_format_as_columns(std::string{line->symbol.entry->name} + ":", ".equ", line->argument.string(),
                                  ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotSection *line) {
+void pepp::tc::RISCVSourceVisitor::visit(const SectionDirective *line) {
   const auto args = fmt::format("\"{}\", \"{}\"", line->name.value, line->flags.to_string());
   text = riscv_format_as_columns("", ".section", args, ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotOrg *line) {
-  const auto dot = line->behavior == DotOrg::Behavior::BURN ? ".burn" : ".org";
+void pepp::tc::RISCVSourceVisitor::visit(const OrgDirective *line) {
+  const auto dot = line->behavior == OrgDirective::Behavior::BURN ? ".burn" : ".org";
   text = riscv_format_as_columns("", dot, line->argument.string(), ::comment_of(line));
 }
 
-void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
+void pepp::tc::RISCVSourceVisitor::visit(const ConditionalDirective *line) {
   std::string dot = "";
-  using Behavior = DotConditional::Behavior;
+  using Behavior = ConditionalDirective::Behavior;
   switch (line->behavior) {
   case Behavior::IF: dot = ".if"; break;
   case Behavior::ELSEIF: dot = ".elseif"; break;
@@ -186,9 +186,9 @@ void pepp::tc::RISCVSourceVisitor::visit(const DotConditional *line) {
 }
 
 void pepp::tc::RISCVSourceVisitor::visit(const InlineMacroDefinition *line) {
-  const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
+  const auto parameters = fmt::format("{}", fmt::join(line->parameters, ", "));
   text = fmt::format("{}\n{}\n{}",
-                     riscv_format_as_columns("", ".macro " + std::string(line->name), args, ::comment_of(line)),
+                     riscv_format_as_columns("", ".macro " + std::string(line->name), parameters, ::comment_of(line)),
                      bits::rtrimmed_view(line->body), riscv_format_as_columns("", ".endm", "", ""));
 }
 

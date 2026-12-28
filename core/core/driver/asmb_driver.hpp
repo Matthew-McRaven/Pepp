@@ -20,12 +20,13 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
 #include "core/architectures.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/listing.hpp"
@@ -51,12 +52,12 @@ FormattingConfig default_formatting(Architecture arch);
 // Per-architecture assembler configuration.
 struct RISCVDriverConfig {
   std::vector<std::pair<std::string, u32>> symdefs;
-  std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr;
+  std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   DebugLineFiles debug_files;
 };
 struct Pep10DriverConfig {
   std::vector<std::pair<std::string, u32>> symdefs;
-  std::shared_ptr<pepp::tc::MacroRegistry> macros = nullptr;
+  std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   DebugLineFiles debug_files;
 };
 // Pep/9 does not support macros.
@@ -101,7 +102,8 @@ DriverResult assemble_pep10(const DebugLineFiles &debug_files, const FormattingC
                             std::unique_ptr<AsmbContext> context);
 DriverResult assemble_pep9(const Pep9DriverConfig &config, const FormattingConfig &, std::string source);
 
-// A helper to copy command-line / external symbol definitions into a symtab as weak constants.
-void inject_symdefs(std::vector<std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab, u8 byte_width);
+// Defines each external symbol (e.g., from the command line) as a weak constant.
+void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,
+                    u8 byte_width);
 
 } // namespace pepp::tc

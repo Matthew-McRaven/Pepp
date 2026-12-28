@@ -14,12 +14,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch.hpp>
 #include <algorithm>
 #include <map>
 #include <memory>
 #include <sstream>
 #include <vector>
+#include "../asmb/assemble.hpp"
+#include "../asmb/parser.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -38,12 +39,13 @@
 #include "elfio/elfio.hpp"
 
 namespace {
-static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
+using asmb_test::assemble;
+using asmb_test::bytes_of;
+using asmb_test::data;
 } // namespace
 
 TEST_CASE("RISCV ASM code generator",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
-  using Lexer = pepp::langs::RISCVLexer;
   using Parser = pepp::tc::parser::RISCVParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
@@ -171,7 +173,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
   const auto input = result.open();
   const auto macros = std::visit([](const auto &file) { return read_macros(*file); }, input);
   REQUIRE(macros.has_value());
-  // Pseudo-instructions are registry macros, so only inc is exported.
+  // Pseudo-instructions are macros in the table, so only inc is exported.
   REQUIRE(macros->size() == 1);
   CHECK((*macros)[0].definition->name == "inc");
   CHECK((*macros)[0].line == 1);
@@ -179,74 +181,45 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
 
 TEST_CASE("RISCV ASM code generator symbol-only lines",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
-  using Parser = pepp::tc::parser::RISCVParser;
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
-  using Symbols = std::map<std::string, pepp::core::symbol::Entry *>;
-  // Assemble, assign addresses, and convert to object code, returning all symbol declarations.
-  auto assemble = [](pepp::tc::AsmbContext &ctx, const char *source, u32 &total_size) {
-    pepp::tc::DiagnosticTable diag;
-    auto p = Parser(ctx, data(source));
-    auto results = p.parse(diag);
-    REQUIRE(diag.count() == 0);
-    auto split = pepp::tc::riscv_split_to_sections(diag, results);
-    REQUIRE(diag.count() == 0);
-    auto &sections = split.grouped_ir;
-    auto addresses = pepp::tc::riscv_assign_addresses(diag, sections, *ctx.symbol_table());
-    total_size = 0;
-    for (const auto &pair : addresses.container) total_size += pair.second.size;
-    (void)pepp::tc::riscv_to_object_code(diag, addresses, sections, *ctx.symbol_table());
-    Symbols ret;
-    for (const auto &line : results)
-      if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) ret[std::string(sym->entry->name)] = sym->entry;
-    return ret;
-  };
-
-  const auto check = [](const Symbols &symbols, const std::vector<Expect> &expected) {
-    REQUIRE(symbols.size() == expected.size());
-    for (const auto &e : expected) {
-      CAPTURE(e.name);
-      REQUIRE(symbols.count(e.name) == 1);
-      const auto &value = *symbols.at(e.name)->value;
-      CHECK(value.value()() == e.address);
-      CHECK(value.size() == e.size);
-      CHECK(value.type() == e.type);
-    }
-  };
-
-  SECTION("symbols inherit their target's location") {
-    u32 size = 0;
-    pepp::tc::AsmbContext ctx;
-    // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
-    auto symbols = assemble(ctx,
-                            ".SECTION \".text\", \"rwx\"\n"
-                            "add x1, x2, x3\n"      // 0x0
-                            "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
-                            "sub x1, x2, x3\n"      // 0x4
-                            "c:\n"                  // alias of d
-                            "d: add x1, x2, x3\n"   // 0x8
-                            "f:\ng:\n"              // Points to the trailing sub in re-opened section
-                            ".SECTION \".data\", \"rw\"\n"
-                            "e:\n"      // target is data, not code
-                            ".WORD 5\n" // 0x0, since each section starts at 0
-                            "h:\n"      // tail of B
-                            ".SECTION \".text\", \"rwx\"\n"
-                            "sub x1, x2, x3\n", // 0xc, after the tail labels
-                            size);
-    check(symbols, {{"a", 0x4, 4, Type::Code},
-                    {"b", 0x4, 4, Type::Code},
-                    {"c", 0x8, 4, Type::Code},
-                    {"d", 0x8, 4, Type::Code},
-                    {"f", 0xc, 4, Type::Code},
-                    {"g", 0xc, 4, Type::Code},
-                    {"e", 0x0, 4, Type::Object},
-                    {"h", 0x4, 0, Type::Object}});
-    // Labels share a location but remain distinct symbols.
-    CHECK(symbols.at("a") != symbols.at("b"));
-    CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));
-    CHECK(!dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("d")->value.get()));
-    CHECK(size == 20); // Symbol-only lines occupy no space.
+  // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
+  auto result = assemble<RISCVDriverConfig>(".SECTION \".text\", \"rwx\"\n"
+                                            "add x1, x2, x3\n"      // 0x0
+                                            "a:\nb:\n# comment\n\n" // a, b: target the sub, across comments and blanks
+                                            "sub x1, x2, x3\n"      // 0x4
+                                            "c:\n"                  // alias of d
+                                            "d: add x1, x2, x3\n"   // 0x8
+                                            "f:\ng:\n"              // Points to the trailing sub in re-opened section
+                                            ".SECTION \".data\", \"rw\"\n"
+                                            "e:\n"      // target is data, not code
+                                            ".WORD 5\n" // 0x0, since each section starts at 0
+                                            "h:\n"      // tail of B
+                                            ".SECTION \".text\", \"rwx\"\n"
+                                            "sub x1, x2, x3\n"); // 0xc, after the tail labels
+  REQUIRE(result.diagnostics.count() == 0);
+  std::map<std::string, pepp::core::symbol::Entry *> symbols;
+  for (const auto &line : result.context->lines())
+    if (auto sym = line->typed_attribute<SymbolDeclaration>(); sym) symbols[std::string(sym->entry->name)] = sym->entry;
+  const std::vector<Expect> expected{{"a", 0x4, 4, Type::Code},   {"b", 0x4, 4, Type::Code},  {"c", 0x8, 4, Type::Code},
+                                     {"d", 0x8, 4, Type::Code},   {"f", 0xc, 4, Type::Code},  {"g", 0xc, 4, Type::Code},
+                                     {"e", 0x0, 4, Type::Object}, {"h", 0x4, 0, Type::Object}};
+  REQUIRE(symbols.size() == expected.size());
+  for (const auto &e : expected) {
+    CAPTURE(e.name);
+    REQUIRE(symbols.count(e.name) == 1);
+    const auto &value = *symbols.at(e.name)->value;
+    CHECK(value.value()() == e.address);
+    CHECK(value.size() == e.size);
+    CHECK(value.type() == e.type);
   }
+  // Labels share a location but remain distinct symbols.
+  CHECK(symbols.at("a") != symbols.at("b"));
+  CHECK(dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("c")->value.get()));
+  CHECK(!dynamic_cast<pepp::core::symbol::AliasValue *>(symbols.at("d")->value.get()));
+  // Symbol-only lines occupy no space.
+  CHECK(bytes_of(result, ".text").size() == 16);
+  CHECK(bytes_of(result, ".data").size() == 4);
 }
 
 TEST_CASE("RISCV ASM code generator relocations",

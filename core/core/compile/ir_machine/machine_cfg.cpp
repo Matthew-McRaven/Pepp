@@ -22,7 +22,7 @@
 #include <variant>
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_dot.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/symbol/entry.hpp"
@@ -35,16 +35,17 @@ namespace {
 // Returns the label declared by the line, or null.
 const core::symbol::Entry *declared_label(const MachineIR &line) {
   // An equate's symbol has no position.
-  if (line.type() == DotEquate::TYPE) return nullptr;
+  if (line.type() == EquateDirective::TYPE) return nullptr;
   const auto *declaration = line.typed_attribute<SymbolDeclaration>();
   return declaration ? declaration->entry : nullptr;
 }
 
 // Returns the label stored by an address-sized literal (e.g., .WORD case0), or null.
 const core::symbol::Entry *literal_label(const MachineIR &line) {
-  if (line.type() != DotLiteral::TYPE) return nullptr;
-  const auto &literal = static_cast<const DotLiteral &>(line);
-  if (literal.which != DotLiteral::Which::Byte2 && literal.which != DotLiteral::Which::Address2) return nullptr;
+  if (line.type() != LiteralDirective::TYPE) return nullptr;
+  const auto &literal = static_cast<const LiteralDirective &>(line);
+  if (literal.which != LiteralDirective::Which::Byte2 && literal.which != LiteralDirective::Which::Address2)
+    return nullptr;
   return lone_symbol(literal.argument.operand);
 }
 
@@ -170,7 +171,7 @@ std::unordered_set<std::string_view> mentioned_labels(std::span<MachineIR *const
 
 bool takes_space(const MachineIR &line) {
   const int type = line.type();
-  if (type == DotAlign::TYPE || type == DotOrg::TYPE || type == DotSection::TYPE) return true;
+  if (type == AlignDirective::TYPE || type == OrgDirective::TYPE || type == SectionDirective::TYPE) return true;
   return line.object_size(0).value_or(0) != 0;
 }
 

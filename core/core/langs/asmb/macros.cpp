@@ -26,7 +26,7 @@
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/asmb_lexer.hpp"
 #include "core/langs/asmb/context.hpp"
@@ -34,10 +34,10 @@
 
 std::vector<std::string> pepp::tc::parser::split_arguments(std::span<lex::AsmbToken *const> tokens,
                                                            const lex::AsmbLexer &lexer) {
-  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::AsmbPunct::Comma); };
+  const auto is_comma = [](const lex::AsmbToken *token) { return token->is_punct(lex::Punct::Comma); };
   std::vector<std::string> ret;
   if (tokens.empty()) return ret;
-  // Each argument is the text from its first token to its last excluding the ,. An empty argument has no tokens.
+  // Each item is the text from its first token to its last excluding the ,. An empty item has no tokens.
   auto head = tokens.begin();
   while (true) {
     const auto tail = std::find_if(head, tokens.end(), is_comma);
@@ -87,9 +87,9 @@ pepp::tc::parser::MacroCapture::capture(lex::AsmbCursor &cursor, lex::AsmbLexer 
 
   auto macro = std::make_shared<MacroDefinition>();
   macro->name = name;
-  for (const auto &argument : definition->arguments)
-    macro->arguments.emplace_back(
-        MacroDefinition::Argument{.name = std::string(argument), .default_value = std::nullopt});
+  for (const auto &parameter : definition->parameters)
+    macro->parameters.emplace_back(
+        MacroDefinition::Parameter{.name = std::string(parameter), .default_value = std::nullopt});
   if (first && last) {
     macro->body = lexer.view({*first, *last});
     definition->body = ctx.arena().copy_text(macro->body);

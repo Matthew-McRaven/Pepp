@@ -26,7 +26,7 @@
 #include <vector>
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/macro/macro_registry.hpp"
+#include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/line_table.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
@@ -56,8 +56,8 @@ inline const SectionDescriptor default_descriptor = {.name = ".text",
 class AsmbContext {
 public:
   AsmbContext();
-  // Null means an empty registry.
-  explicit AsmbContext(std::shared_ptr<MacroRegistry> macros);
+  // Null means an empty table.
+  explicit AsmbContext(std::shared_ptr<MacroTable> macros);
   // Borrow a compiler's file table to share its file IDs. The table must outlive the context.
   explicit AsmbContext(support::SourceFileTable &sources);
   AsmbContext(const AsmbContext &) = delete;
@@ -71,7 +71,7 @@ public:
   const support::LineTable &line_directives() const noexcept;
   std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
   std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
-  std::shared_ptr<MacroRegistry> macros() noexcept;
+  std::shared_ptr<MacroTable> macros() noexcept;
   // Returns the allocator for IR lines and attributes. The context frees its memory when destroyed.
   bts::ObjectArena &arena() noexcept;
   // Returns a line that lives until the context is destroyed. Callers must not delete it.
@@ -98,7 +98,7 @@ private:
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.
-  std::shared_ptr<MacroRegistry> _macros = std::make_shared<MacroRegistry>();
+  std::shared_ptr<MacroTable> _macros = std::make_shared<MacroTable>();
   bts::ObjectArena _arena;
   u32 _next_local_number = 0;
   std::vector<MachineIR *> _lines;
