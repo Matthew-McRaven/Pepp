@@ -64,8 +64,7 @@ bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout
 // fits a word, is not byval and the function is not variadic. The others go on the stack in order from the lowest
 // address, each in whole words with the most significant word first, as in memory. If the result is returned in memory,
 // a hidden pointer to that memory comes before the stack arguments, at offset 0. Otherwise the result is in A, and a
-// 4-byte one has its high word in X, so truncation to int reads A alone. Callers must pass the module holding the
-// signature's aggregate types.
+// 4-byte one has its high word in X. The callee may overwrite A, X, the flags and its stack arguments.
 ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module);
 
 } // namespace pepp::tc::backend::pep10

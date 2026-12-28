@@ -21,6 +21,7 @@
 ; see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
 ; <https://www.gnu.org/licenses/>.
 
+;If both high words are 0, leave them 0, since __muldi3 stores them once for four calls.
 ;Only the low 16 bits of a high word times a low word reach the result, so __mulhi3 is wide enough.
          .EXPORT __mulsi3
 __mulsi3:LDWA    2,s
