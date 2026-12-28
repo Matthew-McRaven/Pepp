@@ -86,6 +86,7 @@ enum class Keyword : u16 {
   Defer,
   Func,
   Label,
+  Offsetof,
   VaStart,
   VaArg,
   VaEnd,

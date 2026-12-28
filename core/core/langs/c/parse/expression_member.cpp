@@ -45,13 +45,17 @@ Expression access_member(const Token &op, const Expression &record, const Member
 
 } // namespace
 
-Expression parse_member_access(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
-  const Token &op = tokens.advance();
+Expression apply_member_access(const Token &op, const Expression &operand, const Token &name, CompileContext &ctx) {
   const auto record = accessed_record(op, operand, ctx);
-  const auto name = expect_name(tokens, ctx);
   const auto *member = find_member(*std::get<const RecordType *>(record.type.type), name.ident_id());
   if (!member) throw error_at(ParseErrorCode::UnknownMember, name);
   else return access_member(op, record, *member, name.ident_id(), ctx);
+}
+
+Expression parse_member_access(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
+  const Token &op = tokens.advance();
+  const auto name = expect_name(tokens, ctx);
+  return apply_member_access(op, operand, name, ctx);
 }
 
 } // namespace pepp::tc::c

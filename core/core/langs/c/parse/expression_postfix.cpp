@@ -32,14 +32,6 @@ Expression subscript(const Token &open, const Expression &operand, const Express
   else return *element;
 }
 
-// Read '[' <expression> ']' and return the operand subscripted by the expression.
-Expression parse_subscript(ParserState &parser, const Expression &operand) {
-  const Token &open = parser.tokens.advance();
-  const auto index = parse_expression(parser);
-  expect_punct(parser.tokens, Punct::RBrack);
-  return subscript(open, operand, index, parser.ctx);
-}
-
 // Returns true if the next token is a '.' or '->'.
 bool starts_member_access(Cursor &tokens) { return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow); }
 
@@ -59,6 +51,13 @@ Expression parse_postfix_suffix(ParserState &parser, const Expression &operand) 
 }
 
 } // namespace
+
+Expression parse_subscript(ParserState &parser, const Expression &operand) {
+  const Token &open = parser.tokens.advance();
+  const auto index = parse_expression(parser);
+  expect_punct(parser.tokens, Punct::RBrack);
+  return subscript(open, operand, index, parser.ctx);
+}
 
 Expression parse_postfix_expression(ParserState &parser) {
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {

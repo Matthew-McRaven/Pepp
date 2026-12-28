@@ -194,6 +194,7 @@ Expression parse_primary_expression(ParserState &parser) {
   } else if (next_is_string(parser.tokens)) return parse_string_literal(parser.tokens, parser.ctx);
   else if (!is_diagnosed && keyword == Keyword::Generic) return parse_generic_selection(parser);
   else if (!is_diagnosed && keyword && is_variadic_builtin(*keyword)) return parse_variadic_builtin(parser);
+  else if (!is_diagnosed && keyword == Keyword::Offsetof) return parse_builtin_offsetof(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an

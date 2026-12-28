@@ -28,7 +28,7 @@ namespace pepp::tc::c {
 
 // <primary-expression> ::=
 //     <identifier> | <constant> | <string-literal> | '(' <expression> ')' | <generic-selection>
-//     | <variadic-builtin> (C23 6.5.1)
+//     | <variadic-builtin> | <builtin-offsetof> (C23 6.5.1)
 // Returns the expression.
 Expression parse_primary_expression(ParserState &parser);
 
@@ -46,6 +46,10 @@ Expression parse_generic_selection(ParserState &parser);
 // Returns an rvalue sited at the keyword. The next token must be a keyword accepted by is_variadic_builtin.
 Expression parse_variadic_builtin(ParserState &parser);
 
+// <builtin-offsetof> ::= '__builtin_offsetof' '(' <type-name> ',' <member-designator> ')' (C23 7.21p4)
+// Returns the offset as an integer constant of type size_t, sited at the keyword. The next token must be the keyword.
+Expression parse_builtin_offsetof(ParserState &parser);
+
 // <postfix-expression> ::= (<primary-expression> | <compound-literal>) <postfix-suffix>* (C23 6.5.2)
 // <postfix-suffix> ::= '[' <expression> ']' | '(' [<argument-expression-list>] ')' | ('.' | '->') <identifier>
 //                    | '++' | '--'
@@ -56,9 +60,16 @@ Expression parse_postfix_expression(ParserState &parser);
 // Returns the operand with each following suffix applied in turn.
 Expression parse_postfix_suffixes(ParserState &parser, Expression operand);
 
+// <postfix-expression> ::= <postfix-expression> '[' <expression> ']' (C23 6.5.2.1)
+// Returns the element at the index, sited at the '['. The next token must be the '['.
+Expression parse_subscript(ParserState &parser, const Expression &operand);
+
 // <postfix-expression> ::= <postfix-expression> '(' [<argument-expression-list>] ')' (C23 6.5.2)
 // Returns a call, sited at the '('. The next token must be the '('.
 Expression parse_call(ParserState &parser, const Expression &callee);
+
+// Returns the member of the operand, sited at the operator. If that is '->', the operand is a pointer.
+Expression apply_member_access(const Token &op, const Expression &operand, const Token &name, CompileContext &ctx);
 
 // <postfix-expression> ::= <postfix-expression> ('.' | '->') <identifier> (C23 6.5.2.3)
 // Returns the access to the named member, sited at the operator, through each anonymous member that contains it. The
@@ -84,6 +95,11 @@ Expression parse_unary_expression(ParserState &parser);
 // Returns an rvalue prefix increment or decrement of the operand's unqualified type, sited at the operator. The next
 // token must be the '++' or '--'.
 Expression parse_prefix_increment(ParserState &parser);
+
+// Returns a pointer to the unconverted operand (C23 6.3.2.1p2 to p4). Rejects a 'register' object or its member, and
+// any operand other than a function designator, the result of '*' or a non-bit-field lvalue (C23 6.5.3.2p1).
+Expression address_of(const Token &op, const Expression &operand, CompileContext &ctx,
+                      const ScopedSymbolTable &symbols);
 
 // Return the object or function pointed to by the operand (C23 6.5.3.2p4), sited at the operator. Return nullopt
 // unless the operand has pointer type after decay (C23 6.5.3.2p2).

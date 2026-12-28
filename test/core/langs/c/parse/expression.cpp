@@ -117,6 +117,19 @@ TEST_CASE("C parser diagnoses invalid uses of the variadic built-ins",
                  std::string{"'short' is promoted to 'int' when passed through '...'"});
 }
 
+TEST_CASE("C parser diagnoses invalid uses of __builtin_offsetof",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  check_messages("struct Rec { int bits : 3; int *link; int row[2]; }; int n;\n"
+                 "int a = __builtin_offsetof(struct Rec, bits);\n"
+                 "int b = __builtin_offsetof(struct Rec, row[n]);\n"
+                 "int c = __builtin_offsetof(struct Rec, link[1]);\n"
+                 "int d = __builtin_offsetof(struct Rec, none);\n"
+                 "int e = __builtin_offsetof(struct Unknown, row);\n"
+                 "int f = __builtin_offsetof(struct Rec, 1);\n",
+                 to_string(SizeofTypeofBitField, "__builtin_offsetof"), NotConstant, NotConstant,
+                 to_string(UnknownMember, "none"), InvalidMemberAccess, ExpectedName);
+}
+
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());

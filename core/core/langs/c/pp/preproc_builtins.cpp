@@ -87,7 +87,7 @@ std::vector<Token> collect_operand(SourceStack &sources, const Token &name) {
 
 bool has_builtin(const Token &name, const CompileContext &ctx) {
   const auto keyword = keyword_at(name, ctx);
-  return (keyword && is_variadic_builtin(*keyword)) || find_builtin_function(name.text);
+  return (keyword && is_variadic_builtin(*keyword)) || keyword == Keyword::Offsetof || find_builtin_function(name.text);
 }
 
 } // namespace

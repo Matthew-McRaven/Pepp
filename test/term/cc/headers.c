@@ -26,6 +26,11 @@ _Static_assert(sizeof(nullptr_t) == sizeof(char *), "nullptr_t");
 #endif
 _Static_assert(alignof(max_align_t) >= alignof(char), "max_align_t");
 
+struct pair {
+  char first[3], second;
+};
+_Static_assert(offsetof(struct pair, second) == 3, "offsetof");
+
 char letter;
 noreturn void halt(void) {
   for (;;) {

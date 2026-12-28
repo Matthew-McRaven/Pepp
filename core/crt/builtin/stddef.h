@@ -34,6 +34,7 @@ typedef long long max_align_t;
 #endif
 
 #define NULL ((void *)0)
+#define offsetof(type, member_designator) __builtin_offsetof(type, member_designator)
 
 #if __STDC_VERSION__ >= 202311L
 #define __STDC_VERSION_STDDEF_H__ 202311L

@@ -77,6 +77,7 @@ constexpr KeywordEntry keywords[] = {
     {"__attribute", Keyword::Attribute},
     {"__attribute__", Keyword::Attribute},
     {"__auto_type", Keyword::AutoType},
+    {"__builtin_offsetof", Keyword::Offsetof},
     {"__builtin_va_arg", Keyword::VaArg},
     {"__builtin_va_copy", Keyword::VaCopy},
     {"__builtin_va_end", Keyword::VaEnd},
