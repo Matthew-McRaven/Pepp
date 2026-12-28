@@ -33,6 +33,9 @@ ssa::Ref lower_call(FunctionState &state, const Expression &expression, const Ca
   const auto target = lower_lvalue_conversion(state, *call.callee);
   std::vector<ssa::Ref> arguments;
   for (const Expression *argument : call.arguments) arguments.push_back(lower_any_expression(state, *argument));
+  const auto *callee = ssa::symbol_address(state.fn, target);
+  if (callee && state.module_state.noreturn_functions.contains(callee->symbol))
+    state.noreturn_blocks.insert(state.builder.current());
   const ssa::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result}});
   const ssa::Operation call_operation{ssa::Opcode::Call};
   const auto cls = ssa::promoted_class(info.result.type, state.layout());

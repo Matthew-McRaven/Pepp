@@ -18,9 +18,11 @@
 #include "core/langs/c/lower/condition.hpp"
 #include <array>
 #include <variant>
+#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/types/integer_value.hpp"
 
 namespace pepp::tc::c {
 
@@ -36,7 +38,7 @@ ssa::ValueClass require_value_class(const FunctionState &state, const Expression
 void branch_on_value(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
                      const ssa::BlockCall &on_false) {
   if (!value_class_of(condition.type.type, state.layout())) throw LowerError{LowerErrorCode::Condition, condition.site};
-  const auto value = lower_lvalue_conversion(state, condition);
+  const auto value = lower_condition_value(state, condition);
   const ApplyDebugLocation location(state, condition.site);
   state.builder.place_terminator({ssa::TerminatorOp::Brif, value, {on_true, on_false}});
 }
@@ -79,6 +81,12 @@ void branch_on_conditional_operator(FunctionState &state, const ConditionalExpre
   }
 }
 } // namespace
+
+ssa::Ref lower_condition_value(FunctionState &state, const Expression &condition) {
+  const auto constant = evaluate_arithmetic_constant(condition);
+  const auto *integer = constant ? std::get_if<IntegerValue>(&*constant) : nullptr;
+  return integer ? state.fn.get_con({as_signed(*integer)}) : lower_lvalue_conversion(state, condition);
+}
 
 void lower_condition(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
                      const ssa::BlockCall &on_false) {

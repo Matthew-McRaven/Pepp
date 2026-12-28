@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include "core/compile/ir_ssa/module.hpp"
@@ -49,7 +50,7 @@ struct UsedFunction {
 
 // Lowering a Module creates one ModuleState, and one FunctionState per function.
 struct ModuleState {
-  ModuleState(const CompileContext &ctx, ssa::Module &module) : ctx(ctx), module(module) {}
+  ModuleState(CompileContext &ctx, ssa::Module &module) : ctx(ctx), module(module) {}
 
   // Interns the identifier's text plus a suffix in the module. Returns the zero ID if the identifier is absent.
   bts::StringID intern_name(IdentID ident, std::string_view suffix = {}) {
@@ -84,7 +85,11 @@ struct ModuleState {
     return get_or_create_symbol(entity, name).first;
   }
 
-  const CompileContext &ctx;
+  void record_noreturn(const Declaration &declaration) {
+    if (declaration.is_noreturn) noreturn_functions.insert(intern_name(declaration.name));
+  }
+
+  CompileContext &ctx;
   ssa::Module &module;
   std::unordered_map<EntityID, bts::StringID, bts::handle_hash<EntityID>> symbols;
   // The number of calls to unique_symbol() for each base.
@@ -98,6 +103,8 @@ struct ModuleState {
   std::unordered_map<EntityID, const Declaration *, bts::handle_hash<EntityID>> declarations;
   // In order of first use.
   std::vector<UsedFunction> used_functions;
+  // The symbols of the functions declared with '_Noreturn' so far.
+  std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> noreturn_functions;
 };
 
 } // namespace pepp::tc::c

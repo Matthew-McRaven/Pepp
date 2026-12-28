@@ -18,6 +18,7 @@
 #pragma once
 
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/function.hpp"
@@ -61,6 +62,8 @@ struct FunctionState {
   std::vector<BreakContinue> break_continue_stack;
   // The block ending in the switch being lowered, where case and default labels add successors. Null outside a switch.
   ssa::Block *switch_block = nullptr;
+  // The blocks calling a '_Noreturn' function, which control never leaves.
+  std::unordered_set<const ssa::Block *> noreturn_blocks;
 };
 
 } // namespace pepp::tc::c

@@ -24,6 +24,9 @@
 
 namespace pepp::tc::c {
 
+// Returns the Ref of a condition, folding an arithmetic constant expression of integer type (C23 6.6p10).
+ssa::Ref lower_condition_value(FunctionState &state, const Expression &condition);
+
 // Ends the current block with branches to the first block if the integer or pointer expression compares unequal to 0,
 // otherwise to the second. Computes no 0 or 1 for '!', '&&', '||' and '?:'.
 void lower_condition(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,

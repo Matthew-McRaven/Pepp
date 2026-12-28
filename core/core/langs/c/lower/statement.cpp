@@ -178,7 +178,7 @@ void fold_constant_switch(FunctionState &state, ssa::Block *switch_block, ssa::R
 void lower_switch(FunctionState &state, const SwitchStatement &statement) {
   const auto cls = value_class_of(statement.condition.type.type, state.layout());
   if (!cls) throw LowerError{LowerErrorCode::SwitchCondition, statement.condition.site};
-  const auto value = lower_lvalue_conversion(state, statement.condition);
+  const auto value = lower_condition_value(state, statement.condition);
   ssa::Block *switch_block = state.builder.current();
   ssa::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
   state.builder.place_terminator({ssa::TerminatorOp::Switch, value, {ssa::BlockCall{end_block}}});

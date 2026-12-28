@@ -36,6 +36,7 @@ namespace {
 void lower_declaration(ModuleState &module_state, const Declaration &declaration) {
   module_state.declarations.try_emplace(declaration.entity, &declaration);
   if (is_function(declaration.type.type)) {
+    module_state.record_noreturn(declaration);
     if (!declaration.body) return;
     module_state.module.functions.push_back(lower_function(module_state, declaration));
   } else if (declaration.definition == DefinitionKind::Definition) lower_data_definition(module_state, declaration);
