@@ -14,7 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include <algorithm>
 #include <string>
 #include "asmb_parser.hpp"
@@ -25,7 +25,8 @@ namespace {
 using asmb_test::parse;
 } // namespace
 
-TEST_CASE("Pepp ASM codegen .SCALL", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+TEST_CASE("Pepp ASM object code .SCALL",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;

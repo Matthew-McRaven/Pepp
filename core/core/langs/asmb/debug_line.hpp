@@ -24,11 +24,11 @@
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/integers.h"
-#include "core/langs/asmb/codegen.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
 #include "core/langs/asmb/elf_output.hpp"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
+#include "core/langs/asmb/object_code.hpp"
 
 namespace pepp::tc {
 

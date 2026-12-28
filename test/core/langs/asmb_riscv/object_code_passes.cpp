@@ -28,12 +28,12 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/driver/executable.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/listing.hpp"
 #include "core/langs/asmb/macros.hpp"
-#include "core/langs/asmb_riscv/codegen.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
 #include "elfio/elfio.hpp"
@@ -44,7 +44,7 @@ using asmb_test::bytes_of;
 using asmb_test::data;
 } // namespace
 
-TEST_CASE("RISCV ASM code generator", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
+TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
@@ -178,7 +178,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
   CHECK((*macros)[0].line == 1);
 }
 
-TEST_CASE("RISCV ASM code generator symbol-only lines",
+TEST_CASE("RISCV ASM object code symbol-only lines",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
@@ -221,7 +221,7 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
   CHECK(bytes_of(result, ".data").size() == 4);
 }
 
-TEST_CASE("RISCV ASM code generator relocations",
+TEST_CASE("RISCV ASM object code relocations",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
@@ -400,8 +400,8 @@ d: .word 0)";
     CHECK((word(object, 0) >> 12 == 0 && word(object, 4) >> 20 == 0));
   }
   SECTION("Invalid relocations") {
-    using E = CodegenError;
-    using enum CodegenError::NullaryError;
+    using E = ObjectCodeError;
+    using enum ObjectCodeError::NullaryError;
     // The accepted forms of each are covered above.
     for (const auto &[source, error] : std::vector<std::pair<const char *, E::NullaryError>>{
              {"addi x1, x1, %hi(l)\nl:", Argument_NotRelocatable},                  // Wrong instruction type for %hi

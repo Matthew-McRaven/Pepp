@@ -20,8 +20,8 @@
 #include "asmb_parser.hpp"
 #include "assemble.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb_riscv/codegen.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 
 namespace {
@@ -53,8 +53,9 @@ TEST_CASE("Argument constraints of RISC-V lines", "[scope:core][scope:core.langs
   }
 }
 
-TEST_CASE("RISC-V data arguments are validated during codegen", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using E = pepp::tc::CodegenError;
+TEST_CASE("RISC-V data arguments are validated while generating object code",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using E = pepp::tc::ObjectCodeError;
   for (const char *source : {".byte 255", ".byte -128", ".half 0xFFFF", ".word -1", "l: .word l", ".word undefined"}) {
     CAPTURE(source);
     CHECK(assemble<pepp::tc::RISCVDriverConfig>(source).ok());
@@ -76,9 +77,9 @@ TEST_CASE("RISC-V data arguments are validated during codegen", "[scope:core][sc
   }
 }
 
-TEST_CASE("RISC-V instruction arguments are validated at codegen",
+TEST_CASE("RISC-V instruction arguments are validated while generating object code",
           "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using E = pepp::tc::CodegenError;
+  using E = pepp::tc::ObjectCodeError;
   // An undefined target is only known once linked.
   for (const char *source : {"addi x1, x1, 2047", "addi x1, x1, -2048", "slli x1, x1, 31", "lui x1, 0xFFFFF",
                              "lui x1, %hi(0x12345678)", "l: beq x1, x2, l", "jal x1, undefined",

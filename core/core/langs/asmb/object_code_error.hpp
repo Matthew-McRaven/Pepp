@@ -18,7 +18,7 @@
 #include <string_view>
 
 namespace pepp::tc {
-struct CodegenError {
+struct ObjectCodeError {
   enum class NullaryError {
     Argument_OddOffset,
     Argument_NotRelocatable,

@@ -13,11 +13,11 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/codegen_error.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
 #include "core/macros.hpp"
 #include "fmt/format.h"
 
-std::string pepp::tc::CodegenError::to_string(NullaryError err) {
+std::string pepp::tc::ObjectCodeError::to_string(NullaryError err) {
   switch (err) {
   case NullaryError::Argument_OddOffset: return "branch and jump offsets must be even";
   case NullaryError::Argument_UnpairedPcrelLo: return "%pcrel_lo must target an auipc using %pcrel_hi";
@@ -26,7 +26,7 @@ std::string pepp::tc::CodegenError::to_string(NullaryError err) {
   PEPP_UNREACHABLE();
 }
 
-std::string pepp::tc::CodegenError::to_string(UnaryError err, std::string_view arg) {
+std::string pepp::tc::ObjectCodeError::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Argument_ValueDoesNotFit: return fmt::format("argument does not fit in {}", arg);
   case UnaryError::Argument_AddressDoesNotFit: return fmt::format("a symbol's address does not fit in {}", arg);

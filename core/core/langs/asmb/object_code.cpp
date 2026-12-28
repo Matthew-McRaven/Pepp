@@ -13,12 +13,12 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/codegen.hpp"
+#include "core/langs/asmb/object_code.hpp"
 #include <algorithm>
 #include <array>
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/ir.hpp"
 
@@ -59,7 +59,7 @@ bool reject(pepp::tc::DiagnosticTable &diag, const pepp::tc::MachineIR &line, st
 bool pepp::tc::validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
                                  const core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
                                  bool narrowing_relocation) {
-  using E = CodegenError;
+  using E = ObjectCodeError;
   // A symbol which can move is address-sized, whatever its current value.
   if (const auto offset = symbol_offset(operand, symtab); offset && !offset->symbol->is_constant()) {
     if (narrowing_relocation || address_bits <= constraint.bits) return true;
@@ -72,7 +72,7 @@ bool pepp::tc::validate_argument(DiagnosticTable &diag, const MachineIR &line, c
 
 bool pepp::tc::validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value,
                               ArgumentConstraint constraint) {
-  using E = CodegenError;
+  using E = ObjectCodeError;
   if (!aligned(value, constraint)) return reject(diag, line, E::to_string(E::NullaryError::Argument_OddOffset));
   else if (!satisfies(value, constraint))
     return reject(diag, line, E::to_string(E::UnaryError::Argument_ValueDoesNotFit, to_string(constraint)));

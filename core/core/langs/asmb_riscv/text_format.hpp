@@ -19,7 +19,7 @@
 #include <span>
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "core/langs/asmb_riscv/codegen.hpp"
+#include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "ir_attributes.hpp"
 

@@ -14,7 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <sstream>
@@ -29,7 +29,7 @@ namespace {
 static auto data = [](std::string_view str) { return pepp::tc::support::SeekableData{str}; };
 } // namespace
 
-TEST_CASE("Pepp ASM codegen .INPUT and .OUTPUT",
+TEST_CASE("Pepp ASM object code .INPUT and .OUTPUT",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;

@@ -22,7 +22,7 @@
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 
@@ -52,7 +52,7 @@ MyByte 0
 )";
 } // namespace
 
-TEST_CASE("Pepp macro ASM codegen address assignment",
+TEST_CASE("Pepp macro ASM object code address assignment",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using Parser = pepp::tc::parser::PepParser;
   using SymbolTable = pepp::core::symbol::LeafTable;

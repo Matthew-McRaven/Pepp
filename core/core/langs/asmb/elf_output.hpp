@@ -21,7 +21,6 @@
 #include <string>
 #include <vector>
 #include <zpp_bits.h>
-#include "codegen.hpp"
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/symbol/entry.hpp"
@@ -31,6 +30,7 @@
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
+#include "core/langs/asmb/object_code.hpp"
 #include "core/math/bitmanip/leb128.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "fmt/format.h"

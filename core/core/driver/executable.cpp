@@ -78,7 +78,8 @@ ExecutableResult::linked_rows(std::size_t index, std::span<const bts::LineRange>
 std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index, ListingKind kind) {
   const auto &listings = assemblies.at(index).listings;
   const auto it = listings.find(kind);
-  if (it == listings.end()) return std::unexpected("the listing was not requested, or assembly failed before codegen");
+  if (it == listings.end())
+    return std::unexpected("the listing was not requested, or assembly failed before generating object code");
   const auto rows = linked_rows(index, it->second.rows);
   if (!rows) return std::unexpected(rows.error());
   return format_listing(open(), *rows, it->second);

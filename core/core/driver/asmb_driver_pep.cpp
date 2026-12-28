@@ -26,7 +26,7 @@
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/listing.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 

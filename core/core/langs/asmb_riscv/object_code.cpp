@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb_riscv/codegen.hpp"
+#include "core/langs/asmb_riscv/object_code.hpp"
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
@@ -26,9 +26,9 @@
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/formats/elf/enums.hpp"
-#include "core/langs/asmb/codegen.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_info.hpp"
+#include "core/langs/asmb/object_code.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
 #include "core/macros.hpp"
@@ -84,7 +84,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
         open_section(desc);
       } else {
         if (existing_sec->first.flags != flags) {
-          const auto message = CodegenError::to_string(CodegenError::UnaryError::Section_FlagsChanged, name);
+          const auto message = ObjectCodeError::to_string(ObjectCodeError::UnaryError::Section_FlagsChanged, name);
           diag.add_message(line->location, message, Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
@@ -108,7 +108,7 @@ pepp::tc::RISCVSectionAnalysisResults pepp::tc::riscv_split_to_sections(Diagnost
     if (auto symbol_attr = line->typed_attribute<SymbolDeclaration>(); symbol_attr) {
       if (!symbol_attr->entry->is_singly_defined()) {
         const auto symbol = std::string(symbol_attr->entry->name);
-        const auto message = CodegenError::to_string(CodegenError::UnaryError::Symbol_MultiplyDefined, symbol);
+        const auto message = ObjectCodeError::to_string(ObjectCodeError::UnaryError::Symbol_MultiplyDefined, symbol);
         diag.add_message(line->location, message, Severity::Fatal);
       }
       // Symbols need to know their defining section to enable relocations.
@@ -342,7 +342,7 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::operand_field(const MachineIR 
   }
   // A `symbol [+ constant]` is left to validate_argument
   if (!symbol_offset(value, symtab) && value_needs_relocation(value, symtab)) {
-    const auto message = CodegenError::to_string(CodegenError::NullaryError::Argument_NotRelocatable);
+    const auto message = ObjectCodeError::to_string(ObjectCodeError::NullaryError::Argument_NotRelocatable);
     diag.add_message(line.location, message, Severity::Error);
     return std::nullopt;
   } else return checked_value(diag, line, value, symtab, constraint);
@@ -366,7 +366,7 @@ std::optional<u32> pepp::tc::RISCVObjectVistitor::fixup_value(const MachineIR &l
     const auto auipc = target.symbol->is_undefined() ? 0 : target.symbol->value->value()() + target.addend;
     const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
     if (!hi) {
-      const auto message = CodegenError::to_string(CodegenError::NullaryError::Argument_UnpairedPcrelLo);
+      const auto message = ObjectCodeError::to_string(ObjectCodeError::NullaryError::Argument_UnpairedPcrelLo);
       diag.add_message(line.location, message, Severity::Error);
       return std::nullopt;
     }

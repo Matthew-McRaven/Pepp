@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include <list>
 #include <numeric>
 #include <ranges>
@@ -29,9 +29,9 @@
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums.hpp"
-#include "core/langs/asmb/codegen.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
 #include "core/langs/asmb/debug_info.hpp"
+#include "core/langs/asmb/object_code.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
@@ -152,7 +152,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
         open_section(desc);
       } else {
         if (existing_sec->first.flags != flags) {
-          const auto message = CodegenError::to_string(CodegenError::UnaryError::Section_FlagsChanged, name);
+          const auto message = ObjectCodeError::to_string(ObjectCodeError::UnaryError::Section_FlagsChanged, name);
           diag.add_message(line->location, message, Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
@@ -176,7 +176,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
       if (as_annotate->which == AnnotateDirective::Which::SCALL) ret.system_calls.emplace_back(arg_str);
       // A port's ELF note needs a symbol, and .symtab omits local labels.
       else if (!symbol.is_undefined() && is_local_label(symbol)) {
-        const auto message = CodegenError::to_string(CodegenError::UnaryError::Port_LocalLabel, arg_str);
+        const auto message = ObjectCodeError::to_string(ObjectCodeError::UnaryError::Port_LocalLabel, arg_str);
         diag.add_message(line->location, message, Severity::Error);
       } else if (as_annotate->which == AnnotateDirective::Which::INPUT)
         ret.mmios.emplace_back(IO{.name = arg_str, .type = IO::Type::kInput});
@@ -211,7 +211,7 @@ pepp::tc::PeppSectionAnalysisResults pepp::tc::pepp_split_to_sections(Diagnostic
     if (auto symbol_attr = line->typed_attribute<SymbolDeclaration>(); symbol_attr) {
       if (!symbol_attr->entry->is_singly_defined()) {
         const auto symbol = std::string(symbol_attr->entry->name);
-        const auto message = CodegenError::to_string(CodegenError::UnaryError::Symbol_MultiplyDefined, symbol);
+        const auto message = ObjectCodeError::to_string(ObjectCodeError::UnaryError::Symbol_MultiplyDefined, symbol);
         diag.add_message(line->location, message, Severity::Fatal);
       }
       // Symbols need to know their defining section to enable relocations.

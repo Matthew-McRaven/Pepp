@@ -25,7 +25,7 @@ using asmb_test::bytes_of;
 using asmb_test::value_of;
 } // namespace
 
-TEST_CASE("Pepp ASM codegen .ORG and .ALIGN pad to an offset",
+TEST_CASE("Pepp ASM object code .ORG and .ALIGN pad to an offset",
           "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   // A section may have several .ORGs, and each section counts from 0. The second .ALIGN needs no padding.
   auto result = assemble(".WORD 10\n.ORG 0x0008\na: .WORD 20\n.ORG 0x000C\n"
@@ -40,7 +40,7 @@ TEST_CASE("Pepp ASM codegen .ORG and .ALIGN pad to an offset",
   CHECK(bytes_of(result, "b") == std::vector<u8>{0, 0, 0, 0, 1, 0, 2});
 }
 
-TEST_CASE("Pepp ASM codegen, .ORG always increases", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+TEST_CASE("Pepp ASM object code, .ORG always increases", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   const auto result = assemble(".ORG 0x10\na: .BYTE 1\n.SECTION \"data\", \"rw\"\n.BLOCK 4\n.ORG 0x0002\nb: .BYTE 2\n");
   // Each section has its own location counter from 0. .ORG may not decrease counter.
   CHECK(value_of(result, "a") == 0x10);
@@ -51,7 +51,7 @@ TEST_CASE("Pepp ASM codegen, .ORG always increases", "[scope:core][scope:core.la
   CHECK(diagnostic.severity == pepp::tc::Severity::Error);
 }
 
-TEST_CASE("Pepp ASM codegen character operands and literals",
+TEST_CASE("Pepp ASM object code character operands and literals",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   // A character in a field wider than a byte is a small integer, so it is right-aligned: 'A' as an operand is 0x0041.
   auto operands = assemble("LDBA 'A',i\nCPBA '+',i\n");
@@ -64,7 +64,7 @@ TEST_CASE("Pepp ASM codegen character operands and literals",
   CHECK(bytes_of(literals, ".text") == std::vector<u8>{'U', 0x00, 'A'});
 }
 
-TEST_CASE("Pepp ASM codegen object code size", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+TEST_CASE("Pepp ASM object code size", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
   // 0x1'0001 bytes is illegal.
   const auto result = assemble(".BLOCK 0xFFFF\n.WORD 0");
   REQUIRE(result.diagnostics.count() == 1);

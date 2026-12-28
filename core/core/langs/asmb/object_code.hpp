@@ -284,7 +284,7 @@ const Rule *find_fixup_rule(std::span<const Rule> rules, IRFormat format, const 
 bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Operand &operand,
                        const pepp::core::symbol::LeafTable &symtab, ArgumentConstraint constraint, u8 address_bits,
                        bool narrowing_relocation = false);
-// As above, for a value computed at codegen, e.g. a branch's offset to its target.
+// As above, for a value computed while generating object code (e.g., a branch's offset to its target).
 bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
 
 struct ProgramObjectCodeResult {

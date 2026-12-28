@@ -26,7 +26,7 @@
 #include "core/compile/macro/macro_table.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/parser_error.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/math/bitmanip/enums.hpp"
