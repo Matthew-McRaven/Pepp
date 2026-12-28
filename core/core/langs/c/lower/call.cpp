@@ -19,7 +19,7 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/lower/expression.hpp"
-#include "core/langs/c/lower/signature.hpp"
+#include "core/langs/c/lower/function_info.hpp"
 
 namespace pepp::tc::c {
 

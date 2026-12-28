@@ -208,7 +208,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Tok
   return std::nullopt;
 }
 
-void DirectiveProcessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor)); }
+void DirectiveProcessor::run_if(SpanCursor &cursor) { _conditionals.on_if(evaluate_directive_expression(cursor)); }
 
 void DirectiveProcessor::run_ifdef(const Token &hash, SpanCursor &cursor, bool negated) {
   bool val = false;
@@ -222,7 +222,7 @@ void DirectiveProcessor::run_elif(const Token &hash, SpanCursor &cursor, Directi
   const bool negated = kind == Directive::Elifndef;
   // Read the group's condition only if no earlier group was taken.
   const auto holds = [&]() -> bool {
-    if (has_expression) return eval_const_expr(cursor);
+    if (has_expression) return evaluate_directive_expression(cursor);
     bool val = false;
     if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
     else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterElifdef});
@@ -242,7 +242,7 @@ void DirectiveProcessor::run_endif(const Token &hash) {
     report_error(_ctx, {hash, conditional_error(ok.error())});
 }
 
-bool DirectiveProcessor::eval_const_expr(const SpanCursor &cursor) {
+bool DirectiveProcessor::evaluate_directive_expression(const SpanCursor &cursor) {
   return evaluate_operands(cursor.rest(), cursor.line().back()) != 0;
 }
 
@@ -271,7 +271,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_pragma(const Token &hash
   // Keep any other pragma for later stages and -E output.
   std::vector<Token> kept{hash};
   for (const Token &t : cursor.line()) kept.push_back(t);
-  for (Token &t : kept) t.set_flag(CTokenFlag::Pragma);
+  for (Token &t : kept) t.set_flag(TokenFlag::Pragma);
   return _ctx.short_arena().copy_array(std::span<const Token>(kept));
 }
 

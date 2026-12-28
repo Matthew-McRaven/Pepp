@@ -24,7 +24,7 @@
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
-#include "core/langs/c/lower/signature.hpp"
+#include "core/langs/c/lower/function_info.hpp"
 #include "core/langs/c/lower/statement.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/type_table.hpp"

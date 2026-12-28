@@ -48,7 +48,7 @@ std::string_view code_units_of(const Token &literal, LiteralEncoding encoding, C
 
 bool next_is_string(Cursor &tokens) {
   const auto &token = tokens.peek();
-  return token.category == lex::TokenCategory::String && !token.has_flag(CTokenFlag::Diagnosed);
+  return token.category == lex::TokenCategory::String && !token.has_flag(TokenFlag::Diagnosed);
 }
 
 std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ctx) {

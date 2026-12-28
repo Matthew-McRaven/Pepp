@@ -89,7 +89,7 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs, ExpansionID
   if (!lexed || lexed->category == TokenCategory::Invalid) {
     report_error(_ctx, {lhs, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     Token fallback = lhs;
-    fallback.set_flag(CTokenFlag::Diagnosed);
+    fallback.set_flag(TokenFlag::Diagnosed);
     return fallback;
   }
   set_replacement_site(*lexed, lhs, expansion);

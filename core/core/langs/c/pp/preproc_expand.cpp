@@ -99,7 +99,7 @@ bool Preprocessor::try_expand(Token *tok) {
 
   if (macro->builtin != BuiltinMacro::None) {
     auto *replacement = expand_builtin(macro->builtin, tok);
-    if (tok->has_flag(CTokenFlag::Diagnosed)) replacement->set_flag(CTokenFlag::Diagnosed);
+    if (tok->has_flag(TokenFlag::Diagnosed)) replacement->set_flag(TokenFlag::Diagnosed);
     _sources.push_tokens(std::span<Token>(replacement, 1));
     return true;
   }
@@ -111,7 +111,7 @@ bool Preprocessor::try_expand(Token *tok) {
     const Token &lparen = *_sources.read().tok;
     auto collected = collect_args(_sources, _directives, _ctx, *tok, lparen);
     if (!collected.argument_tokens) {
-      tok->set_flag(CTokenFlag::Diagnosed);
+      tok->set_flag(TokenFlag::Diagnosed);
       push_pragmas(collected.pragmas);
       return false;
     }
@@ -142,8 +142,8 @@ void Preprocessor::queue_replacement(Macro &macro, SubstitutedList body, Token *
   }
   body.tokens.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   if (call->has_space()) body.tokens.front().set_flag(lex::TokenFlag::HasSpace);
-  if (call->has_flag(CTokenFlag::Diagnosed)) {
-    for (auto &token : body.tokens) token.set_flag(CTokenFlag::Diagnosed);
+  if (call->has_flag(TokenFlag::Diagnosed)) {
+    for (auto &token : body.tokens) token.set_flag(TokenFlag::Diagnosed);
   }
   _sources.push_expansion(_ctx.short_arena().copy_array(std::span<const Token>(body.tokens)), macro);
 }

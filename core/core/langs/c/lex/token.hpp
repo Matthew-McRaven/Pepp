@@ -68,8 +68,8 @@ struct Token : lex::TokenHeader {
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
   // Meaningful only for TokenCategory::Ident.
   constexpr IdentID ident_id() const noexcept { return IdentID{static_cast<u32>(value)}; }
-  constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
-  constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
+  constexpr bool dont_expand() const noexcept { return has_flag(TokenFlag::DontExpand); }
+  constexpr void set_dont_expand(bool on = true) noexcept { set_flag(TokenFlag::DontExpand, on); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);

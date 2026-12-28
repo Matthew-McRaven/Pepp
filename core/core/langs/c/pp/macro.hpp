@@ -106,6 +106,7 @@ std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, c
 
 // The defined macros, stored in an arena that must outlive the table. Removed or replaced macros stay there until the
 // arena resets. A lookup by identifier token uses the token's ID and does not hash text.
+// The assembler's MacroTable (compile/macro) stores bodies as text and selects a definition by name and argument count.
 class MacroTable {
 public:
   MacroTable(bts::ObjectArena &arena, bts::HashedStringPool &idents) : _arena(arena), _idents(idents) {}

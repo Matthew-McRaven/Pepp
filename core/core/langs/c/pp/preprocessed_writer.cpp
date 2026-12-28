@@ -107,7 +107,7 @@ void PreprocessedWriter::add(const Token &tok) {
     _at_line_start = true;
   }
   // GCC runs a directive of a .i file only if its '#' is in the first column.
-  if (tok.has_space() || (_at_line_start && tok.is_punct(Punct::Hash) && !tok.has_flag(CTokenFlag::Pragma)) ||
+  if (tok.has_space() || (_at_line_start && tok.is_punct(Punct::Hash) && !tok.has_flag(TokenFlag::Pragma)) ||
       (!_at_line_start && would_paste(*_prev, tok)))
     _out.push_back(' ');
 

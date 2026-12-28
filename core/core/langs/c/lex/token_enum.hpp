@@ -128,7 +128,7 @@ enum class LiteralEncoding : u8 {
   Wide,
 };
 
-enum class CTokenFlag : u8 {
+enum class TokenFlag : u8 {
   // Suppress expansion after reading the name of an active macro.
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
   // The preprocessor reported an error and kept the token for recovery.

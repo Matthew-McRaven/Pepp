@@ -373,12 +373,12 @@ bool add_qualifier(TypeQualifiers &qualifiers, Keyword keyword) {
 
 std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileContext &ctx) {
   const auto keyword = keyword_at(token, ctx);
-  if (!keyword || token.has_flag(CTokenFlag::Diagnosed) || !is_type_keyword(*keyword)) return std::nullopt;
+  if (!keyword || token.has_flag(TokenFlag::Diagnosed) || !is_type_keyword(*keyword)) return std::nullopt;
   else return keyword;
 }
 
 std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols) {
-  if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed)) return std::nullopt;
+  if (token.category != lex::TokenCategory::Ident || token.has_flag(TokenFlag::Diagnosed)) return std::nullopt;
   const auto *found = std::get_if<TypedefName>(symbols.lookup(token.ident_id()));
   return found ? std::optional(found->type) : std::nullopt;
 }

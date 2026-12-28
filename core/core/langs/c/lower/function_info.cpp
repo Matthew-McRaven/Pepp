@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/lower/signature.hpp"
+#include "core/langs/c/lower/function_info.hpp"
 #include <variant>
 #include "core/langs/c/lower/record_type.hpp"
 #include "core/langs/c/lower/types.hpp"

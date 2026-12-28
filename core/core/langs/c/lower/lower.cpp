@@ -25,8 +25,8 @@
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/function.hpp"
+#include "core/langs/c/lower/function_info.hpp"
 #include "core/langs/c/lower/module_state.hpp"
-#include "core/langs/c/lower/signature.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
