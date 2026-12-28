@@ -126,9 +126,9 @@ Ref join_values(Function &fn, PassState &state, const SearchResult &result, std:
     }
   // Follows single incoming edges up to a found value or new parameter.
   const auto value_at_end = [&](const Block *at) {
-    while (!result.end_values.contains(at->id) && !params[at->id]) at = state.search.cfg.preds(at).front();
-    const auto found = result.end_values.find(at->id);
-    return found != result.end_values.end() ? found->second.value : params[at->id];
+    while (!result.end_values[at->id] && !params[at->id]) at = state.search.cfg.preds(at).front();
+    const auto &found = result.end_values[at->id];
+    return found ? found->value : params[at->id];
   };
   for (const Block *to : result.inherited)
     if (params[to->id])
@@ -166,7 +166,7 @@ void replace_load(Function &fn, PassState &state, const DataLayout &layout, cons
     builder.switch_to_block(pred);
     const Ref operand = place_address(fn, state, builder, address, location.address, layout);
     const Ref value = builder.place(replacement->load_op, replacement->cls, {operand});
-    result->end_values.emplace(pred->id, AvailableValue{value, replacement->load_op});
+    result->end_values[pred->id] = AvailableValue{value, replacement->load_op};
     inserted.push_back({pred, pred->ins.size() - 1, location});
   }
   const Ref value = join_values(fn, state, *result, available_values(*result), *block, location, replacement->cls);

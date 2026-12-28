@@ -40,7 +40,6 @@
 #include "core/compile/ir_ssa/transforms/available_loads.hpp"
 #include <algorithm>
 #include <expected>
-#include <ranges>
 #include <span>
 #include "core/ds/dynamic_bitset.hpp"
 
@@ -186,6 +185,7 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
     ret.above = **above;
     return ret;
   }
+  ret.end_values.resize(state.added_params.size());
   std::vector<Block *> worklist;
   const auto inherit = [&](Block &to) {
     ret.inherited.push_back(&to);
@@ -212,7 +212,7 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
     SearchStep step = search_instructions(state, {&next, next.ins.size(), load.location}, first, loads);
     if (step && !*step && !is_load_block) step = search_top(state, next, load.location);
     if (!step) return std::nullopt;
-    else if (*step) ret.end_values.emplace(next.id, **step);
+    else if (*step) ret.end_values[next.id] = **step;
     else if (!is_load_block) inherit(next);
   }
   return ret;
@@ -239,7 +239,8 @@ std::optional<SearchResult> search_for_value(const SearchState &state, const Sea
 std::vector<AvailableValue> available_values(const SearchResult &result) {
   std::vector<AvailableValue> ret;
   if (result.above) ret.push_back(*result.above);
-  for (const AvailableValue &available : result.end_values | std::views::values) ret.push_back(available);
+  for (const auto &available : result.end_values)
+    if (available) ret.push_back(*available);
   return ret;
 }
 
