@@ -31,15 +31,25 @@ using enum PrototypeType;
 // core/crt/libc must define each function.
 constexpr BuiltinFunction builtin_functions[] = {
     {.name = "abort", .result = Void, .parameters = {}, .is_noreturn = true},
+    {.name = "abs", .result = Int, .parameters = {Int}},
     {.name = "exit", .result = Void, .parameters = {Int}, .is_noreturn = true},
     {.name = "isdigit", .result = Int, .parameters = {Int}},
+    {.name = "isprint", .result = Int, .parameters = {Int}},
+    {.name = "memchr", .result = Pointer, .parameters = {ConstPointer, Int, Size}},
     {.name = "memcmp", .result = Int, .parameters = {ConstPointer, ConstPointer, Size}},
     {.name = "memcpy", .result = Pointer, .parameters = {Pointer, ConstPointer, Size}},
     {.name = "memmove", .result = Pointer, .parameters = {Pointer, ConstPointer, Size}},
     {.name = "memset", .result = Pointer, .parameters = {Pointer, Int, Size}},
     {.name = "strchr", .result = String, .parameters = {ConstString, Int}},
+    {.name = "strcmp", .result = Int, .parameters = {ConstString, ConstString}},
+    {.name = "strcpy", .result = String, .parameters = {String, ConstString}},
+    {.name = "strcspn", .result = Size, .parameters = {ConstString, ConstString}},
     {.name = "strlen", .result = Size, .parameters = {ConstString}},
     {.name = "strncmp", .result = Int, .parameters = {ConstString, ConstString, Size}},
+    {.name = "strncpy", .result = String, .parameters = {String, ConstString, Size}},
+    {.name = "strrchr", .result = String, .parameters = {ConstString, Int}},
+    {.name = "strspn", .result = Size, .parameters = {ConstString, ConstString}},
+    {.name = "strstr", .result = String, .parameters = {ConstString, ConstString}},
 };
 
 // Returns the C type for an entry other than None.

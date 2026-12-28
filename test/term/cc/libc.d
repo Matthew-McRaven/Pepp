@@ -4,4 +4,4 @@
 # C89 rejects a repeated typedef, so the headers must share one size_t.
 #run: cc -c -std=c89 libc.c
 
-A3y
+A3yy

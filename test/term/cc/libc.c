@@ -22,6 +22,24 @@
 // The memory-mapped output port, which the OS exports.
 extern volatile unsigned char charOut;
 
+// Returns 1 if each function handles its boundary inputs (e.g., truncation, padding and the null character).
+static int check_strings(void) {
+  char copy[6] = "?????";
+  const char *found = strrchr("abca", 'a');
+  if (strcmp(strcpy(copy, "ab"), "ab") != 0 || strcmp("ab", "abc") >= 0 || strcmp("\xff", "a") <= 0) return 0;
+  strncpy(copy, "xyz", 2);
+  if (memcmp(copy, "xy\0??", 6) != 0) return 0;
+  strncpy(copy, "z", 5);
+  if (memcmp(copy, "z\0\0\0\0", 6) != 0) return 0;
+  if (*found != 'a' || found[1] != '\0' || *strrchr("ab", '\0') != '\0' || strrchr("ab", 'c')) return 0;
+  if (strspn("abca-", "cba") != 4 || strspn("ab", "ab") != 2 || strcspn("ab-", "-+") != 2 || strcspn("ab", "") != 2)
+    return 0;
+  if (strcmp(strstr("aabaac", "aac"), "aac") != 0 || strstr("aab", "abc") || strcmp(strstr("ab", ""), "ab") != 0)
+    return 0;
+  if (memchr("abc", 'c', 2) || *(char *)memchr("a\0c", 'c', 3) != 'c') return 0;
+  return abs(-3) == 3 && isprint(' ') && isprint('~') && !isprint('\n') && !isprint(127);
+}
+
 int main(void) {
   char number[4];
   size_t length;
@@ -30,5 +48,6 @@ int main(void) {
   charOut = (unsigned char)atoi(number);
   charOut = (unsigned char)('0' + length);
   charOut = isdigit(number[0]) && !isdigit(number[2]) ? 'y' : 'n';
+  charOut = check_strings() ? 'y' : 'n';
   return 0;
 }
