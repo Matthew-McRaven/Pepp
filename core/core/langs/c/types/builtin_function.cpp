@@ -32,9 +32,12 @@ using enum PrototypeType;
 constexpr BuiltinFunction builtin_functions[] = {
     {.name = "abort", .result = Void, .parameters = {}, .is_noreturn = true},
     {.name = "abs", .result = Int, .parameters = {Int}},
+    {.name = "calloc", .result = Pointer, .parameters = {Size, Size}},
     {.name = "exit", .result = Void, .parameters = {Int}, .is_noreturn = true},
+    {.name = "free", .result = Void, .parameters = {Pointer}},
     {.name = "isdigit", .result = Int, .parameters = {Int}},
     {.name = "isprint", .result = Int, .parameters = {Int}},
+    {.name = "malloc", .result = Pointer, .parameters = {Size}},
     {.name = "memchr", .result = Pointer, .parameters = {ConstPointer, Int, Size}},
     {.name = "memcmp", .result = Int, .parameters = {ConstPointer, ConstPointer, Size}},
     {.name = "memcpy", .result = Pointer, .parameters = {Pointer, ConstPointer, Size}},

@@ -41,6 +41,19 @@ static int check_strings(void) {
   return abs(-3) == 3 && isprint(' ') && isprint('~') && !isprint('\n') && !isprint(127);
 }
 
+// Returns 1 if the blocks are aligned, distinct and zeroed by calloc, and if oversized requests fail.
+static int check_allocation(void) {
+  char *odd = malloc(3);
+  char *empty = malloc(0);
+  long *zeros = calloc(2, sizeof *zeros);
+  if (!odd || !empty || !zeros || odd == empty || (char *)zeros == empty) return 0;
+  if ((size_t)zeros % _Alignof(long) != 0 || zeros[0] != 0 || zeros[1] != 0) return 0;
+  free(odd);
+  free(NULL);
+  // The product passed to calloc wraps around to 0.
+  return !malloc((size_t)-1) && !calloc((size_t)-1 / 2 + 1, 2);
+}
+
 // Returns 1 if snprintf and sprintf format each accepted conversion, and snprintf truncates the text to fit.
 static int check_formats(void) {
   char text[64];
@@ -60,6 +73,7 @@ int main(void) {
   charOut = (unsigned char)('0' + length);
   charOut = isdigit(number[0]) && !isdigit(number[2]) ? 'y' : 'n';
   charOut = check_strings() ? 'y' : 'n';
+  charOut = check_allocation() ? 'y' : 'n';
   charOut = check_formats() ? 'y' : 'n';
   if (__builtin_printf(" %s", "out") != 4 || fprintf(stderr, " %d", 7) != 2) return 1;
   puts("");

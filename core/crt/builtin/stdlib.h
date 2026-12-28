@@ -30,4 +30,8 @@
 _Noreturn void abort(void);
 int abs(int j);
 int atoi(const char *nptr);
+void *calloc(size_t nmemb, size_t size);
 _Noreturn void exit(int status);
+// Does nothing, so malloc and calloc return null once a program has allocated a fixed number of bytes.
+void free(void *ptr);
+void *malloc(size_t size);
