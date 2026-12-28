@@ -20,6 +20,7 @@
 #include <string_view>
 #include <variant>
 #include "core/integers.h"
+#include "core/langs/c/ast/specifiers.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
 #include "core/langs/c/source_site.hpp"
@@ -65,11 +66,6 @@ struct EmbedExpression {
   // Owned by the compile context's source file table.
   std::string_view bytes;
 };
-
-// An object's storage duration (C23 6.2.4p1).
-enum class StorageDuration : u8 { Automatic, Static, Thread };
-
-enum class StorageClass : u8 { None, Extern, Static, Register };
 
 struct Expression;
 struct InitializerList;

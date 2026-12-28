@@ -20,6 +20,7 @@
 #include <span>
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/ast/initializer.hpp"
+#include "core/langs/c/ast/specifiers.hpp"
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/pp_ident.hpp"
