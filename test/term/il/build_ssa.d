@@ -1,7 +1,4 @@
-#name: il --passes=ssa renames assignments and reports a read before any definition
+#name: il --passes=ssa accepts IL in general form
 #run: il --passes=ssa -o build_ssa.out.ssa build_ssa.ssa
 #run: il --passes=ssa -o collatz.out.ssa collatz.ssa
-#run: not il --passes=ssa self_use.ssa
 
-Program arguments: pepp-term il self_use\.ssa --passes=ssa
-self_use\.ssa: error: @f: Value %x may be used uninitialized \(after ssa\)

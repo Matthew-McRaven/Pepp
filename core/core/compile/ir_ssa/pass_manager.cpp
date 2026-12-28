@@ -52,14 +52,13 @@
 namespace pepp::tc::ssa {
 namespace {
 
-template <typename Exception = std::logic_error>
 void require_no_errors(Pass pass, const Module &module, const Function &fn, std::span<const VerifierError> errors) {
   if (errors.empty()) return;
   const auto &error = errors.front();
   const auto *block = block_of(error.subject);
   const auto block_name = block ? fmt::format(" ^{}", module.names.text(block->name)) : std::string{};
-  throw Exception(fmt::format("@{}{}: {} (after {})", module.names.text(fn.name), block_name,
-                              to_string(error.code, error.argument), pass_name(pass)));
+  throw std::logic_error(fmt::format("@{}{}: {} (after {})", module.names.text(fn.name), block_name,
+                                     to_string(error.code, error.argument), pass_name(pass)));
 }
 
 template <void (*f)(Function &)> void run_on_functions(Module &module, PassContext &) {
@@ -69,13 +68,6 @@ template <void (*f)(Function &)> void run_on_functions(Module &module, PassConte
 template <void (*f)(Function &, const Module &, PassContext &)>
 void run_on_functions(Module &module, PassContext &context) {
   for (const auto &fn : module.functions) f(*fn, module, context);
-}
-
-// Throws std::runtime_error for the first error returned by the pass.
-template <Pass pass, std::vector<VerifierError> (*f)(Function &, const Module &, PassContext &)>
-void run_on_functions(Module &module, PassContext &context) {
-  for (const auto &fn : module.functions)
-    require_no_errors<std::runtime_error>(pass, module, *fn, f(*fn, module, context));
 }
 
 constexpr auto form_count = std::to_underlying(IlForm::Count);
@@ -106,7 +98,7 @@ constexpr std::array pass_infos{
     PassInfo{.pass = Pass::BuildSSA,
              .inputs = general_or_ssa,
              .output = IlForm::SSA,
-             .run = run_on_functions<Pass::BuildSSA, build_ssa>,
+             .run = run_on_functions<build_ssa>,
              .counter_names = build_ssa_counter_names},
     PassInfo{.pass = Pass::BuildTAC,
              .inputs = mask({IlForm::SSA}),
@@ -138,7 +130,7 @@ constexpr std::array pass_infos{
     PassInfo{.pass = Pass::PlaceBlocks, .inputs = mask({IlForm::TAC}), .run = run_on_functions<place_blocks>},
     PassInfo{.pass = Pass::Promote,
              .inputs = general_or_ssa,
-             .run = run_on_functions<Pass::Promote, promote>,
+             .run = run_on_functions<promote>,
              .counter_names = promote_counter_names,
              .introduces_undef = true},
     PassInfo{.pass = Pass::SROA,

@@ -39,9 +39,9 @@
 
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include <algorithm>
+#include <fmt/format.h>
 #include <span>
 #include <stdexcept>
-#include <string>
 #include <vector>
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/dominance_frontier.hpp"
@@ -91,17 +91,15 @@ Ref make_ssa_name(Renaming &renaming, TmpID original) {
   return renaming.fn.new_tmp(tmp.cls, tmp.name);
 }
 
-// Returns an error for each temporary read before any definition on some path.
-std::vector<VerifierError> find_uninitialized(const Function &fn, const Module &module, const Liveness &liveness) {
+// Throws std::runtime_error for the uninitialized temporary with the lowest TmpID, if any.
+void require_initialized(const Function &fn, const Module &module, const Liveness &liveness) {
   bts::DynamicBitset uninitialized = liveness.live_in(fn.entry());
   // live_in() includes a block's parameters, but entering the function defines those of the entry block.
   for (const TmpID param : fn.entry()->params) uninitialized.reset(param.value);
-  NameState names(fn, module);
-  std::vector<VerifierError> ret;
-  for (const std::size_t id : uninitialized.set_bits())
-    ret.push_back({.code = VerifierErrorCode::Value_Uninitialized,
-                   .argument = std::string(names.tmp(TmpID{static_cast<u32>(id)}))});
-  return ret;
+  if (uninitialized.count() == 0) return;
+  const TmpID first{static_cast<u32>(*uninitialized.set_bits().begin())};
+  throw std::runtime_error(fmt::format("@{}: Value %{} may be used uninitialized", module.names.text(fn.name),
+                                       NameState(fn, module).tmp(first)));
 }
 
 bool defines(const Block &block, TmpID tmp) {
@@ -137,7 +135,7 @@ void insert_block_params(Renaming &renaming, const UseDefLists &lists, const Liv
   const auto tmp_count = static_cast<u32>(fn.tmps.size());
   for (u32 id = 1; id < tmp_count; ++id) {
     const TmpID tmp{id};
-    // find_uninitialized() reported nothing, so a single definition dominates every read.
+    // No path reads an undefined temporary, so a single definition dominates every read.
     if (lists.def_count(tmp) <= 1) continue;
     // Blocks where a definition is live out.
     bts::DynamicBitset def_blocks(fn.blocks.size());
@@ -219,21 +217,17 @@ void rename_block(Renaming &renaming, Block &block, std::span<const std::size_t>
 }
 } // namespace
 
-std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext &context) {
-  const auto params_inserted = build_ssa(fn, module);
-  if (!params_inserted) return params_inserted.error();
-  context.count(fn, BuildSSACounter::BlockParamsInserted, *params_inserted);
-  return {};
+void build_ssa(Function &fn, const Module &module, PassContext &context) {
+  context.count(fn, BuildSSACounter::BlockParamsInserted, build_ssa(fn, module));
 }
 
-std::expected<u64, std::vector<VerifierError>> build_ssa(Function &fn, const Module &module) {
+u64 build_ssa(Function &fn, const Module &module) {
   if (fn.blocks.empty()) return 0;
   const ControlFlowGraph cfg(fn);
   const DominatorTree tree(fn, cfg);
   const DominanceFrontier frontiers(fn, cfg, tree);
   const Liveness liveness(fn, cfg);
-  std::vector<VerifierError> errors = find_uninitialized(fn, module, liveness);
-  if (!errors.empty()) return std::unexpected(std::move(errors));
+  require_initialized(fn, module, liveness);
   const UseDefLists lists(fn);
   std::vector<std::size_t> input_param_counts;
   for (const Block *block : fn.blocks) input_param_counts.push_back(block->params.size());

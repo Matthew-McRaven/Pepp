@@ -17,13 +17,9 @@
 
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include <catch/catch.hpp>
-#include <string>
+#include <stdexcept>
 #include <string_view>
-#include <utility>
-#include <vector>
-#include "../parse_function.hpp"
 #include "../run_pass.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
 
 TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
@@ -123,10 +119,8 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
 }
 )");
 
-  // ^start reads %y before defining it, and no definition of %x reaches ^end.
-  Module module;
-  pepp::tc::support::SourceFileTable sources;
-  Function &uninitialized = parse_function(R"(define @k(%c: i32) -> i32 {
+  // Both %y and %x may be uninitialized, and the error names only %y.
+  CHECK_THROWS_MATCHES(rewrite(R"(define @k(%c: i32) -> i32 {
 ^start:
   %y = add %y, 1 : (i32, i32) -> i32
   brif %c, ^then, ^end
@@ -138,12 +132,6 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
 ^end:
   ret %x
 }
-)",
-                                           module, sources);
-  std::vector<std::string> messages;
-  PassContext context(sources);
-  for (const VerifierError &error : build_ssa(uninitialized, module, context))
-    messages.push_back(to_string(error.code, error.argument));
-  CHECK(messages == std::vector{to_string(VerifierErrorCode::Value_Uninitialized, "y"),
-                                to_string(VerifierErrorCode::Value_Uninitialized, "x")});
+)"),
+                       std::runtime_error, Catch::Matchers::Message("@k: Value %y may be used uninitialized"));
 }

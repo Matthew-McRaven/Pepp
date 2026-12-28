@@ -528,7 +528,6 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("Parameter %{} is outside the entry block", argument);
   case VerifierErrorCode::Alloc_Dynamic:
     return "In three-address code, an alloc must be in the entry block and have a non-negative constant size";
-  case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
   case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
   case VerifierErrorCode::Section_Invalid:
     return fmt::format("The section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);

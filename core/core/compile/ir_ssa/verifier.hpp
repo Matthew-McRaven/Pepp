@@ -93,8 +93,6 @@ enum class VerifierErrorCode : u8 {
   Parameter_Unexpected,
   // Only verify_tac() reports this code, for a non-static alloc.
   Alloc_Dynamic,
-  // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
-  Value_Uninitialized,
   // A Module declares or defines a symbol more than once. Argument is the symbol without its sigil.
   Symbol_Redefined,
   // The Section of a function or data definition fails is_valid(). Argument is its flags.

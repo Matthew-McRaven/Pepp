@@ -117,7 +117,7 @@ void remark_missed(PassContext &context, const Function &fn, const Ins &alloc, s
 }
 } // namespace
 
-std::vector<VerifierError> promote(Function &fn, const Module &module, PassContext &context) {
+void promote(Function &fn, const Module &module, PassContext &context) {
   Block *entry = fn.entry();
   const UseDefLists lists(fn);
   std::vector<std::pair<Ins *, SlotInfo>> slots;
@@ -166,11 +166,7 @@ std::vector<VerifierError> promote(Function &fn, const Module &module, PassConte
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;
   context.count(fn, PromoteCounter::SlotsPromoted, slots.size());
-  if (slots.empty()) return {};
-  const auto params_inserted = build_ssa(fn, module);
-  if (!params_inserted) return params_inserted.error();
-  context.count(fn, PromoteCounter::BlockParamsInserted, *params_inserted);
-  return {};
+  if (!slots.empty()) context.count(fn, PromoteCounter::BlockParamsInserted, build_ssa(fn, module));
 }
 
 } // namespace pepp::tc::ssa
