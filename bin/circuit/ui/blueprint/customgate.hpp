@@ -4,6 +4,11 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h> // Required header for QML_ELEMENT
 
+/*  CustomGate takes a library gate (e.g., AND) and allows user to add
+ *  input and output pins. When pin addition is complete, the complete
+ *  image (gate and its pins) is output as a file using createCustomGate.
+ */
+
 class CustomGate : public QObject {
   Q_OBJECT
   QML_ELEMENT
