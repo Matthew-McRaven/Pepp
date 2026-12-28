@@ -20,60 +20,9 @@
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#include "helpers.hpp"
 
 namespace {
-
-// A system with nothing in it but one RAM.
-auto make_system() {
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0xffff),
-  };
-  auto system = std::make_unique<System>(root_cfg);
-  auto *mem = system->make_device<Dense>(mem_cfg);
-  system->initialize();
-  return std::make_tuple(std::move(system), mem);
-}
-
-const Operation app(Operation::Type::Application, Operation::Kind::data);
-
-// Raw bytes straight out of the target. Big-endian assembly is spelled out by hand rather than going through
-// memcpy_endian, so a byte-order bug in STEPMEM cannot hide behind the same bug in the check.
-u16 peek_be(Target *mem, Address at) {
-  std::array<u8, 2> bytes{};
-  mem->read(at, {bytes.data(), bytes.size()}, app);
-  return (u16)(((u16)bytes[0] << 8) | bytes[1]);
-}
-void poke_be(Target *mem, Address at, u16 v) {
-  const std::array<u8, 2> bytes{(u8)(v >> 8), (u8)(v & 0xFF)};
-  mem->write(at, {bytes.data(), bytes.size()}, app);
-}
-u16 peek_le(Target *mem, Address at) {
-  std::array<u8, 2> bytes{};
-  mem->read(at, {bytes.data(), bytes.size()}, app);
-  return (u16)(((u16)bytes[1] << 8) | bytes[0]);
-}
-void poke_le(Target *mem, Address at, u16 v) {
-  const std::array<u8, 2> bytes{(u8)(v & 0xFF), (u8)(v >> 8)};
-  mem->write(at, {bytes.data(), bytes.size()}, app);
-}
-
-// Expose a register over main memory. The Pep cores only ever declare 1- and 2-byte big-endian registers, and a
-// counter is exactly the thing that wants to be wider.
-RegisterScan::RegisterRef expose(System &sys, Dense &mem, const char *name, u8 byte_width, Address at,
-                                 bits::Order order = bits::Order::BigEndian) {
-  RegisterScan::Register r{};
-  r.order = order;
-  r.byte_width = byte_width;
-  r.guest_access = RegisterScan::Register::ReadWrite;
-  r.target = mem.id();
-  r.loc = at;
-  r.name = name;
-  sys.register_scan()->expose(r);
-  return *sys.register_scan()->find(name);
-}
 
 constexpr Device::ID S{1}; // initiator id
 constexpr Address ADDR = 0x1234;
