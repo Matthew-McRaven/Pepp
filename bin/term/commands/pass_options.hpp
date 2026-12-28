@@ -58,7 +58,7 @@ struct PassOptions : PipelineOptions {
   std::vector<pepp::tc::Pass> remarks;
   std::vector<std::string> functions;
   std::string log_file;
-  pepp::tc::ssa::PassCaptureMode capture = pepp::tc::ssa::PassCaptureMode::None;
+  pepp::tc::ssa::PrintIRMode print_ir_mode = pepp::tc::ssa::PrintIRMode::None;
   DiffFormat diff_format;
   bool stats = false;
   bool time_passes = false;
@@ -66,7 +66,7 @@ struct PassOptions : PipelineOptions {
   bool verify_determinism = false;
   bool verify_round_trip = false;
 
-  pepp::tc::ssa::PassSnapshotOptions snapshots() const;
+  pepp::tc::ssa::PrintIROptions print_ir_options() const;
 };
 
 // Returns the -O option.
@@ -81,9 +81,9 @@ void print_pass_list(std::span<const pepp::tc::Pass> passes);
 // Runs the passes. On failure, prints the command line with --passes and the verification flags appended.
 void run_pass_pipeline(pepp::tc::ssa::Module &module, std::span<const pepp::tc::Pass> passes,
                        pepp::tc::observe::PassLog &log, pepp::tc::ssa::PassContext &context, const PassOptions &options,
-                       const pepp::tc::ssa::PassSnapshotOptions &snapshots, std::string_view command);
+                       const pepp::tc::ssa::PrintIROptions &print_ir, std::string_view command);
 bool check_log_destination(std::string_view log_file, std::string_view output_file);
 bool write_pass_reports(const pepp::tc::observe::PassLog &log, const PassOptions &options,
-                        const pepp::tc::ssa::PassSnapshotOptions &snapshots);
+                        const pepp::tc::ssa::PrintIROptions &print_ir);
 
 } // namespace term

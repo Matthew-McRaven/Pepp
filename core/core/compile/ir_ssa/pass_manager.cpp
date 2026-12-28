@@ -221,25 +221,23 @@ void verify_no_undef(const Module &module, Pass pass, const std::unordered_set<c
 }
 
 // Compares every function for FunctionRecord::changed, but stores texts only for the selected functions.
-void capture_text(observe::PassRun &run, const Module &module, const PassSnapshotOptions &options, bool compares_text,
-                  const support::SourceFileTable &sources,
-                  std::unordered_map<std::string, std::string> &previous_text) {
-  const bool keep_snapshot = options.captures_pass_snapshot(run.pass);
-  const bool keep_changed_text = options.capture == PassCaptureMode::ChangedFunctions;
-  if (!keep_snapshot && !compares_text) return;
-  if (keep_snapshot && options.functions.empty()) run.text = module_preamble(module);
+void record_text(observe::PassRun &run, const Module &module, const PrintIROptions &options, bool compares_text,
+                 const support::SourceFileTable &sources, std::unordered_map<std::string, std::string> &previous_text) {
+  const bool prints_run = options.should_print_after_pass(run.pass);
+  const bool prints_changes = options.mode == PrintIRMode::ChangedFunctions;
+  if (!prints_run && !compares_text) return;
+  if (prints_run && options.functions.empty()) run.text = module_preamble(module);
   std::unordered_map<std::string, std::string> current;
   for (std::size_t i = 0; i < run.functions.size(); ++i) {
     auto &record = run.functions[i];
-    const bool selected = options.selects(record.name);
+    const bool selected = options.is_function_in_print_list(record.name);
     if (!selected && !compares_text) continue;
     auto text = to_string(*module.functions[i], module, sources);
     if (compares_text && run.pass != Pass::Input) {
       const auto before = previous_text.find(record.name);
       record.changed = before == previous_text.end() || before->second != text;
     }
-    if (selected && (keep_snapshot || (keep_changed_text && (record.changed || run.pass == Pass::Input))))
-      record.text = text;
+    if (selected && (prints_run || (prints_changes && (record.changed || run.pass == Pass::Input)))) record.text = text;
     if (compares_text) current.emplace(record.name, std::move(text));
   }
   previous_text = std::move(current);
@@ -247,13 +245,12 @@ void capture_text(observe::PassRun &run, const Module &module, const PassSnapsho
 
 } // namespace
 
-bool PassSnapshotOptions::captures_pass_snapshot(Pass pass) const {
-  return pass != Pass::Input &&
-         (capture == PassCaptureMode::EveryPass ||
-          (capture == PassCaptureMode::SelectedPasses && std::ranges::contains(after, pass)));
+bool PrintIROptions::should_print_after_pass(Pass pass) const {
+  return pass != Pass::Input && (mode == PrintIRMode::EveryPass ||
+                                 (mode == PrintIRMode::SelectedPasses && std::ranges::contains(after, pass)));
 }
 
-bool PassSnapshotOptions::selects(std::string_view function) const {
+bool PrintIROptions::is_function_in_print_list(std::string_view function) const {
   return functions.empty() || std::ranges::any_of(functions, [function](const auto &name) { return name == function; });
 }
 
@@ -276,8 +273,8 @@ std::vector<IlForm> check_pass_pipeline(std::span<const Pass> passes, IlForm inp
 
 void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &log, PassContext &context,
                 const PassRunOptions &options) {
-  const auto snapshots = options.snapshots ? *options.snapshots : PassSnapshotOptions{};
-  const bool compares_text = options.records_il || snapshots.capture == PassCaptureMode::ChangedFunctions;
+  const auto print_ir = options.print_ir ? *options.print_ir : PrintIROptions{};
+  const bool compares_text = options.records_il || print_ir.mode == PrintIRMode::ChangedFunctions;
   const auto forms = check_pass_pipeline(passes, module.form);
   // Keyed by name, since a pass may delete functions.
   std::unordered_map<std::string, std::string> previous_text;
@@ -287,7 +284,7 @@ void run_passes(Module &module, std::span<const Pass> passes, observe::PassLog &
   const auto record = [&](Pass pass) {
     record_run(log, pass, module);
     if (options.records_il) count_run(log.runs.back(), module);
-    capture_text(log.runs.back(), module, snapshots, compares_text, context.sources(), previous_text);
+    record_text(log.runs.back(), module, print_ir, compares_text, context.sources(), previous_text);
   };
   if (log.runs.empty()) record(Pass::Input);
   for (std::size_t i = 0; i < passes.size(); ++i) {
