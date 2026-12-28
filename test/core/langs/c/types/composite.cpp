@@ -164,3 +164,41 @@ TEST_CASE("C record and enum compatibility follows the tag, the members and the 
           is_c23);
   }
 }
+
+TEST_CASE("C record compatibility requires equal layouts under #pragma pack",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  using namespace pepp::tc::c;
+
+  CompileOptions options;
+  options.std = LangStandard::C23;
+  CompileContext ctx(rv32_data_layout(), options);
+  auto &types = ctx.types();
+  auto &builtins = ctx.builtin_types();
+  const auto tag = ctx.idents().intern("T"), first = ctx.idents().intern("first"), last = ctx.idents().intern("last");
+  const QualifiedType char_type{builtins.get(BuiltinKind::Char), {}}, int_type{builtins.get(IntKind::Int), {}};
+  // Returns a complete structure with every member aligned to at most the cap, or uncapped for 0.
+  const auto structure = [&](IdentID name, const std::vector<Member> &members, u8 cap) {
+    auto *record = types.make_record(StructOrUnion::Struct, name);
+    REQUIRE(types.complete_record(*record, members, cap));
+    return QualifiedType{record, {}};
+  };
+  const auto compatible = [&](QualifiedType lhs, QualifiedType rhs) {
+    return are_compatible(lhs, rhs, types, builtins);
+  };
+
+  const std::vector<Member> number{{first, char_type}, {last, int_type}};
+  CHECK(compatible(structure(tag, number, 1), structure(tag, number, 1)));
+  CHECK_FALSE(compatible(structure(tag, number, 0), structure(tag, number, 1)));
+  // Both sizes are 12 and both alignments are 1, but packing moves the array from offset 8 to 5.
+  const std::vector<Member> array{
+      {first, char_type}, {{}, int_type, 30}, {last, {*types.array_of(char_type, 4), {}}}, {{}, int_type, 0}};
+  CHECK_FALSE(compatible(structure(tag, array, 0), structure(tag, array, 1)));
+  // Only the layout of the anonymous structure differs.
+  const auto with_anonymous = [&](u8 cap) {
+    const auto inner = structure({}, number, cap);
+    return structure(tag, {{IdentID{}, inner}, {ctx.idents().intern("tail"), int_type}}, 0);
+  };
+  CHECK(compatible(with_anonymous(1), with_anonymous(1)));
+  CHECK_FALSE(compatible(with_anonymous(0), with_anonymous(1)));
+}

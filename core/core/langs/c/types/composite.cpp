@@ -96,7 +96,7 @@ private:
     // -std=c17). C23 also allows two complete structures, or two complete unions, with one tag and corresponding
     // members (C23 6.2.7p1).
     if (_types.options().std < LangStandard::C23 || lhs.kind() != rhs.kind() || !lhs.tag() || lhs.tag() != rhs.tag() ||
-        !lhs.is_complete() || !rhs.is_complete())
+        !lhs.is_complete() || !rhs.is_complete() || !have_equal_layouts(lhs, rhs))
       return std::nullopt;
     // A member may point back to its record, so treat records already under comparison as compatible.
     const std::pair pair{&lhs, &rhs};
@@ -163,6 +163,11 @@ private:
 std::optional<QualifiedType> composite_type(QualifiedType lhs, QualifiedType rhs, TypeTable &types,
                                             const BuiltinTypes &builtins) {
   return Composer(types, builtins).compose(lhs, rhs);
+}
+
+bool have_equal_layouts(const RecordType &lhs, const RecordType &rhs) noexcept {
+  return lhs.layout() == rhs.layout() &&
+         std::ranges::equal(lhs.members(), rhs.members(), {}, &Member::offset, &Member::offset);
 }
 
 bool are_compatible(TypeRef lhs, TypeRef rhs, TypeTable &types, const BuiltinTypes &builtins) {
