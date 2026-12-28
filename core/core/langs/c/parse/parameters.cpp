@@ -74,8 +74,8 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   auto entity_attributes = specifiers.attributes.entity;
   entity_attributes.merge(declarator.attributes.entity);
   entity_attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
-  const auto type = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
-  if (!declarator.name) return Parameter{{}, type, start};
+  const auto [type, variable_length_array] = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
+  if (!declarator.name) return Parameter{{}, type, start, {}, variable_length_array, specifiers.typeof_operand};
 
   const Token &name = *declarator.name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
@@ -89,7 +89,7 @@ Parameter parse_parameter_declaration(ParserState &parser) {
                                                     .entity = entity,
                                                     .duration = StorageDuration::Automatic,
                                                     .deprecated = entity_attributes.deprecated});
-  return Parameter{name.ident_id(), type, name, entity};
+  return Parameter{name.ident_id(), type, name, entity, variable_length_array, specifiers.typeof_operand};
 }
 
 // Returns true for a list of one unnamed, unqualified void (C23 6.7.6.3p9, J.2).
@@ -105,6 +105,7 @@ ParameterList parse_parameter_type_list(ParserState &parser) {
   ParameterList list;
   if (match(parser.tokens, Punct::RParen)) return list;
   const ParseScope scope(parser.symbols);
+  const ParameterListScope parameter_list(parser);
   list.prototype = Prototype::Fixed;
   SourceSite void_site;
   do {

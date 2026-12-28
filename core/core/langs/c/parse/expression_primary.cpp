@@ -109,7 +109,7 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
 Expression string_literal(const AdjacentStringLiterals &joined, CompileContext &ctx) {
   const QualifiedType element{ctx.builtin_types().code_unit_type(joined.encoding), {}};
   const auto count = joined.bytes.size() / code_unit_size(joined.encoding, ctx.layout());
-  const QualifiedType type = derive_array_type(element, count, joined.site, ctx);
+  const QualifiedType type = derive_array_type({element, count}, joined.site, ctx);
   return Expression{type, ValueCategory::LValue, joined.site, StringLiteral{joined.bytes, element.type}};
 }
 
@@ -138,7 +138,7 @@ Expression create_function_name_array(IdentID function, SourceSite site, Compile
                              .storage = StorageClass::Static,
                              .alignment = 0,
                              .named_constant = nullptr};
-  return Expression{derive_array_type(element, name.size(), site, ctx), ValueCategory::LValue, site, node};
+  return Expression{derive_array_type({element, name.size()}, site, ctx), ValueCategory::LValue, site, node};
 }
 
 // Returns the enclosing function's '__func__' array, created at its first use.

@@ -18,6 +18,7 @@
 #include "core/langs/c/lower/variadic.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/variably_modified_type.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
@@ -42,6 +43,7 @@ tac::Ref lower_va_arg(FunctionState &state, const Expression &expression, const 
   const TypeRef type = expression.type.type;
   const auto argument = object_layout(type, state.layout());
   if (!argument) throw unimplemented(expression);
+  lower_variably_modified_type(state, type, fetch.typeof_operand);
   const u32 slot_size = state.layout().ptr_t.size;
 
   const LValue list = lower_lvalue(state, *fetch.list);

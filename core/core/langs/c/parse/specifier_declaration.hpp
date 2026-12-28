@@ -89,6 +89,8 @@ struct DeclarationSpecifiers {
   std::optional<TagUse> tag_use;
   // The attributes that appertain to each declared entity (C23 6.7p7).
   AttributeSpecifiers attributes = {};
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // Set the attributes written before the specifiers, keeping those of the GNU attributes among the specifiers.

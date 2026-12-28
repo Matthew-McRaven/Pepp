@@ -38,6 +38,7 @@ struct ParserState {
   const Expression *function_name_array = nullptr;
   // True within a deprecated entity, where deprecated names give no warning (C23 6.7.12.4p6).
   bool in_deprecated_entity = false;
+  bool in_parameter_list = false;
 };
 
 // Sets in_deprecated_entity for the guard's lifetime if the entity is deprecated.
@@ -52,6 +53,18 @@ struct DeprecatedEntityScope {
 
   ParserState &parser;
   bool was_in_deprecated_entity;
+};
+
+struct ParameterListScope {
+  explicit ParameterListScope(ParserState &parser) : parser(parser), was_in_parameter_list(parser.in_parameter_list) {
+    parser.in_parameter_list = true;
+  }
+  ~ParameterListScope() { parser.in_parameter_list = was_in_parameter_list; }
+  ParameterListScope(const ParameterListScope &) = delete;
+  ParameterListScope &operator=(const ParameterListScope &) = delete;
+
+  ParserState &parser;
+  bool was_in_parameter_list;
 };
 
 } // namespace pepp::tc::c

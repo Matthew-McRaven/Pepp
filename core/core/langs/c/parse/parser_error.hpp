@@ -53,6 +53,7 @@ enum class ParseErrorCode {
   ExpectedRightBracket,
   IncompleteElement,
   InvalidArrayBound,
+  NonIntegerArrayBound,
   FunctionElement,
   InvalidReturnType,
   QualifiedFunction,
@@ -65,6 +66,7 @@ enum class ParseErrorCode {
   ParameterStorage,
   ConstexprNotVariable,
   ConstexprInvalidType,
+  ConstexprVariablyModified,
   ConstexprRequiresInitializer,
   AutoRequiresInitializer,
   AutoRequiresIdentifier,
@@ -88,6 +90,13 @@ enum class ParseErrorCode {
   AlignasMismatch,
   AlignasMissingOnDefinition,
   StaticWithoutBound,
+  StarOutsidePrototype,
+  VariablyModifiedAtFileScope,
+  VariablyModifiedWithLinkage,
+  VariablyModifiedMember,
+  VariablyModifiedTypedefRedefinition,
+  StaticVariableLengthArray,
+  UnsupportedVariableLengthArray,
   MisplacedBracketKeyword,
   BracketKeywordRequiresC99,
   VoidParameter,
@@ -127,6 +136,7 @@ enum class ParseErrorCode {
   BlockExternInitializer,
   UnsupportedInitializer,
   InvalidCompoundLiteralType,
+  VariableSizeCompoundLiteral,
   ExcessInitializers,
   TooManyBracesAroundScalar,
   ArrayDesignatorTooLarge,
@@ -157,6 +167,7 @@ enum class ParseErrorCode {
   DuplicateDefaultAssociation,
   CompatibleAssociationTypes,
   IncompleteAssociationType,
+  VariablyModifiedAssociationType,
   NonObjectAssociationType,
   NoMatchingAssociation,
   Redefinition,
@@ -212,6 +223,8 @@ enum class ParseErrorCode {
   LabelEndOfCompoundStatementRequiresC23,
   LabelRedefinition,
   UndeclaredLabel,
+  GotoIntoVariablyModifiedScope,
+  SwitchIntoVariablyModifiedScope,
 };
 
 // Returns the diagnostic's message. Some messages insert the given text (e.g., a redeclared identifier).
@@ -225,8 +238,8 @@ struct ParseError : pepp::tc::ParseError<ParseErrorCode> {
   SourceSite site() const { return {location, expansion}; }
 
   ExpansionID expansion;
-  // The name's earlier declaration or definition. Set only for a redeclaration, a redefinition, or a duplicate
-  // parameter or member.
+  // Set to the name's earlier site for a redeclaration, a redefinition, or a duplicate parameter or member, and to the
+  // declaration whose scope an invalid jump enters.
   SourceSite previous_site;
   // If set, an invalid token's lexical diagnostic replaces this error.
   bool prefer_token_diagnostic = false;

@@ -25,6 +25,7 @@
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/variably_modified_type.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 
 namespace pepp::tc::c {
@@ -42,6 +43,8 @@ void lower_return(FunctionState &state, const ReturnStatement &returned) {
 }
 
 void lower_declaration_statement(FunctionState &state, const DeclarationStatement &statement) {
+  if (statement.typeof_operand) lower_any_expression(state, *statement.typeof_operand);
+  for (const TypeRef type : statement.typedef_types) lower_variably_modified_type(state, type);
   for (const Declaration &declaration : statement.declarations) lower_local_declaration(state, declaration);
 }
 

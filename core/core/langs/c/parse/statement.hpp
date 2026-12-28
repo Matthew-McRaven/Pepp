@@ -95,7 +95,8 @@ Statement parse_for_statement(ParserState &parser, const FunctionScopeInfo &func
 
 // 'goto' <identifier> ';' (C23 6.8.6)
 // Returns the statement, and records the target label in the function. The next token must be the 'goto'.
-Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const FunctionScopeInfo &function);
+Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
+                               const FunctionScopeInfo &function);
 
 // 'continue' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'continue'.

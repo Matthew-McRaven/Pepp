@@ -596,6 +596,11 @@
       "name": "variadic",
       "source": "programs/variadic.c",
       "result": 4258
+    },
+    {
+      "name": "variably_modified",
+      "source": "programs/variably_modified.c",
+      "result": 426
     }
   ]
 }

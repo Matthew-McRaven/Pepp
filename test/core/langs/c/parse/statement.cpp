@@ -124,6 +124,20 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps",
                  MultipleDefaultLabels, NotConstant, ExpectedColon, ContinueNotInLoop,
                  to_string(LabelRedefinition, "L"), to_string(UndeclaredLabel, "M"));
 
+  CompileContext jumps(rv32_data_layout());
+  // A jump may leave or stay in the scope of a variably modified identifier, but not enter it (C23 6.8.6.1p1,
+  // 6.8.4.2p2). An invalid case label keeps the label after it.
+  parse_source(jumps, "void j(int n) {\n"
+                      "  goto a; int (*p)[n]; a: goto a;\n"
+                      "  { typedef int T[n]; b: goto b; goto a; } goto b;\n"
+                      "  switch (n) { case 0: ; static int (*q)[n]; case 1: ; default: ; }\n"
+                      "  switch (n) { case 2: ; default: ; int (*r)[n]; }\n"
+                      "  switch (n) for (int (*s)[n] = 0;;) case 3: c: goto c;\n"
+                      "}\n");
+  check_messages(jumps, GotoIntoVariablyModifiedScope, GotoIntoVariablyModifiedScope, SwitchIntoVariablyModifiedScope,
+                 SwitchIntoVariablyModifiedScope, SwitchIntoVariablyModifiedScope);
+  CHECK(jumps.diagnostics().begin()->second.notes.at(0).message == "'p' declared here");
+
   CompileOptions options;
   options.std = LangStandard::C89;
   CompileContext c89(rv32_data_layout(), options);

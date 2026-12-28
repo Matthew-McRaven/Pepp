@@ -61,8 +61,10 @@ struct PointerDeclarator {
 
 // One pair of array brackets.
 struct ArrayDeclarator {
-  // Owned by the long arena. Null for empty brackets.
+  // Owned by the long arena. Null for empty brackets and for '[*]'.
   const Expression *bound = nullptr;
+  // True for '[*]'.
+  bool is_star = false;
   // Qualifiers in the brackets.
   TypeQualifiers qualifiers = {};
   // True if the brackets contain 'static'.
@@ -96,7 +98,7 @@ enum class DeclaratorName : u8 { Required, Optional };
 //                  [<identifier> [<attribute-specifier-sequence>] | '(' <gnu-attributes> <declarator> ')']
 //                  (<suffix> [<attribute-specifier-sequence>])* (C23 6.7.6)
 // <suffix> ::=
-//     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
+//     '[' ('static' | <type-qualifier>)* [<assignment-expression> | '*'] ']' | '(' [<parameter-type-list>] ')'
 // Returns the declarator's chunks and any identifier. Consume a token before calling, since errors for missing
 // syntax point just past it.
 Declarator parse_declarator(ParserState &parser, DeclaratorName name_rule);

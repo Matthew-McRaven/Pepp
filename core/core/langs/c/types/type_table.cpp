@@ -110,7 +110,7 @@ std::string derived_type_name(const QualifiedType &type, std::string_view declar
     if (is_array(pointee->type) || is_function(pointee->type)) pointer = fmt::format("({})", pointer);
     return derived_type_name(*pointee, pointer, idents);
   } else if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
-    const auto count = (*array)->count ? std::to_string(*(*array)->count) : "";
+    const auto count = (*array)->count ? std::to_string(*(*array)->count) : (*array)->is_variable ? "*" : "";
     return derived_type_name((*array)->element, fmt::format("{}[{}]", declarator, count), idents);
   } else if (const auto *function = std::get_if<const FunctionType *>(&type.type)) {
     const auto parameters = parameters_text(**function, idents);
@@ -118,6 +118,16 @@ std::string derived_type_name(const QualifiedType &type, std::string_view declar
   }
   return fmt::format("{}{}{}{}", qualifiers_text(type.qualifiers), specifiers_of(type.type, idents),
                      needs_space(declarator) ? " " : "", declarator);
+}
+
+// Returns true if the type, or a type it derives from, is an array passing the test. Skips parameter types.
+bool has_array_derivation(TypeRef type, bool (*test)(const ArrayType &)) noexcept {
+  if (const auto *pointee = pointee_of(type)) return has_array_derivation(pointee->type, test);
+  else if (const auto *array = std::get_if<const ArrayType *>(&type))
+    return test(**array) || has_array_derivation((*array)->element.type, test);
+  else if (const auto *function = std::get_if<const FunctionType *>(&type))
+    return has_array_derivation((*function)->result, test);
+  else return false;
 }
 
 } // namespace
@@ -151,6 +161,19 @@ bool is_pointer(TypeRef type) noexcept { return std::holds_alternative<const Poi
 bool is_array(TypeRef type) noexcept { return std::holds_alternative<const ArrayType *>(type); }
 
 bool is_incomplete_array(TypeRef type) noexcept { return is_array(type) && !is_complete_object(type); }
+
+bool is_variable_length_array(TypeRef type) noexcept {
+  const auto *array = std::get_if<const ArrayType *>(&type);
+  return array && ((*array)->is_variable || is_variable_length_array((*array)->element.type));
+}
+
+bool is_variably_modified(TypeRef type) noexcept {
+  return has_array_derivation(type, [](const ArrayType &array) { return array.is_variable; });
+}
+
+bool has_unspecified_size(TypeRef type) noexcept {
+  return has_array_derivation(type, [](const ArrayType &array) { return array.is_variable && !array.size_expression; });
+}
 
 bool is_record(TypeRef type) noexcept { return std::holds_alternative<const RecordType *>(type); }
 
@@ -264,7 +287,7 @@ bool is_nullptr_t(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::
 bool is_void(TypeRef type) noexcept { return is_builtin(type, BuiltinKind::Void); }
 
 bool is_complete_object(TypeRef type) noexcept {
-  if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count.has_value();
+  if (const auto *array = std::get_if<const ArrayType *>(&type)) return (*array)->count || (*array)->is_variable;
   else if (const auto *record = std::get_if<const RecordType *>(&type)) return (*record)->is_complete();
   else if (const auto *enumeration = std::get_if<const EnumType *>(&type)) return (*enumeration)->is_complete();
   else return !is_void(type) && !is_function(type);
@@ -283,7 +306,9 @@ std::size_t TypeTable::QualifiedTypeHash::operator()(const QualifiedType &type) 
 }
 
 std::size_t TypeTable::ArrayHash::operator()(const ArrayType &array) const noexcept {
-  return QualifiedTypeHash{}(array.element) ^ (std::hash<std::optional<u64>>{}(array.count) << 3);
+  const auto size_hash =
+      std::hash<const Expression *>{}(array.size_expression) ^ static_cast<std::size_t>(array.is_variable);
+  return QualifiedTypeHash{}(array.element) ^ (std::hash<std::optional<u64>>{}(array.count) << 3) ^ (size_hash << 5);
 }
 
 std::size_t TypeTable::FunctionHash::operator()(const FunctionType &function) const noexcept {
@@ -297,12 +322,16 @@ const PointerType *TypeTable::pointer_to(QualifiedType pointee) {
 }
 
 std::expected<const ArrayType *, ArrayTypeError> TypeTable::array_of(QualifiedType element, std::optional<u64> count) {
-  if (is_function(element.type)) return std::unexpected(ArrayTypeError::FunctionElement);
-  else if (!is_complete_object(element.type)) return std::unexpected(ArrayTypeError::IncompleteElement);
+  return array_of(ArrayType{element, count});
+}
+
+std::expected<const ArrayType *, ArrayTypeError> TypeTable::array_of(const ArrayType &array) {
+  const TypeRef element = array.element.type;
+  if (is_function(element)) return std::unexpected(ArrayTypeError::FunctionElement);
+  else if (!is_complete_object(element)) return std::unexpected(ArrayTypeError::IncompleteElement);
   // An array element may not have a flexible array member (C23 6.7.2.1p3).
-  else if (has_flexible_array_member(element.type)) return std::unexpected(ArrayTypeError::FlexibleArrayMemberElement);
-  const ArrayType array{element, count};
-  return intern(_arrays, array, array, _arena);
+  else if (has_flexible_array_member(element)) return std::unexpected(ArrayTypeError::FlexibleArrayMemberElement);
+  else return intern(_arrays, array, array, _arena);
 }
 
 std::expected<const FunctionType *, FunctionTypeError>
@@ -359,6 +388,19 @@ std::optional<TypeRef> TypeTable::decayed_type(TypeRef type) {
   else return std::nullopt;
 }
 
+TypeRef TypeTable::with_unspecified_sizes(TypeRef type) {
+  if (!is_variably_modified(type)) return type;
+  else if (const auto *pointee = pointee_of(type))
+    return pointer_to({with_unspecified_sizes(pointee->type), pointee->qualifiers});
+  else if (const auto *function = std::get_if<const FunctionType *>(&type))
+    return *function_of({with_unspecified_sizes((*function)->result), {}}, (*function)->parameters,
+                        (*function)->prototype);
+  ArrayType array = *std::get<const ArrayType *>(type);
+  array.element.type = with_unspecified_sizes(array.element.type);
+  array.size_expression = nullptr;
+  return *array_of(array);
+}
+
 QualifiedType TypeTable::adjust_parameter(QualifiedType type) {
   if (const auto pointer = decayed_type(type.type)) return {*pointer, {}};
   else return type;
@@ -368,7 +410,8 @@ std::expected<QualifiedType, TypeQualifierError> TypeTable::qualify(QualifiedTyp
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
     const auto element = qualify((*array)->element, added);
     if (!element) return element;
-    const ArrayType qualified_array{*element, (*array)->count};
+    ArrayType qualified_array = **array;
+    qualified_array.element = *element;
     return QualifiedType{intern(_arrays, qualified_array, qualified_array, _arena), {}};
   }
   const auto [is_const, is_volatile, is_restrict] = type.qualifiers;
@@ -385,7 +428,8 @@ std::expected<QualifiedType, TypeQualifierError> TypeTable::qualify(QualifiedTyp
 
 QualifiedType TypeTable::unqualified(QualifiedType type) {
   if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
-    const ArrayType stripped{unqualified((*array)->element), (*array)->count};
+    ArrayType stripped = **array;
+    stripped.element = unqualified(stripped.element);
     return QualifiedType{intern(_arrays, stripped, stripped, _arena), {}};
   } else return QualifiedType{type.type, {}};
 }

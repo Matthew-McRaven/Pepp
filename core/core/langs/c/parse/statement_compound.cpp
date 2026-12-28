@@ -14,6 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <algorithm>
 #include <span>
 #include <vector>
 #include "core/langs/c/parse/attribute_specifier.hpp"
@@ -30,12 +31,31 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
   return keyword_at(token, ctx) == Keyword::StaticAssert || starts_specifier(token, ctx, symbols);
 }
 
+namespace {
+
+// Returns the types of the variably modified typedefs declared after the given name, in declaration order.
+std::vector<TypeRef> variably_modified_typedefs(const ScopedSymbolTable &symbols,
+                                                const VariablyModifiedName *innermost_before) {
+  std::vector<TypeRef> types;
+  for (const auto *name = symbols.innermost_variably_modified(); name != innermost_before; name = name->previous)
+    if (const auto *typedef_name = std::get_if<TypedefName>(symbols.lookup_innermost(name->name)))
+      types.push_back(typedef_name->type.type);
+  std::ranges::reverse(types);
+  return types;
+}
+
+} // namespace
+
 Statement parse_declaration_statement(ParserState &parser, const AttributeSpecifiers &attributes) {
   const SourceSite start = parser.tokens.peek();
+  const auto *innermost_before = parser.symbols.innermost_variably_modified();
   std::vector<Declaration> declarations;
-  parse_declaration(parser, declarations, attributes);
-  const auto stored_declarations = parser.ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
-  return Statement{start, DeclarationStatement{stored_declarations}};
+  const auto *typeof_operand = parse_declaration(parser, declarations, attributes);
+  const auto typedef_types = variably_modified_typedefs(parser.symbols, innermost_before);
+  auto &arena = parser.ctx.long_arena();
+  return Statement{start,
+                   DeclarationStatement{arena.copy_array(std::span<const Declaration>(declarations)),
+                                        arena.copy_array(std::span<const TypeRef>(typedef_types)), typeof_operand}};
 }
 
 namespace {

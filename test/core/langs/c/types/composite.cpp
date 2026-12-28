@@ -15,11 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/types/composite.hpp"
 #include <array>
 #include <catch/catch.hpp>
+#include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
-#include "core/langs/c/types/composite.hpp"
 
 TEST_CASE("C composite types merge compatible types and reject the rest",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
@@ -52,6 +53,17 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   // Arrays take the known size, including under a pointer parameter of a function.
   CHECK(composite(array_of(int_type, std::nullopt), array_of(int_type, 3)) == array_of(int_type, 3));
   CHECK(composite(array_of(int_type, 2), array_of(int_type, 3)) == std::nullopt);
+  // The composite takes a constant size first, then a size expression, then '*' (C23 6.2.7p3).
+  const Expression size{}, other_size{};
+  const auto variable_length_array = [&](const Expression *expression) {
+    return QualifiedType{*types.array_of({.element = int_type, .is_variable = true, .size_expression = expression}),
+                         {}};
+  };
+  CHECK(variable_length_array(&size) != variable_length_array(&other_size));
+  CHECK(composite(variable_length_array(&size), array_of(int_type, 3)) == array_of(int_type, 3));
+  CHECK(composite(variable_length_array(&size), variable_length_array(&other_size)) == variable_length_array(&size));
+  CHECK(composite(variable_length_array(nullptr), variable_length_array(&size)) == variable_length_array(&size));
+  CHECK(composite(array_of(int_type, std::nullopt), variable_length_array(nullptr)) == variable_length_array(nullptr));
   const auto rows = pointer_to(array_of(int_type, 3));
   const auto open_rows = pointer_to(array_of(int_type, std::nullopt));
   CHECK(composite(function(int_type, {open_rows.type}), function(int_type, {rows.type})) ==

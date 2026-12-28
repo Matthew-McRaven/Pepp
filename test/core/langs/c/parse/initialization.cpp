@@ -35,19 +35,23 @@ TEST_CASE("C parser diagnoses invalid array bounds",
                                       "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
                                       "int nf[(int)(1.5 + 1)];\n");
   REQUIRE(unit.declarations.size() == 1);
-  check_messages(ctx, InvalidArrayBound, InvalidArrayBound, NotConstant, ConstantDivisionByZero,
-                 ConstantShiftOutOfRange, ConstantOverflow, NotConstant, NotConstant, ConstantOverflow, NotConstant);
+  // A size that is not constant makes a variable length array, forbidden at file scope (C23 6.7.6.2p2).
+  const auto variably_modified = [](std::string_view name) { return to_string(VariablyModifiedAtFileScope, name); };
+  check_messages(ctx, InvalidArrayBound, InvalidArrayBound, variably_modified("nc"), ConstantDivisionByZero,
+                 ConstantShiftOutOfRange, ConstantOverflow, variably_modified("ga"), variably_modified("gb"),
+                 ConstantOverflow, variably_modified("nf"));
 }
 
 TEST_CASE("C parser requires constant initializers",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int nz = qa; int *nr = &qa; int *ns = nr;\n"
-                                      "float fv; float fy = fv + 1; int *nt = &*nr; int ov = (int)1e10;\n");
+                                      "float fv; float fy = fv + 1; int *nt = &*nr; int ov = (int)1e10;\n"
+                                      "void vm(int n) { static int (*nv)[n] = (int (*)[n])0; }\n");
   // The parser declares each object before reading its initializer, so an invalid initializer keeps its object.
-  REQUIRE(unit.declarations.size() == 8);
+  REQUIRE(unit.declarations.size() == 9);
   check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer,
-                 ConstantOverflow);
+                 ConstantOverflow, NotConstantInitializer);
 }
 
 TEST_CASE("C parser checks arithmetic constant initializers",

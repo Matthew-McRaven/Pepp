@@ -70,6 +70,7 @@ A list may omit programs.
 | `do` loops | `load_pre`, `picojpeg`, `regex` |
 | Comma operator | `edn`, `ndes`, `lift` |
 | Variadic functions | `variadic` |
+| Variably modified types | `variably_modified` |
 | Bit-fields | `bit_fields` |
 | `volatile` records and arrays | none |
 | Floating point | none |

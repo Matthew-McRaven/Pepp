@@ -18,6 +18,7 @@
 
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/lower/function_state.hpp"
+#include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
 
@@ -26,10 +27,16 @@ namespace pepp::tc::c {
 // std::logic_error if the type is neither a record nor of a value class.
 void lower_parameter(FunctionState &state, const Parameter &parameter);
 
+// Evaluates the sizes in a parameter's type (C23 6.9.1p10). Callers must first lower every parameter.
+void lower_parameter_type(FunctionState &state, const Parameter &parameter);
+
+// Returns the address of a new stack slot. Uses the stricter of the layout's alignment and the given one.
+tac::Ref create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u8 alignment);
+
 // Returns the address of the object designated by a compound literal. Callers must pass a CompoundLiteral expression.
 tac::Ref lower_compound_literal(FunctionState &state, const Expression &expression);
 
-// Gives each automatic object a slot and stores its initializer, if any.
+// Evaluates the sizes in the declared type, then gives an automatic object a slot and stores any initializer.
 void lower_local_declaration(FunctionState &state, const Declaration &declaration);
 
 } // namespace pepp::tc::c

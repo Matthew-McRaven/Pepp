@@ -198,11 +198,27 @@ const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &
   return symbols.lookup_innermost(name.ident_id());
 }
 
+// Returns an error if the identifier may not have its variably modified type (C23 6.7.6.2p2), or nullopt.
+std::optional<ParseError> variably_modified_error(const DeclarationSpecifiers &specifiers, QualifiedType type,
+                                                  const Token &name, const ScopedSymbolTable &symbols) {
+  const auto storage = specifiers.storage.specifier;
+  if (!is_variably_modified(type.type)) return std::nullopt;
+  else if (symbols.at_file_scope()) return error_at(ParseErrorCode::VariablyModifiedAtFileScope, name);
+  else if (storage == StorageSpecifier::Typedef) return std::nullopt;
+  else if (storage == StorageSpecifier::Extern || is_function(type.type))
+    return error_at(ParseErrorCode::VariablyModifiedWithLinkage, name);
+  else if (!is_variable_length_array(type.type)) return std::nullopt;
+  else if (storage_duration_of(specifiers, symbols) != StorageDuration::Automatic)
+    return error_at(ParseErrorCode::StaticVariableLengthArray, name);
+  // An implementation need not support this array (C23 6.7.6.2p4).
+  else return error_at(ParseErrorCode::UnsupportedVariableLengthArray, name);
+}
+
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator and any '='. Reject a
 // void object, an invalid storage class on a function, a misplaced 'thread_local', function specifier or alignment
 // specifier, an alignment less strict than the type's, a tag declared with 'constexpr', an invalid 'constexpr' object
-// or one without an initializer (C23 6.7.1p5), and an incomplete type where C23 6.7p8 or 6.9.2p3 requires a complete
-// one. Return the appended declaration, or null for a typedef name.
+// or one without an initializer (C23 6.7.1p5), a misplaced variably modified type, and an incomplete type where
+// C23 6.7p8 or 6.9.2p3 requires a complete one. Return the appended declaration, or null for a typedef name.
 Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
                                 const Declarator &declarator, std::vector<Declaration> &declarations,
                                 bool has_initializer) {
@@ -238,6 +254,7 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
     else if (!has_initializer) throw error_at(ParseErrorCode::ConstexprRequiresInitializer, name);
     else type = constexpr_object_type_of(type, parser.ctx);
   }
+  if (const auto error = variably_modified_error(specifiers, type, name, parser.symbols)) throw *error;
 
   const auto definition =
       definition_of(parser.tokens, storage.specifier, type, declarator, parser.symbols, has_initializer);
@@ -269,7 +286,8 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
         .definition = definition,
         .duration = is_function(type.type) ? StorageDuration::Static : storage_duration_of(specifiers, parser.symbols),
         .is_inline = static_cast<bool>(function_specifiers.inline_site),
-        .alignment = specifiers.alignment});
+        .alignment = specifiers.alignment,
+        .has_inferred_type = static_cast<bool>(storage.auto_site)});
 }
 
 // Returns an error if an 'auto' declarator is more than an identifier or has no '=' (C23 6.7.9p2), otherwise nullopt.
@@ -374,15 +392,18 @@ void parse_declarators(ParserState &parser, const DeclarationSpecifiers &specifi
 
 } // namespace
 
-void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
-                       const AttributeSpecifiers &attributes) {
-  if (attributes.site && match(parser.tokens, Punct::Semi))
-    return report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
-  else if (!attributes.site && keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
-    return parse_static_assert_declaration(parser);
-  else if (starts_forward_declaration(parser.tokens, parser.ctx)) {
+const Expression *parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
+                                    const AttributeSpecifiers &attributes) {
+  if (attributes.site && match(parser.tokens, Punct::Semi)) {
     report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
-    return parse_forward_declaration(parser);
+    return nullptr;
+  } else if (!attributes.site && keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert) {
+    parse_static_assert_declaration(parser);
+    return nullptr;
+  } else if (starts_forward_declaration(parser.tokens, parser.ctx)) {
+    report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
+    parse_forward_declaration(parser);
+    return nullptr;
   }
   auto leading = attributes;
   leading.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
@@ -404,16 +425,17 @@ void parse_declaration(ParserState &parser, std::vector<Declaration> &declaratio
   else if (declares_enum_without_enumerator_list(specifiers)) {
     if (!storage_site_of(specifiers) && specifiers.type.qualifiers == TypeQualifiers{} &&
         match(parser.tokens, Punct::Semi))
-      return;
+      return nullptr;
     else throw ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, specifiers.type_site};
   }
   // A specifier that declares a tag or the members of an enumeration needs no declarator (C23 6.7p2).
   else if (declares_or_defines_tag(specifiers) && !defines_untagged_record(specifiers) &&
            match(parser.tokens, Punct::Semi))
-    return;
+    return nullptr;
   // Reject a declaration that declares nothing (C23 6.7p2).
   else if (next_is(parser.tokens, Punct::Semi)) throw ParseError{ParseErrorCode::DeclaresNothing, specifiers.type_site};
-  else parse_declarators(parser, specifiers, declarations);
+  parse_declarators(parser, specifiers, declarations);
+  return specifiers.typeof_operand;
 }
 
 } // namespace pepp::tc::c

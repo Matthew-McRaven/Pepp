@@ -27,15 +27,12 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the type that the identifier carries.
-QualifiedType type_of(const OrdinaryIdentifier &identifier) {
-  return std::visit([](const auto &name) { return name.type; }, identifier);
-}
-
 // Returns the typedef if it has the same type as the earlier one and the standard allows redefinition.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const TypedefName &previous, const TypedefName &next,
                                                                    LangStandard standard) {
-  if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
+  // A redefinition may not have a variably modified type (C23 6.7p3).
+  if (is_variably_modified(next.type.type)) return std::unexpected(ParseErrorCode::VariablyModifiedTypedefRedefinition);
+  else if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
   else if (standard < LangStandard::C11)
     return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
   else
@@ -108,6 +105,10 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
 }
 
 } // namespace
+
+QualifiedType type_of(const OrdinaryIdentifier &identifier) {
+  return std::visit([](const auto &name) { return name.type; }, identifier);
+}
 
 SourceSite site_of(const OrdinaryIdentifier &identifier) {
   return std::visit([](const auto &name) { return name.site; }, identifier);

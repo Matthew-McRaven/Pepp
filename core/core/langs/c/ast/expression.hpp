@@ -106,6 +106,8 @@ struct CompoundLiteral {
   // literal, or the checked initializer for an array, structure, union, pointer or nullptr_t literal (C23 6.6p6). Owned
   // by the long arena.
   const Initializer *named_constant;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // A binary operation (C23 6.5.5 to 6.5.14).
@@ -190,10 +192,13 @@ struct SizeofAlignofExpression {
   SizeofAlignofOp op;
   // The type being measured, either written as a type name or taken from the operand expression.
   QualifiedType operand_type;
-  // The operand of 'sizeof', or null for a type name. Never evaluated. Owned by the long arena.
+  // The operand of 'sizeof', or null for a type name. Evaluated only if its type is a variable length array type (C23
+  // 6.5.3.4p2). Owned by the long arena.
   const Expression *operand;
-  // The size or alignment in bytes.
-  u64 value;
+  // The size or alignment in bytes. Unset for the size of a variable length array.
+  std::optional<u64> value;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // A comma operation, which has the type and value of its right operand (C23 6.5.17p2).
@@ -245,6 +250,8 @@ struct VaStartExpression {
 struct VaArgExpression {
   // The va_list lvalue to read and advance. Never null. Owned by the long arena.
   const Expression *list;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // A va_end expression, which has type void (C23 7.16.1.3p1).
@@ -271,6 +278,8 @@ struct Conversion {
   // Never null. Owned by the long arena.
   const Expression *operand;
   ConversionKind kind;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 using ExpressionNode =

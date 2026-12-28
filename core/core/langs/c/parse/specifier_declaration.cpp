@@ -72,6 +72,8 @@ struct BaseType {
   SourceSite site;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use = {};
+  // The evaluated operand of a typeof specifier, or null.
+  const Expression *typeof_operand = nullptr;
 };
 
 struct Specifiers {
@@ -125,16 +127,22 @@ std::optional<SpecifierValue> next_specifier(ParserState &parser, Specifiers &pr
   else return std::nullopt;
 }
 
-// Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
-// expression operand keeps its qualifiers and array type. Callers must consume the keyword first.
-QualifiedType parse_typeof_operand(ParserState &parser) {
+// Consume the parenthesized operand after a typeof operator, and return its type and any evaluated operand (C23
+// 6.7.2.5p4). Callers must consume the keyword first.
+BaseType parse_typeof_operand(ParserState &parser) {
   const Token &keyword = *parser.tokens.matched().back();
-  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols))
-    return parse_parenthesized_type_name(parser);
+  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
+    const auto name = parse_parenthesized_type_name(parser);
+    return BaseType{.type = name.type, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
+  }
   const auto operand = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
   if (source_bit_field(operand)) throw error_at(ParseErrorCode::SizeofTypeofBitField, keyword);
-  else return operand.type;
+  // The type keeps its qualifiers and array type.
+  BaseType base{.type = operand.type, .site = keyword};
+  // Only an operand of variably modified type is evaluated (C23 6.7.2.5p4).
+  if (is_variably_modified(operand.type.type)) base.typeof_operand = parser.ctx.long_arena().make<Expression>(operand);
+  return base;
 }
 
 // Apply a deprecated attribute to the tag, and a nodiscard one to a defined type. Callers must not pass a tag
@@ -155,10 +163,10 @@ void mark_tag(ScopedSymbolTable &symbols, const TagSpecifier &specifier, const A
 // Return the specifier's type and its tag use, if any. Callers must consume the keyword first.
 BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, SourceSite site) {
   if (keyword == Keyword::Typeof || keyword == Keyword::TypeofUnqual) {
-    const auto operand = parse_typeof_operand(parser);
-    if (keyword == Keyword::Typeof) return BaseType{operand, site};
+    auto base = parse_typeof_operand(parser);
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
-    else return BaseType{parser.ctx.types().unqualified(operand), site};
+    if (keyword == Keyword::TypeofUnqual) base.type = parser.ctx.types().unqualified(base.type);
+    return base;
   } else {
     auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
     const bool has_attributes = static_cast<bool>(attributes.site);
@@ -364,7 +372,8 @@ DeclarationSpecifiers resolve_specifiers(const Specifiers &specifiers, CompileCo
                                                                                : specifiers.alignments.front().keyword,
                                  .alignment = alignment,
                                  .tag_use = base.tag_use,
-                                 .attributes = {.entity = specifiers.attributes}};
+                                 .attributes = {.entity = specifiers.attributes},
+                                 .typeof_operand = base.typeof_operand};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     throw ParseError{ParseErrorCode::QualifiedFunction, first_site};
   else throw ParseError{ParseErrorCode::RestrictedObject, restrict_site};
@@ -503,6 +512,7 @@ std::optional<ParseError> constexpr_type_error(const DeclarationSpecifiers &spec
     return ParseError{ParseErrorCode::ConstexprNotVariable, specifiers.storage.constexpr_site};
   else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
     return ParseError{ParseErrorCode::ConstexprInvalidType, object_site};
+  else if (is_variably_modified(type.type)) return ParseError{ParseErrorCode::ConstexprVariablyModified, object_site};
   else return std::nullopt;
 }
 

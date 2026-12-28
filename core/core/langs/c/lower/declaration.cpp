@@ -23,6 +23,7 @@
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/variably_modified_type.hpp"
 #include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
@@ -31,15 +32,9 @@ namespace {
 // Returns the address of a new slot for the entity's object.
 tac::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
-  const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
-  tac::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
-  alloc.set_location(state.builder.current_location());
-  // promote looks for allocs at the front of the entry block.
-  auto &ins = state.entry->ins;
-  ins.insert(ins.begin() + state.allocations, alloc);
-  ++state.allocations;
-  state.slots.emplace(entity, alloc.to);
-  return alloc.to;
+  const tac::Ref slot = create_slot(state, name, layout, alignment);
+  state.slots.emplace(entity, slot);
+  return slot;
 }
 
 // Stores a non-constant element of an initializer list at its offset in the object.
@@ -104,8 +99,27 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   }
 }
 
+void lower_parameter_type(FunctionState &state, const Parameter &parameter) {
+  const ApplyDebugLocation location(state, parameter.site);
+  // The replaced array type adds its own size to those of the pointer type.
+  const TypeRef type = parameter.variable_length_array ? parameter.variable_length_array : parameter.type.type;
+  lower_variably_modified_type(state, type, parameter.typeof_operand);
+}
+
+tac::Ref create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u8 alignment) {
+  const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
+  tac::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
+  alloc.set_location(state.builder.current_location());
+  // promote looks for allocs at the front of the entry block.
+  auto &ins = state.entry->ins;
+  ins.insert(ins.begin() + state.allocations, alloc);
+  ++state.allocations;
+  return alloc.to;
+}
+
 tac::Ref lower_compound_literal(FunctionState &state, const Expression &expression) {
   const auto &literal = std::get<CompoundLiteral>(expression.node);
+  lower_variably_modified_type(state, expression.type.type, literal.typeof_operand);
   if (literal.duration != StorageDuration::Automatic)
     return symbol_address(state, get_or_create_compound_literal_symbol(state.module_state, expression));
   const auto layout = complete_object_layout(expression.type.type, state.layout());
@@ -119,7 +133,9 @@ void lower_local_declaration(FunctionState &state, const Declaration &declaratio
   const ApplyDebugLocation location(state, declaration.name_site);
   // A function or block-scope 'extern' declaration defines nothing, so each use finds the symbol through its entity.
   if (is_function(declaration.type.type) || declaration.storage == StorageClass::Extern) return;
-  else if (declaration.duration != StorageDuration::Automatic)
+  // Lowering the initializer evaluates the sizes of an inferred type.
+  if (!declaration.has_inferred_type) lower_variably_modified_type(state, declaration.type.type);
+  if (declaration.duration != StorageDuration::Automatic)
     return lower_static_local(state.module_state, state.fn.name, declaration);
   else if (!is_array(declaration.type.type) && !is_record(declaration.type.type) &&
            !object_access(declaration.type.type, state.layout()))

@@ -22,6 +22,7 @@ namespace pepp::tc::c {
 void ScopedSymbolTable::push_scope() {
   _ordinary.push_scope();
   _tags.push_scope();
+  _innermost_variably_modified.push_back(innermost_variably_modified());
 }
 
 void ScopedSymbolTable::push_hiding_scope() {
@@ -32,6 +33,7 @@ void ScopedSymbolTable::push_hiding_scope() {
 void ScopedSymbolTable::pop_scope() {
   _ordinary.pop_scope();
   _tags.pop_scope();
+  if (!_innermost_variably_modified.empty()) _innermost_variably_modified.pop_back();
 }
 
 void ScopedSymbolTable::pop_hiding_scope() {
@@ -60,6 +62,9 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) cons
 
 void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &identifier) {
   _ordinary.define(name, identifier);
+  if (is_variably_modified(type_of(identifier).type))
+    _innermost_variably_modified.back() =
+        &_variably_modified_names.emplace_back(name, site_of(identifier), innermost_variably_modified());
   if (linkage_of(identifier) == Linkage::None) return;
   else if (_external_scope.insert_or_assign(name, identifier).second) _names_with_linkage.push_back(name);
 }
@@ -75,6 +80,10 @@ void ScopedSymbolTable::record_inline_static(const InlineStatic &candidate) { _i
 
 std::span<const InlineStatic> ScopedSymbolTable::inline_statics() const { return _inline_statics; }
 
+const VariablyModifiedName *ScopedSymbolTable::innermost_variably_modified() const {
+  return _innermost_variably_modified.empty() ? nullptr : _innermost_variably_modified.back();
+}
+
 const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.lookup(name); }
 
 const TagDecl *ScopedSymbolTable::lookup_innermost_tag(IdentID name) const { return _tags.lookup_innermost(name); }
@@ -88,6 +97,11 @@ void ScopedSymbolTable::set_nodiscard(TypeRef type, const EntityAttribute &nodis
 EntityAttribute ScopedSymbolTable::nodiscard_attribute_of(TypeRef type) const {
   const auto found = _nodiscard_types.find(type);
   return found != _nodiscard_types.end() ? found->second : EntityAttribute{};
+}
+
+bool enters_variably_modified_scope(const VariablyModifiedName *jump, const VariablyModifiedName *target) {
+  while (jump && jump != target) jump = jump->previous;
+  return jump != target;
 }
 
 } // namespace pepp::tc::c

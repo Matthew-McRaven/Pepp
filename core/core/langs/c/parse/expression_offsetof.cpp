@@ -56,7 +56,7 @@ u64 offset_of(ParserState &parser, const Token &keyword, const Expression &membe
 Expression parse_builtin_offsetof(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   return parse_parenthesized(parser.tokens, [&] {
-    const auto object = object_at_zero(keyword, parse_type_name(parser), parser.ctx);
+    const auto object = object_at_zero(keyword, parse_type_name(parser).type, parser.ctx);
     expect_punct(parser.tokens, Punct::Comma);
     const auto member = parse_offsetof_member_designator(parser, keyword, object);
     const IntegerConstant node{offset_of(parser, keyword, member)};

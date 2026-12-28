@@ -27,6 +27,7 @@
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/variably_modified_type.hpp"
 #include "core/langs/c/lower/variadic.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -135,10 +136,14 @@ struct BinOpInfo {
   TypeRef result_type;
 };
 
-u64 pointee_size(const FunctionState &state, const Expression &expression, TypeRef pointer_type) {
-  const auto size = pointee_size(pointer_type, state.layout());
-  if (!size) throw unimplemented(expression);
-  return *size;
+// Returns the Ref of the pointee's size in bytes, in the given class.
+tac::Ref lower_pointee_size(FunctionState &state, const Expression &expression, TypeRef pointer_type,
+                            tac::ValueClass cls) {
+  if (const auto size = pointee_size(pointer_type, state.layout())) return state.fn.get_con({static_cast<i64>(*size)});
+  const auto *pointee = pointee_of(pointer_type);
+  if (!pointee || !is_variable_length_array(pointee->type)) throw unimplemented(expression);
+  const auto size_class = tac::integer_class(state.layout(), state.layout().size_type).value();
+  return append_integer_cast(state, lower_type_size(state, pointee->type), size_class, cls, false);
 }
 
 // Returns the Ref of an index converted to the class of the pointer it offsets. The conversion extends by the
@@ -156,13 +161,15 @@ tac::Ref convert_index(FunctionState &state, const Expression &expression, tac::
   return append_integer_cast(state, index, *from, pointer_class, traits->is_signed);
 }
 
-// Returns the Ref of an index multiplied by the element size, in the class of the pointer it offsets (C23 6.5.6p9,
-// footnote 118). The product of a constant index folds.
-tac::Ref append_scaled_index(FunctionState &state, tac::Ref index, u64 element_size, tac::ValueClass pointer_class) {
-  if (const auto value = tac::integer_constant(state.fn, index))
-    return state.fn.get_con({static_cast<i64>(static_cast<u64>(*value) * element_size)});
-  if (element_size == 1) return index;
-  const tac::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
+// Returns the Ref of an index times the size of the pointee, in the pointer's class (C23 6.5.6p10, footnote 118).
+tac::Ref append_scaled_index(FunctionState &state, const Expression &expression, tac::Ref index, TypeRef pointer_type,
+                             tac::ValueClass pointer_class) {
+  const auto constant_index = tac::integer_constant(state.fn, index);
+  const auto constant_size = pointee_size(pointer_type, state.layout());
+  if (constant_index && constant_size)
+    return state.fn.get_con({static_cast<i64>(static_cast<u64>(*constant_index) * *constant_size)});
+  else if (constant_size == 1) return index;
+  const tac::Ref size = lower_pointee_size(state, expression, pointer_type, pointer_class);
   return state.builder.append_instruction(tac::Opcode::Mul, pointer_class, {index, size});
 }
 
@@ -173,10 +180,9 @@ tac::Ref append_pointer_offset(FunctionState &state, const Expression &expressio
   const tac::Ref index = is_pointer_first ? info.rhs : info.lhs;
   const TypeRef index_type = is_pointer_first ? info.rhs_type : info.lhs_type;
   const auto cls = value_class_of(info.result_type, state.layout());
-  const auto element_size = pointee_size(state, expression, info.result_type);
   if (!cls) throw unimplemented(expression);
   const auto converted = convert_index(state, expression, index, index_type, *cls);
-  const tac::Ref offset = append_scaled_index(state, converted, element_size, *cls);
+  const tac::Ref offset = append_scaled_index(state, expression, converted, info.result_type, *cls);
   const tac::Opcode opcode = info.op == expr::BinaryOp::Add ? tac::Opcode::Add : tac::Opcode::Sub;
   return state.builder.append_instruction(opcode, *cls, {pointer, offset});
 }
@@ -185,14 +191,13 @@ tac::Ref append_pointer_offset(FunctionState &state, const Expression &expressio
 tac::Ref append_pointer_difference(FunctionState &state, const Expression &expression, const BinOpInfo &info) {
   const auto cls = value_class_of(info.result_type, state.layout());
   const auto pointer_class = value_class_of(info.lhs_type, state.layout());
-  const auto element_size = pointee_size(state, expression, info.lhs_type);
   if (!cls || !pointer_class) throw unimplemented(expression);
   // A pointer extends as an unsigned value.
   const tac::Ref lhs = append_integer_cast(state, info.lhs, *pointer_class, *cls, false);
   const tac::Ref rhs = append_integer_cast(state, info.rhs, *pointer_class, *cls, false);
   const tac::Ref bytes = state.builder.append_instruction(tac::Opcode::Sub, *cls, {lhs, rhs});
-  if (element_size == 1) return bytes;
-  const tac::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
+  if (pointee_size(info.lhs_type, state.layout()) == 1) return bytes;
+  const tac::Ref size = lower_pointee_size(state, expression, info.lhs_type, *cls);
   return state.builder.append_instruction(tac::Opcode::Div, *cls, {bytes, size});
 }
 
@@ -398,6 +403,8 @@ tac::Ref lower_scalar_conversion(FunctionState &state, const Expression &express
 // effects, and return the null Ref (C23 6.3.2.2p1).
 tac::Ref lower_conversion(FunctionState &state, const Expression &expression, const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
+  if (conversion.kind == ConversionKind::Explicit)
+    lower_variably_modified_type(state, expression.type.type, conversion.typeof_operand);
   if (is_void(expression.type.type)) {
     lower_any_expression(state, operand);
     return {};
@@ -510,9 +517,10 @@ tac::Ref lower_expression(FunctionState &state, const Expression &expression) {
     return lower_integer_constant(state, expression, constant->value);
   else if (const auto *enumeration_constant = std::get_if<EnumerationConstant>(&expression.node))
     return lower_integer_constant(state, expression, enumeration_constant->value);
-  // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
+  // Only the size of a variable length array evaluates the operand (C23 6.5.3.4p2, p3).
   else if (const auto *sizeof_alignof = std::get_if<SizeofAlignofExpression>(&expression.node))
-    return lower_integer_constant(state, expression, sizeof_alignof->value);
+    return sizeof_alignof->value ? lower_integer_constant(state, expression, *sizeof_alignof->value)
+                                 : lower_variable_sizeof(state, *sizeof_alignof);
   else if (const Expression &inner = ignore_parens(expression); &inner != &expression)
     return lower_expression(state, inner);
   else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node))

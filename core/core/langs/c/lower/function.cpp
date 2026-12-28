@@ -71,6 +71,7 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
   fn->signature = {fn->arena.copy_array<tac::AbiParam>(info.params), info.result, info.variadic};
   FunctionState state(module_state, *fn);
   for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
+  for (const Parameter &parameter : declaration.parameters) lower_parameter_type(state, parameter);
   lower_compound_statement(state, *declaration.body);
   // A block that is still current needs a ret at the closing brace.
   if (state.builder.current()) {

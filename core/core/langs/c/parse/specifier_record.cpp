@@ -140,6 +140,8 @@ void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &s
   // array member.
   const bool is_flexible = list.kind == StructOrUnion::Struct && is_incomplete_array(type.type);
   if (!is_flexible && !is_complete_object(type.type)) throw error_at(ParseErrorCode::IncompleteMember, name_or_colon);
+  // Only an ordinary identifier may have a variably modified type (C23 6.7.6.2p2).
+  else if (is_variably_modified(type.type)) throw error_at(ParseErrorCode::VariablyModifiedMember, name_or_colon);
   // A flexible array member must follow a named member (C23 6.7.2.1p3).
   else if (is_flexible && !has_named_member(list.members))
     throw error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name_or_colon);

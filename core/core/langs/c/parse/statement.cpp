@@ -62,7 +62,7 @@ Statement parse_statement(ParserState &parser, const FunctionScopeInfo &function
   else if (keyword == Keyword::For) return parse_for_statement(parser, function);
   else if (keyword == Keyword::Break) return parse_break_statement(parser.tokens, function);
   else if (keyword == Keyword::Continue) return parse_continue_statement(parser.tokens, function);
-  else if (keyword == Keyword::Goto) return parse_goto_statement(parser.tokens, parser.ctx, function);
+  else if (keyword == Keyword::Goto) return parse_goto_statement(parser.tokens, parser.ctx, parser.symbols, function);
   else if (starts_label(parser.tokens, parser.ctx)) return parse_labeled_statement(parser, function);
   else return parse_expression_statement(parser);
 }

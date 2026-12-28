@@ -30,9 +30,13 @@ namespace {
 std::optional<ParseError> compound_literal_error(const TypeName &name, const SourceSite &open,
                                                  const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   const auto &specifiers = name.specifiers;
-  // The type is complete or an array of unknown size (C23 6.5.2.5p2).
+  // The type is complete or an array of unknown size, and not a variable length array (C23 6.5.2.5p2).
   if (!is_complete_object(name.type.type) && !is_incomplete_array(name.type.type))
     return ParseError{ParseErrorCode::InvalidCompoundLiteralType, open};
+  // At file scope, a literal may not be variably modified, like a declared object (C23 6.5.2.5p4, 6.7.6.2p2).
+  else if (is_variable_length_array(name.type.type) ||
+           (symbols.at_file_scope() && is_variably_modified(name.type.type)))
+    return ParseError{ParseErrorCode::VariableSizeCompoundLiteral, open};
   else if (const auto error = file_scope_storage_error(specifiers, symbols)) return error;
   else if (const auto error = thread_local_scope_error(specifiers, symbols)) return error;
   else if (const auto error = alignment_specifier_error(specifiers)) return error;
@@ -60,18 +64,19 @@ Expression parse_compound_literal(ParserState &parser, const SourceSite &open, c
                              .duration = duration,
                              .storage = storage_class_of(specifiers.storage.specifier),
                              .alignment = specifiers.alignment,
-                             .named_constant = object.named_constant};
+                             .named_constant = object.named_constant,
+                             .typeof_operand = specifiers.typeof_operand};
   return parse_postfix_suffixes(parser, Expression{object.type, ValueCategory::LValue, open, node});
 }
 
 } // namespace
 
-std::variant<QualifiedType, Expression> parse_type_name_or_compound_literal(ParserState &parser) {
+std::variant<TypeName, Expression> parse_type_name_or_compound_literal(ParserState &parser) {
   const SourceSite open = parser.tokens.peek();
   const auto name = parse_parenthesized_type_name_with_specifiers(parser);
   if (next_is(parser.tokens, Punct::LBrace)) return parse_compound_literal(parser, open, name);
   else if (const auto error = type_name_specifier_error(name)) throw *error;
-  else return name.type;
+  else return name;
 }
 
 } // namespace pepp::tc::c

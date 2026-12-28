@@ -62,9 +62,10 @@ template <class Parse> void parse_remaining_declarators(ParserState &parser, Par
 //                 | <static_assert-declaration> | <attribute-specifier-sequence> ';' (C23 6.7)
 // <function-definition> ::= [<attribute-specifier-sequence>] <declaration-specifiers> <declarator> <gnu-attributes>
 //                           <function-body> (C23 6.9.1)
-// Read either one, add its names to the innermost scope, and append any objects and functions. Callers must consume
-// any leading attributes first. A thrown ParseError keeps the names and declarations already added.
-void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
-                       const AttributeSpecifiers &attributes);
+// Read either one, add its names to the innermost scope, append any objects and functions, and return any evaluated
+// typeof operand, otherwise null. Callers must consume any leading attributes first. A thrown ParseError keeps the
+// names and declarations already added.
+const Expression *parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
+                                    const AttributeSpecifiers &attributes);
 
 } // namespace pepp::tc::c

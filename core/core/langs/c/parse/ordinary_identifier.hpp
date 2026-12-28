@@ -85,6 +85,7 @@ struct EnumerationConstantName {
 // An ordinary identifier's declaration in one scope (C23 6.2.3).
 using OrdinaryIdentifier = std::variant<ObjectName, TypedefName, FunctionName, EnumerationConstantName>;
 
+QualifiedType type_of(const OrdinaryIdentifier &identifier);
 // Returns where the identifier was last declared.
 SourceSite site_of(const OrdinaryIdentifier &identifier);
 

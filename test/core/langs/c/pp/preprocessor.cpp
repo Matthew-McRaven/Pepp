@@ -100,9 +100,9 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   SECTION("Pep/10 IP16L32 big-endian target without atomics") {
     const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__"
-                                " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__",
+                                " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__ __STDC_NO_VLA__",
                                 pep10_data_layout());
-    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2"});
+    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2", "1"});
     // short is as wide as int, so an unsigned short promotes to unsigned int.
     const auto limits = pp_tokens("__INT_MAX__ __UINT16_MAX__ __INT32_MAX__ __INT_FAST16_MAX__ __INT_FAST32_MAX__",
                                   pep10_data_layout());

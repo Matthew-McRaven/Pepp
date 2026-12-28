@@ -47,7 +47,8 @@ std::expected<ObjectLayout, LayoutError> layout_of(const PointerType &type, cons
 }
 
 std::expected<ObjectLayout, LayoutError> layout_of(const ArrayType &type, const DataLayout &layout) noexcept {
-  if (!type.count) return std::unexpected(LayoutError::Unsized);
+  if (type.is_variable) return std::unexpected(LayoutError::VariableSize);
+  else if (!type.count) return std::unexpected(LayoutError::Unsized);
   const auto element = object_layout(type.element.type, layout);
   if (!element) return element;
   else if (element->size != 0 && *type.count > size_max(layout) / element->size)
@@ -95,8 +96,8 @@ std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) 
 }
 
 u32 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
-  const auto object = member_layout(type, layout);
-  return object ? object->align : 0;
+  const auto element = object_layout(strip_array_types({type, {}}).type, layout);
+  return element ? element->align : 0;
 }
 
 u64 bit_position(u64 distance, u64 width, u64 integer_bits, const DataLayout &layout) noexcept {

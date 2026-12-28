@@ -51,11 +51,23 @@ Statement parse_default_label(Cursor &tokens, const Token &keyword, SwitchInfo &
 
 // <identifier> ':' (C23 6.8.1)
 // Returns the label with no statement, and records its name in the function.
-Statement parse_identifier_label(Cursor &tokens, const Token &name, LabelNames &labels) {
-  tokens.advance();
+Statement parse_identifier_label(ParserState &parser, const Token &name, LabelNames &labels) {
+  parser.tokens.advance();
   // A label name is unique in its function (C23 6.8.1p3).
-  if (!labels.defined.insert(name.ident_id()).second) throw error_at(ParseErrorCode::LabelRedefinition, name);
+  if (!labels.defined.emplace(name.ident_id(), parser.symbols.innermost_variably_modified()).second)
+    throw error_at(ParseErrorCode::LabelRedefinition, name);
   else return Statement{name, LabeledStatement{name.ident_id(), nullptr}};
+}
+
+// Report a case or default label in the scope of an identifier with a variably modified type, unless the whole switch
+// is in that scope (C23 6.8.4.2p2).
+void check_switch_jump(const Token &keyword, const SwitchInfo &switch_info, const ParserState &parser) {
+  const auto *target = parser.symbols.innermost_variably_modified();
+  if (enters_variably_modified_scope(switch_info.variably_modified, target))
+    report_error(parser.ctx,
+                 {ParseErrorCode::SwitchIntoVariablyModifiedScope, keyword, parser.ctx.idents().text(target->name),
+                  target->site},
+                 keyword);
 }
 
 // <label> ::= <identifier> ':' | 'case' <constant-expression> ':' | 'default' ':' (C23 6.8.1)
@@ -63,13 +75,17 @@ Statement parse_identifier_label(Cursor &tokens, const Token &name, LabelNames &
 Statement parse_label(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &first = parser.tokens.advance();
   const auto keyword = keyword_at(first, parser.ctx);
-  if (!keyword) return parse_identifier_label(parser.tokens, first, *function.label_names);
+  if (!keyword) return parse_identifier_label(parser, first, *function.label_names);
   // A case or default label may appear only in a switch statement (C23 6.8.1p2).
   else if (!function.innermost_switch) {
     const auto code = keyword == Keyword::Case ? ParseErrorCode::CaseNotInSwitch : ParseErrorCode::DefaultNotInSwitch;
     throw ParseError{code, first};
-  } else if (keyword == Keyword::Case) return parse_case_label(parser, first, *function.innermost_switch);
-  else return parse_default_label(parser.tokens, first, *function.innermost_switch);
+  }
+  auto &switch_info = *function.innermost_switch;
+  const auto label = keyword == Keyword::Case ? parse_case_label(parser, first, switch_info)
+                                              : parse_default_label(parser.tokens, first, switch_info);
+  check_switch_jump(first, switch_info, parser);
+  return label;
 }
 
 } // namespace

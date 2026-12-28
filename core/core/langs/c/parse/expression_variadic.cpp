@@ -73,10 +73,12 @@ void check_promoted(TypeRef type, CompileContext &ctx, SourceSite site) {
 // <va-list> ',' <type-name>
 // Returns an rvalue of the unqualified type.
 Expression parse_va_arg(ParserState &parser, const Token &keyword) {
-  const VaArgExpression node{parse_va_list(parser, keyword)};
+  VaArgExpression node{parse_va_list(parser, keyword)};
   expect_punct(parser.tokens, Punct::Comma);
   const SourceSite type_site = parser.tokens.peek();
-  const TypeRef type = parse_type_name(parser).type;
+  const auto name = parse_type_name(parser);
+  const TypeRef type = name.type.type;
+  node.typeof_operand = name.specifiers.typeof_operand;
   // No argument has an array type, so the behavior is undefined (C23 7.16.1.1p2), and cc chooses an error (3.4.3p2).
   if (!is_complete_object(type) || is_array(type)) throw ParseError{ParseErrorCode::InvalidVaArgType, type_site};
   check_promoted(type, parser.ctx, type_site);

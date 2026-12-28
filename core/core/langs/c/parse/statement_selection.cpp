@@ -61,7 +61,8 @@ Statement parse_switch_statement(ParserState &parser, const FunctionScopeInfo &f
   // Tags and enumeration constants declared in the condition end with the switch statement, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
   const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_switch_condition(parser); });
-  SwitchInfo switch_info{.type = condition.type.type};
+  SwitchInfo switch_info{.type = condition.type.type,
+                         .variably_modified = parser.symbols.innermost_variably_modified()};
   // The body accepts 'break' (C23 6.8.6.3p1), and inherits 'continue' from an enclosing loop (C23 6.8.6.2p1).
   FunctionScopeInfo body_function = function;
   body_function.break_scope = true;

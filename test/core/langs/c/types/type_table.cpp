@@ -64,6 +64,11 @@ TEST_CASE("C pointer types retain qualifiers at each level",
     REQUIRE(const_array);
     CHECK(types.unqualified(*const_pointer) == QualifiedType{pointer_to_int, {}});
     CHECK(types.unqualified(*const_array) == int_array);
+    const auto star_array = QualifiedType{*types.array_of({.element = {int_type, {}}, .is_variable = true}), {}};
+    const auto const_star_array = types.qualify(star_array, {.is_const = true});
+    REQUIRE(const_star_array);
+    CHECK(has_unspecified_size(const_star_array->type));
+    CHECK(types.unqualified(*const_star_array) == star_array);
 
     // Records are distinct by address. An incomplete record cannot be an array element.
     const auto *incomplete = types.make_record(StructOrUnion::Struct, {});

@@ -21,6 +21,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
+#include "core/langs/c/parse/type_name.hpp"
 
 // The expression parsers, in the order of C23 6.5. Errors for missing syntax point just past the last consumed token,
 // so callers must consume a token before a parser whose comment does not state its next token.
@@ -84,7 +85,7 @@ Expression parse_postfix_increment(Cursor &tokens, CompileContext &ctx, const Ex
 // '(' [<storage-class-specifiers>] <type-name> ')' [<braced-initializer> <postfix-suffix>*] (C23 6.5.2.5p1)
 // Returns the type name if no '{' follows it, otherwise the postfix expression starting with the compound literal. The
 // next token must be the '(' accepted by starts_parenthesized_type_name.
-std::variant<QualifiedType, Expression> parse_type_name_or_compound_literal(ParserState &parser);
+std::variant<TypeName, Expression> parse_type_name_or_compound_literal(ParserState &parser);
 
 // <unary-expression> ::= <postfix-expression> | ('++' | '--') <unary-expression> | <unary-operator> <cast-expression>
 //     | 'sizeof' <unary-expression> | ('sizeof' | 'alignof') '(' <type-name> ')' (C23 6.5.3)

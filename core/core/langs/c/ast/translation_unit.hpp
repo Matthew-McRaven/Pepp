@@ -39,6 +39,10 @@ struct Parameter {
   SourceSite site;
   // Zero for an unnamed parameter.
   EntityID entity{};
+  // The variable length array type replaced by the pointer, or null. A definition evaluates its size (C23 6.9.1p10).
+  const ArrayType *variable_length_array = nullptr;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // The linkage of an identifier (C23 6.2.2p1).
@@ -75,6 +79,8 @@ struct Declaration {
   std::optional<Initializer> initializer = std::nullopt;
   // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.
   std::optional<CompoundStatement> body = std::nullopt;
+  // Set for an 'auto' declaration that infers its type (C23 6.7.9p2).
+  bool has_inferred_type = false;
 };
 
 struct TranslationUnit {

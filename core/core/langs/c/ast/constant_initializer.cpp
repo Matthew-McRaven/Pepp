@@ -166,6 +166,9 @@ std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Ex
     return evaluate_designator(*address->operand, layout);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node)) {
     if (conversion->kind == ConversionKind::Decay) return evaluate_designator(*conversion->operand, layout);
+    // A cast to a variably modified type evaluates a size at run time.
+    else if (conversion->kind == ConversionKind::Explicit && is_variably_modified(expression.type.type))
+      return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
     else if (is_integer(conversion->operand->type.type))
       return evaluate_integer(*conversion->operand).transform([&](IntegerValue value) {
         return integer_address(value, layout);

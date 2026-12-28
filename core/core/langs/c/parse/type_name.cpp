@@ -49,7 +49,7 @@ bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, c
   return starts_type_name_after(tokens, Punct::LParen, ctx, symbols);
 }
 
-QualifiedType parse_parenthesized_type_name(ParserState &parser) {
+TypeName parse_parenthesized_type_name(ParserState &parser) {
   return parse_parenthesized(parser.tokens, [&] { return parse_type_name(parser); });
 }
 
@@ -64,10 +64,10 @@ std::optional<ParseError> type_name_specifier_error(const TypeName &name) {
   else return std::nullopt;
 }
 
-QualifiedType parse_type_name(ParserState &parser) {
+TypeName parse_type_name(ParserState &parser) {
   const auto name = parse_type_name_with_specifiers(parser);
   if (const auto error = type_name_specifier_error(name)) throw *error;
-  else return name.type;
+  else return name;
 }
 
 } // namespace pepp::tc::c

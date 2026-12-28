@@ -123,7 +123,17 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
   else return qualifier_at(token, ctx);
 }
 
-// Consume one array suffix, rejecting _Atomic and 'static' without a bound (C23 6.7.6.2p3).
+// Returns true and consumes the '*' if it is the whole size of an array.
+bool match_star_size(Cursor &tokens) {
+  if (!next_is(tokens, Punct::Star)) return false;
+  Cursor::Savepoint lookahead(tokens);
+  tokens.advance();
+  const bool is_whole_size = next_is(tokens, Punct::RBrack);
+  if (!is_whole_size) lookahead.rollback();
+  return is_whole_size;
+}
+
+// Consume one array suffix, rejecting _Atomic and a misplaced 'static' or '[*]' (C23 6.7.6.2p1, p4).
 DeclaratorChunk parse_array_suffix(ParserState &parser) {
   ArrayDeclarator array{.site = parser.tokens.advance()};
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
@@ -134,11 +144,14 @@ DeclaratorChunk parse_array_suffix(ParserState &parser) {
       throw ParseError{ParseErrorCode::UnsupportedSpecifier, parser.tokens.peek()};
     parser.tokens.advance();
   }
-  if (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrack)) {
-    array.bound = parser.ctx.long_arena().make<Expression>(parse_conditional_expression(parser));
+  if (parser.ctx.options().std >= LangStandard::C99 && match_star_size(parser.tokens)) array.is_star = true;
+  else if (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrack)) {
+    array.bound = parser.ctx.long_arena().make<Expression>(parse_assignment_expression(parser));
   }
   expect_punct(parser.tokens, Punct::RBrack);
   if (array.is_static && !array.bound) throw ParseError{ParseErrorCode::StaticWithoutBound, array.site};
+  else if (array.is_star && !parser.in_parameter_list)
+    throw ParseError{ParseErrorCode::StarOutsidePrototype, array.site};
   return array;
 }
 

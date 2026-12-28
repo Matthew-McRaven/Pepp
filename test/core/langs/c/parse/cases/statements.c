@@ -51,3 +51,11 @@ void jumps(void) {
   { inner: ; }
   T: goto inner;
 }
+
+// The AST keeps each evaluated 'typeof' operand and each variably modified typedef type.
+void evaluated(int n, char (*p)[n], typeof(n++, p) q) {
+  typeof(n++, p) r;
+  typedef char row[n], (*rows)[n = 2];
+  (void)(typeof(n++, p))sizeof(typeof((n++, p))[1]);
+  sizeof(typeof((n++, *p)));
+}

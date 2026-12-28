@@ -38,13 +38,14 @@ struct Selection {
   std::optional<Expression> fallback;
 };
 
-// Rejects the type unless it is a complete object type that no earlier association has (C23 6.5.1.1p2).
+// Rejects an incomplete, function, variably modified or repeated association type (C23 6.5.1.1p2).
 void check_association_type(const Token &first, QualifiedType type, const Selection &selection, CompileContext &ctx) {
   const auto repeats_type = [&](QualifiedType earlier) {
     return are_compatible(earlier, type, ctx.types(), ctx.builtin_types());
   };
   if (is_function(type.type)) throw ParseError{ParseErrorCode::NonObjectAssociationType, first};
   else if (!is_complete_object(type.type)) throw ParseError{ParseErrorCode::IncompleteAssociationType, first};
+  else if (is_variably_modified(type.type)) throw ParseError{ParseErrorCode::VariablyModifiedAssociationType, first};
   else if (std::ranges::any_of(selection.types, repeats_type))
     throw ParseError{ParseErrorCode::CompatibleAssociationTypes, first};
 }
@@ -58,7 +59,7 @@ std::optional<QualifiedType> parse_association_type(ParserState &parser, const S
     parser.tokens.advance();
     return std::nullopt;
   }
-  const auto type = parse_type_name(parser);
+  const auto type = parse_type_name(parser).type;
   check_association_type(first, type, selection, parser.ctx);
   return type;
 }

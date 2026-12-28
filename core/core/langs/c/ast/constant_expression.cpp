@@ -103,7 +103,8 @@ struct Evaluate {
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const SizeofAlignofExpression &sizeof_alignof) const {
-    return IntegerValue{sizeof_alignof.value, expression.type.type};
+    if (!sizeof_alignof.value) return constant_error(ConstantErrorCode::NotConstant, expression);
+    else return IntegerValue{*sizeof_alignof.value, expression.type.type};
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ParenthesizedExpression &group) const {

@@ -46,12 +46,13 @@ std::optional<Expression> parse_return_value(ParserState &parser, const Token &k
 
 } // namespace
 
-Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const FunctionScopeInfo &function) {
+Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
+                               const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   const auto name = expect_name(tokens, ctx);
   const auto jump = parse_jump_semicolon(tokens, keyword, GotoStatement{name.ident_id()});
   // A label may follow its 'goto', so parse_function_body checks each target after the body.
-  function.label_names->goto_labels.push_back(name);
+  function.label_names->goto_labels.push_back({name, symbols.innermost_variably_modified()});
   return jump;
 }
 
