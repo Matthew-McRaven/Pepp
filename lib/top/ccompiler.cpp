@@ -19,53 +19,17 @@
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <string>
-#include <utility>
-#include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/diagnostic/format.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
-#include "core/langs/ssa/printer.hpp"
 
 namespace {
 using namespace pepp::tc;
 
 constexpr const char *source_name = "main.c";
-
-// Writes each result as soon as its stage finishes, because a later stage may throw.
-void compile_module(std::string source, ssa::OptimizationLevel level, observe::PassLog &log,
-                    CCompiler::Output &output) {
-  const auto layout = pep10_data_layout();
-  c::CompileContext ctx(layout);
-  c::Preprocessor pp(ctx);
-  ssa::Module module;
-  c::compile_to_ssa(ctx, pp, pp.open_string(source_name, std::move(source)), module);
-  output.diagnostics = QString::fromStdString(format_diagnostics(ctx.diagnostics(), ctx.sources()));
-  if (ctx.has_errors()) return;
-
-  // List every pass, since the context rejects remarks from the others.
-  ssa::PassContext pass_context(ctx.sources(), ssa::default_passes(level, layout));
-  ssa::run_passes(module, ssa::optimization_passes(level), log, pass_context);
-  output.il = QString::fromStdString(ssa::to_string(module, ctx.sources()));
-  ssa::run_passes(module, ssa::legalization_passes(layout), log, pass_context);
-  ssa::run_passes(module, ssa::codegen_prepare_passes(level, layout), log, pass_context);
-
-  const auto object =
-      c::lower_to_object(module, {.source = source_name}, {.source = true}, backend::default_codegen_options(level));
-  if (!object) {
-    output.diagnostics += QString::fromStdString(format_diagnostics(object.error(), ctx.sources(), source_name));
-    return;
-  }
-  output.diagnostics +=
-      QString::fromStdString(format_diagnostics(object->diagnostics, object->context->sources(), source_name));
-  if (object->formatted_source)
-    output.assembly = QString::fromStdString(fmt::format("{}\n", fmt::join(*object->formatted_source, "\n")));
-}
 
 } // namespace
 
@@ -74,12 +38,27 @@ CCompiler::CCompiler(QObject *parent) : QObject(parent) {}
 void CCompiler::compile(const QString &source, int level) {
   _output = {};
   observe::PassLog log;
+  std::string il;
+  const c::CDriverOptions options{.level = static_cast<ssa::OptimizationLevel>(level),
+                                  .debug_files = {.source = source_name},
+                                  .formatting = {.source = true},
+                                  .il = &il,
+                                  .log = &log};
+  c::CompileContext ctx(pep10_data_layout());
+  c::Preprocessor pp(ctx);
   // Passes throw on unsupported input, and any stage throws on a broken invariant.
   try {
-    compile_module(source.toStdString(), static_cast<ssa::OptimizationLevel>(level), log, _output);
+    const auto result = c::compile(ctx, pp, pp.open_string(source_name, source.toStdString()), options);
+    _output.diagnostics =
+        QString::fromStdString(format_diagnostics(result.diagnostics, result.context->sources(), source_name));
+    if (result.formatted_source)
+      _output.assembly = QString::fromStdString(fmt::format("{}\n", fmt::join(*result.formatted_source, "\n")));
   } catch (const std::exception &error) {
-    _output.diagnostics += QString::fromStdString(fmt::format("error: {}\n", error.what()));
+    // A throw discards the driver's result, so print the front end's diagnostics from the context.
+    _output.diagnostics = QString::fromStdString(format_diagnostics(ctx.diagnostics(), ctx.sources(), source_name) +
+                                                 fmt::format("error: {}\n", error.what()));
   }
+  _output.il = QString::fromStdString(il);
   _passLog.setLog(log);
   emit compiled();
 }
