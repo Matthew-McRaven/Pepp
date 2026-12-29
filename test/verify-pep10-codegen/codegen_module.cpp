@@ -98,6 +98,7 @@ define @twice(%x: i32) -> i32 {
     CHECK(run_main(text).a == static_cast<u16>(expected));
     CHECK(!text.contains("thrice"));
     CHECK(!text.contains("primes"));
+    CHECK(text.contains("\n         .SIZE   twice, . - twice\n"));
     return text;
   };
   using namespace bits;

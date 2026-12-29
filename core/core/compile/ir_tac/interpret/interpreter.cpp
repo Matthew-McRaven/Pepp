@@ -38,13 +38,6 @@
 namespace pepp::tc::tac {
 namespace {
 
-// Returns the number of bytes occupied by a data item.
-u64 item_size(const DataItem &item, const Module &module) {
-  if (const auto *value = std::get_if<DataValue>(&item)) return value->type.bits / 8;
-  else if (const auto *zeros = std::get_if<DataZeros>(&item)) return zeros->count;
-  return module.names.text(std::get<DataString>(item).bytes).size();
-}
-
 // Returns true if the caller and callee agree on how to pass a parameter or result.
 bool are_abi_compatible(const AbiParam &caller, const Module &caller_module, const AbiParam &callee,
                         const Module &callee_module) noexcept {
@@ -210,8 +203,7 @@ std::expected<void, RunError> Interpreter::place_symbols() {
   for (const Module *module : _modules)
     for (const DataDefinition &data : module->data) {
       if (!is_chosen(*module, data.name, data.linkage)) continue;
-      u64 size = 0;
-      for (const DataItem &item : data.items) size += item_size(item, *module);
+      const u64 size = object_size(data, *module);
       if (const auto placed = place(*module, data.name, data.linkage, size, data.alignment); !placed)
         return std::unexpected(placed.error());
     }

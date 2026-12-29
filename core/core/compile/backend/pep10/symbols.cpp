@@ -20,6 +20,8 @@
 #include <string>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_machine/attr_argument.hpp"
+#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -30,6 +32,11 @@ namespace {
 // The assembler accepts a leading period only in .L, so .str becomes .L.str.
 std::string assembler_name(std::string_view name) {
   return name.starts_with('.') ? fmt::format(".L{}", name) : std::string(name);
+}
+
+// The name must be defined by define_symbols().
+core::symbol::Entry *defined_symbol(asmb::Context &ctx, std::string_view name) {
+  return ctx.symbol_table()->get(assembler_name(name)).value().get();
 }
 } // namespace
 
@@ -48,7 +55,7 @@ void define_symbols(asmb::Context &ctx, const tac::Module &module) {
 }
 
 void append_label(asmb::StreamerBase &streamer, std::string_view name, tac::Linkage linkage) {
-  core::symbol::Entry *symbol = streamer.context().symbol_table()->get(assembler_name(name)).value().get();
+  core::symbol::Entry *symbol = defined_symbol(streamer.context(), name);
   if (linkage != tac::Linkage::Internal) {
     symbol->binding = core::symbol::Binding::Global;
     const asmb::SymbolReference reference{.target = {.symbol = symbol}, .size = word_bytes};
@@ -56,6 +63,27 @@ void append_label(asmb::StreamerBase &streamer, std::string_view name, tac::Link
                                                         Argument{reference});
   }
   streamer.append_label(symbol);
+}
+
+void append_function_size(asmb::StreamerBase &streamer, std::string_view name) {
+  asmb::Context &ctx = streamer.context();
+  core::symbol::Entry *symbol = defined_symbol(ctx, name);
+  core::symbol::Entry *counter = ctx.symbol_table()->location_counter().get();
+  expr::Tree tree;
+  const auto end = tree.add(expr::LocationCounter{std::string(counter->name)});
+  const auto start = tree.add(expr::Identifier{std::string(symbol->name)});
+  tree.add(expr::Binary{expr::BinaryOp::Subtract, end, start});
+  const asmb::Expression size{.tree = ctx.arena().make<expr::Tree>(std::move(tree)),
+                              .default_type = {word_bytes * 8, expr::Signedness::Unsigned},
+                              .size = word_bytes};
+  auto *line = streamer.allocate_line<SizeDirective>(symbol, Argument{size});
+  line->insert<LocationCounterDeclaration>(ctx.arena(), counter);
+}
+
+void append_object_size(asmb::StreamerBase &streamer, std::string_view name, u64 size) {
+  core::symbol::Entry *symbol = defined_symbol(streamer.context(), name);
+  if (asmb::is_local_label(*symbol)) return;
+  streamer.allocate_line<SizeDirective>(symbol, Argument{asmb::Immediate{.value = size, .size = word_bytes}});
 }
 
 } // namespace pepp::tc::backend::pep10

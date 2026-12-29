@@ -102,6 +102,7 @@ void append_data(const tac::Module &module, asmb::StreamerBase &streamer) {
     }
     append_label(streamer, name, data.linkage);
     for (const tac::DataItem &item : data.items) append_item(module, item, streamer);
+    append_object_size(streamer, name, tac::object_size(data, module));
   }
 }
 

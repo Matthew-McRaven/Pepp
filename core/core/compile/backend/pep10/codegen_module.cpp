@@ -57,6 +57,7 @@ void codegen_module(DiagnosticTable &diagnostics, const tac::Module &module,
       function->object_offsets = streamer.context().arena().copy_array<std::optional<i32>>(object_offsets(frame));
       if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
       if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
+      append_function_size(streamer, module.names.text(fn->name));
     } catch (const std::runtime_error &error) {
       diagnostics.add_message(streamer.current_location(),
                               fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
