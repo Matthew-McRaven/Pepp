@@ -44,7 +44,7 @@ std::string to_string(NullaryError err) {
   case NullaryError::Length_Expected: return "expected an array length (e.g., 4)";
   case NullaryError::Constant_Expected: return "expected a constant (e.g., 1 or @x)";
   case NullaryError::Type_TooLarge: return "the type is too large";
-  case NullaryError::FieldType_Expected: return "expected an i or f type (e.g., i8)";
+  case NullaryError::FieldType_Expected: return "expected a signless integer type or a floating-point type (e.g., i8)";
   case NullaryError::Aggregate_Expected: return "expected an aggregate type (e.g., !pair)";
   }
   throw std::logic_error("to_string: NullaryError out of range");

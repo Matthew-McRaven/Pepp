@@ -157,7 +157,7 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   const Parsed rv32_pair("target rv32\n!pair = { i8, i32 }\n");
   CHECK(rv32_pair.module.types.at(1).layout.size == 8);
 
-  // Aggregate arguments and results have the i type as wide as a pointer.
+  // Aggregate arguments and results have the signless integer type as wide as a pointer.
   const std::string_view by_value = R"(target pep10
 
 !pair = { i8, i32 }

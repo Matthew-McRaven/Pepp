@@ -70,15 +70,16 @@ function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` re
 linkage         ::= `internal` | `common` | `available_externally`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
 param           ::= value-id `:` abi-param
-// With byval, the data-type must be the i type as wide as a pointer (i16 on pep10). A type-alias result-type also has
-// that i type. With byval, the argument is the address of the bytes, and the callee receives the address of its own
-// copy, so a write through it never reaches the caller's object. A type-alias result is returned as the address of the
-// bytes, and the caller receives the address of its own copy. That copy lasts until the same `call` instruction runs
-// again or the caller returns. If an s or u data-type is narrower than its value class, the caller sign- or
-// zero-extends the argument to the class, and the callee the result.
+// With byval, the data-type must be the signless integer type as wide as a pointer (i16 on pep10). A type-alias
+// result-type also has that data-type. With byval, the argument is the address of the bytes, and the callee receives
+// the address of its own copy, so a write through it never reaches the caller's object. A type-alias result is returned
+// as the address of the bytes, and the caller receives the address of its own copy. That copy lasts until the same
+// `call` instruction runs again or the caller returns. If an s or u data-type is narrower than its value class, the
+// caller sign- or zero-extends the argument to the class, and the callee the result.
 abi-param       ::= data-type dictionary-attribute?
 result-type     ::= data-type | type-alias
 value-class     ::= `i16` | `i32` | `i64` | `f32` | `f64`
+// `s` is a signed integer, `u` is unsigned, and `i` is signless.
 data-type       ::= [isu] (`8` | `16` | `32` | `64`) | `f32` | `f64`
 
 // Aggregate types. Define each type once, before its first use. A `[1 x T]` field reads as a `T` field.
@@ -87,7 +88,7 @@ field           ::= element-type | `[` decimal-literal `x` element-type `]`
 element-type    ::= `i8` | `i16` | `i32` | `i64` | `f32` | `f64` | type-alias
 
 // Data. An integer literal of an integer data-type must fit its signed or unsigned range. A string must be as long as
-// the decimal-literal before `x`. A data-item holding a symbol's address must have the i type as wide as a pointer.
+// the decimal-literal before `x`. A symbol's address in a data-item needs a signless integer type as wide as a pointer.
 data-def        ::= symbol-ref-id `=` linkage? (`global` | `constant`) `<{` data-item (`,` data-item)* `}>`
                     dictionary-attribute?
 data-item       ::= data-type constant

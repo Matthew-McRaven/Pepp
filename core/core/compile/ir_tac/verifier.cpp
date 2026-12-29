@@ -493,14 +493,15 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::DataType_Invalid:
     return fmt::format("a data item, parameter, result or field has the invalid type {}", argument);
   case VerifierErrorCode::DataType_Mismatch:
-    return fmt::format("the address of @{} needs the i type as wide as a pointer", argument);
+    return fmt::format("the address of @{} needs the signless integer type as wide as a pointer", argument);
   case VerifierErrorCode::Aggregate_Expected: return "a byval parameter has no aggregate type";
   case VerifierErrorCode::Aggregate_Invalid:
     return fmt::format("a parameter or result has the aggregate type number {}, which the module does not define",
                        argument);
   case VerifierErrorCode::Aggregate_Mismatch:
-    return fmt::format("an aggregate parameter or result has the type {}, not the i type as wide as a pointer",
-                       argument);
+    return fmt::format(
+        "an aggregate parameter or result has the type {}, not the signless integer type as wide as a pointer",
+        argument);
   case VerifierErrorCode::FieldType_Invalid:
     return fmt::format("field {} uses a type that is absent or does not precede the aggregate type", argument);
   case VerifierErrorCode::Field_Count: return fmt::format("field {} has no elements", argument);
