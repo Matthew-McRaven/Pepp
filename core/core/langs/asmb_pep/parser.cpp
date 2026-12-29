@@ -69,7 +69,7 @@ std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::Mnem
     const bool present = it < ops.size();
     switch (operands[it]) {
     case OT::Value:
-      if (!present) return ParserError(NullaryError::Argument_Missing, location);
+      if (!present) return ParserError(NullaryError::Operand_Missing, location);
       break;
     case OT::AddressingMode: {
       if (!present) return ParserError(NullaryError::AddressingMode_Required, location);

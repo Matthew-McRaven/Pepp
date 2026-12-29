@@ -34,7 +34,7 @@ TEST_CASE("Pepp ASM parser errors",
   pepp::tc::asmb::Context ctx;
   SECTION("One error on the second line") {
     const auto [source, message] = GENERATE(table<const char *, std::string>({
-        {"\nadda", to_string(NullaryError::Argument_Missing)},
+        {"\nadda", to_string(NullaryError::Operand_Missing)},
         // TODO: would like to recognize invalid integers in lexer but reject them in parser.
         {"\nadda 0b10000,i", to_string(NullaryError::AddressingMode_Required)},
         {"\nadda 0bo10000,i", to_string(NullaryError::AddressingMode_Required)},
@@ -55,7 +55,7 @@ TEST_CASE("Pepp ASM parser errors",
         {"\n adda 10", to_string(NullaryError::AddressingMode_Required)},
         {"\n adda 10,j", to_string(NullaryError::AddressingMode_Invalid)},
         {"\n adda 10,", to_string(NullaryError::AddressingMode_Missing)},
-        {"\nadda *3,i", to_string(NullaryError::Argument_Missing)}, // * cannot start an operand
+        {"\nadda *3,i", to_string(NullaryError::Operand_Missing)}, // * cannot start an operand
         {"\nadda -,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
         {"\nadda 1 + ,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
         {"\nadda 1 / 0,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Evaluation_DivisionByZero))},

@@ -52,6 +52,7 @@ enum class NullaryError : u8 {
   Loc_UnassignedFile,
   Loc_InMacro,
   // Pep only
+  Operand_Missing,
   Argument_Exceeded2Bytes,
   Argument_ExpectedPowerOfTwo,
   AddressingMode_Required,
