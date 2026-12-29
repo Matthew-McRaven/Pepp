@@ -18,6 +18,7 @@
 
 #pragma once
 #include <span>
+#include <string>
 #include <vector>
 #include "core/formats/elf/packed_input_group.hpp"
 #include "core/langs/ldscript/ir.hpp"
@@ -48,5 +49,7 @@ template <ElfBits B, ElfEndian E> struct LinkView {
   std::span<tc::ldscript::OutputSectionDescription *const> outputs;
   // Indexed by SymbolID. Set in resolved_symbol_definitions as a view over LinkContext::definitions.
   std::span<const OutputSymbolDefinition> definitions = {};
+  // The -o file, for messages. Empty if the output is an anonymous mapping.
+  std::string output_path = {};
 };
 } // namespace pepp::link

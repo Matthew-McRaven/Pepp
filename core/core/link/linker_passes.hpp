@@ -130,6 +130,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     LinkView<B, E> link{group, liveness, input_symbols, context.symbols, *context.placements, outputs};
     link.definitions = (context.definitions = resolved_symbol_definitions(link));
     context.summary = std::make_unique<InputSummary>(summarize_inputs(link));
+    if (options.output) link.output_path = options.output->string();
     const auto entry = entry_address(diagnostics, link, context.script, options.entry, sections);
     const auto temporary = options.output ? std::optional(temporary_output(*options.output)) : std::nullopt;
     context.output = create_executable_output(diagnostics, link, sections, entry, temporary);

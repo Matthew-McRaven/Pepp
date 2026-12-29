@@ -149,7 +149,7 @@ std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnosti
   // linker-synthesized sections, such as string tables and symbol tables have non-null data need updated sh_size.
   write_symtab(*elf, link);
   update_section_sizes(*elf);
-  const ScriptMessage at{path ? path->string() : std::string()};
+  const ScriptMessage at{link.output_path};
   u64 size = 0;
   try {
     size = assign_file_offsets(*elf, &segments);
