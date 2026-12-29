@@ -29,12 +29,10 @@ bool can_read_from_memory(const tac::Function &fn, const tac::Use &use, tac::Tmp
   // For an aggregate result, the operand of a Ret is an address.
   else if (!user) return use.point.block->terminator.op != tac::TerminatorOp::Ret || !fn.signature.result.aggregate;
   switch (user->op.opcode) {
-  // A target may have no mode that reads through a pointer in memory.
-  case tac::Opcode::Load: [[fallthrough]];
   case tac::Opcode::Blit: return false;
   // A wider store copies one register at a time, so it may overwrite source bytes before reading them.
   case tac::Opcode::Store:
-    return user->args[1] != ref && tac::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
+    return user->args[0] != ref || tac::size_of(fn.tmps[tmp.value].cls) <= register_size_in_bytes;
   case tac::Opcode::Call: {
     const tac::CallSite &call = tac::call_site(fn, *user);
     for (std::size_t i = 0; i < call.args.size(); ++i)

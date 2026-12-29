@@ -186,7 +186,7 @@ define @main() -> i16 {
 }
 
 TEST_CASE("Pep/10 equivalent memory selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  // Three values need slots: a store overwrites the source of %kept, %ptr is an address, and %o overlaps its source.
+  // %kept and %o need slots, since a store overwrites the source of each before their last read.
   constexpr std::string_view il = R"(@g = global <{ i16 4660, i16 22136 }>
 @h = global <{ i16 1, i16 20, i16 300 }>
 define @f(%a: i16, %b: i16) -> i16 {
@@ -214,8 +214,17 @@ define @f(%a: i16, %b: i16) -> i16 {
   store %o, @h : (i32, i16) -> ()
   %q = load @h : (i16) -> i16
   %t6 = add %t5, %q : (i16, i16) -> i16
-  %t7 = xor %t6, %b : (i16, i16) -> i16
-  ret %t7
+  store @g, @h+4 : (i16, i16) -> ()
+  %gp = load @h+4 : (i16) -> i16
+  %n = load %gp : (i16) -> i16
+  %t7 = add %t6, %n : (i16, i16) -> i16
+  store %t7, %gp : (i16, i16) -> ()
+  %wp = load @h+4 : (i16) -> i16
+  %long = load %wp : (i16) -> i32
+  %high = shr %long, 16 : (i32, i16) -> i32
+  %t8 = trunc %high : (i32) -> i16
+  %t9 = xor %t8, %b : (i16, i16) -> i16
+  ret %t9
 }
 define @main() -> i16 {
 ^start:
@@ -237,5 +246,9 @@ define @main() -> i16 {
   support::SourceFileTable sources;
   parse_module("form out_of_ssa\n" + std::string(il), module, sources);
   const tac::Function &fn = *module.functions[0];
-  CHECK(context_source(*select_code(fn, module, in_memory(fn))).contains("LDBA    g+2,d"));
+  const std::string code = context_source(*select_code(fn, module, in_memory(fn)));
+  INFO(code);
+  for (const std::string_view line :
+       {"LDBA    g+2,d", "LDWA    .L2,sf", "LDWA    h+4,n", "STWA    h+4,n", "LDWX    h+4,d"})
+    CHECK(code.contains(line));
 }
