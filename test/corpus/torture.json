@@ -9,7 +9,6 @@
     "compile/limits-stringlit": "an array exceeds the address space",
     "compile/pr37433": "cc cannot call an address on the stack",
     "compile/pr37433-1": "cc cannot call an address on the stack",
-    "compile/pr46534": "an array exceeds the address space",
     "execute/20101011-1": "the C library has no <signal.h>",
     "execute/20140425-1": "shifts an int by at least 16",
     "execute/20180131-1": "shifts an int by at least 16",

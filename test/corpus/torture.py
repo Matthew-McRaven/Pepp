@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Compile and run GCC's torture tests. A test passes if it exits with status 0, or, with -c, if cc compiles it.
+"""Compile and run GCC's torture tests. A test passes if it exits with status 0. With -c, it passes if cc compiles it.
 
   python3 test/corpus torture DIRECTORY/*.c          run each test at -O0 and -O1, for rv32 and Pep/10
   python3 test/corpus torture pr34154.c -march pep10 -O 1 --each-pass
@@ -32,6 +32,9 @@ torture prints SKIP for each test that it does not run on a target, with the rea
   - dg-require-effective-target requires a property missing from the target (e.g., int32plus on Pep/10)
   - the dg-do selector lists only other processors and properties missing from the target
   - torture.json lists the test for the target, by directory and name (e.g., compile/pr37433)
+
+With -c, a test with a dg-error directive for the target passes only if cc rejects it with a diagnostic. torture ignores
+the expected message and line.
 
 With -c, torture assembles each Pep/10 test and writes the IL of each rv32 test, since rv32 has no backend. It ignores
 --emu and --each-pass.
@@ -75,6 +78,8 @@ STANDARD_FLAG = re.compile(r"\bdg-(?:additional-)?options\s.*?(-std=\w+)")
 # Matches only a requirement without a selector. torture ignores one limited by a selector (e.g., { target x86 }).
 REQUIRED_TARGET = re.compile(r"\bdg-require-effective-target\s+(\w+)\s*\}")
 DO_SELECTOR = re.compile(r"\bdg-do\s+\S+\s+\{\s*target\s+(.*?)(?:\*/|$)", re.M)
+# Captures the selector of a dg-error directive, or "". The selector follows two strings, the message and a comment.
+EXPECTED_ERROR = re.compile(r'\bdg-error\s+"[^"]*"(?:\s+"[^"]*"\s+\{\s*target\s+(.*?)(?:\*/|$))?', re.M)
 STACK_SIZE = re.compile(r"\bdg-add-options\s+stack_size\b")
 # Must not exceed the size of malloc's heap, since 960521-1 allocates STACK_SIZE bytes.
 STACK_SIZE_FLAG = "-DSTACK_SIZE=1024"
@@ -98,8 +103,14 @@ def read_source(path):
     return path.read_text(errors="replace")
 
 
+def selector_words(selector):
+    """Returns the words of a selector without its braces."""
+    return re.findall(r"[^\s{}]+", selector)
+
+
 def selects_target(words, target):
-    """Returns true if the target has any property listed by a selector. Exits on && or !."""
+    """Returns true if the target has a listed property, or lacks the one after a leading !. Exits on && or other !."""
+    if words[0] == "!" and len(words) == 2: return not selects_target(words[1:], target)
     if "&&" in words or "!" in words: sys.exit(f"corpus: torture does not support the selector {' '.join(words)}")
     # Only a target triplet has a hyphen (e.g., powerpc-*-*), and torture matches no triplet against rv32 or pep10.
     return any("-" not in word and word not in MISSING_EFFECTIVE_TARGETS[target] for word in words if word != "||")
@@ -111,9 +122,15 @@ def skip_reason(test, target, listed_reasons):
     for name in REQUIRED_TARGET.findall(text):
         if name in MISSING_EFFECTIVE_TARGETS[target]: return f"requires {name}"
     if selector := DO_SELECTOR.search(text):
-        words = re.findall(r"[^\s{}]+", selector[1])
+        words = selector_words(selector[1])
         if not selects_target(words, target): return f"dg-do selects {' '.join(words)}"
     return listed_reasons.get(f"{test.source.resolve().parent.name}/{test.name}")
+
+
+def expects_error(test, target):
+    """Returns true if a dg-error directive of the test applies to the target."""
+    return any(not selector or selects_target(selector_words(selector), target)
+               for selector in EXPECTED_ERROR.findall(read_source(test.source)))
 
 
 def test_flags(test):
@@ -129,11 +146,14 @@ def compile_test(test, level, out, arguments):
     """Compiles the test at the level into the output directory. Returns the failure, or None."""
     output = out / f"{test.name}.O{level}"
     output_flags = ["-c", "-o", f"{output}.o"] if arguments.target == "pep10" else ["--emit-tac", f"{output}.pept"]
+    failure = None
     try:
         run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *arguments.cc_args, *output_flags, test.source], quiet=True)
     except CommandFailed as error:
-        return str(error)
-    return None
+        failure = str(error)
+    if not expects_error(test, arguments.target): return failure
+    elif verdict_of(failure) == "UNSUPPORTED": return None
+    return failure or "cc compiled a test with a dg-error directive"
 
 
 def run_test(test, out, arguments):
