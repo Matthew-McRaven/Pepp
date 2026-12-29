@@ -44,7 +44,7 @@ std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
   if (const auto *bit_int = get_as<BitIntType>(type))
     return IntegerOperand{{bit_int->width, !bit_int->is_unsigned}, type, StandardIntRank::None};
   else if (const auto *builtin = get_as<BuiltinType>(type); builtin && builtin->rank != StandardIntRank::None)
-    return standard_integer(builtin);
+    return IntegerOperand{standard_integer(builtin).traits, type, builtin->rank};
   // An enumeration has the rank and representation of its underlying type (C23 6.3.1.1p1, 6.7.2.2p2).
   else if (const auto *enumeration = get_as<EnumType>(type); enumeration && enumeration->is_complete())
     return standard_integer(enumeration->underlying_type());
@@ -67,10 +67,10 @@ bool has_rank_at_most_int(IntegerOperand operand) noexcept {
 // Apply the integer promotions (C23 6.3.1.1p2). Callers must pass a bit-field's width in place of its type's.
 IntegerOperand promote(IntegerOperand operand, const BuiltinTypes &builtins) noexcept {
   if (!has_rank_at_most_int(operand)) return operand;
-  else if (const auto int_type = standard_integer(builtins.get(IntKind::Int));
-           int_type.value_bits() >= operand.value_bits())
-    return int_type;
-  else return standard_integer(builtins.get(IntKind::UInt));
+  auto promoted = standard_integer(builtins.get(IntKind::Int));
+  if (promoted.value_bits() < operand.value_bits()) promoted = standard_integer(builtins.get(IntKind::UInt));
+  // An operand of the promoted type keeps its typedef name, unless it is a narrower bit-field.
+  return operand.type == promoted.type && operand.traits.width == promoted.traits.width ? operand : promoted;
 }
 
 // Standard integers outrank bit-precise integers of the same width (C23 6.3.1.1).
@@ -97,7 +97,8 @@ TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const Builti
   const auto &signed_operand = lhs.traits.is_signed ? lhs : rhs;
   const auto &unsigned_operand = lhs.traits.is_signed ? rhs : lhs;
 
-  if (lhs.traits.is_signed == rhs.traits.is_signed) return compare_rank(lhs, rhs) >= 0 ? lhs.type : rhs.type;
+  if (lhs.type == rhs.type) return lhs.traits.is_signed ? rhs.type : lhs.type;
+  else if (lhs.traits.is_signed == rhs.traits.is_signed) return compare_rank(lhs, rhs) >= 0 ? lhs.type : rhs.type;
   else if (compare_rank(unsigned_operand, signed_operand) >= 0) return unsigned_operand.type;
   else if (signed_operand.value_bits() >= unsigned_operand.value_bits()) return signed_operand.type;
   else return unsigned_counterpart(signed_operand.rank, builtins);
@@ -266,9 +267,16 @@ std::optional<TypeRef> common_real_type(TypeRef lhs, TypeRef rhs, const BuiltinT
   const auto *lhs_float = floating_type(lhs);
   const auto *rhs_float = floating_type(rhs);
   if ((!lhs_integer && !lhs_float) || (!rhs_integer && !rhs_float)) return std::nullopt;
-  else if (lhs_float && (!rhs_float || lhs_float->kind > rhs_float->kind)) return TypeRef{lhs_float};
-  else if (rhs_float) return TypeRef{rhs_float};
-  else return common_integer_type(promote(*lhs_integer, builtins), promote(*rhs_integer, builtins), builtins);
+  // C23 6.7.8p3 makes a typedef name a synonym for its type, so any name is valid. Choose GCC's.
+  else if (lhs.address() == rhs.address()) return lhs_float ? lhs : promote(*lhs_integer, builtins).type;
+  else if (lhs_float && lhs_float == rhs_float) return lhs.canonical();
+  else if (lhs_float && (!rhs_float || lhs_float->kind > rhs_float->kind)) return lhs;
+  else if (rhs_float) return rhs;
+  const auto promoted_lhs = promote(*lhs_integer, builtins), promoted_rhs = promote(*rhs_integer, builtins);
+  const TypeRef common = common_integer_type(promoted_lhs, promoted_rhs, builtins);
+  // If the operands are equally wide, a long, long long or _BitInt result has no name.
+  const bool is_same_width = promoted_lhs.traits.width == promoted_rhs.traits.width;
+  return is_same_width && !has_rank_at_most_int(common) ? common.canonical() : common;
 }
 
 std::optional<IntegerTraits> integer_traits(TypeRef type) noexcept {
@@ -394,7 +402,8 @@ std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef conditi
   // The condition must have scalar type (C23 6.5.15p2).
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
   // Arithmetic operands take their common real type (C23 6.5.15p6).
-  else if (const auto common = common_real_type(when_true, when_false, builtins)) return *common;
+  else if (const auto common = common_real_type(when_true, when_false, builtins))
+    return when_true == when_false && when_true.address() != when_false.address() ? common->canonical() : *common;
   // Two void or two nullptr_t operands keep their type (C23 6.5.15p6, p7).
   else if (is_void(when_true) && is_void(when_false)) return when_true;
   else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;
