@@ -461,7 +461,7 @@ QualifiedType TypeTable::make_typedef(IdentID name, QualifiedType type, SourceSi
 
 std::optional<TypeRef> TypeTable::decayed_type(TypeRef type) {
   if (const auto *array = get_as<ArrayType>(type)) return TypeRef{pointer_to(array->element)};
-  else if (const auto *function = get_as<FunctionType>(type)) return TypeRef{pointer_to({function, {}})};
+  else if (is_function(type)) return TypeRef{pointer_to({type, {}})};
   else return std::nullopt;
 }
 
@@ -478,9 +478,7 @@ TypeRef TypeTable::with_unspecified_sizes(TypeRef type) {
 }
 
 QualifiedType TypeTable::adjust_parameter(QualifiedType type) {
-  // Keep the typedef name of a function type, as GCC and Clang do in debugging information.
-  if (is_function(type.type)) return {pointer_to(type), {}};
-  else if (const auto pointer = decayed_type(type.type)) return {*pointer, {}};
+  if (const auto pointer = decayed_type(type.type)) return {*pointer, {}};
   else return type;
 }
 

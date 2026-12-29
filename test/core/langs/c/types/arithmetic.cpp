@@ -130,6 +130,11 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     check_name(real, word, real);
     check_name(real, builtins.get(BuiltinKind::Double), builtins.get(BuiltinKind::Double));
     CHECK(conditional_result_type(word, word, size, ctx.types(), builtins)->address() == TypeRef{uint_type}.address());
+    const auto word_pointer = add_typedef("word_pointer", ctx.types().pointer_to({word, {}}));
+    CHECK(conditional_result_type(word, word_pointer, word_pointer, ctx.types(), builtins)->address() ==
+          word_pointer.address());
+    const auto callback = add_typedef("callback", *ctx.types().function_of({int_type, {}}, {}, Prototype::Fixed));
+    CHECK(ctx.types().decayed_type(callback)->address() == TypeRef{ctx.types().pointer_to({callback, {}})}.address());
     CHECK(bit_field_promotion(index, 3, builtins).address() == TypeRef{int_type}.address());
 
     const auto *float_type = builtins.get(BuiltinKind::Float);

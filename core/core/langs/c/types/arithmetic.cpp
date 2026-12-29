@@ -184,6 +184,8 @@ std::optional<TypeRef> conditional_pointer_type(TypeRef when_true, TypeRef when_
   if (true_pointee && is_nullptr_t(when_false)) return when_true;
   else if (false_pointee && is_nullptr_t(when_true)) return when_false;
   else if (!true_pointee || !false_pointee) return std::nullopt;
+  // pointer_to() below would drop the typedef name of the pointer type.
+  else if (when_true.address() == when_false.address()) return when_true;
   const auto pointee = conditional_pointee(when_true, when_false, types, builtins);
   if (!pointee) return std::nullopt;
   const auto qualified = types.qualify({*pointee, true_pointee->qualifiers}, false_pointee->qualifiers);
@@ -399,17 +401,16 @@ bool can_cast(TypeRef target, TypeRef operand) noexcept {
 std::expected<TypeRef, ConditionalError> conditional_result_type(TypeRef condition, TypeRef when_true,
                                                                  TypeRef when_false, TypeTable &types,
                                                                  const BuiltinTypes &builtins) {
+  // Equal types written differently give a result without a typedef name, as in GCC.
+  const bool differ_as_written = when_true == when_false && when_true.address() != when_false.address();
   // The condition must have scalar type (C23 6.5.15p2).
   if (!is_scalar(condition)) return std::unexpected(ConditionalError::Condition);
   // Arithmetic operands take their common real type (C23 6.5.15p6).
   else if (const auto common = common_real_type(when_true, when_false, builtins))
-    return when_true == when_false && when_true.address() != when_false.address() ? common->canonical() : *common;
-  // Two void or two nullptr_t operands keep their type (C23 6.5.15p6, p7).
-  else if (is_void(when_true) && is_void(when_false)) return when_true;
-  else if (is_nullptr_t(when_true) && is_nullptr_t(when_false)) return when_true;
-  // Two operands of the same structure or union type keep it (C23 6.5.15p3, p6).
-  else if (is_record(when_true) && when_true == when_false) return when_true;
+    return differ_as_written ? common->canonical() : *common;
   else if (const auto pointer = conditional_pointer_type(when_true, when_false, types, builtins)) return *pointer;
+  // A record, void or nullptr_t result has the type of both operands (C23 6.5.15p6, p7).
+  else if (when_true == when_false) return differ_as_written ? when_true.canonical() : when_true;
   else return std::unexpected(ConditionalError::Operands);
 }
 
