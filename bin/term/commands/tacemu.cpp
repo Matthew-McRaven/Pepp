@@ -64,13 +64,14 @@ void registerTACEmu(CLI::App &app, task_factory_t &task, detail::SharedFlags &fl
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "IL source file")->required();
-  cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10). Must match a target declared by the file")
+  cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10). Must match a target declared by the file")
       ->option_text("<arch>");
   cmd->add_option("--entry", opts.entry, "The function to run")->capture_default_str()->type_name("<name>");
   cmd->add_option("--extra-module", opts.extra_modules, "Another IL file to load and link with the first. Repeatable")
       ->option_text("<file>")
       ->allow_extra_args(false);
-  cmd->add_flag("--print-steps", opts.print_steps, "Print the number of executed instructions and jumps to stderr");
+  cmd->add_flag("--print-steps", opts.print_steps,
+                "Print the number of executed instructions and terminators to stderr");
 
   cmd->callback([&]() {
     flags.kind = detail::SharedFlags::Kind::TERM;

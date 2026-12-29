@@ -178,7 +178,7 @@ int RunTask::run() {
 
   if (noMMI) _log.error("Program requested data from charIn, but no data is present.");
   if (system->currentTick() >= _maxSteps) {
-    _log.error("Exceeded max number of steps. Possible infinite loop");
+    _log.error("Exceeded max number of instructions. Possible infinite loop");
   }
   if (auto charOut = system->output("charOut"); !_charOut.empty() && charOut) {
     auto charOutEndpoint = charOut->endpoint();

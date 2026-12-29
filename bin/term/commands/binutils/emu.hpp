@@ -149,7 +149,7 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->needs(trace_stats);
   pemu->add_option(
           "--max-steps", opts.max_steps,
-          "Stop with an error if the program has not halted after this many instructions. Use 0 to run forever it.")
+          "Stop with an error if the program has not halted after this many instructions. Use 0 to run it forever.")
       ->option_text("<ticks>");
   static std::vector<std::string> file_text;
   pemu->add_option("objects", file_text,

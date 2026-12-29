@@ -80,7 +80,7 @@ void registerTAC(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags
   cmd->add_option("file", opts.input_file, "IL source file")->required();
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout, the default)")
       ->option_text("<file>");
-  cmd->add_option("-march", opts.march, "Architecture (rv32 or pep10). Must match a target declared by the file")
+  cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10). Must match a target declared by the file")
       ->option_text("<arch>");
   term::add_pass_options(*cmd, opts.pass_options);
 
