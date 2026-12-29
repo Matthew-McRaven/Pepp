@@ -49,9 +49,9 @@ bool is_defined(const TagType &type);
 struct TagBeingDefined {
   TagBeingDefined(ScopedSymbolTable &symbols, IdentID tag, const TagDecl &declared)
       : symbols(symbols), tag(tag), declared(declared) {
-    symbols.define_tag(tag, {.type = declared.type, .site = declared.site, .being_defined = true});
+    symbols.declare_tag(tag, {.type = declared.type, .site = declared.site, .being_defined = true});
   }
-  ~TagBeingDefined() { symbols.define_tag(tag, declared); }
+  ~TagBeingDefined() { symbols.declare_tag(tag, declared); }
   TagBeingDefined(const TagBeingDefined &) = delete;
   TagBeingDefined &operator=(const TagBeingDefined &) = delete;
 
@@ -81,7 +81,7 @@ TagSpecifier parse_tag_definition(const CompileContext &ctx, ScopedSymbolTable &
   if (was_defined && ctx.options().std < LangStandard::C23) throw redefinition();
   finish(list);
   // Point later notes at the first definition.
-  if (!was_defined) symbols.define_tag(tag, {.type = declared.type, .site = name, .deprecated = declared.deprecated});
+  if (!was_defined) symbols.declare_tag(tag, {.type = declared.type, .site = name, .deprecated = declared.deprecated});
   return TagSpecifier{std::visit([](auto *type) { return TypeRef{type}; }, declared.type), TagUse::Definition};
 }
 

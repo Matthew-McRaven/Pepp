@@ -146,7 +146,7 @@ void define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols, EnumTyp
     if (use_enumerated_type) {
       constant.value = underlying_bits(constant, underlying);
       constant.type = {&enumeration, {}};
-      symbols.define(name, constant);
+      symbols.declare(name, constant);
     }
     enumerators.push_back({name, constant.value});
   }

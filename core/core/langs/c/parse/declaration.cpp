@@ -150,7 +150,7 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // (C23 6.2.1p7).
 ParsedInitializer parse_underspecified_initializer(ParserState &parser, IdentID name, SourceSite name_site) {
   const HidingScope scope(parser.symbols);
-  parser.symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
+  parser.symbols.declare(name, ObjectName{.site = name_site, .in_own_initializer = true});
   return parse_initializer_without_tags(parser, name_site);
 }
 
@@ -164,7 +164,7 @@ Initializer initialize_declared_object(const ParsedInitializer &parsed, Declarat
   const auto initialized = initialize_object(parsed, object.type, object.duration, specifiers, ctx);
   object.type = initialized.type;
   object.named_constant = initialized.named_constant;
-  symbols.define(declaration.name, object);
+  symbols.declare(declaration.name, object);
   declaration.type = object.type;
   return initialized.initializer;
 }

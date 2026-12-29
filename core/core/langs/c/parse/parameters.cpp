@@ -88,13 +88,13 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   parameter.name = name.ident_id();
   parameter.site = name;
   parameter.entity = parser.ctx.next_entity_id();
-  parser.symbols.define(name.ident_id(), ObjectName{.type = parameter.type,
-                                                    .site = name,
-                                                    .linkage = Linkage::None,
-                                                    .storage = storage,
-                                                    .entity = parameter.entity,
-                                                    .duration = StorageDuration::Automatic,
-                                                    .deprecated = entity_attributes.deprecated});
+  parser.symbols.declare(name.ident_id(), ObjectName{.type = parameter.type,
+                                                     .site = name,
+                                                     .linkage = Linkage::None,
+                                                     .storage = storage,
+                                                     .entity = parameter.entity,
+                                                     .duration = StorageDuration::Automatic,
+                                                     .deprecated = entity_attributes.deprecated});
   return parameter;
 }
 

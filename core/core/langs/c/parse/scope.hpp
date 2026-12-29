@@ -84,7 +84,7 @@ public:
   // Returns the identifiers and tags of the innermost scope, in no particular order. Requires a scope.
   ScopeDeclarations copy_innermost_scope() const;
   // Declare the copied identifiers and tags in the innermost scope, replacing earlier ones there. Requires a scope.
-  void define(const ScopeDeclarations &declarations);
+  void declare(const ScopeDeclarations &declarations);
 
   // Search from the innermost scope outward. Returns null for an undeclared name.
   const OrdinaryIdentifier *lookup(IdentID name) const;
@@ -92,7 +92,7 @@ public:
   const OrdinaryIdentifier *lookup_innermost(IdentID name) const;
   // Declare a name in the innermost scope, replacing an earlier declaration there. Also record a declaration with
   // linkage for lookup_external_scope. Requires a scope.
-  void define(IdentID name, const OrdinaryIdentifier &identifier);
+  void declare(IdentID name, const OrdinaryIdentifier &identifier);
   // Returns the name's latest declaration with linkage, even from a closed scope, or null.
   const OrdinaryIdentifier *lookup_external_scope(IdentID name) const;
   // Returns each name declared with linkage, ordered by the first such declaration.
@@ -110,7 +110,7 @@ public:
   // Returns the tag's declaration in the innermost scope, or null.
   const TagDecl *lookup_innermost_tag(IdentID name) const;
   // Declare a tag in the innermost scope, replacing an earlier declaration there. Requires a scope.
-  void define_tag(IdentID name, const TagDecl &tag);
+  void declare_tag(IdentID name, const TagDecl &tag);
   // Keeps an earlier attribute of the type. Callers must pass a structure, union or enumeration type.
   void set_nodiscard(TypeRef type, const EntityAttribute &nodiscard);
   // Returns the type's nodiscard attribute, or an unset one.

@@ -49,9 +49,9 @@ ScopeDeclarations ScopedSymbolTable::copy_innermost_scope() const {
   return {{ordinary.begin(), ordinary.end()}, {tags.begin(), tags.end()}};
 }
 
-void ScopedSymbolTable::define(const ScopeDeclarations &declarations) {
-  for (const auto &[name, identifier] : declarations.ordinary) define(name, identifier);
-  for (const auto &[name, tag] : declarations.tags) define_tag(name, tag);
+void ScopedSymbolTable::declare(const ScopeDeclarations &declarations) {
+  for (const auto &[name, identifier] : declarations.ordinary) declare(name, identifier);
+  for (const auto &[name, tag] : declarations.tags) declare_tag(name, tag);
 }
 
 const OrdinaryIdentifier *ScopedSymbolTable::lookup(IdentID name) const { return _ordinary.lookup(name); }
@@ -60,7 +60,7 @@ const OrdinaryIdentifier *ScopedSymbolTable::lookup_innermost(IdentID name) cons
   return _ordinary.lookup_innermost(name);
 }
 
-void ScopedSymbolTable::define(IdentID name, const OrdinaryIdentifier &identifier) {
+void ScopedSymbolTable::declare(IdentID name, const OrdinaryIdentifier &identifier) {
   _ordinary.define(name, identifier);
   if (is_variably_modified(type_of(identifier).type))
     _innermost_variably_modified.back() =
@@ -88,7 +88,7 @@ const TagDecl *ScopedSymbolTable::lookup_tag(IdentID name) const { return _tags.
 
 const TagDecl *ScopedSymbolTable::lookup_innermost_tag(IdentID name) const { return _tags.lookup_innermost(name); }
 
-void ScopedSymbolTable::define_tag(IdentID name, const TagDecl &tag) { _tags.define(name, tag); }
+void ScopedSymbolTable::declare_tag(IdentID name, const TagDecl &tag) { _tags.define(name, tag); }
 
 void ScopedSymbolTable::set_nodiscard(TypeRef type, const EntityAttribute &nodiscard) {
   _nodiscard_types.try_emplace(type, nodiscard);

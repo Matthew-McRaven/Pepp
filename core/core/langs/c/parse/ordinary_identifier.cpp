@@ -146,7 +146,7 @@ void declare_identifier(ScopedSymbolTable &symbols, const Token &name, const Ord
   }
   const auto declared = previous ? redeclare(*previous, identifier, ctx) : identifier;
   if (!declared) throw error_at(declared.error(), name, site_of(*previous));
-  symbols.define(name.ident_id(), *declared);
+  symbols.declare(name.ident_id(), *declared);
 }
 
 } // namespace pepp::tc::c

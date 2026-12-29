@@ -156,7 +156,7 @@ Expression function_name_reference(const Token &token, ParserState &parser) {
 EntityID library_function_entity(IdentID name, const FunctionName &function, ScopedSymbolTable &symbols) {
   if (const auto *declared = symbols.lookup_external_scope(name)) return entity_of(*declared);
   const ParseScope block(symbols);
-  symbols.define(name, function);
+  symbols.declare(name, function);
   return function.entity;
 }
 

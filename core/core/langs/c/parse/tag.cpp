@@ -47,7 +47,7 @@ TagDecl bind_tag(ScopedSymbolTable &symbols, TagUse use, Keyword keyword, Source
     throw ParseError{ParseErrorCode::RedeclaredKind, keyword_site, name.text, previous->site};
   else if (previous) return *previous;
   const TagDecl declared{make_type(), name};
-  symbols.define_tag(tag, declared);
+  symbols.declare_tag(tag, declared);
   return declared;
 }
 

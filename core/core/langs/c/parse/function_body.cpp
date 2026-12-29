@@ -61,7 +61,7 @@ void parse_function_body(ParserState &parser, Declaration &function, const Scope
   const bool is_external_inline = entry.linkage == Linkage::External && entry.is_inline;
   // The parameter list and the function body form one block (C23 6.8.2p2).
   const ParseScope scope(parser.symbols);
-  parser.symbols.define(prototype_scope);
+  parser.symbols.declare(prototype_scope);
   LabelNames labels;
   const FunctionScopeInfo info{.label_names = &labels,
                                .inline_function = is_external_inline ? function.name : IdentID{}};

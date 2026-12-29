@@ -157,7 +157,7 @@ void mark_tag(ScopedSymbolTable &symbols, const TagSpecifier &specifier, const A
   if (!tag || !attributes.entity.deprecated) return;
   auto declared = *symbols.lookup_innermost_tag(tag);
   if (!declared.deprecated) declared.deprecated = attributes.entity.deprecated;
-  symbols.define_tag(tag, declared);
+  symbols.declare_tag(tag, declared);
 }
 
 // <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2.1, 6.7.2.2)
