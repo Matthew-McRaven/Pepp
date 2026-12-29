@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "core/compile/backend/pep10/frame_layout.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -41,7 +42,9 @@ void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, regall
   else {
     auto *line =
         _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
-    line->cfa_offset = static_cast<u16>(return_address_bytes + _frame_size + _pushed);
+    const u32 cfa_offset = return_address_bytes + _frame_size + _pushed;
+    check_stack_frame_size(cfa_offset);
+    line->cfa_offset = static_cast<u16>(cfa_offset);
   }
 }
 
