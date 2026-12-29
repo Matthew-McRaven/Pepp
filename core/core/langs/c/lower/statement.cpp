@@ -43,9 +43,13 @@ void lower_return(FunctionState &state, const ReturnStatement &returned) {
 }
 
 void lower_declaration_statement(FunctionState &state, const DeclarationStatement &statement) {
-  if (statement.typeof_operand) lower_any_expression(state, *statement.typeof_operand);
-  for (const TypeRef type : statement.typedef_types) lower_variably_modified_type(state, type);
-  for (const Declaration &declaration : statement.declarations) lower_local_declaration(state, declaration);
+  // Evaluate the typeof operand once per declarator, as GCC does. C23 6.7.2.5p4 gives no count.
+  for (const TypeRef type : statement.typedef_types)
+    lower_variably_modified_type(state, type, statement.typeof_operand);
+  for (const Declaration &declaration : statement.declarations) {
+    if (statement.typeof_operand) lower_any_expression(state, *statement.typeof_operand);
+    lower_local_declaration(state, declaration);
+  }
 }
 
 void lower_expression_statement(FunctionState &state, const ExpressionStatement &statement) {

@@ -22,18 +22,20 @@ define @places\(.*
   store %3, %__vla_expr\.1 : \(i16, i16\) -> \(\)
   %4 = call @size\(3\) : \(i16\) -> i16
   %5 = load %a : \(i16\) -> i16
-  %6 = call @size\(4\) : \(i16\) -> i16
-  %7 = call @size\(5\) : \(i16\) -> i16
+  %6 = call @size\(3\) : \(i16\) -> i16
+  %7 = load %a : \(i16\) -> i16
+  %8 = call @size\(4\) : \(i16\) -> i16
+  %9 = call @size\(5\) : \(i16\) -> i16
 #...
-  %9 = call @size\(6\) : \(i16\) -> i16
+  %11 = call @size\(6\) : \(i16\) -> i16
 #...
-  %11 = call @size\(7\) : \(i16\) -> i16
+  %13 = call @size\(7\) : \(i16\) -> i16
 #...
-  %16 = load %__vla_expr\.2 : \(i16\) -> i16
-  %17 = call @size\(8\) : \(i16\) -> i16
-  store %17, %__vla_expr\.5 : \(i16, i16\) -> \(\)
-  %18 = load %__vla_expr\.5 : \(i16\) -> i16
-  %19 = cmp\.eq %16, %18 : \(i16, i16\) -> i16
+  %18 = load %__vla_expr\.2 : \(i16\) -> i16
+  %19 = call @size\(8\) : \(i16\) -> i16
+  store %19, %__vla_expr\.5 : \(i16, i16\) -> \(\)
+  %20 = load %__vla_expr\.5 : \(i16\) -> i16
+  %21 = cmp\.eq %18, %20 : \(i16, i16\) -> i16
 #...
 define @initializer\(.*
 #...

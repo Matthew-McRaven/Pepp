@@ -3,7 +3,7 @@ int size(int);
 // Entry evaluates each parameter's sizes and typeof operand after storing all parameters (C23 6.7.2.5p4, 6.9.1p10).
 void parameters(int n, char a[size(1)], char (*b)[size(2)], typeof(size(3), b) c) {}
 
-// Each type name and declarator evaluates its sizes once. A constant 'sizeof' and '_Alignof' evaluate nothing.
+// Each declarator evaluates its sizes and 'typeof' operand once. A constant 'sizeof' and '_Alignof' evaluate nothing.
 int places(void *p, __builtin_va_list list) {
   typedef char row[size(1)];
   row *a = p, *b = p;
