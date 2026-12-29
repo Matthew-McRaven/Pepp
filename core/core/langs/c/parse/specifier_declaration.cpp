@@ -45,6 +45,7 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
@@ -159,32 +160,43 @@ void mark_tag(ScopedSymbolTable &symbols, const TagSpecifier &specifier, const A
   symbols.define_tag(tag, declared);
 }
 
+// <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2.1, 6.7.2.2)
+// Returns the specifier's type and tag use. Callers must consume the keyword first.
+BaseType parse_tag_specifier(ParserState &parser, Keyword keyword, const Specifiers &preceding) {
+  const SourceSite site = preceding.last_site;
+  auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  const bool has_attributes = static_cast<bool>(attributes.site);
+  attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const DeprecatedEntityScope scope(parser, attributes.entity.deprecated);
+  const auto specifier = keyword == Keyword::Enum
+                             ? parse_enum_specifier(parser, site)
+                             : parse_struct_or_union_specifier(parser, keyword, site, has_attributes);
+  const bool is_definition = specifier.use == TagUse::Definition;
+  // GNU attributes after the '}' appertain to the defined type.
+  if (is_definition) attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  // Without a definition, attributes may appear only in 'struct [[...]] S;' (C23 6.7.2.1p6).
+  if (has_attributes && !is_definition) {
+    if (!next_is(parser.tokens, Punct::Semi)) throw missing_syntax(ParseErrorCode::ExpectedSemicolon, parser.tokens);
+    else if (!preceding.keywords.empty())
+      report_diagnostic(parser.ctx, attributes.site, Severity::Warning,
+                        "invalid use of attributes in empty declaration");
+  }
+  report_misplaced_attributes(attributes, is_definition ? AttributeSubject::TagDefinition : AttributeSubject::Tag,
+                              parser.ctx);
+  if (specifier.use != TagUse::Reference) mark_tag(parser.symbols, specifier, attributes);
+  return BaseType{{specifier.type, {}}, site, specifier.use};
+}
+
 // <typeof-specifier> | <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2)
 // Return the specifier's type and its tag use, if any. Callers must consume the keyword first.
-BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, SourceSite site) {
+BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, const Specifiers &preceding) {
   if (keyword == Keyword::Typeof || keyword == Keyword::TypeofUnqual) {
     auto base = parse_typeof_operand(parser);
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
     if (keyword == Keyword::TypeofUnqual) base.type = parser.ctx.types().unqualified(base.type);
     return base;
   } else {
-    auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
-    const bool has_attributes = static_cast<bool>(attributes.site);
-    attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
-    const DeprecatedEntityScope scope(parser, attributes.entity.deprecated);
-    const auto specifier = keyword == Keyword::Enum
-                               ? parse_enum_specifier(parser, site)
-                               : parse_struct_or_union_specifier(parser, keyword, site, has_attributes);
-    const bool is_definition = specifier.use == TagUse::Definition;
-    // GNU attributes after the '}' appertain to the defined type.
-    if (is_definition) attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
-    // Without a definition, only a whole declaration takes attributes (C23 6.7.2.1p6).
-    if (has_attributes && !is_definition && !next_is(parser.tokens, Punct::Semi))
-      throw missing_syntax(ParseErrorCode::ExpectedSemicolon, parser.tokens);
-    report_misplaced_attributes(attributes, is_definition ? AttributeSubject::TagDefinition : AttributeSubject::Tag,
-                                parser.ctx);
-    if (specifier.use != TagUse::Reference) mark_tag(parser.symbols, specifier, attributes);
-    return BaseType{{specifier.type, {}}, site, specifier.use};
+    return parse_tag_specifier(parser, keyword, preceding);
   }
 }
 
@@ -201,7 +213,7 @@ Specifiers parse_specifiers(ParserState &parser) {
     seen_non_storage = seen_non_storage || !is_storage;
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
-      const auto type = parse_typeof_or_tag_specifier(parser, *keyword, result.last_site);
+      const auto type = parse_typeof_or_tag_specifier(parser, *keyword, result);
       if (result.type) throw ParseError{ParseErrorCode::ConflictingTypes, result.last_site};
       result.type = type;
       result.has_type = true;

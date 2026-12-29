@@ -453,6 +453,8 @@ TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifi
     parse_source(ctx, "[[noreturn]] int a [[nodiscard]]; int b[1] [[deprecated]]; int *[[deprecated]] c;\n"
                       "int [[maybe_unused]] d; [[unsequenced]] int e(void) [[noreturn]];\n"
                       "struct [[nodiscard]] S; [[deprecated]] struct T { int i [[noreturn]]; };\n"
+                      "static struct [[deprecated]] S; const struct [[]] S;\n"
+                      "static struct [[deprecated]] V { int i; };\n"
                       "struct U { [[maybe_unused]] struct { int i; }; };\n"
                       "[[bogus(1)]] int g; [[hal::daisy, gnu::daisy]] int h; [[fallthrough]];\n"
                       "void f(int n) {\n"
@@ -461,8 +463,10 @@ TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifi
                       "}\n");
     check_messages(ctx, ignored("noreturn"), ignored("nodiscard"), ignored("deprecated"), ignored("deprecated"),
                    ignored("maybe_unused"), ignored("unsequenced"), ignored("noreturn"), ignored("nodiscard"),
-                   ignored("deprecated"), ignored("noreturn"), ignored("maybe_unused"), ignored("bogus"),
-                   std::string("'hal::daisy' scoped attribute directive ignored"),
+                   ignored("deprecated"), ignored("noreturn"),
+                   std::string("invalid use of attributes in empty declaration"),
+                   std::string("invalid use of attributes in empty declaration"), ignored("maybe_unused"),
+                   ignored("bogus"), std::string("'hal::daisy' scoped attribute directive ignored"),
                    std::string("'gnu::daisy' scoped attribute directive ignored"), ignored("fallthrough"),
                    ignored("fallthrough"), ignored("deprecated"), ignored("nodiscard"),
                    std::string("attribute 'fallthrough' not preceding a case label or default label"));
