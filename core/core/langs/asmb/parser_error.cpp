@@ -31,7 +31,7 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Section_StringFlags: return ".SECTION flags must be a string";
   case NullaryError::SymbolDeclaration_Required: return "requires a symbol declaration";
   case NullaryError::SymbolDeclaration_Forbidden: return "does not allow a symbol declaration";
-  case NullaryError::Token_MissingNewline: return "expected \\n";
+  case NullaryError::Token_MissingNewline: return "expected a newline";
   case NullaryError::Conditional_UnmatchedEndif: return "unmatched .ENDIF directive";
   case NullaryError::Conditional_UnmatchedElseif: return "unmatched .ELSEIF directive";
   case NullaryError::Conditional_UnmatchedElse: return "unmatched .ELSE directive";
@@ -55,7 +55,7 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Argument_ExpectedRD: return "expected register rd";
   case NullaryError::Argument_ExpectedRS1: return "expected register rs1";
   case NullaryError::Argument_ExpectedRS2: return "expected register rs2";
-  case NullaryError::Argument_ExpectedIdentNumeric: return "expected identifier or numeric argument";
+  case NullaryError::Argument_ExpectedIdentNumeric: return "expected identifier or numeric operand";
   case NullaryError::Argument_ExpectedImm: return "expected immediate operand";
   case NullaryError::Argument_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
   case NullaryError::Token_MissingComma: return "expected ','";
@@ -66,13 +66,13 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
 std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Token_Invalid: return fmt::format("unrecognized token: {}", arg);
-  case UnaryError::Directive_Invalid: return fmt::format("invalid pseudo-operation \"{}\".", arg);
+  case UnaryError::Directive_Invalid: return fmt::format("invalid directive \"{}\"", arg);
   case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
-  case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\".", arg);
-  case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\".", arg);
-  case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\".", arg);
+  case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\"", arg);
+  case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\"", arg);
+  case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\"", arg);
   case UnaryError::AddressingMode_InvalidForMnemonic:
-    return fmt::format("illegal addressing mode \"{}\" for this instruction", arg);
+    return fmt::format("invalid addressing mode \"{}\" for this instruction", arg);
   case UnaryError::Directive_UserError: return std::string{arg};
   }
   PEPP_UNREACHABLE();
