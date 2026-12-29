@@ -37,7 +37,7 @@
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::bts {
-struct AElfSource;
+struct AMemorySource;
 struct AStorage;
 
 #pragma pack(push, 1)
@@ -211,7 +211,7 @@ public:
   inline static constexpr std::string_view THIN_MAGIC = "!<thin>\n";
 
   // Checks the magic and the leading `/` and `//`. Throws is source is nullptr.
-  static std::expected<PackedInputArchive, ArchiveError> open(std::shared_ptr<const AElfSource> source,
+  static std::expected<PackedInputArchive, ArchiveError> open(std::shared_ptr<const AMemorySource> source,
                                                               std::optional<std::filesystem::path> path = std::nullopt);
   static std::expected<PackedInputArchive, ArchiveError> open(const std::string &path);
 
@@ -240,11 +240,11 @@ private:
   friend class ArMemberIterator;
   friend std::expected<AnyInputElf, ArchiveError> open_member_elf(const PackedInputArchive &, const PackedArMember &);
   // The member's bytes as a source for open_input_elf. Thin members are opened relative to path().
-  std::expected<std::shared_ptr<const AElfSource>, ArchiveError> member_source(const PackedArMember &member) const;
+  std::expected<std::shared_ptr<const AMemorySource>, ArchiveError> member_source(const PackedArMember &member) const;
   PackedInputArchive() = default;
   // The member whose header is at the cursor, leaving the cursor at the next header.
   std::expected<PackedArMember, ArchiveError> read_member(ByteCursor &cursor) const;
-  std::shared_ptr<const AElfSource> _source;
+  std::shared_ptr<const AMemorySource> _source;
   std::optional<std::filesystem::path> _path;
   // Keeps the mapping behind _bytes alive.
   std::shared_ptr<const AStorage> _contents;

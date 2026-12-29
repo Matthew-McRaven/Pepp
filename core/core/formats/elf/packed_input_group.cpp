@@ -50,7 +50,7 @@ auto pepp::bts::detail::detect_input(const std::filesystem::path &path)
   return ret;
 }
 
-auto pepp::bts::detail::open_elf(std::shared_ptr<const AElfSource> source)
+auto pepp::bts::detail::open_elf(std::shared_ptr<const AMemorySource> source)
     -> std::expected<AnyInputElf, InputGroupError> {
   auto elf = try_open_input_elf(std::move(source));
   if (!elf) return std::unexpected(InputGroupError{InputGroupError::Code::BadElf});

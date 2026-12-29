@@ -42,7 +42,7 @@ pepp::bts::AnyInputElf pepp::bts::to_input_elf(AnyGrowableElf &elf,
   return std::visit(visitor, elf);
 }
 
-pepp::bts::AnyInputElf pepp::bts::open_input_elf(std::shared_ptr<const AElfSource> source) {
+pepp::bts::AnyInputElf pepp::bts::open_input_elf(std::shared_ptr<const AMemorySource> source) {
   using enum ElfIdentifierIndices;
   using enum ElfClass;
   using enum ElfEncoding;
@@ -63,7 +63,7 @@ pepp::bts::AnyInputElf pepp::bts::open_input_elf(std::shared_ptr<const AElfSourc
   throw std::runtime_error("unsupported ELF class or byte order");
 }
 
-std::optional<pepp::bts::AnyInputElf> pepp::bts::try_open_input_elf(std::shared_ptr<const AElfSource> source) {
+std::optional<pepp::bts::AnyInputElf> pepp::bts::try_open_input_elf(std::shared_ptr<const AMemorySource> source) {
   try {
     return open_input_elf(std::move(source));
   } catch (const std::runtime_error &) {

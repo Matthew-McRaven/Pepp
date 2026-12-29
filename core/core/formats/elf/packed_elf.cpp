@@ -16,7 +16,7 @@
 #include "packed_elf.hpp"
 #include <fstream>
 
-pepp::bts::AElfSource::~AElfSource() = default;
+pepp::bts::AMemorySource::~AMemorySource() = default;
 
 pepp::bts::MappedFileSource::MappedFileSource(std::shared_ptr<MappedFile> file) : _file(std::move(file)) {
   if (!_file) throw std::invalid_argument("MappedFileSource: file must be non-null");
@@ -52,7 +52,7 @@ std::shared_ptr<pepp::bts::AStorage> pepp::bts::BufferSource::slice(u64 offset, 
   return std::make_shared<BlockStorage::BlockStorageSlice>(_bytes, from, count);
 }
 
-pepp::bts::SliceSource::SliceSource(std::shared_ptr<const AElfSource> parent, u64 offset, u64 length)
+pepp::bts::SliceSource::SliceSource(std::shared_ptr<const AMemorySource> parent, u64 offset, u64 length)
     : _parent(std::move(parent)), _offset(offset), _length(length) {
   if (!_parent) throw std::invalid_argument("SliceSource: parent must be non-null");
   else if (_offset > _parent->size() || _length > _parent->size() - _offset)

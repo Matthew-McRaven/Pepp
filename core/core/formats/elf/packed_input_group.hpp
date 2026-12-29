@@ -89,11 +89,11 @@ using ElfProvenance = std::variant<ElfInMemory, ElfFromPath, ElfFromArchive>;
 namespace detail {
 struct DetectedInput {
   enum class Format : u8 { Elf, Archive } format = Format::Elf;
-  std::shared_ptr<const AElfSource> source;
+  std::shared_ptr<const AMemorySource> source;
 };
 // Maps path and identifies its format by its magic.
 std::expected<DetectedInput, InputGroupError> detect_input(const std::filesystem::path &path);
-std::expected<AnyInputElf, InputGroupError> open_elf(std::shared_ptr<const AElfSource> source);
+std::expected<AnyInputElf, InputGroupError> open_elf(std::shared_ptr<const AMemorySource> source);
 std::expected<AnyInputElf, InputGroupError> open_member(const PackedInputArchive &archive,
                                                         const PackedArMember &member);
 } // namespace detail

@@ -272,7 +272,7 @@ pepp::bts::TarEntryIterator &pepp::bts::TarEntryIterator::operator++() {
 }
 
 std::expected<pepp::bts::PackedInputTar, pepp::bts::TarError>
-pepp::bts::PackedInputTar::open(std::shared_ptr<const AElfSource> source) {
+pepp::bts::PackedInputTar::open(std::shared_ptr<const AMemorySource> source) {
   if (!source) throw std::invalid_argument("null source passed to PackedInputTar");
   PackedInputTar ret;
   ret._source = std::move(source);

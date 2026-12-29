@@ -90,7 +90,7 @@ struct ExecutableResult {
   bool ok() const;
   // Nullptr if the link stopped with a fatal error, otherwise an ELF file.
   // Check ok() before trying to load and execute it.
-  std::shared_ptr<const bts::AElfSource> executable() const;
+  std::shared_ptr<const bts::AMemorySource> executable() const;
   bts::AnyInputElf open() const;
   // Translate rows of sources[index] (e.g., a listing's rows or ElfResult::source_lines) from section offsets to actual
   // memory addresses. Returns an error if there is no output or a row is in a discarded section.

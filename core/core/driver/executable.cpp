@@ -51,7 +51,7 @@ DriverResult build_object(CSource &file) {
 
 bool ExecutableResult::ok() const { return link && link->ok() && link->output; }
 
-std::shared_ptr<const bts::AElfSource> ExecutableResult::executable() const {
+std::shared_ptr<const bts::AMemorySource> ExecutableResult::executable() const {
   if (!link || !link->output) return nullptr;
   return std::make_shared<bts::MappedFileSource>(link->output);
 }

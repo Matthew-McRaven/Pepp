@@ -35,7 +35,7 @@
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::bts {
-struct AElfSource;
+struct AMemorySource;
 
 inline constexpr u64 tar_block_size = 512;
 
@@ -168,7 +168,7 @@ private:
 class PackedInputTar {
 public:
   // Open a TAR archive backed by a source. Throws if the source is null.
-  static std::expected<PackedInputTar, TarError> open(std::shared_ptr<const AElfSource> source);
+  static std::expected<PackedInputTar, TarError> open(std::shared_ptr<const AMemorySource> source);
   static std::expected<PackedInputTar, TarError> open(const std::string &path);
   // Open a TAR archive over a caller-owned byte span without copying.
   static std::expected<PackedInputTar, TarError> open(bits::span<const u8> bytes);
@@ -189,7 +189,7 @@ private:
   // Decode the next non-metadata entry at the cursor, or return std::nullopt at end of archive.
   std::expected<std::optional<PackedTarEntry>, TarError> read_entry(ByteCursor &cursor) const;
 
-  std::shared_ptr<const AElfSource> _source;
+  std::shared_ptr<const AMemorySource> _source;
   // Owns the mapping behind _bytes when _source is non-null.
   std::shared_ptr<const AStorage> _contents;
   bits::span<const u8> _bytes;
