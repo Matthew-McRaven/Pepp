@@ -5,71 +5,68 @@
 <6> typedef name="u16" decl_file=file 1 decl_line=1 type=<7>
 <7> base_type name="unsigned int" encoding=unsigned byte_size=2
 <8> variable name="rows" decl_file=file 1 decl_line=18 external=1 type=<9> location=address of rows
-<9> array_type type=<10>
+<9> array_type type=<5>
+  <10> subrange_type type=<7> count=3
+  <11> subrange_type type=<7> count=2
+<12> variable name="counted" decl_file=file 1 decl_line=19 external=1 type=<13> location=address of counted
+<13> array_type type=<6>
   <14> subrange_type type=<7> count=3
-<10> const_type type=<11>
-<11> typedef name="row" decl_file=file 1 decl_line=5 type=<12>
-<12> array_type type=<6>
-  <13> subrange_type type=<7> count=2
-<15> variable name="counted" decl_file=file 1 decl_line=19 external=1 type=<16> location=address of counted
-<16> array_type type=<6>
-  <17> subrange_type type=<7> count=3
-<18> variable name="completed" decl_file=file 1 decl_line=21 external=1 type=<19> location=address of completed
-<19> array_type type=<20>
-  <21> subrange_type type=<7> count=2
-<20> base_type name="int" encoding=signed byte_size=2
-<22> variable name="pointer" decl_file=file 1 decl_line=22 external=1 type=<23> location=address of pointer
-<23> pointer_type type=<24>
-<24> typedef name="nothing" decl_file=file 1 decl_line=10
-<25> variable name="constant" decl_file=file 1 decl_line=23 type=<5> location=address of constant
-<26> variable name="from_type_name" decl_file=file 1 decl_line=24 external=1 type=<6> location=address of from_type_name
-<27> variable name="unqualified" decl_file=file 1 decl_line=25 external=1 type=<6> location=address of unqualified
-<28> variable name="replaced" decl_file=file 1 decl_line=26 external=1 type=<7> location=address of replaced
-<29> variable name="from_expression" decl_file=file 1 decl_line=28 external=1 type=<7> location=address of from_expression
-<30> variable name="inferred" decl_file=file 1 decl_line=29 external=1 type=<7> location=address of inferred
-<31> subprogram name="use" decl_file=file 1 decl_line=31 external=1 prototyped=1 type=<6> low_pc=address of use high_pc=size of use frame_base=frame of use
-  <32> formal_parameter name="function" decl_file=file 1 decl_line=31 type=<33> location=object 2 of use
-  <46> formal_parameter name="array" decl_file=file 1 decl_line=31 type=<47> location=object 4 of use
-  <48> formal_parameter name="value" decl_file=file 1 decl_line=31 type=<4> location=object 6 of use
-  <49> formal_parameter decl_file=file 1 decl_line=31 type=<6>
-  <50> variable name="count" decl_file=file 1 decl_line=33 type=<51> location=address of use.count
-  <52> lexical_block
-    <53> variable name="other" decl_file=file 1 decl_line=34 type=<54> location=address of use.other
-<33> pointer_type type=<34>
-<34> typedef name="callback" decl_file=file 1 decl_line=7 type=<35>
-<35> subroutine_type prototyped=1 type=<6>
-  <36> formal_parameter type=<6>
-  <37> formal_parameter type=<38>
-<38> pointer_type type=<39>
-<39> typedef name="point" decl_file=file 1 decl_line=4 type=<40>
-<40> structure_type byte_size=6
-  <41> member name="x" type=<6> data_member_location=0
-  <42> member name="bits" type=<6> bit_size=3 data_bit_offset=16
-  <43> member type=<44> data_member_location=4
-<44> structure_type byte_size=2
-  <45> member name="inner" type=<6> data_member_location=0
-<47> pointer_type type=<5>
-<51> typedef name="local" decl_file=file 1 decl_line=32 type=<6>
-<54> typedef name="local" decl_file=file 1 decl_line=34 type=<39>
-<55> subprogram name="variadic" decl_file=file 1 decl_line=38 external=1 prototyped=1 type=<20> low_pc=address of variadic high_pc=size of variadic frame_base=frame of variadic
-  <56> formal_parameter name="n" decl_file=file 1 decl_line=38 type=<20> location=object 2 of variadic
-  <57> unspecified_parameters
-  <58> variable name="lines" decl_file=file 1 decl_line=40 type=<59> location=address of variadic.lines
-  <64> variable name="args" decl_file=file 1 decl_line=41 type=<65> location=address of variadic.args
-<59> pointer_type type=<60>
-<60> typedef name="buffer" decl_file=file 1 decl_line=39 type=<61>
-<61> array_type type=<62>
-  <63> subrange_type type=<7>
-<62> base_type name="char" encoding=signed char byte_size=1
-<65> typedef name="__builtin_va_list" type=<66>
-<66> pointer_type
-<67> variable name="sized" decl_file=file 1 decl_line=14 external=1 type=<68> location=address of sized
-<68> array_type type=<6>
-  <69> subrange_type type=<7> count=4
-<70> variable name="origin" decl_file=file 1 decl_line=15 external=1 type=<39> location=address of origin
-<71> variable name="list" decl_file=file 1 decl_line=16 external=1 type=<72> location=address of list
-<72> typedef name="node" decl_file=file 1 decl_line=8 type=<73>
-<73> structure_type name="node" byte_size=2
-  <74> member name="next" type=<75> data_member_location=0
-<75> pointer_type type=<72>
-<76> subprogram name="declared" decl_file=file 1 decl_line=30 external=1 prototyped=1 type=<6> declaration=1
+<15> variable name="completed" decl_file=file 1 decl_line=21 external=1 type=<16> location=address of completed
+<16> array_type type=<17>
+  <18> subrange_type type=<7> count=2
+<17> base_type name="int" encoding=signed byte_size=2
+<19> variable name="pointer" decl_file=file 1 decl_line=22 external=1 type=<20> location=address of pointer
+<20> pointer_type type=<21>
+<21> typedef name="nothing" decl_file=file 1 decl_line=10
+<22> variable name="constant" decl_file=file 1 decl_line=23 type=<5> location=address of constant
+<23> variable name="from_type_name" decl_file=file 1 decl_line=24 external=1 type=<6> location=address of from_type_name
+<24> variable name="unqualified" decl_file=file 1 decl_line=25 external=1 type=<6> location=address of unqualified
+<25> variable name="replaced" decl_file=file 1 decl_line=26 external=1 type=<7> location=address of replaced
+<26> variable name="from_expression" decl_file=file 1 decl_line=28 external=1 type=<7> location=address of from_expression
+<27> variable name="inferred" decl_file=file 1 decl_line=29 external=1 type=<7> location=address of inferred
+<28> subprogram name="use" decl_file=file 1 decl_line=31 external=1 prototyped=1 type=<6> low_pc=address of use high_pc=size of use frame_base=frame of use
+  <29> formal_parameter name="function" decl_file=file 1 decl_line=31 type=<30> location=object 2 of use
+  <43> formal_parameter name="array" decl_file=file 1 decl_line=31 type=<44> location=object 4 of use
+  <45> formal_parameter name="value" decl_file=file 1 decl_line=31 type=<4> location=object 6 of use
+  <46> formal_parameter decl_file=file 1 decl_line=31 type=<6>
+  <47> variable name="count" decl_file=file 1 decl_line=33 type=<48> location=address of use.count
+  <49> lexical_block
+    <50> variable name="other" decl_file=file 1 decl_line=34 type=<51> location=address of use.other
+<30> pointer_type type=<31>
+<31> typedef name="callback" decl_file=file 1 decl_line=7 type=<32>
+<32> subroutine_type prototyped=1 type=<6>
+  <33> formal_parameter type=<6>
+  <34> formal_parameter type=<35>
+<35> pointer_type type=<36>
+<36> typedef name="point" decl_file=file 1 decl_line=4 type=<37>
+<37> structure_type byte_size=6
+  <38> member name="x" type=<6> data_member_location=0
+  <39> member name="bits" type=<6> bit_size=3 data_bit_offset=16
+  <40> member type=<41> data_member_location=4
+<41> structure_type byte_size=2
+  <42> member name="inner" type=<6> data_member_location=0
+<44> pointer_type type=<5>
+<48> typedef name="local" decl_file=file 1 decl_line=32 type=<6>
+<51> typedef name="local" decl_file=file 1 decl_line=34 type=<36>
+<52> subprogram name="variadic" decl_file=file 1 decl_line=38 external=1 prototyped=1 type=<17> low_pc=address of variadic high_pc=size of variadic frame_base=frame of variadic
+  <53> formal_parameter name="n" decl_file=file 1 decl_line=38 type=<17> location=object 2 of variadic
+  <54> unspecified_parameters
+  <55> variable name="lines" decl_file=file 1 decl_line=40 type=<56> location=address of variadic.lines
+  <61> variable name="args" decl_file=file 1 decl_line=41 type=<62> location=address of variadic.args
+<56> pointer_type type=<57>
+<57> typedef name="buffer" decl_file=file 1 decl_line=39 type=<58>
+<58> array_type type=<59>
+  <60> subrange_type type=<7>
+<59> base_type name="char" encoding=signed char byte_size=1
+<62> typedef name="__builtin_va_list" type=<63>
+<63> pointer_type
+<64> variable name="sized" decl_file=file 1 decl_line=14 external=1 type=<65> location=address of sized
+<65> array_type type=<6>
+  <66> subrange_type type=<7> count=4
+<67> variable name="origin" decl_file=file 1 decl_line=15 external=1 type=<36> location=address of origin
+<68> variable name="list" decl_file=file 1 decl_line=16 external=1 type=<69> location=address of list
+<69> typedef name="node" decl_file=file 1 decl_line=8 type=<70>
+<70> structure_type name="node" byte_size=2
+  <71> member name="next" type=<72> data_member_location=0
+<72> pointer_type type=<69>
+<73> subprogram name="declared" decl_file=file 1 decl_line=30 external=1 prototyped=1 type=<6> declaration=1

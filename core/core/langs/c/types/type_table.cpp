@@ -464,15 +464,18 @@ std::expected<QualifiedType, TypeQualifierError> TypeTable::qualify(QualifiedTyp
   const auto [is_const, is_volatile, is_restrict] = type.qualifiers;
   const TypeQualifiers qualifiers{is_const || added.is_const, is_volatile || added.is_volatile,
                                   is_restrict || added.is_restrict};
-  if (const auto *name = get_as<TypedefType>(type.type)) {
-    if (const auto qualified = qualify(name->type, qualifiers); !qualified) return qualified;
-    else return QualifiedType{type.type, qualifiers};
-  } else if (const auto *array = get_as<ArrayType>(type.type)) {
+  if (added == TypeQualifiers{}) return type;
+  // C23 does not specify how a type is shown to the user. Drop a qualified array's typedef name, the simplest choice,
+  // since only the element then holds qualifiers.
+  else if (const auto *array = get_as<ArrayType>(type.type)) {
     const auto element = qualify(array->element, qualifiers);
     if (!element) return element;
     ArrayType qualified_array = *array;
     qualified_array.element = *element;
     return QualifiedType{intern(_arrays, qualified_array, qualified_array, _arena), {}};
+  } else if (const auto *name = get_as<TypedefType>(type.type)) {
+    if (const auto qualified = qualify(name->type, qualifiers); !qualified) return qualified;
+    else return QualifiedType{type.type, qualifiers};
   }
   // Qualifying a function type is undefined behavior (C23 6.7.3p10).
   else if (is_function(type.type) && qualifiers != TypeQualifiers{})

@@ -374,7 +374,7 @@ public:
   TypeRef with_unspecified_sizes(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
   QualifiedType adjust_parameter(QualifiedType type);
-  // For an array, qualify the element (C23 6.7.3p10).
+  // For an array, qualify the element (C23 6.7.3p10) and drop any typedef name.
   std::expected<QualifiedType, TypeQualifierError> qualify(QualifiedType type, TypeQualifiers added);
   // Returns the type with its qualifiers removed. For an array, remove the element's qualifiers (C23 6.2.5p31).
   QualifiedType unqualified(QualifiedType type);
