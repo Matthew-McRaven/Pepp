@@ -37,3 +37,12 @@ define @assign_wide\(%p: i16, %x: i64\) -> i64 \{
   %\d+ = sar %\d+, 48 : .*
   ret %\d+
 \}
+define @split\(%p: i16, %x: i64\) \{
+#...
+  %2 = shr %0, 16 : .*
+  %3 = trunc %2 : \(i64\) -> i32
+  store %3, %1 : .*
+  %4 = add %1, 4 : .*
+  %5 = trunc %0 : \(i64\) -> i16
+  store %5, %4 : .*
+#...

@@ -14,3 +14,7 @@ void add_volatile(void) { v.e += 1; }
 
 // No Ext sign-extends the low 16 bits of an i64, so two shifts do.
 long long assign_wide(struct n *p, long long x) { return p->h = x; }
+
+// On Pep/10, the record has 6 bytes, so p->a takes a 4-byte and a 2-byte store.
+struct u { unsigned long long a : 48; };
+void split(struct u *p, unsigned long long x) { p->a = x; }

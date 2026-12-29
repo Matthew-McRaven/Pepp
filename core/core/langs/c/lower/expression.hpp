@@ -56,12 +56,13 @@ void lower_record_initializer(FunctionState &state, const Expression &initialize
 
 // The object designated by an lvalue (C23 6.3.2.1p1).
 struct LValue {
-  // For a bit-field, the address of the bytes to load and store.
+  // For a bit-field, the address loaded and stored by its first access.
   tac::Ref address;
   // For a bit-field, the access of its declared type.
   ObjectAccess access;
   tac::MemFlags flags;
-  std::optional<BitFieldAccess> bit_field = std::nullopt;
+  // Empty unless the object is a bit-field.
+  std::vector<BitFieldAccess> bit_field_accesses = {};
 };
 
 // Appends the computation of a scalar lvalue's address.

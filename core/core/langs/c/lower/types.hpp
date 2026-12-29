@@ -18,6 +18,7 @@
 #pragma once
 
 #include <optional>
+#include <vector>
 #include "core/compile/ir_tac/data_type.hpp"
 #include "core/compile/ir_tac/operation.hpp"
 #include "core/compile/ir_tac/value_class.hpp"
@@ -66,20 +67,22 @@ tac::DataType abi_type(const ObjectAccess &access) noexcept;
 // type.
 std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept;
 
-// The storage of a bit-field, and the field's place in it.
+// A load or store of a whole bit-field, or of one part.
 struct BitFieldAccess {
-  // Signed or unsigned like the bit-field.
+  // Signed or unsigned like the bit-field for the part with the sign bit, otherwise unsigned.
   ObjectAccess storage;
   // In bytes from the start of the record.
   u64 storage_offset;
-  // The distance in bits from the least significant bit of the loaded integer to that of the bit-field.
+  // The distance in bits from the least significant bit of the loaded integer to that of the part.
   u16 bit_position;
+  // The distance in bits from the least significant bit of the bit-field's value to that of the part.
+  u16 value_position;
   u16 width;
 };
 
-// Returns the access loading a bit-field from inside its record, or nullopt if no load of a power-of-two size fits
-// (e.g., 20 bits in a 3-byte record).
-std::optional<BitFieldAccess> bit_field_access(const RecordType &record, const Member &member,
+// Returns the accesses of a bit-field inside its record, or none if its type has no value class. Returns two if no
+// power-of-two size fits (e.g., 20 bits in a 3-byte record).
+std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const Member &member,
                                                const DataLayout &layout);
 
 } // namespace pepp::tc::c

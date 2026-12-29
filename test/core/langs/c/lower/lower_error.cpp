@@ -45,7 +45,6 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
       {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
-      {BitFieldWithoutAccess, "struct s { long long a : 40; }; int f(struct s *p) { return p->a; }"},
   };
   for (const auto &[code, source] : sources) {
     INFO(source);

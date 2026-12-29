@@ -34,12 +34,13 @@ void lower_static_local(ModuleState &module_state, bts::StringID function, const
 
 // An element of an initializer list with a non-constant expression, stored at run time.
 struct NonConstantElement {
-  // In bytes from the start of the object. For a bit-field, the offset of its storage.
+  // In bytes from the start of the object. For a bit-field, the offset of its first access.
   u64 offset;
   // Never null. Owned by the AST.
   const Expression *value;
   QualifiedType type;
-  std::optional<BitFieldAccess> bit_field = std::nullopt;
+  // Empty unless the element is a bit-field.
+  std::vector<BitFieldAccess> bit_field_accesses = {};
 };
 
 // The internal data object holding the constant part of an initializer.

@@ -36,3 +36,4 @@ define @assign_wide\(%p: i32, %x: i64\) -> i64 \{
   %\d+ = sar %\d+, 48 : .*
   ret %\d+
 \}
+#...

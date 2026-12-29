@@ -301,12 +301,11 @@ LValue lower_bit_field_lvalue(FunctionState &state, const Expression &expression
   const auto object = object_access(expression.type.type, state.layout());
   if (!object) throw unimplemented(expression);
   const auto &record_type = *std::get<const RecordType *>(access.operand->type.type);
-  const auto field = bit_field_access(record_type, *access.member, state.layout());
-  if (!field) throw LowerError{LowerErrorCode::BitFieldWithoutAccess, expression.site};
-  return LValue{.address = append_offset_address(state, record, field->storage_offset),
+  const auto accesses = bit_field_accesses(record_type, *access.member, state.layout());
+  return LValue{.address = append_offset_address(state, record, accesses.front().storage_offset),
                 .access = *object,
                 .flags = memory_flags(expression.type.qualifiers),
-                .bit_field = field};
+                .bit_field_accesses = accesses};
 }
 
 // Returns the address of the function that an identifier designates, or nullopt if the expression is not such an
@@ -351,10 +350,10 @@ tac::Ref append_low_bits(FunctionState &state, tac::Ref value, u16 width, bool i
   return state.builder.append_instruction(tac::Opcode::And, cls, {value, mask});
 }
 
-// Returns the Ref of a bit-field's value, sign- or zero-extended from the loaded integer.
+// Returns the Ref of the bit-field part in a loaded integer, sign- or zero-extended.
 tac::Ref append_bit_field_extraction(FunctionState &state, const BitFieldAccess &field, tac::Ref loaded) {
   const tac::ValueClass cls = field.storage.cls;
-  // The load extends to the class, so a bit-field ending at the load's top bit needs no other extension.
+  // The load extends to the class, so a part ending at the load's top bit needs no other extension.
   const bool is_extended = field.bit_position + field.width == field.storage.load.bits;
   if (field.storage.load.encoding == tac::Encoding::Signed) {
     const auto left = static_cast<u16>(is_extended ? 0 : tac::width_of(cls) - field.bit_position - field.width);
@@ -365,7 +364,7 @@ tac::Ref append_bit_field_extraction(FunctionState &state, const BitFieldAccess 
   return is_extended ? shifted : append_low_bits(state, shifted, field.width, false, cls);
 }
 
-// Returns the Ref of the loaded integer with its bit-field replaced by the low bits of a value.
+// Returns the Ref of the loaded integer with its bit-field part replaced by the low bits of a value.
 tac::Ref append_bit_field_insertion(FunctionState &state, const BitFieldAccess &field, tac::Ref loaded,
                                     tac::Ref value) {
   const tac::ValueClass cls = field.storage.cls;
@@ -376,6 +375,47 @@ tac::Ref append_bit_field_insertion(FunctionState &state, const BitFieldAccess &
   const tac::Ref masked = append_low_bits(state, value, field.width, false, cls);
   const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, masked, field.bit_position, cls);
   return state.builder.append_instruction(tac::Opcode::Or, cls, {cleared, shifted});
+}
+
+// Returns the storage loaded and stored by one access of a bit-field.
+LValue storage_lvalue(FunctionState &state, const LValue &lvalue, const BitFieldAccess &access) {
+  const u64 distance = access.storage_offset - lvalue.bit_field_accesses.front().storage_offset;
+  return {append_offset_address(state, lvalue.address, distance), access.storage, lvalue.flags};
+}
+
+// Returns the Ref of a bit-field's value, joining the parts loaded by its accesses.
+tac::Ref append_bit_field_load(FunctionState &state, const LValue &lvalue) {
+  const tac::ValueClass cls = lvalue.access.cls;
+  std::optional<tac::Ref> value;
+  for (const BitFieldAccess &access : lvalue.bit_field_accesses) {
+    const tac::Ref loaded = append_load(state, storage_lvalue(state, lvalue, access));
+    const tac::Ref extracted = append_bit_field_extraction(state, access, loaded);
+    const tac::Ref part = append_integer_cast(state, extracted, access.storage.cls, cls,
+                                              access.storage.load.encoding == tac::Encoding::Signed);
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, part, access.value_position, cls);
+    value = value ? state.builder.append_instruction(tac::Opcode::Or, cls, {*value, shifted}) : shifted;
+  }
+  return value.value();
+}
+
+// Appends a store for each access of a bit-field. Returns the value that the bit-field then has.
+tac::Ref append_bit_field_store(FunctionState &state, tac::Ref value, const LValue &target) {
+  const tac::ValueClass cls = target.access.cls;
+  const bool is_signed = target.access.load.encoding == tac::Encoding::Signed;
+  u16 width = 0;
+  for (const BitFieldAccess &access : target.bit_field_accesses) {
+    LValue storage = storage_lvalue(state, target, access);
+    // Load the storage unsigned, since the insertion clears the bits above the part.
+    storage.access.load.encoding = tac::Encoding::Unsigned;
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shr, value, access.value_position, cls);
+    const tac::Ref converted = append_integer_cast(state, shifted, cls, storage.access.cls, is_signed);
+    const bool fills_storage = access.width == storage.access.load.bits;
+    const tac::Ref stored =
+        fills_storage ? converted : append_bit_field_insertion(state, access, append_load(state, storage), converted);
+    append_store(state, stored, storage);
+    width += access.width;
+  }
+  return append_low_bits(state, value, width, is_signed, cls);
 }
 
 // Returns the Ref of a value converted between integer and pointer types. If a sub-word destination cannot hold every
@@ -610,31 +650,14 @@ LValue lower_lvalue(FunctionState &state, const Expression &lvalue) {
 }
 
 tac::Ref append_load(FunctionState &state, const LValue &lvalue) {
-  if (const auto &field = lvalue.bit_field) {
-    const tac::Ref loaded = append_load(state, LValue{lvalue.address, field->storage, lvalue.flags});
-    const tac::Ref value = append_bit_field_extraction(state, *field, loaded);
-    return append_integer_cast(state, value, field->storage.cls, lvalue.access.cls,
-                               field->storage.load.encoding == tac::Encoding::Signed);
-  }
+  if (!lvalue.bit_field_accesses.empty()) return append_bit_field_load(state, lvalue);
   const auto load =
       tac::Operation::memory(tac::Opcode::Load, sub_word_type(lvalue.access).value_or(tac::DataType{}), lvalue.flags);
   return state.builder.append_instruction(load, lvalue.access.cls, {lvalue.address});
 }
 
 tac::Ref append_store(FunctionState &state, tac::Ref value, const LValue &target) {
-  if (const auto &field = target.bit_field) {
-    const bool is_signed = field->storage.load.encoding == tac::Encoding::Signed;
-    ObjectAccess access = field->storage;
-    // Load the storage unsigned, since the insertion clears the bits above it.
-    access.load.encoding = tac::Encoding::Unsigned;
-    const LValue storage{target.address, access, target.flags};
-    const tac::Ref converted = append_integer_cast(state, value, target.access.cls, access.cls, is_signed);
-    const bool fills_storage = field->width == access.load.bits;
-    const tac::Ref stored =
-        fills_storage ? converted : append_bit_field_insertion(state, *field, append_load(state, storage), converted);
-    append_store(state, stored, storage);
-    return append_low_bits(state, value, field->width, is_signed, target.access.cls);
-  }
+  if (!target.bit_field_accesses.empty()) return append_bit_field_store(state, value, target);
   const tac::DataType type{tac::Encoding::Bits, target.access.load.bits};
   state.builder.append_store(type, value, target.address, target.flags);
   return value;

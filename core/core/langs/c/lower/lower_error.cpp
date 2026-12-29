@@ -40,7 +40,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::EmbedInWideArray: return "an #embed run in a wide array";
   case LowerErrorCode::UndeclaredEntity: return "the address of an undeclared entity";
   case LowerErrorCode::IncompleteRecord: return "an incomplete record";
-  case LowerErrorCode::BitFieldWithoutAccess: return "a bit-field without a 1, 2, 4 or 8-byte access inside its record";
   }
   PEPP_UNREACHABLE();
 }

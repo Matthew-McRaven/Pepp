@@ -18,3 +18,9 @@ int g(void) { return v.e; }
 long long q(struct w *p) { return p->y; }
 
 int r(void) { return h().n; }
+
+// The record has 7 bytes, so two 4-byte loads read p->a, both including its fourth byte.
+#pragma pack(1)
+struct x { long long a : 53; };
+#pragma pack()
+long long split(struct x *p) { return p->a; }

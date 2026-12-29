@@ -46,6 +46,35 @@ std::optional<ByteRange> covering_range(ByteRange bytes, u64 size_limit, u64 rec
   return ByteRange{std::min(bytes.offset, record_size - narrowest), narrowest};
 }
 
+// A range of bits in a record, counted in allocation order.
+struct BitRange {
+  u64 start;
+  u64 width;
+};
+
+ByteRange bytes_of(BitRange range) noexcept {
+  const u64 first_byte = range.start / 8;
+  return {first_byte, bits::ceil_div(range.start + range.width, 8) - first_byte};
+}
+
+// Returns an access inside the record covering part of a bit-field, or nullopt if no power-of-two size fits.
+std::optional<BitFieldAccess> covering_access(BitRange part, BitRange field, const ObjectAccess &declared,
+                                              u64 record_size, const DataLayout &layout) {
+  const auto range = covering_range(bytes_of(part), declared.layout.size, record_size, layout.max_align);
+  if (!range) return std::nullopt;
+  const u64 value_position = bit_position(part.start - field.start, part.width, field.width, layout);
+  const bool has_sign_bit = value_position + part.width == field.width;
+  const tac::DataType load{has_sign_bit ? declared.load.encoding : tac::Encoding::Unsigned,
+                           static_cast<u8>(8 * range->size)};
+  const ObjectLayout storage_layout{range->size, static_cast<u32>(std::min<u64>(range->size, layout.max_align))};
+  const u64 position = bit_position(part.start - 8 * range->offset, part.width, load.bits, layout);
+  return BitFieldAccess{.storage = {tac::promoted_class(load, layout).value(), storage_layout, load},
+                        .storage_offset = range->offset,
+                        .bit_position = static_cast<u16>(position),
+                        .value_position = static_cast<u16>(value_position),
+                        .width = static_cast<u16>(part.width)};
+}
+
 } // namespace
 
 ObjectLayout complete_object_layout(TypeRef type, const DataLayout &layout) {
@@ -103,24 +132,26 @@ std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout
   return ObjectAccess{*cls, *size, integer_data_type(traits && traits->is_signed, static_cast<u8>(8 * size->size))};
 }
 
-std::optional<BitFieldAccess> bit_field_access(const RecordType &record, const Member &member,
+std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const Member &member,
                                                const DataLayout &layout) {
-  if (!member.width) throw std::logic_error("bit_field_access: the member is not a bit-field");
+  if (!member.width) throw std::logic_error("bit_field_accesses: the member is not a bit-field");
   const auto declared = object_access(member.type.type, layout);
-  if (!declared) return std::nullopt;
-  const u16 width = *member.width;
-  const u64 start = data_bit_offset(member, layout);
-  const u64 first_byte = start / 8;
-  const ByteRange bytes{first_byte, bits::ceil_div(start + width, 8) - first_byte};
-  const auto range = covering_range(bytes, declared->layout.size, record.layout().size, layout.max_align);
-  if (!range) return std::nullopt;
-  const tac::DataType load{declared->load.encoding, static_cast<u8>(8 * range->size)};
-  const ObjectLayout storage_layout{range->size, static_cast<u32>(std::min<u64>(range->size, layout.max_align))};
-  const u64 position = bit_position(start - 8 * range->offset, width, load.bits, layout);
-  return BitFieldAccess{.storage = {tac::promoted_class(load, layout).value(), storage_layout, load},
-                        .storage_offset = range->offset,
-                        .bit_position = static_cast<u16>(position),
-                        .width = width};
+  if (!declared) return {};
+  const BitRange field{data_bit_offset(member, layout), *member.width};
+  const u64 record_size = record.layout().size;
+  if (const auto whole = covering_access(field, field, *declared, record_size, layout)) return {*whole};
+
+  // Split the bit-field after its largest power-of-two number of bytes (e.g., 6 bytes into 4 and 2).
+  const ByteRange bytes = bytes_of(field);
+  const u64 boundary = 8 * (bytes.offset + std::bit_floor(bytes.size));
+  const u64 first_width = boundary - field.start;
+  std::vector<BitFieldAccess> accesses;
+  for (const BitRange part : {BitRange{field.start, first_width}, BitRange{boundary, field.width - first_width}}) {
+    const auto access = covering_access(part, field, *declared, record_size, layout);
+    if (!access) throw std::logic_error("bit_field_accesses: the bit-field needs more than two accesses");
+    accesses.push_back(*access);
+  }
+  return accesses;
 }
 
 } // namespace pepp::tc::c

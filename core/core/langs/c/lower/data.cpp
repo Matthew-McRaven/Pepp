@@ -185,9 +185,9 @@ void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Rec
     const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
     return append_bits(data, 8 * offset + data_bit_offset(member, layout), *member.width, constant, layout);
   } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
-  const auto field = bit_field_access(record, member, layout);
-  if (!field) throw LowerError{LowerErrorCode::BitFieldWithoutAccess, site};
-  data.non_constant->push_back({offset + field->storage_offset, expression, member.type, field});
+  const auto accesses = bit_field_accesses(record, member, layout);
+  if (accesses.empty()) throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
+  data.non_constant->push_back({offset + accesses.front().storage_offset, expression, member.type, accesses});
 }
 
 // Appends the elements of a structure's or union's initializer list, each in its member's place.

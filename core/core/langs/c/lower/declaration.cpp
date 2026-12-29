@@ -44,7 +44,7 @@ void store_non_constant_element(FunctionState &state, tac::Ref slot, const NonCo
   const auto access = object_access(element.type.type, state.layout());
   if (!access) throw std::logic_error("store_non_constant_element: the element has no value class");
   const auto value = lower_expression(state, *element.value);
-  append_store(state, value, {address, *access, memory_flags(element.type.qualifiers), element.bit_field});
+  append_store(state, value, {address, *access, memory_flags(element.type.qualifiers), element.bit_field_accesses});
 }
 
 void lower_object_initializer(FunctionState &state, tac::Ref slot, QualifiedType type, const Initializer &initializer,
