@@ -87,6 +87,50 @@ bool pepp::tc::asmb::value_needs_relocation(const Operand &operand, const core::
   return false;
 }
 
+namespace {
+using pepp::tc::expr::Kind;
+constexpr std::array difference_kinds{Kind::Symbolic, Kind::Symbolic, Kind::Subtract};
+constexpr std::array constant_plus_difference_kinds{Kind::Constant, Kind::Symbolic, Kind::Add, Kind::Symbolic,
+                                                    Kind::Subtract};
+constexpr pepp::tc::asmb::OperandPattern difference_pattern{.kinds = difference_kinds};
+constexpr pepp::tc::asmb::OperandPattern constant_plus_difference_pattern{.kinds = constant_plus_difference_kinds};
+
+// Returns the value of a constant or of "end - start [+ constant]" within one section, otherwise an error message.
+std::expected<pepp::tc::expr::Value, std::string> size_of(const pepp::tc::SizeDirective &directive,
+                                                          const pepp::core::symbol::LeafTable &symtab) {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  const auto name = directive.symbol->name;
+  const auto &operand = directive.size.operand;
+  if (directive.symbol->is_undefined()) return std::unexpected(E::to_string(E::UnaryError::Size_UndefinedSymbol, name));
+  else if (!pepp::tc::asmb::value_needs_relocation(operand, symtab))
+    return typed_value(operand, symtab).transform_error([](const std::string &message) {
+      return E::to_string(E::UnaryError::Expression_Invalid, message);
+    });
+
+  const auto not_constant = std::unexpected(E::to_string(E::UnaryError::Size_NotConstant, name));
+  const auto simplified = pepp::tc::asmb::simplify_operand(operand, symtab);
+  if (!simplified->matches(difference_pattern) && !simplified->matches(constant_plus_difference_pattern))
+    return not_constant;
+  const auto &[end, start] = simplified->symbols;
+  if (end->is_undefined() || start->is_undefined() || end->section_index != start->section_index) return not_constant;
+  const u64 difference = end->value->value()() - start->value->value()() + simplified->addend;
+  return pepp::tc::expr::Value{difference, {64, pepp::tc::expr::Signedness::Signed}};
+}
+} // namespace
+
+void pepp::tc::asmb::assign_symbol_sizes(DiagnosticTable &diag, std::span<MachineIR *const> lines,
+                                         const core::symbol::LeafTable &symtab) {
+  // The width of st_size in a 32-bit ELF file.
+  static constexpr ArgumentConstraint st_size_constraint{32, expr::Signedness::Unsigned};
+  for (const auto *line : lines) {
+    if (line->type() != SizeDirective::TYPE) continue;
+    const auto &directive = static_cast<const SizeDirective &>(*line);
+    const auto size = size_of(directive, symtab);
+    if (!size) reject(diag, *line, size.error());
+    else if (validate_value(diag, *line, *size, st_size_constraint)) directive.symbol->size = size->bits;
+  }
+}
+
 bool pepp::tc::asmb::SimplifiedOperand::matches(const OperandPattern &pattern) const {
   static constexpr std::array lone_symbol{expr::Kind::Identifier};
   // If empty, then it must be a lone symbol.

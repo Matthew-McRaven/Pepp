@@ -47,7 +47,7 @@ struct Case {
   const char *expected;
 };
 
-static const std::array<Case, 31> CASES{{
+static const std::array<Case, 32> CASES{{
     {"add x1, x2, x3", "         add     x1, x2, x3"},                  // R: rd, rs1, rs2
     {"addi x1, x2, -12", "         addi    x1, x2, -12"},               // I_ALU, negative decimal
     {"slli x1, x2, 5", "         slli    x1, x2, 5"},                   // I_Shift: shamt
@@ -79,6 +79,7 @@ static const std::array<Case, 31> CASES{{
     {".byte 1", "         .byte   1"},                                  // literal directive
     {"bar: .equ 5", "bar:     .equ    5"},                              // equate directive
     {".file 1 \"a.c\"", "         .file   1 \"a.c\""},                  // file directive
+    {".size foo, 4", "         .size   foo, 4"},                        // size directive
 }};
 } // namespace
 

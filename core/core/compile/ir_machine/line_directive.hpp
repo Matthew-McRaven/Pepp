@@ -104,6 +104,18 @@ struct LocDirective : public MachineIR {
   u32 line;
   std::optional<u32> column;
 };
+
+// The size of a symbol (e.g., `.SIZE f, .-f`). Has no object_size(), so that a label targets the next line.
+struct SizeDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::SizeDirective);
+  SizeDirective(core::symbol::Entry *symbol, Argument size);
+  // Returns the operands separated by a comma.
+  std::string operands() const;
+  const AAttribute *attribute(int type) const override;
+  int type() const override;
+  core::symbol::Entry *symbol;
+  Argument size;
+};
 static_assert(std::is_trivially_destructible_v<AlignDirective>);
 static_assert(std::is_trivially_destructible_v<LiteralDirective>);
 static_assert(std::is_trivially_destructible_v<BlockDirective>);
@@ -113,4 +125,5 @@ static_assert(std::is_trivially_destructible_v<OrgDirective>);
 static_assert(std::is_trivially_destructible_v<ConditionalDirective>);
 static_assert(std::is_trivially_destructible_v<FileDirective>);
 static_assert(std::is_trivially_destructible_v<LocDirective>);
+static_assert(std::is_trivially_destructible_v<SizeDirective>);
 } // namespace pepp::tc

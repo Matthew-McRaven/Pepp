@@ -31,6 +31,7 @@ struct OrgDirective;
 struct ConditionalDirective;
 struct FileDirective;
 struct LocDirective;
+struct SizeDirective;
 struct InlineMacroDefinition;
 struct MacroInstantiation;
 } // namespace pepp::tc
@@ -53,6 +54,7 @@ struct IRVisitor {
   virtual void visit(const ConditionalDirective *) = 0;
   virtual void visit(const FileDirective *) = 0;
   virtual void visit(const LocDirective *) = 0;
+  virtual void visit(const SizeDirective *) = 0;
   virtual void visit(const InlineMacroDefinition *) = 0;
   virtual void visit(const MacroInstantiation *) = 0;
   void accept(const MachineIR *line);

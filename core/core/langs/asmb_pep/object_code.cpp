@@ -271,6 +271,7 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const ConditionalDirective *) override;
   void visit(const FileDirective *) override;
   void visit(const LocDirective *) override;
+  void visit(const SizeDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -383,6 +384,10 @@ void pepp::tc::asmb_pep::ObjectVisitor::visit(const FileDirective *) {
 }
 
 void pepp::tc::asmb_pep::ObjectVisitor::visit(const LocDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_pep::ObjectVisitor::visit(const SizeDirective *) {
   // Does not generate object code
 }
 

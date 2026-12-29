@@ -85,6 +85,7 @@ struct SourceVisitor : public IRVisitor {
   void visit(const ConditionalDirective *);
   void visit(const FileDirective *);
   void visit(const LocDirective *);
+  void visit(const SizeDirective *);
   void visit(const InlineMacroDefinition *);
   void visit(const MacroInstantiation *);
 };
@@ -214,6 +215,10 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const FileDirective *line) {
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const LocDirective *line) {
   text = format_as_columns("", ".LOC", line->operands(), ::comment_of(line));
+}
+
+void pepp::tc::asmb_pep::SourceVisitor::visit(const SizeDirective *line) {
+  text = format_as_columns("", ".SIZE", line->operands(), ::comment_of(line));
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const MacroInstantiation *line) {

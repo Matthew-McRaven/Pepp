@@ -55,7 +55,9 @@ SymbolType type_of(const pepp::core::symbol::Entry &entry) {
 }
 
 u64 value_of(const pepp::core::symbol::Entry &entry) { return entry.value ? entry.value->value()() : 0; }
-u64 size_of(const pepp::core::symbol::Entry &entry) { return entry.value ? entry.value->size() : 0; }
+u64 size_of(const pepp::core::symbol::Entry &entry) {
+  return entry.size.value_or(entry.value ? entry.value->size() : 0);
+}
 
 // A constant belongs to no section, and an undefined symbol has none to point at.
 u16 shndx_of(const pepp::core::symbol::Entry &entry) {

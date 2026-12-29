@@ -235,6 +235,10 @@ pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_identifier_argument() {
   return arg;
 }
 
+std::shared_ptr<pepp::core::symbol::Entry> pepp::tc::asmb::Parser::entry_of(const Operand &identifier) {
+  return _symtab->reference(std::get<SymbolReference>(identifier).target.symbol->name);
+}
+
 std::string_view pepp::tc::asmb::Parser::parse_string_argument() {
   const auto string = match(active_cursor(), lex::TokenCategory::StringLiteral);
   if (!string) throw error(NullaryError::Argument_ExpectedString);
@@ -320,6 +324,14 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
   const support::SourceLocation location{active_lexer().file(), matched_interval(active_cursor())};
   _ctx.loc_directives().add_loc(location.file, location.physical_line() + 1, {file, line});
   return _ctx.make_line<LocDirective>(number, line, column);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(OptionalSymbol symbol) {
+  const auto name = parse_identifier_argument();
+  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  const auto size = parse_literal_argument();
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  return _ctx.make_line<SizeDirective>(entry_of(name).get(), Argument{size});
 }
 
 u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {

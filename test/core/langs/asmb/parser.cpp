@@ -21,6 +21,7 @@
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
+#include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
@@ -96,6 +97,16 @@ TEST_CASE("Assembler directives",
     CHECK(parse_errors<Parser>(ctx, source) == std::vector<std::string>{"1: " + message});
     CHECK(parse_errors<Parser>(ctx, ".MACRO m\n.LOC 1 5\n.ENDM\nm") ==
           std::vector<std::string>{"4: " + to_string(NullaryError::Loc_InMacro)});
+  }
+  SECTION(".SIZE") {
+    const auto *size = parse_line<SizeDirective, Parser>(ctx, ".SIZE f, .-f+1");
+    CHECK(size->symbol->name == "f");
+    CHECK(size->size.string() == ". - f + 1");
+    CHECK(parse_errors<Parser>(ctx, ".SIZE 5, 1\n.SIZE f\n.SIZE f,\nf: .SIZE f, 1") ==
+          std::vector<std::string>{"1: " + to_string(NullaryError::Argument_ExpectedIdentifier),
+                                   "2: " + to_string(NullaryError::Token_MissingComma),
+                                   "3: " + to_string(NullaryError::Argument_ExpectedInteger),
+                                   "4: " + to_string(NullaryError::SymbolDeclaration_Forbidden)});
   }
 }
 

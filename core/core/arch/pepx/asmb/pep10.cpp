@@ -18,9 +18,9 @@
 
 const pep::Dialect &pep::pep10::dialect() {
   using enum Directive;
-  static const Dialect ret{.mnemonics = make_mnemonics(instructions),
-                           .directives =
-                               mask_of({ALIGN,   ASCII, BLOCK, BYTE,   END,  EQUATE, EXPORT, INPUT, ORG,  OUTPUT, SCALL,
-                                        SECTION, WORD,  IF,    ELSEIF, ELSE, ENDIF,  MACRO,  ENDM,  FILE, LOC})};
+  static const Dialect ret{
+      .mnemonics = make_mnemonics(instructions),
+      .directives = mask_of({ALIGN,   ASCII, BLOCK, BYTE,   END,  EQUATE, EXPORT, INPUT, ORG,  OUTPUT, SCALL,
+                             SECTION, WORD,  IF,    ELSEIF, ELSE, ENDIF,  MACRO,  ENDM,  FILE, LOC,    SIZE})};
   return ret;
 }

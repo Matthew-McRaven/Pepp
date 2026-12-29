@@ -89,6 +89,8 @@ protected:
   MachineIR *parse_file(OptionalSymbol symbol);
   // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
   MachineIR *parse_loc(OptionalSymbol symbol);
+  // Parse `.size NAME, EXPRESSION`.
+  MachineIR *parse_size(OptionalSymbol symbol);
   // Parse a .MACRO line. The parser captures the body from the lines that follow.
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
@@ -104,6 +106,8 @@ protected:
   Operand parse_numeric_argument();
   Operand parse_hex_argument();
   Operand parse_identifier_argument();
+  // The argument must come from parse_identifier_argument().
+  std::shared_ptr<core::symbol::Entry> entry_of(const Operand &identifier);
   // The view is valid until the cursor releases the string's token.
   std::string_view parse_string_argument();
   // Returns the value of an argument, or throws the given error if a symbol in it is not yet a constant.

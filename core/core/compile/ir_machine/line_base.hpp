@@ -35,6 +35,7 @@ struct MachineIR {
     ConditionalDirective,
     FileDirective,
     LocDirective,
+    SizeDirective,
     MacroInstantiation,
     MacroDefinition,
     MachineFunction,

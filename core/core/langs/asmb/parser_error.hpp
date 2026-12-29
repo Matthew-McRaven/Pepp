@@ -36,6 +36,7 @@ enum class NullaryError : u8 {
   Section_StringFlags,
   SymbolDeclaration_Required,
   SymbolDeclaration_Forbidden,
+  Token_MissingComma,
   Token_MissingNewline,
   Conditional_UnmatchedEndif,
   Conditional_UnmatchedElseif,
@@ -65,7 +66,6 @@ enum class NullaryError : u8 {
   Argument_ExpectedIdentNumeric,
   Argument_ExpectedImm,
   Argument_ExpectedFenceOrdering,
-  Token_MissingComma,
 };
 enum class UnaryError : u8 {
   Token_Invalid,

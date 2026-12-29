@@ -1,5 +1,6 @@
 #include "core/compile/ir_machine/line_directive.hpp"
 #include <fmt/format.h>
+#include "core/compile/symbol/entry.hpp"
 #include "core/macros.hpp"
 
 pepp::tc::AlignDirective::AlignDirective(Which kind, Argument arg) : which(kind), argument(arg) {}
@@ -112,3 +113,14 @@ std::string pepp::tc::LocDirective::operands() const {
 }
 
 int pepp::tc::LocDirective::type() const { return TYPE; }
+
+pepp::tc::SizeDirective::SizeDirective(core::symbol::Entry *symbol, Argument size) : symbol(symbol), size(size) {}
+
+const pepp::tc::AAttribute *pepp::tc::SizeDirective::attribute(int type) const {
+  if (type == Argument::TYPE) return &size;
+  else return MachineIR::attribute(type);
+}
+
+std::string pepp::tc::SizeDirective::operands() const { return fmt::format("{}, {}", symbol->name, size.string()); }
+
+int pepp::tc::SizeDirective::type() const { return TYPE; }
