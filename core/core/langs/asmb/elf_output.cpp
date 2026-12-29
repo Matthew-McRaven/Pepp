@@ -55,8 +55,12 @@ SymbolType type_of(const pepp::core::symbol::Entry &entry) {
 }
 
 u64 value_of(const pepp::core::symbol::Entry &entry) { return entry.value ? entry.value->value()() : 0; }
+
+// As in GNU as, a code label without .SIZE has size 0. A data label keeps its line's size, which mmio.hpp reads.
 u64 size_of(const pepp::core::symbol::Entry &entry) {
-  return entry.size.value_or(entry.value ? entry.value->size() : 0);
+  if (entry.size) return *entry.size;
+  else if (!entry.value || entry.value->type() == pepp::core::symbol::Type::Code) return 0;
+  else return entry.value->size();
 }
 
 // A constant belongs to no section, and an undefined symbol has none to point at.
