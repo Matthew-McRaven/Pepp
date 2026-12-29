@@ -94,8 +94,8 @@ struct ExecutableResult {
   bts::AnyInputElf open() const;
   // Translate rows of sources[index] (e.g., a listing's rows or ElfResult::source_lines) from section offsets to actual
   // memory addresses. Returns an error if there is no output or a row is in a discarded section.
-  std::expected<std::vector<bts::LineRange>, std::string> linked_rows(std::size_t index,
-                                                                      std::span<const bts::LineRange> rows) const;
+  std::expected<std::vector<bts::LineRow>, std::string> linked_rows(std::size_t index,
+                                                                    std::span<const bts::LineRow> rows) const;
   // Format a requested listing of sources[index] with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index,
                                                                asmb::ListingKind kind = asmb::ListingKind::Assembler);

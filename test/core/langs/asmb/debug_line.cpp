@@ -83,12 +83,12 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
   const auto tables = read_line_tables(elf);
   REQUIRE(tables.has_value());
   REQUIRE(tables->count(asmb::debugLineSourceFile) == 2);
-  const auto first_ranges = tables->find(asmb::debugLineSourceFile)->second.ranges();
-  CHECK(std::vector<LineRange>(first_ranges.begin(), first_ranges.end()) ==
-        std::vector<LineRange>{{1, text, 0, 4}, {5, data, 0, 4}});
+  const auto first_rows = tables->find(asmb::debugLineSourceFile)->second.rows();
+  CHECK(std::vector<LineRow>(first_rows.begin(), first_rows.end()) ==
+        std::vector<LineRow>{{1, text, 0, 4}, {5, data, 0, 4}});
   // The units are not merged, and keep their section order.
-  const auto second_ranges = std::next(tables->find(asmb::debugLineSourceFile))->second.ranges();
-  CHECK(std::vector<LineRange>(second_ranges.begin(), second_ranges.end()) == std::vector<LineRange>{{9, text, 0, 4}});
+  const auto second_rows = std::next(tables->find(asmb::debugLineSourceFile))->second.rows();
+  CHECK(std::vector<LineRow>(second_rows.begin(), second_rows.end()) == std::vector<LineRow>{{9, text, 0, 4}});
 }
 
 TEST_CASE("Line tables of an assembly file", "[scope:core][scope:core.langs][kind:int][arch:*]") {

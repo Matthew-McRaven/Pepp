@@ -229,10 +229,10 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
     REQUIRE(tables->size() == 2);
-    // Each sequence is relocated against its section, so no range is absolute.
+    // Each sequence is relocated against its section, so no row is absolute.
     const auto abs = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
     for (const auto &[_, table] : *tables)
-      CHECK(std::ranges::none_of(table.ranges(), [&](const auto &range) { return range.section == abs; }));
+      CHECK(std::ranges::none_of(table.rows(), [&](const auto &row) { return row.section == abs; }));
   }
   SECTION("A leading .SECTION does not create an empty implicit section") {
     auto a = assemble(R"(
@@ -598,11 +598,11 @@ RET
   REQUIRE(tables.has_value());
   const auto &listing_name = result.listings.at(asmb::ListingKind::Assembler).file;
   REQUIRE(tables->count(listing_name) == 1);
-  const auto rows = tables->find(listing_name)->second.ranges();
+  const auto rows = tables->find(listing_name)->second.rows();
   // Lines before .BURN keep their addresses but do not print object code, so they have no length or continuation rows.
   const u16 text = asmb::SectionDescriptor::section_base_index;
-  CHECK(std::vector<pepp::bts::LineRange>(rows.begin(), rows.end()) ==
-        std::vector<pepp::bts::LineRange>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
+  CHECK(std::vector<pepp::bts::LineRow>(rows.begin(), rows.end()) ==
+        std::vector<pepp::bts::LineRow>{{1, text, 0, 0}, {2, text, 3, 3}, {4, text, 9, 10}});
   const auto listing = result.listing();
   REQUIRE(listing.has_value());
   REQUIRE(listing->size() >= 4);
@@ -623,7 +623,7 @@ TEST_CASE("Hex and binary listings", "[scope:core][scope:core.langs][kind:int][a
   for (const auto *name : {"source", "source.pepl", "source.peph", "source.pepb"}) CHECK(tables->count(name) == 1);
   for (const auto &[kind, listing] : result.listings)
     if (const auto it = tables->find(listing.file); it != tables->end())
-      CHECK(std::ranges::equal(it->second.ranges(), listing.rows));
+      CHECK(std::ranges::equal(it->second.rows(), listing.rows));
   // The hex and binary listings omit the line holding only a comment, but keep the blank line. Continuation rows keep
   // their padding.
   const auto hex = result.listing(asmb::ListingKind::Hex);
@@ -752,13 +752,13 @@ x:.WORD loop
     REQUIRE(tables.has_value());
     const auto &listing_name = result.listings.at(asmb::ListingKind::Assembler).file;
     REQUIRE(tables->count(listing_name) == 1);
-    const auto rows = tables->find(listing_name)->second.ranges();
-    CHECK(std::vector<LineRange>(rows.begin(), rows.end()) == std::vector<LineRange>{{2, text, 0, 3},
-                                                                                     {3, text, 3, 3},
-                                                                                     {4, text, 3, 6},
-                                                                                     {5, text, 6, 9},
-                                                                                     {7, data_section, 0, 2},
-                                                                                     {8, data_section, 2, 4}});
+    const auto rows = tables->find(listing_name)->second.rows();
+    CHECK(std::vector<LineRow>(rows.begin(), rows.end()) == std::vector<LineRow>{{2, text, 0, 3},
+                                                                                 {3, text, 3, 3},
+                                                                                 {4, text, 3, 6},
+                                                                                 {5, text, 6, 9},
+                                                                                 {7, data_section, 0, 2},
+                                                                                 {8, data_section, 2, 4}});
     REQUIRE(tables->count(asmb::debugLineSourceFile) == 1);
     const auto words = tables->find(asmb::debugLineSourceFile)->second.find_line(8);
     REQUIRE(!words.empty());

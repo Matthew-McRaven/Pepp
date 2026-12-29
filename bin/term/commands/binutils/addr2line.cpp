@@ -57,21 +57,21 @@ int Addr2LineTask::run() {
       for (const auto &[name, table] : *tables) searched.push_back(&table);
   }
 
-  // A linked file's ranges are absolute. An ET_REL's are offsets in the section that relocates their sequence, so try
-  // every section. Only report the first matching range.
+  // A linked file's rows are absolute. An ET_REL's are offsets in the section that relocates their sequence, so try
+  // every section. Only report the first matching row.
   const auto section_count = std::visit([](const auto &file) { return file->section_headers.size(); }, *elf);
-  const auto find = [&](u64 address) -> const pepp::bts::LineRange * {
+  const auto find = [&](u64 address) -> const pepp::bts::LineRow * {
     for (const auto *table : searched) {
-      if (const auto *range = table->find_address(bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS), address))
-        return range;
+      if (const auto *row = table->find_address(bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS), address))
+        return row;
       for (u16 section = 1; section < section_count; ++section)
-        if (const auto *range = table->find_address(section, address)) return range;
+        if (const auto *row = table->find_address(section, address)) return row;
     }
     return nullptr;
   };
   for (const auto address : _opts.addresses) {
-    if (const auto *range = find(static_cast<u64>(address)))
-      std::cout << fmt::format("{:04x} => {}", address, range->line) << std::endl;
+    if (const auto *row = find(static_cast<u64>(address)))
+      std::cout << fmt::format("{:04x} => {}", address, row->line) << std::endl;
     else std::cout << fmt::format("{:04x} => ??", address) << std::endl;
   }
 

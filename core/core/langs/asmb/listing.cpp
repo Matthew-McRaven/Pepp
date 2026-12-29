@@ -29,7 +29,7 @@ using namespace pepp::bts;
 // Extract the bytes corresponding to a row. SHN_ABS rows are treated as absolute addresses, so the section is looked up
 // by address. SHN_NOBITS sections have no bytes.
 template <ElfBits B, ElfEndian E>
-std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf, const LineRange &row) {
+std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E> &elf, const LineRow &row) {
   if (row.end == row.start) return bits::span<const u8>{};
   const bool absolute = row.section == bits::to_underlying(SectionIndices::SHN_ABS);
   const u16 index = absolute ? section_at_address(elf, row.start) : row.section;
@@ -116,8 +116,8 @@ std::vector<std::string> bin_rows(pepp::tc::asmb::ListingStyle style, std::optio
 }
 
 template <ElfBits B, ElfEndian E>
-std::expected<std::vector<std::string>, std::string>
-format(const PackedElf<B, E> &elf, bits::span<const LineRange> rows, const pepp::tc::asmb::Listing &listing) {
+std::expected<std::vector<std::string>, std::string> format(const PackedElf<B, E> &elf, bits::span<const LineRow> rows,
+                                                            const pepp::tc::asmb::Listing &listing) {
   const auto &text = listing.text;
   const auto &style = listing.style;
   const auto print_rows = [&](std::optional<u64> address, bits::span<const u8> bytes, std::string_view line) {
@@ -156,7 +156,7 @@ std::expected<std::vector<std::string>, std::string> pepp::tc::asmb::format_list
 }
 
 std::expected<std::vector<std::string>, std::string>
-pepp::tc::asmb::format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows,
+pepp::tc::asmb::format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRow> rows,
                                const Listing &listing) {
   return std::visit([&](const auto &file) { return format(*file, rows, listing); }, elf);
 }

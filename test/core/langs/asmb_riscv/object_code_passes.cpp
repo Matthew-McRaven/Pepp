@@ -141,15 +141,15 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); }, input);
     REQUIRE(tables.has_value());
     REQUIRE(tables->count("prog.s") == 1);
-    const auto source_ranges = tables->find("prog.s")->second.ranges();
-    REQUIRE(source_ranges.size() == 2);
-    CHECK(source_ranges[0].line == 1);
-    CHECK(source_ranges[1].line == 2);
+    const auto source_rows = tables->find("prog.s")->second.rows();
+    REQUIRE(source_rows.size() == 2);
+    CHECK(source_rows[0].line == 1);
+    CHECK(source_rows[1].line == 2);
     // Each instruction's listing line follows the one before.
     REQUIRE(tables->count("listing") == 1);
     const auto &listing_table = tables->find("listing")->second;
-    const auto *first = listing_table.find_address(source_ranges[0].section, source_ranges[0].start);
-    const auto *second = listing_table.find_address(source_ranges[1].section, source_ranges[1].start);
+    const auto *first = listing_table.find_address(source_rows[0].section, source_rows[0].start);
+    const auto *second = listing_table.find_address(source_rows[1].section, source_rows[1].start);
     REQUIRE(first != nullptr);
     REQUIRE(second != nullptr);
     CHECK(second->line > first->line);

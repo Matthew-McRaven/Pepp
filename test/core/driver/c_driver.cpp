@@ -47,7 +47,7 @@ DriverResult compile_string(std::string source, const CDriverOptions &options) {
 }
 
 // Returns the start address and line of each row of one file.
-std::vector<std::pair<u64, u32>> rows_of(const std::vector<pepp::bts::LineRange> &table, u32 file) {
+std::vector<std::pair<u64, u32>> rows_of(const std::vector<pepp::bts::LineRow> &table, u32 file) {
   std::vector<std::pair<u64, u32>> ret;
   for (const auto &row : table)
     if (row.file == file) ret.emplace_back(row.start, row.line);

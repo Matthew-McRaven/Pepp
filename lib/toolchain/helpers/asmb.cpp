@@ -26,7 +26,7 @@ void collect_errors(ExecutableResult &result, QList<QPair<int, QString>> &errors
 const std::string user_source_name = "user.pep";
 
 // Map the 0-based line of each row to its start address. rows must contain post-link memory addresses.
-std::vector<std::pair<int, u32>> line_addresses(const std::vector<pepp::bts::LineRange> &rows) {
+std::vector<std::pair<int, u32>> line_addresses(const std::vector<pepp::bts::LineRow> &rows) {
   std::vector<std::pair<int, u32>> ret;
   ret.reserve(rows.size());
   for (const auto &row : rows) ret.emplace_back(static_cast<int>(row.line) - 1, static_cast<u32>(row.start));

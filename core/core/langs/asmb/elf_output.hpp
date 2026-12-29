@@ -66,7 +66,7 @@ struct DebugLineFiles {
 struct ElfResult {
   pepp::bts::AnyGrowableElf elf;
   // The source line table in section offsets, used to locate link errors.
-  std::vector<pepp::bts::LineRange> source_lines;
+  std::vector<pepp::bts::LineRow> source_lines;
 };
 
 // Returns an ET_REL with one section per entry of the program, each at address 0. If debug info is on, callers must
