@@ -28,6 +28,7 @@
 #include "core/compile/ir_tac/names.hpp"
 #include "core/compile/ir_tac/tac_form.hpp"
 #include "core/langs/tac/lexer.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 
@@ -51,13 +52,13 @@ struct Printer {
   std::vector<std::string> block_names;
 };
 
-// Formats one byte at a time, since fmt's {:?} writes some multibyte code points (e.g., U+00A0) as one \x escape,
-// which the lexer decodes as one byte.
+// Escapes byte by byte, since fmt's {:?} writes U+00A0 as one \x escape, which the lexer decodes as one byte.
 std::string string_literal(std::string_view bytes) {
   std::string ret = "\"";
   for (const char c : bytes) {
     const auto byte = static_cast<u8>(c);
-    if (byte >= 0x80) ret += fmt::format("\\x{:02x}", byte);
+    if (bits::is_ascii_print(c) && c != '"' && c != '\\') ret += c;
+    else if (byte >= 0x80) ret += fmt::format("\\x{:02x}", byte);
     else {
       const auto quoted = fmt::format("{:?}", std::string_view(&c, 1));
       ret.append(quoted, 1, quoted.size() - 2);
