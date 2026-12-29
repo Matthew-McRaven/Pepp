@@ -29,7 +29,7 @@ int GetQRCTask::run() {
   if (!dst_info.isAbsolute()) dst_info = QFileInfo(QDir::current(), _dst);
 
   if (!QFile::copy(src_info.absoluteFilePath(), dst_info.absoluteFilePath())) {
-    std::cerr << "Error copying file: " << src_info.absoluteFilePath().toStdString() << " to "
+    std::cerr << "error: cannot copy " << src_info.absoluteFilePath().toStdString() << " to "
               << dst_info.absoluteFilePath().toStdString() << std::endl;
     return 1;
   }

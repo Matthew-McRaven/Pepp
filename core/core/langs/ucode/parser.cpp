@@ -75,7 +75,7 @@ pep::ucode::Program Parser::parse() {
       ret.errors.push_back({row, error});
       continue;
     } else if (line.controls.is_enabled(Signal::MemRead) && line.controls.is_enabled(Signal::MemWrite)) {
-      ret.errors.push_back({row, "Cannot set both MemRead and MemWrite"});
+      ret.errors.push_back({row, "cannot set both MemRead and MemWrite"});
       continue;
     }
     if (pep::ucode::is_code_line(line)) line.address = address++;
@@ -105,26 +105,26 @@ bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
       if (match_punct(_cursor, Punct::Comma) || !input_remains()) continue;
       else if (match(_cursor, TokenCategory::Newline)) return true;
       else if (const auto *comment = match(_cursor, TokenCategory::Comment)) line.comment = std::string{comment->text};
-      else return error = "Expected comma, comment, or end of line after test", false;
+      else return error = "expected comma, comment, or end of line after test", false;
     } else if (at_line_start() && match(_cursor, MicroCategory::UnitPre)) line.type = Type::Pre;
     else if (at_line_start() && match(_cursor, MicroCategory::UnitPost)) line.type = Type::Post;
-    else if (match(_cursor, MicroCategory::SymbolDeclaration)) return error = "Symbols are forbidden", false;
+    else if (match(_cursor, MicroCategory::SymbolDeclaration)) return error = "symbols are forbidden", false;
     else if (match_punct(_cursor, Punct::Semi)) {
       _signals_in_group = 0;
-      if (++_group >= group_count) return error = "Unexpected semicolon", false;
+      if (++_group >= group_count) return error = "unexpected semicolon", false;
     } else if (const auto *id = match(_cursor, TokenCategory::Identifier)) {
       const auto def = pep::uarch::find_signal(_desc, id->text);
-      if (!def) return error = fmt::format("Unknown signal: {}", id->text), false;
+      if (!def) return error = fmt::format("unknown signal: {}", id->text), false;
       else if (!parse_signal(line, *def, error)) return false;
       // Require a separator, comment, or end of line after each signal (e.g., A=7 B=2 is an error).
       if (const auto *comment = match(_cursor, TokenCategory::Comment)) line.comment = std::string{comment->text};
       else if (_cursor.peek().is_punct(Punct::Semi) || match_punct(_cursor, Punct::Comma) ||
                _cursor.peek().category == TokenCategory::Newline || !input_remains())
         continue;
-      else return error = "Expected comma, semicolon, comment, or end of line after signal", false;
+      else return error = "expected comma, semicolon, comment, or end of line after signal", false;
     } else if (const auto *comment = match(_cursor, TokenCategory::Comment)) line.comment = std::string{comment->text};
     else if (match(_cursor, TokenCategory::Newline)) return true;
-    else return error = fmt::format("Unexpected token: {}", _cursor.peek().text), false;
+    else return error = fmt::format("unexpected token: {}", _cursor.peek().text), false;
   }
   return true;
 }
@@ -133,39 +133,39 @@ bool Parser::parse_signal(pep::ucode::Line &line, const pep::uarch::SignalDefini
   // A signal may skip ahead to a later group only if it is the first signal of its group.
   if (const auto group = group_of(def.kind); group != _group) {
     if (_signals_in_group == 0 && group > _group) _group = group;
-    else return error = fmt::format("Unexpected signal: {}", def.name), false;
+    else return error = fmt::format("unexpected signal: {}", def.name), false;
   }
-  if (line.controls.is_enabled(def.signal)) return error = fmt::format("Signal already defined: {}", def.name), false;
+  if (line.controls.is_enabled(def.signal)) return error = fmt::format("signal already defined: {}", def.name), false;
   _signals_in_group++;
   if (def.kind != SignalKind::Value) {
     line.controls.set(def.signal, 1);
     return true;
   }
 
-  if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after signal", false;
-  else if (match(_cursor, TokenCategory::Identifier)) return error = "Signal does not allow symbolic argument", false;
+  if (!match_punct(_cursor, Punct::Eq)) return error = "expected '=' after signal", false;
+  else if (match(_cursor, TokenCategory::Identifier)) return error = "signal does not allow symbolic argument", false;
   const auto *value = match(_cursor, TokenCategory::IntegerConstant);
-  if (!value || value->radix() != bits::Radix::Decimal) return error = "Expected value for signal", false;
-  else if (value->value >= (1u << def.bit_width)) return error = "Signal value too large", false;
+  if (!value || value->radix() != bits::Radix::Decimal) return error = "expected value for signal", false;
+  else if (value->value >= (1u << def.bit_width)) return error = "signal value too large", false;
   line.controls.set(def.signal, static_cast<u8>(value->value));
   return true;
 }
 
 bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   const auto *id = match(_cursor, TokenCategory::Identifier);
-  if (!id) return error = "Expected identifier after pre/post unit", false;
+  if (!id) return error = "expected identifier after pre/post unit", false;
   // Mem[address]=value
   if (pepp::bts::ci_eq{}(id->text, "mem")) {
-    if (!match_punct(_cursor, Punct::LBrack)) return error = "Expected '[' after 'Mem'", false;
+    if (!match_punct(_cursor, Punct::LBrack)) return error = "expected '[' after 'Mem'", false;
     const auto *address = match(_cursor, TokenCategory::IntegerConstant);
-    if (!address) return error = "Expected address after '['", false;
-    else if (address->radix() != bits::Radix::Hexadecimal) return error = "Address must be hexadecimal", false;
-    else if (address->value > 0xFFFF) return error = "Address out of range", false;
-    else if (!match_punct(_cursor, Punct::RBrack)) return error = "Expected ']' after address", false;
-    else if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after Mem", false;
+    if (!address) return error = "expected address after '['", false;
+    else if (address->radix() != bits::Radix::Hexadecimal) return error = "address must be hexadecimal", false;
+    else if (address->value > 0xFFFF) return error = "address out of range", false;
+    else if (!match_punct(_cursor, Punct::RBrack)) return error = "expected ']' after address", false;
+    else if (!match_punct(_cursor, Punct::Eq)) return error = "expected '=' after Mem", false;
     const auto *value = match(_cursor, TokenCategory::IntegerConstant);
-    if (!value) return error = "Expected value after '='", false;
-    else if (value->value > 0xFFFF) return error = "Value too large", false;
+    if (!value) return error = "expected value after '='", false;
+    else if (value->value > 0xFFFF) return error = "value too large", false;
     // Infer the size from the value, not its digits.
     const u8 size = value->value < 0x100 ? 1 : 2;
     line.tests.emplace_back(
@@ -176,16 +176,16 @@ bool Parser::parse_test(pep::ucode::Line &line, std::string &error) {
   // register=value or status_bit=value
   const auto reg = pep::uarch::find_bank_register(id->text);
   const std::optional<u8> bit = reg ? std::nullopt : pep::uarch::find_status_bit(_desc, id->text);
-  if (!reg && !bit) return error = fmt::format("Unknown register: {}", id->text), false;
-  else if (!match_punct(_cursor, Punct::Eq)) return error = "Expected '=' after register", false;
+  if (!reg && !bit) return error = fmt::format("unknown register: {}", id->text), false;
+  else if (!match_punct(_cursor, Punct::Eq)) return error = "expected '=' after register", false;
   const auto *value = match(_cursor, TokenCategory::IntegerConstant);
-  if (!value) return error = "Expected value after '='", false;
+  if (!value) return error = "expected value after '='", false;
   else if (bit) {
-    if (value->radix() != bits::Radix::Decimal || value->value > 1) return error = "Status bit must be 0 or 1", false;
+    if (value->radix() != bits::Radix::Decimal || value->value > 1) return error = "status bit must be 0 or 1", false;
     line.tests.emplace_back(pep::ucode::StatusTest{*bit, value->value == 1});
     return true;
   } else if (value->value >= (u64{1} << (8 * pep::uarch::byte_width(*reg))))
-    return error = "Register value too large", false;
+    return error = "register value too large", false;
   line.tests.emplace_back(pep::ucode::RegisterTest{*reg, static_cast<u32>(value->value)});
   return true;
 }
