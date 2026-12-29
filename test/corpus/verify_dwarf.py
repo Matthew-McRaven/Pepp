@@ -19,10 +19,13 @@
   python3 test/corpus verify-dwarf                   check every program at -O0 and -O1
   python3 test/corpus verify-dwarf matrix -O 0       check one program at one level
 
-verify-dwarf links each program, since neither reader knows the relocations of a Pep/10 object. A program fails if a
-function's st_size differs from its DW_AT_high_pc, or if `llvm-dwarfdump --verify` or GNU `readelf --debug-dump=info`
-exits with an error or finds no debug information. A warning from GNU readelf also fails the program, while one from
-llvm-dwarfdump does not. The program itself does not run.
+verify-dwarf links each program, since neither reader knows the relocations of a Pep/10 object. The program
+itself does not run. A program fails if any of these is true:
+  - `llvm-dwarfdump --verify` or GNU `readelf --debug-dump=info` exits with an error or finds no debug information
+  - GNU readelf prints a warning (one from llvm-dwarfdump does not count)
+  - a function's st_size differs from its DW_AT_high_pc
+  - the DW_OP_fbreg of a parameter or local matches no .EQUATE for a slot of that name in the text of `cc -S`
+  - a named parameter has no DW_OP_fbreg at -O0
 
 The exit code is 0 if every program passes, 1 if any fails and 2 if a reader is missing.
 """
@@ -86,18 +89,52 @@ def compare_function_sizes(dump):
     else: return None
 
 
+def read_slots(assembly):
+    """Returns each function's stack slots as a set of pairs of a name and a DW_OP_fbreg offset."""
+    slots = {}
+    for function, body in re.findall(r"^(\w+):\n(.*?)^ +\.SIZE ", assembly, re.MULTILINE | re.DOTALL):
+        # The peephole pass may merge a call's SUBSP into the prologue's or its ADDSP into the epilogue's, so take the
+        # smaller of the two.
+        adjustments = re.findall(r"\A +SUBSP +(\d+),i$|^ +ADDSP +(\d+),i\n +RET$", body, re.MULTILINE)
+        frame_size = min((int(subsp or addsp) for subsp, addsp in adjustments), default=0)
+        # If a label differs from its slot's name, the .EQUATE line's comment holds the name.
+        equates = re.findall(r"^(\S+): *\.EQUATE (\d+) *;?(\S*)$", body, re.MULTILINE)
+        # DW_OP_fbreg adds its offset to the frame base (DWARF 5 Section 2.5.1.2 item 1), which lies above the frame and
+        # the 2-byte return address.
+        slots[function] = {(re.sub(r"(\.addr)?(\.\d+)?$", "", comment or label), int(offset) - frame_size - 2)
+                           for label, offset, comment in equates}
+    return slots
+
+
+def compare_locations(dump, assembly, level):
+    """Returns a message listing each parameter and local with a wrong or missing DW_OP_fbreg, or None."""
+    slots = read_slots(assembly)
+    function, mislocated = None, []
+    for entry in dump.split("Abbrev Number: "):
+        name = re.search(r"DW_AT_name .* (\S+)$", entry, re.MULTILINE)
+        offset = re.search(r"\(DW_OP_fbreg: (-?\d+)\)", entry)
+        if "(DW_TAG_subprogram)" in entry: function = name[1]
+        elif offset:
+            if (name[1], int(offset[1])) not in slots[function]: mislocated.append(name[1])
+        # At -O0, every named parameter has a slot.
+        elif level == 0 and name and "(DW_TAG_formal_parameter)" in entry: mislocated.append(name[1])
+    return f"wrong or missing DW_OP_fbreg: {', '.join(mislocated)}" if mislocated else None
+
+
 def verify_program(program, level, out, readers, arguments):
     """Links the program at the level into the output directory. Returns the failures, or an empty list."""
     elf = out / f"{program.name}.O{level}.elf"
     try:
-        run_pepp(arguments.pepp_term, ["cc", "-g", f"-O{level}", *arguments.cc_args, "-o", elf, program.source],
-                 quiet=True)
+        inputs = [f"-O{level}", *arguments.cc_args, program.source]
+        run_pepp(arguments.pepp_term, ["cc", "-g", *inputs, "-o", elf], quiet=True)
+        assembly = run_pepp(arguments.pepp_term, ["cc", "-S", *inputs, "-o", "-"], quiet=True).stdout
     except CommandFailed as error:
         return [str(error)]
     dwarfdump, readelf = readers
     _, dwarfdump_message = run_reader([dwarfdump, "--verify", elf], allow_warnings=True)
     dump, readelf_message = run_reader([readelf, "--wide", "--syms", "--debug-dump=info", elf], allow_warnings=False)
-    messages = [dwarfdump_message, readelf_message or compare_function_sizes(dump)]
+    messages = [dwarfdump_message, readelf_message]
+    if not readelf_message: messages += [compare_function_sizes(dump), compare_locations(dump, assembly, level)]
     return [message for message in messages if message]
 
 
