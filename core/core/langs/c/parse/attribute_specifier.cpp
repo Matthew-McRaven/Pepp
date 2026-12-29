@@ -70,11 +70,10 @@ void parse_attribute(Cursor &tokens, CompileContext &ctx, AttributeSpecifiers &a
     if (strip_underscores(word.text) != "gnu" || !check_gnu_attribute(name, ctx))
       report_diagnostic(ctx, word, Severity::Warning,
                         fmt::format("'{}::{}' scoped attribute directive ignored", word.text, name.text));
-    else attributes.entity.merge(parse_gnu_entity_attribute(tokens, ctx, name));
+    else parse_gnu_attribute_argument_clause(tokens, ctx, name, attributes);
     if (next_is(tokens, Punct::LParen)) skip_balanced_tokens(tokens);
   } else if (standard) {
-    auto &site = attributes.attribute_sites[static_cast<std::size_t>(*standard)];
-    if (!site) site = word;
+    attributes.add(*standard, word);
     const auto message = parse_attribute_argument_clause(tokens, ctx, *standard, word);
     const EntityAttribute marked{name_of(*standard), message};
     if (*standard == StandardAttribute::Deprecated) attributes.entity.merge({.deprecated = marked});

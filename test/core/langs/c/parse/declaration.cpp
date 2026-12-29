@@ -435,6 +435,7 @@ TEST_CASE("C parser warns about discarded nodiscard results",
 TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifiers",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   const auto ignored = [](std::string name) { return "'" + name + "' attribute ignored"; };
+  const std::string misplaced_fallthrough = "attribute 'fallthrough' not preceding a case label or default label";
   {
     CompileContext ctx(rv32_data_layout());
     // Each standard attribute appears where C23 allows it.
@@ -445,6 +446,8 @@ TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifi
                  "typedef int F(void); F [[reproducible]] *p; [[deprecated]] typedef int T;\n"
                  "void g(int n) {\n"
                  "  switch (n) { case 0: [[fallthrough]]; case 1: { [[fallthrough]]; } [[maybe_unused]] case 2:; }\n"
+                 "  switch (n) { case 0: if (n) { [[fallthrough]]; } else { n = 1; } default:; }\n"
+                 "  switch (n) { case 0: __attribute__((fallthrough)); case 1: [[gnu::fallthrough]]; default:; }\n"
                  "}\n");
     check_messages(ctx);
   }
@@ -459,7 +462,10 @@ TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifi
                       "[[bogus(1)]] int g; [[hal::daisy, gnu::daisy]] int h; [[fallthrough]];\n"
                       "void f(int n) {\n"
                       "  [[fallthrough]]; [[deprecated]] n = 1; [[nodiscard]] L: ;\n"
-                      "  switch (n) { case 0: [[fallthrough]]; n = 2; }\n"
+                      "  switch (n) { case 0: [[fallthrough]]; n = 2; case 1: [[fallthrough]]; [[]] int i; }\n"
+                      "  switch (n) { case 0: if (n) { [[fallthrough]]; } else { [[fallthrough]]; } n = 1; }\n"
+                      "  switch (n) { case 0: while (n) { [[fallthrough]]; } case 1: [[fallthrough]]; M: case 2:; }\n"
+                      "  switch (n) { case 0: switch (n) { case 0: [[fallthrough]]; } case 1:; }\n"
                       "}\n");
     check_messages(ctx, ignored("noreturn"), ignored("nodiscard"), ignored("deprecated"), ignored("deprecated"),
                    ignored("maybe_unused"), ignored("unsequenced"), ignored("noreturn"), ignored("nodiscard"),
@@ -468,8 +474,27 @@ TEST_CASE("C parser diagnoses misplaced, unknown and malformed attribute specifi
                    std::string("invalid use of attributes in empty declaration"), ignored("maybe_unused"),
                    ignored("bogus"), std::string("'hal::daisy' scoped attribute directive ignored"),
                    std::string("'gnu::daisy' scoped attribute directive ignored"), ignored("fallthrough"),
-                   ignored("fallthrough"), ignored("deprecated"), ignored("nodiscard"),
-                   std::string("attribute 'fallthrough' not preceding a case label or default label"));
+                   ignored("fallthrough"), ignored("deprecated"), ignored("nodiscard"), misplaced_fallthrough,
+                   misplaced_fallthrough, misplaced_fallthrough, misplaced_fallthrough, misplaced_fallthrough,
+                   misplaced_fallthrough, misplaced_fallthrough);
+  }
+  for (const auto standard : {LangStandard::C17, LangStandard::C23}) {
+    CompileOptions options;
+    options.std = standard;
+    CompileContext ctx(rv32_data_layout(), options);
+    // Warn about a misplaced GNU fallthrough attribute as about a standard one.
+    parse_source(
+        ctx, "void f(int n) {\n"
+             "  __attribute__((fallthrough)); L: __attribute__((fallthrough));\n"
+             "  switch (n) { case 0: __attribute__((fallthrough)); n = 1; __attribute__((fallthrough)); n = 2; }\n"
+             "  switch (n) { case 0: if (n) __attribute__((__fallthrough__)); n = 3; }\n"
+             "  switch (n) { case 0: if (n) M: __attribute__((fallthrough)); if (n) case 1: "
+             "__attribute__((fallthrough)); }\n"
+             "  switch (n) { case 0: [[gnu::fallthrough]] n = 4; if (n) case 1: __attribute__((fallthrough)) n = 5; }\n"
+             "}\n");
+    check_messages(ctx, ignored("fallthrough"), ignored("fallthrough"), misplaced_fallthrough, misplaced_fallthrough,
+                   misplaced_fallthrough, ignored("fallthrough"), misplaced_fallthrough, ignored("fallthrough"),
+                   ignored("fallthrough"));
   }
   {
     CompileContext ctx(rv32_data_layout());

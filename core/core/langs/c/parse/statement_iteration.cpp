@@ -28,7 +28,10 @@ namespace {
 // Returns the loop body, in which 'break' and 'continue' may appear (C23 6.8.6.2p1, 6.8.6.3p1).
 const Statement *parse_loop_body(ParserState &parser, FunctionScopeInfo function) {
   function.break_scope = function.continue_scope = true;
-  return parse_secondary_block(parser, function);
+  const auto body = parse_secondary_block(parser, function);
+  // Control leaves the body for the loop's next step, never for a label.
+  report_pending_fallthroughs(function, parser.ctx);
+  return body;
 }
 
 // 'while' '(' <expression> ')' ';' (C23 6.8.5)

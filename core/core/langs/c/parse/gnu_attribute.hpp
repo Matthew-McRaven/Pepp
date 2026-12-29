@@ -23,17 +23,18 @@ namespace pepp::tc::c {
 
 // <gnu-attributes> ::= <gnu-attribute>*
 // <gnu-attribute> ::= '__attribute__' '(' '(' <gnu-attrib> (',' <gnu-attrib>)* ')' ')'
-// Returns the site of the first '__attribute__', and any deprecated and warn_unused_result attributes. Reports an
-// unsupported attribute as an error and an unknown one as a warning.
+// Returns the site of the first '__attribute__', and any deprecated, fallthrough and warn_unused_result attributes.
+// Reports an unsupported attribute as an error and an unknown one as a warning.
 AttributeSpecifiers parse_gnu_attributes(Cursor &tokens, CompileContext &ctx);
 
 // Returns true if the attribute is known, and reports an error for an unsupported one.
 bool check_gnu_attribute(const Token &word, CompileContext &ctx);
 
 // ['(' [<string-literal>+] ')']
-// Returns any deprecated or warn_unused_result attribute, consuming a clause only after deprecated. Callers must
-// consume the attribute's name first.
-EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx, const Token &word);
+// Adds a deprecated, fallthrough or warn_unused_result attribute to those read so far, consuming only the clause of
+// deprecated. Callers must consume the attribute's name first.
+void parse_gnu_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, const Token &word,
+                                         AttributeSpecifiers &attributes);
 
 // <string-literal>+ (C23 6.4.5)
 // Returns the joined value without its terminating zero, or an empty text for wide characters.

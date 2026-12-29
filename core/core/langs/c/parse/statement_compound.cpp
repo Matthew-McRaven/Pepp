@@ -70,15 +70,6 @@ void record_inline_statics(ScopedSymbolTable &symbols, IdentID function, std::sp
       symbols.record_inline_static({function, declaration.name_site});
 }
 
-// Warn if no label follows a fallthrough declaration (C23 6.7.12.5p1). Also accept a '}' or an attribute specifier,
-// since only the control flow graph shows which item control reaches next.
-void check_fallthrough(ParserState &parser, const AttributeSpecifiers &attributes) {
-  if (!next_is(parser.tokens, Punct::RBrace) && !starts_attribute_specifier(parser.tokens) &&
-      !starts_label(parser.tokens, parser.ctx))
-    report_diagnostic(parser.ctx, attributes.site, Severity::Warning,
-                      "attribute 'fallthrough' not preceding a case label or default label");
-}
-
 // <block-item> ::= [<attribute-specifier-sequence>] (<declaration> | <unlabeled-statement> | <label>) (C23 6.8.2)
 // Returns the block item as a statement.
 Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
@@ -88,18 +79,18 @@ Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &functio
     report_misplaced_statement_attributes(parser, function, attributes);
     return parse_block_item_label(parser, function);
   }
-  // Attributes start a null statement before a ';', and a declaration elsewhere.
   const auto gnu_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
-  attributes.entity.merge(gnu_attributes.entity);
-  if (gnu_attributes.site ? next_is(parser.tokens, Punct::Semi)
-                          : !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols)) {
-    report_misplaced_statement_attributes(parser, function, attributes);
-    const bool is_fallthrough = attributes.contains(StandardAttribute::Fallthrough) && function.innermost_switch &&
-                                next_is(parser.tokens, Punct::Semi);
-    const auto statement = parse_statement(parser, function);
-    if (is_fallthrough) check_fallthrough(parser, attributes);
-    return statement;
+  if ((attributes.site || gnu_attributes.site) && next_is(parser.tokens, Punct::Semi)) {
+    attributes.merge(gnu_attributes);
+    return parse_attribute_declaration(parser, function, attributes);
   }
+  attributes.entity.merge(gnu_attributes.entity);
+  // GNU attributes before anything but a ';' start a declaration.
+  if (!gnu_attributes.site && !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols)) {
+    report_misplaced_statement_attributes(parser, function, attributes);
+    return parse_statement(parser, function);
+  }
+  report_pending_fallthroughs(function, parser.ctx);
   const auto statement = parse_declaration_statement(parser, attributes);
   if (function.inline_function)
     record_inline_statics(parser.symbols, function.inline_function,

@@ -48,13 +48,25 @@ enum class AttributeSubject : u8 {
 struct AttributeSpecifiers {
   // The first '[' or '__attribute__'. Unset without an attribute specifier.
   SourceSite site;
-  // Indexed by StandardAttribute. The site of the attribute's first use, or unset.
+  // Indexed by StandardAttribute. The site of the attribute's first use, or unset. fallthrough is the only GNU
+  // attribute setting one.
   std::array<SourceSite, standard_attributes.size()> attribute_sites;
   // Set by standard and GNU attributes alike.
   EntityAttributes entity;
 
   bool contains(StandardAttribute attribute) const {
     return static_cast<bool>(attribute_sites[static_cast<std::size_t>(attribute)]);
+  }
+  void add(StandardAttribute attribute, SourceSite use) {
+    auto &first = attribute_sites[static_cast<std::size_t>(attribute)];
+    if (!first) first = use;
+  }
+  // Callers must pass the attributes in source order, since the first site and message win.
+  void merge(const AttributeSpecifiers &later) {
+    if (!site) site = later.site;
+    for (std::size_t i = 0; i < attribute_sites.size(); ++i)
+      if (later.attribute_sites[i]) add(static_cast<StandardAttribute>(i), later.attribute_sites[i]);
+    entity.merge(later.entity);
   }
 };
 

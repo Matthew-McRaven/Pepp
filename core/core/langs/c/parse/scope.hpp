@@ -163,6 +163,8 @@ struct SwitchInfo {
   const VariablyModifiedName *variably_modified = nullptr;
   // The number of case labels whose statements enclose the next token.
   u32 case_label_depth = 0;
+  // The fallthrough declarations awaiting the next block item in execution order.
+  std::vector<SourceSite> pending_fallthroughs = {};
 };
 
 // Every case label of a 'switch' may label the same statement, and C23 5.2.4.1p1 requires accepting 1023.

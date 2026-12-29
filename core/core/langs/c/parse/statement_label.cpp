@@ -94,17 +94,32 @@ struct CaseLabelScope {
 Statement parse_label(ParserState &parser, const FunctionScopeInfo &function) {
   const Token &first = parser.tokens.advance();
   const auto keyword = keyword_at(first, parser.ctx);
-  if (!keyword) return parse_identifier_label(parser, first, *function.label_names);
+  if (!keyword) {
+    report_pending_fallthroughs(function, parser.ctx);
+    return parse_identifier_label(parser, first, *function.label_names);
+  }
   // A case or default label may appear only in a switch statement (C23 6.8.1p2).
   else if (!function.innermost_switch) {
     const auto code = keyword == Keyword::Case ? ParseErrorCode::CaseNotInSwitch : ParseErrorCode::DefaultNotInSwitch;
     throw ParseError{code, first};
   }
   auto &switch_info = *function.innermost_switch;
+  switch_info.pending_fallthroughs.clear();
   const auto label = keyword == Keyword::Case ? parse_case_label(parser, first, switch_info)
                                               : parse_default_label(parser.tokens, first, switch_info);
   check_switch_jump(first, switch_info, parser);
   return label;
+}
+
+// Returns the GNU attributes that form an attribute declaration with the next ';', or none. Reports any others that may
+// not appear after the label.
+AttributeSpecifiers parse_gnu_label_attributes(ParserState &parser, const FunctionScopeInfo &function,
+                                               bool is_identifier_label) {
+  const auto attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
+  if (is_identifier_label) report_misplaced_attributes(attributes, AttributeSubject::Label, parser.ctx);
+  else if (next_is(parser.tokens, Punct::Semi)) return attributes;
+  else report_misplaced_statement_attributes(parser, function, attributes);
+  return {};
 }
 
 } // namespace
@@ -117,9 +132,11 @@ bool starts_label(Cursor &tokens, const CompileContext &ctx) {
 
 Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function) {
   const CaseLabelScope case_label(parser, function.innermost_switch);
+  const bool is_identifier_label = !keyword_at(parser.tokens.peek(), parser.ctx);
   auto label = parse_label(parser, function);
-  parse_gnu_attributes(parser.tokens, parser.ctx);
-  const auto substatement = parse_statement(parser, function);
+  const auto gnu_attributes = parse_gnu_label_attributes(parser, function, is_identifier_label);
+  const auto substatement = gnu_attributes.site ? parse_attribute_declaration(parser, function, gnu_attributes)
+                                                : parse_statement(parser, function);
   std::get<LabeledStatement>(label.node).substatement = parser.ctx.long_arena().make<Statement>(substatement);
   return label;
 }
@@ -129,8 +146,9 @@ Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &f
   const bool is_identifier_label = !keyword_at(parser.tokens.peek(), parser.ctx);
   auto label = parse_label(parser, function);
   // In C23, leave GNU attributes after a case or default label for the next declaration.
+  AttributeSpecifiers gnu_attributes;
   if (is_identifier_label || parser.ctx.options().std < LangStandard::C23)
-    parse_gnu_attributes(parser.tokens, parser.ctx);
+    gnu_attributes = parse_gnu_label_attributes(parser, function, is_identifier_label);
   // Attributes start the next block item, so the label takes a null statement (C23 6.8.2p2).
   if (starts_attribute_specifier(parser.tokens) || keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::Attribute)
     return label;
@@ -146,8 +164,9 @@ Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &f
     throw ParseError{code, next};
   }
   // Read a following label as a block item too, since a declaration or '}' may follow it (e.g., 'case 1: case 2: }').
-  const auto substatement =
-      precedes_label ? parse_block_item_label(parser, function) : parse_statement(parser, function);
+  const auto substatement = precedes_label        ? parse_block_item_label(parser, function)
+                            : gnu_attributes.site ? parse_attribute_declaration(parser, function, gnu_attributes)
+                                                  : parse_statement(parser, function);
   std::get<LabeledStatement>(label.node).substatement = parser.ctx.long_arena().make<Statement>(substatement);
   return label;
 }

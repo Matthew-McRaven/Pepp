@@ -14,6 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <utility>
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/statement.hpp"
@@ -29,7 +30,13 @@ const Statement *parse_else_body(ParserState &parser, const FunctionScopeInfo &f
   // The innermost recursive call peeks first, so each 'else' binds to the nearest 'if' (C23 6.8.4.1p3).
   if (keyword_at(parser.tokens.peek(), parser.ctx) != Keyword::Else) return nullptr;
   parser.tokens.advance();
-  return parse_secondary_block(parser, function);
+  if (!function.innermost_switch) return parse_secondary_block(parser, function);
+  // Control never flows from the first block into the 'else', so set aside the declarations pending there.
+  auto &pending = function.innermost_switch->pending_fallthroughs;
+  const auto from_first_block = std::exchange(pending, {});
+  const auto body = parse_secondary_block(parser, function);
+  pending.insert(pending.begin(), from_first_block.begin(), from_first_block.end());
+  return body;
 }
 
 // <expression> (C23 6.5.17)
@@ -68,6 +75,7 @@ Statement parse_switch_statement(ParserState &parser, const FunctionScopeInfo &f
   body_function.break_scope = true;
   body_function.innermost_switch = &switch_info;
   const auto body = parse_secondary_block(parser, body_function);
+  report_pending_fallthroughs(body_function, parser.ctx);
   return Statement{keyword, SwitchStatement{condition, body}};
 }
 

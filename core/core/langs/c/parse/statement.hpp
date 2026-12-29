@@ -30,6 +30,16 @@ namespace pepp::tc::c {
 void report_misplaced_statement_attributes(ParserState &parser, const FunctionScopeInfo &function,
                                            const AttributeSpecifiers &attributes);
 
+// Warn about each pending fallthrough declaration of the innermost switch, and clear the list. Callers must have ruled
+// out a case or default label as the next block item (C23 6.7.12.5p1).
+void report_pending_fallthroughs(const FunctionScopeInfo &function, CompileContext &ctx);
+
+// <attribute-declaration> ::= <attribute-specifier-sequence> ';' (C23 6.7p1)
+// Returns a null statement, and makes a fallthrough declaration pending. Callers must consume the standard or GNU
+// attributes first. The next token must be the ';'.
+Statement parse_attribute_declaration(ParserState &parser, const FunctionScopeInfo &function,
+                                      const AttributeSpecifiers &attributes);
+
 // <statement> ::= [<attribute-specifier-sequence>] (<labeled-statement> | <unlabeled-statement>) (C23 6.8p1)
 // Returns the statement. Rejects a declaration.
 Statement parse_statement(ParserState &parser, const FunctionScopeInfo &function);
@@ -68,7 +78,7 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
 // attributes.
 Statement parse_declaration_statement(ParserState &parser, const AttributeSpecifiers &attributes);
 
-// <expression-statement> ::= <expression> ';' | <gnu-attributes> ';' (C23 6.8.3)
+// <expression-statement> ::= [<expression>] ';' (C23 6.8.3)
 // Returns the statement, with no expression for a null statement.
 Statement parse_expression_statement(ParserState &parser);
 

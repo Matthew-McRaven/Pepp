@@ -98,9 +98,24 @@ void skip_gnu_attribute_arguments(Cursor &tokens) {
   }
 }
 
+// ['(' [<string-literal>+] ')']
+// Returns any deprecated or warn_unused_result attribute, consuming a clause only after deprecated. Callers must
+// consume the attribute's name first.
+EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx, const Token &word) {
+  const auto name = strip_underscores(word.text);
+  constexpr std::string_view deprecated = name_of(StandardAttribute::Deprecated);
+  constexpr std::string_view unused_result = "warn_unused_result";
+  if (name == unused_result) return {.nodiscard = {unused_result, {}}};
+  else if (name != deprecated) return {};
+  else if (!match(tokens, Punct::LParen)) return {.deprecated = {deprecated, {}}};
+  const auto message = next_is(tokens, Punct::RParen) ? std::string_view{} : parse_attribute_message(tokens, ctx);
+  expect_punct(tokens, Punct::RParen);
+  return {.deprecated = {deprecated, message}};
+}
+
 // <gnu-attrib> ::= [<any-word> ['(' <gnu-attribute-arguments> ')']]
 // <any-word> ::= <identifier> | <keyword>
-void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx, EntityAttributes &attributes) {
+void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx, AttributeSpecifiers &attributes) {
   if (next_is(tokens, Punct::Comma) || next_is(tokens, Punct::RParen)) return;
   else if (tokens.peek().category != lex::TokenCategory::Identifier)
     throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
@@ -108,7 +123,7 @@ void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx, EntityAttributes &att
   if (!check_gnu_attribute(word, ctx))
     report_diagnostic(ctx, word, Severity::Warning,
                       fmt::format("'{}' attribute directive ignored", strip_underscores(word.text)));
-  attributes.merge(parse_gnu_entity_attribute(tokens, ctx, word));
+  parse_gnu_attribute_argument_clause(tokens, ctx, word, attributes);
   skip_gnu_attribute_arguments(tokens);
 }
 
@@ -122,7 +137,7 @@ AttributeSpecifiers parse_gnu_attributes(Cursor &tokens, CompileContext &ctx) {
     expect_punct(tokens, Punct::LParen);
     expect_punct(tokens, Punct::LParen);
     do {
-      parse_gnu_attrib(tokens, ctx, attributes.entity);
+      parse_gnu_attrib(tokens, ctx, attributes);
     } while (match(tokens, Punct::Comma));
     expect_punct(tokens, Punct::RParen);
     expect_punct(tokens, Punct::RParen);
@@ -137,16 +152,11 @@ bool check_gnu_attribute(const Token &word, CompileContext &ctx) {
   return is_unsupported || std::ranges::contains(accepted_attributes, name);
 }
 
-EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx, const Token &word) {
-  const auto name = strip_underscores(word.text);
-  constexpr std::string_view deprecated = name_of(StandardAttribute::Deprecated);
-  constexpr std::string_view unused_result = "warn_unused_result";
-  if (name == unused_result) return {.nodiscard = {unused_result, {}}};
-  else if (name != deprecated) return {};
-  else if (!match(tokens, Punct::LParen)) return {.deprecated = {deprecated, {}}};
-  const auto message = next_is(tokens, Punct::RParen) ? std::string_view{} : parse_attribute_message(tokens, ctx);
-  expect_punct(tokens, Punct::RParen);
-  return {.deprecated = {deprecated, message}};
+void parse_gnu_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, const Token &word,
+                                         AttributeSpecifiers &attributes) {
+  if (strip_underscores(word.text) == name_of(StandardAttribute::Fallthrough))
+    attributes.add(StandardAttribute::Fallthrough, word);
+  attributes.entity.merge(parse_gnu_entity_attribute(tokens, ctx, word));
 }
 
 std::string_view parse_attribute_message(Cursor &tokens, CompileContext &ctx) {
