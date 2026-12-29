@@ -58,9 +58,9 @@ std::string to_string(LexError error, std::string_view text) {
   case LexError::InvalidIdentifier: return "invalid character in identifier";
   case LexError::UnterminatedString: return "unterminated string literal";
   case LexError::InvalidString: return "invalid escape or character in string literal";
-  case LexError::EmptyChar: return "empty character literal";
-  case LexError::UnterminatedChar: return "unterminated character literal";
-  case LexError::InvalidChar: return "invalid character literal";
+  case LexError::EmptyChar: return "empty character constant";
+  case LexError::UnterminatedChar: return "unterminated character constant";
+  case LexError::InvalidChar: return "invalid character constant";
   }
   return {};
 }
