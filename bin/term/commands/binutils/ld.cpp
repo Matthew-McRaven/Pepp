@@ -15,6 +15,7 @@
  */
 
 #include "ld.hpp"
+#include <cstdio>
 #include <fmt/format.h>
 #include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
@@ -27,7 +28,7 @@ int LdTask::run() {
   const bool noinhibit_exec = _options.noinhibit_exec;
   const auto context = pepp::link::do_link(std::move(_options));
   for (const auto &diagnostic : context.diagnostics)
-    fmt::print("ld: {}{}\n", diagnostic.severity == Severity::Warning ? "warning: " : "",
+    fmt::print(stderr, "ld: {}{}\n", diagnostic.severity == Severity::Warning ? "warning: " : "",
                pepp::link::describe(context, diagnostic));
   // As in GNU ld, --noinhibit-exec exits with 0 if the output was written despite errors.
   const bool written = noinhibit_exec && context.output;

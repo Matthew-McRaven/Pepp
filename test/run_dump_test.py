@@ -27,6 +27,7 @@ Valid options lines are as follows:
                               unexpectedly fails the test.
     #cmp: PRODUCED EXPECTED   After the commands, PRODUCED must equal EXPECTED byte for byte.
                               May repeat.
+    #stream: STREAM           Match the expected outputs against only stdout or only stderr.
     # <any non-: here>        Comments.
 - ARGS are split like a shell would, but there are no pipes, redirections, or substitutions.
 
@@ -65,8 +66,9 @@ import subprocess
 import sys
 import tempfile
 
-SINGLE = {"name"}
+SINGLE = {"name", "stream"}
 REPEATABLE = {"run", "cmp"}
+STREAMS = ("stdout", "stderr")
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
 SANITIZER_EXIT = 99  # Sanitizers exit with 1 by default, as pepp-term does for an error.
 
@@ -93,6 +95,7 @@ class Test:
     name: str
     commands: list[Command]
     comparisons: list[tuple[str, str]]
+    streams: tuple[str, ...]
 
     @classmethod
     def parse(cls, path):
@@ -100,9 +103,11 @@ class Test:
         if "run" not in options: raise TestError("needs a run option")
         comparisons = [tuple(shlex.split(line)) for line in options.get("cmp", [])]
         if any(len(pair) != 2 for pair in comparisons): raise TestError("cmp needs two files")
+        streams = (options["stream"],) if "stream" in options else STREAMS
+        if not set(streams) <= set(STREAMS): raise TestError(f"unknown stream {options['stream']}")
         return cls(path=path, name=options.get("name", str(path)),
                    commands=[Command.parse(line) for line in options["run"]],
-                   comparisons=comparisons)
+                   comparisons=comparisons, streams=streams)
 
 
 def read_options(path):
@@ -154,7 +159,7 @@ def execute(test, scratch, argv, verbose=False):
         if result.returncode not in accepted:
             raise TestError(f"{shlex.join(command.arguments)} exited with {result.returncode}\n"
                             f"{result.stdout}{result.stderr}")
-        output += (result.stdout + result.stderr).splitlines()
+        output += "".join(getattr(result, stream) for stream in test.streams).splitlines()
     return output
 
 
