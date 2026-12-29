@@ -40,7 +40,7 @@ struct FormatOptions {
 };
 
 // Helper which formats 4 columns of text using the default column width for pep/10.
-// Insert padding betweens columns when they bleed in to each other, and trims right spaces.
+// Inserts a space after the second column if it fills its width, and trims trailing spaces.
 std::string format_as_columns(const std::string &col0, const std::string &col1, const std::string &col2,
                               const std::string &col3);
 

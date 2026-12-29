@@ -55,7 +55,7 @@ TEST_CASE("New Pep/9 architecture definition matches old definitions",
       INFO("opcode " << it);
       const auto &now = pep::pep9::opcode_plane[it];
       const auto &old = Old::opcode_plane[it];
-      // Non-unary traps fetch their operand specifier as immediate, and the OS rejects modes the trap does not
+      // Nonunary traps fetch their operand specifier as immediate, and the OS rejects modes the trap does not
       // support. The old plane decodes modes, and marks DECI's unsupported ones invalid.
       if (now.opcode == B::NONUNARY_TRAP) {
         CHECK(now.addr_mode == pep::AddrMode::I);

@@ -52,7 +52,7 @@ struct SplitMix64Hash {
   static constexpr u64 hash(u64 x) noexcept { return splitmix64(x); }
 };
 
-// A fixed-size split block Bloom filter which rejects all true negatives at the expense of some false positives.
+// A fixed-size split block Bloom filter which accepts every inserted key and some others.
 // It's based heavily on Apache Parquet's specification.
 // Other useful resources when designing this filter were:
 // Apple, "Split block Bloom filters" (arXiv:2101.01719),  https://arxiv.org/pdf/2101.01719

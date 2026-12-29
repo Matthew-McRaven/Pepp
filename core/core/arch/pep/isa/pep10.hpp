@@ -365,7 +365,7 @@ struct Pep10 {
   static std::string string(Mnemonic mnemonic);
   static std::string string(AddressingMode addr);
   static std::string string(Register reg);
-  // SCALL is a non-unary mnemonic, but a unary opcode;
+  // SCALL is a nonunary mnemonic, but a unary opcode;
   static bool isMnemonicUnary(Mnemonic mnemonic);
   static bool isMnemonicUnary(uint8_t opcode);
   static bool isOpcodeUnary(Mnemonic mnemonic);

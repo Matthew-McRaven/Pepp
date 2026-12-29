@@ -130,7 +130,7 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     CHECK(listing->header.files[0].path == "listing");
     CHECK(listing->next_unit == encoded.size());
 
-    // The compile unit is named after the source unit's file
+    // The compilation unit is named after the source unit's file
     const auto *info = elf.sections[pepp::tc::asmb::debugInfoSection];
     REQUIRE(info != nullptr);
     const auto info_bytes = std::string_view(info->get_data(), info->get_size());

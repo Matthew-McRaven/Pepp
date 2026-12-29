@@ -36,7 +36,6 @@ struct AttributeSpecification {
 };
 
 // One abbreviation declaration, per Section 7.5.3.
-// Serialized as a LEB128 pair, so this struct does not appear in the specification.
 struct Abbreviation {
   u64 code;
   Tags tag;

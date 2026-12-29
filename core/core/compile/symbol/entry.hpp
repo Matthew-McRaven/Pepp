@@ -33,8 +33,8 @@ class AbstractValue;
  *
  * Symbols that are undefined should cause an error during linkage and loading; symbols
  * defined multiple times should cause immediate errors. Some examples of symbol
- * values are: currently undefined (symbol::empty), an address of a line of code
- * (symbol::value_location), or a numeric constant (symbol::value_const)
+ * values are: currently undefined (EmptyValue), an address of a line of code
+ * (LocationValue), or a numeric constant (ConstantValue)
  *
  * As this class exposes all of its data publicly, it is up to the user to
  * ensure that properties such as binding and definition state are updated
@@ -47,7 +47,7 @@ class AbstractValue;
  */
 class Entry {
 public:
-  // Default constructor, assumes value is symbol::value_empty
+  // Default constructor, assumes value is an EmptyValue
   explicit Entry(std::string_view name) noexcept;
   ~Entry() = default;
 

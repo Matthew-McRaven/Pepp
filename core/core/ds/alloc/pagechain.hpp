@@ -110,7 +110,7 @@ private:
 // Class which manages the lifetimes of Buffers and provides ID<=>Buffer mapping.
 // It doesn't enforce any ownership rules, so you could free a still-live buffer.
 // It's a bit of a half-step between the PagedPool and PagedAllocator.
-// Like PagedPool, it doesn't care what you do with the pages, but this class derives from Slab rather than Page to give
+// Like PagedPool, it doesn't care what you do with the pages, but Buffer derives from Slab rather than Page to give
 // nice allocation APIs.
 // Unlike PagedAllocator, it doesn't care about contiguous allocation, nor does it give you global offsets.
 class BufferManager {
@@ -127,8 +127,7 @@ public:
   u16 allocated_buffers() const noexcept;
 
 private:
-  // But 4095 is a valid index you say? Well, indices higher than 2<<INDEX_BITS could never refer to a valid slot,
-  // because they would be out-of-range. So use on of those as a designated "no index" value.
+  // Never a valid index, since an index has only INDEX_BITS bits.
   static constexpr u16 NO_INDEX = 0xFFFF;
 
   // One entry per index ever handed out, up to Buffer::MAX_LIVE_BUFFERS.
@@ -145,7 +144,7 @@ private:
     u16 next_free = NO_INDEX;
     std::unique_ptr<Buffer> storage;
   };
-  // Don't "hand out" ID=0, so we can use is as a nullptr,  With 2^12-2 buffers, we can address ~256MB of code+data in a
+  // Don't "hand out" ID=0, so we can use is as a nullptr,  With 2^12-1 buffers, we can address ~256MB of code+data in a
   // single ringbuffer. Checking if a buffer exists becomes a bounds check on the index and a generation check rather
   // than a hash table lookup.
   std::vector<Slot> _slots;

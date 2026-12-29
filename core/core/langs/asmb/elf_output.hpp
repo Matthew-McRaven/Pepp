@@ -55,7 +55,7 @@ struct DebugLineFiles {
   const pepp::bts::DebugInfoTree *entries = nullptr;
   // The CIE shared by a compiler's functions. Callers must also set context. If null, the file gets no .debug_frame.
   const pepp::bts::CommonInformationEntry *cie = nullptr;
-  // Selects the name and numbering of the assembly's compile unit. Preprocessed text has no file, so it gets no unit.
+  // Selects the name and numbering of the compilation unit. Preprocessed text has no file, so it gets no unit.
   AssemblyOrigin origin = AssemblyOrigin::File;
   // If true, a compiler writes .file and .loc directives into its assembly.
   bool loc_directives = false;

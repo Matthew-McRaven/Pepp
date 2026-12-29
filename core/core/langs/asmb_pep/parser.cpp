@@ -228,7 +228,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
   case D::BURN: {
     auto arg = parse_hex_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
+    // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto burn = _symtab->define(".BURN");
     burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);

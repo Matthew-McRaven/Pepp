@@ -82,7 +82,8 @@ public:
 
   // If parsing succeeded, the formatted source code of the input program. Else nullopt.
   std::optional<std::vector<std::string>> formatted_source;
-  // An entry per requested listing once an ELF was written, even if there were non-fatal errors.
+  // An entry per requested listing once an ELF was written, even if there were non-fatal errors. RISC-V supplies only
+  // ListingKind::Assembler.
   std::map<asmb::ListingKind, asmb::Listing> listings;
   // Format a requested listing with the addresses and object code of the ELF file.
   std::expected<std::vector<std::string>, std::string> listing(asmb::ListingKind kind = asmb::ListingKind::Assembler);

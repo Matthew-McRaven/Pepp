@@ -47,7 +47,7 @@ int Addr2LineTask::run() {
     }
     for (auto it = first; it != last; ++it) searched.push_back(&it->second);
   } else {
-    // Skip tables whose compile unit has no addresses, so that a listing does not shadow its source.
+    // Skip tables whose compilation unit has no addresses, so that a listing does not shadow its source.
     const auto files = std::visit([](const auto &file) { return pepp::bts::files_with_addresses(*file); }, *elf);
     if (files)
       for (const auto &[name, table] : *tables)

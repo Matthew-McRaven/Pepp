@@ -29,7 +29,7 @@ namespace pepp::bts {
  *   https://flapenguin.me/elf-dt-hash
  *   https://refspecs.linuxfoundation.org/elf/gabi4+/ch5.dynamic.html#hash
  *
- * Hash table has 2 u32 headers: nbuckets, symndx, maskwords, shift.
+ * Hash table has 2 u32 headers: nbuckets, nchains.
  * layout is roughly:
  * template <ElfBits B> struct {
  *   u32 nbuckets, nchains;

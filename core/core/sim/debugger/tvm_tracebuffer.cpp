@@ -22,8 +22,6 @@ static_assert(std::bidirectional_iterator<TraceBuffer::Iterator>);
 // --- Node ---
 
 void TraceBuffer::Node::reset(pepp::bts::BufferManager &mgr) {
-  // acknowledge() is the only caller, and it already ensures that all recordings are closed. This is just being
-  // defensive.
   assert(open == 0 && "reset() of a slot with open recordings");
   if (code) code->clear();
   // Return pages to pool while keeping the map entries
@@ -167,8 +165,7 @@ void TraceBuffer::abort(Device::ID initiator) {
   auto *rec = find_recording(initiator);
   if (rec == nullptr || !rec->active) return;
   // Release the reservation, and revert the claimed ordinal. This executes inside Recorder::Instruction's destructor,
-  // where a throw would std::terminate. We still throw because of asserts, but if you hit this assert, fix your buggy
-  // program.
+  // where a throw would std::terminate.
   auto &node = node_at(rec->slot);
   assert(node.open > 0 && "abort() without a matching begin() reservation");
   assert(rec->ordinal + 1 == node.count && "Can only abort most recent recording");
@@ -291,7 +288,7 @@ void TraceBuffer::acknowledge(Cursor up_to) {
     node.reset(*_mgr);
     _tail++;
   }
-  // Reset watermarks that are now below the current occupancy.
+  // Re-arm each watermark whose threshold is above the current occupancy.
   float occ = ring_occupancy();
   for (auto &wm : _watermarks) {
     if (occ < wm.threshold)
@@ -522,7 +519,7 @@ tvm::ProgramLocation TraceBuffer::decode_location(bits::span<const u8> in, tvm::
 }
 
 u16 TraceBuffer::group_of(const Node &node, u16 ordinal) {
-  // Find the last group which starts with an ordinal less than this one (e.g., greatest lower bound).
+  // Find the last group which starts at or before this ordinal.
   if (node.groups == 0) throw std::out_of_range("group_of() called on a slot with no groups");
   const auto first = node.group_first_ordinal.begin();
   const auto at = std::upper_bound(first, first + node.groups, ordinal);

@@ -76,7 +76,7 @@ private:
   // Execute the system until it halts or max_steps ticks have elapsed.
   // Non-0 return should terminate this process.
   int do_run(System &system);
-  // Print the registers and fields of --print-reg as well as copying memory-mapped output to the correct files.
+  // Print the registers and fields of --print-reg.
   int do_print(System &system);
 
   Options &_opts;

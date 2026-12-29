@@ -213,7 +213,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       CHECK(sec->get_address() == 0);
     }
 
-    // The two line number sections each hold one DWARF 5 unit, mapping addresses back to 1-indexed lines.
+    // .debug_line holds two DWARF 5 units, each mapping addresses back to 1-indexed lines.
     const auto encoded = bytes_of(elf, pepp::tc::asmb::debugLineSection);
     const auto source_unit = pepp::bts::parse_line_program_unit<pepp::bts::ElfEndian::be>(encoded, 0);
     REQUIRE(source_unit.has_value());

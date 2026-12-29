@@ -103,10 +103,10 @@ TEST_CASE("RV32C", "[scope:sim][kind:int][arch:rv]") {
       CHECK(b);
     }
   }
-  SECTION("C.SLLI") { // C.SLLI imm = [0, 31] CI_CODE(0b011, 0b10):
+  SECTION("C.SLLI") { // C.SLLI imm = [0, 31] CI_CODE(0b000, 0b10):
     for (int i = 0; i < 32; i++) {
       riscv::InstructionCI ci{};
-      ci.opcode = 0b10; // Quadrant 1
+      ci.opcode = 0b10; // Quadrant 2
       ci.funct3 = 0x0;  // OP: SLLI
       ci.rd = 0xA;      // A0
       ci.imm1 = i;

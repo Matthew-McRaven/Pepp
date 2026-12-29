@@ -291,7 +291,7 @@ void PepISA3CPU::handle(Op opcode) {
   case ROL: return handle_rolr(this, opcode.target);
   case ROR: return handle_rorr(this, opcode.target);
   case SCALL: return handle_scall(this);
-  // A non-unary first reads OS. PC then points to first byte of subsequent instruction.
+  // A nonunary first reads OS. PC then points to first byte of subsequent instruction.
   case NONUNARY_TRAP: operand_value_word(); [[fallthrough]];
   case UNARY_TRAP: return handle_trap(this);
   case BR: return handle_unconditional_branch(this, opcode, operand_value_word());

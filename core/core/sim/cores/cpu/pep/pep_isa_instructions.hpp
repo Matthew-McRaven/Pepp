@@ -12,7 +12,7 @@ using Op = pep::Operation;
 // Read word at Mem[PC] and store to OS, incrementing PC by 2.
 // Return the /address/ of the operand value, which is usable for both load and store instructions.
 // For store-type operands, this is the address you write to. For load-type operands, you will need to read from this
-// address to get the actual operand specifier.
+// address to get the actual operand.
 u16 decode_op_addr(PepISA3CPU *self, pep::AddrMode addr);
 // Read word at Mem[PC] and store to OS, incrementing PC by 2. Return the /value/ of the operand, which is usable for
 // load-type instructions. This is an optimization over decode_op_addr, which incurrs an extra memory read for load-type
@@ -42,7 +42,7 @@ void handle_rorr(PepISA3CPU *self, pep::Register reg);
 enum class BranchCondition { UNCONDITIONAL, LE, LT, EQ, NE, GE, GT, V, C };
 
 void handle_scall(PepISA3CPU *self);
-// Push Pep/9's 10-byte trap frame and jump to the trap handler. A non-unary trap must first read its operand specifier.
+// Push Pep/9's 10-byte trap frame and jump to the trap handler. A nonunary trap must first read its operand specifier.
 void handle_trap(PepISA3CPU *self);
 void handle_branch(PepISA3CPU *self, Op op, BranchCondition cond, u16 op_val);
 // Specialization of handle_branch() which executes more efficiently.

@@ -32,7 +32,7 @@ std::vector<u8> bytes_of(const AStorage &s) {
 }
 } // namespace
 
-TEST_CASE("DWARF abbreviations and compile units", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
+TEST_CASE("DWARF abbreviations and compilation units", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum Tags;
   using enum AttributeNames;
   using enum AttributeForms;
@@ -81,7 +81,7 @@ TEST_CASE("DWARF abbreviations and compile units", "[scope:core][scope:core.form
   const std::vector<u8> expected{
       // Section 7.5.1.1 items 1-5: unit_length (24), version, unit_type, address_size, debug_abbrev_offset.
       0x00, 0x00, 0x00, 0x18, 0x00, 0x05, byte(UnitTypes::DW_UT_compile), 0x02, 0x00, 0x00, 0x00, 0x01,
-      code(0), 'a', '.', 'p', 'e', 'p', 0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, // compile unit
+      code(0), 'a', '.', 'p', 'e', 'p', 0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, // compilation unit
       code(1), 0x01,                                                                   // base type
       0x00,                                                                            // null entry
   };

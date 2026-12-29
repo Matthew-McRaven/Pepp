@@ -279,7 +279,7 @@ constexpr std::pair<std::array<Opcode, 256>, isa::OpcodePlane> initOpcodes() {
   bh[(uint8_t)M::NOP0] = {.behavior = isa::SharedOpBehavior::UNARY_TRAP, .addr = isa::SharedAddrMode::Unary};
   mn[(uint8_t)M::NOP1] = {.instr = {.mnemon = M::NOP1, .type = T::N_none, .unary = 1}, .mode = AM::NONE, .valid = true};
   bh[(uint8_t)M::NOP1] = {.behavior = isa::SharedOpBehavior::UNARY_TRAP, .addr = isa::SharedAddrMode::Unary};
-  // Add non-unary traps, and patch up the non-unary traps' addressing modes.
+  // Add nonunary traps, and patch up the nonunary traps' addressing modes.
   add_all({.mnemon = M::NOP, .type = T::AAA_i, .unary = 1});
   bh_all_aaa(static_cast<uint8_t>(M::NOP), isa::SharedOpBehavior::NONUNARY_TRAP);
   add_all({.mnemon = M::DECI, .type = T::AAA_noi, .unary = 1});
@@ -394,7 +394,7 @@ struct Pep9 {
   static std::string string(Mnemonic mnemonic);
   static std::string string(AddressingMode addr);
   static std::string string(Register reg);
-  // SCALL is a non-unary mnemonic, but a unary opcode;
+  // SCALL is a nonunary mnemonic, but a unary opcode;
   static bool isMnemonicUnary(Mnemonic mnemonic);
   static bool isMnemonicUnary(uint8_t opcode);
   static bool isOpcodeUnary(Mnemonic mnemonic);

@@ -134,7 +134,7 @@ constexpr OpcodePlane make_opcode_plane(std::span<const InstructionDefinition> r
     for (u8 offset = 0; offset < opcode_count(row.low_bits); offset++) {
       auto &op = plane[row.base + offset];
       if (op.opcode != SharedOpBehavior::INVALID) throw std::logic_error("Overlapping opcodes");
-      // Non-unary traps fetch the operand specifier as an immediate into OS. This advancs the PC by 2 automatically.
+      // Nonunary traps fetch the operand specifier as an immediate into OS. This advances the PC by 2 automatically.
       auto mode = low_bit_mode(row.low_bits, offset);
       // Stores disallow immediate addressing. Keep the ,i variant INVALID.
       if (is_store(row.behavior) && mode == AddrMode::I) continue;

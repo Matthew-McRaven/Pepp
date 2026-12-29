@@ -72,7 +72,7 @@ defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<Machi
 // Returns all undefined symbols of a table.
 std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::LeafTable &table);
 
-// Write the attributes shared by every compile unit.
+// Write the attributes shared by every compilation unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, std::string_view name) {
   unit.value({.string = name});
@@ -123,9 +123,9 @@ size_t write_range_list(DwarfOutput<B, E> &out,
   return list;
 }
 
-// Write the source's compile unit. abbrev_offset, line_unit, range_list, and macro_unit are offsets into .debug_abbrev,
-// .debug_line, .debug_rnglists, and .debug_macro. Write symbols, then a declaration for each name in declarations, as
-// children of the unit.
+// Write the source's compilation unit. abbrev_offset, line_unit, range_list, and macro_unit are offsets into
+// .debug_abbrev, .debug_line, .debug_rnglists, and .debug_macro. Write symbols, then a declaration for each name in
+// declarations, as children of the unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit,
                        size_t range_list, size_t macro_unit, bits::span<const detail::DefinedSymbol> symbols,
@@ -143,7 +143,7 @@ void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string
   for (const auto declaration : declarations) unit.child(detail::unit_abbreviations[5]).value({.string = declaration});
 }
 
-// Write a compile unit with a line table but no DW_AT_ranges or DW_AT_macros.
+// Write a compilation unit with a line table but no DW_AT_ranges or DW_AT_macros.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
                                  size_t line_unit) {

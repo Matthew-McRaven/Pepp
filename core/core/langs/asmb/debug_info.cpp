@@ -29,7 +29,7 @@
 #include "core/langs/asmb/context.hpp"
 
 namespace {
-// The source compile unit's attributes, from Section 3.1.1. The order matches that of GNU as, with the addition of
+// The source compilation unit's attributes, from Section 3.1.1. The order matches that of GNU as, with the addition of
 // DW_AT_macros.
 constexpr auto unit_attributes = std::to_array<pepp::bts::AttributeSpecification>({
     {pepp::bts::AttributeNames::DW_AT_stmt_list, pepp::bts::AttributeForms::DW_FORM_sec_offset},
@@ -40,7 +40,7 @@ constexpr auto unit_attributes = std::to_array<pepp::bts::AttributeSpecification
     {pepp::bts::AttributeNames::DW_AT_producer, pepp::bts::AttributeForms::DW_FORM_string},
     {pepp::bts::AttributeNames::DW_AT_language, pepp::bts::AttributeForms::DW_FORM_data2},
 });
-// A listing compile unit lacks DW_AT_ranges, causing address lookups to resolve to the source unit.
+// A listing compilation unit lacks DW_AT_ranges, causing address lookups to resolve to the source unit.
 constexpr auto listing_unit_attributes = std::to_array<pepp::bts::AttributeSpecification>({
     {pepp::bts::AttributeNames::DW_AT_stmt_list, pepp::bts::AttributeForms::DW_FORM_sec_offset},
     {pepp::bts::AttributeNames::DW_AT_name, pepp::bts::AttributeForms::DW_FORM_string},

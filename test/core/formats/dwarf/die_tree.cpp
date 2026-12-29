@@ -22,7 +22,8 @@
 
 using namespace pepp::bts;
 
-TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
+TEST_CASE("DWARF compilation units written from a tree",
+          "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum Tags;
   using enum AttributeNames;
   using enum AttributeForms;

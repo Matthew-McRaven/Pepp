@@ -117,8 +117,8 @@ std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tabl
   return read_line_tables(ElfLineSection(elf));
 }
 
-// Returns the DW_AT_name of every compile unit with code addresses. Per Section 2.17, those units have DW_AT_low_pc or
-// DW_AT_ranges.
+// Returns the DW_AT_name of every compilation unit with code addresses. Per Section 2.17, those units have DW_AT_low_pc
+// or DW_AT_ranges.
 template <ElfBits B, ElfEndian E>
 std::expected<std::set<std::string>, std::string> files_with_addresses(const PackedElf<B, E> &elf) {
   using enum AttributeNames;

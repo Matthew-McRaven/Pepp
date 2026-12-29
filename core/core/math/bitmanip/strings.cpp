@@ -108,7 +108,7 @@ std::optional<bits::Radix> suffix_radix(char c) {
   }
 }
 
-// The following suffixes multiply the result by 2<<result
+// The following suffixes multiply the integer by 1<<result
 std::optional<int> multiplier_shift(std::string_view rest) {
   if (rest.empty()) return 0;
   else if (rest.size() != 1) return std::nullopt;

@@ -98,7 +98,7 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
 // Format a listing, reading each line's object code from elf. Fails on mismatches between the line table and text.
 std::expected<std::vector<std::string>, std::string> format_listing(const pepp::bts::AnyInputElf &elf,
                                                                     const Listing &listing);
-// Format a listing, using rows as the line table rather than reading it from the ELF.
+// Format a listing, using rows as the line table rather than the listing's own.
 std::expected<std::vector<std::string>, std::string>
 format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows, const Listing &listing);
 
