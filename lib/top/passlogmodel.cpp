@@ -20,7 +20,7 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 
 namespace {

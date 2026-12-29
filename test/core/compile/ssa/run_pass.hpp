@@ -20,7 +20,7 @@
 #include <catch/catch.hpp>
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
@@ -35,8 +35,8 @@ inline pepp::tc::observe::PassLog run_module_pass(pepp::tc::ssa::Module &module,
   module.form = form;
   pepp::tc::observe::PassLog log;
   pepp::tc::ssa::PassContext context(sources, {pass});
-  const pepp::tc::ssa::PassSnapshotOptions snapshots{.capture = pepp::tc::ssa::PassCaptureMode::EveryPass};
-  pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.snapshots = &snapshots});
+  const pepp::tc::ssa::PrintIROptions print_ir{.mode = pepp::tc::ssa::PrintIRMode::EveryPass};
+  pepp::tc::ssa::run_passes(module, std::array{pass}, log, context, {.print_ir = &print_ir, .verify_each = true});
   return log;
 }
 

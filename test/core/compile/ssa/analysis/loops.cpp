@@ -24,7 +24,7 @@
 TEST_CASE("IL loops", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  // Two nested loops. The inner loop has two back edges, and an unreachable block jumps into it.
+  // Two nested loops. The inner loop has two back edges.
   Module module;
   pepp::tc::support::SourceFileTable sources;
   const Function &fn = parse_function(R"(define @f() {
@@ -42,8 +42,6 @@ TEST_CASE("IL loops", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   jump ^outer
 ^done:
   ret
-^dead:
-  jump ^inner
 }
 )",
                                       module, sources);
@@ -54,13 +52,12 @@ TEST_CASE("IL loops", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const Block *tail = find_block(fn, module, "tail");
   const Block *latch = find_block(fn, module, "latch");
   const Block *done = find_block(fn, module, "done");
-  const Block *dead = find_block(fn, module, "dead");
 
   const LoopInfo loops(fn, ControlFlowGraph(fn));
   CHECK(std::ranges::equal(loops.blocks(outer), std::array{outer, inner, body, tail, latch}));
   CHECK(std::ranges::equal(loops.blocks(inner), std::array{inner, body, tail}));
   CHECK(loops.blocks(body).empty());
-  for (const Block *block : {start, done, dead}) CHECK(loops.loop_weight(block) == 1);
+  for (const Block *block : {start, done}) CHECK(loops.loop_weight(block) == 1);
   for (const Block *block : {outer, latch}) CHECK(loops.loop_weight(block) == 10);
   for (const Block *block : {inner, body, tail}) CHECK(loops.loop_weight(block) == 100);
 }

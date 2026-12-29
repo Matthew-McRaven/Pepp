@@ -14,27 +14,16 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
+#include "core/compile/ir_ssa/analysis/cfg.hpp"
 
 namespace pepp::tc::ssa {
 
-class PassContext;
-struct Module;
-
-enum class TailRecursionCounter : u32 {
-  TailCallsEliminated = first_pass_counter,
-  AccumulatorsAdded,
-  Count,
-};
-
-inline constexpr auto tail_recursion_counter_names =
-    pass_counter_names<TailRecursionCounter>("tail_calls_eliminated", "accumulators_added");
-
-// Replaces each self-recursive tail call by a jump to a new loop header, after LLVM's TailRecursionElimination. Also
-// replaces calls whose results reach a ret through one integer `add`, `or`, `xor` or `mul` per function.
-void eliminate_tail_recursion(Function &fn, const Module &module, PassContext &context);
+void remove_unreachable_blocks(Function &fn) {
+  const bts::DynamicBitset reachable = find_reachable_blocks(fn);
+  std::erase_if(fn.blocks, [&](const Block *block) { return !reachable.test(block->id); });
+  renumber_blocks(fn);
+}
 
 } // namespace pepp::tc::ssa

@@ -23,11 +23,14 @@ a counter found in only one file. A ratio is before / after, so it exceeds 1 if 
 the ratios weighs every program equally, while a long program dominates the total. Each table ends with a mean over the
 programs not marked as benchmarks in manifest.json, then one over the benchmarks. The files may come from different
 levels or cc flags. Needs no pepp-term.
+
+Like diff, exits with 0 if it finds no difference, with 1 if it finds one, and with 2 if it cannot read a file.
 """
 
 import argparse
 import json
 import pathlib
+import sys
 
 from manifest import MANIFEST, benchmark_names, read_manifest
 from tables import format_delta, harmonic_mean, print_rows
@@ -65,28 +68,35 @@ def print_table(counter, counts, benchmarks):
 
 
 def print_unmatched(before, after):
-    """Prints a line for each program or counter found in only one file."""
+    """Prints a line for each program or counter found in only one file, and returns whether there are any."""
     for name in sorted(before ^ after):
         origin = "first" if name in before else "second"
         print(f"{name}: only in the {origin} file")
+    return before != after
 
 
 def compare_counters(before, after, benchmarks):
-    """Prints a table for each counter that differs, and a line for each program or counter in only one file."""
-    print_unmatched(before.keys(), after.keys())
+    """Prints each counter that differs and each program or counter in only one file. Returns whether there are any."""
+    differs = print_unmatched(before.keys(), after.keys())
     pairs = {name: (before[name][-1]["counters"], after[name][-1]["counters"]) for name in after if name in before}
     before_counters = {counter for old, _ in pairs.values() for counter in old}
     after_counters = {counter for _, new in pairs.values() for counter in new}
-    print_unmatched(before_counters, after_counters)
+    differs |= print_unmatched(before_counters, after_counters)
     for counter in dict.fromkeys(counter for old, _ in pairs.values() for counter in old if counter in after_counters):
         counts = {name: (old.get(counter, 0), new.get(counter, 0)) for name, (old, new) in pairs.items()}
-        if any(old != new for old, new in counts.values()): print_table(counter, counts, benchmarks)
+        if any(old != new for old, new in counts.values()):
+            print_table(counter, counts, benchmarks)
+            differs = True
+    return differs
 
 
 def run_compare(arguments):
-    compare_counters(json.loads(arguments.before.read_text()), json.loads(arguments.after.read_text()),
-                     benchmark_names(read_manifest(MANIFEST)))
-    return 0
+    try:
+        before, after = (json.loads(path.read_text()) for path in (arguments.before, arguments.after))
+    except (OSError, ValueError) as error:
+        print(f"corpus: {error}", file=sys.stderr)
+        return 2
+    return int(compare_counters(before, after, benchmark_names(read_manifest(MANIFEST))))
 
 
 def add_parser(commands):

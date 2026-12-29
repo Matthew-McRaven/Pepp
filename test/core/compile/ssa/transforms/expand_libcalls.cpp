@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/libcalls.hpp"
+#include "core/compile/ir_ssa/transforms/expand_libcalls.hpp"
 #include <catch/catch.hpp>
 #include <string>
 #include <string_view>

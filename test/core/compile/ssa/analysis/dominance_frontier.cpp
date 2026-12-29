@@ -25,7 +25,7 @@ TEST_CASE("IL dominance frontiers", "[scope:core][scope:core.compile][kind:unit]
   using namespace pepp::tc::ssa;
 
   DiamondLoop shape;
-  auto &[module, sources, fn, start, left, right, join, header, body, done, dead] = shape;
+  auto &[module, sources, fn, start, left, right, join, header, body, done] = shape;
 
   const ControlFlowGraph cfg(fn);
   const DominanceFrontier frontiers(fn, cfg, DominatorTree(fn, cfg));
@@ -34,5 +34,5 @@ TEST_CASE("IL dominance frontiers", "[scope:core][scope:core.compile][kind:unit]
   // The header is in its own frontier because of the back edge.
   CHECK(std::ranges::equal(frontiers.find(header), std::array{header}));
   CHECK(std::ranges::equal(frontiers.find(body), std::array{header}));
-  for (const Block *block : {start, join, done, dead}) CHECK(frontiers.find(block).empty());
+  for (const Block *block : {start, join, done}) CHECK(frontiers.find(block).empty());
 }

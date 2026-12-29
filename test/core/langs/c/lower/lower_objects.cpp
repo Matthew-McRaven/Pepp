@@ -91,16 +91,12 @@ TEST_CASE("C lowering stores each object in a slot",
 )",
                                                   int_class, bytes));
 
-    // A statement after a return goes in an unreachable block. main ends that block with ret 0. A function whose } is
-    // reachable (m) ends with ret undef.
+    // Lowering drops x = 2 after the return, but keeps the slot of x. A function whose } is reachable (m) ends with ret
+    // undef.
     CHECK(function_text(module, 2) == fmt::format(R"(define @main() -> {0} {{
 ^bb0:
   %x = alloc {1} {{align = {1}}} : ({0}) -> {0}
   ret 1
-
-^bb1:
-  store 2, %x : ({0}, {0}) -> ()
-  ret 0
 }}
 )",
                                                   int_class, bytes));

@@ -356,6 +356,12 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
             report(VerifierErrorCode::Argument_Mismatch, terminator_index, names.tmp(successor.args[i].tmp_id()));
     }
   }
+  // An invalid terminator can make other blocks unreachable, so check reachability only in an otherwise valid function.
+  if (!ret.empty()) return ret;
+  const bts::DynamicBitset reachable = find_reachable_blocks(fn);
+  for (const Block *block : fn.blocks)
+    if (!reachable.test(block->id))
+      ret.push_back({VerifierErrorCode::Block_Unreachable, block, std::string(names.block(block))});
   return ret;
 }
 
@@ -413,8 +419,7 @@ std::vector<VerifierError> verify_ssa(const Function &fn, const Module &module) 
     const auto index = def_index(lists, tmp);
     for (const Use &use : lists.uses(tmp))
       // A parameter's index is empty, which compares less than every index.
-      if (cfg.is_reachable(use.point.block) &&
-          (use.point.block == def ? use.point.index <= index : !tree.dominates(def, use.point.block)))
+      if (use.point.block == def ? use.point.index <= index : !tree.dominates(def, use.point.block))
         ret.push_back({.code = VerifierErrorCode::Use_NotDominated,
                        .subject = use.point,
                        .argument = std::string(names.tmp(tmp))});
@@ -468,6 +473,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
   case VerifierErrorCode::Block_Invalid: return "A block is null, or a successor is not a block of the function";
   case VerifierErrorCode::BlockID_Invalid: return "A block's number is not its position in the function";
+  case VerifierErrorCode::Block_Unreachable: return fmt::format("No path from the entry block reaches ^{}", argument);
   case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
   case VerifierErrorCode::EntrySuccessor_Unexpected:
     return fmt::format("The entry block ^{} cannot be a successor", argument);
@@ -522,7 +528,6 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("Parameter %{} is outside the entry block", argument);
   case VerifierErrorCode::Alloc_Dynamic:
     return "In three-address code, an alloc must be in the entry block and have a non-negative constant size";
-  case VerifierErrorCode::Value_Uninitialized: return fmt::format("Value %{} may be used uninitialized", argument);
   case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
   case VerifierErrorCode::Section_Invalid:
     return fmt::format("The section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);

@@ -20,7 +20,8 @@ namespace pepp::tc::ssa {
 
 struct Module;
 
-// Replaces integer mul, div, rem and non-constant shifts with calls to compiler-rt functions, declaring each one.
+// Replaces integer mul, div, rem and non-constant shifts with calls to compiler-rt functions, like LLVM's makeLibCall.
+// Declares each function called.
 void expand_libcalls(Module &module);
 
 } // namespace pepp::tc::ssa

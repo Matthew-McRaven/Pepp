@@ -4,6 +4,8 @@
 #run: cc -E divide.ssa
 #run: cc -O1 -MD divide.ssa
 #run: emu --system pep10 --max-steps 10000 a.out --mmo charOut=-
+# cc converts general IL to SSA form at -O0, even with --opt-disable=ssa.
+#run: cc -c --opt-disable=ssa general.ssa
 #run: il --passes=tac -o tac.ssa divide.ssa
 #run: not cc -c tac.ssa
 

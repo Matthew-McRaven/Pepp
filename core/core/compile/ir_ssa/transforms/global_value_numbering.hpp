@@ -38,8 +38,8 @@
  */
 #pragma once
 
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -62,8 +62,8 @@ inline constexpr auto global_value_numbering_counter_names = pass_counter_names<
     "instructions_merged", "copies_replaced", "block_params_replaced", "instructions_folded", "instructions_simplified",
     "instructions_reassociated", "jumps_folded", "equalities_propagated");
 
-// Redirects the uses of redundant values and folds each `brif` or `switch` on a known value, after QBE's gvn. May
-// leave unreachable blocks. Callers must run global_code_motion() afterwards to restore dominance.
+// Redirects the uses of redundant values, folds each `brif` or `switch` on a known value and removes the blocks this
+// makes unreachable, after QBE's gvn. Callers must run global_code_motion() afterwards to restore dominance.
 void global_value_numbering(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

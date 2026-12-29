@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_ssa/transforms/tail_recursion.hpp"
+#include "core/compile/ir_ssa/transforms/tail_recursion_elimination.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
 #include "../run_pass.hpp"
@@ -80,7 +80,7 @@ TEST_CASE("IL tail recursion elimination selects tail calls", "[scope:core][scop
   };
   for (const auto &[text, eliminated] : rows) {
     INFO(text);
-    CHECK(counter_value(rewrite(text), TailRecursionCounter::TailCallsEliminated) == eliminated);
+    CHECK(counter_value(rewrite(text), TailRecursionEliminationCounter::TailCallsEliminated) == eliminated);
   }
 }
 
@@ -121,7 +121,7 @@ TEST_CASE("IL tail recursion elimination adds a loop header", "[scope:core][scop
   ret %y
 }
 )");
-  CHECK(counter_value(record, TailRecursionCounter::TailCallsEliminated) == 2);
+  CHECK(counter_value(record, TailRecursionEliminationCounter::TailCallsEliminated) == 2);
 }
 
 TEST_CASE("IL tail recursion elimination accumulates through one operation",
@@ -171,6 +171,6 @@ TEST_CASE("IL tail recursion elimination accumulates through one operation",
   ret %2
 }
 )");
-  CHECK(counter_value(record, TailRecursionCounter::TailCallsEliminated) == 2);
-  CHECK(counter_value(record, TailRecursionCounter::AccumulatorsAdded) == 1);
+  CHECK(counter_value(record, TailRecursionEliminationCounter::TailCallsEliminated) == 2);
+  CHECK(counter_value(record, TailRecursionEliminationCounter::AccumulatorsAdded) == 1);
 }

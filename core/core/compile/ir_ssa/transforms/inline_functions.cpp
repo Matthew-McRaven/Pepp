@@ -31,6 +31,7 @@
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
 #include "fmt/format.h"
 
@@ -325,6 +326,8 @@ std::vector<const Function *> inline_calls(InlineFunctionInfo &info) {
   }
   std::vector<Ins> &entry_ins = caller.entry()->ins;
   entry_ins.insert(entry_ins.begin(), info.allocs.begin(), info.allocs.end());
+  // A callee that never returns leaves the code after its call unreachable.
+  if (!inlined.empty()) remove_unreachable_blocks(caller);
   return inlined;
 }
 } // namespace
@@ -351,7 +354,8 @@ void inline_functions(Module &module, PassContext &context) {
     return found != inlined_calls.end() && fn->linkage == Linkage::Internal && !graph.has_address_taken(*fn) &&
            found->second == graph.direct_call_count(*fn);
   });
-  for (const auto &fn : module.functions) context.count(*fn, InlineCounter::CallsInlined, calls_inlined[fn.get()]);
+  for (const auto &fn : module.functions)
+    context.count(*fn, InlineFunctionsCounter::CallsInlined, calls_inlined[fn.get()]);
 }
 
 } // namespace pepp::tc::ssa

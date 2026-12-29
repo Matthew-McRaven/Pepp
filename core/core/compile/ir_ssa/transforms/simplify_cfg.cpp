@@ -44,7 +44,7 @@
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/transforms/parallel_copy.hpp"
-#include "core/compile/ir_ssa/transforms/unreachable_code.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -73,7 +73,7 @@ u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
   for (Block *block : fn.blocks)
     while (block->terminator.op == TerminatorOp::Jump &&
            incoming[block->terminator.successors.front().block->id] == 1) {
-      // The entry block has no predecessor, so a reachable block's only incoming edge is never its own.
+      // The entry block has no predecessor, so a block's only incoming edge is never its own.
       Block &next = *block->terminator.successors.front().block;
       block->ins.insert(block->ins.end(), next.ins.begin(), next.ins.end());
       // Moving the successor's terminator changes only the source of each edge, so the counts need no update.
@@ -86,8 +86,6 @@ u64 merge_blocks(Function &fn, std::span<const u32> incoming) {
 } // namespace
 
 void simplify_cfg(Function &fn, const Module &, PassContext &context) {
-  // Remove unreachable blocks first, since count_incoming_edges() also counts their edges.
-  remove_unreachable_blocks(fn);
   const std::vector<u32> incoming = count_incoming_edges(fn);
   const u64 params_removed = replace_params(fn, incoming);
   const u64 merged = merge_blocks(fn, incoming);

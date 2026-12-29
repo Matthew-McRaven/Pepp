@@ -1,9 +1,9 @@
 #name: ilemu runs a function before and after promote, ssa and legalization
 #run: ilemu --entry=test collatz.ssa
-#run: il --passes=promote,ssa -o collatz.out.ssa collatz.ssa
+#run: il --passes=promote,ssa --verify-each -o collatz.out.ssa collatz.ssa
 #run: ilemu --entry=test collatz.out.ssa
 #run: ilemu collatz.out.ssa
-#run: il --passes=ssa,expand_libcalls -o collatz.legal.ssa collatz.ssa
+#run: il --passes=ssa,expand_libcalls --verify-each -o collatz.legal.ssa collatz.ssa
 #run: ilemu --print-steps collatz.legal.ssa
 
 178

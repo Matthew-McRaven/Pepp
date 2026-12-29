@@ -89,8 +89,9 @@ struct SearchResult {
   std::optional<AvailableValue> above;
   // The blocks inheriting the value from their predecessors.
   std::vector<Block *> inherited;
-  // The values available at block ends, keyed by Block::id.
-  std::map<u32, AvailableValue> end_values;
+  // Indexed by Block::id. The value found at the end of each block, or nullopt. If `above` holds a value, the vector is
+  // empty.
+  std::vector<std::optional<AvailableValue>> end_values;
   // The predecessors needing an inserted load.
   std::vector<Block *> load_preds;
 };

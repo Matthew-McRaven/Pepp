@@ -51,6 +51,7 @@
 #include "core/compile/ir_ssa/memory_access.hpp"
 #include "core/compile/ir_ssa/names.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -159,12 +160,17 @@ void promote(Function &fn, const Module &module, PassContext &context) {
   const Liveness liveness(fn, ControlFlowGraph(fn));
   for (const auto &[alloc, info] : slots)
     if (liveness.live_in(entry).test(info.address.index)) {
+      if (context.keeps_remarks())
+        context.remark(fn, observe::RemarkType::Analysis, "MaybeUninitialized",
+                       fmt::format("%{} may be read before it is stored to", names.tmp(info.address.tmp_id())),
+                       alloc->location());
       alloc->to = info.address;
       alloc->op = Opcode::Copy;
       alloc->cls = *info.cls;
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;
   context.count(fn, PromoteCounter::SlotsPromoted, slots.size());
+  if (!slots.empty()) context.count(fn, PromoteCounter::BlockParamsInserted, build_ssa(fn, module));
 }
 
 } // namespace pepp::tc::ssa

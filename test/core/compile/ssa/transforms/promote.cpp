@@ -111,6 +111,7 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   CHECK(*rewrite(volatile_slot).text == volatile_slot);
 
   // The path from ^start to ^end loads %s before any store, so promote() replaces the alloc with a copy of undef.
+  // build_ssa() then joins both definitions of %s with a parameter of ^end.
   const auto undef_slot = rewrite(R"(define @k(%c: i16) -> i16 {
 ^start:
   %s = alloc 2 {align = 2} : (i16) -> i16
@@ -125,17 +126,20 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   ret %a
 }
 )");
+  CHECK(counter_value(undef_slot, PromoteCounter::BlockParamsInserted) == 1);
+  REQUIRE(undef_slot.remarks.size() == 1);
+  CHECK(undef_slot.remarks[0].message == "%s may be read before it is stored to");
   CHECK(*undef_slot.text == R"(define @k(%c: i16) -> i16 {
 ^start:
   %s = copy undef : (i16) -> i16
-  brif %c, ^then, ^end
+  brif %c, ^then, ^end(%s)
 
 ^then:
-  %s = copy 1 : (i16) -> i16
-  jump ^end
+  %s.1 = copy 1 : (i16) -> i16
+  jump ^end(%s.1)
 
-^end:
-  %a = copy %s : (i16) -> i16
+^end(%s.2: i16):
+  %a = copy %s.2 : (i16) -> i16
   ret %a
 }
 )");

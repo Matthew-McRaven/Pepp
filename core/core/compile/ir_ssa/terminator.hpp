@@ -49,6 +49,7 @@ struct BlockCall {
   Block *block = nullptr;
   // Arguments for the parameters of the block, in the order of Block::params.
   std::vector<Ref> args;
+  bool operator==(const BlockCall &) const = default;
 };
 
 struct Terminator {

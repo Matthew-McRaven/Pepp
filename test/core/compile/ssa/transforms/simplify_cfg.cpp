@@ -25,8 +25,7 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 
   const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::SimplifyCFG); };
 
-  // Removing ^dead leaves ^next with one incoming edge. The add merged into ^start keeps its location, and the new copy
-  // has none.
+  // The add merged into ^start keeps its location, and the new copy has none.
   CHECK(*rewrite(R"(define @f(%x: i32) -> i32 {
 ^start:
   %y = add %x, 1 : (i32, i32) -> i32
@@ -35,9 +34,6 @@ TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][
 ^next(%p: i32):
   %z = add %y, %p {loc = ["f.c", 3, 5]} : (i32, i32) -> i32
   ret %z
-
-^dead:
-  jump ^next(7)
 }
 )")
              .text == R"(define @f(%x: i32) -> i32 {

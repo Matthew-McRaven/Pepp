@@ -33,7 +33,7 @@ std::vector<FunctionRecord> run_inline(std::string_view text) {
   Module module;
   pepp::tc::support::SourceFileTable sources;
   parse_module(text, module, sources);
-  auto log = run_module_pass(module, sources, pepp::tc::Pass::Inline, IlForm::SSA);
+  auto log = run_module_pass(module, sources, pepp::tc::Pass::InlineFunctions, IlForm::SSA);
   return std::move(log.runs.back().functions);
 }
 } // namespace
@@ -103,6 +103,23 @@ define internal @clamp(%x: i16) -> i16 {
 )");
 }
 
+TEST_CASE("IL inlining removes the code after a call that never returns",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  const auto functions = run_inline(R"(define @main(%x: i16) -> i16 {
+^start:
+  call @spin() : () -> ()
+  ret %x
+}
+define internal @spin() {
+^start:
+  jump ^loop
+^loop:
+  jump ^loop
+}
+)");
+  CHECK_FALSE(functions[0].text->contains("ret"));
+}
+
 TEST_CASE("IL inlining of aggregate arguments and results", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   const auto functions = run_inline(R"(!pair = {i16, i16}
 declare @sink(i16)
@@ -129,7 +146,7 @@ define internal @pick(%c: i16) -> !pair {
 define internal @drop() -> !pair { ^start: ret @zero }
 )");
   const auto &caller = functions[0];
-  CHECK(counter_value(caller, InlineCounter::CallsInlined) == 3);
+  CHECK(counter_value(caller, InlineFunctionsCounter::CallsInlined) == 3);
   // Blits copy the byval argument and the value returned by each ret of @pick.
   CHECK(caller.counters[opcode_counter(Opcode::Blit)] == 3);
   // The slots are for the byval copy, %own and the result of @pick, but nothing for the unused result of @drop.
@@ -173,7 +190,7 @@ define internal @other(%q: i16 {byval = !pair}) { ^start: ret }
 )");
   CHECK(functions.size() == 10);
   const auto &caller = functions[0];
-  CHECK(counter_value(caller, InlineCounter::CallsInlined) == 0);
+  CHECK(counter_value(caller, InlineFunctionsCounter::CallsInlined) == 0);
   const auto remark_names = caller.remarks | std::views::transform(&pepp::tc::observe::Remark::name);
   CHECK(std::ranges::equal(remark_names,
                            std::vector<std::string>{"Recursive", "CommonLinkage", "Variadic", "DynamicAlloc",
@@ -225,7 +242,7 @@ define @slots(%x: i16) {
   for (const auto &remark : functions[0].remarks)
     if (remark.type == pepp::tc::observe::RemarkType::Missed) missed.push_back(remark.message);
   CHECK(missed == std::vector<std::string>{"@costly not inlined because its cost 16 exceeds the threshold 15"});
-  CHECK(counter_value(functions[0], InlineCounter::CallsInlined) == 6);
+  CHECK(counter_value(functions[0], InlineFunctionsCounter::CallsInlined) == 6);
   // The count includes the call of @c inlined into @b.
-  CHECK(counter_value(functions[3], InlineCounter::CallsInlined) == 2);
+  CHECK(counter_value(functions[3], InlineFunctionsCounter::CallsInlined) == 2);
 }

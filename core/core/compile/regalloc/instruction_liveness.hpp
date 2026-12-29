@@ -23,24 +23,24 @@
 #include "core/ds/graph/vec_graph.hpp"
 #include "core/integers.h"
 
-namespace pepp::tc::ssa {
+namespace pepp::tc::regalloc {
 
 // The temporaries live after each instruction and terminator. A temporary dies at an instruction or terminator that
 // reads or writes it, if live_after() omits it. For example, at `%b = copy %a`, %a dies if nothing reads its value
 // afterwards, and %b dies at once if nothing reads its value. Any change to the function invalidates the liveness.
 class InstructionLiveness {
 public:
-  InstructionLiveness(const Function &fn, const Liveness &liveness);
+  InstructionLiveness(const ssa::Function &fn, const ssa::Liveness &liveness);
   // Returns temporaries in increasing TmpID order. After a terminator, they are those of Liveness::live_out(), which
   // include the terminator's arguments.
-  std::span<const TmpID> live_after(ProgramPoint point) const;
+  std::span<const ssa::TmpID> live_after(ssa::ProgramPoint point) const;
 
 private:
   // Indexed by Block::id. The position of the block's first instruction or terminator, counting instructions and
   // terminators in layout order.
   std::vector<u32> _first_positions;
   // Indexed by position.
-  bts::VecGraph<TmpID> _live_after;
+  bts::VecGraph<ssa::TmpID> _live_after;
 };
 
-} // namespace pepp::tc::ssa
+} // namespace pepp::tc::regalloc

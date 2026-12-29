@@ -19,10 +19,10 @@
 #include <catch/catch.hpp>
 #include <utility>
 #include <vector>
-#include "core/compile/observe/pass_log.hpp"
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/il_form.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
+#include "core/compile/observe/pass_log.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:core.compile][kind:int][arch:*]") {
@@ -33,17 +33,19 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   parse_function(R"(define @f(%arg: i16) -> i16 {
 ^start:
   %product = mul %arg, 3 : (i16, i16) -> i16
+  jump ^end
+
+^end:
   ret %product
-
-^dead:
-  ret 0
 }
-)", module, sources);
+)",
+                 module, sources);
+  module.form = IlForm::SSA;
 
-  constexpr std::array passes{Pass::RemoveUnreachableBlocks, Pass::ExpandLibcalls};
+  constexpr std::array passes{Pass::SimplifyCFG, Pass::ExpandLibcalls};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
-  run_passes(module, passes, log, context);
+  run_passes(module, passes, log, context, {.verify_each = true});
   REQUIRE(log.runs.size() == 3);
   CHECK(log.runs[0].pass == Pass::Input);
   CHECK(log.runs[1].pass == passes[0]);
@@ -58,9 +60,9 @@ TEST_CASE("SSA pass pipeline records each run in order", "[scope:core][scope:cor
   CHECK(log.runs[1].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 0);
   CHECK(log.runs[2].counters.at(std::to_underlying(IlCounter::RuntimeCalls)) == 1);
 
-  constexpr std::array continuation{Pass::BuildSSA, Pass::RemoveUnreachableBlocks, Pass::Promote, Pass::BuildSSA};
+  constexpr std::array continuation{Pass::Promote, Pass::GlobalValueNumbering, Pass::GlobalCodeMotion};
   CHECK(check_pass_pipeline(continuation, module.form) ==
-        std::vector{IlForm::SSA, IlForm::SSA, IlForm::General, IlForm::SSA});
+        std::vector{IlForm::SSA, IlForm::SSADominanceBroken, IlForm::SSA});
 }
 
 TEST_CASE("SSA checks the full pipeline before recording runs",
@@ -81,7 +83,7 @@ TEST_CASE("SSA checks the full pipeline before recording runs",
                     "run 1 (ssa): expected general or ssa, got ssa_dominance_broken");
 
   // The first pass accepts and preserves TAC, so only the second rejects it.
-  constexpr std::array on_tac{Pass::RemoveUnreachableBlocks, Pass::ExpandLibcalls};
+  constexpr std::array on_tac{Pass::SimplifyJumps, Pass::ExpandLibcalls};
   CHECK_THROWS_WITH(check_pass_pipeline(on_tac, IlForm::TAC),
                     "run 2 (expand_libcalls): expected general or ssa, got tac");
 }
@@ -112,19 +114,15 @@ TEST_CASE("SSA pipeline accepts undef from Promote and ends in TAC form",
 ^done:
   %r = load %slot : (i16) -> i32
   ret %r
-
-^dead:
-  ret 0
 }
 )", module, sources);
+  module.form = IlForm::SSA;
 
-  constexpr std::array passes{
-      Pass::Promote,       Pass::BuildSSA,    Pass::ExpandLibcalls,         Pass::BuildTAC, Pass::SimplifyJumps,
-      Pass::LowerSwitches, Pass::PlaceBlocks, Pass::RemoveUnreachableBlocks};
+  constexpr std::array passes{Pass::Promote,  Pass::ExpandLibcalls, Pass::LowerSwitches,
+                              Pass::BuildTAC, Pass::SimplifyJumps,  Pass::PlaceBlocks};
   pepp::tc::observe::PassLog log;
   PassContext context(sources);
-  // ^loop loads %late before the first store, so Promote introduces undef. run_passes() rejects undef introduced by any
-  // other pass.
-  CHECK_NOTHROW(run_passes(module, passes, log, context));
+  // ^loop loads %late before the first store, so Promote adds undef, which verify_each must accept.
+  CHECK_NOTHROW(run_passes(module, passes, log, context, {.verify_each = true}));
   CHECK(module.form == IlForm::TAC);
 }

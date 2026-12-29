@@ -16,8 +16,8 @@
  */
 #pragma once
 
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -25,17 +25,26 @@ class PassContext;
 struct Module;
 
 enum class StrengthReductionCounter : u32 {
+  // The sum of the counters below.
   StrengthReductions = first_pass_counter,
+  // Includes remainders, and divisors of 1.
+  Pow2DivisionsExpanded,
+  Pow2MulsShifted,
+  MulsDecomposed,
+  RemaindersDecomposed,
+  // Loads and exts that became zero-extensions or copies.
+  DemandedBitsSimplified,
   Count,
 };
 
-inline constexpr auto strength_reduction_counter_names =
-    pass_counter_names<StrengthReductionCounter>("strength_reductions");
+inline constexpr auto strength_reduction_counter_names = pass_counter_names<StrengthReductionCounter>(
+    "strength_reductions", "pow2_divisions_expanded", "pow2_muls_shifted", "muls_decomposed", "remainders_decomposed",
+    "demanded_bits_simplified");
 
-// Rewrites integer mul by a constant as shifts, adds and subs, after GCC's synth_mult. Rewrites div and rem by powers
-// of two as cheaper instructions, and loads and exts as zero-extensions or copies where only their low bits matter,
-// after LLVM's InstCombine and DAGCombiner. Computes any other rem from an earlier quotient in its block, after LLVM's
-// DivRemPairs, if the mul by the divisor becomes shifts.
+// Rewrites mul by a constant as shifts, adds and subs, and div and rem by powers of two as cheaper instructions.
+// Rewrites loads and exts as zero-extensions or copies where only their low bits matter, after LLVM's InstCombine.
+// Computes any other rem from an earlier quotient in its block, after LLVM's DivRemPairs, if the mul by the divisor
+// becomes shifts.
 void strength_reduction(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

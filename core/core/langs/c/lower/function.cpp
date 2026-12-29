@@ -17,6 +17,7 @@
 
 #include "core/langs/c/lower/function.hpp"
 #include <string_view>
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/signature.hpp"
 #include "core/langs/c/lower/statement.hpp"
@@ -55,6 +56,7 @@ lower_function(ModuleState &module_state, const Declaration &declaration) {
   else if (state.builder.current())
     state.builder.place_terminator({ssa::TerminatorOp::Ret, end_value(module.names.text(fn->name), type.result)});
 
+  ssa::remove_unreachable_blocks(*fn);
   return fn;
 }
 

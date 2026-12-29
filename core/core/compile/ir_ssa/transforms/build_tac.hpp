@@ -20,8 +20,8 @@
 
 namespace pepp::tc::ssa {
 
-// Rewrites the function into three-address code (TAC), turning successor arguments into copies and moving integer
-// comparisons into brifs. Adds blocks on edges where needed, and removes nops and unreachable blocks.
+// Rewrites the function into three-address code (TAC). Turns successor arguments into copies, like LLVM's
+// PHIElimination, and moves integer comparisons into brifs. Adds blocks on edges where needed, and removes nops.
 void build_tac(Function &fn);
 
 } // namespace pepp::tc::ssa

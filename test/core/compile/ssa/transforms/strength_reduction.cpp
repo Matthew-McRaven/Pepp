@@ -19,8 +19,23 @@
 #include <catch/catch.hpp>
 #include "../run_pass.hpp"
 
+using namespace pepp::tc::ssa;
+
+namespace {
+// Fails unless the counters match and sum to the total, so list every nonzero counter.
+void check_counters(const pepp::tc::observe::FunctionRecord &record,
+                    std::initializer_list<std::pair<StrengthReductionCounter, u64>> expected) {
+  u64 sum = 0;
+  for (const auto &[counter, value] : expected) {
+    CAPTURE(pass_counter_name(strength_reduction_counter_names, std::to_underlying(counter)));
+    CHECK(counter_value(record, counter) == value);
+    sum += value;
+  }
+  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == sum);
+}
+} // namespace
+
 TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  using namespace pepp::tc::ssa;
   const auto record = run_pass(R"(define @f(%a: i16, %b: i32, %f: f32) -> i16 {
 ^start:
   %mul4 = mul %a, 4 : (i16, i16) -> i16
@@ -45,11 +60,15 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %rem10 = rem %a, 10 : (i16, i16) -> i16
   ; The urem stays, since no udiv precedes it.
   %urem10 = urem %a, 10 : (i16, i16) -> i16
+  %undef10 = mul undef, 10 : (i16, i16) -> i16
   ret %mul4
 }
 )",
                                pepp::tc::Pass::StrengthReduction);
-  CHECK(counter_value(record, StrengthReductionCounter::StrengthReductions) == 15);
+  check_counters(record, {{StrengthReductionCounter::Pow2DivisionsExpanded, 8},
+                          {StrengthReductionCounter::Pow2MulsShifted, 3},
+                          {StrengthReductionCounter::MulsDecomposed, 3},
+                          {StrengthReductionCounter::RemaindersDecomposed, 1}});
   CHECK(*record.text == R"(define @f(%a: i16, %b: i32, %f: f32) -> i16 {
 ^start:
   %mul4 = shl %a, 2 : (i16, i16) -> i16
@@ -91,6 +110,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
   %17 = shl %16, 1 : (i16, i16) -> i16
   %rem10 = sub %a, %17 : (i16, i16) -> i16
   %urem10 = urem %a, 10 : (i16, i16) -> i16
+  %undef10 = mul undef, 10 : (i16, i16) -> i16
   ret %mul4
 }
 )");
@@ -122,7 +142,7 @@ TEST_CASE("IL strength reduction", "[scope:core][scope:core.compile][kind:unit][
 }
 )",
                                  pepp::tc::Pass::StrengthReduction);
-  CHECK(counter_value(compared, StrengthReductionCounter::StrengthReductions) == 5);
+  check_counters(compared, {{StrengthReductionCounter::DemandedBitsSimplified, 5}});
   CHECK(*compared.text == R"(define @g(%p: i16) -> i16 {
 ^start:
   %c = load.u8 %p : (i16) -> i16

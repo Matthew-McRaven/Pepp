@@ -66,6 +66,7 @@ void declare_undefined_functions(ModuleState &module_state) {
 
 void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module &module) {
   module.layout = ctx.layout();
+  module.form = ssa::IlForm::SSA;
   ModuleState module_state(ctx, module);
   for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions})
     for (const Declaration &declaration : declarations)

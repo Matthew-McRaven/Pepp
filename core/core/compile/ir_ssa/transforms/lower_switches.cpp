@@ -21,6 +21,7 @@
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/data_type.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -32,7 +33,7 @@ constexpr u64 optsize_jump_table_density = 40;
 void drop_default_cases(Terminator &terminator) {
   std::size_t kept = 0;
   for (std::size_t i = 0; i < terminator.case_values.size(); ++i)
-    if (terminator.successors[i + 1].block != terminator.successors.front().block) {
+    if (terminator.successors[i + 1] != terminator.successors.front()) {
       terminator.case_values[kept] = terminator.case_values[i];
       terminator.successors[++kept] = terminator.successors[i + 1];
     }
@@ -70,50 +71,49 @@ std::vector<std::vector<std::size_t>> find_jump_tables(const Terminator &termina
   }
 
   std::vector<std::vector<std::size_t>> ret;
-  std::vector<bool> is_single(n);
+  bts::DynamicBitset is_single(n);
   for (std::size_t i = 0; i < n; i = last_element[i] + 1)
-    if (last_element[i] == i) is_single[cases[i].second] = true;
+    if (last_element[i] == i) is_single.set(cases[i].second);
     else {
       std::vector<std::size_t> &table = ret.emplace_back();
       for (std::size_t j = i; j <= last_element[i]; ++j) table.push_back(cases[j].second);
     }
   for (std::size_t i = 0; i < n; ++i)
-    if (is_single[i]) ret.push_back({i});
+    if (is_single.test(i)) ret.push_back({i});
   return ret;
 }
 
 // Adds a block for each test after the first.
 void lower_to_chain(Function &fn, Block &block) {
   const Terminator terminator = block.terminator;
-  Block *const default_block = terminator.successors.front().block;
+  const BlockCall &default_call = terminator.successors.front();
   const ValueClass cls = fn.tmps[terminator.arg.index].cls;
   const std::vector<std::vector<std::size_t>> tests = find_jump_tables(terminator, cls);
   if (tests.empty()) {
-    block.terminator = {TerminatorOp::Jump, {}, {BlockCall{default_block}}};
+    block.terminator = {TerminatorOp::Jump, {}, {default_call}};
     return;
   }
   const Operation equal{Opcode::Cmp, Predicate::Eq, data_type_of(cls)};
   Builder builder(fn);
   Block *current = &block;
   for (std::size_t i = 0; i < tests.size(); ++i) {
-    Block *const next = i + 1 < tests.size() ? fn.new_block(block.name) : default_block;
+    const BlockCall next = i + 1 < tests.size() ? BlockCall{fn.new_block(block.name)} : default_call;
     builder.switch_to_block(current);
     const std::size_t first = tests[i].front();
     if (tests[i].size() == 1) {
-      builder.place_terminator({.op = TerminatorOp::Brif,
-                                .arg = terminator.arg,
-                                .successors = {terminator.successors[first + 1], BlockCall{next}},
-                                .comparison = equal,
-                                .rhs = fn.get_con(Con{terminator.case_values[first]})});
+      const Ref value = fn.get_con(Con{terminator.case_values[first]});
+      const Ref is_equal = builder.place(equal, cls, {terminator.arg, value});
+      builder.place_terminator(
+          {.op = TerminatorOp::Brif, .arg = is_equal, .successors = {terminator.successors[first + 1], next}});
     } else {
-      Terminator table{.op = TerminatorOp::Switch, .arg = terminator.arg, .successors = {BlockCall{next}}};
+      Terminator table{.op = TerminatorOp::Switch, .arg = terminator.arg, .successors = {next}};
       for (const std::size_t index : tests[i]) {
         table.successors.push_back(terminator.successors[index + 1]);
         table.case_values.push_back(terminator.case_values[index]);
       }
       builder.place_terminator(table);
     }
-    current = next;
+    current = next.block;
   }
 }
 

@@ -30,6 +30,7 @@ namespace pepp::tc::ssa {
 enum class VerifierErrorCode : u8 {
   Block_Invalid,
   BlockID_Invalid,
+  Block_Unreachable, // Argument is the block's name without its sigil.
   // An operand, result, argument or parameter is out of range or of the wrong kind.
   Value_Invalid,
   // For the next two, the argument is the successor's name without its sigil.
@@ -92,8 +93,6 @@ enum class VerifierErrorCode : u8 {
   Parameter_Unexpected,
   // Only verify_tac() reports this code, for a non-static alloc.
   Alloc_Dynamic,
-  // Only build_ssa() reports this code. The argument is the temporary's name without its sigil.
-  Value_Uninitialized,
   // A Module declares or defines a symbol more than once. Argument is the symbol without its sigil.
   Symbol_Redefined,
   // The Section of a function or data definition fails is_valid(). Argument is its flags.

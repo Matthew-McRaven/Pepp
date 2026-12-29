@@ -40,8 +40,8 @@
 #include "core/compile/ir_ssa/transforms/available_loads.hpp"
 #include <algorithm>
 #include <expected>
-#include <ranges>
 #include <span>
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
@@ -116,10 +116,7 @@ SearchStep search_top(const SearchState &state, const Block &block, const Memory
   if (base && std::ranges::contains(block.params, base)) return std::unexpected(Clobbered{});
   for (const AddedParam &param : state.added_params[block.id])
     if (param.location == location) return param.available;
-  const auto preds = state.cfg.preds(&block);
-  // An unreachable predecessor has no value to pass.
-  if (preds.empty() || !std::ranges::all_of(preds, [&](const Block *pred) { return state.cfg.is_reachable(pred); }))
-    return std::unexpected(Clobbered{});
+  if (state.cfg.preds(&block).empty()) return std::unexpected(Clobbered{});
   return std::nullopt;
 }
 
@@ -130,7 +127,7 @@ enum class LoadValues : u8 { Use, Skip };
 SearchStep search_instructions(const SearchState &state, SearchPoint point, std::size_t first, LoadValues loads) {
   bool past_blit = false;
   SearchStep ret;
-  // The walk ends, since every cycle of reachable blocks has a join.
+  // The walk ends, since every cycle has a join.
   while (ret && !*ret && (point.index > first || past_blit)) {
     if (point.index > first) {
       const Ins &ins = point.block->ins[--point.index];
@@ -185,6 +182,7 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
     ret.above = **above;
     return ret;
   }
+  ret.end_values.resize(state.added_params.size());
   std::vector<Block *> worklist;
   const auto inherit = [&](Block &to) {
     ret.inherited.push_back(&to);
@@ -193,12 +191,12 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
   };
   inherit(block);
   // Indexed by Block::id.
-  std::vector<bool> searched(state.added_params.size());
+  bts::DynamicBitset searched(state.added_params.size());
   while (!worklist.empty()) {
     Block &next = *worklist.back();
     worklist.pop_back();
-    if (searched[next.id]) continue;
-    searched[next.id] = true;
+    if (searched.test(next.id)) continue;
+    searched.set(next.id);
     if (std::ranges::contains(load_preds, &next)) {
       ret.load_preds.push_back(&next);
       continue;
@@ -211,7 +209,7 @@ std::optional<SearchResult> search_backward(const SearchState &state, const Sear
     SearchStep step = search_instructions(state, {&next, next.ins.size(), load.location}, first, loads);
     if (step && !*step && !is_load_block) step = search_top(state, next, load.location);
     if (!step) return std::nullopt;
-    else if (*step) ret.end_values.emplace(next.id, **step);
+    else if (*step) ret.end_values[next.id] = **step;
     else if (!is_load_block) inherit(next);
   }
   return ret;
@@ -238,7 +236,8 @@ std::optional<SearchResult> search_for_value(const SearchState &state, const Sea
 std::vector<AvailableValue> available_values(const SearchResult &result) {
   std::vector<AvailableValue> ret;
   if (result.above) ret.push_back(*result.above);
-  for (const AvailableValue &available : result.end_values | std::views::values) ret.push_back(available);
+  for (const auto &available : result.end_values)
+    if (available) ret.push_back(*available);
   return ret;
 }
 

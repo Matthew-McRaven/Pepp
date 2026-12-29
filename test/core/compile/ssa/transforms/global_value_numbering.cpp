@@ -121,8 +121,6 @@ TEST_CASE("IL global value numbering merges across blocks and replaces parameter
   store %z, %addr : (i16, i16) -> ()
   store %r, %addr : (i16, i16) -> ()
   ret %d.1
-^dead:
-  jump ^join(%c, %k)
 }
 )");
   CHECK(*record.text == R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
@@ -155,9 +153,6 @@ TEST_CASE("IL global value numbering merges across blocks and replaces parameter
   store %z, %b : (i16, i16) -> ()
   store %x, %b : (i16, i16) -> ()
   ret %d
-
-^dead:
-  jump ^join(%c, 8)
 }
 )");
   CHECK(counter_value(record, GlobalValueNumberingCounter::InstructionsMerged) == 2);
@@ -202,7 +197,7 @@ TEST_CASE("IL global value numbering uses branch conditions and folds jumps",
   CHECK(counter_value(facts_record, GlobalValueNumberingCounter::EqualitiesPropagated) == 5);
   CHECK_NOTHROW(run_pass(*facts_record.text, pepp::tc::Pass::GlobalCodeMotion, IlForm::SSADominanceBroken));
 
-  // 65536 is 0 in i16. %i merges into %j, and folding the brif on %e makes ^no unreachable, so %j moves to ^start.
+  // 65536 is 0 in i16. %i merges into %j, and folding the brif on %e removes ^no, so %j moves to ^start.
   const auto jumps_record = number_values(R"(define @j(%x: i16) -> i16 {
 ^start:
   %k = copy 8 : (i16) -> i16
@@ -223,7 +218,7 @@ TEST_CASE("IL global value numbering uses branch conditions and folds jumps",
   ret %j
 }
 )");
-  CHECK(ret_operands(*jumps_record.text) == std::vector<std::string>{"0", "%j", "%j"});
+  CHECK(ret_operands(*jumps_record.text) == std::vector<std::string>{"%j"});
   CHECK(jumps_record.text->contains("  %j = add %x, 100 : (i16, i16) -> i16\n  jump ^eight\n"));
   CHECK(jumps_record.text->contains("  jump ^wide\n"));
   CHECK(counter_value(jumps_record, GlobalValueNumberingCounter::JumpsFolded) == 3);

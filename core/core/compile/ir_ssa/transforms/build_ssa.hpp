@@ -16,11 +16,9 @@
  */
 #pragma once
 
-#include <vector>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/verifier.hpp"
 
 namespace pepp::tc::ssa {
 
@@ -33,8 +31,10 @@ enum class BuildSSACounter : u32 {
 
 inline constexpr auto build_ssa_counter_names = pass_counter_names<BuildSSACounter>("block_params_inserted");
 
-// Rewrites the function into SSA form, removing unreachable blocks. If some path reads a temporary before any
-// definition, returns an error for each such temporary and skips the rewrite.
-std::vector<VerifierError> build_ssa(Function &fn, const Module &module, PassContext &context);
+// Rewrites the function into SSA form, after QBE's ssa. Throws std::runtime_error if some path reads a temporary
+// before any definition.
+void build_ssa(Function &fn, const Module &module, PassContext &context);
+// Returns the number of inserted block parameters, so that the calling pass records it in its own counter.
+u64 build_ssa(Function &fn, const Module &module);
 
 } // namespace pepp::tc::ssa

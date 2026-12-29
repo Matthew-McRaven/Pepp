@@ -89,7 +89,7 @@ def count_text_bytes(obj, arguments):
 def count_code(program, scratch, flags, arguments):
     """Returns the text_bytes, emu_steps and stack_usage counters of the program's Pep/10 code."""
     obj, elf = pathlib.Path(scratch, "program.o"), pathlib.Path(scratch, "program.elf")
-    run_pepp(arguments.pepp_term, ["cc", *flags, "-c", "-o", obj, program.source], quiet=True)
+    run_pepp(arguments.pepp_term, ["cc", *flags, "--verify-each", "-c", "-o", obj, program.source], quiet=True)
     run_pepp(arguments.pepp_term, ["cc", *flags, "-o", elf, obj], quiet=True)
     ran = run_executable(elf, arguments, "--print-steps", "--print-stack-usage", quiet=True)
     return {"text_bytes": count_text_bytes(obj, arguments), "emu_steps": read_count(ran, "steps"),
@@ -106,7 +106,8 @@ def count_passes(program, il, selection, arguments):
     source_il = il.with_name("input.ssa")
     run_pepp(arguments.pepp_term, ["cc", *cc_flags(arguments), "-O0", "--emit-il", source_il, program.source],
              quiet=True)
-    ran = run_pepp(arguments.pepp_term, ["il", selection, "--save-log=-", "-o", il, source_il], quiet=True)
+    ran = run_pepp(arguments.pepp_term, ["il", selection, "--verify-each", "--save-log=-", "-o", il, source_il],
+                   quiet=True)
     return [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
             for run in json.loads(ran.stdout)["runs"]]
 
@@ -129,7 +130,7 @@ def count_after(program, pass_flags, arguments):
     flags = [*cc_flags(arguments), *pass_flags]
     with tempfile.TemporaryDirectory() as scratch:
         il = pathlib.Path(scratch, "program.ssa")
-        run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-il", il, program.source], quiet=True)
+        run_pepp(arguments.pepp_term, ["cc", *flags, "--verify-each", "--emit-il", il, program.source], quiet=True)
         steps = {"steps": count_steps(il, arguments)}
         return steps | count_code(program, scratch, flags, arguments) if arguments.emu else steps
 

@@ -26,12 +26,12 @@
 #include "core/langs/ssa/printer.hpp"
 
 namespace {
-// Returns the switch and brif lines of a printed function.
-std::string switch_and_brif_lines(std::string_view text) {
+// Returns the switch, cmp and brif lines of a printed function.
+std::string switch_cmp_brif_lines(std::string_view text) {
   std::string ret;
   for (const auto part : std::views::split(text, '\n'))
     if (const std::string_view line(part.begin(), part.end());
-        line.starts_with("  switch ") || line.starts_with("  brif "))
+        line.starts_with("  switch ") || line.contains(" = cmp.") || line.starts_with("  brif "))
       ret.append(line).push_back('\n');
   return ret;
 }
@@ -40,43 +40,40 @@ std::string switch_and_brif_lines(std::string_view text) {
 TEST_CASE("IL switch lowering", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  // The switch in ^start fills 4 of 11 values after losing the case that jumps to its default, so it becomes a chain.
-  // The switch in ^dense fills 4 of 10, since 65534 is -2 as an i16, and stays a switch. The switch in ^wide becomes a
-  // chain only because it is wide. Both cases of the switch in ^none jump to its default, so it becomes a jump.
+  // ^start drops only the case matching its default in block and argument. Its other cases become a chain, since 1, 2,
+  // 3 and 11 fill 4 of 11 values. ^dense stays a switch, filling 4 of 10 since 65534 is -2 as an i16. ^wide becomes a
+  // chain only for its width. ^none becomes a jump, since both cases match its default.
   Module module;
   pepp::tc::support::SourceFileTable sources;
   parse_module(R"(define @f(%x: i16, %w: i32) -> i16 {
 ^start:
-  %r = copy 0 : (i16) -> i16
-  switch %x, ^dense, [1: ^one, 2: ^two, 1000: ^dense, 3: ^one, 11: ^two]
+  switch %x, ^dense(0), [1: ^one, 2: ^two, 1000: ^dense(0), 3: ^one, 11: ^two, 100: ^dense(5)]
 
 ^one:
-  %r = add %r, 1 : (i16, i16) -> i16
-  jump ^dense
+  jump ^dense(1)
 
 ^two:
-  %r = add %r, 2 : (i16, i16) -> i16
-  jump ^dense
+  jump ^dense(2)
 
-^dense:
-  switch %x, ^wide, [-1: ^four, 65534: ^eight, 1: ^four, 7: ^eight]
+^dense(%a: i16):
+  switch %x, ^wide(%a), [-1: ^four, 65534: ^eight, 1: ^four, 7: ^eight]
 
 ^four:
-  %r = add %r, 4 : (i16, i16) -> i16
-  jump ^wide
+  %b = add %a, 4 : (i16, i16) -> i16
+  jump ^wide(%b)
 
 ^eight:
-  %r = add %r, 8 : (i16, i16) -> i16
-  jump ^wide
+  %c = add %a, 8 : (i16, i16) -> i16
+  jump ^wide(%c)
 
-^wide:
-  switch %w, ^none, [65536: ^sixteen, 65537: ^sixteen, 65538: ^sixteen, 65539: ^sixteen]
+^wide(%d: i16):
+  switch %w, ^none(%d), [65536: ^sixteen, 65537: ^sixteen, 65538: ^sixteen, 65539: ^sixteen]
 
 ^sixteen:
-  %r = add %r, 16 : (i16, i16) -> i16
-  jump ^none
+  %e = add %d, 16 : (i16, i16) -> i16
+  jump ^none(%e)
 
-^none:
+^none(%r: i16):
   switch %x, ^end, [1: ^end, 2: ^end]
 
 ^end:
@@ -106,45 +103,57 @@ define @main() -> i16 {
   %a = call @f(11, 65538) : (i16, i32) -> i16
   %b = call @f(-2, 5) : (i16, i32) -> i16
   %h = mul %a, 100 : (i16, i16) -> i16
-  %s = add %h, %b : (i16, i16) -> i16
+  %s0 = add %h, %b : (i16, i16) -> i16
   %c = call @g(2) : (i16) -> i16
-  %s = add %s, %c : (i16, i16) -> i16
+  %s1 = add %s0, %c : (i16, i16) -> i16
   %d = call @g(503) : (i16) -> i16
-  %s = add %s, %d : (i16, i16) -> i16
+  %s2 = add %s1, %d : (i16, i16) -> i16
   %e = call @g(502) : (i16) -> i16
-  %s = add %s, %e : (i16, i16) -> i16
+  %s3 = add %s2, %e : (i16, i16) -> i16
   %i = call @g(-100) : (i16) -> i16
-  %s = add %s, %i : (i16, i16) -> i16
+  %s4 = add %s3, %i : (i16, i16) -> i16
   %j = call @g(7) : (i16) -> i16
-  %s = add %s, %j : (i16, i16) -> i16
-  ret %s
+  %s5 = add %s4, %j : (i16, i16) -> i16
+  ret %s5
 }
 )",
                module, sources);
   CHECK(run(module, "main").value().value == 1827);
 
-  module.form = IlForm::TAC;
+  module.form = IlForm::SSA;
   for (const auto &fn : module.functions) {
     lower_switches(*fn);
     CHECK(verify(*fn, module).empty());
-    CHECK(verify_tac(*fn, module).empty());
+    CHECK(verify_form(*fn, module).empty());
   }
   CHECK(run(module, "main").value().value == 1827);
-  CHECK(switch_and_brif_lines(to_string(*module.functions[0], module, sources)) ==
-        R"(  brif cmp.eq %x, 1 : (i16, i16), ^one, ^start.1
-  switch %x, ^wide, [65534: ^eight, -1: ^four, 1: ^four, 7: ^eight]
-  brif cmp.eq %w, 65536 : (i32, i32), ^sixteen, ^wide.1
-  brif cmp.eq %x, 2 : (i16, i16), ^two, ^start.2
-  brif cmp.eq %x, 3 : (i16, i16), ^one, ^start.3
-  brif cmp.eq %x, 11 : (i16, i16), ^two, ^dense
-  brif cmp.eq %w, 65537 : (i32, i32), ^sixteen, ^wide.2
-  brif cmp.eq %w, 65538 : (i32, i32), ^sixteen, ^wide.3
-  brif cmp.eq %w, 65539 : (i32, i32), ^sixteen, ^none
+  CHECK(switch_cmp_brif_lines(to_string(*module.functions[0], module, sources)) ==
+        R"(  %0 = cmp.eq %x, 1 : (i16, i16) -> i16
+  brif %0, ^one, ^start.1
+  switch %x, ^wide(%a), [65534: ^eight, -1: ^four, 1: ^four, 7: ^eight]
+  %1 = cmp.eq %w, 65536 : (i32, i32) -> i32
+  brif %1, ^sixteen, ^wide.1
+  %2 = cmp.eq %x, 2 : (i16, i16) -> i16
+  brif %2, ^two, ^start.2
+  %3 = cmp.eq %x, 3 : (i16, i16) -> i16
+  brif %3, ^one, ^start.3
+  %4 = cmp.eq %x, 11 : (i16, i16) -> i16
+  brif %4, ^two, ^start.4
+  %5 = cmp.eq %x, 100 : (i16, i16) -> i16
+  brif %5, ^dense(5), ^dense(0)
+  %6 = cmp.eq %w, 65537 : (i32, i32) -> i32
+  brif %6, ^sixteen, ^wide.2
+  %7 = cmp.eq %w, 65538 : (i32, i32) -> i32
+  brif %7, ^sixteen, ^wide.3
+  %8 = cmp.eq %w, 65539 : (i32, i32) -> i32
+  brif %8, ^sixteen, ^none(%d)
 )");
-  CHECK(switch_and_brif_lines(to_string(*module.functions[1], module, sources)) ==
+  CHECK(switch_cmp_brif_lines(to_string(*module.functions[1], module, sources)) ==
         R"(  switch %x, ^start.1, [0: ^a, 1: ^c, 2: ^b, 3: ^a]
   switch %x, ^start.2, [500: ^b, 501: ^a, 503: ^c, 504: ^d]
-  brif cmp.eq %x, 1000 : (i16, i16), ^c, ^start.3
-  brif cmp.eq %x, 65436 : (i16, i16), ^d, ^none
+  %0 = cmp.eq %x, 1000 : (i16, i16) -> i16
+  brif %0, ^c, ^start.3
+  %1 = cmp.eq %x, 65436 : (i16, i16) -> i16
+  brif %1, ^d, ^none
 )");
 }

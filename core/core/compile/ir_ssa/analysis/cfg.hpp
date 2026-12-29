@@ -17,10 +17,10 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <span>
 #include <vector>
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 #include "core/ds/graph/vec_graph.hpp"
 
 namespace pepp::tc::ssa {
@@ -28,8 +28,8 @@ namespace pepp::tc::ssa {
 // Returns each successor's block in order, with duplicates. Throws std::logic_error if one is outside the function.
 std::vector<Block *> successor_blocks(const Function &fn, const Terminator &terminator);
 
-// Indexed by Block::id. Counts two successors of one terminator as two edges, and counts edges from unreachable blocks.
-// Throws std::logic_error if a successor is outside the function.
+// Indexed by Block::id. Counts two successors of one terminator as two edges. Throws std::logic_error if a successor
+// is outside the function.
 std::vector<u32> count_incoming_edges(const Function &fn);
 
 // Omits unreachable blocks. Throws std::logic_error if a reachable block has a successor outside the function.
@@ -38,11 +38,17 @@ std::vector<Block *> post_order(const Function &fn);
 std::vector<Block *> post_order(const Function &fn,
                                 const std::function<std::vector<Block *>(const Block &)> &successors);
 
+// Returns a bit set indexed by Block::id.
+bts::DynamicBitset find_reachable_blocks(const Function &fn);
+
 // One edge into a block. Two successors of one terminator form two edges.
 struct IncomingEdge {
   Block *pred;
   // An index into pred->terminator.successors.
   std::size_t successor_index;
+
+  // Returns the argument passed to the successor's parameter at the index.
+  Ref incoming_value(std::size_t param) const { return pred->terminator.successors[successor_index].args[param]; }
 };
 
 // A change to the blocks or terminators invalidates the graph.
@@ -50,23 +56,21 @@ class ControlFlowGraph {
 public:
   std::vector<Block *> rpo;
 
-  // Omits unreachable blocks from rpo, but preds() returns them. Throws std::logic_error if a successor is
-  // outside the function.
+  // Throws std::logic_error if a successor is outside the function or a block is unreachable.
   explicit ControlFlowGraph(const Function &fn);
   // In layout order, each predecessor once. Throws std::out_of_range if Block::id is not less than the graph's block
   // count.
   std::span<Block *const> preds(const Block *block) const;
-  // Returns the edges into the block in preds() and then successor order, including those from unreachable blocks.
+  // Returns the edges into the block in preds() and then successor order.
   std::vector<IncomingEdge> incoming_edges(const Block *block) const;
-  bool is_reachable(const Block *block) const;
-  // Returns nullopt for an unreachable block. In comparisons, nullopt is less than every position.
-  std::optional<u32> rpo_number(const Block *block) const;
+  // Returns the block's index in rpo.
+  u32 rpo_number(const Block *block) const;
 
 private:
   // Indexed by Block::id. Each edge points from a block to a predecessor.
   bts::VecGraph<Block *> _preds;
   // Indexed by Block::id.
-  std::vector<std::optional<u32>> _rpo_numbers;
+  std::vector<u32> _rpo_numbers;
 };
 
 } // namespace pepp::tc::ssa

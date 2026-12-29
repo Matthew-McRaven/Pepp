@@ -31,8 +31,6 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   const Function &fn = parse_function(R"(define @f(%x: i16) {
 ^start:
   brif 0, ^left, ^right
-^dead:
-  jump ^join
 ^left:
   switch %x, ^join, [1: ^join, 2: ^join]
 ^right:
@@ -43,7 +41,6 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
 )",
                                       module, sources);
   Block *start = find_block(fn, module, "start");
-  Block *dead = find_block(fn, module, "dead");
   Block *left = find_block(fn, module, "left");
   Block *right = find_block(fn, module, "right");
   Block *join = find_block(fn, module, "join");
@@ -51,12 +48,11 @@ TEST_CASE("IL control-flow graph", "[scope:core][scope:core.compile][kind:unit][
   const ControlFlowGraph cfg(fn);
   CHECK(cfg.rpo == std::vector{start, right, left, join});
   CHECK(cfg.rpo_number(join) == 3u);
-  CHECK(!cfg.is_reachable(dead));
   CHECK(cfg.preds(start).empty());
   CHECK(std::ranges::equal(cfg.preds(left), std::array{start}));
   CHECK(std::ranges::equal(cfg.preds(right), std::array{start}));
   // preds() lists a predecessor once, even if several of its edges enter ^join.
-  CHECK(std::ranges::equal(cfg.preds(join), std::array{dead, left, right}));
+  CHECK(std::ranges::equal(cfg.preds(join), std::array{left, right}));
 
   Function empty;
   CHECK(ControlFlowGraph(empty).rpo.empty());

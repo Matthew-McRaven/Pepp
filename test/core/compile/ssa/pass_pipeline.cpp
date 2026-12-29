@@ -42,19 +42,17 @@ TEST_CASE("SSA optimization, legalization and codegen preparation passes",
     OptBisect opt_bisect = none;
     for (u32 i = 0; i < passes.size(); ++i)
       if (i != skipped) opt_bisect.intervals->insert(i + 1);
-    // Without ssa or the first gcm, the next pass rejects the IL form.
-    if (passes[skipped] == Pass::BuildSSA || passes.begin() + skipped == first_gcm)
+    // Without the first gcm, the next pass rejects the IL form.
+    if (passes.begin() + skipped == first_gcm)
       CHECK_THROWS(build_module_optimization_pipeline(OptimizationLevel::O1, opt_bisect));
     else CHECK_NOTHROW(check_pass_pipeline(default_passes(OptimizationLevel::O1, pep10_data_layout(), opt_bisect)));
   }
   const auto codegen =
       build_codegen_pipeline(OptimizationLevel::O1, pep10_data_layout(), {.disabled = {Pass::SinkAddresses}});
   CHECK_FALSE(std::ranges::contains(codegen, Pass::SinkAddresses));
-  CHECK(optimization_passes(OptimizationLevel::O0) == std::vector{Pass::BuildSSA});
   CHECK(legalization_passes(pep10_data_layout()) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
   CHECK(codegen_prepare_passes(OptimizationLevel::O0, pep10_data_layout()) ==
-        std::vector{Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks});
+        std::vector{Pass::LowerSwitches, Pass::BuildTAC, Pass::SimplifyJumps, Pass::PlaceBlocks});
   CHECK(codegen_prepare_passes(OptimizationLevel::O1, pep10_data_layout()).front() == Pass::SinkAddresses);
   CHECK(build_module_optimization_pipeline(OptimizationLevel::O0, {}).empty());
-  CHECK(build_codegen_pipeline(OptimizationLevel::O1, pep10_data_layout(), none).front() == Pass::BuildSSA);
 }

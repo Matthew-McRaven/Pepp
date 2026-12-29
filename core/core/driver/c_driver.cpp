@@ -40,11 +40,13 @@ DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module
                             const CDriverOptions &options) {
   observe::PassLog own_log;
   observe::PassLog &log = options.log ? *options.log : own_log;
-  const ssa::PassRunOptions run_options{.records_il = options.log != nullptr};
+  const ssa::PassRunOptions run_options{.records_il = options.log != nullptr, .verify_each = options.verify_each};
   std::vector<Pass> remark_passes;
   if (options.log) remark_passes = ssa::default_passes(options.level, module.layout, options.opt_bisect);
   ssa::PassContext context(sources, std::move(remark_passes));
 
+  // Lowering writes SSA form, but an IL file can be in general form.
+  ssa::run_passes(module, ssa::ssa_repair_passes(module.form), log, context, run_options);
   const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.opt_bisect);
   ssa::run_passes(module, optimizations, log, context, run_options);
   if (options.il) *options.il = ssa::to_string(module, sources);

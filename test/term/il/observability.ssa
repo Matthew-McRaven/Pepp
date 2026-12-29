@@ -1,11 +1,12 @@
 target pep10
+form ssa
 
 define @main() -> i16 {
 ^start:
-  ret 0
+  jump ^end
 
-^dead:
-  ret 1
+^end:
+  ret 0
 }
 
 define @helper() -> i16 {

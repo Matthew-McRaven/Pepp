@@ -45,7 +45,10 @@
 TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::GlobalCodeMotion); };
+  // SSADominanceBroken also accepts SSA form.
+  const auto rewrite = [](std::string_view text) {
+    return run_pass(text, pepp::tc::Pass::GlobalCodeMotion, IlForm::SSADominanceBroken);
+  };
 
   // The pass sinks %sunk into ^then above its store, hoists %hoisted out of the loop, and clears both source locations.
   // A store reads %both above its definition, so %both moves up within ^then and keeps its source location. The pass
@@ -104,6 +107,30 @@ TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][
   CHECK(counter_value(record, GlobalCodeMotionCounter::InstructionsRemoved) == 2);
   CHECK(counter_value(record, GlobalCodeMotionCounter::BlockParamsRemoved) == 1);
 
+  // The back edge passes %i.1 to the unused %unread before the used %i.
+  const auto unused = rewrite(R"(define @unused(%p: i16, %n: i16) {
+^start:
+  %wasted = mul %n, 3 : (i16, i16) -> i16
+  jump ^loop(%wasted, 0, 0)
+
+^loop(%unread: i16, %i: i16, %spin: i16):
+  %lone.addr = add %p, 4 : (i16, i16) -> i16
+  %lone = load %lone.addr : (i16) -> i16
+  %vol.addr = add %p, 2 : (i16, i16) -> i16
+  %vol = load %vol.addr {volatile} : (i16) -> i16
+  store %i, %p : (i16, i16) -> ()
+  %spin.1 = add %spin, 1 : (i16, i16) -> i16
+  %i.1 = add %i, 1 : (i16, i16) -> i16
+  brif %n, ^loop(%i.1, %i.1, %spin.1), ^done
+
+^done:
+  ret
+}
+)");
+  CHECK(counter_value(unused, GlobalCodeMotionCounter::InstructionsRemoved) == 4);
+  CHECK(counter_value(unused, GlobalCodeMotionCounter::BlockParamsRemoved) == 2);
+  CHECK(unused.text->contains("brif %n, ^loop(%i.1), ^done"));
+
   // The store reads the result of a later load, so ordering the block would move that load above the store.
   CHECK_THROWS_WITH(rewrite(R"(define @g(%p: i16) {
 ^start:
@@ -113,4 +140,85 @@ TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][
 }
 )"),
                     "global_code_motion: ordering a block would move one pinned instruction past another");
+
+  // The definition of %t in ^a does not dominate the use in ^b, so %t moves to their nearest common dominator.
+  const auto broken = rewrite(R"(define @broken(%c: i16, %x: i16) -> i16 {
+^start:
+  brif %c, ^a, ^b
+
+^a:
+  %t = add %x, 1 : (i16, i16) -> i16
+  jump ^join(%t)
+
+^b:
+  jump ^join(%t)
+
+^join(%r: i16):
+  ret %r
+}
+)");
+  CHECK(broken.text->contains("^start:\n  %t = add"));
+
+  // The pass keeps a load, a division by a variable or by -1, and a shift by a variable or by 16 in their blocks. Of
+  // the loop's instructions, it moves only the division by 10, the shift by 15 and the comparison.
+  const auto pins = rewrite(R"(define @pins(%p: i16, %x: i16, %y: i16) {
+^start:
+  jump ^loop
+
+^loop:
+  %vol = load %p {volatile} : (i16) -> i16
+  %plain = load %p : (i16) -> i16
+  %var.div = div %x, %y : (i16, i16) -> i16
+  %con.div = div %x, 10 : (i16, i16) -> i16
+  %neg.div = udiv %x, 65535 : (i16, i16) -> i16
+  %in.shift = shl %x, 15 : (i16, i16) -> i16
+  %out.shift = shl %x, 16 : (i16, i16) -> i16
+  store %plain, %p : (i16, i16) -> ()
+  store %var.div, %p : (i16, i16) -> ()
+  store %con.div, %p : (i16, i16) -> ()
+  store %neg.div, %p : (i16, i16) -> ()
+  store %in.shift, %p : (i16, i16) -> ()
+  store %out.shift, %p : (i16, i16) -> ()
+  %ok = cmp.ult %y, 16 : (i16, i16) -> i16
+  brif %ok, ^shift, ^latch
+
+^shift:
+  %guarded = sar %x, %y : (i16, i16) -> i16
+  store %guarded, %p : (i16, i16) -> ()
+  jump ^latch
+
+^latch:
+  brif %ok, ^loop, ^done
+
+^done:
+  ret
+}
+)");
+  CHECK(counter_value(pins, GlobalCodeMotionCounter::InstructionsMoved) == 3);
+  CHECK(pins.text->contains(R"(^start:
+  %con.div = div %x, 10 : (i16, i16) -> i16
+  %in.shift = shl %x, 15 : (i16, i16) -> i16
+  %ok = cmp.ult %y, 16 : (i16, i16) -> i16
+  jump ^loop
+)"));
+
+  // Each operand of %s is a load pinned in its own branch, so no block has both.
+  CHECK_THROWS_WITH(rewrite(R"(define @split(%c: i16, %p: i16) -> i16 {
+^start:
+  brif %c, ^a, ^b
+
+^a:
+  %l = load %p : (i16) -> i16
+  jump ^join
+
+^b:
+  %m = load %p : (i16) -> i16
+  jump ^join
+
+^join:
+  %s = add %l, %m : (i16, i16) -> i16
+  ret %s
+}
+)"),
+                    "global_schedule: operands are defined on separate branches");
 }

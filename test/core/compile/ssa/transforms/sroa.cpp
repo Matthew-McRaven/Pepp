@@ -25,7 +25,7 @@ namespace {
 using namespace pepp::tc::ssa;
 
 pepp::tc::observe::FunctionRecord rewrite(std::string_view text) {
-  return run_pass(text, pepp::tc::Pass::ScalarReplacementOfAggregates, IlForm::General);
+  return run_pass(text, pepp::tc::Pass::SROA, IlForm::General);
 }
 
 // A body for a function with the 4-byte locals %s and %t, and the counts expected from it.
@@ -78,8 +78,8 @@ TEST_CASE("IL scalar replacement of aggregates chooses the locals to split",
                              "%s = alloc 4 {align = 2} : (i16) -> i16 %t = alloc 4 {align = 2} : (i16) -> i16 " +
                              std::string(row.body) + " ret %p }";
     const auto record = rewrite(text);
-    CHECK(counter_value(record, SroaCounter::SlotsSplit) == row.slots_split);
-    CHECK(counter_value(record, SroaCounter::BlitsSplit) == row.blits_split);
+    CHECK(counter_value(record, SROACounter::SlotsSplit) == row.slots_split);
+    CHECK(counter_value(record, SROACounter::BlitsSplit) == row.blits_split);
   }
 }
 
@@ -145,6 +145,6 @@ define @fields(%f: f32, %v: i16) -> i32 {
   ret %x
 }
 )");
-  CHECK(counter_value(record, SroaCounter::SlotsSplit) == 3);
-  CHECK(counter_value(record, SroaCounter::BlitsSplit) == 3);
+  CHECK(counter_value(record, SROACounter::SlotsSplit) == 3);
+  CHECK(counter_value(record, SROACounter::BlitsSplit) == 3);
 }

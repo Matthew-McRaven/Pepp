@@ -44,7 +44,7 @@ struct OptBisect {
   std::vector<Pass> limit_passes(std::span<const Pass> passes) const;
 };
 
-// Returns the passes of an optimization level. The first pass accepts the general IL produced by the C front end.
+// Returns the passes of an optimization level, or none at -O0. The IL must be in SSA form.
 std::vector<Pass> optimization_passes(OptimizationLevel level);
 // Returns the passes rewriting each operation unsupported by the target's backend.
 std::vector<Pass> legalization_passes(const DataLayout &target);
@@ -52,9 +52,9 @@ std::vector<Pass> legalization_passes(const DataLayout &target);
 std::vector<Pass> ssa_repair_passes(IlForm form);
 // Returns the passes preparing legalized IL for the target's instruction selector, after LLVM's CodeGenPrepare.
 std::vector<Pass> codegen_prepare_passes(OptimizationLevel level, const DataLayout &target);
-// Returns the selected optimization passes, followed by the passes restoring SSA form. At -O0, returns none.
+// Returns the selected optimization passes, followed by the passes restoring SSA form.
 std::vector<Pass> build_module_optimization_pipeline(OptimizationLevel level, const OptBisect &opt_bisect);
-// Returns the enabled legalization and codegen preparation passes. If no optimization pass runs, `BuildSSA` is first.
+// Returns the enabled legalization and codegen preparation passes.
 std::vector<Pass> build_codegen_pipeline(OptimizationLevel level, const DataLayout &target,
                                          const OptBisect &opt_bisect);
 // Returns the passes of build_module_optimization_pipeline, followed by those of build_codegen_pipeline.

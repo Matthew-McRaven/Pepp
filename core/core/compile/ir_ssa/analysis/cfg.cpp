@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
+#include "core/ds/dynamic_bitset.hpp"
 #include "core/ds/sort_unique.hpp"
 
 namespace pepp::tc::ssa {
@@ -82,8 +83,8 @@ std::vector<Block *> post_order(const Function &fn,
                                 const std::function<std::vector<Block *>(const Block &)> &successors) {
   std::vector<Block *> ret;
   if (fn.blocks.empty()) return ret;
-  std::vector<bool> seen(fn.blocks.size());
-  seen[0] = true;
+  bts::DynamicBitset seen(fn.blocks.size());
+  seen.set(0);
   struct Step {
     Block *block;
     std::vector<Block *> successors;
@@ -96,15 +97,22 @@ std::vector<Block *> post_order(const Function &fn,
     if (next == block_successors.size()) {
       ret.push_back(block);
       stack.pop_back();
-    } else if (Block *to = block_successors[next++]; !seen[to->id]) {
-      seen[to->id] = true;
+    } else if (Block *to = block_successors[next++]; !seen.test(to->id)) {
+      seen.set(to->id);
       stack.push_back({to, successors(*to)});
     }
   }
   return ret;
 }
 
+bts::DynamicBitset find_reachable_blocks(const Function &fn) {
+  bts::DynamicBitset ret(fn.blocks.size());
+  for (const Block *block : post_order(fn)) ret.set(block->id);
+  return ret;
+}
+
 ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)), _rpo_numbers(fn.blocks.size()) {
+  if (rpo.size() != fn.blocks.size()) throw std::logic_error("ControlFlowGraph: the function has an unreachable block");
   std::ranges::reverse(rpo);
   for (u32 number = 0; number < rpo.size(); ++number) _rpo_numbers[rpo[number]->id] = number;
   // preds() returns layout order, so add the edges in it.
@@ -126,8 +134,6 @@ std::vector<IncomingEdge> ControlFlowGraph::incoming_edges(const Block *block) c
   return ret;
 }
 
-bool ControlFlowGraph::is_reachable(const Block *block) const { return rpo_number(block).has_value(); }
-
-std::optional<u32> ControlFlowGraph::rpo_number(const Block *block) const { return _rpo_numbers.at(block->id); }
+u32 ControlFlowGraph::rpo_number(const Block *block) const { return _rpo_numbers.at(block->id); }
 
 } // namespace pepp::tc::ssa

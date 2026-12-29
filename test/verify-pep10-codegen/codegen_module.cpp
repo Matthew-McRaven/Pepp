@@ -81,7 +81,9 @@ define @twice(%x: i32) -> i32 {
 
   observe::PassLog log;
   ssa::PassContext context(sources);
-  ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context);
+  ssa::run_passes(module, ssa::ssa_repair_passes(module.form), log, context);
+  ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context,
+                  {.verify_each = true});
 
   // Checks the code generated for the module, and returns the assembly.
   const auto codegen = [&](const backend::CodeGenOptions &options) {

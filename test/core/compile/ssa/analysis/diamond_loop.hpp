@@ -18,7 +18,7 @@
 
 #include "../parse_function.hpp"
 
-// A function with a diamond followed by a loop. The last block is an unreachable predecessor of the join.
+// A function with a diamond followed by a loop.
 struct DiamondLoop {
   pepp::tc::ssa::Module module;
   pepp::tc::support::SourceFileTable sources;
@@ -37,8 +37,6 @@ struct DiamondLoop {
   jump ^header
 ^done:
   ret
-^dead:
-  jump ^join
 }
 )",
                                                module, sources);
@@ -49,5 +47,4 @@ struct DiamondLoop {
   pepp::tc::ssa::Block *header = find_block(fn, module, "header");
   pepp::tc::ssa::Block *body = find_block(fn, module, "body");
   pepp::tc::ssa::Block *done = find_block(fn, module, "done");
-  pepp::tc::ssa::Block *dead = find_block(fn, module, "dead");
 };

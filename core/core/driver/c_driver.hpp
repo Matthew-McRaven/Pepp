@@ -47,6 +47,8 @@ struct CDriverOptions {
   bool needs_object = true;
   // If set, receives the printed syntax tree of a valid program.
   std::string *ast = nullptr;
+  // Sets PassRunOptions::verify_each. If false, verify the IL only at the end of each pass pipeline.
+  bool verify_each = false;
   // If set, receives the IL before code generation.
   std::string *il = nullptr;
   // If set, receives IL counts and remarks. The log must be empty.

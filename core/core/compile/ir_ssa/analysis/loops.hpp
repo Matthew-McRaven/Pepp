@@ -25,8 +25,9 @@
 
 namespace pepp::tc::ssa {
 
-// One loop for each target of a back edge, an edge to a block at or before its source in reverse postorder. A change to
-// the blocks or terminators invalidates the loops.
+// One loop for each target of a back edge, an edge to a block at or before its source in reverse postorder. Unlike
+// LLVM's LoopInfo, counts an irreducible cycle as a loop of the first header reached. A change to the blocks or
+// terminators invalidates the loops.
 class LoopInfo {
 public:
   LoopInfo(const Function &fn, const ControlFlowGraph &cfg);

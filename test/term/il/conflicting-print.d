@@ -1,4 +1,4 @@
-#name: il rejects conflicting IL capture modes
+#name: il rejects conflicting options that print IL
 #run: not il --print-after=ssa --print-after-all observability.ssa
 #run: not il --print-after=ssa --print-changed observability.ssa
 #run: not il --print-after-all --print-changed observability.ssa

@@ -21,8 +21,8 @@
 namespace pepp::tc::ssa {
 
 // Points successors past empty blocks, turns each `brif` or `switch` with one distinct successor into a `jump`, and
-// removes unreachable blocks. Makes one pass, so a block that becomes empty only when its `brif` or `switch` turns into
-// a `jump` stays.
+// removes unreachable blocks, after QBE's simpljmp. Makes one pass, so a block that becomes empty only when its `brif`
+// or `switch` turns into a `jump` stays.
 void simplify_jumps(Function &fn);
 
 } // namespace pepp::tc::ssa

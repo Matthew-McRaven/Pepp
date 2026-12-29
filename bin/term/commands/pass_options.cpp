@@ -30,7 +30,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/pass_manager.hpp"
 #include "core/ds/line_diff.hpp"
 #include "core/langs/ssa/parser.hpp"
@@ -78,7 +78,7 @@ bool same_path(std::string_view left, std::string_view right) {
   return !error && left_path == right_path;
 }
 
-void print_snapshot(const observe::PassRun &run) {
+void print_after_pass(const observe::PassRun &run) {
   const bool has_functions = std::ranges::any_of(run.functions, [](const auto &fn) { return fn.text.has_value(); });
   if (!run.text && !has_functions) return;
   std::cerr << fmt::format("; *** IL Dump After {} ***\n", pass_name(run.pass));
@@ -118,16 +118,15 @@ struct FunctionSnapshot {
   std::string_view text;
 };
 
-void print_pass_reports(const observe::PassLog &log, const PassOptions &options,
-                        const ssa::PassSnapshotOptions &snapshots) {
-  const bool show_diffs = snapshots.capture == ssa::PassCaptureMode::ChangedFunctions;
+void print_pass_reports(const observe::PassLog &log, const PassOptions &options, const ssa::PrintIROptions &print_ir) {
+  const bool show_diffs = print_ir.mode == ssa::PrintIRMode::ChangedFunctions;
   std::unordered_map<std::string_view, FunctionSnapshot> previous;
   for (const auto &run : log.runs) {
-    if (snapshots.captures_pass_snapshot(run.pass)) print_snapshot(run);
+    if (print_ir.should_print_after_pass(run.pass)) print_after_pass(run);
     if (!show_diffs && !options.stats) continue;
     std::unordered_map<std::string_view, FunctionSnapshot> current;
     for (const auto &fn : run.functions) {
-      if (!snapshots.selects(fn.name)) continue;
+      if (!print_ir.is_function_in_print_list(fn.name)) continue;
       const auto found = previous.find(fn.name);
       const auto before = found != previous.end() ? found->second : FunctionSnapshot{};
       if (run.pass != Pass::Input) {
@@ -140,10 +139,10 @@ void print_pass_reports(const observe::PassLog &log, const PassOptions &options,
   }
 }
 
-void print_remarks(const observe::PassLog &log, const ssa::PassSnapshotOptions &snapshots) {
+void print_remarks(const observe::PassLog &log, const ssa::PrintIROptions &print_ir) {
   for (const auto &run : log.runs)
     for (const auto &fn : run.functions) {
-      if (!snapshots.selects(fn.name)) continue;
+      if (!print_ir.is_function_in_print_list(fn.name)) continue;
       for (const auto &remark : fn.remarks) {
         if (remark.location) std::cerr << fmt::format("{}:{}: ", remark.location->file, remark.location->line);
         std::cerr << fmt::format("remark: @{}: {} [{} {} {}]\n", fn.name, remark.message, pass_name(run.pass),
@@ -253,9 +252,7 @@ const std::array verify_flags{
 
 } // namespace
 
-ssa::PassSnapshotOptions PassOptions::snapshots() const {
-  return {after, functions, capture};
-}
+ssa::PrintIROptions PassOptions::print_ir_options() const { return {after, functions, print_ir_mode}; }
 
 namespace {
 CLI::Option *add_pass_list_option(CLI::App &command, const std::string &flag, std::vector<Pass> &passes,
@@ -317,6 +314,7 @@ std::string DiffFormat::render(const pepp::bts::LineDiff &lines) const {
 
 CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
   command.add_flag("--print-pipeline-passes", options.print_pipeline, "Print the pass list and exit");
+  command.add_flag("--verify-each", options.verify_each, "Verify the IL after each pass, not only after the last");
   command
       .add_option_function<std::vector<std::string>>(
           "--opt-bisect",
@@ -342,7 +340,7 @@ CLI::Option *add_pipeline_options(CLI::App &command, PipelineOptions &options) {
 }
 
 void add_pass_options(CLI::App &command, PassOptions &options) {
-  using ssa::PassCaptureMode;
+  using ssa::PrintIRMode;
   auto *passes = add_pass_list_option(command, "--passes", options.passes, "Run the listed IL passes in order");
   add_pipeline_options(command, options)->excludes(passes);
   add_pass_list_option(command, "--pass-remarks", options.remarks, "Print remarks from the listed passes");
@@ -350,16 +348,17 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       .add_option_function<std::vector<std::string>>(
           "--print-after", [&options](const auto &names) {
             options.after = parse_passes("--print-after", names);
-            options.capture = PassCaptureMode::SelectedPasses;
+            options.print_ir_mode = PrintIRMode::SelectedPasses;
           },
           "Print IL after the selected passes")
       ->delimiter(',')
       ->allow_extra_args(false)
       ->option_text("<names>");
   auto *print_after_all = command
-      .add_flag_callback("--print-after-all", [&options] { options.capture = PassCaptureMode::EveryPass; },
-                         "Print IL after each pass")
-      ->excludes(print_after);
+                              .add_flag_callback(
+                                  "--print-after-all", [&options] { options.print_ir_mode = PrintIRMode::EveryPass; },
+                                  "Print IL after each pass")
+                              ->excludes(print_after);
   command
       .add_option("--filter-print-funcs", options.functions,
                   "Select functions for IL dumps, diffs, statistics and remarks")
@@ -368,13 +367,17 @@ void add_pass_options(CLI::App &command, PassOptions &options) {
       ->option_text("<names>");
   auto *print_changed =
       command
-          .add_flag_callback("--print-changed", [&options] { options.capture = PassCaptureMode::ChangedFunctions; },
-                             "Print a unified diff, or side-by-side columns with --side-by-side, for each function "
-                             "changed by a pass")
+          .add_flag_callback(
+              "--print-changed", [&options] { options.print_ir_mode = PrintIRMode::ChangedFunctions; },
+              "Print a unified diff, or side-by-side columns with --side-by-side, for each function "
+              "changed by a pass")
           ->excludes(print_after)
           ->excludes(print_after_all);
   add_diff_format_options(command, options.diff_format, print_changed);
-  command.add_flag("--stats", options.stats, "Print, for each function, the counters changed or set by each pass");
+  command.add_flag(
+      "--stats", options.stats,
+      "Print, for each function, the counters changed or set by each pass. undef_uses counts the operands that are "
+      "undef itself, not values computed from it");
   command.add_flag("--time-passes", options.time_passes, "Print elapsed time for each pass run");
   command.add_flag("--pass-summary", options.pass_summary,
                    "Print each pass run's duration, instruction count and number of changed functions");
@@ -388,15 +391,16 @@ void print_pass_list(std::span<const Pass> passes) {
 }
 
 void run_pass_pipeline(ssa::Module &module, std::span<const Pass> passes, observe::PassLog &log,
-                       ssa::PassContext &context, const PassOptions &options, const ssa::PassSnapshotOptions &snapshots,
+                       ssa::PassContext &context, const PassOptions &options, const ssa::PrintIROptions &print_ir,
                        std::string_view command) {
   const bool records_il = options.stats || options.pass_summary || !options.log_file.empty();
-  ssa::PassRunOptions run_options{.snapshots = &snapshots, .records_il = records_il};
+  ssa::PassRunOptions run_options{.print_ir = &print_ir, .records_il = records_il, .verify_each = options.verify_each};
   const bool stepped = options.verify_round_trip && !passes.empty();
   const auto input = options.verify_determinism ? ssa::to_string(module, context.sources()) : std::string{};
   const auto print_command = [&](std::size_t count) {
     if (passes.empty()) return;
     std::cerr << fmt::format("Program arguments: {} --passes={}", command, pass_list_text(passes.first(count)));
+    if (options.verify_each) std::cerr << " --verify-each";
     for (const auto &flag : verify_flags)
       if (options.*flag.enabled) std::cerr << ' ' << flag.name;
     std::cerr << '\n';
@@ -434,10 +438,9 @@ bool check_log_destination(std::string_view log_file, std::string_view output_fi
   return false;
 }
 
-bool write_pass_reports(const observe::PassLog &log, const PassOptions &options,
-                        const ssa::PassSnapshotOptions &snapshots) {
-  print_remarks(log, snapshots);
-  print_pass_reports(log, options, snapshots);
+bool write_pass_reports(const observe::PassLog &log, const PassOptions &options, const ssa::PrintIROptions &print_ir) {
+  print_remarks(log, print_ir);
+  print_pass_reports(log, options, print_ir);
   if (options.time_passes) print_timings(log);
   if (options.pass_summary) print_pass_summary(log);
   if (options.log_file.empty()) return true;

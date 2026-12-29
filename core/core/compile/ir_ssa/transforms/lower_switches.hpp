@@ -20,8 +20,8 @@
 
 namespace pepp::tc::ssa {
 
-// Splits each `switch` into the fewest tests and chains them, after LLVM's LowerSwitch. A test is a `brif cmp.eq` with
-// one case, or a `switch` suitable for a jump table.
+// Splits each `switch` into the fewest tests and chains them, after LLVM's LowerSwitch. A test is a `cmp.eq` and
+// `brif` for one case, or a `switch` suitable for a jump table.
 void lower_switches(Function &fn);
 
 } // namespace pepp::tc::ssa

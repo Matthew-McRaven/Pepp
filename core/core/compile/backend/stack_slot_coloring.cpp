@@ -24,8 +24,8 @@
 namespace pepp::tc::backend {
 
 std::vector<std::vector<ssa::TmpID>> color_slots(const ssa::Function &fn, const regalloc::InstructionCFG &cfg,
-                                                 const ssa::InstructionLiveness &liveness, const ssa::LoopInfo &loops,
-                                                 std::span<const ssa::TmpID> tmps) {
+                                                 const regalloc::InstructionLiveness &liveness,
+                                                 const ssa::LoopInfo &loops, std::span<const ssa::TmpID> tmps) {
   // Group by size, since selection may store one word of a result before it reads the next word of an operand.
   std::vector<std::pair<u32, std::vector<ssa::TmpID>>> groups;
   for (const ssa::TmpID tmp : tmps) {

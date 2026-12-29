@@ -14,18 +14,20 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include <algorithm>
 #include <array>
 #include "core/compile/ir_ssa/runtime_libcalls.hpp"
+#include "core/compile/ir_ssa/traversal.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
 
 // Indexed by IlCounter, up to FirstOp.
-constexpr auto fixed_names = std::to_array<std::string_view>({
-    "instructions", "blocks", "block_params", "tmps", "slot_bytes", "runtime_calls", "missing_locations",
-});
+constexpr auto fixed_names =
+    std::to_array<std::string_view>({"instructions", "blocks", "block_params", "tmps", "slot_bytes", "runtime_calls",
+                                     "missing_locations", "undef_uses"});
 static_assert(fixed_names.size() == std::to_underlying(IlCounter::FirstOpcode), "il_counters: name every IlCounter");
 
 // Returns true if the call's callee is a compiler-rt function.
@@ -53,16 +55,22 @@ std::string_view pass_counter_name(std::span<const std::string_view> names, u32 
   return names[index - first_pass_counter];
 }
 
+u64 count_undef_uses(const Function &fn) {
+  u64 ret = 0;
+  for (const Block *block : fn.blocks) for_each_use(fn, *block, [&](Ref arg) { ret += arg == undef; });
+  return ret;
+}
+
 std::vector<u64> count_il(const Function &fn, const Module &module) {
   std::vector<u64> counters(std::to_underlying(IlCounter::Count), 0);
   const auto counter = [&](IlCounter id) -> u64 & { return counters[std::to_underlying(id)]; };
   counter(IlCounter::Blocks) = fn.blocks.size();
-  std::vector<bool> defined(fn.tmps.size());
+  bts::DynamicBitset defined(fn.tmps.size());
   for (const Block *block : fn.blocks) {
     counter(IlCounter::BlockParams) += block->params.size();
-    for (const TmpID param : block->params) defined[param.value] = true;
+    for (const TmpID param : block->params) defined.set(param.value);
     for (const Ins &ins : block->ins) {
-      if (ins.to) defined[ins.to.index] = true;
+      if (ins.to) defined.set(ins.to.index);
       ++counters[opcode_counter(ins.op.opcode)];
       if (ins.op.opcode == Opcode::Nop) continue;
       ++counter(IlCounter::Instructions);
@@ -76,7 +84,8 @@ std::vector<u64> count_il(const Function &fn, const Module &module) {
     }
     if (block->terminator.op != TerminatorOp::None) ++counters[terminator_counter(block->terminator.op)];
   }
-  counter(IlCounter::Tmps) = std::ranges::count(defined, true);
+  counter(IlCounter::Tmps) = defined.count();
+  counter(IlCounter::UndefUses) = count_undef_uses(fn);
   return counters;
 }
 

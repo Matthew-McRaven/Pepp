@@ -50,21 +50,20 @@ std::vector<Pass> ssa_repair_passes(IlForm form) {
 
 std::vector<Pass> codegen_prepare_passes(OptimizationLevel level, const DataLayout &target) {
   if (target.arch != Architecture::PEP10) return {};
-  std::vector<Pass> ret{Pass::BuildTAC, Pass::SimplifyJumps, Pass::LowerSwitches, Pass::PlaceBlocks};
+  std::vector<Pass> ret{Pass::LowerSwitches, Pass::BuildTAC, Pass::SimplifyJumps, Pass::PlaceBlocks};
   // Sink addresses after the last gvn, since gvn merges equal addresses.
   if (level != OptimizationLevel::O0) ret.insert(ret.begin(), Pass::SinkAddresses);
   return ret;
 }
 
 std::vector<Pass> optimization_passes(OptimizationLevel level) {
-  if (level == OptimizationLevel::O0) return {Pass::BuildSSA};
+  if (level == OptimizationLevel::O0) return {};
   // inline runs first, so later passes optimize inlined bodies with their caller. sroa splits aggregates for promote.
   // The first gvn gives equal addresses one temporary, so loadopt matches more loads. loadopt needs the dominance
   // repaired by gcm. tail_recursion_elimination needs the first gvn and gcm to remove the copies before a ret.
-  return {Pass::Inline,
-          Pass::ScalarReplacementOfAggregates,
+  return {Pass::InlineFunctions,
+          Pass::SROA,
           Pass::Promote,
-          Pass::BuildSSA,
           Pass::GlobalValueNumbering,
           Pass::GlobalCodeMotion,
           Pass::TailRecursionElimination,
@@ -75,7 +74,6 @@ std::vector<Pass> optimization_passes(OptimizationLevel level) {
 }
 
 std::vector<Pass> build_module_optimization_pipeline(OptimizationLevel level, const OptBisect &opt_bisect) {
-  if (level == OptimizationLevel::O0) return {};
   std::vector<Pass> ret = opt_bisect.limit_passes(optimization_passes(level));
   if (ret.empty()) return ret;
   // A partial selection can leave the IL outside SSA form.
@@ -87,8 +85,6 @@ std::vector<Pass> build_module_optimization_pipeline(OptimizationLevel level, co
 std::vector<Pass> build_codegen_pipeline(OptimizationLevel level, const DataLayout &target,
                                          const OptBisect &opt_bisect) {
   std::vector<Pass> ret;
-  // Without optimization passes, the front end's IL reaches legalization, which needs SSA form.
-  if (build_module_optimization_pipeline(level, opt_bisect).empty()) ret = ssa_repair_passes(IlForm::General);
   for (auto required : {legalization_passes(target), codegen_prepare_passes(level, target)}) {
     // The intervals number only optimization passes, so apply only the disabled list here.
     std::erase_if(required, [&](Pass pass) { return std::ranges::contains(opt_bisect.disabled, pass); });

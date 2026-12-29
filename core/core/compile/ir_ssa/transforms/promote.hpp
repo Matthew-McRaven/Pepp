@@ -17,8 +17,8 @@
 #pragma once
 
 #include <utility>
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 #include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
@@ -27,13 +27,16 @@ class PassContext;
 
 enum class PromoteCounter : u32 {
   SlotsPromoted = first_pass_counter,
+  BlockParamsInserted,
   Count,
 };
 
-inline constexpr auto promote_counter_names = pass_counter_names<PromoteCounter>("slots_promoted");
+inline constexpr auto promote_counter_names =
+    pass_counter_names<PromoteCounter>("slots_promoted", "block_params_inserted");
 
-// Turns each qualifying stack slot into a temporary, which the function may then define more than once. A load reads
-// undef on a path with no earlier store.
+// Turns each qualifying stack slot into temporaries, after QBE's promote and LLVM's mem2reg. A load reads undef on a
+// path with no earlier store. If any slot qualifies, rewrites the function into SSA form, and throws std::runtime_error
+// if some path reads a temporary before any definition.
 void promote(Function &fn, const Module &module, PassContext &context);
 
 } // namespace pepp::tc::ssa

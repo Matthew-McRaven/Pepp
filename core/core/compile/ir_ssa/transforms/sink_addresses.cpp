@@ -18,18 +18,17 @@
 #include "core/compile/ir_ssa/transforms/sink_addresses.hpp"
 #include <optional>
 #include <vector>
+#include "core/arch/target_transform_info.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/loops.hpp"
 #include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/memory_access.hpp"
+#include "core/compile/ir_ssa/module.hpp"
 
 namespace pepp::tc::ssa {
 namespace {
-
-// Costs, counted in Pep/10 instructions.
-constexpr float element_address_cost = 4, constant_offset_cost = 3, index_load_cost = 1;
 
 struct Analyses {
   explicit Analyses(const Function &fn) : cfg(fn), use_defs(fn), base_offsets(fn, cfg, use_defs), loops(fn, cfg) {}
@@ -40,7 +39,7 @@ struct Analyses {
 };
 
 // Returns the element's address and the addresses a constant away from it, or nothing if we keep their definitions.
-std::vector<TmpID> find_sinkable_addresses(const Analyses &analyses, TmpID element) {
+std::vector<TmpID> find_sinkable_addresses(const Analyses &analyses, const TargetTransformInfo &target, TmpID element) {
   const auto &[cfg, use_defs, base_offsets, loops] = analyses;
   const u32 word_bytes = size_of(use_defs.def_ins(element)->cls);
   std::vector<TmpID> ret{element};
@@ -48,14 +47,14 @@ std::vector<TmpID> find_sinkable_addresses(const Analyses &analyses, TmpID eleme
   for (std::size_t i = 0; i < ret.size(); ++i) {
     const TmpID address = ret[i];
     const auto weight = static_cast<float>(loops.loop_weight(use_defs.def_block(address)));
-    stored_cost += weight * (address == element ? element_address_cost : constant_offset_cost);
+    stored_cost += weight * (address == element ? target.element_address_cost : target.constant_offset_cost);
     for (const Use &use : use_defs.uses(address)) {
       const Ins *user = use.point.ins();
       if (!user) return {};
       else if (is_load_or_store_at(*user, address)) {
         // A wider access loads X with either the address or the index, so count neither.
         if (load_store_size(*user) <= word_bytes)
-          sunk_cost += static_cast<float>(loops.loop_weight(use.point.block)) * index_load_cost;
+          sunk_cost += static_cast<float>(loops.loop_weight(use.point.block)) * target.index_load_cost;
       } else if (user->to && base_tmp(*base_offsets.resolve(user->to)) == element) ret.push_back(user->to.tmp_id());
       else return {};
     }
@@ -64,13 +63,13 @@ std::vector<TmpID> find_sinkable_addresses(const Analyses &analyses, TmpID eleme
 }
 
 // Indexed by TmpID. Set for each address to compute again before its loads and stores.
-std::vector<std::optional<IndexedAddress>> find_sunk_addresses(const Function &fn) {
+std::vector<std::optional<IndexedAddress>> find_sunk_addresses(const Function &fn, const TargetTransformInfo &target) {
   const Analyses analyses(fn);
   std::vector<std::optional<IndexedAddress>> ret(fn.tmps.size());
   for (const Block *block : fn.blocks)
     for (const Ins &ins : block->ins)
       if (const auto indexed = indexed_address(ins, analyses.base_offsets); indexed && base_tmp(indexed->known_address))
-        for (const TmpID address : find_sinkable_addresses(analyses, ins.to.tmp_id())) {
+        for (const TmpID address : find_sinkable_addresses(analyses, target, ins.to.tmp_id())) {
           ret[address.value] = indexed;
           ret[address.value]->known_address.offset += analyses.base_offsets.resolve(Ref::tmp(address))->offset;
         }
@@ -79,8 +78,9 @@ std::vector<std::optional<IndexedAddress>> find_sunk_addresses(const Function &f
 
 } // namespace
 
-void sink_addresses(Function &fn) {
-  const std::vector<std::optional<IndexedAddress>> sunk = find_sunk_addresses(fn);
+void sink_addresses(Function &fn, const Module &module, PassContext &) {
+  const std::vector<std::optional<IndexedAddress>> sunk =
+      find_sunk_addresses(fn, find_target_transform_info(module.layout.arch));
   Builder builder(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     if (ins.to && sunk[ins.to.index]) return;

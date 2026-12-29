@@ -30,7 +30,7 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
 
   const auto build_conflicts = [](const ssa::Function &fn) {
     const ssa::ControlFlowGraph cfg(fn);
-    const ssa::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
+    const regalloc::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
     const ssa::UseDefLists use_defs(fn);
     const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
     return regalloc::build_conflict_graph(fn, regalloc::build_instruction_cfg(fn), liveness, base_offsets, use_defs, 2);
@@ -108,7 +108,7 @@ define @f() {
                                              wide_module, sources);
   const ssa::ControlFlowGraph wide_flow(wide);
   const auto wide_graph = regalloc::build_tmp_conflict_graph(
-      wide, regalloc::build_instruction_cfg(wide), ssa::InstructionLiveness(wide, ssa::Liveness(wide, wide_flow)),
+      wide, regalloc::build_instruction_cfg(wide), regalloc::InstructionLiveness(wide, ssa::Liveness(wide, wide_flow)),
       std::vector<TmpID>{TmpID{3}, TmpID{1}, TmpID{2}, TmpID{4}});
   const std::vector<std::vector<u32>> wide_neighbors{{1}, {0, 2}, {1}, {}};
   for (u32 position = 0; position < wide_neighbors.size(); ++position)

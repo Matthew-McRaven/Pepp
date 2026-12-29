@@ -16,21 +16,21 @@
  */
 #pragma once
 
-#include "core/compile/ir_ssa/analysis/il_counters.hpp"
 #include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_ssa/il_counters.hpp"
 
 namespace pepp::tc::ssa {
 
 class PassContext;
 struct Module;
 
-enum class SroaCounter : u32 {
+enum class SROACounter : u32 {
   SlotsSplit = first_pass_counter,
   BlitsSplit,
   Count,
 };
 
-inline constexpr auto sroa_counter_names = pass_counter_names<SroaCounter>("slots_split", "blits_split");
+inline constexpr auto sroa_counter_names = pass_counter_names<SROACounter>("slots_split", "blits_split");
 
 // Splits each unescaped, non-volatile slot accessed at fixed, disjoint ranges into one per range, after LLVM's SROA.
 void sroa(Function &fn, const Module &module, PassContext &context);

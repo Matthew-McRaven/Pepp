@@ -53,13 +53,11 @@ namespace pepp::tc::ssa {
 // From Click, "Global Code Motion / Global Value Numbering", PLDI 1995.
 class GlobalSchedule {
 public:
-  // Needs SSA form, but a definition need not dominate its uses. Throws std::logic_error for an unreachable block, or
-  // if no block dominated by a definition's operands dominates its uses (e.g., operands on separate branches).
+  // Needs SSA form without dead code, but a definition need not dominate its uses.
   GlobalSchedule(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &dominators,
                  const LoopInfo &loops, const UseDefLists &lists);
 
-  // Returns null for an undefined temporary, and for a parameter or removable result that no terminator or kept
-  // instruction reads, even indirectly. A parameter of the entry block gets the entry block.
+  // Returns null for an undefined temporary.
   const Block *block_of(TmpID tmp) const;
 
 private:

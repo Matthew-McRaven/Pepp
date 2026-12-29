@@ -88,8 +88,7 @@ u32 DominatorTree::level(const Block *block) const { return node(block).level; }
 bool DominatorTree::dominates(const Block *a, const Block *b) const { return a == b || properly_dominates(a, b); }
 
 bool DominatorTree::properly_dominates(const Block *a, const Block *b) const {
-  // The entry block and unreachable blocks have no proper dominator.
-  if (a == b || !idom(b)) return false;
+  if (a == b) return false;
   // A proper dominator has a smaller level, so stop climbing at the first argument's level.
   while (level(b) > level(a)) b = idom(b);
   return a == b;

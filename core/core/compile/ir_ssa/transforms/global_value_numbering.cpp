@@ -39,6 +39,7 @@
 
 #include "core/compile/ir_ssa/transforms/global_value_numbering.hpp"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <optional>
 #include <ranges>
@@ -55,7 +56,9 @@
 #include "core/compile/ir_ssa/module.hpp"
 #include "core/compile/ir_ssa/pass_context.hpp"
 #include "core/compile/ir_ssa/simplify_instruction.hpp"
+#include "core/compile/ir_ssa/transforms/remove_unreachable_blocks.hpp"
 #include "core/compile/ir_ssa/traversal.hpp"
+#include "core/ds/dynamic_bitset.hpp"
 #include "core/ds/hash/fnv.hpp"
 
 namespace pepp::tc::ssa {
@@ -81,13 +84,6 @@ bool is_out_of_order(Ref first, Ref second) {
   return std::pair{first.kind, first.index} > std::pair{second.kind, second.index};
 }
 
-std::vector<const BlockCall *> reachable_edges(const ControlFlowGraph &cfg, const Block &block) {
-  std::vector<const BlockCall *> ret;
-  for (const auto &[pred, successor_index] : cfg.incoming_edges(&block))
-    if (cfg.is_reachable(pred)) ret.push_back(&pred->terminator.successors[successor_index]);
-  return ret;
-}
-
 // A temporary's value in the blocks dominated by `block`. A null constant means only that it is nonzero.
 struct BranchFact {
   const Block *block;
@@ -108,14 +104,10 @@ struct ValueNumbering {
   std::vector<const Ins *> definitions = std::vector<const Ins *>(fn.tmps.size());
   // Keyed by TmpID.
   std::unordered_map<u32, std::vector<BranchFact>> facts{};
-  u64 instructions_merged = 0;
-  u64 copies_replaced = 0;
-  u64 block_params_replaced = 0;
-  u64 instructions_folded = 0;
-  u64 instructions_simplified = 0;
-  u64 instructions_reassociated = 0;
-  u64 jumps_folded = 0;
-  u64 equalities_propagated = 0;
+  // Indexed by a GlobalValueNumberingCounter's distance from first_pass_counter.
+  std::array<u64, global_value_numbering_counter_names.size()> counts{};
+
+  u64 &count(GlobalValueNumberingCounter counter) { return counts[std::to_underlying(counter) - first_pass_counter]; }
 
   Ref resolve(Ref ref) const {
     while (ref.is_tmp() && replacements[ref.index]) ref = replacements[ref.index];
@@ -145,7 +137,7 @@ Ref value_in(const ValueNumbering &numbering, Ref ref, const Block &block) {
 
 void rewrite_operand(ValueNumbering &numbering, Ref &arg, const Block &block) {
   const Ref value = value_in(numbering, arg, block);
-  if (value != numbering.resolve(arg)) ++numbering.equalities_propagated;
+  if (value != numbering.resolve(arg)) ++numbering.count(GlobalValueNumberingCounter::EqualitiesPropagated);
   arg = value;
 }
 
@@ -174,7 +166,7 @@ void record_condition(ValueNumbering &numbering, const Block &block, Ref conditi
   else if (is_equal) numbering.facts[lhs.index].push_back({&block, cmp->args[1]});
 }
 
-// Records facts from the `brif` or `switch` ending the block. Only a successor with one reachable incoming edge gets
+// Records facts from the `brif` or `switch` ending the block. Only a successor with one incoming edge gets
 // facts, since another edge may bring a different value.
 void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
   const Terminator &terminator = block.terminator;
@@ -183,7 +175,7 @@ void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const 
   const auto &successors = terminator.successors;
   for (std::size_t i = 0; i < successors.size(); ++i) {
     const Block &successor = *successors[i].block;
-    if (reachable_edges(cfg, successor).size() != 1) continue;
+    if (cfg.incoming_edges(&successor).size() != 1) continue;
     else if (terminator.op == TerminatorOp::Brif) record_condition(numbering, successor, value, i == 0);
     // Skips successors[0], the default, which many values reach.
     else if (terminator.op == TerminatorOp::Switch && i > 0) {
@@ -195,12 +187,12 @@ void record_facts(ValueNumbering &numbering, const ControlFlowGraph &cfg, const 
 }
 
 // Returns the one value passed to the parameter, ignoring edges passing it back, or null if the values differ.
-Ref only_argument(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
+Ref only_argument(const ValueNumbering &numbering, std::span<const IncomingEdge> edges, const Block &block,
                   std::size_t index) {
   const Ref param = Ref::tmp(block.params[index]);
   Ref ret;
-  for (const BlockCall *edge : edges) {
-    const Ref arg = numbering.resolve(edge->args[index]);
+  for (const IncomingEdge &edge : edges) {
+    const Ref arg = numbering.resolve(edge.incoming_value(index));
     if (arg == param) continue;
     else if (ret && ret != arg) return {};
     ret = arg;
@@ -209,11 +201,11 @@ Ref only_argument(const ValueNumbering &numbering, std::span<const BlockCall *co
 }
 
 // Returns the value of an earlier parameter with equal arguments on every edge, or null.
-Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *const> edges, const Block &block,
+Ref earlier_param(const ValueNumbering &numbering, std::span<const IncomingEdge> edges, const Block &block,
                   std::size_t index) {
   for (std::size_t earlier = 0; earlier < index; ++earlier)
-    if (std::ranges::all_of(edges, [&](const BlockCall *edge) {
-          return numbering.resolve(edge->args[earlier]) == numbering.resolve(edge->args[index]);
+    if (std::ranges::all_of(edges, [&](const IncomingEdge &edge) {
+          return numbering.resolve(edge.incoming_value(earlier)) == numbering.resolve(edge.incoming_value(index));
         }))
       return numbering.resolve(Ref::tmp(block.params[earlier]));
   return {};
@@ -221,7 +213,7 @@ Ref earlier_param(const ValueNumbering &numbering, std::span<const BlockCall *co
 
 // Returns true if this call replaces any parameter.
 bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, const Block &block) {
-  const std::vector<const BlockCall *> edges = reachable_edges(cfg, block);
+  const std::vector<IncomingEdge> edges = cfg.incoming_edges(&block);
   bool replaced = false;
   for (std::size_t i = 0; i < block.params.size(); ++i) {
     if (numbering.replacements[block.params[i].value]) continue;
@@ -230,7 +222,7 @@ bool replace_params(ValueNumbering &numbering, const ControlFlowGraph &cfg, cons
     if (!value || value == undef) value = earlier_param(numbering, edges, block, i);
     if (!value) continue;
     numbering.replacements[block.params[i].value] = value;
-    ++numbering.block_params_replaced;
+    ++numbering.count(GlobalValueNumberingCounter::BlockParamsReplaced);
     replaced = true;
   }
   return replaced;
@@ -250,7 +242,7 @@ void reassociate(ValueNumbering &numbering, Ins &ins, const Block &block) {
       fold_constants(ins.op, ins.cls, numbering.fn.cons[inner->args[1].index], numbering.fn.cons[rhs.index]);
   if (!constant) return;
   ins.args = {inner->args[0], numbering.fn.get_con(*constant)};
-  ++numbering.instructions_reassociated;
+  ++numbering.count(GlobalValueNumberingCounter::InstructionsReassociated);
 }
 
 // Folds an eq or ne between 0 and a value known nonzero in the block. Returns null for other instructions.
@@ -271,7 +263,7 @@ void merge(ValueNumbering &numbering, Ins &ins) {
   Ins &kept = **found;
   if (kept.location() != ins.location()) kept.set_location({});
   numbering.replacements[ins.to.index] = kept.to;
-  ++numbering.instructions_merged;
+  ++numbering.count(GlobalValueNumberingCounter::InstructionsMerged);
 }
 
 // Rewrites the operands, then records a replacement for the result of a copy or foldable instruction, except a copy of
@@ -284,19 +276,19 @@ void number(ValueNumbering &numbering, Ins &ins, const Block &block) {
   // Keeps a copy of undef, since two reads of undef may differ.
   if (ins.op.opcode == Opcode::Copy && ins.args[0] != undef) {
     numbering.replacements[ins.to.index] = ins.args[0];
-    ++numbering.copies_replaced;
+    ++numbering.count(GlobalValueNumberingCounter::CopiesReplaced);
   } else if (const std::optional<Con> constant = fold_instruction(fn, ins)) {
     numbering.replacements[ins.to.index] = fn.get_con(*constant);
-    ++numbering.instructions_folded;
+    ++numbering.count(GlobalValueNumberingCounter::InstructionsFolded);
   } else if (!is_pinned(fn, ins)) {
     canonicalize_constants(fn, ins, numbering.layout);
     reassociate(numbering, ins, block);
     if (const Ref result = fold_nonzero_compare(numbering, ins, block)) {
       numbering.replacements[ins.to.index] = result;
-      ++numbering.instructions_folded;
+      ++numbering.count(GlobalValueNumberingCounter::InstructionsFolded);
     } else if (const Ref operand = simplify_instruction(fn, ins, numbering.widths)) {
       numbering.replacements[ins.to.index] = operand;
-      ++numbering.instructions_simplified;
+      ++numbering.count(GlobalValueNumberingCounter::InstructionsSimplified);
     } else merge(numbering, ins);
   }
 }
@@ -312,12 +304,12 @@ void rewrite_terminator(ValueNumbering &numbering, Block &block) {
   if (constant && (terminator.op == TerminatorOp::Brif || terminator.op == TerminatorOp::Switch)) {
     // A constant has no class, so take the class of the unresolved operand.
     fold_terminator(terminator, static_cast<u64>(*constant), class_of(numbering.fn, terminator.arg));
-    ++numbering.jumps_folded;
+    ++numbering.count(GlobalValueNumberingCounter::JumpsFolded);
   } else if (terminator.op != TerminatorOp::Switch || value.kind != RefKind::Con) terminator.arg = value;
 }
 
-// Rewrites every operand and terminator, since the walk skips unreachable blocks and reaches a loop's parameters before
-// numbering back-edge arguments.
+// Rewrites every operand and terminator, since the walk reaches a loop's parameters before numbering back-edge
+// arguments.
 void rewrite_uses(ValueNumbering &numbering) {
   for (Block *block : numbering.fn.blocks) {
     const auto rewrite = [&](Ref &arg) { rewrite_operand(numbering, arg, *block); };
@@ -330,19 +322,20 @@ void rewrite_uses(ValueNumbering &numbering) {
 // Moves the definitions needed by reachable blocks out of the newly unreachable ones and into the entry block. Callers
 // must pass the reverse postorder from before the folds.
 void hoist_needed_definitions(Function &fn, std::span<Block *const> rpo) {
-  const ControlFlowGraph folded(fn);
-  std::vector<bool> needed(fn.tmps.size());
+  const bts::DynamicBitset reachable = find_reachable_blocks(fn);
+  bts::DynamicBitset needed(fn.tmps.size());
   const auto need = [&](Ref ref) {
-    if (ref.is_tmp()) needed[ref.index] = true;
+    if (ref.is_tmp()) needed.set(ref.index);
   };
-  for (const Block *block : folded.rpo) for_each_use(fn, *block, need);
+  for (const Block *block : fn.blocks)
+    if (reachable.test(block->id)) for_each_use(fn, *block, need);
   // One backward pass finds every needed definition, since each precedes its readers in rpo.
   std::vector<Ins> moved;
   for (Block *block : std::views::reverse(rpo)) {
-    if (folded.is_reachable(block)) continue;
+    if (reachable.test(block->id)) continue;
     for (std::size_t i = block->ins.size(); i-- > 0;) {
       Ins &ins = block->ins[i];
-      if (!ins.to || !needed[ins.to.index] || is_pinned(fn, ins)) continue;
+      if (!ins.to || !needed.test(ins.to.index) || is_pinned(fn, ins)) continue;
       for_each_operand(fn, ins, need);
       ins.set_location({});
       moved.push_back(ins);
@@ -374,15 +367,12 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
   } while (replaced);
   rewrite_uses(numbering);
   // Hoist last, since moving instructions invalidates the pointers in first_instructions and definitions.
-  if (numbering.jumps_folded > 0) hoist_needed_definitions(fn, cfg.rpo);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsMerged, numbering.instructions_merged);
-  context.count(fn, GlobalValueNumberingCounter::CopiesReplaced, numbering.copies_replaced);
-  context.count(fn, GlobalValueNumberingCounter::BlockParamsReplaced, numbering.block_params_replaced);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsFolded, numbering.instructions_folded);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsSimplified, numbering.instructions_simplified);
-  context.count(fn, GlobalValueNumberingCounter::InstructionsReassociated, numbering.instructions_reassociated);
-  context.count(fn, GlobalValueNumberingCounter::JumpsFolded, numbering.jumps_folded);
-  context.count(fn, GlobalValueNumberingCounter::EqualitiesPropagated, numbering.equalities_propagated);
+  if (numbering.count(GlobalValueNumberingCounter::JumpsFolded) > 0) {
+    hoist_needed_definitions(fn, cfg.rpo);
+    remove_unreachable_blocks(fn);
+  }
+  for (u32 i = 0; i < numbering.counts.size(); ++i)
+    context.count(fn, static_cast<GlobalValueNumberingCounter>(first_pass_counter + i), numbering.counts[i]);
 }
 
 } // namespace pepp::tc::ssa
