@@ -16,6 +16,8 @@ static int count(int step, const char *name) {
 }
 int main(void) {
   count(imported_function(0), "a");
+  // The 'for' gets a DW_TAG_lexical_block. Its body gets none, since 'extern' declares no local.
+  for (int i = 0; i < 2; ++i) { extern int imported; tentative += imported; }
   return 0;
 }
 int variadic(int n, char (*rows)[n], ...) { return rows[0][n - 1]; }

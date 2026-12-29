@@ -128,6 +128,7 @@ void lower_do(FunctionState &state, const DoStatement &statement) {
 // 'continue' jumps to the increment block (C23 6.8.6.2p2, 6.8.5.3p1), or to the header block without an increment.
 // Without a condition, the body starts in the header block (C23 6.8.5.3p2).
 void lower_for(FunctionState &state, const ForStatement &statement) {
+  const LexicalScope scope(state, {statement.init, statement.init ? 1u : 0u});
   if (statement.init) lower_statement(state, *statement.init);
   tac::Block *header_block = state.fn.new_block({});
   tac::Block *end_block = state.fn.new_block({});
@@ -212,8 +213,10 @@ void lower_statement(FunctionState &state, const Statement &statement) {
   // A label or compound statement needs no block of its own, so it comes before the guard below.
   if (const auto *labeled = std::get_if<LabeledStatement>(&statement.node))
     return lower_labeled_statement(state, *labeled);
-  else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node))
+  else if (const auto *compound = std::get_if<CompoundStatement>(&statement.node)) {
+    const LexicalScope scope(state, compound->statements);
     return lower_compound_statement(state, *compound);
+  }
   // Code after a jump is unreachable, so open a block that lower_function() removes.
   if (!state.builder.current()) state.builder.switch_to_block(state.fn.new_block({}));
   if (const auto *returned = std::get_if<ReturnStatement>(&statement.node))

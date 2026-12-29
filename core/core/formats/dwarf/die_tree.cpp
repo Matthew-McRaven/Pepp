@@ -29,7 +29,9 @@ bool form_holds(pepp::bts::AttributeForms form, const pepp::bts::DebugInfoTree::
   else if (std::holds_alternative<pepp::bts::FrameBase>(value) || std::holds_alternative<pepp::bts::FrameObject>(value))
     return form == DW_FORM_exprloc;
   else if (std::holds_alternative<pepp::bts::SourceFile>(value)) return form == DW_FORM_udata;
-  else if (std::holds_alternative<pepp::bts::SectionOffset>(value)) return form == DW_FORM_sec_offset;
+  else if (std::holds_alternative<pepp::bts::SectionOffset>(value) ||
+           std::holds_alternative<pepp::bts::RangeList>(value))
+    return form == DW_FORM_sec_offset;
   else if (std::holds_alternative<pepp::bts::SymbolAddress>(value))
     return form == DW_FORM_addr || form == DW_FORM_exprloc;
   switch (form) {
@@ -48,7 +50,7 @@ bool form_holds(pepp::bts::AttributeForms form, const pepp::bts::DebugInfoTree::
 
 pepp::bts::DebugInfoTreeID pepp::bts::DebugInfoTree::append_child(DebugInfoTreeID parent, Tags tag) {
   const DebugInfoTreeID ret{static_cast<u32>(_entries.size())};
-  _entries.push_back({.tag = tag});
+  _entries.push_back({.tag = tag, .parent = parent});
   _entries.at(parent.value).children.push_back(ret);
   return ret;
 }

@@ -17,12 +17,15 @@
 
 #pragma once
 #include <optional>
+#include <utility>
 #include <vector>
+#include "core/compile/ir_machine/attr_debug_scope.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/span.hpp"
+#include "core/math/geom/interval.hpp"
 
 namespace pepp::core::symbol {
 class Entry;
@@ -38,6 +41,8 @@ struct SizedFunction {
   u64 size;
   bits::span<MachineIR *const> lines;
   bits::span<const std::optional<i32>> object_offsets;
+  // In address order. Omits lines of unknown scope.
+  std::vector<std::pair<support::DebugScopeID, pepp::core::Interval<u64>>> scopes;
 };
 
 // Returns each MachineFunction that declares a symbol.
@@ -50,13 +55,19 @@ std::vector<SizedFunction> sized_functions(bits::span<MachineIR *const> program,
     SizedFunction function{.symbol = nullptr,
                            .size = 0,
                            .lines = line->children(),
-                           .object_offsets = static_cast<const MachineFunction *>(line)->object_offsets};
+                           .object_offsets = static_cast<const MachineFunction *>(line)->object_offsets,
+                           .scopes = {}};
     for (auto *child : function.lines) {
       const auto *declaration = child->template typed_attribute<SymbolDeclaration>();
       if (!function.symbol && declaration) function.symbol = declaration->entry;
-      if (const auto it = addrs.find(child); it != addrs.cend()) function.size += it->second.size;
+      const auto it = addrs.find(child);
+      if (it == addrs.cend() || it->second.size == 0) continue;
+      const u64 start = it->second.address, size = it->second.size;
+      function.size += size;
+      if (const auto *scope = child->template typed_attribute<DebugScope>())
+        function.scopes.emplace_back(scope->id, pepp::core::Interval<u64>(start, start + size - 1));
     }
-    if (function.symbol) ret.push_back(function);
+    if (function.symbol) ret.push_back(std::move(function));
   }
   return ret;
 }

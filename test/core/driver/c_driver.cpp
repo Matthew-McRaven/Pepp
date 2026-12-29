@@ -74,7 +74,24 @@ std::vector<std::vector<std::pair<u64, u64>>> frame_rows(const pepp::bts::Packed
   return ret;
 }
 
-// Returns the name of each formal parameter and local, followed by the operand of its DW_OP_fbreg if it has a location.
+// Returns the text " start-end" for each address range of a lexical block, both ends included.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::string block_ranges(const pepp::bts::PackedElf<B, E> &elf, const pepp::bts::DebugInfoEntry &block) {
+  using enum pepp::bts::AttributeNames;
+  if (const auto *low = block.find(DW_AT_low_pc))
+    return fmt::format(" {}-{}", low->number, low->number + block.find(DW_AT_high_pc)->number - 1);
+  const auto *ranges = block.find(DW_AT_ranges);
+  if (!ranges) return "";
+  std::string ret;
+  pepp::bts::ByteCursor cursor{pepp::bts::section_bytes(elf, ".debug_rnglists").subspan(ranges->number)};
+  while (cursor.template fixed<u8>() == std::to_underlying(pepp::bts::RangeListEntries::DW_RLE_start_length)) {
+    const u64 start = cursor.template fixed<pepp::bts::U16<E>>();
+    ret += fmt::format(" {}-{}", start, start + cursor.uleb() - 1);
+  }
+  return ret;
+}
+
+// Lists each parameter and local with any DW_OP_fbreg operand, and the ranges of each lexical block.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 std::vector<std::string> frame_locations(const pepp::bts::PackedElf<B, E> &elf) {
   using enum pepp::bts::Tags;
@@ -86,6 +103,7 @@ std::vector<std::string> frame_locations(const pepp::bts::PackedElf<B, E> &elf) 
   std::vector<std::string> ret;
   for (const auto &entry : *reader) {
     REQUIRE(entry.has_value());
+    if (entry->tag == DW_TAG_lexical_block) ret.push_back("block" + block_ranges(elf, *entry));
     if (entry->tag != DW_TAG_formal_parameter && entry->tag != DW_TAG_variable) continue;
     auto &text = ret.emplace_back(entry->find(DW_AT_name)->string);
     const auto *location = entry->find(DW_AT_location);
@@ -193,7 +211,8 @@ TEST_CASE("Locations of the parameters and locals of a C program",
   const std::string source =
       "struct pair { int x, y; };\nvoid g(int *);\n"
       "int f(char first, struct pair second, int third) {\n"
-      "  int kept = first, promoted = third;\n  { char kept[3]; kept[0] = 1; promoted += kept[0]; }\n"
+      "  int kept = first, promoted = third;\n  for (int i = 0; i < 2; ++i) {\n"
+      "    char kept[3];\n    kept[0] = 1;\n    if (first) return kept[0];\n    promoted += kept[0];\n  }\n"
       "  g(&kept);\n  return kept + promoted + second.y;\n}\n";
   CDriverOptions options{.debug_files = {.source = "main.c"}};
   const auto locations = [&] {
@@ -202,11 +221,12 @@ TEST_CASE("Locations of the parameters and locals of a C program",
     const auto file = pepp::bts::to_input_elf(compiled.elf()->elf);
     return std::visit([](const auto &elf) { return frame_locations(*elf); }, file);
   };
-  // The frame's lowest byte is 14 below the canonical frame address, and `second` starts at that address.
-  CHECK(locations() ==
-        std::vector<std::string>{"first -14", "second 0", "third -12", "kept -10", "promoted -8", "kept -6"});
+  // `second` starts at the canonical frame address. The loop's increment splits the body into two ranges.
+  CHECK(locations() == std::vector<std::string>{"first -16", "second 0", "third -14", "kept -12", "promoted -10",
+                                                "block 30-108", "i -8", "block 45-83 96-108", "kept -6"});
   options.level = tac::OptimizationLevel::O1;
-  CHECK(locations() == std::vector<std::string>{"first", "second 0", "third", "kept -6", "promoted", "kept"});
+  CHECK(locations() == std::vector<std::string>{"first", "second 0", "third", "kept -8", "promoted", "block 21-54", "i",
+                                                "block 27-32 48-54", "kept"});
 }
 
 TEST_CASE("C driver errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {

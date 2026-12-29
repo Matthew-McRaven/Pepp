@@ -16,6 +16,10 @@
  */
 
 #include "core/langs/c/lower/debug_location.hpp"
+#include <algorithm>
+#include <variant>
+#include "core/langs/c/ast/translation_unit.hpp"
+#include "core/langs/c/debug_info/debug_info.hpp"
 
 namespace pepp::tc::c {
 
@@ -27,11 +31,30 @@ support::SourceLocation debug_location(const SourceManager &sources, SourceSite 
   if (!file || line == 0) return {};
   return {file, support::Location{line - 1, location.span.lower().column}};
 }
+
+// In a block, only an object declared without 'extern' has no linkage (C23 6.2.2p6).
+bool declares_local(const Statement &statement) {
+  const auto *declared = std::get_if<DeclarationStatement>(&statement.node);
+  return declared && std::ranges::contains(declared->declarations, Linkage::None, &Declaration::linkage);
+}
 } // namespace
 
 ApplyDebugLocation::ApplyDebugLocation(FunctionState &state, SourceSite site)
     : _builder(state.builder), _previous(state.builder.current_location()) {
-  _builder.set_current_location(debug_location(state.module_state.ctx.locations(), site));
+  const auto location = debug_location(state.module_state.ctx.locations(), site);
+  const auto *debug_info = state.module_state.debug_info;
+  if (location.file && debug_info) _builder.set_current_location({location, debug_info->current_scope()});
+  else _builder.set_current_location(location);
+}
+
+LexicalScope::LexicalScope(FunctionState &state, std::span<const Statement> statements) {
+  if (!state.module_state.debug_info || std::ranges::none_of(statements, declares_local)) return;
+  _debug_info = state.module_state.debug_info;
+  _debug_info->begin_lexical_block();
+}
+
+LexicalScope::~LexicalScope() {
+  if (_debug_info) _debug_info->end_lexical_block();
 }
 
 } // namespace pepp::tc::c

@@ -35,15 +35,17 @@ void write_call_frames(DwarfOutput<B, E> &out, const pepp::bts::CommonInformatio
   using Writer = pepp::bts::CallFrameEntryWriter<E>;
   auto &frame = out.frame.value();
   const auto cie_offset = Writer(frame.data, cie).offset();
-  for (const auto &[symbol, size, lines, _] : functions) {
+  for (const auto &function : functions) {
+    const auto *symbol = function.symbol;
     const u64 start = symbol->value->value()();
-    Writer entry(frame.data, cie, {.cie_pointer = cie_offset, .initial_location = start, .address_range = size});
+    Writer entry(frame.data, cie,
+                 {.cie_pointer = cie_offset, .initial_location = start, .address_range = function.size});
     frame.relocations.push_back({entry.cie_pointer_field(), frame.index, cie_offset, out.offset_relocation});
     frame.relocations.push_back({entry.initial_location_field(), symbol->section_index, start, out.address_relocation});
     u64 row = start;
     // The CIE already gives the first instruction its CFA offset.
     std::optional<u16> cfa_offset;
-    for (auto *line : lines) {
+    for (auto *line : function.lines) {
       if (line->cfa_offset == 0) continue;
       else if (cfa_offset && line->cfa_offset != *cfa_offset) {
         const u64 address = addrs.at(line).address;

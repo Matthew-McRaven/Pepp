@@ -37,22 +37,23 @@ void DebugInfo::append_function(const Declaration &declaration, std::string_view
   _function_symbol = symbol;
   const TypeRef desugared = _ctx.types().desugared_type(declaration.type_as_written).type;
   const auto &type = *std::get<const FunctionType *>(desugared);
-  _function_entry = create_entry(_tree.root(), DW_TAG_subprogram, declaration);
-  _types.append_function_type(_function_entry, type);
-  _tree.append_attribute(_function_entry, DW_AT_low_pc, DW_FORM_addr, bts::SymbolAddress{_function_symbol});
+  const auto function = create_entry(_tree.root(), DW_TAG_subprogram, declaration);
+  _scope_entry = function;
+  _types.append_function_type(function, type);
+  _tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, bts::SymbolAddress{_function_symbol});
   // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (DWARF 5 2.17.2).
-  _tree.append_attribute(_function_entry, DW_AT_high_pc, DW_FORM_data4, bts::SymbolSize{_function_symbol});
+  _tree.append_attribute(function, DW_AT_high_pc, DW_FORM_data4, bts::SymbolSize{_function_symbol});
   // DWARF 5 3.3.5.
-  _tree.append_attribute(_function_entry, DW_AT_frame_base, DW_FORM_exprloc, bts::FrameBase{_function_symbol});
+  _tree.append_attribute(function, DW_AT_frame_base, DW_FORM_exprloc, bts::FrameBase{_function_symbol});
   // DWARF 5 3.3.4.
   for (const Parameter &parameter : declaration.parameters) {
-    const auto entry = _tree.append_child(_function_entry, DW_TAG_formal_parameter);
+    const auto entry = _tree.append_child(function, DW_TAG_formal_parameter);
     _types.append_name(entry, parameter.name);
     _types.append_coordinates(entry, parameter.site);
     _types.append_type(entry, parameter.type_as_written);
     if (parameter.entity) _entity_entries.emplace(parameter.entity, entry);
   }
-  if (type.prototype == Prototype::Variadic) _tree.append_child(_function_entry, DW_TAG_unspecified_parameters);
+  if (type.prototype == Prototype::Variadic) _tree.append_child(function, DW_TAG_unspecified_parameters);
 }
 
 void DebugInfo::append_global_variable(const Declaration &declaration, std::string_view symbol) {
@@ -60,13 +61,18 @@ void DebugInfo::append_global_variable(const Declaration &declaration, std::stri
 }
 
 void DebugInfo::append_static_local(const Declaration &declaration, std::string_view symbol) {
-  append_variable(_function_entry, declaration, symbol);
+  append_variable(_scope_entry, declaration, symbol);
 }
 
 // DWARF 5 3.3.4.
 void DebugInfo::append_local(const Declaration &declaration) {
-  _types.append_type(create_entry(_function_entry, DW_TAG_variable, declaration), declaration.type_as_written);
+  _types.append_type(create_entry(_scope_entry, DW_TAG_variable, declaration), declaration.type_as_written);
 }
+
+// DWARF 5 3.5.
+void DebugInfo::begin_lexical_block() { _scope_entry = _tree.append_child(_scope_entry, DW_TAG_lexical_block); }
+
+void DebugInfo::end_lexical_block() { _scope_entry = _tree[_scope_entry].parent; }
 
 // DWARF 5 4.1 item 4.
 void DebugInfo::append_slot_locations(const std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> &slots) {

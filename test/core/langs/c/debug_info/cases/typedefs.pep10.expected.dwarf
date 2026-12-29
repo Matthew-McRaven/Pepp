@@ -33,7 +33,8 @@
   <48> formal_parameter name="value" decl_file=file 1 decl_line=31 type=<4> location=object 6 of use
   <49> formal_parameter decl_file=file 1 decl_line=31 type=<6>
   <50> variable name="count" decl_file=file 1 decl_line=33 type=<51> location=address of use.count
-  <52> variable name="other" decl_file=file 1 decl_line=34 type=<53> location=address of use.other
+  <52> lexical_block
+    <53> variable name="other" decl_file=file 1 decl_line=34 type=<54> location=address of use.other
 <33> pointer_type type=<34>
 <34> typedef name="callback" decl_file=file 1 decl_line=7 type=<35>
 <35> subroutine_type prototyped=1 type=<6>
@@ -49,26 +50,26 @@
   <45> member name="inner" type=<6> data_member_location=0
 <47> pointer_type type=<5>
 <51> typedef name="local" decl_file=file 1 decl_line=32 type=<6>
-<53> typedef name="local" decl_file=file 1 decl_line=34 type=<39>
-<54> subprogram name="variadic" decl_file=file 1 decl_line=38 external=1 prototyped=1 type=<20> low_pc=address of variadic high_pc=size of variadic frame_base=frame of variadic
-  <55> formal_parameter name="n" decl_file=file 1 decl_line=38 type=<20> location=object 2 of variadic
-  <56> unspecified_parameters
-  <57> variable name="lines" decl_file=file 1 decl_line=40 type=<58> location=address of variadic.lines
-  <63> variable name="args" decl_file=file 1 decl_line=41 type=<64> location=address of variadic.args
-<58> pointer_type type=<59>
-<59> typedef name="buffer" decl_file=file 1 decl_line=39 type=<60>
-<60> array_type type=<61>
-  <62> subrange_type type=<7>
-<61> base_type name="char" encoding=signed char byte_size=1
-<64> typedef name="__builtin_va_list" type=<65>
-<65> pointer_type
-<66> variable name="sized" decl_file=file 1 decl_line=14 external=1 type=<67> location=address of sized
-<67> array_type type=<6>
-  <68> subrange_type type=<7> count=4
-<69> variable name="origin" decl_file=file 1 decl_line=15 external=1 type=<39> location=address of origin
-<70> variable name="list" decl_file=file 1 decl_line=16 external=1 type=<71> location=address of list
-<71> typedef name="node" decl_file=file 1 decl_line=8 type=<72>
-<72> structure_type name="node" byte_size=2
-  <73> member name="next" type=<74> data_member_location=0
-<74> pointer_type type=<71>
-<75> subprogram name="declared" decl_file=file 1 decl_line=30 external=1 prototyped=1 type=<6> declaration=1
+<54> typedef name="local" decl_file=file 1 decl_line=34 type=<39>
+<55> subprogram name="variadic" decl_file=file 1 decl_line=38 external=1 prototyped=1 type=<20> low_pc=address of variadic high_pc=size of variadic frame_base=frame of variadic
+  <56> formal_parameter name="n" decl_file=file 1 decl_line=38 type=<20> location=object 2 of variadic
+  <57> unspecified_parameters
+  <58> variable name="lines" decl_file=file 1 decl_line=40 type=<59> location=address of variadic.lines
+  <64> variable name="args" decl_file=file 1 decl_line=41 type=<65> location=address of variadic.args
+<59> pointer_type type=<60>
+<60> typedef name="buffer" decl_file=file 1 decl_line=39 type=<61>
+<61> array_type type=<62>
+  <63> subrange_type type=<7>
+<62> base_type name="char" encoding=signed char byte_size=1
+<65> typedef name="__builtin_va_list" type=<66>
+<66> pointer_type
+<67> variable name="sized" decl_file=file 1 decl_line=14 external=1 type=<68> location=address of sized
+<68> array_type type=<6>
+  <69> subrange_type type=<7> count=4
+<70> variable name="origin" decl_file=file 1 decl_line=15 external=1 type=<39> location=address of origin
+<71> variable name="list" decl_file=file 1 decl_line=16 external=1 type=<72> location=address of list
+<72> typedef name="node" decl_file=file 1 decl_line=8 type=<73>
+<73> structure_type name="node" byte_size=2
+  <74> member name="next" type=<75> data_member_location=0
+<75> pointer_type type=<72>
+<76> subprogram name="declared" decl_file=file 1 decl_line=30 external=1 prototyped=1 type=<6> declaration=1

@@ -30,6 +30,7 @@
 #include "core/formats/elf/packed_types.hpp"
 #include "core/integers.h"
 #include "core/math/bitmanip/span.hpp"
+#include "core/math/geom/interval.hpp"
 namespace pepp::bts {
 
 using DebugInfoTreeID = OpaqueHandle<struct DebugInfoTreeTag, u32>;
@@ -37,7 +38,7 @@ using DebugInfoTreeID = OpaqueHandle<struct DebugInfoTreeTag, u32>;
 // Takes DW_FORM_addr, or DW_FORM_exprloc to form one DW_OP_addr.
 struct SymbolAddress {
   std::string symbol;
-  // The symbol's offset in its section. Callers must set it before writing the unit.
+  // An offset in the symbol's section (e.g., where a block starts). Callers must set it before writing the unit.
   u64 offset = 0;
 };
 // Takes only DW_FORM_data4. Callers must replace it with a number before writing the unit.
@@ -59,6 +60,13 @@ struct FrameObject {
   i64 offset = 0;
 };
 
+// Offsets in the symbol's section (Section 2.17.3). Takes only DW_FORM_sec_offset. Callers must replace it before
+// writing.
+struct RangeList {
+  std::string symbol;
+  std::vector<core::Interval<u64>> ranges;
+};
+
 // Takes only DW_FORM_udata. Callers must replace this source table ID with a file number before writing the unit.
 struct SourceFile {
   u32 id;
@@ -74,13 +82,15 @@ class DebugInfoTree {
 public:
   // A DebugInfoTreeID must identify an entry of the same tree.
   using Value = std::variant<u64, std::string, DebugInfoTreeID, SymbolAddress, SymbolSize, FrameBase, FrameObject,
-                             SourceFile, SectionOffset>;
+                             RangeList, SourceFile, SectionOffset>;
   struct Attribute {
     AttributeSpecification specification;
     Value value;
   };
   struct Entry {
     Tags tag;
+    // The default ID for the root.
+    DebugInfoTreeID parent{};
     std::vector<Attribute> attributes;
     std::vector<DebugInfoTreeID> children;
   };
@@ -189,7 +199,7 @@ void detail::DebugInfoTreeWriter<E>::write_value(DebugInfoEntryWriter<E> &writer
     const auto field =
         is_location ? writer.address_location(address->offset) : writer.value({.number = address->offset});
     fields.addresses.emplace_back(field, *address);
-  } else throw std::logic_error("write_compile_unit: a symbol's size or a source file has no number yet");
+  } else throw std::logic_error("write_compile_unit: the tree still holds a SymbolSize, RangeList or SourceFile");
 }
 
 } // namespace pepp::bts
