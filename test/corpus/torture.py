@@ -28,6 +28,11 @@ For a failed test, torture prints FAIL and the command's output. If cc rejects t
 first error. An internal compiler error or a crash is a FAIL. For each target, torture ends by counting the tests by
 verdict and by first error.
 
+torture prints SKIP for each test that it does not run on a target, with the reason:
+  - dg-require-effective-target requires a property missing from the target (e.g., int32plus on Pep/10)
+  - the dg-do selector lists only other processors and properties missing from the target
+  - torture.json lists the test for the target, by directory and name (e.g., compile/pr37433)
+
 With -c, torture assembles each Pep/10 test and writes the IL of each rv32 test, since rv32 has no backend. It ignores
 --emu and --each-pass.
 
@@ -37,16 +42,18 @@ dg-add-options stack_size also gets a definition of STACK_SIZE.
 tacemu runs the programs of both targets. It reports a call of abort, or of exit with a status other than 0, as
 `@_exit ^failure: trap`, and a call of a function missing from core/crt/libc as `has no definition`.
 
-The exit code is 0 if every test passes.
+The exit code is 0 if every test passes or is skipped.
 """
 
 import argparse
 import collections
 import concurrent.futures
 import functools
+import json
 import os
 import pathlib
 import re
+import sys
 import tempfile
 
 from check import CHECKED_LEVELS, add_level_options, check_each_pass, check_program
@@ -55,10 +62,19 @@ from term import HERE, CommandFailed, add_pepp_term, build_libc, run_pepp
 
 TARGETS = ["rv32", "pep10"]
 HEADER = HERE / "torture.h"
+SKIP_LIST = HERE / "torture.json"
+# The effective targets of GCC's lib/target-supports.exp missing from each target. torture assumes it has the others.
+MISSING_EFFECTIVE_TARGETS = {
+    "rv32": {"int128", "llp64", "lp64"},
+    "pep10": {"int128", "int32", "int32plus", "llp64", "lp64", "ptr32plus", "size20plus", "size32plus"},
+}
 # Skips the function that cc's backend, or tacemu for an undefined symbol, prints before a message.
 ERROR = re.compile(r"^(?:.*?: error: (?:in function '[^']*': |@\S+ \^\S+: (?=@))?|(?=internal compiler error: ))(.*)",
                    re.M)
 STANDARD_FLAG = re.compile(r"\bdg-(?:additional-)?options\s.*?(-std=\w+)")
+# Matches only a requirement without a selector. torture ignores one limited by a selector (e.g., { target x86 }).
+REQUIRED_TARGET = re.compile(r"\bdg-require-effective-target\s+(\w+)\s*\}")
+DO_SELECTOR = re.compile(r"\bdg-do\s+\S+\s+\{\s*target\s+(.*?)(?:\*/|$)", re.M)
 STACK_SIZE = re.compile(r"\bdg-add-options\s+stack_size\b")
 # Must not exceed the size of malloc's heap, since 960521-1 allocates STACK_SIZE bytes.
 STACK_SIZE_FLAG = "-DSTACK_SIZE=1024"
@@ -76,10 +92,33 @@ def verdict_of(failure):
     return "UNSUPPORTED" if "cc exited with 1\n" in failure and ": error: " in failure else "FAIL"
 
 
+@functools.cache
+def read_source(path):
+    # Some tests contain bytes that are not UTF-8.
+    return path.read_text(errors="replace")
+
+
+def selects_target(words, target):
+    """Returns true if the target has any property listed by a selector. Exits on && or !."""
+    if "&&" in words or "!" in words: sys.exit(f"corpus: torture does not support the selector {' '.join(words)}")
+    # Only a target triplet has a hyphen (e.g., powerpc-*-*), and torture matches no triplet against rv32 or pep10.
+    return any("-" not in word and word not in MISSING_EFFECTIVE_TARGETS[target] for word in words if word != "||")
+
+
+def skip_reason(test, target, listed_reasons):
+    """Returns why torture skips the test on the target, or None."""
+    text = read_source(test.source)
+    for name in REQUIRED_TARGET.findall(text):
+        if name in MISSING_EFFECTIVE_TARGETS[target]: return f"requires {name}"
+    if selector := DO_SELECTOR.search(text):
+        words = re.findall(r"[^\s{}]+", selector[1])
+        if not selects_target(words, target): return f"dg-do selects {' '.join(words)}"
+    return listed_reasons.get(f"{test.source.resolve().parent.name}/{test.name}")
+
+
 def test_flags(test):
     """Returns the flags of cc requested by the test's dg- directives."""
-    # Some tests contain bytes that are not UTF-8.
-    text = test.source.read_text(errors="replace")
+    text = read_source(test.source)
     match = STANDARD_FLAG.search(text)
     flags = [match[1]] if match else []
     if STACK_SIZE.search(text): flags.append(STACK_SIZE_FLAG)
@@ -124,7 +163,7 @@ def print_verdicts(test, target, failures):
 
 
 def run_target(tests, target, out, pool, arguments):
-    """Runs the tests for one target, and returns whether every test passes."""
+    """Runs the tests for one target, and returns whether every test passes or is skipped."""
     arguments = argparse.Namespace(**vars(arguments))
     arguments.target = target
     arguments.extra_modules = build_libc(out, arguments, "-march", target)
@@ -132,12 +171,18 @@ def run_target(tests, target, out, pool, arguments):
     arguments.cc_args = ["-march", target, "-w", *include_flags, *arguments.cc_args]
     arguments.emu = arguments.emu and target == "pep10"
     verdicts, errors = collections.Counter(), collections.Counter()
+    listed_reasons = json.loads(SKIP_LIST.read_text())[target]
+    reasons = [skip_reason(test, target, listed_reasons) for test in tests]
+    for test, reason in zip(tests, reasons):
+        if reason: print(f"SKIP: {test.name} -march {target}: {reason}")
+    verdicts["SKIP"] = len(tests) - reasons.count(None)
+    tests = [test for test, reason in zip(tests, reasons) if not reason]
     for test, failures in zip(tests, pool.map(lambda test: run_test(test, out, arguments), tests)):
         verdicts[print_verdicts(test, target, failures)] += 1
         errors.update({first_error(failure) for failure in failures.values() if failure})
     print(f"{target}:", ", ".join(f"{count} {verdict}" for verdict, count in sorted(verdicts.items())))
     for error, count in errors.most_common(): print(f"{count:6} {error}")
-    return verdicts.total() == verdicts["PASS"]
+    return verdicts.total() == verdicts["PASS"] + verdicts["SKIP"]
 
 
 def run_torture(arguments):
