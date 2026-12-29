@@ -118,8 +118,7 @@ inline void assign_location_counter(const MachineIR &line, u64 size, u16 address
       std::make_shared<symbol::LocationValue>(size, address_size, address, 0, symbol::Type::LocationCounter);
 }
 
-// Each section's IR lines are asigned addresses in program order from 0, so an address is an offset into its section.
-// Each section has an independent location counter and .ORG is only allowed to move the location counter forward.
+// Assign each line its offset into its section. If the size of a line changes, call this again.
 template <typename Address>
 IRMemoryAddressTable<Address>
 assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
@@ -143,6 +142,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
 
   for (auto &[sec_desc, ir] : prog) {
     addr_t base_address = 0;
+    sec_desc.byte_count = 0;
     for (auto &line : ir) {
       auto maybe_size = line->object_code_size(base_address);
       const addr_t symbol_base = base_address;

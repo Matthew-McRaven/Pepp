@@ -128,20 +128,46 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
 }
 
 namespace {
-// Mark each conditional branch far whose symbol is undefined or in another section, since its distance is unknown
-// until link time. The linker reports a near branch which cannot reach its symbol.
-void mark_far_branches(
+using pepp::tc::asmb_riscv::IntegerInstruction;
+
+// Returns the target of a conditional branch to a symbol which is not a constant, otherwise nullopt.
+std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::MachineIR &line,
+                                                          const pepp::core::symbol::LeafTable &symtab) {
+  if (line.type() != IntegerInstruction::TYPE) return std::nullopt;
+  const auto &branch = static_cast<const IntegerInstruction &>(line);
+  if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
+  const auto target = pepp::tc::asmb::symbol_offset(branch.imm, symtab);
+  return target && target->symbol->is_constant() ? std::nullopt : target;
+}
+
+// Mark as far each branch to an undefined symbol or another section, since only the linker knows its distance.
+void mark_unresolved_branches(
     std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
     const pepp::core::symbol::LeafTable &symtab) {
   for (auto &[desc, ir] : prog)
-    for (auto &line : ir) {
-      if (line->type() != pepp::tc::asmb_riscv::IntegerInstruction::TYPE) continue;
-      auto &branch = static_cast<pepp::tc::asmb_riscv::IntegerInstruction &>(*line);
-      if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) continue;
-      const auto target = pepp::tc::asmb::symbol_offset(branch.imm, symtab);
-      if (!target || target->symbol->is_constant()) continue;
-      branch.far = target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
+    for (auto *line : ir)
+      if (const auto target = branch_target(*line, symtab); target)
+        static_cast<IntegerInstruction &>(*line).far =
+            target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
+}
+
+// Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
+bool mark_out_of_range_branches(
+    std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+    const pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address> &addresses,
+    const pepp::core::symbol::LeafTable &symtab) {
+  bool marked = false;
+  for (auto &[desc, ir] : prog)
+    for (auto *line : ir) {
+      const auto target = branch_target(*line, symtab);
+      if (!target) continue;
+      auto &branch = static_cast<IntegerInstruction &>(*line);
+      const i64 symbol = target->symbol->value->value()();
+      const i64 offset = symbol + target->addend - addresses.at(line).address;
+      if (branch.far || branch.mnemonic.mn.imm_fits(static_cast<i32>(offset))) continue;
+      branch.far = marked = true;
     }
+  return marked;
 }
 } // namespace
 
@@ -153,8 +179,16 @@ pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
     auto isCode = dynamic_cast<const IntegerInstruction *>(&*line);
     return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
-  mark_far_branches(prog, symtab);
-  return asmb::assign_addresses<Address>(diag, prog, f);
+  mark_unresolved_branches(prog, symtab);
+  asmb::IRMemoryAddressTable<Address> ret;
+  DiagnosticTable address_diag;
+  // A far branch is longer, so marking one can push the target of another out of range.
+  do {
+    address_diag = {};
+    ret = asmb::assign_addresses<Address>(address_diag, prog, f);
+  } while (mark_out_of_range_branches(prog, ret, symtab));
+  diag.merge(std::move(address_diag));
+  return ret;
 }
 
 namespace pepp::tc::asmb_riscv {
@@ -428,7 +462,7 @@ void pepp::tc::asmb_riscv::ObjectVisitor::emit_far_branch(const IntegerInstructi
   // Flipping funct3's low bit inverts every branch condition (e.g., beq to bne).
   const u32 skip = line->mnemonic.mn.encode(riscv::Values{.rs1 = line->rs1, .rs2 = line->rs2, .imm = 8}).bits();
   const u32 inverted_branch = skip ^ (1u << 12);
-  // mark_far_branches only marks a branch to a symbol, so the jal always has a relocation.
+  // assign_addresses only marks a branch to a symbol, so the jal always has a relocation.
   const auto target = symbol_offset(line->imm, symtab);
   if (!target) throw std::logic_error("Far branch has no symbolic target");
   const auto first = relocations.size();

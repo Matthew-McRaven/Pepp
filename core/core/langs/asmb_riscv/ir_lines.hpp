@@ -39,7 +39,7 @@ struct IntegerInstruction : public MachineIR {
   MnemonicAttribute mnemonic;
   u8 rd = 0, rs1 = 0, rs2 = 0;
   asmb::Operand imm;
-  // assign_addresses sets far on a conditional branch whose target is undefined or in another section.
+  // assign_addresses sets far on a conditional branch whose target is undefined, in another section or out of range.
   bool far = false;
 };
 

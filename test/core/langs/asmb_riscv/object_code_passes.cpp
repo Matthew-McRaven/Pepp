@@ -411,6 +411,21 @@ d: .word 0)";
       CHECK(relocations[it].target.symbol->name == symbol);
     }
   }
+  SECTION("Branches beyond 4 KiB in one section") {
+    // The branch to m is in range until the branch after it becomes far. A branch reaches 4096 bytes back.
+    const auto object = assemble("beq x1, x2, m\nbeq x1, x2, n\n.skip 4084\nm: nop\nq: .skip 4096\n"
+                                 "n: beq x1, x2, q\nbeq x1, x2, q\n");
+    REQUIRE(object.diag.count() == 0);
+    const auto numeric = assemble("bne x1, x2, 8\nj 4096\nbeq x1, x2, -4096\nj -4104");
+    REQUIRE(numeric.diag.count() == 0);
+    CHECK((word(object, 0) == word(numeric, 0) && word(object, 4) == word(numeric, 4)));
+    CHECK((word(object, 8200) == word(numeric, 8) && word(object, 8208) == word(numeric, 12)));
+    std::vector<std::pair<u32, u32>> offsets;
+    for (const auto &relocation : object.code.relocations.at(0))
+      offsets.emplace_back(relocation.section_offset, relocation.type);
+    const auto jal = bits::to_underlying(R_RISCV_JAL), branch = bits::to_underlying(R_RISCV_BRANCH);
+    CHECK(offsets == std::vector<std::pair<u32, u32>>{{4, jal}, {12, jal}, {8200, branch}, {8208, jal}});
+  }
   SECTION("Calls in an object file") {
     // The R_RISCV_CALL_PLT covers both the auipc and the jalr.
     const auto object = assemble("tail f\nf: nop");
