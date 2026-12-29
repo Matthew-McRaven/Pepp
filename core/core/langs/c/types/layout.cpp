@@ -127,7 +127,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     const u64 unit_bits = 8 * object->size;
     const u64 width = member.width ? *member.width : unit_bits;
     if (width > unit_bits) throw std::logic_error("record_layout: a bit-field is wider than its type");
-    const u32 uncapped_align = std::max<u32>(object->align, member.alignment);
+    const u32 uncapped_align = std::max(object->align, member.alignment);
     // GCC exempts a zero-width bit-field from #pragma pack, so it aligns the next member to its declared alignment.
     const u32 align = maximum_field_alignment && member.width != 0
                           ? std::min<u32>(uncapped_align, maximum_field_alignment)

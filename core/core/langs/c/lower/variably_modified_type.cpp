@@ -34,7 +34,7 @@ LValue lower_size_expression(FunctionState &state, const Expression &size) {
   const ApplyDebugLocation location(state, size.site);
   const tac::Ref value = lower_expression(state, size);
   const bts::StringID name = state.module_state.module.names.intern("__vla_expr");
-  const LValue slot{create_slot(state, name, access->layout, 0), *access, {}};
+  const LValue slot{create_slot(state, name, access->layout, 0).address, *access, {}};
   append_store(state, value, slot);
   state.size_slots.emplace(&size, slot.address);
   return slot;

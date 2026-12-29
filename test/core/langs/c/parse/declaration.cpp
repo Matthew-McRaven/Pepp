@@ -257,7 +257,11 @@ TEST_CASE("C parser caps member alignment with #pragma pack",
                                       "#pragma pack(1)\n"
                                       "struct F { char c; int i : 3; int j : 30; } f;\n"
                                       "#pragma pack(0)\n"
-                                      "struct G { char c;\n#pragma pack(1)\n int i; } g;\n");
+                                      "struct G { char c;\n#pragma pack(1)\n int i; } g;\n"
+                                      "#pragma pack(0)\n"
+                                      "struct H { char c; _Alignas(64) struct { char d; }; char e[70]; } h;\n"
+                                      "#pragma pack(16)\n"
+                                      "struct J { char c; _Alignas(64) char d; } j;\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto layout_of = [&](std::string_view name) {
     return cast_as<RecordType>(find_declaration(ctx, unit, name).type.type).layout();
@@ -269,6 +273,8 @@ TEST_CASE("C parser caps member alignment with #pragma pack",
   CHECK(layout_of("e") == ObjectLayout{6, 2});
   CHECK(layout_of("f") == ObjectLayout{6, 1});
   CHECK(layout_of("g") == ObjectLayout{5, 1});
+  CHECK(layout_of("h") == ObjectLayout{192, 64});
+  CHECK(layout_of("j") == ObjectLayout{32, 16});
 }
 
 TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
@@ -617,7 +623,7 @@ TEST_CASE("C parser diagnoses invalid declaration specifiers",
                                       "void cp(register constexpr int q); int cs[sizeof(constexpr int)];\n"
                                       "typedef _Noreturn void TN(void); void np(_Noreturn int q);\n"
                                       "int ni[sizeof(inline int)]; inline struct IS { int m; };\n"
-                                      "_Alignas(3) int a3; _Alignas(16) int a16; _Alignas(1) int a1;\n"
+                                      "_Alignas(3) int a3; _Alignas(0x20000000) int a29; _Alignas(1) int a1;\n"
                                       "_Alignas(void) int av; typedef _Alignas(8) int T8; _Alignas(8) void fv(void);\n"
                                       "struct AB { _Alignas(8) int b : 1; }; struct AU { _Alignas(1) int m; };\n"
                                       "void ap(_Alignas(8) int q); int as[sizeof(_Alignas(8) int)];\n"

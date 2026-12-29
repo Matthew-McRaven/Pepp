@@ -38,6 +38,6 @@ AlignmentSpecifier parse_alignment_specifier(ParserState &parser, const Token &k
 
 // Returns the strictest alignment in bytes, or 0 if no operand is nonzero (C23 6.7.5p7). Rejects an operand that is
 // not a valid alignment.
-u8 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout);
+u32 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout);
 
 } // namespace pepp::tc::c

@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/c/lower/record_type.hpp"
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -34,11 +35,13 @@ bts::StringID unique_type_name(ModuleState &state, const RecordType &record) {
 tac::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site) {
   if (const auto cached = state.record_types.find(&record); cached != state.record_types.end()) return cached->second;
   else if (!record.is_complete()) throw LowerError{LowerErrorCode::IncompleteRecord, site};
-  const ObjectLayout layout = record.layout();
+  ObjectLayout layout = record.layout();
   // The verifier rejects a field with no elements.
   if (layout.size == 0 || layout.size > std::numeric_limits<u32>::max())
     throw std::logic_error("get_or_create_record_type: the record's size is zero or exceeds u32");
   tac::Module &module = state.module;
+  // Only arguments and results use an IL record type, and a frame aligns their memory to at most max_align.
+  layout.align = std::min<u32>(layout.align, module.layout.max_align);
   const tac::Field bytes[] = {{tac::DataType{tac::Encoding::Bits, 8}, static_cast<u32>(layout.size)}};
   const tac::AggregateType type{.name = unique_type_name(state, record),
                                 .fields = module.arena.copy_array<tac::Field>(bytes),

@@ -366,8 +366,8 @@ void InstructionSelector::select_function(std::span<const regalloc::RegisterID> 
   if (fn.section.name) unsupported("a function in a non-default section");
   append_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
 
-  // The prologue takes the first location recorded in the function (e.g., a parameter's), but no lexical block.
-  set_current_location(tac::SourceLocationID{1});
+  // The prologue belongs to no lexical block.
+  set_current_location(tac::Function::prologue_location);
   set_current_location({});
   append_prologue(vrm);
   for (const tac::Block *block : _info.block_order) {

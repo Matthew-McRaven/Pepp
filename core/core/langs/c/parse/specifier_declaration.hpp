@@ -85,7 +85,7 @@ struct DeclarationSpecifiers {
   // Site of the first 'alignas'. Unset without 'alignas'.
   SourceSite alignas_site;
   // The strictest alignment specified, in bytes. 0 if no alignment specifier has a nonzero operand.
-  u8 alignment = 0;
+  u32 alignment = 0;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
   // The attributes that appertain to each declared entity (C23 6.7p7).

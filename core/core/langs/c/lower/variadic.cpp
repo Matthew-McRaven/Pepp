@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/c/lower/variadic.hpp"
+#include <algorithm>
 #include "core/langs/c/lower/expression.hpp"
 #include "core/langs/c/lower/types.hpp"
 #include "core/langs/c/lower/variably_modified_type.hpp"
@@ -27,9 +28,9 @@ namespace pepp::tc::c {
 namespace {
 // Returns the Ref of an address rounded up to an alignment.
 tac::Ref append_align_up(FunctionState &state, tac::Ref address, u32 alignment) {
-  const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
-  const tac::Ref biased = append_offset_address(state, address, alignment - 1);
-  return state.builder.append_instruction(tac::Opcode::And, pointer, {biased, state.fn.get_con({-i64{alignment}})});
+  const auto rounding = create_align_up(state, address, alignment);
+  for (const tac::Ins &instruction : rounding) state.builder.append_instruction(instruction);
+  return rounding.back().to;
 }
 } // namespace
 
@@ -49,7 +50,8 @@ tac::Ref lower_va_arg(FunctionState &state, const Expression &expression, const 
   const LValue list = lower_lvalue(state, *fetch.list);
   const tac::Ref next = append_load(state, list);
   // Step through the arguments as Vastart lays them out.
-  const tac::Ref address = argument->align > slot_size ? append_align_up(state, next, argument->align) : next;
+  const u32 alignment = std::min<u32>(argument->align, state.layout().max_align);
+  const tac::Ref address = alignment > slot_size ? append_align_up(state, next, alignment) : next;
   append_store(state, append_offset_address(state, address, bits::align_up(argument->size, slot_size)), list);
   if (is_record(type)) return address;
 

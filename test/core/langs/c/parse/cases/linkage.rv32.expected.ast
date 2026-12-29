@@ -59,9 +59,9 @@ TranslationUnit
 |-Declaration <29:22> 'ad' #32 'char' linkage=external duration=static align=8 definition
 | `-Conversion <29:27> 'char' <implicit>
 |   `-IntegerConstant <29:27> 'int' 0
-|-Declaration <30:42> 'am' #33 'char' linkage=external duration=static align=8 definition
-| `-Conversion <30:47> 'char' <implicit>
-|   `-IntegerConstant <30:47> 'int' 0
+|-Declaration <30:45> 'am' #33 'char' linkage=external duration=static align=4096 definition
+| `-Conversion <30:50> 'char' <implicit>
+|   `-IntegerConstant <30:50> 'int' 0
 |-Declaration <31:17> 'az' #34 'int' linkage=external duration=static definition
 | `-IntegerConstant <31:22> 'int' 0
 |-Declaration <32:24> 'al' #35 'int' extern linkage=external duration=static align=8 declaration

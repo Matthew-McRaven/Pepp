@@ -142,7 +142,7 @@ std::string_view to_string(IncrementOp op) {
 }
 
 // Returns the alignment after a space, or nothing if no alignment specifier applies.
-std::string alignment_text(u8 alignment) { return alignment ? fmt::format(" align={}", alignment) : ""; }
+std::string alignment_text(u32 alignment) { return alignment ? fmt::format(" align={}", alignment) : ""; }
 
 class TreeBuilder {
 public:

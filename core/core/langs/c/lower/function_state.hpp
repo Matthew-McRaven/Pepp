@@ -30,6 +30,7 @@
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/pp_ident.hpp"
+#include "core/langs/c/stack_slot.hpp"
 
 namespace pepp::tc::c {
 
@@ -53,8 +54,8 @@ struct FunctionState {
   tac::Builder builder;
   // Receives the alloc of every slot.
   tac::Block *entry;
-  // The address of the stack slot of each automatic object, by entity.
-  std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> slots;
+  // The stack slot of each automatic object, by entity.
+  std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> slots;
   // The address of the size_t slot of each evaluated size expression.
   std::unordered_map<const Expression *, tac::Ref> size_slots;
   // The number of allocs at the front of the entry block, where promote looks for them.

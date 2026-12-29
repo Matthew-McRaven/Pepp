@@ -277,7 +277,7 @@ tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
     // A static-duration identifier without a slot designates a static local, a file-scope object, or the object a
     // block-scope 'extern' declaration names.
     const auto slot = state.slots.find(reference->entity);
-    if (slot != state.slots.end()) return slot->second;
+    if (slot != state.slots.end()) return slot->second.address;
     else if (reference->duration == StorageDuration::Static)
       return symbol_address(state, state.module_state.get_or_create_object_symbol(reference->entity, reference->name));
     else throw unimplemented(inner);
@@ -286,11 +286,13 @@ tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
     return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
   else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
-    // A record rvalue with an array member denotes an object with temporary lifetime (C23 6.2.4p8).
-    const bool is_lvalue = access->operand->category == ValueCategory::LValue;
-    const tac::Ref record =
-        is_lvalue ? lower_lvalue_address(state, *access->operand) : lower_record_value(state, *access->operand);
-    return append_offset_address(state, record, access->member->offset);
+    const Expression &operand = *access->operand;
+    if (operand.category == ValueCategory::LValue)
+      return append_offset_address(state, lower_lvalue_address(state, operand), access->member->offset);
+    // Only an array member exposes the address of a record rvalue (C23 6.2.4p8), so align the record here.
+    const bts::StringID name = state.module_state.module.names.intern("tmp");
+    const auto object = align_record(state, name, lower_record_value(state, operand), operand.type.type, operand.site);
+    return append_offset_address(state, object.address, access->member->offset);
   } else if (std::holds_alternative<CompoundLiteral>(inner.node)) return lower_compound_literal(state, inner);
   else throw unimplemented(inner);
 }
@@ -543,6 +545,14 @@ tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset) 
   return state.builder.append_offset_address(pointer, base, static_cast<i64>(offset));
 }
 
+std::array<tac::Ins, 2> create_align_up(FunctionState &state, tac::Ref address, u32 alignment) {
+  const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
+  const tac::Ref biased = state.fn.new_tmp(pointer), rounded = state.fn.new_tmp(pointer);
+  const tac::Ref bias = state.fn.get_con({i64{alignment} - 1}), mask = state.fn.get_con({-i64{alignment}});
+  return {tac::Ins{tac::Opcode::Add, pointer, biased, {address, bias}},
+          tac::Ins{tac::Opcode::And, pointer, rounded, {biased, mask}}};
+}
+
 void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref destination, QualifiedType type,
                            SourceSite site) {
   if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregate, site};
@@ -607,10 +617,10 @@ tac::Ref lower_record_value(FunctionState &state, const Expression &expression) 
     if (value->type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileRecord, value->site};
     return lower_lvalue_address(state, *value);
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
-             std::holds_alternative<CallExpression>(value->node) ||
-             std::holds_alternative<VaArgExpression>(value->node) ||
              std::holds_alternative<CommaExpression>(value->node) ||
-             std::holds_alternative<ConditionalExpression>(value->node))
+             std::holds_alternative<ConditionalExpression>(value->node) ||
+             std::holds_alternative<CallExpression>(value->node) ||
+             std::holds_alternative<VaArgExpression>(value->node))
     return lower_expression(state, *value);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node))
     return append_offset_address(state, lower_record_value(state, *access->operand), access->member->offset);

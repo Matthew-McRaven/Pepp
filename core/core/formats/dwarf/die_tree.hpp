@@ -51,13 +51,15 @@ struct SymbolSize {
 struct FrameBase {
   std::string function;
 };
-// An object in a function's stack frame. Takes only DW_FORM_exprloc to form one DW_OP_fbreg (Section 2.5.1.2 item 1).
+// An object in a function's stack frame. Takes only DW_FORM_exprloc to form a DW_OP_fbreg (Section 2.5.1.2 item 1).
 struct FrameObject {
   std::string function;
   // Numbered by the function's code generator.
   u32 index = 0;
-  // The bytes from the frame base to the object. Callers must set it before writing the unit.
+  // The bytes from the frame base to the object's memory. Callers must set it before writing the unit.
   i64 offset = 0;
+  // The object starts at the first multiple of this value in its memory.
+  u32 alignment = 1;
 };
 
 // Offsets in the symbol's section (Section 2.17.3). Takes only DW_FORM_sec_offset. Callers must replace it before
@@ -139,6 +141,7 @@ struct UnitFields {
 namespace detail {
 template <ElfEndian E> struct DebugInfoTreeWriter {
   void write(DebugInfoEntryWriter<E> &writer, DebugInfoTreeID id);
+  void write_frame_object(DebugInfoEntryWriter<E> &writer, const FrameObject &object);
   void write_value(DebugInfoEntryWriter<E> &writer, const DebugInfoTree::Attribute &attribute);
 
   AStorage &info;
@@ -182,6 +185,17 @@ template <ElfEndian E> void detail::DebugInfoTreeWriter<E>::write(DebugInfoEntry
 }
 
 template <ElfEndian E>
+void detail::DebugInfoTreeWriter<E>::write_frame_object(DebugInfoEntryWriter<E> &writer, const FrameObject &object) {
+  using enum Operations;
+  const i64 alignment = object.alignment;
+  const ExpressionOperation fbreg{.op = DW_OP_fbreg, .operands = {static_cast<u64>(object.offset + alignment - 1)}};
+  const ExpressionOperation mask{.op = DW_OP_consts, .operands = {static_cast<u64>(-alignment)}};
+  // DW_OP_and (Section 2.5.1.4 item 2) rounds the address up.
+  if (alignment == 1) writer.expression({fbreg});
+  else writer.expression({fbreg, mask, {.op = DW_OP_and}});
+}
+
+template <ElfEndian E>
 void detail::DebugInfoTreeWriter<E>::write_value(DebugInfoEntryWriter<E> &writer,
                                                  const DebugInfoTree::Attribute &attribute) {
   const auto &value = attribute.value;
@@ -189,9 +203,8 @@ void detail::DebugInfoTreeWriter<E>::write_value(DebugInfoEntryWriter<E> &writer
   else if (const auto *string = std::get_if<std::string>(&value)) writer.value({.string = *string});
   else if (const auto *target = std::get_if<DebugInfoTreeID>(&value))
     references.emplace_back(writer.value({}), *target);
-  else if (std::holds_alternative<FrameBase>(value)) writer.operation(Operations::DW_OP_call_frame_cfa);
-  else if (const auto *object = std::get_if<FrameObject>(&value))
-    writer.operation(Operations::DW_OP_fbreg, static_cast<u64>(object->offset));
+  else if (std::holds_alternative<FrameBase>(value)) writer.expression({{.op = Operations::DW_OP_call_frame_cfa}});
+  else if (const auto *object = std::get_if<FrameObject>(&value)) write_frame_object(writer, *object);
   else if (const auto *offset = std::get_if<SectionOffset>(&value))
     fields.section_offsets.emplace_back(writer.value({.number = offset->offset}), *offset);
   else if (const auto *address = std::get_if<SymbolAddress>(&value)) {

@@ -22,16 +22,19 @@
 
 namespace pepp::tc::c {
 
-// Appends a temporary for the parameter to the entry block, which must be the current block. If the parameter is named,
-// gives it a slot: the temporary itself for a record, otherwise a new alloc holding a store of the temporary. Throws
-// std::logic_error if the type is neither a record nor of a value class.
+// Appends a temporary for the parameter to the entry block, which must be the current block. Gives a named parameter a
+// slot. Throws std::logic_error if the type is neither a record nor of a value class.
 void lower_parameter(FunctionState &state, const Parameter &parameter);
 
 // Evaluates the sizes in a parameter's type (C23 6.9.1p10). Callers must first lower every parameter.
 void lower_parameter_type(FunctionState &state, const Parameter &parameter);
 
-// Returns the address of a new stack slot. Uses the stricter of the layout's alignment and the given one.
-tac::Ref create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u8 alignment);
+// Returns a new stack slot. Uses the stricter of the layout's alignment and the given one.
+StackSlot create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u32 alignment);
+
+// Returns a slot for the record of a parameter or rvalue. Copies an over-aligned record into a new slot, and otherwise
+// reuses its memory.
+StackSlot align_record(FunctionState &state, bts::StringID name, tac::Ref address, TypeRef type, SourceSite site);
 
 // Returns the address of the object designated by a compound literal. Callers must pass a CompoundLiteral expression.
 tac::Ref lower_compound_literal(FunctionState &state, const Expression &expression);

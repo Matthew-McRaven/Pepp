@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <expected>
+#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <stdexcept>
@@ -141,9 +142,9 @@ public:
   size_t value(const FormValue &value);
   // Append the next attribute as a DW_OP_addr (Section 2.5.1.1) and return offset for relocation.
   size_t address_location(u64 value);
-  // Append the next attribute as an expression of one operation with at most one operand (Section 2.5.1). Returns the
-  // operand's offset in storage.
-  size_t operation(Operations op, u64 operand = 0);
+  // Append the next attribute as an expression (Section 2.5), ignoring encodings. Returns the first operand's offset in
+  // storage.
+  size_t expression(std::initializer_list<ExpressionOperation> operations);
   // Begin a child, nested at the current location in the parent.
   DebugInfoEntryWriter child(const Abbreviation &abbreviation) { return {_out, abbreviation, _address_size}; }
 
@@ -184,20 +185,23 @@ template <ElfEndian E> size_t DebugInfoEntryWriter<E>::value(const FormValue &va
 }
 
 template <ElfEndian E> size_t DebugInfoEntryWriter<E>::address_location(u64 value) {
-  return operation(Operations::DW_OP_addr, value);
+  return expression({{.op = Operations::DW_OP_addr, .operands = {value}}});
 }
 
-template <ElfEndian E> size_t DebugInfoEntryWriter<E>::operation(Operations op, u64 operand) {
-  const auto encodings = detail::operand_encodings(op);
+template <ElfEndian E>
+size_t DebugInfoEntryWriter<E>::expression(std::initializer_list<ExpressionOperation> operations) {
   if (next_form() != AttributeForms::DW_FORM_exprloc)
     throw std::logic_error("DebugInfoEntryWriter: the attribute's form is not DW_FORM_exprloc");
-  else if (!encodings || encodings->back() != OperandEncoding::none)
-    throw std::logic_error("DebugInfoEntryWriter: the operation takes more than one operand");
-  BlockStorage expression;
-  const auto operand_offset = expression.append(bits::to_underlying(op)) + sizeof(op);
-  detail::write_operand<E>(expression, encodings->front(), _address_size, operand);
-  write_form<E>(_out, AttributeForms::DW_FORM_exprloc, {.block = expression.get(0, expression.size())});
-  return _out.size() - expression.size() + operand_offset;
+  BlockStorage block;
+  for (const auto &operation : operations) {
+    const auto encodings = detail::operand_encodings(operation.op);
+    if (!encodings) throw std::logic_error("DebugInfoEntryWriter: the operation's operands have no encoding");
+    block.append(bits::to_underlying(operation.op));
+    for (size_t it = 0; it < encodings->size(); ++it)
+      detail::write_operand<E>(block, (*encodings)[it], _address_size, operation.operands[it]);
+  }
+  write_form<E>(_out, AttributeForms::DW_FORM_exprloc, {.block = block.get(0, block.size())});
+  return _out.size() - block.size() + sizeof(Operations);
 }
 
 template <ElfEndian E>

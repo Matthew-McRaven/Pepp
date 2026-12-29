@@ -260,7 +260,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
                                .linkage = linkage,
                                .duration = data_duration(declaration.duration),
                                .constant = declaration.type.qualifiers.is_const,
-                               .alignment = std::max<u32>(definition_items.layout.align, declaration.alignment),
+                               .alignment = std::max(definition_items.layout.align, declaration.alignment),
                                .items = definition_items.items});
 }
 
@@ -292,7 +292,7 @@ UnnamedGlobal create_unnamed_global(ModuleState &module_state, QualifiedType typ
   module.data.push_back({.name = global.symbol,
                          .linkage = tac::Linkage::Internal,
                          .constant = true,
-                         .alignment = definition_items.layout.align,
+                         .alignment = std::min<u32>(definition_items.layout.align, module.layout.max_align),
                          .items = definition_items.items});
   return global;
 }
@@ -309,7 +309,7 @@ bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, c
                          .linkage = tac::Linkage::Internal,
                          .duration = data_duration(literal.duration),
                          .constant = expression.type.qualifiers.is_const,
-                         .alignment = std::max<u32>(definition_items.layout.align, literal.alignment),
+                         .alignment = std::max(definition_items.layout.align, literal.alignment),
                          .items = definition_items.items});
   module_state.symbols.emplace(literal.entity, symbol);
   return symbol;

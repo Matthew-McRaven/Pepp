@@ -101,7 +101,7 @@ struct CompoundLiteral {
   // The storage-class specifier written in the type name (C23 6.5.2.5p1).
   StorageClass storage;
   // The strictest alignment in bytes, or 0 if no alignment specifier applies (C23 6.7.5p7).
-  u8 alignment;
+  u32 alignment;
   // Null unless the literal is 'constexpr'. Otherwise a constant expression of the literal's type for an arithmetic
   // literal, or the checked initializer for an array, structure, union, pointer or nullptr_t literal (C23 6.6p6). Owned
   // by the long arena.
