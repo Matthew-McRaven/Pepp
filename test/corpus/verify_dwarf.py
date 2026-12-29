@@ -19,10 +19,10 @@
   python3 test/corpus verify-dwarf                   check every program at -O0 and -O1
   python3 test/corpus verify-dwarf matrix -O 0       check one program at one level
 
-verify-dwarf links each program, since neither reader knows the relocations of a Pep/10 object. A program fails if
-`llvm-dwarfdump --verify` or GNU `readelf --debug-dump=info` exits with an error or finds no debug information. A
-warning from GNU readelf also fails the program, while one from llvm-dwarfdump does not. The program itself does not
-run.
+verify-dwarf links each program, since neither reader knows the relocations of a Pep/10 object. A program fails if a
+function's st_size differs from its DW_AT_high_pc, or if `llvm-dwarfdump --verify` or GNU `readelf --debug-dump=info`
+exits with an error or finds no debug information. A warning from GNU readelf also fails the program, while one from
+llvm-dwarfdump does not. The program itself does not run.
 
 The exit code is 0 if every program passes, 1 if any fails and 2 if a reader is missing.
 """
@@ -31,6 +31,7 @@ import argparse
 import concurrent.futures
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -64,13 +65,24 @@ def find_readers():
 
 
 def run_reader(command, allow_warnings):
-    """Returns the reader's message if it rejects the file, or None."""
+    """Returns the reader's output, then its message if it rejects the file or None."""
     ran = subprocess.run(command, capture_output=True, text=True, errors="replace")
     reader = pathlib.Path(command[0]).name
-    if ran.returncode: return f"{reader} exited with {ran.returncode}\n{(ran.stdout + ran.stderr).rstrip()}"
-    elif ran.stderr and not allow_warnings: return f"{reader} printed a warning\n{ran.stderr.rstrip()}"
-    # GNU readelf also exits with 0 for a file without debug information.
-    elif not ran.stdout.strip(): return f"{reader} found no debug information"
+    if ran.returncode: return ran.stdout, f"{reader} exited with {ran.returncode}\n{(ran.stdout + ran.stderr).rstrip()}"
+    elif ran.stderr and not allow_warnings: return ran.stdout, f"{reader} printed a warning\n{ran.stderr.rstrip()}"
+    else: return ran.stdout, None
+
+
+def compare_function_sizes(dump):
+    """Returns why the sizes of the functions printed by GNU readelf fail the comparison, or None."""
+    sizes = {name: int(size, 0) for size, name in re.findall(r"^ *\d+: \w+ +(\w+) FUNC .* (\S+)$", dump, re.MULTILINE)}
+    # A DW_AT_high_pc of class constant is the offset from DW_AT_low_pc (DWARF 5 Section 2.17.2).
+    high_pcs = re.findall(r"\(DW_TAG_subprogram\)\n.*DW_AT_name .* (\S+)\n"
+                          r"(?:(?!.*Abbrev Number).*\n)*?.*DW_AT_high_pc .* (\S+)\n", dump)
+    differing = [name for name, high_pc in high_pcs if sizes.get(name) != int(high_pc, 0)]
+    # GNU readelf exits with 0 for a file without debug information.
+    if not high_pcs: return "no function has a DW_AT_high_pc"
+    elif differing: return f"st_size differs from DW_AT_high_pc: {', '.join(differing)}"
     else: return None
 
 
@@ -83,8 +95,9 @@ def verify_program(program, level, out, readers, arguments):
     except CommandFailed as error:
         return [str(error)]
     dwarfdump, readelf = readers
-    messages = [run_reader([dwarfdump, "--verify", elf], allow_warnings=True),
-                run_reader([readelf, "--debug-dump=info", elf], allow_warnings=False)]
+    _, dwarfdump_message = run_reader([dwarfdump, "--verify", elf], allow_warnings=True)
+    dump, readelf_message = run_reader([readelf, "--wide", "--syms", "--debug-dump=info", elf], allow_warnings=False)
+    messages = [dwarfdump_message, readelf_message or compare_function_sizes(dump)]
     return [message for message in messages if message]
 
 
