@@ -45,6 +45,20 @@ struct SymbolSize {
   std::string symbol;
 };
 
+// A function's frame base (Section 3.3.5). Takes only DW_FORM_exprloc to form one DW_OP_call_frame_cfa (Section 2.5.1.3
+// item 15).
+struct FrameBase {
+  std::string function;
+};
+// An object in a function's stack frame. Takes only DW_FORM_exprloc to form one DW_OP_fbreg (Section 2.5.1.2 item 1).
+struct FrameObject {
+  std::string function;
+  // Numbered by the function's code generator.
+  u32 index = 0;
+  // The bytes from the frame base to the object. Callers must set it before writing the unit.
+  i64 offset = 0;
+};
+
 // Takes only DW_FORM_udata. Callers must replace this source table ID with a file number before writing the unit.
 struct SourceFile {
   u32 id;
@@ -59,7 +73,8 @@ struct SectionOffset {
 class DebugInfoTree {
 public:
   // A DebugInfoTreeID must identify an entry of the same tree.
-  using Value = std::variant<u64, std::string, DebugInfoTreeID, SymbolAddress, SymbolSize, SourceFile, SectionOffset>;
+  using Value = std::variant<u64, std::string, DebugInfoTreeID, SymbolAddress, SymbolSize, FrameBase, FrameObject,
+                             SourceFile, SectionOffset>;
   struct Attribute {
     AttributeSpecification specification;
     Value value;
@@ -164,6 +179,9 @@ void detail::DebugInfoTreeWriter<E>::write_value(DebugInfoEntryWriter<E> &writer
   else if (const auto *string = std::get_if<std::string>(&value)) writer.value({.string = *string});
   else if (const auto *target = std::get_if<DebugInfoTreeID>(&value))
     references.emplace_back(writer.value({}), *target);
+  else if (std::holds_alternative<FrameBase>(value)) writer.operation(Operations::DW_OP_call_frame_cfa);
+  else if (const auto *object = std::get_if<FrameObject>(&value))
+    writer.operation(Operations::DW_OP_fbreg, static_cast<u64>(object->offset));
   else if (const auto *offset = std::get_if<SectionOffset>(&value))
     fields.section_offsets.emplace_back(writer.value({.number = offset->offset}), *offset);
   else if (const auto *address = std::get_if<SymbolAddress>(&value)) {

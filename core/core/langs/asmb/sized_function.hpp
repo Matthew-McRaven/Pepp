@@ -16,6 +16,7 @@
  */
 
 #pragma once
+#include <optional>
 #include <vector>
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
@@ -36,6 +37,7 @@ struct SizedFunction {
   // In bytes.
   u64 size;
   bits::span<MachineIR *const> lines;
+  bits::span<const std::optional<i32>> object_offsets;
 };
 
 // Returns each MachineFunction that declares a symbol.
@@ -45,7 +47,10 @@ std::vector<SizedFunction> sized_functions(bits::span<MachineIR *const> program,
   std::vector<SizedFunction> ret;
   for (const auto *line : program) {
     if (line->type() != MachineFunction::TYPE) continue;
-    SizedFunction function{.symbol = nullptr, .size = 0, .lines = line->children()};
+    SizedFunction function{.symbol = nullptr,
+                           .size = 0,
+                           .lines = line->children(),
+                           .object_offsets = static_cast<const MachineFunction *>(line)->object_offsets};
     for (auto *child : function.lines) {
       const auto *declaration = child->template typed_attribute<SymbolDeclaration>();
       if (!function.symbol && declaration) function.symbol = declaration->entry;

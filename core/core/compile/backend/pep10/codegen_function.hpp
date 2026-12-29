@@ -17,7 +17,9 @@
 #pragma once
 
 #include <unordered_set>
+#include <utility>
 #include "core/compile/backend/codegen_options.hpp"
+#include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/ir_tac/function.hpp"
 #include "core/compile/ir_tac/module.hpp"
 #include "core/compile/regalloc/register_assignment.hpp"
@@ -26,11 +28,12 @@
 
 namespace pepp::tc::backend::pep10 {
 
-// Allocates registers, then appends the function's label, code and slot equates. The returned cost counts code bytes,
-// weighted by LoopInfo::loop_weight(). Pass find_slot_names() to label slots with C names instead of local labels.
-// Callers must pass a function in out-of-SSA form and a streamer on a define_symbols() context. Throws
-// std::runtime_error as InstructionSelector does, and for a stack frame over 0xFFFF bytes.
-regalloc::RegisterAssignment
+// Allocates registers, then appends the function's label, code and slot equates. Returns the final frame layout and the
+// assignment, whose cost counts code bytes weighted by LoopInfo::loop_weight(). Pass find_slot_names() to label slots
+// with C names instead of local labels. Callers must pass a function in out-of-SSA form and a streamer on a
+// define_symbols() context. Throws std::runtime_error as InstructionSelector does, and for a stack frame over 0xFFFF
+// bytes.
+std::pair<regalloc::RegisterAssignment, FrameLayout>
 codegen_function(const tac::Function &fn, const tac::Module &module, asmb::Streamer<asmb_pep::Instruction> &streamer,
                  const CodeGenOptions &options = {},
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names = {});

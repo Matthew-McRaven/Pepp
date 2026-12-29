@@ -4,22 +4,23 @@
 <5> variable name="address" decl_file=file 1 decl_line=7 external=1 type=<6> location=address of address
 <6> pointer_type type=<7>
 <7> base_type name="int" encoding=signed byte_size=2
-<8> subprogram name="count" decl_file=file 2 decl_line=40 prototyped=1 type=<7> low_pc=address of count high_pc=size of count
-  <9> formal_parameter name="step" decl_file=file 2 decl_line=40 type=<7>
-  <10> formal_parameter name="name" decl_file=file 2 decl_line=40 type=<11>
+<8> subprogram name="count" decl_file=file 2 decl_line=40 prototyped=1 type=<7> low_pc=address of count high_pc=size of count frame_base=frame of count
+  <9> formal_parameter name="step" decl_file=file 2 decl_line=40 type=<7> location=object 2 of count
+  <10> formal_parameter name="name" decl_file=file 2 decl_line=40 type=<11> location=object 4 of count
   <12> variable name="total" decl_file=file 2 decl_line=41 type=<7> location=address of count.total
   <13> variable name="total" decl_file=file 2 decl_line=43 type=<7> location=address of count.total.1
+  <14> variable name="copy" decl_file=file 2 decl_line=43 type=<7> location=object 5 of count
 <11> pointer_type type=<3>
-<14> subprogram name="main" decl_file=file 2 decl_line=47 external=1 prototyped=1 type=<7> low_pc=address of main high_pc=size of main
-<15> subprogram name="variadic" decl_file=file 2 decl_line=51 external=1 prototyped=1 type=<7> low_pc=address of variadic high_pc=size of variadic
-  <16> formal_parameter name="n" decl_file=file 2 decl_line=51 type=<7>
-  <17> formal_parameter name="rows" decl_file=file 2 decl_line=51 type=<18>
-  <22> unspecified_parameters
-<18> pointer_type type=<19>
-<19> array_type type=<4>
-  <20> subrange_type type=<21>
-<21> base_type name="unsigned int" encoding=unsigned byte_size=2
-<23> variable name="tentative" decl_file=file 1 decl_line=5 external=1 type=<7> location=address of tentative
-<24> variable name="per_thread" decl_file=file 1 decl_line=8 external=1 type=<7>
-<25> variable name="imported" decl_file=file 1 decl_line=1 external=1 type=<7> declaration=1
-<26> subprogram name="imported_function" decl_file=file 1 decl_line=2 external=1 prototyped=1 type=<7> declaration=1
+<15> subprogram name="main" decl_file=file 2 decl_line=47 external=1 prototyped=1 type=<7> low_pc=address of main high_pc=size of main frame_base=frame of main
+<16> subprogram name="variadic" decl_file=file 2 decl_line=51 external=1 prototyped=1 type=<7> low_pc=address of variadic high_pc=size of variadic frame_base=frame of variadic
+  <17> formal_parameter name="n" decl_file=file 2 decl_line=51 type=<7> location=object 2 of variadic
+  <18> formal_parameter name="rows" decl_file=file 2 decl_line=51 type=<19> location=object 4 of variadic
+  <23> unspecified_parameters
+<19> pointer_type type=<20>
+<20> array_type type=<4>
+  <21> subrange_type type=<22>
+<22> base_type name="unsigned int" encoding=unsigned byte_size=2
+<24> variable name="tentative" decl_file=file 1 decl_line=5 external=1 type=<7> location=address of tentative
+<25> variable name="per_thread" decl_file=file 1 decl_line=8 external=1 type=<7>
+<26> variable name="imported" decl_file=file 1 decl_line=1 external=1 type=<7> declaration=1
+<27> subprogram name="imported_function" decl_file=file 1 decl_line=2 external=1 prototyped=1 type=<7> declaration=1

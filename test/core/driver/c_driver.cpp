@@ -30,6 +30,8 @@
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/formats/dwarf/call_frame.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
+#include "core/formats/dwarf/expression.hpp"
 #include "core/formats/dwarf/symbols.hpp"
 #include "core/formats/elf/packed_io.hpp"
 #include "core/langs/c/context.hpp"
@@ -68,6 +70,30 @@ std::vector<std::vector<std::pair<u64, u64>>> frame_rows(const pepp::bts::Packed
       if (instruction->opcode == pepp::bts::CallFrameOpcodes::DW_CFA_def_cfa_offset)
         rows.emplace_back(location, instruction->operands[0]);
     }
+  }
+  return ret;
+}
+
+// Returns the name of each formal parameter and local, followed by the operand of its DW_OP_fbreg if it has a location.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+std::vector<std::string> frame_locations(const pepp::bts::PackedElf<B, E> &elf) {
+  using enum pepp::bts::Tags;
+  using enum pepp::bts::AttributeNames;
+  const pepp::bts::CompileUnitReader<E> units(pepp::bts::section_bytes(elf, ".debug_info"),
+                                              pepp::bts::section_bytes(elf, ".debug_abbrev"));
+  const auto reader = units.unit(0);
+  REQUIRE(reader.has_value());
+  std::vector<std::string> ret;
+  for (const auto &entry : *reader) {
+    REQUIRE(entry.has_value());
+    if (entry->tag != DW_TAG_formal_parameter && entry->tag != DW_TAG_variable) continue;
+    auto &text = ret.emplace_back(entry->find(DW_AT_name)->string);
+    const auto *location = entry->find(DW_AT_location);
+    if (!location) continue;
+    pepp::bts::ByteCursor cursor{location->block};
+    const auto operation = pepp::bts::read_operation<E>(cursor, reader->address_size());
+    REQUIRE(operation.op == pepp::bts::Operations::DW_OP_fbreg);
+    text += fmt::format(" {}", static_cast<i64>(operation.operands[0]));
   }
   return ret;
 }
@@ -160,6 +186,27 @@ TEST_CASE("Call frame information of a C program", "[scope:core][scope:core.driv
   CHECK(rows[0] == std::vector<std::pair<u64, u64>>{{3, 4}, {15, 6}, {30, 4}, {33, 2}, {34, 4}, {40, 2}});
   // h has no frame, so the CIE describes all of it.
   CHECK(rows[1].empty());
+}
+
+TEST_CASE("Locations of the parameters and locals of a C program",
+          "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
+  const std::string source =
+      "struct pair { int x, y; };\nvoid g(int *);\n"
+      "int f(char first, struct pair second, int third) {\n"
+      "  int kept = first, promoted = third;\n  { char kept[3]; kept[0] = 1; promoted += kept[0]; }\n"
+      "  g(&kept);\n  return kept + promoted + second.y;\n}\n";
+  CDriverOptions options{.debug_files = {.source = "main.c"}};
+  const auto locations = [&] {
+    auto compiled = compile_string(source, options);
+    REQUIRE(compiled.elf() != nullptr);
+    const auto file = pepp::bts::to_input_elf(compiled.elf()->elf);
+    return std::visit([](const auto &elf) { return frame_locations(*elf); }, file);
+  };
+  // The frame's lowest byte is 14 below the canonical frame address, and `second` starts at that address.
+  CHECK(locations() ==
+        std::vector<std::string>{"first -14", "second 0", "third -12", "kept -10", "promoted -8", "kept -6"});
+  options.level = tac::OptimizationLevel::O1;
+  CHECK(locations() == std::vector<std::string>{"first", "second 0", "third", "kept -6", "promoted", "kept"});
 }
 
 TEST_CASE("C driver errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {

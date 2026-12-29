@@ -17,7 +17,7 @@
 
 #include "core/compile/backend/pep10/codegen_function.hpp"
 #include <span>
-#include <stdexcept>
+#include <utility>
 #include <vector>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/frame_layout.hpp"
@@ -28,7 +28,7 @@
 
 namespace pepp::tc::backend::pep10 {
 
-regalloc::RegisterAssignment
+std::pair<regalloc::RegisterAssignment, FrameLayout>
 codegen_function(const tac::Function &fn, const tac::Module &module, asmb::Streamer<asmb_pep::Instruction> &streamer,
                  const CodeGenOptions &options,
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
@@ -66,7 +66,7 @@ codegen_function(const tac::Function &fn, const tac::Module &module, asmb::Strea
   selector.select_function(assignment.registers);
   streamer.set_current_location({});
   append_slot_equates(fn, module, frame, labels, streamer);
-  return assignment;
+  return {assignment, std::move(frame)};
 }
 
 } // namespace pepp::tc::backend::pep10

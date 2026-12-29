@@ -35,7 +35,7 @@ void write_call_frames(DwarfOutput<B, E> &out, const pepp::bts::CommonInformatio
   using Writer = pepp::bts::CallFrameEntryWriter<E>;
   auto &frame = out.frame.value();
   const auto cie_offset = Writer(frame.data, cie).offset();
-  for (const auto &[symbol, size, lines] : functions) {
+  for (const auto &[symbol, size, lines, _] : functions) {
     const u64 start = symbol->value->value()();
     Writer entry(frame.data, cie, {.cie_pointer = cie_offset, .initial_location = start, .address_range = size});
     frame.relocations.push_back({entry.cie_pointer_field(), frame.index, cie_offset, out.offset_relocation});

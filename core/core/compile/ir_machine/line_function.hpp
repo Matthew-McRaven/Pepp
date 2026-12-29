@@ -16,9 +16,11 @@
  */
 #pragma once
 
+#include <optional>
 #include <span>
 #include <type_traits>
 #include "core/compile/ir_machine/line_base.hpp"
+#include "core/integers.h"
 
 namespace pepp::tc {
 // The lines of one compiled function. Assembly parsers never create a MachineFunction.
@@ -28,6 +30,8 @@ struct MachineFunction : public MachineIR {
   int type() const override;
   std::span<MachineIR *const> children() const override;
   std::span<MachineIR *const> lines;
+  // Indexed by TmpID. Offsets from the canonical frame address (DWARF 5 Section 6.4), or nullopt if not in memory.
+  std::span<const std::optional<i32>> object_offsets;
 };
 static_assert(std::is_trivially_destructible_v<MachineFunction>);
 } // namespace pepp::tc

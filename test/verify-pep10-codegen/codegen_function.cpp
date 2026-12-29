@@ -40,7 +40,7 @@ define @f(%n: i16) -> i16 {
   asmb::Context ctx;
   asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
   backend::pep10::define_symbols(ctx, module);
-  const regalloc::RegisterAssignment assignment = backend::pep10::codegen_function(fn, module, streamer);
+  const auto [assignment, frame] = backend::pep10::codegen_function(fn, module, streamer);
   // The bytes of ^loop follow the second label, and count ten times. The cost prices a SUBSP and an ADDSP, which the
   // code has too, since %n has a slot.
   u32 cost = 0, labels = 0;

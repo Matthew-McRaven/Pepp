@@ -46,6 +46,7 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
   const auto op = [](Operations o) { return bits::to_underlying(o); };
   const std::vector<u8> address_location{op(Operations::DW_OP_addr), 0x03, 0x04};
   const std::vector<u8> implicit{op(Operations::DW_OP_lit0), op(Operations::DW_OP_stack_value)};
+  const std::vector<u8> frame_offset{op(Operations::DW_OP_fbreg), 0x7C};
   // Append a childless entry to parent.
   const auto entry = [](auto &parent, const Abbreviation &abbreviation, std::initializer_list<FormValue> values) {
     auto child = parent.child(abbreviation);
@@ -58,8 +59,9 @@ TEST_CASE("DWARF symbols per compilation unit", "[scope:core][scope:core.formats
     unit.value({.string = "os.pep"});
     entry(unit, abbreviations[1], {{.string = "main"}, {.number = 0x0102}});
     entry(unit, abbreviations[2], {{.string = "buffer"}, {.block = address_location}, {.number = 7}});
-    // A variable with an implicit location has no address, so read_symbols omits it.
+    // read_symbols omits a variable without a fixed address.
     entry(unit, abbreviations[2], {{.string = "implicit"}, {.block = implicit}, {.number = 8}});
+    entry(unit, abbreviations[2], {{.string = "local"}, {.block = frame_offset}, {.number = 9}});
     entry(unit, abbreviations[3], {{.string = "DECI"}, {.number = 0xFFFC}, {.number = 1}});
     {
       // read_symbols flattens nested scopes into the unit's list.

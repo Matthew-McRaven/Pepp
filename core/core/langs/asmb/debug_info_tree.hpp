@@ -32,7 +32,7 @@ namespace detail {
 // Returns the entry of a symbol with an address in the program, or null if there is none (e.g., after inlining).
 const pepp::core::symbol::Entry *find_placed_symbol(const pepp::core::symbol::LeafTable &table, std::string_view name);
 
-// Fills in each symbol's offset or size and each file number. Omits the attributes of symbols without an address.
+// Fills in offsets, sizes and file numbers. Omits the attributes of symbols and frame objects without an address.
 pepp::bts::DebugInfoTree resolve_values(pepp::bts::DebugInfoTree tree, const pepp::core::symbol::LeafTable &table,
                                         bits::span<const SizedFunction> functions, DebugFileTable &file_table);
 } // namespace detail

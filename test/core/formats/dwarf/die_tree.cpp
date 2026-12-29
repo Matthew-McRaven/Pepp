@@ -28,7 +28,7 @@ TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.fo
   using enum AttributeForms;
   constexpr auto E = ElfEndian::be;
   constexpr u8 address_size = 2;
-  // struct T { struct T *a, *b; } head; int f(void);
+  // struct T { struct T *a, *b; } head; int f(int n);
   DebugInfoTree tree;
   tree.append_attribute(tree.root(), DW_AT_name, DW_FORM_string, "a.c");
   const auto head = tree.append_child(tree.root(), DW_TAG_variable);
@@ -41,12 +41,15 @@ TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.fo
   for (const auto member : {a, b}) tree.append_attribute(member, DW_AT_type, DW_FORM_ref4, pointer);
   tree.append_attribute(pointer, DW_AT_type, DW_FORM_ref4, record);
   tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SymbolAddress{"f"});
+  tree.append_attribute(function, DW_AT_frame_base, DW_FORM_exprloc, FrameBase{"f"});
+  const auto parameter = tree.append_child(function, DW_TAG_formal_parameter);
+  tree.append_attribute(parameter, DW_AT_location, DW_FORM_exprloc, FrameObject{"f", 1, -4});
   tree.append_attribute(tree.root(), DW_AT_stmt_list, DW_FORM_sec_offset, SectionOffset{".debug_line", 6});
   CHECK_THROWS_AS(tree.append_attribute(head, DW_AT_name, DW_FORM_ref4, "head"), std::logic_error);
 
   const AbbreviationSet abbreviations(tree);
   // Members a and b share an abbreviation.
-  CHECK(abbreviations.abbreviations().size() == 6);
+  CHECK(abbreviations.abbreviations().size() == 7);
   CHECK(&abbreviations[a] == &abbreviations[b]);
 
   BlockStorage abbrev, info;
@@ -61,13 +64,21 @@ TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.fo
   const CompileUnitReader<E> reader(section(info), section(abbrev));
   std::vector<DebugInfoEntry> entries;
   for (const auto &entry : reader.unit(unit_offset).value()) entries.push_back(entry.value());
-  // Prefix order is the unit, head, the record, its two members, the pointer and the function.
-  REQUIRE(entries.size() == 7);
+  // Prefix order is the unit, head, the record, its two members, the pointer, the function and its parameter.
+  REQUIRE(entries.size() == 8);
   CHECK(entries[4].depth == 2);
   const auto type_of = [&](const DebugInfoEntry &entry) { return unit_offset + entry.find(DW_AT_type)->number; };
   CHECK(type_of(entries[1]) == entries[2].offset);
   CHECK(type_of(entries[3]) == entries[5].offset);
   CHECK(type_of(entries[5]) == entries[2].offset);
+
+  const auto expression = [](const DebugInfoEntry &entry, AttributeNames name) {
+    const auto block = entry.find(name)->block;
+    return std::vector<u8>(block.begin(), block.end());
+  };
+  using enum Operations;
+  CHECK(expression(entries[6], DW_AT_frame_base) == std::vector<u8>{std::to_underlying(DW_OP_call_frame_cfa)});
+  CHECK(expression(entries[7], DW_AT_location) == std::vector<u8>{std::to_underlying(DW_OP_fbreg), 0x7C});
 
   REQUIRE(fields.addresses.size() == 2);
   CHECK(fields.addresses[0].second.symbol == "head");

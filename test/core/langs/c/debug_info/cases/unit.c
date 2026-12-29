@@ -10,7 +10,7 @@ _Thread_local int per_thread;
 static int count(int step, const char *name) {
   static int total;
   extern int imported;
-  { static int total = 2; tentative = total; }
+  { static int total = 2; int copy = total; tentative = copy; }
   total += step;
   return total + name[0] + hidden;
 }

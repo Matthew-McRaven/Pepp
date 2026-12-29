@@ -17,8 +17,10 @@
 
 #pragma once
 
+#include <string>
 #include <string_view>
-#include <unordered_set>
+#include <unordered_map>
+#include "core/compile/ir_tac/ref.hpp"
 #include "core/formats/dwarf/die_tree.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/context.hpp"
@@ -38,13 +40,16 @@ public:
 
   void append_function(const Declaration &declaration, std::string_view symbol);
   void append_global_variable(const Declaration &declaration, std::string_view symbol);
-  // Callers must first call append_function() for the enclosing function.
+  // Callers must first pass the enclosing function to append_function(), also for the next two members.
   void append_static_local(const Declaration &declaration, std::string_view symbol);
+  void append_local(const Declaration &declaration);
+  // Gives a location to each parameter and local having a slot. Callers must append the locals first.
+  void append_slot_locations(const std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> &slots);
   // Appends a non-defining entry for an entity without one. Callers must append every definition first.
   void append_declaration(const Declaration &declaration);
 
 private:
-  // Also records the entity, so that append_declaration() skips it.
+  // Also maps the entity to the entry, for append_declaration() and append_slot_locations().
   bts::DebugInfoTreeID create_entry(bts::DebugInfoTreeID parent, bts::Tags tag, const Declaration &declaration);
   void append_variable(bts::DebugInfoTreeID parent, const Declaration &declaration, std::string_view symbol);
 
@@ -52,7 +57,8 @@ private:
   bts::DebugInfoTree _tree;
   TypeEntries _types;
   bts::DebugInfoTreeID _function_entry;
-  std::unordered_set<EntityID, bts::handle_hash<EntityID>> _described_entities;
+  std::string _function_symbol;
+  std::unordered_map<EntityID, bts::DebugInfoTreeID, bts::handle_hash<EntityID>> _entity_entries;
 };
 
 } // namespace pepp::tc::c

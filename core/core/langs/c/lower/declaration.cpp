@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <variant>
+#include "core/langs/c/debug_info/debug_info.hpp"
 #include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/expression.hpp"
@@ -73,6 +74,7 @@ void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
                                      layout, declaration.alignment);
   if (declaration.initializer)
     lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
+  if (state.module_state.debug_info) state.module_state.debug_info->append_local(declaration);
 }
 
 // Appends a temporary holding the address of the record to the entry block. If the parameter is named, the temporary is

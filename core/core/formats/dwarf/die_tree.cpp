@@ -26,6 +26,8 @@ bool form_holds(pepp::bts::AttributeForms form, const pepp::bts::DebugInfoTree::
   if (std::holds_alternative<std::string>(value)) return form == DW_FORM_string;
   else if (std::holds_alternative<pepp::bts::DebugInfoTreeID>(value)) return form == DW_FORM_ref4;
   else if (std::holds_alternative<pepp::bts::SymbolSize>(value)) return form == DW_FORM_data4;
+  else if (std::holds_alternative<pepp::bts::FrameBase>(value) || std::holds_alternative<pepp::bts::FrameObject>(value))
+    return form == DW_FORM_exprloc;
   else if (std::holds_alternative<pepp::bts::SourceFile>(value)) return form == DW_FORM_udata;
   else if (std::holds_alternative<pepp::bts::SectionOffset>(value)) return form == DW_FORM_sec_offset;
   else if (std::holds_alternative<pepp::bts::SymbolAddress>(value))

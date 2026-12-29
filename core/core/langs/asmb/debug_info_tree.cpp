@@ -24,10 +24,12 @@
 #include "core/compile/symbol/value.hpp"
 
 namespace {
-// Returns the symbol of an address or size, or an empty string for any other value.
+// Returns the symbol of an address or size, the function of a frame base or object, or otherwise an empty string.
 std::string_view symbol_of(const pepp::bts::DebugInfoTree::Value &value) {
   if (const auto *address = std::get_if<pepp::bts::SymbolAddress>(&value)) return address->symbol;
   else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&value)) return size->symbol;
+  else if (const auto *base = std::get_if<pepp::bts::FrameBase>(&value)) return base->function;
+  else if (const auto *object = std::get_if<pepp::bts::FrameObject>(&value)) return object->function;
   else return {};
 }
 } // namespace
@@ -45,19 +47,26 @@ pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::Debug
                                                                 const pepp::core::symbol::LeafTable &table,
                                                                 bits::span<const SizedFunction> functions,
                                                                 DebugFileTable &file_table) {
-  const auto lacks_address = [&](const pepp::bts::DebugInfoTree::Attribute &attribute) {
-    const auto symbol = symbol_of(attribute.value);
-    return !symbol.empty() && !find_placed_symbol(table, symbol);
+  std::unordered_map<std::string_view, const SizedFunction *> functions_by_name;
+  for (const auto &function : functions) functions_by_name.emplace(function.symbol->name, &function);
+  const auto offset_of = [&](const pepp::bts::FrameObject &object) {
+    return functions_by_name.at(object.function)->object_offsets[object.index];
   };
-  std::unordered_map<std::string_view, u64> sizes;
-  for (const auto &function : functions) sizes.emplace(function.symbol->name, function.size);
+  const auto is_unplaced = [&](const pepp::bts::DebugInfoTree::Attribute &attribute) {
+    const auto symbol = symbol_of(attribute.value);
+    if (!symbol.empty() && !find_placed_symbol(table, symbol)) return true;
+    const auto *object = std::get_if<pepp::bts::FrameObject>(&attribute.value);
+    return object && !offset_of(*object);
+  };
   for (auto &entry : tree.entries()) {
-    std::erase_if(entry.attributes, lacks_address);
+    std::erase_if(entry.attributes, is_unplaced);
     for (auto &attribute : entry.attributes) {
       if (auto *address = std::get_if<pepp::bts::SymbolAddress>(&attribute.value))
         address->offset = find_placed_symbol(table, address->symbol)->value->value()();
       else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&attribute.value))
-        attribute.value = sizes.at(size->symbol);
+        attribute.value = functions_by_name.at(size->symbol)->size;
+      else if (auto *object = std::get_if<pepp::bts::FrameObject>(&attribute.value))
+        object->offset = *offset_of(*object);
       else if (const auto *file = std::get_if<pepp::bts::SourceFile>(&attribute.value))
         attribute.value = u64{file_table.file_number(support::SourceFileID{file->id})};
     }
