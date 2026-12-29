@@ -26,8 +26,10 @@ itself does not run. A program fails if any of these is true:
   - a function's st_size differs from its DW_AT_high_pc
   - the DW_OP_fbreg of a parameter or local matches no .EQUATE for a slot of that name in the text of `cc -S`
   - a named parameter has no DW_OP_fbreg at -O0
+  - an instruction using a local at -O0 lies outside the address ranges of the local's lexical block, or inside those of
+    an unrelated block
 
-The checks of DW_OP_fbreg skip the runtime, and the others cover it too.
+The checks of DW_OP_fbreg and lexical blocks skip the runtime.
 
 The exit code is 0 if every program passes, 1 if any fails and 2 if a reader is missing.
 """
@@ -91,10 +93,15 @@ def compare_function_sizes(dump):
     else: return None
 
 
+def read_functions(assembly):
+    """Returns the body of each function in the text of `cc -S`, indexed by name."""
+    return dict(re.findall(r"^(\w+):\n(.*?)^ +\.SIZE ", assembly, re.MULTILINE | re.DOTALL))
+
+
 def read_slots(assembly):
-    """Returns each function's stack slots as a set of pairs of a name and a DW_OP_fbreg offset."""
+    """Returns each function's stack slots, each a (name, DW_OP_fbreg offset) pair indexed by its .EQUATE label."""
     slots = {}
-    for function, body in re.findall(r"^(\w+):\n(.*?)^ +\.SIZE ", assembly, re.MULTILINE | re.DOTALL):
+    for function, body in read_functions(assembly).items():
         # The peephole pass may merge a call's SUBSP into the prologue's or its ADDSP into the epilogue's, so take the
         # smaller of the two.
         adjustments = re.findall(r"\A +SUBSP +(\d+),i$|^ +ADDSP +(\d+),i\n +RET$", body, re.MULTILINE)
@@ -103,7 +110,7 @@ def read_slots(assembly):
         equates = re.findall(r"^(\S+): *\.EQUATE (\d+) *;?(\S*)$", body, re.MULTILINE)
         # DW_OP_fbreg adds its offset to the frame base (DWARF 5 Section 2.5.1.2 item 1), which lies above the frame and
         # the 2-byte return address.
-        slots[function] = {(re.sub(r"(\.addr)?(\.\d+)?$", "", comment or label), int(offset) - frame_size - 2)
+        slots[function] = {label: (re.sub(r"(\.addr)?(\.\d+)?$", "", comment or label), int(offset) - frame_size - 2)
                            for label, offset, comment in equates}
     return slots
 
@@ -119,10 +126,59 @@ def compare_locations(dump, assembly, level):
         # The assembly holds no function of the runtime.
         elif f"\n{function}:\n" not in assembly: continue
         elif offset:
-            if (name[1], int(offset[1])) not in slots[function]: mislocated.append(name[1])
+            if (name[1], int(offset[1])) not in slots[function].values(): mislocated.append(name[1])
         # At -O0, every named parameter has a slot.
         elif level == 0 and name and "(DW_TAG_formal_parameter)" in entry: mislocated.append(name[1])
     return f"wrong or missing DW_OP_fbreg: {', '.join(mislocated)}" if mislocated else None
+
+
+def read_slot_uses(body, slots):
+    """Returns an (address, slot) pair for each use of a slot in a function, counting from the function's start."""
+    uses, address, previous_address = [], 0, 0
+    for line in body.splitlines():
+        # An entry of a switch's jump table.
+        if re.match(r" +\.WORD ", line): address += 2
+        elif matched := re.match(r" +([A-Z]\w*)(?: +([^\s;]+))?", line):
+            mnemonic, operand = matched.groups()
+            label = re.match(r"([\w.]+)(?:[+-]\d+)?,s", operand or "")
+            if label and label[1] in slots:
+                uses.append((address, slots[label[1]]))
+                # The instruction before a store computes the stored value, so it belongs to the store's block.
+                if mnemonic.startswith("ST"): uses.append((previous_address, slots[label[1]]))
+            previous_address, address = address, address + (3 if operand else 1)
+    return uses
+
+
+def compare_blocks(tree, assembly):
+    """Returns a message listing each use of a local outside its block or inside an unrelated one, or None."""
+    # A scope is the path of entry offsets from the unit to a function or block.
+    path, ranges, scopes = [], {}, {}
+    for entry in tree.split("\n\n"):
+        if not (header := re.match(r"(0x\w+): ( *)(DW_TAG_\w+)", entry)): continue
+        path = path[:len(header[2]) // 2] + [header[1]]
+        name = re.search(r'DW_AT_name\t\("(.*)"\)', entry)
+        if header[3] == "DW_TAG_subprogram": function = name[1]
+        if header[3] in ("DW_TAG_subprogram", "DW_TAG_lexical_block"):
+            low_high = re.findall(r"DW_AT_(?:low|high)_pc\t\((0x\w+)\)", entry)
+            pairs = [low_high] if low_high else re.findall(r"\[(0x\w+), (0x\w+)\)", entry)
+            ranges.setdefault(function, {})[tuple(path)] = [(int(low, 16), int(high, 16)) for low, high in pairs]
+        elif fbreg := re.search(r"DW_OP_fbreg ([+-]\d+)", entry):
+            scopes[function, (name[1], int(fbreg[1]))] = tuple(path[:-1])
+
+    slots, misplaced = read_slots(assembly), []
+    for function, body in read_functions(assembly).items():
+        if function not in ranges: continue
+        # The entry of a function precedes those of its blocks.
+        start = next(iter(ranges[function].values()))[0][0]
+        for address, slot in read_slot_uses(body, slots[function]):
+            if not (scope := scopes.get((function, slot))): continue
+            for block, block_ranges in ranges[function].items():
+                encloses = scope[:len(block)] == block
+                # An instruction using an outer local may lie inside or outside a nested block.
+                if not encloses and block[:len(scope)] == scope: continue
+                if any(low <= start + address < high for low, high in block_ranges) != encloses:
+                    misplaced.append(f"{function}:{slot[0]} at {start + address:#x}")
+    return f"wrong lexical block ranges: {', '.join(misplaced)}" if misplaced else None
 
 
 def verify_program(program, level, out, readers, arguments):
@@ -139,6 +195,10 @@ def verify_program(program, level, out, readers, arguments):
     dump, readelf_message = run_reader([readelf, "--wide", "--syms", "--debug-dump=info", elf], allow_warnings=False)
     messages = [dwarfdump_message, readelf_message]
     if not readelf_message: messages += [compare_function_sizes(dump), compare_locations(dump, assembly, level)]
+    # Above -O0, optimization moves instructions between blocks.
+    if level == 0:
+        tree, tree_message = run_reader([dwarfdump, "--debug-info", elf], allow_warnings=True)
+        messages.append(tree_message or compare_blocks(tree, assembly))
     return [message for message in messages if message]
 
 
