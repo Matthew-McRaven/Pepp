@@ -38,6 +38,18 @@ std::vector<Block *> post_order(const Function &fn);
 std::vector<Block *> post_order(const Function &fn,
                                 const std::function<std::vector<Block *>(const Block &)> &successors);
 
+// A depth-first spanning tree of the reachable blocks, numbered in preorder.
+struct SpanningTree {
+  std::vector<Block *> blocks;
+  // Indexed by preorder number, like blocks. The entry block has parent 0.
+  std::vector<u32> parents;
+  // Indexed by Block::id. 0 for the entry block and for an unreachable block.
+  std::vector<u32> preorder_numbers;
+};
+
+// Throws std::logic_error if a reachable block has a successor outside the function.
+SpanningTree build_spanning_tree(const Function &fn);
+
 // Returns a bit set indexed by Block::id.
 bts::DynamicBitset find_reachable_blocks(const Function &fn);
 

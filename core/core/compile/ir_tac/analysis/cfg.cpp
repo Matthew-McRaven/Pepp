@@ -59,6 +59,34 @@ std::vector<Block *> unique_successors(const Function &fn, const Terminator &ter
   bts::sort_unique(ret);
   return ret;
 }
+
+// Passes each reachable block and its parent to one callback in preorder, and each block to the other in postorder. The
+// entry block's parent is null.
+template <class Successors, class Enter, class Leave>
+void walk_depth_first(const Function &fn, const Successors &successors, const Enter &enter, const Leave &leave) {
+  if (fn.blocks.empty()) return;
+  bts::DynamicBitset seen(fn.blocks.size());
+  seen.set(0);
+  struct Step {
+    Block *block;
+    std::vector<Block *> successors;
+    std::size_t next = 0;
+  };
+  // The path from the entry block. Recursion depth would grow with the length of a chain of blocks.
+  std::vector<Step> path{{fn.entry(), successors(*fn.entry())}};
+  enter(fn.entry(), nullptr);
+  while (!path.empty()) {
+    auto &[block, block_successors, next] = path.back();
+    if (next == block_successors.size()) {
+      leave(block);
+      path.pop_back();
+    } else if (Block *to = block_successors[next++]; !seen.test(to->id)) {
+      seen.set(to->id);
+      enter(to, block);
+      path.push_back({to, successors(*to)});
+    }
+  }
+}
 } // namespace
 
 std::vector<Block *> successor_blocks(const Function &fn, const Terminator &terminator) {
@@ -78,30 +106,22 @@ std::vector<Block *> post_order(const Function &fn) {
   return post_order(fn, [&](const Block &block) { return successor_blocks(fn, block.terminator); });
 }
 
-// Recursion depth would grow with the length of a chain of blocks, so we keep our own stack.
 std::vector<Block *> post_order(const Function &fn,
                                 const std::function<std::vector<Block *>(const Block &)> &successors) {
   std::vector<Block *> ret;
-  if (fn.blocks.empty()) return ret;
-  bts::DynamicBitset seen(fn.blocks.size());
-  seen.set(0);
-  struct Step {
-    Block *block;
-    std::vector<Block *> successors;
-    std::size_t next = 0;
+  walk_depth_first(fn, successors, [](Block *, const Block *) {}, [&](Block *block) { ret.push_back(block); });
+  return ret;
+}
+
+SpanningTree build_spanning_tree(const Function &fn) {
+  SpanningTree ret{.preorder_numbers = std::vector<u32>(fn.blocks.size())};
+  const auto number = [&](Block *block, const Block *parent) {
+    ret.preorder_numbers[block->id] = static_cast<u32>(ret.blocks.size());
+    ret.blocks.push_back(block);
+    ret.parents.push_back(parent ? ret.preorder_numbers[parent->id] : 0);
   };
-  // The path from the entry block.
-  std::vector<Step> stack{{fn.entry(), successors(*fn.entry())}};
-  while (!stack.empty()) {
-    auto &[block, block_successors, next] = stack.back();
-    if (next == block_successors.size()) {
-      ret.push_back(block);
-      stack.pop_back();
-    } else if (Block *to = block_successors[next++]; !seen.test(to->id)) {
-      seen.set(to->id);
-      stack.push_back({to, successors(*to)});
-    }
-  }
+  walk_depth_first(
+      fn, [&](const Block &block) { return successor_blocks(fn, block.terminator); }, number, [](Block *) {});
   return ret;
 }
 

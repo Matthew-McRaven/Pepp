@@ -38,27 +38,77 @@
  */
 
 #include "core/compile/ir_tac/analysis/dominator_tree.hpp"
+#include <algorithm>
+#include <numeric>
 #include <ranges>
 #include <utility>
 
 namespace pepp::tc::tac {
 
-// From Cooper, Harvey and Kennedy, "A Simple, Fast Dominance Algorithm".
-DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : _nodes(fn.blocks.size()) {
-  bool changed;
-  do {
-    changed = false;
-    for (Block *block : cfg.rpo | std::views::drop(1)) {
-      Block *idom = nullptr;
-      // Skip predecessors with no idom yet, except the entry block.
-      for (Block *pred : cfg.preds(block))
-        if (node(pred).idom || pred == fn.entry()) idom = intersect(cfg, idom, pred);
-      if (idom != node(block).idom) {
-        _nodes[block->id].idom = idom;
-        changed = true;
-      }
+namespace {
+// A link-eval forest with path compression, over preorder numbers.
+class LinkEvalForest {
+public:
+  explicit LinkEvalForest(u32 size) : _ancestors(size), _labels(size) {
+    std::iota(_ancestors.begin(), _ancestors.end(), 0u);
+    std::iota(_labels.begin(), _labels.end(), 0u);
+  }
+
+  void link(u32 parent, u32 block, u32 semidominator) {
+    _ancestors[block] = parent;
+    _labels[block] = semidominator;
+  }
+
+  // Returns the smallest semidominator from a block up to, but excluding, its root. For a root, returns the block.
+  u32 eval(u32 block) {
+    for (u32 at = block; !is_root(_ancestors[at]); at = _ancestors[at]) _path.push_back(at);
+    for (; !_path.empty(); _path.pop_back()) {
+      const u32 at = _path.back(), ancestor = _ancestors[at];
+      _labels[at] = std::min(_labels[at], _labels[ancestor]);
+      _ancestors[at] = _ancestors[ancestor];
     }
-  } while (changed);
+    return _labels[block];
+  }
+
+private:
+  bool is_root(u32 block) const { return _ancestors[block] == block; }
+
+  // The spanning tree parent of a linked block, until eval() replaces it with a farther ancestor. A root holds itself.
+  std::vector<u32> _ancestors;
+  // The smallest semidominator from a block up to, but excluding, its entry in _ancestors.
+  std::vector<u32> _labels;
+  // Scratch stack for eval().
+  std::vector<u32> _path;
+};
+
+// Returns each block's semidominator, indexed by preorder number.
+std::vector<u32> find_semidominators(const SpanningTree &tree, const ControlFlowGraph &cfg) {
+  std::vector<u32> ret(tree.blocks.size());
+  LinkEvalForest forest(static_cast<u32>(tree.blocks.size()));
+  for (u32 block = static_cast<u32>(tree.blocks.size()) - 1; block > 0; --block) {
+    ret[block] = tree.parents[block];
+    for (const Block *pred : cfg.preds(tree.blocks[block]))
+      ret[block] = std::min(ret[block], forest.eval(tree.preorder_numbers[pred->id]));
+    forest.link(tree.parents[block], block, ret[block]);
+  }
+  return ret;
+}
+} // namespace
+
+// The Semi-NCA algorithm from Georgiadis, "Linear-Time Algorithms for Dominators and Related Problems" (2005).
+// Worst-case time is quadratic, reached when the average climb to the nearest common ancestor takes O(n) steps.
+DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : _nodes(fn.blocks.size()) {
+  if (fn.blocks.empty()) return;
+  const SpanningTree tree = build_spanning_tree(fn);
+  const std::vector<u32> semidominators = find_semidominators(tree, cfg);
+  // Indexed by preorder number. An idom has a smaller number than its block, so the climb reads only final entries.
+  std::vector<u32> idoms(tree.blocks.size());
+  for (u32 block = 1; block < idoms.size(); ++block) {
+    u32 idom = tree.parents[block];
+    while (idom > semidominators[block]) idom = idoms[idom];
+    idoms[block] = idom;
+    _nodes[tree.blocks[block]->id].idom = tree.blocks[idom];
+  }
 
   // Reverse postorder visits a block after its idom, whose level is therefore already set.
   for (const Block *block : cfg.rpo | std::views::drop(1))
@@ -68,15 +118,6 @@ DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : 
   for (Block *block : fn.blocks)
     if (const Block *parent = node(block).idom) edges.emplace_back(parent->id, block);
   _children = bts::VecGraph<Block *>(fn.blocks.size(), edges);
-}
-
-Block *DominatorTree::intersect(const ControlFlowGraph &cfg, Block *a, Block *b) const {
-  if (!a) return b;
-  while (a != b) {
-    if (cfg.rpo_number(a) < cfg.rpo_number(b)) std::swap(a, b);
-    while (cfg.rpo_number(a) > cfg.rpo_number(b)) a = node(a).idom;
-  }
-  return a;
 }
 
 Block *DominatorTree::idom(const Block *block) const { return node(block).idom; }

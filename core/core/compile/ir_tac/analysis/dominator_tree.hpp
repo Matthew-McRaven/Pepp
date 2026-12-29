@@ -48,9 +48,6 @@ private:
   const DominatorTreeNode &node(const Block *block) const { return _nodes.at(block->id); }
   // Returns the depth in the tree, starting at zero for the entry block.
   u32 level(const Block *block) const;
-  // Returns the nearest common dominator of two blocks, or the second block if the first is null. Both idom chains must
-  // reach the entry block.
-  Block *intersect(const ControlFlowGraph &cfg, Block *a, Block *b) const;
 
   // Indexed by Block::id.
   std::vector<DominatorTreeNode> _nodes;
