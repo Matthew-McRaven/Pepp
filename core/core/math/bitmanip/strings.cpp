@@ -56,12 +56,6 @@ size_t bits::bytes_to_printable_ascii(span<char> out, span<const u8> in, span<co
   return outIt;
 }
 
-u8 hex_to_int(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  return -1;
-}
 std::optional<std::vector<u8>> bits::ascii_hex_to_byte(span<const char> in) {
   std::vector<u8> ret = {};
   // We typically expect 3 bytes per octet (hex char, hex char, space), so allocate storage for the common case.
@@ -72,13 +66,9 @@ std::optional<std::vector<u8>> bits::ascii_hex_to_byte(span<const char> in) {
     if (auto c = in[inIt]; c == ' ' || c == '\t' || c == '\n' || c == '\r') inIt++;
     else if (inIt + 1 >= in.size()) return std::nullopt; // Not enough chars to make a byte.
     else {
-      // Parse the next two chars into a single byte. Can't use strtol; there may be no gaps between octets.
-      auto span = in.subspan(inIt, 2);
-      // If either character is not a hex digit, hex_to_int returns -1 (bitpattern all 1s). By sign-extending the
-      // intermediate to 16-bit signed, I can examine the sign bit to check if either char was invalid.
-      u16 byte = i16(hex_to_int(span[0]) << 4) | i16(hex_to_int(span[1]));
-      if (byte & 0x8000) break;
-      ret.push_back(byte);
+      const auto high = from_hex(in[inIt]), low = from_hex(in[inIt + 1]);
+      if (!high || !low) return std::nullopt;
+      ret.push_back(static_cast<u8>(*high << 4 | *low));
       inIt += 2;
     }
   }
