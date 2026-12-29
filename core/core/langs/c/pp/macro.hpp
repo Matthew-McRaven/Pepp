@@ -132,6 +132,8 @@ private:
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
+// Define a macro from the text after #define (e.g., F(x) x ## L), or return why the definition is malformed.
+std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition);
 // Anchor a missing-name error at the directive's hash.
 std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash);
 

@@ -61,7 +61,7 @@ struct DependencyOptions {
 
 struct PreprocessorOptions {
   struct MacroOption {
-    // NAME or NAME=VALUE for -D, and NAME for -U.
+    // NAME, NAME=VALUE or NAME(PARAMETERS)=VALUE for -D, and NAME for -U.
     std::string text;
     bool undefines = false;
   };

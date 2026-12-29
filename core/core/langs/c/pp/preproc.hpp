@@ -64,10 +64,8 @@ public:
   Preprocessor(const Preprocessor &) = delete;
   Preprocessor &operator=(const Preprocessor &) = delete;
 
-  // Define a macro from "NAME" (expands to 1) or "NAME=BODY" (matching CLI -D).
+  // Define a macro from a -D argument (e.g., N=2 or F(x)=x), or report an error. Without a '=', it expands to 1.
   void define(std::string_view spec);
-  // Define an object-like macro, lexing its replacement list from the given text.
-  void define(std::string_view name, std::string_view body);
   void undef(std::string_view name);
   bool is_defined(std::string_view name) const;
 

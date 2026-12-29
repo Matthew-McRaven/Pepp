@@ -132,7 +132,9 @@ void add_preprocessor_options(CLI::App &command, PreprocessorOptions &options) {
       for (const auto &text : texts) options.macros.push_back({.text = text, .undefines = undefines});
     };
   };
-  command.add_option_function<std::vector<std::string>>("-D", macro(false), "Define a macro (NAME or NAME=VALUE)")
+  command
+      .add_option_function<std::vector<std::string>>("-D", macro(false),
+                                                     "Define a macro (NAME, NAME=VALUE or NAME(PARAMETERS)=VALUE)")
       ->option_text("<macro>")
       ->allow_extra_args(false)
       ->trigger_on_parse();

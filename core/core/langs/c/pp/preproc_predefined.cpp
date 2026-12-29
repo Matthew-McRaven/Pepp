@@ -45,7 +45,6 @@
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/macro.hpp"
-#include "core/langs/c/pp/span_cursor.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "fmt/format.h"
@@ -84,11 +83,8 @@ std::string_view integer_suffix(const DataLayout &layout, IntKind kind) noexcept
   }
 }
 
-// Defines a macro from the text after #define (e.g., F(x) x ## L).
 void define_function_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition) {
-  auto tokens = lex_text(ctx, definition, ctx.long_arena());
-  SpanCursor cursor(tokens, {});
-  if (!read_macro_definition(ctx, macros, cursor))
+  if (!define_macro(ctx, macros, definition))
     throw std::logic_error("define_function_like_macro: a predefined macro is malformed");
 }
 

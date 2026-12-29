@@ -50,6 +50,9 @@
 namespace pepp::tc::c {
 namespace {
 
+// The file reported for the text of -D and -include options, as in GCC.
+constexpr const char *command_line_file = "<command-line>";
+
 struct PragmaOperand {
   std::vector<Token> tokens;
   bool complete = false;
@@ -101,13 +104,14 @@ Preprocessor::Preprocessor(CompileContext &ctx)
 }
 
 void Preprocessor::define(std::string_view spec) {
+  // As in GCC, a newline ends the definition.
+  spec = spec.substr(0, spec.find('\n'));
   const auto eq = spec.find('=');
-  if (eq == std::string_view::npos) define(spec, "1");
-  else define(spec.substr(0, eq), spec.substr(eq + 1));
-}
-
-void Preprocessor::define(std::string_view name, std::string_view body) {
-  define_object_like_macro(_ctx, _macros, name, body);
+  const auto body = eq == std::string_view::npos ? "1" : spec.substr(eq + 1);
+  auto ok = define_macro(_ctx, _macros, fmt::format("{} {}", spec.substr(0, eq), body));
+  if (ok) return;
+  ok.error().site = support::SourceLocation{_ctx.sources().find_or_add(command_line_file), {}};
+  report_error(_ctx, ok.error());
 }
 
 void Preprocessor::undef(std::string_view name) { _macros.undef(name); }
@@ -121,7 +125,7 @@ void Preprocessor::open(support::SourceFileID file_id, std::span<const std::stri
   std::string text;
   for (const auto &path : includes) text += fmt::format("#include \"{}\"\n", path);
   // <command-line> has no directory, so its includes search the working directory first, as in GCC.
-  const auto id = _ctx.sources().find_or_add("<command-line>");
+  const auto id = _ctx.sources().find_or_add(command_line_file);
   _ctx.sources().set_contents(id, text);
   _sources.enter_include(id, std::nullopt);
 }

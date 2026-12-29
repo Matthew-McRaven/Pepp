@@ -24,6 +24,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "core/compile/diagnostic/format.hpp"
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/pp/preprocessed_writer.hpp"
@@ -141,14 +142,17 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     pp.define("ONE= 1");
     pp.define("caf\\u00e9=42==42");
     pp.define("na\u00efve");
+    pp.define("SWAP(a,b)=b a\nc");
     CHECK(pp.is_defined("EMPTY"));
     CHECK(pp.is_defined("caf\u00e9"));
     CHECK(pp.is_defined("na\\u00efve"));
-    const auto list = preprocess_string(pp, "std.c",
-                                        "#define \\u00e9t\\u00e9 3\n"
-                                        "__STDC_VERSION__ \u00e9t\u00e9 FLAG EMPTY caf\u00e9 na\\u00efve+ONE");
+    const auto list =
+        preprocess_string(pp, "std.c",
+                          "#define \\u00e9t\\u00e9 3\n"
+                          "__STDC_VERSION__ \u00e9t\u00e9 FLAG EMPTY caf\u00e9 SWAP(5,6) na\\u00efve+ONE");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "3", "1", "42", "==", "42", "1", "+", "1"});
+    CHECK(token_texts(list) ==
+          std::vector<std::string>{"202311L", "3", "1", "42", "==", "42", "6", "5", "1", "+", "1"});
     CHECK_FALSE(list.back().has_space());
 
     pp.undef("caf\u00e9");
@@ -160,6 +164,10 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CHECK_FALSE(pp.is_defined("r\\u00e9sum\\u00e9"));
     pp.undef("r\\u00e9sum\\u00e9");
     CHECK(ctx.idents().size() == ident_count);
+
+    pp.define("F(x=1");
+    CHECK(format_diagnostics(ctx.diagnostics(), ctx.sources()) ==
+          "<command-line>: error: expected ',' in macro parameter list\n");
   }
 }
 
@@ -747,7 +755,7 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
-  pp.define("S", "\"x\"");
+  pp.define("S=\"x\"");
   // End on an expansion to check that reaching EOF re-enables the macro.
   preprocess_string(pp, "defs.c",
                     "#define ADD(a, b) ((a) + (b))\n#define FOUR ADD(2, 2)\n#define T \"t\"\n"

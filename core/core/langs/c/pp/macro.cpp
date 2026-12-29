@@ -199,6 +199,12 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   return {};
 }
 
+std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition) {
+  auto tokens = lex_text(ctx, definition, ctx.long_arena());
+  SpanCursor cursor(tokens, {});
+  return read_macro_definition(ctx, macros, cursor);
+}
+
 std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash) {
   const Token *name = match(cursor, TokenCategory::Identifier);
   if (!name) return std::unexpected(PPError(hash, PPNullaryError::ExpectedMacroNameAfterUndef));
