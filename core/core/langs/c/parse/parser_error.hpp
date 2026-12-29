@@ -170,6 +170,7 @@ enum class ParseErrorCode {
   VariablyModifiedAssociationType,
   NonObjectAssociationType,
   NoMatchingAssociation,
+  MultipleMatchingAssociations,
   Redefinition,
   IncompleteMember,
   FunctionMember,

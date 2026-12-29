@@ -219,6 +219,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::VariablyModifiedAssociationType: return "'_Generic' association has variable length type";
   case ParseErrorCode::IncompleteAssociationType: return "type in generic association is incomplete";
   case ParseErrorCode::NonObjectAssociationType: return "type in generic association is not an object type";
+  case ParseErrorCode::MultipleMatchingAssociations: return "'_Generic' selector matches multiple associations";
   case ParseErrorCode::NoMatchingAssociation:
     return "the type of the controlling expression is compatible with no generic association";
   case ParseErrorCode::Redefinition: return fmt::format("redefinition of '{}'", quoted_text);

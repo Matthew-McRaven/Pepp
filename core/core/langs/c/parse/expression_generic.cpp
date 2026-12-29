@@ -64,17 +64,20 @@ std::optional<QualifiedType> parse_association_type(ParserState &parser, const S
   return type;
 }
 
-// Read one association, and keep its expression if it is the default or matches the controlling type. Every other
-// expression is dropped, since it is never evaluated (C23 6.5.1.1p3).
+// Read one association, and keep its expression if it is the default or the only match for the controlling type. Every
+// other expression is dropped, since it is never evaluated (C23 6.5.1.1p3).
 void parse_generic_association(ParserState &parser, Selection &selection) {
+  const SourceSite first = parser.tokens.peek();
   const auto type = parse_association_type(parser, selection);
   expect_punct(parser.tokens, Punct::Colon);
   const auto result = parse_assignment_expression(parser);
   if (!type) selection.fallback = result;
   else {
     selection.types.push_back(*type);
-    if (are_compatible(selection.controlling, *type, parser.ctx.types(), parser.ctx.builtin_types()))
-      selection.matching = result;
+    if (!are_compatible(selection.controlling, *type, parser.ctx.types(), parser.ctx.builtin_types())) return;
+    // The controlling type is compatible with at most one association type (C23 6.5.1.1p2).
+    else if (selection.matching) throw ParseError{ParseErrorCode::MultipleMatchingAssociations, first};
+    selection.matching = result;
   }
 }
 

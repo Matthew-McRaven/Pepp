@@ -176,12 +176,13 @@ TEST_CASE("C parser diagnoses invalid generic selections",
                                       "int ic = _Generic(1, void: 1, default: 2); int ia = _Generic(1, int[]: 1);\n"
                                       "int nf = _Generic(1, int(void): 1, default: 2);\n"
                                       "int nm = _Generic(1.5, int: 1); int mp = _Generic(1 int: 1);\n"
-                                      "int mk = _Generic(1, int 1);\n");
+                                      "int mk = _Generic(1, int 1);\n"
+                                      "int (*pa)[]; int ma = _Generic(pa, int (*)[3]: 1, int (*)[4]: 2);\n");
   // The parser keeps each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 8);
+  REQUIRE(unit.declarations.size() == 10);
   check_messages(ctx, DuplicateDefaultAssociation, CompatibleAssociationTypes, IncompleteAssociationType,
                  IncompleteAssociationType, NonObjectAssociationType, NoMatchingAssociation, ExpectedComma,
-                 ExpectedColon);
+                 ExpectedColon, MultipleMatchingAssociations);
 }
 
 TEST_CASE("C parser diagnoses invalid nullptr_t operands",
