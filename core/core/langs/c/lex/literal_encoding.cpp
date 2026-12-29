@@ -78,9 +78,10 @@ struct CharRules {
 };
 
 CharRules char_rules(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  // Plain literals accept universal character names up to 0xFF even though source characters must fit one UTF-8 unit.
+  // Plain character constants accept universal character names up to 0xFF even though source characters must fit one
+  // UTF-8 unit.
   if (enc == LiteralEncoding::None) return {0xFF, 0xFF, 0x7F, layout.int_spec(IntKind::Int).size, true};
-  // Per C23 6.4.4.4, a u8 literal holds a source character only if it is one UTF-8 code unit.
+  // Per C23 6.4.4.4, a u8 character constant holds a source character only if it is one UTF-8 code unit.
   if (enc == LiteralEncoding::Utf8) return {0xFF, 0x7F, 0x7F, code_unit_size(enc, layout), false};
   const auto width = code_unit_size(enc, layout);
   const auto max = bits::mask(width);

@@ -51,7 +51,8 @@ namespace pepp::tc::c {
  * TODO: Replace this evaluator with langs/expr, so that the assembler, ld, and #if share one. That needs:
  *   - A ternary node. Kind is a bit mask the assembler matches on, so the printer, traversal, and evaluator change too.
  *     The evaluator already short-circuits && and ||, so ?: would skip the untaken arm the same way.
- *   - C integer literals in the expression lexer: octal, 0b, u/l/ll/wb suffixes, and C23 separators (see int_literal).
+ *   - C integer constants in the expression lexer: octal, 0b, u/l/ll/wb suffixes, and C23 separators (see
+ *     parse_integer_constant).
  *   - Character constants that keep the multi-character, wide, and u/U forms the C lexer decodes.
  *   - A token source, so the preprocessor does not rebuild text from its expanded list and map error locations back.
  * Tests of #if in test/core/langs/c/pp/preprocessor.cpp must keep passing.

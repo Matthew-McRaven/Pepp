@@ -100,7 +100,7 @@ SplicedSource::SplicedSource(std::string_view raw, bts::ObjectArena &text_arena)
     }
   }
   // Ensure the file ends in a trailing newline, required by C23 5.1.1.2. It also ends line comments and unclosed
-  // literals.
+  // string literals and character constants.
   if (len == 0 || out[len - 1] != '\n') {
     out[len++] = '\n';
     _row_starts.push_back(len);

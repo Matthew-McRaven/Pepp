@@ -26,14 +26,14 @@
 namespace pepp::tc::c {
 
 // A floating constant, typed by its suffix.
-struct FloatLiteral {
+struct FloatingConstantValue {
   // The value rounded to the format of the type. A binary32 value widens exactly.
   double value;
   // One of Float, Double, or LongDouble.
   BuiltinKind kind;
 };
 
-enum class FloatLiteralErrorCode : u8 {
+enum class FloatingConstantErrorCode : u8 {
   // A digit is missing, a separator is misplaced, or the text is not a floating constant.
   InvalidDigits,
   InvalidSuffix,
@@ -43,15 +43,15 @@ enum class FloatLiteralErrorCode : u8 {
   UnsupportedFormat,
 };
 
-struct FloatLiteralError {
-  FloatLiteralErrorCode code;
+struct FloatingConstantError {
+  FloatingConstantErrorCode code;
   // The byte offset of an invalid suffix in the text. Zero for any other error.
   std::size_t offset = 0;
 };
 
 // Parse a preprocessing number as a floating constant (C23 6.4.4.2). The size of the type selected by the suffix
 // chooses binary32 or binary64 rounding. Digit separators need C23.
-std::expected<FloatLiteral, FloatLiteralError> parse_float_literal(std::string_view text, const DataLayout &layout,
-                                                                   const CompileOptions &options);
+std::expected<FloatingConstantValue, FloatingConstantError>
+parse_floating_constant(std::string_view text, const DataLayout &layout, const CompileOptions &options);
 
 } // namespace pepp::tc::c

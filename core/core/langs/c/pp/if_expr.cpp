@@ -40,7 +40,7 @@
 #include "core/langs/c/pp/if_expr.hpp"
 #include <algorithm>
 #include <utility>
-#include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
 #include "core/langs/c/lex/operator.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
@@ -198,8 +198,8 @@ PPValue ConstExprEval::parse_primary() {
   }
   const Token &tok = _cursor.advance();
   if (tok.is_category(Category::PPNumber)) {
-    if (auto lit = parse_int_literal(tok.text, _ctx.layout(), _ctx.options()))
-      return wrap(lit->value, lit->is_unsigned());
+    if (auto constant = parse_integer_constant(tok.text, _ctx.layout(), _ctx.options()))
+      return wrap(constant->value, constant->is_unsigned());
     report_error(_ctx, {tok, PPUnaryError::InvalidIntegerInIf, tok.text});
     return {0, false};
   }

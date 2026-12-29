@@ -15,10 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/ds/alloc/object_arena.hpp"
-#include "core/langs/c/lex/literal_int.hpp"
-#include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
+#include "core/langs/c/lex/token_enum.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
@@ -62,9 +62,9 @@ const BitIntType *BuiltinTypes::get(BitIntType type) {
   return _bit_ints.emplace_hint(entry, key, _arena.make<BitIntType>(type))->second;
 }
 
-IntegerLiteralType BuiltinTypes::type_of(const IntLiteral &literal) {
-  if (const auto *kind = std::get_if<IntKind>(&literal.type)) return get(*kind);
-  return get(std::get<BitIntType>(literal.type));
+IntegerConstantType BuiltinTypes::type_of(const IntegerConstantValue &constant) {
+  if (const auto *kind = std::get_if<IntKind>(&constant.type)) return get(*kind);
+  return get(std::get<BitIntType>(constant.type));
 }
 
 const BuiltinType *BuiltinTypes::size_type() const noexcept { return get(_size_type); }

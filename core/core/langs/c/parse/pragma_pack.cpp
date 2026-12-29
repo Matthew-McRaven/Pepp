@@ -21,7 +21,7 @@
 #include <stdexcept>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/diagnostic.hpp"
-#include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/macros.hpp"
 #include "fmt/format.h"
@@ -49,10 +49,10 @@ struct PackWarning {
 
 // Returns the alignment in bytes (0 for none), or a warning unless it is 0 or a power of two up to 16.
 std::expected<u8, PackWarning> read_alignment(const Token &number, const CompileContext &ctx) {
-  const auto literal = parse_int_literal(number.text, ctx.layout(), ctx.options());
-  if (literal && literal->value <= maximum_pack_alignment &&
-      (literal->value == 0 || std::has_single_bit(literal->value)))
-    return static_cast<u8>(literal->value);
+  const auto constant = parse_integer_constant(number.text, ctx.layout(), ctx.options());
+  if (constant && constant->value <= maximum_pack_alignment &&
+      (constant->value == 0 || std::has_single_bit(constant->value)))
+    return static_cast<u8>(constant->value);
   else return std::unexpected(PackWarning{PragmaPackWarning::AlignmentNotSmallPowerOfTwo, number, number.text});
 }
 

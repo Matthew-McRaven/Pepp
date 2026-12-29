@@ -49,7 +49,7 @@
 
 namespace pepp::tc::c {
 
-enum class IntLiteralError : u8 {
+enum class IntegerConstantError : u8 {
   // The text is a floating constant or some other pp-number.
   NotInteger,
   // A digit is missing, out of range for the base, or next to a misplaced separator.
@@ -59,10 +59,10 @@ enum class IntLiteralError : u8 {
   TooLarge,
 };
 
-std::string_view to_string(IntLiteralError error) noexcept;
+std::string_view to_string(IntegerConstantError error) noexcept;
 
 // An integer constant, typed by the target and the C standard.
-struct IntLiteral {
+struct IntegerConstantValue {
   // At most 2^63 - 1 for a wb suffix without u.
   u64 value;
   // Preprocessing can inspect the type without interning it.
@@ -72,7 +72,7 @@ struct IntLiteral {
 };
 
 // Parse a preprocessing number as a typed integer constant.
-std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
-                                                             const CompileOptions &options);
+std::expected<IntegerConstantValue, IntegerConstantError>
+parse_integer_constant(std::string_view text, const DataLayout &layout, const CompileOptions &options);
 
 } // namespace pepp::tc::c

@@ -115,7 +115,8 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     }
   }
 
-  SECTION("a prefix needs a quote to start a literal, and an invalid token carries its error") {
+  SECTION("a prefix needs a quote to start a string literal or character constant, and an invalid token carries its "
+          "error") {
     using enum TokenCategory;
     using enum LiteralEncoding;
     using enum LexError;

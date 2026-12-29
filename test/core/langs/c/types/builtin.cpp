@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/types/builtin.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
 #include "core/langs/c/types/bit_int.hpp"
-#include "core/langs/c/types/builtin.hpp"
 
 TEST_CASE("C built-in types preserve identity and target layout",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
@@ -92,16 +92,16 @@ TEST_CASE("C built-in types preserve identity and target layout",
   }
 }
 
-TEST_CASE("C integer literals resolve to canonical types",
+TEST_CASE("C integer constants resolve to canonical types",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
   CompileContext ctx(rv32_data_layout());
   const auto bit_int_type = [&](std::string_view spelling) {
-    const auto literal = parse_int_literal(spelling, ctx.layout(), ctx.options());
-    REQUIRE(literal);
-    const auto type = ctx.builtin_types().type_of(*literal);
+    const auto constant = parse_integer_constant(spelling, ctx.layout(), ctx.options());
+    REQUIRE(constant);
+    const auto type = ctx.builtin_types().type_of(*constant);
     const auto *bit_int = std::get_if<const BitIntType *>(&type);
     REQUIRE(bit_int);
     return *bit_int;

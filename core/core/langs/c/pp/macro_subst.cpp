@@ -50,14 +50,14 @@ namespace {
 
 using lex::TokenCategory;
 
-// Returns true for a string or character literal, even an unclosed or malformed one.
+// Returns true for a string literal or character constant, even an unclosed or malformed one.
 bool is_literal(const Token &tok) noexcept {
   if (tok.category == TokenCategory::Invalid)
     return tok.lex_error() != LexError::StrayCharacter && tok.lex_error() != LexError::InvalidIdentifier;
   else return tok.category == TokenCategory::StringLiteral || tok.category == TokenCategory::CharacterConstant;
 }
 
-// Join tokens into a string literal, escaping \ and " only within the literals among them.
+// Join tokens into a string literal, escaping \ and " only within string literals and character constants.
 std::string stringize_text(std::span<const Token> tokens) {
   std::string out = "\"";
   for (std::size_t i = 0; i < tokens.size(); ++i) {

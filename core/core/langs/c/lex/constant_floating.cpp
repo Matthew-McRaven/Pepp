@@ -14,11 +14,11 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/lex/literal_float.hpp"
+#include "core/langs/c/lex/constant_floating.hpp"
 #include <charconv>
 #include <optional>
 #include <string>
-#include "core/langs/c/lex/literal_digits.hpp"
+#include "core/langs/c/lex/constant_digits.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
@@ -26,10 +26,12 @@ namespace pepp::tc::c {
 
 namespace {
 
-using enum FloatLiteralErrorCode;
+using enum FloatingConstantErrorCode;
 
 // Returns the error for text that is not a floating constant.
-std::unexpected<FloatLiteralError> invalid_digits() { return std::unexpected(FloatLiteralError{InvalidDigits}); }
+std::unexpected<FloatingConstantError> invalid_digits() {
+  return std::unexpected(FloatingConstantError{InvalidDigits});
+}
 
 // The text of a floating constant without prefix, separators, and suffix.
 struct Parts {
@@ -46,8 +48,8 @@ struct Significand {
 
 // Move the whole-number part, the point, and the fraction part to the end of the output. Returns their digit count and
 // whether a point was present.
-std::expected<Significand, FloatLiteralError> read_significand(std::string_view &text, bits::Radix radix,
-                                                               bool allow_separators, std::string &out) {
+std::expected<Significand, FloatingConstantError> read_significand(std::string_view &text, bits::Radix radix,
+                                                                   bool allow_separators, std::string &out) {
   const auto whole = append_digits(text, radix, allow_separators, out);
   if (!whole) return invalid_digits();
   const bool has_point = text.starts_with('.');
@@ -61,8 +63,8 @@ std::expected<Significand, FloatLiteralError> read_significand(std::string_view 
 
 // Move an exponent (e.g., e-5 or p3) at the front of the text to the end of the output. Returns whether one was
 // present, or an error if its digits are missing or misplaced.
-std::expected<bool, FloatLiteralError> read_exponent(std::string_view &text, bool is_hex, bool allow_separators,
-                                                     std::string &out) {
+std::expected<bool, FloatingConstantError> read_exponent(std::string_view &text, bool is_hex, bool allow_separators,
+                                                         std::string &out) {
   const char letter = is_hex ? 'p' : 'e';
   if (text.empty() || (text.front() != letter && text.front() != letter - 'a' + 'A')) return false;
   out += text.front();
@@ -78,7 +80,7 @@ std::expected<bool, FloatLiteralError> read_exponent(std::string_view &text, boo
 
 // Consume the prefix, significand, and exponent. Rejects a constant with no digits, a hexadecimal one with no exponent,
 // or a decimal one with neither point nor exponent (C23 6.4.4.2p1, p3).
-std::expected<Parts, FloatLiteralError> read_parts(std::string_view &text, bool allow_separators) {
+std::expected<Parts, FloatingConstantError> read_parts(std::string_view &text, bool allow_separators) {
   Parts parts;
   parts.is_hex = take_radix_prefix(text, 'x');
   const auto radix = parts.is_hex ? bits::Radix::Hexadecimal : bits::Radix::Decimal;
@@ -150,7 +152,7 @@ bool is_at_least_one(const Parts &parts) {
 
 // Returns the Float value nearest to the digits (C23 6.4.4.2p4). An underflow rounds to a subnormal or zero, and an
 // overflow returns OutOfRange (C23 6.4.4p2).
-template <typename Float> std::expected<Float, FloatLiteralErrorCode> convert(const Parts &parts) {
+template <typename Float> std::expected<Float, FloatingConstantErrorCode> convert(const Parts &parts) {
   Float value{};
 #if PEPP_HAS_DOUBLE_FROM_CHARS
   const auto *last = parts.digits.data() + parts.digits.size();
@@ -171,7 +173,7 @@ template <typename Float> std::expected<Float, FloatLiteralErrorCode> convert(co
 
 // Returns the digits rounded to binary32 for a four-byte type or binary64 for an eight-byte type, and UnsupportedFormat
 // for any other size.
-std::expected<double, FloatLiteralErrorCode> convert_bytes(u8 bytes, const Parts &parts) {
+std::expected<double, FloatingConstantErrorCode> convert_bytes(u8 bytes, const Parts &parts) {
   if (bytes == sizeof(float)) return convert<float>(parts);
   else if (bytes == sizeof(double)) return convert<double>(parts);
   else return std::unexpected(UnsupportedFormat);
@@ -179,8 +181,8 @@ std::expected<double, FloatLiteralErrorCode> convert_bytes(u8 bytes, const Parts
 
 } // namespace
 
-std::expected<FloatLiteral, FloatLiteralError> parse_float_literal(std::string_view text, const DataLayout &layout,
-                                                                   const CompileOptions &options) {
+std::expected<FloatingConstantValue, FloatingConstantError>
+parse_floating_constant(std::string_view text, const DataLayout &layout, const CompileOptions &options) {
   const auto size = text.size();
   const auto parts = read_parts(text, options.std >= LangStandard::C23);
   if (!parts) return std::unexpected(parts.error());
@@ -188,11 +190,11 @@ std::expected<FloatLiteral, FloatLiteralError> parse_float_literal(std::string_v
   // Leftover text starting with a letter or '_' is a bad suffix. Other leftover text (e.g., the .2 in 1.5.2) makes the
   // number malformed.
   if (!kind && (bits::is_ascii_alpha(text.front()) || text.front() == '_'))
-    return std::unexpected(FloatLiteralError{InvalidSuffix, size - text.size()});
+    return std::unexpected(FloatingConstantError{InvalidSuffix, size - text.size()});
   else if (!kind) return invalid_digits();
   else if (const auto value = convert_bytes(spec_of(*kind, layout).size, *parts); !value)
-    return std::unexpected(FloatLiteralError{value.error()});
-  else return FloatLiteral{*value, *kind};
+    return std::unexpected(FloatingConstantError{value.error()});
+  else return FloatingConstantValue{*value, *kind};
 }
 
 } // namespace pepp::tc::c

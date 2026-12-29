@@ -86,7 +86,7 @@ private:
   Token make_punct(Punct punct);
   Token make_string(LiteralEncoding enc, std::string_view decoded);
   Token make_char(LiteralEncoding enc, u64 val);
-  // Returns the string or character literal starting at the cursor, if any.
+  // Returns the string literal or character constant starting at the cursor, if any.
   std::optional<Token> lex_literal();
   // Returns the identifier starting at the cursor, if any.
   std::optional<Token> lex_identifier();

@@ -29,7 +29,7 @@ class ObjectArena;
 
 namespace pepp::tc::c {
 
-struct IntLiteral;
+struct IntegerConstantValue;
 enum class LiteralEncoding : u8;
 
 enum class BuiltinKind : u8 {
@@ -62,7 +62,7 @@ struct BuiltinType {
   bool is_signed_integer = false;
 };
 
-using IntegerLiteralType = std::variant<const BuiltinType *, const BitIntType *>;
+using IntegerConstantType = std::variant<const BuiltinType *, const BitIntType *>;
 
 // The canonical built-in and bit-precise integer types for one compilation.
 class BuiltinTypes {
@@ -74,7 +74,7 @@ public:
   const BuiltinType *get(BuiltinKind kind) const noexcept;
   const BuiltinType *get(IntKind kind) const noexcept;
   const BitIntType *get(BitIntType type);
-  IntegerLiteralType type_of(const IntLiteral &literal);
+  IntegerConstantType type_of(const IntegerConstantValue &constant);
 
   const BuiltinType *size_type() const noexcept;
   const BuiltinType *ptrdiff_type() const noexcept;
