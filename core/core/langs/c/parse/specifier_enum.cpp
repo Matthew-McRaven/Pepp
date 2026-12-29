@@ -21,7 +21,9 @@
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_name.hpp"
@@ -85,10 +87,15 @@ IntegerValue parse_enumerator_value(ParserState &parser, const EnumType &enumera
   else return *value;
 }
 
-// <enumerator> ::= <enumeration-constant> ['=' <constant-expression>] (C23 6.7.2.2)
+// <enumerator> ::= <enumeration-constant> [<attribute-specifier-sequence>] <gnu-attributes>
+//                  ['=' <constant-expression>] (C23 6.7.2.2)
 // Append the enumeration constant, and declare it unless the enumeration is already defined.
 void parse_enumerator(ParserState &parser, const EnumType &enumeration, std::vector<ParsedEnumerator> &constants) {
   const auto name = expect_name(parser.tokens, parser.ctx);
+  auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  report_misplaced_attributes(attributes, AttributeSubject::Enumerator, parser.ctx);
+  attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const DeprecatedEntityScope scope(parser, attributes.entity.deprecated);
   auto value = parse_enumerator_value(parser, enumeration, name, constants);
   if (parser.ctx.options().std < LangStandard::C23 && !fits(value, parser.ctx.builtin_types().get(IntKind::Int)))
     throw error_at(ParseErrorCode::EnumeratorNotInt, name);
@@ -101,7 +108,7 @@ void parse_enumerator(ParserState &parser, const EnumType &enumeration, std::vec
     if (previous && fits(value, previous->type.type)) value = convert_integer(value, previous->type.type);
   }
   // The constant's scope begins after its enumerator (C23 6.2.1p7).
-  const EnumerationConstantName constant{{value.type, {}}, name, value.bits};
+  const EnumerationConstantName constant{{value.type, {}}, name, value.bits, attributes.entity.deprecated};
   // A redefinition reuses the constants its first definition declared (C23 6.7.2.2p13).
   if (!is_redefinition) declare_identifier(parser.symbols, name, constant, parser.ctx);
   constants.push_back({name.ident_id(), constant});
@@ -149,6 +156,7 @@ void define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols, EnumTyp
 // '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Return the enumeration constants in declaration order, consuming through the '}'. Callers must consume the '{' first.
 std::vector<ParsedEnumerator> parse_enumerator_list(ParserState &parser, const EnumType &enumeration) {
+  const BracketScope bracket(parser);
   std::vector<ParsedEnumerator> constants;
   do {
     parse_enumerator(parser, enumeration, constants);
@@ -224,12 +232,13 @@ TagDecl declare_enum_tag(CompileContext &ctx, ScopedSymbolTable &symbols, Source
 
 // 'enum' <identifier> (C23 6.7.2.2)
 // Return the tag's visible enumeration. Reject an undeclared tag or an incomplete enumeration (C23 6.7.2.3p2).
-TagSpecifier parse_tag_reference(ScopedSymbolTable &symbols, SourceSite keyword_site, const Token &name) {
-  const auto declared = bind_tag(symbols, TagUse::Reference, Keyword::Enum, keyword_site, name,
+TagSpecifier parse_tag_reference(ParserState &parser, SourceSite keyword_site, const Token &name) {
+  const auto declared = bind_tag(parser.symbols, TagUse::Reference, Keyword::Enum, keyword_site, name,
                                  [&]() -> TagType { throw error_at(ParseErrorCode::ForwardReferenceToEnum, name); });
   const EnumType *type = std::get<EnumType *>(declared.type);
   if (!type->is_complete()) throw error_at(ParseErrorCode::ForwardReferenceToEnum, name);
-  else return TagSpecifier{type, TagUse::Reference};
+  report_deprecated_use(parser, name, declared.deprecated);
+  return TagSpecifier{type, TagUse::Reference};
 }
 
 } // namespace
@@ -240,7 +249,7 @@ TagSpecifier parse_enum_specifier(ParserState &parser, SourceSite keyword_site) 
   const bool has_enumerator_list = match(parser.tokens, Punct::LBrace);
   if (!name && has_enumerator_list) return parse_untagged_definition(parser, keyword_site, type);
   else if (!name) throw missing_syntax(ParseErrorCode::ExpectedLeftBrace, parser.tokens);
-  else if (!has_enumerator_list && !type) return parse_tag_reference(parser.symbols, keyword_site, *name);
+  else if (!has_enumerator_list && !type) return parse_tag_reference(parser, keyword_site, *name);
 
   const auto declared = declare_enum_tag(parser.ctx, parser.symbols, keyword_site, *name, type);
   EnumType *const enumeration = std::get<EnumType *>(declared.type);

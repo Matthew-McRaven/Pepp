@@ -61,8 +61,8 @@ std::expected<void, ConstantError> check_record_constant(const Expression &expre
 }
 
 // Require an arithmetic constant expression (C23 6.6p10).
-std::expected<void, ConstantError> check_arithmetic(const Expression &expression) {
-  const auto value = evaluate_arithmetic_constant(expression);
+std::expected<void, ConstantError> check_arithmetic(const Expression &expression, const DataLayout &layout) {
+  const auto value = evaluate_arithmetic_constant(expression, layout);
   if (value) return {};
   else return initializer_error(value.error());
 }
@@ -106,7 +106,7 @@ std::expected<AddressConstant, ConstantError> evaluate_designator(const Expressi
 // The condition must be an arithmetic constant and the selected operand an address constant. Skip the other operand.
 std::expected<AddressConstant, ConstantError> evaluate_selected_address(const ConditionalExpression &conditional,
                                                                         const DataLayout &layout) {
-  const auto condition = evaluate_arithmetic_constant(*conditional.condition);
+  const auto condition = evaluate_arithmetic_constant(*conditional.condition, layout);
   if (!condition) return initializer_error(condition.error());
   else return evaluate_address_constant(evaluated_operand(conditional, *condition), layout);
 }
@@ -166,6 +166,9 @@ std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Ex
     return evaluate_designator(*address->operand, layout);
   else if (const auto *conversion = std::get_if<Conversion>(&expression.node)) {
     if (conversion->kind == ConversionKind::Decay) return evaluate_designator(*conversion->operand, layout);
+    // A cast to a variably modified type evaluates a size at run time.
+    else if (conversion->kind == ConversionKind::Explicit && is_variably_modified(expression.type.type))
+      return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
     else if (is_integer(conversion->operand->type.type))
       return evaluate_integer(*conversion->operand).transform([&](IntegerValue value) {
         return integer_address(value, layout);
@@ -176,6 +179,21 @@ std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Ex
   else if (const auto *conditional = std::get_if<ConditionalExpression>(&expression.node))
     return evaluate_selected_address(*conditional, layout);
   else return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
+}
+
+std::expected<IntegerValue, ConstantError> evaluate_pointer_difference(const Expression &expression,
+                                                                       const DataLayout &layout) {
+  const auto &difference = std::get<BinaryExpression>(expression.node);
+  const auto lhs = evaluate_address_constant(*difference.lhs, layout);
+  if (!lhs) return std::unexpected(lhs.error());
+  const auto rhs = evaluate_address_constant(*difference.rhs, layout);
+  if (!rhs) return std::unexpected(rhs.error());
+  const i64 element_size = static_cast<i64>(pointee_size(difference.lhs->type.type, layout).value_or(0));
+  const TypeRef type = expression.type.type;
+  const i64 bytes = as_signed({wrap_to_pointer(lhs->offset - rhs->offset, layout), type});
+  if (lhs->base != rhs->base || element_size == 0 || bytes % element_size != 0)
+    return constant_error(ConstantErrorCode::NotConstantInitializer, expression);
+  else return IntegerValue{static_cast<u64>(bytes / element_size), type};
 }
 
 std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(const Expression &expression,
@@ -192,7 +210,7 @@ std::expected<Initializer, ConstantError> evaluate_named_constant_initializer(co
       return std::unexpected(checked.error());
     else return initializer;
   }
-  const auto value = evaluate_arithmetic_constant(initializer);
+  const auto value = evaluate_arithmetic_constant(initializer, layout);
   if (!value) return initializer_error(value.error());
   const auto converted = convert_arithmetic(*value, type);
   if (!converted || !keeps_value(*value, *converted))
@@ -212,7 +230,7 @@ std::expected<void, ConstantError> check_constant_initializer(const Expression &
   else if (const auto *operand = converted_pointer_or_nullptr(initializer))
     return evaluate_address_constant(*operand, layout).transform([](const AddressConstant &) {});
   else if (is_record(initializer.type.type)) return check_record_constant(initializer);
-  else return check_arithmetic(initializer);
+  else return check_arithmetic(initializer, layout);
 }
 
 } // namespace pepp::tc::c

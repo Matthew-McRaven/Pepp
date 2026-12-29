@@ -22,17 +22,22 @@
 
 namespace pepp::tc::c {
 
-// Returns an array of the element type. Without a count, the array has unknown size. Rejects a function element, an
-// incomplete element, an element with a flexible array member, and an array larger than SIZE_MAX bytes (C23 6.2.5p28).
-// Errors point to the given location.
-QualifiedType derive_array_type(QualifiedType element, std::optional<u64> count, SourceSite site, CompileContext &ctx);
+// Returns the interned array type. Rejects a function element, an incomplete element, an element with a flexible array
+// member, and an array larger than SIZE_MAX bytes (C23 6.2.5p28). Errors point to the given location.
+QualifiedType derive_array_type(const ArrayType &array, SourceSite site, CompileContext &ctx);
 
 // Returns the type derived from a base type by declarator chunks (C23 6.7.6.1p1, 6.7.6.2p3, 6.7.6.3p4). Rejects
 // 'static' and qualifiers in every array's brackets (C23 6.7.6.2p1).
 QualifiedType derive_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx);
 
+struct ParameterType {
+  QualifiedType type;
+  // The variable length array type replaced by the pointer type, or null.
+  const ArrayType *variable_length_array;
+};
+
 // Returns the type of a parameter after the adjustment of C23 6.7.6.3p6-7, with the outermost array's qualifiers on the
 // resulting pointer. Rejects 'static' or qualifiers in any other array (C23 6.7.6.2p1).
-QualifiedType derive_parameter_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx);
+ParameterType derive_parameter_type(QualifiedType base, std::span<const DeclaratorChunk> chunks, CompileContext &ctx);
 
 } // namespace pepp::tc::c

@@ -35,19 +35,23 @@ TEST_CASE("C parser diagnoses invalid array bounds",
                                       "int ga[1 ? qa : 2]; int gb[(1, 2)]; int gc[1wb + 1wb];\n"
                                       "int nf[(int)(1.5 + 1)];\n");
   REQUIRE(unit.declarations.size() == 1);
-  check_messages(ctx, InvalidArrayBound, InvalidArrayBound, NotConstant, ConstantDivisionByZero,
-                 ConstantShiftOutOfRange, ConstantOverflow, NotConstant, NotConstant, ConstantOverflow, NotConstant);
+  // A size that is not constant makes a variable length array, forbidden at file scope (C23 6.7.6.2p2).
+  const auto variably_modified = [](std::string_view name) { return to_string(VariablyModifiedAtFileScope, name); };
+  check_messages(ctx, InvalidArrayBound, InvalidArrayBound, variably_modified("nc"), ConstantDivisionByZero,
+                 ConstantShiftOutOfRange, ConstantOverflow, variably_modified("ga"), variably_modified("gb"),
+                 ConstantOverflow, variably_modified("nf"));
 }
 
 TEST_CASE("C parser requires constant initializers",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int qa; int nz = qa; int *nr = &qa; int *ns = nr;\n"
-                                      "float fv; float fy = fv + 1; int *nt = &*nr; int ov = (int)1e10;\n");
+                                      "float fv; float fy = fv + 1; int *nt = &*nr; int ov = (int)1e10;\n"
+                                      "void vm(int n) { static int (*nv)[n] = (int (*)[n])0; }\n");
   // The parser declares each object before reading its initializer, so an invalid initializer keeps its object.
-  REQUIRE(unit.declarations.size() == 8);
+  REQUIRE(unit.declarations.size() == 9);
   check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer,
-                 ConstantOverflow);
+                 ConstantOverflow, NotConstantInitializer);
 }
 
 TEST_CASE("C parser checks arithmetic constant initializers",
@@ -66,7 +70,7 @@ TEST_CASE("C parser checks arithmetic constant initializers",
   // F.4p1).
   REQUIRE(unit.declarations.size() == 10);
   check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, ConstantOverflow);
-  const auto sum = evaluate_arithmetic_constant(initializer_of(find_declaration(ctx, unit, "sum")));
+  const auto sum = evaluate_arithmetic_constant(initializer_of(find_declaration(ctx, unit, "sum")), ctx.layout());
   REQUIRE(sum);
   CHECK(std::get<FloatingValue>(*sum).value == 3.0);
 }
@@ -77,12 +81,16 @@ TEST_CASE("C parser checks address constants with an offset",
   const auto unit =
       parse_source(ctx, "int a[4]; int *ip; int n; int *pa = a + 2, *pb = &a[1], *pc = 2 + a, *pd = &a[3] - 1;\n"
                         "int (*pe)[4] = &a + 1; int *pf = ip + 1; int *pg = &a[n];\n"
-                        "struct { int m; } s; int *ph = &s.m;\n");
+                        "struct { int m; } s; int *ph = &s.m;\n"
+                        "int da = a - &n; int db = &\"x\"[1] - &\"x\"[0]; int dc = (int *)((char *)a + 1) - a;\n"
+                        "int dd = ip - a; void f(void) { int x[2]; static int de = &x[1] - &x[0]; }\n");
   // The parser declares each object before reading its initializer, so a rejected initializer keeps its object. A
   // subscript is the indirection of a sum, so '&a[1]' takes the same path as 'a + 1'. 'pf' and 'pg' read the objects
-  // 'ip' and 'n' (C23 6.6p12).
-  REQUIRE(unit.declarations.size() == 12);
-  check_messages(ctx, NotConstantInitializer, NotConstantInitializer);
+  // 'ip' and 'n' (C23 6.6p12). A pointer difference needs two address constants in one object, separated by a multiple
+  // of the element size (C23 6.5.6p10). Equal string literals may be different objects (C23 6.4.5p7).
+  REQUIRE(unit.declarations.size() == 17);
+  check_messages(ctx, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer, NotConstantInitializer,
+                 NotConstantInitializer, NotConstantInitializer, NotConstantInitializer);
 }
 
 TEST_CASE("C parser evaluates address constants to a base and an offset",
@@ -91,7 +99,9 @@ TEST_CASE("C parser evaluates address constants to a base and an offset",
     CompileContext ctx(layout);
     const auto unit = parse_source(ctx, "int a[4]; struct { char c; int m; } s;\n"
                                         "int *pa = a + 1, *pb = &s.m, *pc = &a[2] - 1, *pd = (int *)0x100;\n"
-                                        "int (*pe)[4] = &a + 1;\n");
+                                        "int (*pe)[4] = &a + 1;\n"
+                                        "int da = &a[3] - &a[1], db = a - &a[2], dc = (char *)&s.m - (char *)&s;\n"
+                                        "int dd = (char *)&((struct { int i, j; } *)0)->j - (char *)0;\n");
     check_messages(ctx);
     const auto address_of = [&](std::string_view name) {
       const auto address = evaluate_address_constant(initializer_of(find_declaration(ctx, unit, name)), layout);
@@ -109,6 +119,16 @@ TEST_CASE("C parser evaluates address constants to a base and an offset",
     CHECK(address_of("pe") == AddressConstant{a, 4 * int_size});
     // A converted integer has no base.
     CHECK(address_of("pd") == AddressConstant{{}, 0x100});
+
+    const auto difference_of = [&](std::string_view name) {
+      const auto value = evaluate_arithmetic_constant(initializer_of(find_declaration(ctx, unit, name)), layout);
+      REQUIRE(value);
+      return as_signed(std::get<IntegerValue>(*value));
+    };
+    CHECK(difference_of("da") == 2);
+    CHECK(difference_of("db") == -2);
+    CHECK(difference_of("dc") == static_cast<i64>(member_offset));
+    CHECK(difference_of("dd") == static_cast<i64>(int_size));
   }
 }
 

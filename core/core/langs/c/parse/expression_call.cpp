@@ -78,6 +78,7 @@ Expression apply_call(const Token &open, const Expression &callee, const Functio
 
 Expression parse_call(ParserState &parser, const Expression &callee) {
   const Token &open = parser.tokens.advance();
+  const BracketScope bracket(parser);
   const auto function_pointer = convert_to_rvalue(callee, parser.ctx);
   const auto *function = pointee_function_of(function_pointer.type.type);
   // The callee must be a pointer to a function after decay (C23 6.5.2.2p1, 6.3.2.1p4).

@@ -14,16 +14,19 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <string>
 #include <variant>
 #include <vector>
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/literal_float.hpp"
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/adjacent_string_literals.hpp"
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin.hpp"
+#include "core/langs/c/types/builtin_function.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
@@ -69,13 +72,16 @@ Expression number_constant(const Token &token, CompileContext &ctx) {
   else throw error_at(ParseErrorCode::InvalidNumber, token);
 }
 
-// Returns an expression that refers to the entity declared for the token's name.
-Expression reference_to(QualifiedType type, ValueCategory category, const Token &token,
+// Returns an expression at the token that refers to the entity declared for the name.
+Expression reference_to(QualifiedType type, ValueCategory category, const Token &token, IdentID name,
                         const OrdinaryIdentifier &identifier) {
   const auto *object = std::get_if<ObjectName>(&identifier);
-  const IdentifierReference node{token.ident_id(), entity_of(identifier),
-                                 object ? object->duration : StorageDuration::Static,
-                                 object ? object->named_constant : nullptr};
+  const auto *function = std::get_if<FunctionName>(&identifier);
+  const IdentifierReference node{.name = name,
+                                 .entity = entity_of(identifier),
+                                 .duration = object ? object->duration : StorageDuration::Static,
+                                 .named_constant = object ? object->named_constant : nullptr,
+                                 .is_noreturn = function && function->is_noreturn};
   return {type, category, token, node};
 }
 
@@ -99,13 +105,11 @@ Expression character_constant(const Token &token, CompileContext &ctx) {
   return {type, ValueCategory::RValue, token, IntegerConstant{token.value}};
 }
 
-// Consume the adjacent string literals and return one lvalue array of their code units, ending with a zero unit (C23
-// 6.5.1p4, 6.4.5p6).
-Expression parse_string_literal(Cursor &tokens, CompileContext &ctx) {
-  const auto joined = join_string_literals(parse_string_literals(tokens, ctx), ctx);
+// Returns the lvalue array of the code units, ending with a zero unit (C23 6.5.1p4, 6.4.5p6).
+Expression string_literal(const AdjacentStringLiterals &joined, CompileContext &ctx) {
   const QualifiedType element{ctx.builtin_types().code_unit_type(joined.encoding), {}};
   const auto count = joined.bytes.size() / code_unit_size(joined.encoding, ctx.layout());
-  const QualifiedType type = derive_array_type(element, count, joined.site, ctx);
+  const QualifiedType type = derive_array_type({element, count}, joined.site, ctx);
   return Expression{type, ValueCategory::LValue, joined.site, StringLiteral{joined.bytes, element.type}};
 }
 
@@ -122,17 +126,69 @@ void expand_embed(ParserState &parser) {
   parser.tokens.split(0, constants);
 }
 
+// Returns the array 'static const char __func__[] = "function-name";' (C23 6.4.2.2p1).
+Expression create_function_name_array(IdentID function, SourceSite site, CompileContext &ctx) {
+  std::string name(ctx.idents().text(function));
+  name += '\0';
+  const auto value = string_literal({ctx.long_arena().copy_text(name), LiteralEncoding::None, site}, ctx);
+  const QualifiedType element{ctx.builtin_types().code_unit_type(LiteralEncoding::None), {.is_const = true}};
+  const CompoundLiteral node{.initializer = ctx.long_arena().make<Initializer>(value),
+                             .entity = ctx.next_entity_id(),
+                             .duration = StorageDuration::Static,
+                             .storage = StorageClass::Static,
+                             .alignment = 0,
+                             .named_constant = nullptr};
+  return Expression{derive_array_type({element, name.size()}, site, ctx), ValueCategory::LValue, site, node};
+}
+
+// Returns the enclosing function's '__func__' array, created at its first use.
+Expression function_name_reference(const Token &token, ParserState &parser) {
+  if (!parser.function_name) throw error_at(ParseErrorCode::UnknownIdentifier, token);
+  else if (!parser.function_name_array)
+    parser.function_name_array =
+        parser.ctx.long_arena().make<Expression>(create_function_name_array(parser.function_name, token, parser.ctx));
+  Expression ret = *parser.function_name_array;
+  ret.site = token;
+  return ret;
+}
+
+// Returns the library function's entity, recorded in a closed block for later declarations to share (C23 6.2.2p2).
+EntityID library_function_entity(IdentID name, const FunctionName &function, ScopedSymbolTable &symbols) {
+  if (const auto *declared = symbols.lookup_external_scope(name)) return entity_of(*declared);
+  const ParseScope block(symbols);
+  symbols.define(name, function);
+  return function.entity;
+}
+
+// Returns the designator of the library function for a "__builtin_" name.
+Expression library_function_reference(const Token &token, const BuiltinFunction &builtin, ParserState &parser) {
+  auto &ctx = parser.ctx;
+  const QualifiedType type{function_type_of(builtin, ctx.types(), ctx.builtin_types()), {}};
+  const IdentID name = ctx.idents().intern(builtin.name);
+  FunctionName function{.type = type,
+                        .site = token,
+                        .linkage = Linkage::External,
+                        .entity = ctx.next_entity_id(),
+                        .allows_inline_definition = true,
+                        .is_noreturn = builtin.is_noreturn};
+  function.entity = library_function_entity(name, function, parser.symbols);
+  return reference_to(type, ValueCategory::FunctionDesignator, token, name, function);
+}
+
 // Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
 // undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
 // (C23 6.2.1p7).
-Expression identifier_reference(const Token &token, const ScopedSymbolTable &symbols) {
-  const auto *identifier = symbols.lookup(token.ident_id());
-  if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
+Expression identifier_reference(const Token &token, ParserState &parser) {
+  const auto *identifier = parser.symbols.lookup(token.ident_id());
+  const auto *builtin = identifier ? nullptr : find_builtin_function(token.text);
+  if (identifier) report_deprecated_use(parser, token, deprecated_attribute_of(*identifier));
+  if (builtin) return library_function_reference(token, *builtin, parser);
+  else if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
   else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)
     throw error_at(ParseErrorCode::AppearsInOwnInitializer, token);
-  else if (object) return reference_to(object->type, ValueCategory::LValue, token, *identifier);
+  else if (object) return reference_to(object->type, ValueCategory::LValue, token, token.ident_id(), *identifier);
   else if (const auto *function = std::get_if<FunctionName>(identifier))
-    return reference_to(function->type, ValueCategory::FunctionDesignator, token, *identifier);
+    return reference_to(function->type, ValueCategory::FunctionDesignator, token, token.ident_id(), *identifier);
   else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
     return Expression{constant->type, ValueCategory::RValue, token,
                       EnumerationConstant{token.ident_id(), constant->value}};
@@ -143,7 +199,7 @@ Expression identifier_reference(const Token &token, const ScopedSymbolTable &sym
 // Returns the parenthesized expression, sited at the '('.
 Expression parse_parenthesized_expression(ParserState &parser) {
   const SourceSite open = parser.tokens.peek();
-  const auto inner = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
+  const auto inner = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   const ParenthesizedExpression node{parser.ctx.long_arena().make<Expression>(inner)};
   return Expression{inner.type, inner.category, open, node};
 }
@@ -162,14 +218,18 @@ Expression parse_primary_expression(ParserState &parser) {
   else if (next_is_embed(parser.tokens)) {
     expand_embed(parser);
     return parse_primary_expression(parser);
-  } else if (next_is_string(parser.tokens)) return parse_string_literal(parser.tokens, parser.ctx);
+  } else if (next_is_string(parser.tokens))
+    return string_literal(join_string_literals(parse_string_literals(parser.tokens, parser.ctx), parser.ctx),
+                          parser.ctx);
   else if (!is_diagnosed && keyword == Keyword::Generic) return parse_generic_selection(parser);
+  else if (!is_diagnosed && keyword && is_variadic_builtin(*keyword)) return parse_variadic_builtin(parser);
+  else if (!is_diagnosed && keyword == Keyword::Offsetof) return parse_builtin_offsetof(parser);
   else if (!is_diagnosed && is_predefined_constant(keyword))
     return predefined_constant(parser.tokens.advance(), *keyword, parser.ctx);
+  else if (!is_diagnosed && keyword == Keyword::Func) return function_name_reference(parser.tokens.advance(), parser);
   // Consume even an undeclared identifier or a typedef name, since recovery would start a new declaration at an
   // unconsumed typedef name.
-  else if (next_is_name(parser.tokens, parser.ctx))
-    return identifier_reference(parser.tokens.advance(), parser.symbols);
+  else if (next_is_name(parser.tokens, parser.ctx)) return identifier_reference(parser.tokens.advance(), parser);
   // Leave any other token unconsumed for recovery.
   else throw missing_syntax_at_next(ParseErrorCode::ExpectedExpression, parser.tokens);
 }

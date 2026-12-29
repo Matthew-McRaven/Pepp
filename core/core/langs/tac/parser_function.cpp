@@ -212,17 +212,17 @@ void Parser::parse_call_instruction(Body &body, const std::optional<Token> &resu
   parse_parenthesized_or_empty([&] { args.push_back(parse_operand()); });
   const Attributes attributes = parse_instruction_attributes(Opcode::Call);
   expect_punct(Punct::Colon);
-  auto [params, returned] = parse_function_type();
-  if (result && !returned.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
-  else if (args.size() != params.size()) throw ParserError(NullaryError::Type_Count, name.location);
+  const Signature signature = parse_function_type();
+  if (result && !signature.result.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
+  else if (args.size() != signature.params.size()) throw ParserError(NullaryError::Type_Count, name.location);
 
   const Ref target = operand_ref(body, callee, pointer_class(_module.layout));
   std::vector<Ref> refs;
   for (std::size_t i = 0; i < args.size(); ++i)
-    refs.push_back(operand_ref(body, args[i], promoted_class(params[i].type, _module.layout)));
-  const Ref site = body.fn.new_call_site({refs, {params, returned, false}});
+    refs.push_back(operand_ref(body, args[i], promoted_class(signature.params[i].type, _module.layout)));
+  const Ref site = body.fn.new_call_site({refs, signature});
   // A call may discard a result listed in its function type.
-  const ValueClass cls = result ? *promoted_class(returned.type, _module.layout) : ValueClass::None;
+  const ValueClass cls = result ? *promoted_class(signature.result.type, _module.layout) : ValueClass::None;
   append_instruction(body, result, Opcode::Call, cls, {target, site}, attributes.location);
 }
 
@@ -372,14 +372,14 @@ std::optional<ValueClass> Parser::parse_result_class() {
   return std::nullopt;
 }
 
-std::pair<std::vector<AbiParam>, AbiParam> Parser::parse_function_type() {
+Signature Parser::parse_function_type() {
   std::vector<AbiParam> params;
-  parse_parenthesized_or_empty([&] { params.push_back(parse_abi_param()); });
+  const bool variadic = parse_param_list([&] { params.push_back(parse_abi_param()); });
   expect_punct(Punct::Arrow);
   AbiParam result;
   if (!match_punct(Punct::LParen)) result = parse_result_type();
   else expect_punct(Punct::RParen);
-  return {std::move(params), result};
+  return {_module.arena.copy_array<AbiParam>(params), result, variadic};
 }
 
 void Parser::parse_terminator(Body &body, Block *block) {

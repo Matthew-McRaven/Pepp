@@ -59,12 +59,6 @@ private:
 
 using Cursor = lex::TokenBuffer<Token, PragmaFilter>;
 
-// Pass only expanded tokens, since keywords may be macro names.
-inline std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
-  if (token.category != lex::TokenCategory::Identifier) return std::nullopt;
-  else return ctx.keywords().classify(token.ident_id(), ctx.options());
-}
-
 // Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
 inline bool next_is(Cursor &tokens, Punct punct) {
   const auto &token = tokens.peek();

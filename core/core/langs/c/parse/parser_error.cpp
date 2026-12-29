@@ -18,6 +18,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/macros.hpp"
@@ -47,6 +48,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedSpecifier: return "expected declaration specifier";
   case ParseErrorCode::DeclaresNothing: return "declaration does not declare anything";
   case ParseErrorCode::UnsupportedSpecifier: return "unsupported declaration specifier";
+  case ParseErrorCode::UnsupportedAttribute: return fmt::format("unsupported attribute '{}'", quoted_text);
+  case ParseErrorCode::AttributeTakesNoArguments:
+    return fmt::format("'{}' attribute does not take any arguments", quoted_text);
   case ParseErrorCode::ExpectedType: return "expected type specifier in declaration";
   case ParseErrorCode::ConflictingTypes: return "conflicting type specifiers";
   case ParseErrorCode::ConflictingStorage: return "multiple storage class specifiers";
@@ -69,6 +73,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ExpectedRightParen: return "expected ')'";
   case ParseErrorCode::ExpectedRightBracket: return "expected ']'";
   case ParseErrorCode::IncompleteElement: return "array element cannot have an incomplete type";
+  case ParseErrorCode::NonIntegerArrayBound: return "size of array has non-integer type";
   case ParseErrorCode::InvalidArrayBound: return "array bound must be a positive integer constant";
   case ParseErrorCode::FunctionElement: return "array element cannot be a function";
   case ParseErrorCode::InvalidReturnType: return "function cannot return an array or a function";
@@ -83,6 +88,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::ParameterStorage: return "'register' is the only storage class allowed on a parameter";
   case ParseErrorCode::ConstexprNotVariable: return "'constexpr' can only be used in variable declarations";
   case ParseErrorCode::ConstexprInvalidType: return "'constexpr' variables cannot be volatile or restrict qualified";
+  case ParseErrorCode::ConstexprVariablyModified: return "'constexpr' object has variably modified type";
   case ParseErrorCode::ConstexprRequiresInitializer: return "'constexpr' variables require an initializer";
   case ParseErrorCode::AutoRequiresInitializer:
     return fmt::format("declaration of '{}' with inferred type requires an initializer", quoted_text);
@@ -115,6 +121,18 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::AlignasMissingOnDefinition:
     return fmt::format("'alignas' must be specified on the definition of '{}' if it is specified on any declaration",
                        quoted_text);
+  case ParseErrorCode::StarOutsidePrototype: return "'[*]' not allowed in other than function prototype scope";
+  case ParseErrorCode::VariablyModifiedAtFileScope:
+    return fmt::format("variably modified '{}' at file scope", quoted_text);
+  case ParseErrorCode::VariablyModifiedWithLinkage: return "object with variably modified type must have no linkage";
+  case ParseErrorCode::VariablyModifiedMember:
+    return "a member of a structure or union cannot have a variably modified type";
+  case ParseErrorCode::VariablyModifiedTypedefRedefinition:
+    return fmt::format("redefinition of typedef '{}' with variably modified type", quoted_text);
+  case ParseErrorCode::StaticVariableLengthArray:
+    return fmt::format("storage size of '{}' isn't constant", quoted_text);
+  case ParseErrorCode::UnsupportedVariableLengthArray:
+    return fmt::format("variable length array '{}' is not supported", quoted_text);
   case ParseErrorCode::StaticWithoutBound: return "'static' in array brackets requires an array bound";
   case ParseErrorCode::MisplacedBracketKeyword:
     return "'static' and qualifiers in array brackets apply only to a parameter's outermost array";
@@ -140,6 +158,9 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::TooFewArguments: return "too few arguments in function call";
   case ParseErrorCode::TooManyArguments: return "too many arguments in function call";
   case ParseErrorCode::InvalidArgument: return "incompatible argument type in function call";
+  case ParseErrorCode::NotVaList: return fmt::format("operand of '{}' is not a modifiable va_list", quoted_text);
+  case ParseErrorCode::VaStartInFixedFunction: return "'va_start' used in function with fixed arguments";
+  case ParseErrorCode::InvalidVaArgType: return "'va_arg' requires a complete object type other than an array";
   case ParseErrorCode::ExpectedTypeName: return "expected a type name";
   case ParseErrorCode::StorageInTypeName: return "a type name cannot have a storage-class specifier";
   case ParseErrorCode::NameInTypeName: return fmt::format("unexpected name '{}' in a type name", quoted_text);
@@ -156,6 +177,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::BlockExternInitializer:
     return "declaration of block scope identifier with linkage cannot have an initializer";
   case ParseErrorCode::UnsupportedInitializer: return "unsupported initializer";
+  case ParseErrorCode::VariableSizeCompoundLiteral: return "compound literal has variable size";
   case ParseErrorCode::InvalidCompoundLiteralType:
     return "compound literal must have a complete object type or an array of unknown size";
   case ParseErrorCode::ExcessInitializers: return fmt::format("excess elements in {} initializer", quoted_text);
@@ -195,8 +217,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::DuplicateDefaultAssociation: return "duplicate default generic association";
   case ParseErrorCode::CompatibleAssociationTypes:
     return "generic association type is compatible with the type of an earlier association";
+  case ParseErrorCode::VariablyModifiedAssociationType: return "'_Generic' association has variable length type";
   case ParseErrorCode::IncompleteAssociationType: return "type in generic association is incomplete";
   case ParseErrorCode::NonObjectAssociationType: return "type in generic association is not an object type";
+  case ParseErrorCode::MultipleMatchingAssociations: return "'_Generic' selector matches multiple associations";
   case ParseErrorCode::NoMatchingAssociation:
     return "the type of the controlling expression is compatible with no generic association";
   case ParseErrorCode::Redefinition: return fmt::format("redefinition of '{}'", quoted_text);
@@ -218,8 +242,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
                : fmt::format("a structure may not contain '{}', whose type has a flexible array member", quoted_text);
   case ParseErrorCode::FlexibleArrayInArray: return "an array element may not have a flexible array member";
   case ParseErrorCode::FlexibleArrayInitialization: return "initialization of a flexible array member";
-  case ParseErrorCode::NotIntegralTypeBitField:
-    return "a bit-field must have type 'bool', 'int', 'unsigned int' or '_BitInt'";
+  case ParseErrorCode::NotIntegralTypeBitField: return "a bit-field must have an integer type";
   case ParseErrorCode::BitFieldHasNegativeWidth: return "a bit-field cannot have a negative width";
   case ParseErrorCode::BitFieldWidthExceedsTypeWidth: return "a bit-field cannot be wider than its type";
   case ParseErrorCode::BitFieldHasZeroWidth: return fmt::format("bit-field '{}' cannot have a width of 0", quoted_text);
@@ -271,6 +294,14 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return "a label at the end of a compound statement requires C23";
   case ParseErrorCode::LabelRedefinition: return fmt::format("redefinition of label '{}'", quoted_text);
   case ParseErrorCode::UndeclaredLabel: return fmt::format("use of undeclared label '{}'", quoted_text);
+  case ParseErrorCode::GotoIntoVariablyModifiedScope:
+    return "jump into scope of identifier with variably modified type";
+  case ParseErrorCode::SwitchIntoVariablyModifiedScope:
+    return "switch jumps into scope of identifier with variably modified type";
+  case ParseErrorCode::BracketDepthExceeded:
+    return fmt::format("bracket nesting level exceeded maximum of {}", max_bracket_depth);
+  case ParseErrorCode::CaseLabelDepthExceeded:
+    return fmt::format("case label nesting level exceeded maximum of {}", max_case_label_depth);
   }
   PEPP_UNREACHABLE();
 }
@@ -301,7 +332,10 @@ SourceSite site_from_offset(const Token &token, std::size_t offset) {
 void report_error(CompileContext &ctx, const ParseError &error, const Token &token) {
   if (error.prefer_token_diagnostic && report_if_invalid(token, ctx)) return;
   std::vector<DiagnosticNote> notes;
-  if (error.previous_site)
+  if (error.code == ParseErrorCode::GotoIntoVariablyModifiedScope ||
+      error.code == ParseErrorCode::SwitchIntoVariablyModifiedScope)
+    notes.push_back({error.previous_site.location, fmt::format("'{}' declared here", error.argument)});
+  else if (error.previous_site)
     notes.push_back(
         {error.previous_site.location, fmt::format("previous declaration of '{}' is here", error.argument)});
   report_diagnostic(ctx, error.site(), Severity::Error, to_string(error.code, error.argument), std::move(notes));

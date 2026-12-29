@@ -42,17 +42,12 @@ inline pep::SharedOpBehavior arithmetic_behavior(tac::Opcode opcode) {
   }
 }
 
-// Callers must not pass void.
-inline u32 promoted_size(tac::DataType type, const DataLayout &layout) {
-  return tac::size_of(tac::promoted_class(type, layout).value());
-}
-
 // Returns true for a signed or unsigned type narrower than its promoted class. The caller extends such an argument and
 // the callee extends such a result, so the receiver may read every bit.
 inline bool needs_extension(tac::DataType type, const DataLayout &layout) {
   using namespace bits;
   const bool has_signedness = any(type.encoding & (tac::Encoding::Signed | tac::Encoding::Unsigned));
-  return has_signedness && type.bits < 8 * promoted_size(type, layout);
+  return has_signedness && type.bits < 8 * tac::promoted_size(type, layout);
 }
 
 inline bool is_signed(tac::DataType type) {
@@ -66,7 +61,10 @@ struct ScratchRegister {
   bool pushed = false;
 };
 
-void load(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref, regalloc::RegisterID reg);
+void load(MachineIRBuilder &builder, const ValueLocation &from, regalloc::RegisterID reg);
+inline void load(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref, regalloc::RegisterID reg) {
+  load(builder, vrm.location_of(ref), reg);
+}
 // Pops the register if live after the point, or else drops its word. Callers must restore in reverse order of pushes.
 void restore(const VirtRegMap &vrm, MachineIRBuilder &builder, regalloc::RegisterID reg, tac::ProgramPoint point);
 // Returns the result's register, or else a dying operand's, or else a scavenged one.
@@ -75,7 +73,7 @@ ScratchRegister scratch_register(const VirtRegMap &vrm, MachineIRBuilder &builde
 // Returns the first unused of A and X, or else pushes and returns A.
 ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::ProgramPoint point);
 // Returns the value's register, or else a scavenged one. Callers must load the value into the register.
-ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref,
+ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, const ValueLocation &value,
                                    tac::ProgramPoint point);
 // Callers must pass shl, shr or sar, a count from 0 to 15, and a word in memory or in an immediate.
 void append_shifted_word(MachineIRBuilder &builder, tac::Opcode opcode, const ValueLocation &from,

@@ -27,18 +27,18 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Returns the type that the identifier carries.
-QualifiedType type_of(const OrdinaryIdentifier &identifier) {
-  return std::visit([](const auto &name) { return name.type; }, identifier);
-}
-
 // Returns the typedef if it has the same type as the earlier one and the standard allows redefinition.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const TypedefName &previous, const TypedefName &next,
                                                                    LangStandard standard) {
-  if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
+  // A redefinition may not have a variably modified type (C23 6.7p3).
+  if (is_variably_modified(next.type.type)) return std::unexpected(ParseErrorCode::VariablyModifiedTypedefRedefinition);
+  else if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
   else if (standard < LangStandard::C11)
     return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
-  else return next;
+  else
+    return TypedefName{.type = next.type,
+                       .site = next.site,
+                       .deprecated = previous.deprecated ? previous.deprecated : next.deprecated};
 }
 
 // Returns the entry for a redeclaration, or the error rejecting it.
@@ -83,7 +83,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .duration = object->duration,
                         .alignment = std::max(earlier.alignment, object->alignment),
                         .definition = std::max(earlier.definition, object->definition),
-                        .named_constant = earlier.named_constant};
+                        .named_constant = earlier.named_constant,
+                        .deprecated = earlier.deprecated ? earlier.deprecated : object->deprecated};
   } else {
     const auto &function = std::get<FunctionName>(next);
     const auto &earlier = std::get<FunctionName>(previous);
@@ -96,14 +97,25 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                           .is_defined = earlier.is_defined || function.is_defined,
                           .is_inline = earlier.is_inline || function.is_inline,
                           .allows_inline_definition =
-                              earlier.allows_inline_definition && function.allows_inline_definition};
+                              earlier.allows_inline_definition && function.allows_inline_definition,
+                          .is_noreturn = earlier.is_noreturn || function.is_noreturn,
+                          .deprecated = earlier.deprecated ? earlier.deprecated : function.deprecated,
+                          .nodiscard = earlier.nodiscard ? earlier.nodiscard : function.nodiscard};
   }
 }
 
 } // namespace
 
+QualifiedType type_of(const OrdinaryIdentifier &identifier) {
+  return std::visit([](const auto &name) { return name.type; }, identifier);
+}
+
 SourceSite site_of(const OrdinaryIdentifier &identifier) {
   return std::visit([](const auto &name) { return name.site; }, identifier);
+}
+
+EntityAttribute deprecated_attribute_of(const OrdinaryIdentifier &identifier) {
+  return std::visit([](const auto &name) { return name.deprecated; }, identifier);
 }
 
 Linkage linkage_of(const OrdinaryIdentifier &identifier) {

@@ -14,6 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 
@@ -37,6 +38,7 @@ Expression parse_expression(ParserState &parser) {
   auto result = parse_assignment_expression(parser);
   while (next_is(parser.tokens, Punct::Comma)) {
     const Token &comma = parser.tokens.advance();
+    report_unused_result(parser, result);
     const auto rhs = parse_assignment_expression(parser);
     result = apply_comma(comma, result, rhs, parser.ctx);
   }

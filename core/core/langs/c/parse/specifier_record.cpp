@@ -22,14 +22,15 @@
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
-#include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/composite.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 
@@ -86,6 +87,7 @@ struct MemberDeclarator {
   // Unset for an unnamed bit-field.
   std::optional<Token> name = {};
   QualifiedType type;
+  EntityAttribute deprecated = {};
 };
 
 // [<declarator>] (C23 6.7.2.1)
@@ -94,22 +96,17 @@ struct MemberDeclarator {
 MemberDeclarator parse_optional_declarator(ParserState &parser, const QualifiedType &base) {
   if (next_is(parser.tokens, Punct::Colon)) return MemberDeclarator{.type = base};
   const auto declarator = parse_declarator(parser, DeclaratorName::Required);
-  return MemberDeclarator{declarator.name, derive_type(base, declarator.chunks, parser.ctx)};
-}
-
-// Returns true for a type that C23 6.7.2.1p5 requires every implementation to accept. We reject the
-// implementation-defined types, such as enumerations.
-bool is_bit_field_type(TypeRef type) noexcept {
-  return is_builtin(type, BuiltinKind::Bool) || is_builtin(type, BuiltinKind::Int) ||
-         is_builtin(type, BuiltinKind::UInt) || std::holds_alternative<const BitIntType *>(type);
+  report_misplaced_attributes(declarator.attributes, AttributeSubject::Member, parser.ctx);
+  return MemberDeclarator{declarator.name, derive_type(base, declarator.chunks, parser.ctx),
+                          declarator.attributes.entity.deprecated};
 }
 
 // <constant-expression> (C23 6.7.2.1)
-// Return a bit-field's width. Reject a bit-field type or width disallowed by C23 6.7.2.1p4 and p5. Callers must consume
-// the ':' first.
+// Return a bit-field's width (C23 6.7.2.1p4). Callers must consume the ':' first.
 u16 parse_bit_field_width(ParserState &parser, const MemberDeclarator &declarator, const Token &name_or_colon) {
   const auto width = parse_conditional_expression(parser);
-  if (!is_bit_field_type(declarator.type.type)) throw error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon);
+  // Accept every integer type, as GCC does. C23 6.7.2.1p5 permits implementation-defined types.
+  if (!is_integer(declarator.type.type)) throw error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon);
   const auto value = evaluate_integer_constant(width);
   if (!value) throw to_parse_error(value.error());
   else if (is_negative(*value)) throw ParseError{ParseErrorCode::BitFieldHasNegativeWidth, width.site};
@@ -121,11 +118,12 @@ u16 parse_bit_field_width(ParserState &parser, const MemberDeclarator &declarato
   else return static_cast<u16>(value->bits);
 }
 
-// <member-declarator> ::= <declarator> | [<declarator>] ':' <constant-expression> (C23 6.7.2.1)
-// Read one declarator or bit-field and append its member to the list.
-void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers, MemberList &list) {
+// <member-declarator> ::= (<declarator> | [<declarator>] ':' <constant-expression>) <gnu-attributes> (C23 6.7.2.1)
+// Read one declarator or bit-field and append its member, with the attributes before its declarator, to the list.
+void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
+                             const EntityAttributes &attributes, MemberList &list) {
   const auto declarator = parse_optional_declarator(parser, specifiers.type);
-  const auto &[name, type] = declarator;
+  const auto &[name, type, deprecated] = declarator;
   const Token *colon = match(parser.tokens, Punct::Colon);
   // Only a bit-field may lack a name, so an unnamed member has a ':'.
   const Token &name_or_colon = name ? *name : *colon;
@@ -133,43 +131,62 @@ void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &s
   // C23 6.7.5p2 forbids an alignment specifier on a bit-field.
   if (colon && specifiers.alignas_site) throw ParseError{ParseErrorCode::AlignasBitField, specifiers.alignas_site};
   else if (colon) width = parse_bit_field_width(parser, declarator, name_or_colon);
+  auto entity_attributes = specifiers.attributes.entity;
+  entity_attributes.merge(attributes);
+  entity_attributes.merge({.deprecated = deprecated});
+  entity_attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
   if (is_function(type.type)) throw error_at(ParseErrorCode::FunctionMember, name_or_colon);
   // A member has a complete object type (C23 6.7.2.1p3). In a structure, an incomplete array is instead a flexible
   // array member.
   const bool is_flexible = list.kind == StructOrUnion::Struct && is_incomplete_array(type.type);
   if (!is_flexible && !is_complete_object(type.type)) throw error_at(ParseErrorCode::IncompleteMember, name_or_colon);
+  // Only an ordinary identifier may have a variably modified type (C23 6.7.6.2p2).
+  else if (is_variably_modified(type.type)) throw error_at(ParseErrorCode::VariablyModifiedMember, name_or_colon);
   // A flexible array member must follow a named member (C23 6.7.2.1p3).
   else if (is_flexible && !has_named_member(list.members))
     throw error_at(ParseErrorCode::FlexibleArrayEmptyStruct, name_or_colon);
   else if (const auto error = underaligned_error(specifiers, type.type, parser.ctx.layout())) throw *error;
-  add_member(
-      parser.ctx, list,
-      {.name = name ? name->ident_id() : IdentID{}, .type = type, .width = width, .alignment = specifiers.alignment},
-      name_or_colon, name_or_colon.text);
+  add_member(parser.ctx, list,
+             {.name = name ? name->ident_id() : IdentID{},
+              .type = type,
+              .width = width,
+              .alignment = specifiers.alignment,
+              .deprecated = entity_attributes.deprecated},
+             name_or_colon, name_or_colon.text);
   if (is_flexible) list.flexible_name = *name;
 }
 
-// <member-declaration> ::= <specifier-qualifier-list> [<member-declarator-list>] ';' | <static_assert-declaration>
-//                          (C23 6.7.2.1)
+// <member-declaration> ::= [<attribute-specifier-sequence>] <specifier-qualifier-list> [<member-declarator-list>] ';'
+//                        | <static_assert-declaration> (C23 6.7.2.1)
 // Read one member declaration and append its members, if any. Only an anonymous structure or union may omit the
 // declarator list (C23 6.7.2.1p2).
 void parse_member_declaration(ParserState &parser, MemberList &list) {
   if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
     return parse_static_assert_declaration(parser);
-  const auto specifiers = parse_specifier_qualifier_list(parser);
+  auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const DeprecatedEntityScope scope(parser, attributes.entity.deprecated);
+  auto specifiers = parse_specifier_qualifier_list(parser);
+  add_leading_attributes(specifiers, attributes);
   // An untagged struct or union specifier without a declarator declares an anonymous member (C23 6.7.2.1p15).
-  if (defines_untagged_record(specifiers) && match(parser.tokens, Punct::Semi)) {
+  const bool is_anonymous = defines_untagged_record(specifiers) && match(parser.tokens, Punct::Semi);
+  // Attributes appertain to the members declared by declarators (C23 6.7.2.1p9).
+  report_misplaced_attributes(
+      attributes, is_anonymous ? AttributeSubject::AttributeDeclaration : AttributeSubject::Member, parser.ctx);
+  if (is_anonymous) {
     if (const auto error = underaligned_error(specifiers, specifiers.type.type, parser.ctx.layout())) throw *error;
     add_member(parser.ctx, list, {.type = specifiers.type, .alignment = specifiers.alignment}, specifiers.type_site);
   } else {
-    parse_member_declarator(parser, specifiers, list);
-    parse_remaining_declarators(parser.tokens, [&] { parse_member_declarator(parser, specifiers, list); });
+    parse_member_declarator(parser, specifiers, {}, list);
+    parse_remaining_declarators(
+        parser, [&](const EntityAttributes &before) { parse_member_declarator(parser, specifiers, before, list); });
   }
 }
 
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)
 // Return the members, consuming through the '}'. Callers must consume the '{' first.
 std::vector<Member> parse_member_declaration_list(ParserState &parser, StructOrUnion kind) {
+  const BracketScope bracket(parser);
   MemberList list{.kind = kind};
   do {
     parse_member_declaration(parser, list);
@@ -212,15 +229,16 @@ TagDecl bind_record_tag(CompileContext &ctx, ScopedSymbolTable &symbols, TagUse 
 
 } // namespace
 
-TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keyword, SourceSite keyword_site) {
+TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keyword, SourceSite keyword_site,
+                                             bool has_attributes) {
   if (match(parser.tokens, Punct::LBrace)) return parse_untagged_definition(parser, keyword, keyword_site);
   const auto name = expect_name(parser.tokens, parser.ctx);
-  // A specifier without a member list declares a tag only if none is visible (C23 6.7.2.3p12, p13).
+  // A specifier without a member list or attributes declares a tag only if none is visible (C23 6.7.2.3p12, p13).
   const bool has_member_list = match(parser.tokens, Punct::LBrace);
-  const auto use = has_member_list                              ? TagUse::Definition
-                   : parser.symbols.lookup_tag(name.ident_id()) ? TagUse::Reference
-                                                                : TagUse::Declaration;
+  const bool is_reference = !has_attributes && parser.symbols.lookup_tag(name.ident_id());
+  const auto use = has_member_list ? TagUse::Definition : is_reference ? TagUse::Reference : TagUse::Declaration;
   const auto declared = bind_record_tag(parser.ctx, parser.symbols, use, keyword, keyword_site, name);
+  if (use == TagUse::Reference) report_deprecated_use(parser, name, declared.deprecated);
   RecordType *const record = std::get<RecordType *>(declared.type);
   if (!has_member_list) return TagSpecifier{record, use};
   else

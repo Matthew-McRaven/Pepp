@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Measure and test the compiler with the corpus programs and compiler-rt.
+"""Measure and test the compiler with the corpus programs, compiler-rt and GCC's torture tests.
 
   python3 test/corpus list                            print each program, and why any is skipped
   python3 test/corpus check matrix -O 0               check one program at one level
@@ -22,6 +22,7 @@
   python3 test/corpus compare before.json after.json  print the counters that differ between two saved files
   python3 test/corpus pass-summary counts.json        print how each pass changes the counters
   python3 test/corpus mutate muldi3                   mutation-test compiler-rt's Pep/10 assembly
+  python3 test/corpus torture DIRECTORY/*.c           compile and run GCC's torture tests
 
 `python3 test/corpus SUBCOMMAND --help` explains one subcommand.
 """
@@ -36,6 +37,7 @@ import manifest
 import mutate
 import pass_summary
 import term
+import torture
 
 CHECK_AND_COUNT_HELP = """\
 Arguments after -- go to cc. Don't pass -c, -S or -o, since check and count choose cc's outputs. Both compile
@@ -60,6 +62,7 @@ def main(argv):
     compare.add_parser(commands)
     pass_summary.add_parser(commands)
     mutate.add_parser(commands)
+    torture.add_parser(commands)
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]
     return arguments.run(arguments)

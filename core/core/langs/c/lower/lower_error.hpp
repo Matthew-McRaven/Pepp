@@ -23,20 +23,17 @@
 namespace pepp::tc::c {
 
 enum class LowerErrorCode {
-  VariadicDefinition,
-  NoFixedPrototype,
+  NoPrototype,
   FunctionTypeWithoutValueClass,
   Condition,
   SwitchCondition,
   Expression,
-  ObjectWithoutSize,
   ObjectWithoutValueClass,
   ObjectWithoutDataType,
   AggregateCopySize,
   VolatileAggregate,
   VolatileRecord,
   VolatileAggregateInitializer,
-  BitFieldInitializer,
   FloatingInitializer,
   NotConstantInitializer,
   InitializerWithoutValueClass,
@@ -44,7 +41,6 @@ enum class LowerErrorCode {
   EmbedInWideArray,
   UndeclaredEntity,
   IncompleteRecord,
-  BitFieldMember,
 };
 
 // The rejection of a construct not lowered yet. Any lowering function may throw it, and lower_to_tac() reports it.

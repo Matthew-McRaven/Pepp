@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <deque>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -24,6 +25,7 @@
 #include <vector>
 #include "core/ds/scoped_map.hpp"
 #include "core/integers.h"
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/lex/token.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/pp_ident.hpp"
@@ -41,6 +43,7 @@ struct TagDecl {
   SourceSite site;
   // True while the parser reads the tag's member or enumerator list.
   bool being_defined = false;
+  EntityAttribute deprecated = {};
 };
 
 // The declarations of one scope, detached from a ScopedSymbolTable.
@@ -55,6 +58,14 @@ struct InlineStatic {
   IdentID function;
   // Where the object's name is written.
   SourceSite site;
+};
+
+// An identifier with a variably modified type (C23 6.7.6p3). A jump may not enter its scope (C23 6.8.6.1p1, 6.8.4.2p2).
+struct VariablyModifiedName {
+  IdentID name;
+  SourceSite site;
+  // The variably modified name declared before this one and still in scope, or null.
+  const VariablyModifiedName *previous = nullptr;
 };
 
 // The ordinary identifiers and tags visible at one point of a translation unit, in separate name spaces (C23 6.2.3p1).
@@ -91,12 +102,19 @@ public:
   // Returns the candidates in the order recorded.
   std::span<const InlineStatic> inline_statics() const;
 
+  // Returns the latest variably modified name still in scope, or null. The pointer stays valid after the scope closes.
+  const VariablyModifiedName *innermost_variably_modified() const;
+
   // Search from the innermost scope outward. Returns null for an undeclared tag.
   const TagDecl *lookup_tag(IdentID name) const;
   // Returns the tag's declaration in the innermost scope, or null.
   const TagDecl *lookup_innermost_tag(IdentID name) const;
   // Declare a tag in the innermost scope, replacing an earlier declaration there. Requires a scope.
   void define_tag(IdentID name, const TagDecl &tag);
+  // Keeps an earlier attribute of the type. Callers must pass a structure, union or enumeration type.
+  void set_nodiscard(TypeRef type, const EntityAttribute &nodiscard);
+  // Returns the type's nodiscard attribute, or an unset one.
+  EntityAttribute nodiscard_attribute_of(TypeRef type) const;
 
 private:
   bts::ScopedMap<IdentID, OrdinaryIdentifier> _ordinary;
@@ -106,6 +124,10 @@ private:
   // The keys of _external_scope, in the order added.
   std::vector<IdentID> _names_with_linkage;
   std::vector<InlineStatic> _inline_statics;
+  std::deque<VariablyModifiedName> _variably_modified_names;
+  // The latest variably modified name in scope in each open scope, outermost first. Null if there is none.
+  std::vector<const VariablyModifiedName *> _innermost_variably_modified;
+  std::unordered_map<TypeRef, EntityAttribute> _nodiscard_types;
   // Hiding scopes open now, excluded from the depth that at_file_scope reads.
   std::size_t _open_hiding_scopes = 0;
 };
@@ -137,19 +159,38 @@ struct SwitchInfo {
   // The bits of each case value, converted to `type`.
   std::unordered_set<u64> case_values = {};
   bool has_default = false;
+  // The latest variably modified name in scope at the 'switch', or null.
+  const VariablyModifiedName *variably_modified = nullptr;
+  // The number of case labels whose statements enclose the next token.
+  u32 case_label_depth = 0;
+  // The fallthrough declarations awaiting the next block item in execution order.
+  std::vector<SourceSite> pending_fallthroughs = {};
+};
+
+// Every case label of a 'switch' may label the same statement, and C23 5.2.4.1p1 requires accepting 1023.
+inline constexpr u32 max_case_label_depth = 1023;
+
+// A 'goto' to check after the function body.
+struct GotoLabel {
+  Token name;
+  // The latest variably modified name in scope at the 'goto', or null.
+  const VariablyModifiedName *variably_modified = nullptr;
 };
 
 // The label names of one function body (C23 6.2.3p1).
 struct LabelNames {
-  std::unordered_set<IdentID, bts::handle_hash<IdentID>> defined = {};
-  // The label token of each 'goto', in source order.
-  std::vector<Token> goto_labels = {};
+  // Maps each label to the latest variably modified name in scope there, or null.
+  std::unordered_map<IdentID, const VariablyModifiedName *, bts::handle_hash<IdentID>> defined = {};
+  // In source order.
+  std::vector<GotoLabel> goto_labels = {};
 };
+
+// Returns true if the jump's target lies in the scope of an identifier with a variably modified type that is not in
+// scope at the jump. Each argument is the latest such identifier in scope at that end of the jump, or null.
+bool enters_variably_modified_scope(const VariablyModifiedName *jump, const VariablyModifiedName *target);
 
 // The function, loops and switches enclosing the statements being read.
 struct FunctionScopeInfo {
-  // Unqualified, and void or a complete object type.
-  TypeRef result;
   // True where a 'break' may appear (C23 6.8.6.3p1).
   bool break_scope = false;
   // True where a 'continue' may appear (C23 6.8.6.2p1).

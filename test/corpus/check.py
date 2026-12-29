@@ -32,11 +32,12 @@ To inspect the passes, keep a program's unoptimized IL and give it to tac:
 
 --keep also writes the library's IL to ./corpus/libc. If the backend rejects a program, --keep reports the error without
 failing the check. To run a kept IL file:
-  pepp-term tacemu corpus/collatz.O0.pept $(printf -- '--extra-module=%s ' corpus/libc/*.pept)
+  pepp-term tacemu corpus/collatz.O0.pept --extra-module=test/corpus/_exit.pept \\
+    $(printf -- '--extra-module=%s ' corpus/libc/*.pept)
 
-check lets the stderr of cc and tacemu through to its own. --each-pass limits cc with --opt-bisect and discards the
-stderr of each command that exits with 0. cc then restores SSA form with gcm if needed. cc legalizes the IL only
-for the backend, so only --emu checks legalization.
+check prints the stderr of cc. --each-pass limits cc with --opt-bisect and discards the stderr of each command that
+exits with 0. cc then restores SSA form with gcm if needed. cc legalizes the IL only for the backend, so only --emu
+checks legalization.
 
 --emu links each program with compiler-rt and the C library, and runs it under the Pep/10 OS, so a failure that appears
 only there points to a bug in the backend, the assembler or the linker. With --keep, it also writes each executable to
@@ -56,6 +57,8 @@ from term import LEVELS, CommandFailed, build_libc, optional_passes, run_executa
 KEEP = pathlib.Path("corpus")
 # The levels check runs by default. -O2 differs from -O1 only in the register allocator's limit, so CTest runs it once.
 CHECKED_LEVELS = [0, 1]
+# tacemu prints this message when a program calls exit(0).
+EXIT_SUCCESS_MESSAGE = "@_exit ^success: trap"
 
 
 def write_assembly(program, level, asm, flags, arguments):
@@ -68,20 +71,29 @@ def write_assembly(program, level, asm, flags, arguments):
         print(f"NOTE: {program.name} -O{level}: no assembly: {error}")
 
 
-def check_program(program, level, out, arguments, limit=None):
+def main_result(il, arguments):
+    """Returns the result of main printed by tacemu, or 0 if the program calls exit(0)."""
+    try:
+        return run_il(il, arguments, quiet=True).stdout.strip()
+    except CommandFailed as error:
+        if EXIT_SUCCESS_MESSAGE in str(error): return "0"
+        raise
+
+
+def check_program(program, level, out, arguments, limit=None, quiet=False):
     """Compiles the program at the level into the output directory and interprets the IL. If --emu is given, also
-    links the program and runs it on the simulator. If limit is set, runs only that many optional passes and captures
-    stderr. Returns the failure, or None if main returns the expected result."""
+    links the program and runs it on the simulator. If limit is set, runs only that many optional passes. If limit or
+    quiet is set, captures stderr. Returns the failure, or None if main returns the expected result."""
     il = out / f"{program.name}.O{level}.pept"
     asm = il.with_suffix(".pep")
-    quiet = limit is not None
+    quiet = quiet or limit is not None
     limits = [] if limit is None else [f"--opt-bisect=0-{limit}"]
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
         run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-tac", il, program.source], quiet)
         # cc writes neither output if one fails, so the assembly takes a second run.
         if arguments.keep: write_assembly(program, level, asm, flags, arguments)
-        returned = run_il(il, arguments, quiet=quiet).stdout.strip()
+        returned = main_result(il, arguments)
         if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
         if arguments.emu:
             elf = il.with_suffix(".elf")
@@ -141,13 +153,17 @@ def run_check(arguments):
         return check_programs(programs, out, arguments)
 
 
+def add_level_options(parser):
+    parser.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
+                        help="repeatable optimization level (default: 0 and 1)")
+    parser.add_argument("--each-pass", action="store_true",
+                        help="report the first optional pass that makes a program fail")
+
+
 def add_parser(commands, common):
     parser = commands.add_parser("check", parents=[common], help="compile and run programs, and compare each result",
                                  description=__doc__, epilog=common.epilog,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("-O", dest="levels", type=int, choices=LEVELS, action="append",
-                        help="repeatable optimization level (default: 0 and 1)")
+    add_level_options(parser)
     parser.add_argument("--keep", action="store_true", help="write the IL and assembly to ./corpus/")
-    parser.add_argument("--each-pass", action="store_true",
-                        help="report the first optional pass that makes a program fail")
     parser.set_defaults(run=run_check)

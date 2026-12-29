@@ -143,4 +143,41 @@ TranslationUnit
 |   |   `-ExpressionStatement <51:12>
 |   `-LabeledStatement <52:3> 'T'
 |     `-GotoStatement <52:6> 'inner'
+|-Declaration <56:6> 'evaluated' #31 'void (int, char (*)[*], char (*)[*])' linkage=external definition
+| |-Parameter <56:20> 'n' #28 'int'
+| |-Parameter <56:30> 'p' #29 'char (*)[*]'
+| |-Parameter <56:52> 'q' #30 'char (*)[*]'
+| | `-typeof: CommaExpression <56:47> 'char (*)[*]'
+| |   |-IncrementExpression <56:45> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+| |   | `-IdentifierReference <56:44> 'int' lvalue 'n' #28
+| |   `-Conversion <56:49> 'char (*)[*]' <implicit>
+| |     `-IdentifierReference <56:49> 'char (*)[*]' lvalue 'p' #29
+| `-CompoundStatement
+|   |-DeclarationStatement <57:3>
+|   | |-typeof: CommaExpression <57:13> 'char (*)[*]'
+|   | | |-IncrementExpression <57:11> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   | | | `-IdentifierReference <57:10> 'int' lvalue 'n' #28
+|   | | `-Conversion <57:15> 'char (*)[*]' <implicit>
+|   | |   `-IdentifierReference <57:15> 'char (*)[*]' lvalue 'p' #29
+|   | `-Declaration <57:18> 'r' #32 'char (*)[*]' linkage=none duration=automatic definition
+|   |-DeclarationStatement <58:3>
+|   | |-Typedef 'char[*]'
+|   | `-Typedef 'char (*)[*]'
+|   |-ExpressionStatement <59:3>
+|   | `-Conversion <59:3> 'void' <explicit>
+|   |   `-Conversion <59:9> 'char (*)[*]' <explicit>
+|   |     |-SizeofAlignofExpression <59:25> 'unsigned int' sizeof 'char (*[1])[*]' 2
+|   |     | `-typeof: ParenthesizedExpression <59:39> 'char (*)[*]'
+|   |     |   `-CommaExpression <59:43> 'char (*)[*]'
+|   |     |     |-IncrementExpression <59:41> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   |     |     | `-IdentifierReference <59:40> 'int' lvalue 'n' #28
+|   |     |     `-Conversion <59:45> 'char (*)[*]' <implicit>
+|   |     |       `-IdentifierReference <59:45> 'char (*)[*]' lvalue 'p' #29
+|   |     `-typeof: CommaExpression <59:20> 'char (*)[*]'
+|   |       |-IncrementExpression <59:18> 'int' postfix '++' ComputeLHSTy='int' ComputeResultTy='int'
+|   |       | `-IdentifierReference <59:17> 'int' lvalue 'n' #28
+|   |       `-Conversion <59:22> 'char (*)[*]' <implicit>
+|   |         `-IdentifierReference <59:22> 'char (*)[*]' lvalue 'p' #29
+|   `-ExpressionStatement <60:3>
+|     `-SizeofAlignofExpression <60:3> 'unsigned int' sizeof 'char *' 2
 `-tentative_definition: Declaration <5:7> 'x' #1 'char *' linkage=external duration=static definition

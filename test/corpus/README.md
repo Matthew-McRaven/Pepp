@@ -17,6 +17,9 @@ one file, it prints a single line instead. `pass-summary` reads one file written
 `python3 test/corpus check --help` and `count --help` show how to select programs, pass flags to `cc` and keep the IL
 and assembly.
 
+`torture` compiles C files (e.g., GCC's torture tests) for `rv32` and Pep/10, and runs them. A test passes if it exits
+with status 0. `torture --help` explains the output.
+
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report
 the reason instead of running the program. `"benchmark": true` marks a program written independently of the compiler's
@@ -66,8 +69,9 @@ A list may omit programs.
 | `goto` | `jsmn`, `divmnu64`, `parse_ubx`, `umm_malloc` |
 | `do` loops | `load_pre`, `picojpeg`, `regex` |
 | Comma operator | `edn`, `ndes`, `lift` |
-| Variadic functions | none |
-| Bit-fields | none |
+| Variadic functions | `variadic` |
+| Variably modified types | `variably_modified` |
+| Bit-fields | `bit_fields` |
 | `volatile` records and arrays | none |
 | Floating point | none |
 | `printf` and `scanf` | none (the manifest skips the book figures calling them) |

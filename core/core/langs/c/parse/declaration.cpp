@@ -44,6 +44,7 @@
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
 #include "core/langs/c/parse/function_body.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/initialization.hpp"
 #include "core/langs/c/parse/initializer.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
@@ -105,9 +106,9 @@ DefinitionKind definition_of(Cursor &tokens, StorageSpecifier storage, Qualified
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
 OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, QualifiedType type, SourceSite site,
-                                 Linkage linkage, EntityID entity, DefinitionKind definition,
-                                 const ScopedSymbolTable &symbols) {
-  if (specifiers.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site};
+                                 Linkage linkage, EntityID entity, DefinitionKind definition, bool is_noreturn,
+                                 const EntityAttributes &attributes, const ScopedSymbolTable &symbols) {
+  if (specifiers.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site, attributes.deprecated};
   else if (is_function(type.type)) {
     const bool is_inline = static_cast<bool>(specifiers.function_specifiers.inline_site);
     // A block-scope declaration never rules out an inline definition. A file-scope one must be 'inline' without
@@ -120,7 +121,10 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                         .entity = entity,
                         .is_defined = definition == DefinitionKind::Definition,
                         .is_inline = is_inline,
-                        .allows_inline_definition = allows_inline_definition};
+                        .allows_inline_definition = allows_inline_definition,
+                        .is_noreturn = is_noreturn,
+                        .deprecated = attributes.deprecated,
+                        .nodiscard = attributes.nodiscard};
   } else
     return ObjectName{.type = type,
                       .site = site,
@@ -129,7 +133,8 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                       .entity = entity,
                       .duration = storage_duration_of(specifiers, symbols),
                       .alignment = specifiers.alignment,
-                      .definition = definition};
+                      .definition = definition,
+                      .deprecated = attributes.deprecated};
 }
 
 // Copy a declared function's parameters into the long arena. Returns an empty span for other declarators.
@@ -176,20 +181,44 @@ std::optional<ParseError> not_initializable_error(const Declaration &declaration
 }
 
 // Declare an identifier, and return the innermost scope's entry for it.
-const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Token &name,
+const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &declarator,
                                   const DeclarationSpecifiers &specifiers, QualifiedType type,
                                   DefinitionKind definition, CompileContext &ctx) {
+  const Token &name = *declarator.name;
+  // The noreturn attribute has the meaning of '_Noreturn' (C23 6.7.12.6).
+  const bool is_noreturn = specifiers.function_specifiers.noreturn_site ||
+                           specifiers.attributes.contains(StandardAttribute::Noreturn) ||
+                           declarator.attributes.contains(StandardAttribute::Noreturn);
+  auto entity_attributes = specifiers.attributes.entity;
+  entity_attributes.merge(declarator.attributes.entity);
   const auto linkage = declaration_linkage(specifiers, type, name, symbols);
-  const auto identifier = identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, symbols);
+  const auto identifier = identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, is_noreturn,
+                                        entity_attributes, symbols);
   declare_identifier(symbols, name, identifier, ctx);
   return symbols.lookup_innermost(name.ident_id());
+}
+
+// Returns an error if the identifier may not have its variably modified type (C23 6.7.6.2p2), or nullopt.
+std::optional<ParseError> variably_modified_error(const DeclarationSpecifiers &specifiers, QualifiedType type,
+                                                  const Token &name, const ScopedSymbolTable &symbols) {
+  const auto storage = specifiers.storage.specifier;
+  if (!is_variably_modified(type.type)) return std::nullopt;
+  else if (symbols.at_file_scope()) return error_at(ParseErrorCode::VariablyModifiedAtFileScope, name);
+  else if (storage == StorageSpecifier::Typedef) return std::nullopt;
+  else if (storage == StorageSpecifier::Extern || is_function(type.type))
+    return error_at(ParseErrorCode::VariablyModifiedWithLinkage, name);
+  else if (!is_variable_length_array(type.type)) return std::nullopt;
+  else if (storage_duration_of(specifiers, symbols) != StorageDuration::Automatic)
+    return error_at(ParseErrorCode::StaticVariableLengthArray, name);
+  // An implementation need not support this array (C23 6.7.6.2p4).
+  else return error_at(ParseErrorCode::UnsupportedVariableLengthArray, name);
 }
 
 // Declare the identifier of a non-abstract declarator. The next token must follow the declarator and any '='. Reject a
 // void object, an invalid storage class on a function, a misplaced 'thread_local', function specifier or alignment
 // specifier, an alignment less strict than the type's, a tag declared with 'constexpr', an invalid 'constexpr' object
-// or one without an initializer (C23 6.7.1p5), and an incomplete type where C23 6.7p8 or 6.9.2p3 requires a complete
-// one. Return the appended declaration, or null for a typedef name.
+// or one without an initializer (C23 6.7.1p5), a misplaced variably modified type, and an incomplete type where
+// C23 6.7p8 or 6.9.2p3 requires a complete one. Return the appended declaration, or null for a typedef name.
 Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
                                 const Declarator &declarator, std::vector<Declaration> &declarations,
                                 bool has_initializer) {
@@ -225,10 +254,16 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
     else if (!has_initializer) throw error_at(ParseErrorCode::ConstexprRequiresInitializer, name);
     else type = constexpr_object_type_of(type, parser.ctx);
   }
+  if (const auto error = variably_modified_error(specifiers, type, name, parser.symbols)) throw *error;
 
   const auto definition =
       definition_of(parser.tokens, storage.specifier, type, declarator, parser.symbols, has_initializer);
-  const auto *entry = declare(parser.symbols, name, specifiers, type, definition, parser.ctx);
+  const auto subject = is_typedef               ? AttributeSubject::TypedefName
+                       : is_function(type.type) ? AttributeSubject::Function
+                                                : AttributeSubject::Object;
+  report_misplaced_attributes(specifiers.attributes, subject, parser.ctx);
+  report_misplaced_attributes(declarator.attributes, subject, parser.ctx);
+  const auto *entry = declare(parser.symbols, declarator, specifiers, type, definition, parser.ctx);
   if (is_typedef) return nullptr;
   // A tentative definition with internal linkage (C23 6.9.2p3), or an object with no linkage and no initializer (C23
   // 6.7p8), must have a complete type.
@@ -251,8 +286,8 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
         .definition = definition,
         .duration = is_function(type.type) ? StorageDuration::Static : storage_duration_of(specifiers, parser.symbols),
         .is_inline = static_cast<bool>(function_specifiers.inline_site),
-        .is_noreturn = static_cast<bool>(function_specifiers.noreturn_site),
-        .alignment = specifiers.alignment});
+        .alignment = specifiers.alignment,
+        .has_inferred_type = static_cast<bool>(storage.auto_site)});
 }
 
 // Returns an error if an 'auto' declarator is more than an identifier or has no '=' (C23 6.7.9p2), otherwise nullopt.
@@ -300,8 +335,7 @@ DeclaratorInitializer parse_underspecified_declarator_initializer(ParserState &p
 
 // ['=' <initializer>] (C23 6.7)
 // Declare the identifier in the innermost scope, append any object or function, and return the declaration, or null for
-// a typedef name. An underspecified declaration reads its initializer first, since its identifier's scope starts when
-// the definition is complete (C23 6.2.1p7, 6.7p12).
+// a typedef name.
 Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpecifiers &specifiers,
                                       const Declarator &declarator, std::vector<Declaration> &declarations) {
   const Token &name = *declarator.name;
@@ -310,6 +344,7 @@ Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpec
   else if (equal && is_block_scope_extern(storage_class_of(specifiers.storage.specifier), parser.symbols))
     throw ParseError{ParseErrorCode::BlockExternInitializer, name};
   std::optional<DeclaratorInitializer> pending;
+  // The scope of an underspecified identifier starts when its definition is complete (C23 6.2.1p7, 6.7p12).
   if (equal && (specifiers.storage.auto_site || specifiers.storage.constexpr_site)) {
     pending = parse_underspecified_declarator_initializer(parser, specifiers, name, *equal);
   }
@@ -324,31 +359,60 @@ Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpec
   return declaration;
 }
 
-// <init-declarator> ::= <declarator> ['=' <initializer>] (C23 6.7)
-// Appends the declared object or function to the declarations.
-void parse_init_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
-                           std::vector<Declaration> &declarations) {
-  declare_with_initializer(parser, specifiers, parse_declarator(parser, DeclaratorName::Required), declarations);
+// <declarator> <gnu-attributes> (C23 6.7)
+// Returns the declarator with any deprecated and warn_unused_result attributes after it.
+Declarator parse_attributed_declarator(ParserState &parser) {
+  auto declarator = parse_declarator(parser, DeclaratorName::Required);
+  declarator.attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  return declarator;
 }
 
-// <init-declarator-list> ';' | <declarator> <function-body> (C23 6.7, 6.9.1)
+// <init-declarator> ::= <declarator> <gnu-attributes> ['=' <initializer>] (C23 6.7)
+// Appends the declared object or function, with the attributes before its declarator, to the declarations.
+void parse_init_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
+                           const EntityAttributes &attributes, std::vector<Declaration> &declarations) {
+  auto declarator = parse_attributed_declarator(parser);
+  declarator.attributes.entity.merge_earlier(attributes);
+  declare_with_initializer(parser, specifiers, declarator, declarations);
+}
+
+// <init-declarator-list> ';' | <declarator> <gnu-attributes> <function-body> (C23 6.7, 6.9.1)
 void parse_declarators(ParserState &parser, const DeclarationSpecifiers &specifiers,
                        std::vector<Declaration> &declarations) {
-  const auto declarator = parse_declarator(parser, DeclaratorName::Required);
+  const auto declarator = parse_attributed_declarator(parser);
   const auto declaration = declare_with_initializer(parser, specifiers, declarator, declarations);
   // The storage class of a function definition must not be 'typedef' (C23 6.9.1p4).
   if (declaration && function_body_follows(parser.tokens, declarator, parser.symbols))
     parse_function_body(parser, *declaration, function_declarator_of(declarator)->list.prototype_scope);
-  else parse_remaining_declarators(parser.tokens, [&] { parse_init_declarator(parser, specifiers, declarations); });
+  else
+    parse_remaining_declarators(parser, [&](const EntityAttributes &attributes) {
+      parse_init_declarator(parser, specifiers, attributes, declarations);
+    });
 }
 
 } // namespace
 
-void parse_declaration(ParserState &parser, std::vector<Declaration> &declarations) {
-  if (keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert)
-    return parse_static_assert_declaration(parser);
-  else if (starts_forward_declaration(parser.tokens, parser.ctx)) return parse_forward_declaration(parser);
-  const auto specifiers = parse_declaration_specifiers(parser);
+const Expression *parse_declaration(ParserState &parser, std::vector<Declaration> &declarations,
+                                    const AttributeSpecifiers &attributes) {
+  if (attributes.site && match(parser.tokens, Punct::Semi)) {
+    report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
+    return nullptr;
+  } else if (!attributes.site && keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::StaticAssert) {
+    parse_static_assert_declaration(parser);
+    return nullptr;
+  } else if (starts_forward_declaration(parser.tokens, parser.ctx)) {
+    report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
+    parse_forward_declaration(parser);
+    return nullptr;
+  }
+  auto leading = attributes;
+  leading.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const DeprecatedEntityScope scope(parser, leading.entity.deprecated);
+  auto specifiers = parse_declaration_specifiers(parser);
+  add_leading_attributes(specifiers, leading);
+  // Attributes before declaration specifiers require a declarator (C23 6.7p1).
+  if (next_is(parser.tokens, Punct::Semi))
+    report_misplaced_attributes(attributes, AttributeSubject::AttributeDeclaration, parser.ctx);
   if (const auto error = file_scope_storage_error(specifiers, parser.symbols)) throw *error;
   // Without a declarator, 'inline' and '_Noreturn' have no function to apply to (C23 6.7.4p2).
   else if (const auto error = function_specifier_error(specifiers); error && next_is(parser.tokens, Punct::Semi))
@@ -361,16 +425,17 @@ void parse_declaration(ParserState &parser, std::vector<Declaration> &declaratio
   else if (declares_enum_without_enumerator_list(specifiers)) {
     if (!storage_site_of(specifiers) && specifiers.type.qualifiers == TypeQualifiers{} &&
         match(parser.tokens, Punct::Semi))
-      return;
+      return nullptr;
     else throw ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, specifiers.type_site};
   }
   // A specifier that declares a tag or the members of an enumeration needs no declarator (C23 6.7p2).
   else if (declares_or_defines_tag(specifiers) && !defines_untagged_record(specifiers) &&
            match(parser.tokens, Punct::Semi))
-    return;
+    return nullptr;
   // Reject a declaration that declares nothing (C23 6.7p2).
   else if (next_is(parser.tokens, Punct::Semi)) throw ParseError{ParseErrorCode::DeclaresNothing, specifiers.type_site};
-  else parse_declarators(parser, specifiers, declarations);
+  parse_declarators(parser, specifiers, declarations);
+  return specifiers.typeof_operand;
 }
 
 } // namespace pepp::tc::c

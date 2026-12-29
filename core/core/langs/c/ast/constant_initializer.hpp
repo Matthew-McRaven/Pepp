@@ -46,6 +46,11 @@ struct AddressConstant {
 std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Expression &expression,
                                                                         const DataLayout &layout);
 
+// Returns the number of elements between two address constants with the same base (C23 6.5.6p10). Returns an error for
+// different bases or a fraction of an element. Callers must pass a '-' with two pointer operands.
+std::expected<IntegerValue, ConstantError> evaluate_pointer_difference(const Expression &expression,
+                                                                       const DataLayout &layout);
+
 // Check that the initializer of a static or 'constexpr' object is a constant expression (C23 6.7.10p5).
 std::expected<void, ConstantError> check_constant_initializer(const Expression &initializer, const DataLayout &layout);
 

@@ -24,6 +24,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/recovery.hpp"
+#include "core/langs/c/types/builtin_function.hpp"
 
 namespace pepp::tc::c {
 
@@ -41,6 +42,8 @@ QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
 Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
     : _ctx(ctx), _pragma_filter(preprocessor, ctx, _pack), _tokens(_pragma_filter) {
   _symbols.push_scope(); // File scope.
+  const QualifiedType va_list{va_list_type(ctx.types(), ctx.builtin_types()), {}};
+  _symbols.define(ctx.idents().intern("__builtin_va_list"), TypedefName{.type = va_list, .site = {}});
 }
 
 std::optional<Declaration> Parser::next_declaration() {
@@ -52,7 +55,7 @@ std::optional<Declaration> Parser::next_declaration() {
   while (!_tokens.peek().is_eof()) {
     Cursor::Checkpoint checkpoint(_tokens);
     try {
-      parse_declaration(parser, _pending_declarations);
+      parse_declaration(parser, _pending_declarations, parse_attribute_specifier_sequence(_tokens, _ctx));
     } catch (const ParseError &error) {
       report_error(_ctx, error, _tokens.peek());
       synchronize(_tokens, _tokens.matched(), _ctx, _symbols, error.code);

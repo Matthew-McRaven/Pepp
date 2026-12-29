@@ -25,13 +25,17 @@ namespace {
 
 // Returns the size (for 'sizeof') or alignment (for 'alignof') of the type as a size_t expression sited at the keyword.
 Expression sizeof_alignof_expression(const Token &keyword, QualifiedType type, const Expression *operand,
-                                     CompileContext &ctx) {
-  const auto object = object_layout(type.type, ctx.layout());
+                                     const Expression *typeof_operand, CompileContext &ctx) {
   // C23 6.5.3.4p1 rejects a function or an incomplete type.
-  if (!object) throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
+  if (!is_complete_object(type.type)) throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
   const bool is_sizeof = keyword_at(keyword, ctx) == Keyword::Sizeof;
-  const SizeofAlignofExpression node{is_sizeof ? SizeofAlignofOp::Sizeof : SizeofAlignofOp::Alignof, type, operand,
-                                     is_sizeof ? object->size : object->align};
+  const auto object = object_layout(type.type, ctx.layout());
+  if (is_sizeof && object == std::unexpected(LayoutError::TooLarge))
+    throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
+  SizeofAlignofExpression node{
+      is_sizeof ? SizeofAlignofOp::Sizeof : SizeofAlignofOp::Alignof, type, operand, {}, typeof_operand};
+  if (!is_sizeof) node.value = type_alignment(type.type, ctx.layout());
+  else if (object) node.value = object->size;
   return Expression{{ctx.builtin_types().size_type(), {}}, ValueCategory::RValue, keyword, node};
 }
 
@@ -39,7 +43,8 @@ Expression sizeof_alignof_expression(const Token &keyword, QualifiedType type, c
 // Rejects a bit-field (C23 6.5.3.4p1).
 Expression size_of_operand(const Token &keyword, const Expression &operand, CompileContext &ctx) {
   if (source_bit_field(operand)) throw error_at(ParseErrorCode::SizeofTypeofBitField, keyword);
-  else return sizeof_alignof_expression(keyword, operand.type, ctx.long_arena().make<Expression>(operand), ctx);
+  else
+    return sizeof_alignof_expression(keyword, operand.type, ctx.long_arena().make<Expression>(operand), nullptr, ctx);
 }
 
 } // namespace
@@ -53,13 +58,15 @@ Expression parse_sizeof_alignof_expression(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     if (keyword_at(keyword, parser.ctx) == Keyword::Alignof) {
-      const auto type = parse_parenthesized_type_name(parser);
-      return sizeof_alignof_expression(keyword, type, nullptr, parser.ctx);
+      // The operand of alignof is not evaluated (C23 6.5.3.4p3).
+      const auto type = parse_parenthesized_type_name(parser).type;
+      return sizeof_alignof_expression(keyword, type, nullptr, nullptr, parser.ctx);
     }
     const auto type_or_literal = parse_type_name_or_compound_literal(parser);
     if (const auto *literal = std::get_if<Expression>(&type_or_literal))
       return size_of_operand(keyword, *literal, parser.ctx);
-    else return sizeof_alignof_expression(keyword, std::get<QualifiedType>(type_or_literal), nullptr, parser.ctx);
+    const auto &name = std::get<TypeName>(type_or_literal);
+    return sizeof_alignof_expression(keyword, name.type, nullptr, name.specifiers.typeof_operand, parser.ctx);
   } else if (keyword_at(keyword, parser.ctx) == Keyword::Alignof)
     // 'alignof' takes only a parenthesized type name (C23 6.5.3p1).
     throw missing_syntax(ParseErrorCode::ExpectedTypeName, parser.tokens);

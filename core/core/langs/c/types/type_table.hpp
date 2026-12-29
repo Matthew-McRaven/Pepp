@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <variant>
 #include "core/compile/target/data_layout.hpp"
+#include "core/langs/c/entity_attribute.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/pp_ident.hpp"
 
@@ -40,6 +41,7 @@ enum class BuiltinKind : u8;
 class EnumType;
 struct FunctionType;
 enum class LayoutError : u8;
+struct Expression;
 struct PointerType;
 class RecordType;
 
@@ -78,8 +80,12 @@ struct PointerType {
 struct ArrayType {
   // The element carries the array's qualifiers (C23 6.2.5p31).
   QualifiedType element;
-  // Unset for an incomplete array.
-  std::optional<u64> count;
+  // Unset for an unknown or variable size.
+  std::optional<u64> count = std::nullopt;
+  // An array of unknown size is not variable, so a variable size without an expression is '*' (C23 6.7.6.2p4).
+  bool is_variable = false;
+  // The size converted to size_t. Two expressions make two types. Owned by the long arena.
+  const Expression *size_expression = nullptr;
 
   bool operator==(const ArrayType &) const = default;
 };
@@ -116,6 +122,7 @@ struct Member {
   // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
   // from the most significant bit down. TypeTable::complete_record sets it and leaves 0 for any other member.
   u16 bit_position = 0;
+  EntityAttribute deprecated = {};
 
   // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
   bool is_anonymous() const noexcept { return !name && !width; }
@@ -203,6 +210,12 @@ bool is_function(TypeRef type) noexcept;
 bool is_pointer(TypeRef type) noexcept;
 bool is_array(TypeRef type) noexcept;
 bool is_incomplete_array(TypeRef type) noexcept;
+// Returns true for an array of variable size, or with an element of such a type (C23 6.7.6.2p4).
+bool is_variable_length_array(TypeRef type) noexcept;
+// Returns true for a variable length array type or a type derived from one (C23 6.7.6p3). Skips parameter types.
+bool is_variably_modified(TypeRef type) noexcept;
+// Returns true for an array of size '*' or a type derived from one (C23 6.7.6.2p4). Skips parameter types.
+bool has_unspecified_size(TypeRef type) noexcept;
 bool is_record(TypeRef type) noexcept;
 bool is_union(TypeRef type) noexcept;
 // Returns true for a character type (C23 6.2.5p19): char, signed char or unsigned char.
@@ -261,6 +274,8 @@ public:
   const PointerType *pointer_to(QualifiedType pointee);
   // Intern an array type. Pass nullopt if its size is unknown. The descriptor lives until arena reset.
   std::expected<const ArrayType *, ArrayTypeError> array_of(QualifiedType element, std::optional<u64> count);
+  // Intern the array type. Its size may be variable.
+  std::expected<const ArrayType *, ArrayTypeError> array_of(const ArrayType &array);
   // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
   std::expected<const FunctionType *, FunctionTypeError>
   function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
@@ -281,6 +296,8 @@ public:
   void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
   std::optional<TypeRef> decayed_type(TypeRef type);
+  // Returns the type with '*' in place of each variable size, as at function prototype scope (C23 6.7.6.2p5).
+  TypeRef with_unspecified_sizes(TypeRef type);
   // Returns a parameter's adjusted type. A pointer replaces an array or function type (C23 6.7.6.3p6, p7).
   QualifiedType adjust_parameter(QualifiedType type);
   // For an array, qualify the element (C23 6.7.3p10).

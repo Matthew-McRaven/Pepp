@@ -36,6 +36,7 @@
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/langs/c/types/type_table.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
 
@@ -46,7 +47,7 @@ struct DataItems {
   std::vector<tac::DataItem> items;
   // The byte offset just past the last item.
   u64 end = 0;
-  // Receives each non-constant element, whose bytes stay zero in the items. If null, such an element is an error.
+  // Receives each non-constant element, whose bits stay zero in the items. If null, such an element is an error.
   std::vector<NonConstantElement> *non_constant = nullptr;
 };
 
@@ -107,8 +108,9 @@ std::optional<tac::DataValue> pointer_value(ModuleState &state, const Expression
 }
 
 // Returns the value of an integer object, or nullopt if the expression is not constant.
-std::optional<tac::DataValue> integer_data_value(const Expression &expression, tac::DataType type) {
-  const auto value = evaluate_arithmetic_constant(expression);
+std::optional<tac::DataValue> integer_data_value(const Expression &expression, tac::DataType type,
+                                                 const DataLayout &layout) {
+  const auto value = evaluate_arithmetic_constant(expression, layout);
   if (!value && is_not_constant(value.error().code)) return std::nullopt;
   else if (!value) throw LowerError{LowerErrorCode::NotConstantInitializer, value.error().site};
   const auto *integer = std::get_if<IntegerValue>(&*value);
@@ -122,7 +124,7 @@ std::optional<tac::DataValue> scalar_value(ModuleState &state, const Expression 
   const tac::DataType data_type{tac::Encoding::Bits, static_cast<u8>(8 * size)};
   if (!tac::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
   else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
-  else return integer_data_value(expression, data_type);
+  else return integer_data_value(expression, data_type, state.ctx.layout());
 }
 
 // Returns the site of an initializer expression, or the fallback for a list.
@@ -143,9 +145,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
 // Appends the elements of an array's initializer list. An #embed element covers one subscript per byte.
 void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array, const InitializerList &list,
                   SourceSite site) {
-  const auto element_layout = object_layout(array.element.type, state.ctx.layout());
-  if (!element_layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
-  const u64 element_size = element_layout->size;
+  const u64 element_size = complete_object_layout(array.element.type, state.ctx.layout()).size;
   for (const InitializerElement &element : list.elements) {
     const u64 element_offset = offset + element.index * element_size;
     const auto *expression = std::get_if<Expression>(&element.value);
@@ -157,14 +157,47 @@ void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayTy
   }
 }
 
-// Appends the elements of a structure's or union's initializer list, each at its member's offset.
+// Appends a bit-field's constant at a bit offset in the object, merging it into a byte shared with an earlier one.
+void append_bits(DataItems &data, u64 start, u64 width, u64 value, const DataLayout &layout) {
+  const tac::DataType byte_type{tac::Encoding::Bits, 8};
+  const u64 end = start + width;
+  for (u64 offset = start / 8; 8 * offset < end; ++offset) {
+    const u64 first = std::max(start, 8 * offset);
+    const u64 count = std::min(end, 8 * offset + 8) - first;
+    const u64 piece =
+        (value >> bit_position(first - start, count, width, layout)) & bits::mask_bits(static_cast<u8>(count));
+    const auto byte = static_cast<i64>(piece << bit_position(first - 8 * offset, count, 8, layout));
+    if (offset < data.end) std::get<i64>(std::get<tac::DataValue>(data.items.back()).value.value) |= byte;
+    else append_item(data, offset, tac::DataValue{byte_type, {byte}}, 1);
+  }
+}
+
+// Appends a bit-field's initializer, given the offset of its record in the object.
+void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const RecordType &record, const Member &member,
+                      const Initializer &initializer, SourceSite site) {
+  const DataLayout &layout = state.ctx.layout();
+  const auto *expression = std::get_if<Expression>(&initializer);
+  // An empty list leaves a scalar zero (C23 6.7.10p11).
+  if (!expression) return;
+  const u64 declared_size = complete_object_layout(member.type.type, layout).size;
+  const auto value = scalar_value(state, *expression, member.type.type, declared_size);
+  if (value) {
+    const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
+    return append_bits(data, 8 * offset + data_bit_offset(member, layout), *member.width, constant, layout);
+  } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
+  const auto accesses = bit_field_accesses(record, member, layout);
+  if (accesses.empty()) throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
+  data.non_constant->push_back({offset + accesses.front().storage_offset, expression, member.type, accesses});
+}
+
+// Appends the elements of a structure's or union's initializer list, each in its member's place.
 void append_record(ModuleState &state, DataItems &data, u64 offset, const RecordType &record,
                    const InitializerList &list, SourceSite site) {
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
-    if (member.width) throw LowerError{LowerErrorCode::BitFieldInitializer, element_site};
-    append_object(state, data, offset + member.offset, member.type, element.value, element_site);
+    if (member.width) append_bit_field(state, data, offset, record, member, element.value, element_site);
+    else append_object(state, data, offset + member.offset, member.type, element.value, element_site);
   }
 }
 
@@ -177,9 +210,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
     const auto *literal = expression ? std::get_if<StringLiteral>(&expression->node) : nullptr;
     if (list) return append_array(state, data, offset, **array, *list, site);
     else if (literal) {
-      const auto layout = object_layout(type.type, state.ctx.layout());
-      if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
-      append_bytes(state, data, offset, literal->bytes, layout->size);
+      append_bytes(state, data, offset, literal->bytes, complete_object_layout(type.type, state.ctx.layout()).size);
       return;
     } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
@@ -191,10 +222,9 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
   // An empty list leaves a scalar zero (C23 6.7.10p11).
   else if (list)
     return;
-  const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
-  const auto value = scalar_value(state, *expression, type.type, layout->size);
-  if (value) append_item(data, offset, *value, layout->size);
+  const u64 size = complete_object_layout(type.type, state.ctx.layout()).size;
+  const auto value = scalar_value(state, *expression, type.type, size);
+  if (value) append_item(data, offset, *value, size);
   else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
   else if (!value_class_of(type.type, state.ctx.layout()))
     throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
@@ -209,12 +239,11 @@ struct DefinitionItems {
 // Returns the object's layout and items, zeros included. Appends each non-constant element to the vector, if not null.
 DefinitionItems create_definition_items(ModuleState &state, QualifiedType type, const Initializer *initializer,
                                         SourceSite site, std::vector<NonConstantElement> *non_constant) {
-  const auto layout = object_layout(type.type, state.ctx.layout());
-  if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
+  const auto layout = complete_object_layout(type.type, state.ctx.layout());
   DataItems data{.non_constant = non_constant};
   if (initializer) append_object(state, data, 0, type, *initializer, site);
-  append_zeros(data, layout->size - data.end);
-  return DefinitionItems{state.module.arena.copy_array<tac::DataItem>(data.items), *layout};
+  append_zeros(data, layout.size - data.end);
+  return DefinitionItems{state.module.arena.copy_array<tac::DataItem>(data.items), layout};
 }
 
 tac::StorageDuration data_duration(StorageDuration duration) {
@@ -238,9 +267,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
 
 bts::StringID get_or_create_string_symbol(ModuleState &module_state, const StringLiteral &literal) {
   tac::Module &module = module_state.module;
-  const auto unit_layout = object_layout(literal.unit, module_state.ctx.layout());
-  if (!unit_layout) throw std::logic_error("get_or_create_string_symbol: the code unit has no layout");
-  const u32 alignment = unit_layout->align;
+  const u32 alignment = complete_object_layout(literal.unit, module_state.ctx.layout()).align;
   const bts::StringID bytes = module.names.intern(literal.bytes);
   const auto [entry, inserted] = module_state.string_symbols.try_emplace(std::pair{bytes, alignment});
   if (!inserted) return entry->second;

@@ -42,17 +42,6 @@ bool is_register_object(const Expression &expression, const ScopedSymbolTable &s
   else return false;
 }
 
-// Returns a pointer to the unconverted operand (C23 6.3.2.1p2 to p4). Rejects a 'register' object or its member, and
-// any operand other than a function designator, the result of '*' or a non-bit-field lvalue (C23 6.5.3.2p1).
-Expression address_of(const Token &op, const Expression &operand, CompileContext &ctx,
-                      const ScopedSymbolTable &symbols) {
-  if ((operand.category == ValueCategory::RValue && !is_indirection(operand)) || source_bit_field(operand))
-    throw error_at(ParseErrorCode::InvalidOperand, op);
-  else if (is_register_object(operand, symbols)) throw ParseError{ParseErrorCode::AddressOfRegister, op};
-  const AddressOfExpression node{ctx.long_arena().make<Expression>(operand)};
-  return Expression{{ctx.types().pointer_to(operand.type), {}}, ValueCategory::RValue, op, node};
-}
-
 // Returns the category of the result of dereferencing a pointer to the type, which is a function designator for a
 // function type and an rvalue for void.
 ValueCategory category_of_pointee(TypeRef pointee) {
@@ -62,6 +51,15 @@ ValueCategory category_of_pointee(TypeRef pointee) {
 }
 
 } // namespace
+
+Expression address_of(const Token &op, const Expression &operand, CompileContext &ctx,
+                      const ScopedSymbolTable &symbols) {
+  if ((operand.category == ValueCategory::RValue && !is_indirection(operand)) || source_bit_field(operand))
+    throw error_at(ParseErrorCode::InvalidOperand, op);
+  else if (is_register_object(operand, symbols)) throw ParseError{ParseErrorCode::AddressOfRegister, op};
+  const AddressOfExpression node{ctx.long_arena().make<Expression>(operand)};
+  return Expression{{ctx.types().pointer_to(operand.type), {}}, ValueCategory::RValue, op, node};
+}
 
 std::optional<Expression> apply_indirection(const Token &op, const Expression &operand, CompileContext &ctx) {
   const auto value = convert_to_rvalue(operand, ctx);

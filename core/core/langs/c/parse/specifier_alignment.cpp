@@ -30,9 +30,8 @@ namespace {
 
 // Returns the alignment required by a type operand (C23 6.7.5p6). Rejects a function or incomplete type.
 u8 operand_alignment(QualifiedType type, const DataLayout &layout, const Token &keyword) {
-  const auto object = object_layout(type.type, layout);
-  if (!object) throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
-  else return static_cast<u8>(object->align);
+  if (!is_complete_object(type.type)) throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
+  else return static_cast<u8>(type_alignment(type.type, layout));
 }
 
 // Returns the alignment given by a constant-expression operand, which must be 0 or a power of two up to the target's
@@ -51,10 +50,10 @@ u8 operand_alignment(const Expression &expression, const DataLayout &layout, con
 
 AlignmentSpecifier parse_alignment_specifier(ParserState &parser, const Token &keyword) {
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols))
-    return AlignmentSpecifier{keyword, parse_parenthesized_type_name(parser)};
+    return AlignmentSpecifier{keyword, parse_parenthesized_type_name(parser).type};
   else
     return AlignmentSpecifier{keyword,
-                              parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); })};
+                              parse_parenthesized(parser, [&] { return parse_conditional_expression(parser); })};
 }
 
 u8 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout) {

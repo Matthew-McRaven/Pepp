@@ -476,7 +476,7 @@ QualifiedType complete_array_type(const Initializer &initializer, QualifiedType 
     bound = elements.back().index + (run ? run->bytes.size() : 1);
   }
   if (bound == 0) throw ParseError{ParseErrorCode::InvalidArrayBound, start};
-  else return derive_array_type(std::get<const ArrayType *>(type.type)->element, bound, start, ctx);
+  else return derive_array_type({std::get<const ArrayType *>(type.type)->element, bound}, start, ctx);
 }
 
 // Require a constant, exactly representable initializer for each scalar subobject (C23 6.7.1p5). Each code unit of a

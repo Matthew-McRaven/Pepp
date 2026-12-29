@@ -23,10 +23,14 @@
 
 namespace pepp::tc::c {
 
-// Void, a function, an array of unknown size and an incomplete structure, union or enumeration are Unsized (C23
-// 6.5.3.4p1). A type larger than the maximum value of size_t is TooLarge, since sizeof cannot yield its size
-// (C23 6.5.3.4p5).
-enum class LayoutError : u8 { Unsized, TooLarge };
+enum class LayoutError : u8 {
+  // Void, a function, or an incomplete array, structure, union or enumeration (C23 6.5.3.4p1).
+  Unsized,
+  // Larger than the maximum value of size_t, so sizeof cannot yield the size (C23 6.5.3.4p5).
+  TooLarge,
+  // A variable length array, or an array of variable length arrays.
+  VariableSize,
+};
 
 // Returns the maximum value of the target's size_t.
 u64 size_max(const DataLayout &layout) noexcept;
@@ -39,9 +43,16 @@ std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataL
 // Returns the size of the pointee of a pointer type, or nullopt if the pointee has no size (e.g., void).
 std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) noexcept;
 
-// Returns the alignment required by objects of the type. An array of unknown size has its element's alignment. Returns
-// 0 for any other incomplete type.
+// Returns the alignment required by objects of the type, or 0 if it has none. An array has its element's alignment,
+// even if its size is unknown or variable.
 u32 type_alignment(TypeRef type, const DataLayout &layout) noexcept;
+
+// Returns a bit-field's distance in bits from the least significant bit of an integer, given its distance from the bit
+// allocated first, or the reverse. Big-endian targets allocate from the most significant bit down.
+u64 bit_position(u64 distance, u64 width, u64 integer_bits, const DataLayout &layout) noexcept;
+
+// Returns the distance in bits from the start of a record to the first bit allocated to a bit-field member.
+u64 data_bit_offset(const Member &member, const DataLayout &layout);
 
 // Set each member's offset and each bit-field's bit position, and return the record's layout or why it has none. Every
 // target places bit-fields by the RISC-V psABI's rules, and a big-endian one allocates from the most significant bit.

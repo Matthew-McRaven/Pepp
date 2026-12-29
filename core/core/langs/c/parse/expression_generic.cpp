@@ -38,13 +38,14 @@ struct Selection {
   std::optional<Expression> fallback;
 };
 
-// Rejects the type unless it is a complete object type that no earlier association has (C23 6.5.1.1p2).
+// Rejects an incomplete, function, variably modified or repeated association type (C23 6.5.1.1p2).
 void check_association_type(const Token &first, QualifiedType type, const Selection &selection, CompileContext &ctx) {
   const auto repeats_type = [&](QualifiedType earlier) {
     return are_compatible(earlier, type, ctx.types(), ctx.builtin_types());
   };
   if (is_function(type.type)) throw ParseError{ParseErrorCode::NonObjectAssociationType, first};
   else if (!is_complete_object(type.type)) throw ParseError{ParseErrorCode::IncompleteAssociationType, first};
+  else if (is_variably_modified(type.type)) throw ParseError{ParseErrorCode::VariablyModifiedAssociationType, first};
   else if (std::ranges::any_of(selection.types, repeats_type))
     throw ParseError{ParseErrorCode::CompatibleAssociationTypes, first};
 }
@@ -58,22 +59,25 @@ std::optional<QualifiedType> parse_association_type(ParserState &parser, const S
     parser.tokens.advance();
     return std::nullopt;
   }
-  const auto type = parse_type_name(parser);
+  const auto type = parse_type_name(parser).type;
   check_association_type(first, type, selection, parser.ctx);
   return type;
 }
 
-// Read one association, and keep its expression if it is the default or matches the controlling type. Every other
-// expression is dropped, since it is never evaluated (C23 6.5.1.1p3).
+// Read one association, and keep its expression if it is the default or the only match for the controlling type. Every
+// other expression is dropped, since it is never evaluated (C23 6.5.1.1p3).
 void parse_generic_association(ParserState &parser, Selection &selection) {
+  const SourceSite first = parser.tokens.peek();
   const auto type = parse_association_type(parser, selection);
   expect_punct(parser.tokens, Punct::Colon);
   const auto result = parse_assignment_expression(parser);
   if (!type) selection.fallback = result;
   else {
     selection.types.push_back(*type);
-    if (are_compatible(selection.controlling, *type, parser.ctx.types(), parser.ctx.builtin_types()))
-      selection.matching = result;
+    if (!are_compatible(selection.controlling, *type, parser.ctx.types(), parser.ctx.builtin_types())) return;
+    // The controlling type is compatible with at most one association type (C23 6.5.1.1p2).
+    else if (selection.matching) throw ParseError{ParseErrorCode::MultipleMatchingAssociations, first};
+    selection.matching = result;
   }
 }
 
@@ -82,6 +86,7 @@ void parse_generic_association(ParserState &parser, Selection &selection) {
 Expression parse_generic_selection(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   expect_punct(parser.tokens, Punct::LParen);
+  const BracketScope bracket(parser);
   const auto controlling = parse_assignment_expression(parser);
   expect_punct(parser.tokens, Punct::Comma);
   Selection selection{.controlling = convert_to_rvalue(controlling, parser.ctx).type};

@@ -32,7 +32,8 @@ bool next_is_designator(Cursor &tokens) { return next_is(tokens, Punct::LBrack) 
 
 // '[' <constant-expression> ']' (C23 6.7.10p1)
 // Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
-Designator parse_array_designator(ParserState &parser, const Token &bracket) {
+Designator parse_array_designator(ParserState &parser, const Token &open) {
+  const BracketScope bracket(parser);
   const auto expression = parse_conditional_expression(parser);
   // A subscript must be an integer constant expression (C23 6.7.10p7).
   const auto value = evaluate_integer_constant(expression);
@@ -43,7 +44,7 @@ Designator parse_array_designator(ParserState &parser, const Token &bracket) {
   else if (next_is(parser.tokens, Punct::Dot3))
     throw ParseError{ParseErrorCode::UnsupportedInitializer, parser.tokens.peek()};
   expect_punct(parser.tokens, Punct::RBrack);
-  return Designator{bracket, ArraySubscript{value->bits, expression.site}};
+  return Designator{open, ArraySubscript{value->bits, expression.site}};
 }
 
 // '.' <identifier> (C23 6.7.10p1)
@@ -89,6 +90,7 @@ ParsedInitializer parse_designated_initializer(ParserState &parser) {
 // Returns the items of the list, which are none for '{}'. The next token must be the '{'.
 std::vector<ParsedInitializer> parse_braced_initializer(ParserState &parser) {
   const Token &brace = parser.tokens.advance();
+  const BracketScope bracket(parser);
   std::vector<ParsedInitializer> items;
   if (match(parser.tokens, Punct::RBrace)) {
     if (parser.ctx.options().std >= LangStandard::C23) return items;

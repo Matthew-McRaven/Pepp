@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <optional>
 #include "core/compile/ir_tac/operation.hpp"
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
@@ -26,7 +27,7 @@
 namespace pepp::tc::c {
 
 // Appends the code computing an rvalue of integer, pointer or void type, and returns the Ref holding the result, or the
-// null Ref for void. For a record assignment, call or comma operation, the Ref holds the address of the record.
+// null Ref for void. For a record assignment, call, comma operation or '?:', the Ref holds the address of the record.
 tac::Ref lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
@@ -39,6 +40,8 @@ tac::Ref lower_record_value(FunctionState &state, const Expression &expression);
 tac::Ref lower_any_expression(FunctionState &state, const Expression &expression);
 
 tac::Ref symbol_address(FunctionState &state, bts::StringID symbol);
+
+LowerError unimplemented(const Expression &expression);
 
 // Appends an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 appends nothing.
 tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset);
@@ -53,12 +56,22 @@ void lower_record_initializer(FunctionState &state, const Expression &initialize
 
 // The object designated by an lvalue (C23 6.3.2.1p1).
 struct LValue {
+  // For a bit-field, the address loaded and stored by its first access.
   tac::Ref address;
+  // For a bit-field, the access of its declared type.
   ObjectAccess access;
   tac::MemFlags flags;
+  // Empty unless the object is a bit-field.
+  std::vector<BitFieldAccess> bit_field_accesses = {};
 };
 
-// Appends a Store of a value to the object designated by an lvalue, with the size and flags of the access.
-void append_store(FunctionState &state, tac::Ref value, const LValue &target);
+// Appends the computation of a scalar lvalue's address.
+LValue lower_lvalue(FunctionState &state, const Expression &lvalue);
+
+// Returns the Ref of a load from the object designated by an lvalue.
+tac::Ref append_load(FunctionState &state, const LValue &lvalue);
+
+// Appends a Store to an lvalue. Returns the stored value, which a bit-field truncates to its width.
+tac::Ref append_store(FunctionState &state, tac::Ref value, const LValue &target);
 
 } // namespace pepp::tc::c

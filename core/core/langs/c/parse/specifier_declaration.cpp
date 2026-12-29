@@ -45,8 +45,11 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_alignment.hpp"
 #include "core/langs/c/parse/specifier_builtin.hpp"
 #include "core/langs/c/parse/specifier_enum.hpp"
@@ -70,6 +73,8 @@ struct BaseType {
   SourceSite site;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use = {};
+  // The evaluated operand of a typeof specifier, or null.
+  const Expression *typeof_operand = nullptr;
 };
 
 struct Specifiers {
@@ -87,6 +92,8 @@ struct Specifiers {
   std::vector<AlignmentSpecifier> alignments;
   // Site of the first storage-class specifier that follows a non-storage-class specifier. Unset without one.
   SourceSite misplaced_storage_site;
+  // Set by the GNU attributes among the specifiers.
+  EntityAttributes attributes;
 };
 
 // Returns the storage-class specifier, or None.
@@ -110,39 +117,86 @@ bool is_storage_keyword(Keyword keyword) {
 // A keyword specifier, or the type of a typedef name.
 using SpecifierValue = std::variant<Keyword, QualifiedType>;
 
-// Returns the token's specifier, if any. After a type specifier, an identifier is not a typedef name.
-std::optional<SpecifierValue> specifier_at(const Token &token, const CompileContext &ctx,
-                                           const ScopedSymbolTable &symbols, bool follows_type) {
-  if (const auto keyword = specifier_keyword_at(token, ctx)) return *keyword;
-  else if (follows_type) return std::nullopt;
-  else if (const auto type = typedef_type_at(token, symbols)) return *type;
+// Consume GNU attributes into the preceding specifiers, and return the next token's specifier, if any.
+std::optional<SpecifierValue> next_specifier(ParserState &parser, Specifiers &preceding) {
+  preceding.attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const Token &token = parser.tokens.peek();
+  if (const auto keyword = specifier_keyword_at(token, parser.ctx)) return *keyword;
+  // After a type specifier, an identifier is not a typedef name.
+  else if (preceding.has_type) return std::nullopt;
+  else if (const auto type = typedef_type_at(token, parser.symbols)) return *type;
   else return std::nullopt;
 }
 
-// Consume the parenthesized type name or expression after a typeof operator and return its type (C23 6.7.2.5p4). An
-// expression operand keeps its qualifiers and array type. Callers must consume the keyword first.
-QualifiedType parse_typeof_operand(ParserState &parser) {
+// Consume the parenthesized operand after a typeof operator, and return its type and any evaluated operand (C23
+// 6.7.2.5p4). Callers must consume the keyword first.
+BaseType parse_typeof_operand(ParserState &parser) {
   const Token &keyword = *parser.tokens.matched().back();
-  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols))
-    return parse_parenthesized_type_name(parser);
-  const auto operand = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
+  if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
+    const auto name = parse_parenthesized_type_name(parser);
+    return BaseType{.type = name.type, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
+  }
+  const auto operand = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
   if (source_bit_field(operand)) throw error_at(ParseErrorCode::SizeofTypeofBitField, keyword);
-  else return operand.type;
+  // The type keeps its qualifiers and array type.
+  BaseType base{.type = operand.type, .site = keyword};
+  // Only an operand of variably modified type is evaluated (C23 6.7.2.5p4).
+  if (is_variably_modified(operand.type.type)) base.typeof_operand = parser.ctx.long_arena().make<Expression>(operand);
+  return base;
+}
+
+// Apply a deprecated attribute to the tag, and a nodiscard one to a defined type. Callers must not pass a tag
+// reference.
+void mark_tag(ScopedSymbolTable &symbols, const TagSpecifier &specifier, const AttributeSpecifiers &attributes) {
+  const auto *record = std::get_if<const RecordType *>(&specifier.type);
+  const IdentID tag = record ? (*record)->tag() : std::get<const EnumType *>(specifier.type)->tag();
+  // GCC ignores warn_unused_result on a type.
+  if (specifier.use == TagUse::Definition && attributes.contains(StandardAttribute::Nodiscard))
+    symbols.set_nodiscard(specifier.type, attributes.entity.nodiscard);
+  if (!tag || !attributes.entity.deprecated) return;
+  auto declared = *symbols.lookup_innermost_tag(tag);
+  if (!declared.deprecated) declared.deprecated = attributes.entity.deprecated;
+  symbols.define_tag(tag, declared);
+}
+
+// <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2.1, 6.7.2.2)
+// Returns the specifier's type and tag use. Callers must consume the keyword first.
+BaseType parse_tag_specifier(ParserState &parser, Keyword keyword, const Specifiers &preceding) {
+  const SourceSite site = preceding.last_site;
+  auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  const bool has_attributes = static_cast<bool>(attributes.site);
+  attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const DeprecatedEntityScope scope(parser, attributes.entity.deprecated);
+  const auto specifier = keyword == Keyword::Enum
+                             ? parse_enum_specifier(parser, site)
+                             : parse_struct_or_union_specifier(parser, keyword, site, has_attributes);
+  const bool is_definition = specifier.use == TagUse::Definition;
+  // GNU attributes after the '}' appertain to the defined type.
+  if (is_definition) attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  // Without a definition, attributes may appear only in 'struct [[...]] S;' (C23 6.7.2.1p6).
+  if (has_attributes && !is_definition) {
+    if (!next_is(parser.tokens, Punct::Semi)) throw missing_syntax(ParseErrorCode::ExpectedSemicolon, parser.tokens);
+    else if (!preceding.keywords.empty())
+      report_diagnostic(parser.ctx, attributes.site, Severity::Warning,
+                        "invalid use of attributes in empty declaration");
+  }
+  report_misplaced_attributes(attributes, is_definition ? AttributeSubject::TagDefinition : AttributeSubject::Tag,
+                              parser.ctx);
+  if (specifier.use != TagUse::Reference) mark_tag(parser.symbols, specifier, attributes);
+  return BaseType{{specifier.type, {}}, site, specifier.use};
 }
 
 // <typeof-specifier> | <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2)
 // Return the specifier's type and its tag use, if any. Callers must consume the keyword first.
-BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, SourceSite site) {
+BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, const Specifiers &preceding) {
   if (keyword == Keyword::Typeof || keyword == Keyword::TypeofUnqual) {
-    const auto operand = parse_typeof_operand(parser);
-    if (keyword == Keyword::Typeof) return BaseType{operand, site};
+    auto base = parse_typeof_operand(parser);
     // typeof_unqual removes the type's qualifiers (C23 6.7.2.5p5).
-    else return BaseType{parser.ctx.types().unqualified(operand), site};
+    if (keyword == Keyword::TypeofUnqual) base.type = parser.ctx.types().unqualified(base.type);
+    return base;
   } else {
-    const auto specifier = keyword == Keyword::Enum ? parse_enum_specifier(parser, site)
-                                                    : parse_struct_or_union_specifier(parser, keyword, site);
-    return BaseType{{specifier.type, {}}, site, specifier.use};
+    return parse_tag_specifier(parser, keyword, preceding);
   }
 }
 
@@ -150,7 +204,7 @@ BaseType parse_typeof_or_tag_specifier(ParserState &parser, Keyword keyword, Sou
 Specifiers parse_specifiers(ParserState &parser) {
   Specifiers result;
   bool seen_non_storage = false;
-  while (const auto specifier = specifier_at(parser.tokens.peek(), parser.ctx, parser.symbols, result.has_type)) {
+  while (const auto specifier = next_specifier(parser, result)) {
     const Token &token = parser.tokens.advance();
     result.last_site = token;
     const auto *keyword = std::get_if<Keyword>(&*specifier);
@@ -159,7 +213,7 @@ Specifiers parse_specifiers(ParserState &parser) {
     seen_non_storage = seen_non_storage || !is_storage;
     if (keyword && (*keyword == Keyword::Typeof || *keyword == Keyword::TypeofUnqual || *keyword == Keyword::Struct ||
                     *keyword == Keyword::Union || *keyword == Keyword::Enum)) {
-      const auto type = parse_typeof_or_tag_specifier(parser, *keyword, result.last_site);
+      const auto type = parse_typeof_or_tag_specifier(parser, *keyword, result);
       if (result.type) throw ParseError{ParseErrorCode::ConflictingTypes, result.last_site};
       result.type = type;
       result.has_type = true;
@@ -167,14 +221,20 @@ Specifiers parse_specifiers(ParserState &parser) {
       result.keywords.push_back({*keyword, result.last_site});
       result.has_type = result.has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
-        const auto width = parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); });
+        const auto width = parse_parenthesized(parser, [&] { return parse_conditional_expression(parser); });
         if (!result.bit_int_width) result.bit_int_width = width;
       } else if (*keyword == Keyword::Alignas) result.alignments.push_back(parse_alignment_specifier(parser, token));
     } else {
+      report_deprecated_use(parser, token, deprecated_attribute_of(*parser.symbols.lookup(token.ident_id())));
       result.type = BaseType{std::get<QualifiedType>(*specifier), result.last_site};
       result.has_type = true;
     }
   }
+  // The attributes after the specifiers appertain to their type (C23 6.7p9).
+  const bool gives_function_type = result.type && is_function(result.type->type.type);
+  report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
+                              gives_function_type ? AttributeSubject::FunctionType : AttributeSubject::OtherType,
+                              parser.ctx);
   return result;
 }
 
@@ -323,7 +383,9 @@ DeclarationSpecifiers resolve_specifiers(const Specifiers &specifiers, CompileCo
                                  .alignas_site = specifiers.alignments.empty() ? SourceSite{}
                                                                                : specifiers.alignments.front().keyword,
                                  .alignment = alignment,
-                                 .tag_use = base.tag_use};
+                                 .tag_use = base.tag_use,
+                                 .attributes = {.entity = specifiers.attributes},
+                                 .typeof_operand = base.typeof_operand};
   else if (type.error() == TypeQualifierError::QualifiedFunction)
     throw ParseError{ParseErrorCode::QualifiedFunction, first_site};
   else throw ParseError{ParseErrorCode::RestrictedObject, restrict_site};
@@ -384,7 +446,14 @@ std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSym
 }
 
 bool starts_specifier(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
-  return specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols);
+  return specifier_keyword_at(token, ctx) || typedef_type_at(token, symbols) ||
+         keyword_at(token, ctx) == Keyword::Attribute;
+}
+
+void add_leading_attributes(DeclarationSpecifiers &specifiers, const AttributeSpecifiers &attributes) {
+  const auto gnu_attributes = specifiers.attributes.entity;
+  specifiers.attributes = attributes;
+  specifiers.attributes.entity.merge(gnu_attributes);
 }
 
 StorageClass storage_class_of(StorageSpecifier storage) {
@@ -455,6 +524,7 @@ std::optional<ParseError> constexpr_type_error(const DeclarationSpecifiers &spec
     return ParseError{ParseErrorCode::ConstexprNotVariable, specifiers.storage.constexpr_site};
   else if (has_qualified_element_or_member(type, is_volatile_or_restrict))
     return ParseError{ParseErrorCode::ConstexprInvalidType, object_site};
+  else if (is_variably_modified(type.type)) return ParseError{ParseErrorCode::ConstexprVariablyModified, object_site};
   else return std::nullopt;
 }
 

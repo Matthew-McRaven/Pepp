@@ -22,5 +22,13 @@ TranslationUnit
 |       |   `-IdentifierReference <7:76> 'int' lvalue 'one' #3
 |       `-Conversion <7:83> 'unsigned int' <implicit>
 |         `-IntegerConstant <7:83> 'int' 1
+|-Declaration <16:6> 'offsets' #5 'char[20]' linkage=external duration=static tentative definition
+|-Declaration <17:15> 'inner' #6 'unsigned long' linkage=external duration=static definition
+| `-Conversion <17:23> 'unsigned long' <implicit>
+|   `-IntegerConstant <17:23> 'unsigned int' 2
+|-Declaration <17:64> 'end' #7 'unsigned long' linkage=external duration=static definition
+| `-Conversion <17:70> 'unsigned long' <implicit>
+|   `-IntegerConstant <17:70> 'unsigned int' 24
 |-tentative_definition: Declaration <3:20> 'row' #2 'int *const restrict[2]' linkage=external duration=static definition
-`-tentative_definition: Declaration <4:5> 'one' #3 'int' linkage=external duration=static definition
+|-tentative_definition: Declaration <4:5> 'one' #3 'int' linkage=external duration=static definition
+`-tentative_definition: Declaration <16:6> 'offsets' #5 'char[20]' linkage=external duration=static definition

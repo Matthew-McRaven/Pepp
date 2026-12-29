@@ -25,3 +25,4 @@
 #pragma once
 
 int isdigit(int c);
+int isprint(int c);

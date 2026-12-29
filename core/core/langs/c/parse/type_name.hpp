@@ -31,10 +31,6 @@ bool starts_type_name_after(Cursor &tokens, Punct punct, const CompileContext &c
 // Returns true if the next tokens are a '(' and a specifier keyword or typedef name. Consumes nothing.
 bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
-// <parenthesized-type-name> ::= '(' <type-name> ')' (C23 6.5.4)
-// Returns the named type. The next token must be the '(' accepted by starts_parenthesized_type_name.
-QualifiedType parse_parenthesized_type_name(ParserState &parser);
-
 // A type name with the specifiers it was read with. Only a compound literal's type name may have an alignment specifier
 // (C23 6.7.5p2) or a storage-class specifier (C23 6.5.2.5p1).
 struct TypeName {
@@ -42,8 +38,13 @@ struct TypeName {
   DeclarationSpecifiers specifiers;
 };
 
-// '(' [<storage-class-specifiers>] <type-name> ')' (C23 6.5.2.5p1, 6.5.4)
+// <parenthesized-type-name> ::= '(' <type-name> ')' (C23 6.5.4)
 // Returns the type with its specifiers. The next token must be the '(' accepted by starts_parenthesized_type_name.
+TypeName parse_parenthesized_type_name(ParserState &parser);
+
+// '(' [<storage-class-specifiers>] <type-name> ')' (C23 6.5.2.5p1, 6.5.4)
+// Returns the type with its unchecked specifiers. The next token must be the '(' accepted by
+// starts_parenthesized_type_name.
 TypeName parse_parenthesized_type_name_with_specifiers(ParserState &parser);
 
 // Returns an error at a storage-class specifier, or else at the first 'alignas', or nullopt if neither is written.
@@ -51,8 +52,7 @@ TypeName parse_parenthesized_type_name_with_specifiers(ParserState &parser);
 std::optional<ParseError> type_name_specifier_error(const TypeName &name);
 
 // <type-name> ::= <specifier-qualifier-list> [<abstract-declarator>] (C23 6.7.7)
-// Returns the type derived from the specifiers and the declarator. The buffer must hold a consumed token, as for
-// parse_declarator.
-QualifiedType parse_type_name(ParserState &parser);
+// Returns the derived type and the specifiers. The buffer must hold a consumed token, as for parse_declarator.
+TypeName parse_type_name(ParserState &parser);
 
 } // namespace pepp::tc::c

@@ -27,6 +27,8 @@
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
 #include "core/langs/c/lower/types.hpp"
+#include "core/langs/c/lower/variably_modified_type.hpp"
+#include "core/langs/c/lower/variadic.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/langs/c/types/layout.hpp"
@@ -35,8 +37,6 @@
 namespace pepp::tc::c {
 
 namespace {
-LowerError unimplemented(const Expression &expression) { return {LowerErrorCode::Expression, expression.site}; }
-
 // Returns the Ref of the value extended by the signedness of the expression's type. The class of the instruction using
 // the Ref sets its width.
 tac::Ref lower_integer_constant(FunctionState &state, const Expression &expression, u64 value) {
@@ -136,10 +136,14 @@ struct BinOpInfo {
   TypeRef result_type;
 };
 
-u64 pointee_size(const FunctionState &state, const Expression &expression, TypeRef pointer_type) {
-  const auto size = pointee_size(pointer_type, state.layout());
-  if (!size) throw unimplemented(expression);
-  return *size;
+// Returns the Ref of the pointee's size in bytes, in the given class.
+tac::Ref lower_pointee_size(FunctionState &state, const Expression &expression, TypeRef pointer_type,
+                            tac::ValueClass cls) {
+  if (const auto size = pointee_size(pointer_type, state.layout())) return state.fn.get_con({static_cast<i64>(*size)});
+  const auto *pointee = pointee_of(pointer_type);
+  if (!pointee || !is_variable_length_array(pointee->type)) throw unimplemented(expression);
+  const auto size_class = tac::integer_class(state.layout(), state.layout().size_type).value();
+  return append_integer_cast(state, lower_type_size(state, pointee->type), size_class, cls, false);
 }
 
 // Returns the Ref of an index converted to the class of the pointer it offsets. The conversion extends by the
@@ -157,13 +161,15 @@ tac::Ref convert_index(FunctionState &state, const Expression &expression, tac::
   return append_integer_cast(state, index, *from, pointer_class, traits->is_signed);
 }
 
-// Returns the Ref of an index multiplied by the element size, in the class of the pointer it offsets (C23 6.5.6p9,
-// footnote 118). The product of a constant index folds.
-tac::Ref append_scaled_index(FunctionState &state, tac::Ref index, u64 element_size, tac::ValueClass pointer_class) {
-  if (const auto value = tac::integer_constant(state.fn, index))
-    return state.fn.get_con({static_cast<i64>(static_cast<u64>(*value) * element_size)});
-  if (element_size == 1) return index;
-  const tac::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
+// Returns the Ref of an index times the size of the pointee, in the pointer's class (C23 6.5.6p10, footnote 118).
+tac::Ref append_scaled_index(FunctionState &state, const Expression &expression, tac::Ref index, TypeRef pointer_type,
+                             tac::ValueClass pointer_class) {
+  const auto constant_index = tac::integer_constant(state.fn, index);
+  const auto constant_size = pointee_size(pointer_type, state.layout());
+  if (constant_index && constant_size)
+    return state.fn.get_con({static_cast<i64>(static_cast<u64>(*constant_index) * *constant_size)});
+  else if (constant_size == 1) return index;
+  const tac::Ref size = lower_pointee_size(state, expression, pointer_type, pointer_class);
   return state.builder.append_instruction(tac::Opcode::Mul, pointer_class, {index, size});
 }
 
@@ -174,10 +180,9 @@ tac::Ref append_pointer_offset(FunctionState &state, const Expression &expressio
   const tac::Ref index = is_pointer_first ? info.rhs : info.lhs;
   const TypeRef index_type = is_pointer_first ? info.rhs_type : info.lhs_type;
   const auto cls = value_class_of(info.result_type, state.layout());
-  const auto element_size = pointee_size(state, expression, info.result_type);
   if (!cls) throw unimplemented(expression);
   const auto converted = convert_index(state, expression, index, index_type, *cls);
-  const tac::Ref offset = append_scaled_index(state, converted, element_size, *cls);
+  const tac::Ref offset = append_scaled_index(state, expression, converted, info.result_type, *cls);
   const tac::Opcode opcode = info.op == expr::BinaryOp::Add ? tac::Opcode::Add : tac::Opcode::Sub;
   return state.builder.append_instruction(opcode, *cls, {pointer, offset});
 }
@@ -186,14 +191,13 @@ tac::Ref append_pointer_offset(FunctionState &state, const Expression &expressio
 tac::Ref append_pointer_difference(FunctionState &state, const Expression &expression, const BinOpInfo &info) {
   const auto cls = value_class_of(info.result_type, state.layout());
   const auto pointer_class = value_class_of(info.lhs_type, state.layout());
-  const auto element_size = pointee_size(state, expression, info.lhs_type);
   if (!cls || !pointer_class) throw unimplemented(expression);
   // A pointer extends as an unsigned value.
   const tac::Ref lhs = append_integer_cast(state, info.lhs, *pointer_class, *cls, false);
   const tac::Ref rhs = append_integer_cast(state, info.rhs, *pointer_class, *cls, false);
   const tac::Ref bytes = state.builder.append_instruction(tac::Opcode::Sub, *cls, {lhs, rhs});
-  if (element_size == 1) return bytes;
-  const tac::Ref size = state.fn.get_con({static_cast<i64>(element_size)});
+  if (pointee_size(info.lhs_type, state.layout()) == 1) return bytes;
+  const tac::Ref size = lower_pointee_size(state, expression, info.lhs_type, *cls);
   return state.builder.append_instruction(tac::Opcode::Div, *cls, {bytes, size});
 }
 
@@ -266,7 +270,7 @@ bool represents_all_values(IntegerTraits from, IntegerTraits to) noexcept {
   else return !from.is_signed && from.width < to.width;
 }
 
-// Returns the address of an lvalue of any object type, or of the function designated by '*'.
+// Returns the address of an lvalue, of a member of a record rvalue, or of the function designated by '*'.
 tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   const Expression &inner = ignore_parens(lvalue);
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
@@ -282,18 +286,26 @@ tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   else if (const auto *literal = std::get_if<StringLiteral>(&inner.node))
     return symbol_address(state, get_or_create_string_symbol(state.module_state, *literal));
   else if (const auto *access = std::get_if<MemberAccessExpression>(&inner.node)) {
-    if (access->member->width) throw LowerError{LowerErrorCode::BitFieldMember, inner.site};
-    return append_offset_address(state, lower_lvalue_address(state, *access->operand), access->member->offset);
+    // A record rvalue with an array member denotes an object with temporary lifetime (C23 6.2.4p8).
+    const bool is_lvalue = access->operand->category == ValueCategory::LValue;
+    const tac::Ref record =
+        is_lvalue ? lower_lvalue_address(state, *access->operand) : lower_record_value(state, *access->operand);
+    return append_offset_address(state, record, access->member->offset);
   } else if (std::holds_alternative<CompoundLiteral>(inner.node)) return lower_compound_literal(state, inner);
   else throw unimplemented(inner);
 }
 
-// Returns the address, access and flags of a scalar lvalue.
-LValue lower_lvalue(FunctionState &state, const Expression &lvalue) {
-  const Expression &inner = ignore_parens(lvalue);
-  const auto access = object_access(inner.type.type, state.layout());
-  if (!access) throw unimplemented(inner);
-  return LValue{lower_lvalue_address(state, inner), *access, memory_flags(inner.type.qualifiers)};
+// Returns the lvalue of a bit-field member, given the address of its record.
+LValue lower_bit_field_lvalue(FunctionState &state, const Expression &expression, const MemberAccessExpression &access,
+                              tac::Ref record) {
+  const auto object = object_access(expression.type.type, state.layout());
+  if (!object) throw unimplemented(expression);
+  const auto &record_type = *std::get<const RecordType *>(access.operand->type.type);
+  const auto accesses = bit_field_accesses(record_type, *access.member, state.layout());
+  return LValue{.address = append_offset_address(state, record, accesses.front().storage_offset),
+                .access = *object,
+                .flags = memory_flags(expression.type.qualifiers),
+                .bit_field_accesses = accesses};
 }
 
 // Returns the address of the function that an identifier designates, or nullopt if the expression is not such an
@@ -304,6 +316,7 @@ std::optional<tac::Ref> function_address(FunctionState &state, const Expression 
   const auto *type = std::get_if<const FunctionType *>(&inner.type.type);
   if (!reference || !type) return std::nullopt;
   const auto symbol = state.module_state.get_or_create_function_symbol(reference->entity, reference->name, **type);
+  if (reference->is_noreturn) state.module_state.noreturn_functions.insert(symbol);
   return symbol_address(state, symbol);
 }
 
@@ -314,11 +327,95 @@ tac::Ref lower_address_of(FunctionState &state, const Expression &operand) {
   else return lower_lvalue_address(state, operand);
 }
 
-// Returns the Ref of a load from the object designated by an lvalue.
-tac::Ref append_load(FunctionState &state, const LValue &lvalue) {
-  const auto load =
-      tac::Operation::memory(tac::Opcode::Load, sub_word_type(lvalue.access).value_or(tac::DataType{}), lvalue.flags);
-  return state.builder.append_instruction(load, lvalue.access.cls, {lvalue.address});
+// Returns the Ref of a value shifted by a constant.
+tac::Ref append_constant_shift(FunctionState &state, tac::Opcode opcode, tac::Ref value, u16 amount,
+                               tac::ValueClass cls) {
+  if (amount == 0) return value;
+  return state.builder.append_instruction(opcode, cls, {value, state.fn.get_con({i64{amount}})});
+}
+
+// Returns the Ref of a value's low bits, sign- or zero-extended to fill a class.
+tac::Ref append_low_bits(FunctionState &state, tac::Ref value, u16 width, bool is_signed, tac::ValueClass cls) {
+  const auto unused = static_cast<u16>(tac::width_of(cls) - width);
+  const tac::DataType type = integer_data_type(is_signed, static_cast<u8>(width));
+  if (unused == 0) return value;
+  // An Ext reads its operand in the promoted class of its data type.
+  else if (tac::is_valid(type) && tac::promoted_class(type, state.layout()) == cls)
+    return append_extension(state, value, type, cls);
+  else if (is_signed) {
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, value, unused, cls);
+    return append_constant_shift(state, tac::Opcode::Sar, shifted, unused, cls);
+  }
+  const tac::Ref mask = state.fn.get_con({static_cast<i64>(bits::mask_bits(static_cast<u8>(width)))});
+  return state.builder.append_instruction(tac::Opcode::And, cls, {value, mask});
+}
+
+// Returns the Ref of the bit-field part in a loaded integer, sign- or zero-extended.
+tac::Ref append_bit_field_extraction(FunctionState &state, const BitFieldAccess &field, tac::Ref loaded) {
+  const tac::ValueClass cls = field.storage.cls;
+  // The load extends to the class, so a part ending at the load's top bit needs no other extension.
+  const bool is_extended = field.bit_position + field.width == field.storage.load.bits;
+  if (field.storage.load.encoding == tac::Encoding::Signed) {
+    const auto left = static_cast<u16>(is_extended ? 0 : tac::width_of(cls) - field.bit_position - field.width);
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, loaded, left, cls);
+    return append_constant_shift(state, tac::Opcode::Sar, shifted, left + field.bit_position, cls);
+  }
+  const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shr, loaded, field.bit_position, cls);
+  return is_extended ? shifted : append_low_bits(state, shifted, field.width, false, cls);
+}
+
+// Returns the Ref of the loaded integer with its bit-field part replaced by the low bits of a value.
+tac::Ref append_bit_field_insertion(FunctionState &state, const BitFieldAccess &field, tac::Ref loaded,
+                                    tac::Ref value) {
+  const tac::ValueClass cls = field.storage.cls;
+  const u64 field_mask = bits::mask_bits(static_cast<u8>(field.width)) << field.bit_position;
+  const u64 other_bits = bits::mask_bits(field.storage.load.bits) & ~field_mask;
+  const tac::Ref cleared = state.builder.append_instruction(tac::Opcode::And, cls,
+                                                            {loaded, state.fn.get_con({static_cast<i64>(other_bits)})});
+  const tac::Ref masked = append_low_bits(state, value, field.width, false, cls);
+  const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, masked, field.bit_position, cls);
+  return state.builder.append_instruction(tac::Opcode::Or, cls, {cleared, shifted});
+}
+
+// Returns the storage loaded and stored by one access of a bit-field.
+LValue storage_lvalue(FunctionState &state, const LValue &lvalue, const BitFieldAccess &access) {
+  const u64 distance = access.storage_offset - lvalue.bit_field_accesses.front().storage_offset;
+  return {append_offset_address(state, lvalue.address, distance), access.storage, lvalue.flags};
+}
+
+// Returns the Ref of a bit-field's value, joining the parts loaded by its accesses.
+tac::Ref append_bit_field_load(FunctionState &state, const LValue &lvalue) {
+  const tac::ValueClass cls = lvalue.access.cls;
+  std::optional<tac::Ref> value;
+  for (const BitFieldAccess &access : lvalue.bit_field_accesses) {
+    const tac::Ref loaded = append_load(state, storage_lvalue(state, lvalue, access));
+    const tac::Ref extracted = append_bit_field_extraction(state, access, loaded);
+    const tac::Ref part = append_integer_cast(state, extracted, access.storage.cls, cls,
+                                              access.storage.load.encoding == tac::Encoding::Signed);
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, part, access.value_position, cls);
+    value = value ? state.builder.append_instruction(tac::Opcode::Or, cls, {*value, shifted}) : shifted;
+  }
+  return value.value();
+}
+
+// Appends a store for each access of a bit-field. Returns the value that the bit-field then has.
+tac::Ref append_bit_field_store(FunctionState &state, tac::Ref value, const LValue &target) {
+  const tac::ValueClass cls = target.access.cls;
+  const bool is_signed = target.access.load.encoding == tac::Encoding::Signed;
+  u16 width = 0;
+  for (const BitFieldAccess &access : target.bit_field_accesses) {
+    LValue storage = storage_lvalue(state, target, access);
+    // Load the storage unsigned, since the insertion clears the bits above the part.
+    storage.access.load.encoding = tac::Encoding::Unsigned;
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shr, value, access.value_position, cls);
+    const tac::Ref converted = append_integer_cast(state, shifted, cls, storage.access.cls, is_signed);
+    const bool fills_storage = access.width == storage.access.load.bits;
+    const tac::Ref stored =
+        fills_storage ? converted : append_bit_field_insertion(state, access, append_load(state, storage), converted);
+    append_store(state, stored, storage);
+    width += access.width;
+  }
+  return append_low_bits(state, value, width, is_signed, cls);
 }
 
 // Returns the Ref of a value converted between integer and pointer types. If a sub-word destination cannot hold every
@@ -346,6 +443,8 @@ tac::Ref lower_scalar_conversion(FunctionState &state, const Expression &express
 // effects, and return the null Ref (C23 6.3.2.2p1).
 tac::Ref lower_conversion(FunctionState &state, const Expression &expression, const Conversion &conversion) {
   const Expression &operand = *conversion.operand;
+  if (conversion.kind == ConversionKind::Explicit)
+    lower_variably_modified_type(state, expression.type.type, conversion.typeof_operand);
   if (is_void(expression.type.type)) {
     lower_any_expression(state, operand);
     return {};
@@ -374,13 +473,11 @@ CompoundAssignmentResult append_compound_assignment(FunctionState &state, const 
   const auto lhs = lower_scalar_conversion(state, expression, loaded, target.type.type, computation_lhs);
   const BinOpInfo info{op, lhs, rhs, computation_lhs, rhs_type, computation_result};
   const auto result = append_binary_operation(state, expression, info);
-  const auto stored = lower_scalar_conversion(state, expression, result, computation_result, target.type.type);
-  append_store(state, stored, lvalue);
-  return CompoundAssignmentResult{loaded, stored};
+  const auto converted = lower_scalar_conversion(state, expression, result, computation_result, target.type.type);
+  return CompoundAssignmentResult{loaded, append_store(state, converted, lvalue)};
 }
 
-// Returns the Ref stored by a compound assignment (C23 6.5.16.2p4). Lower the right operand before loading the target,
-// since C23 6.5.16p3 leaves the operand evaluations unsequenced.
+// Lower the right operand before loading the target, since C23 6.5.16p3 leaves the evaluations unsequenced.
 tac::Ref lower_compound_assignment(FunctionState &state, const Expression &expression,
                                    const AssignmentExpression &assignment) {
   const auto value = lower_right_operand(state, *assignment.op, *assignment.value);
@@ -393,9 +490,9 @@ tac::Ref lower_compound_assignment(FunctionState &state, const Expression &expre
 // Appends a load of a scalar member of a record rvalue (e.g., f().m).
 tac::Ref lower_rvalue_member(FunctionState &state, const Expression &expression, const MemberAccessExpression &access) {
   const auto object = object_access(expression.type.type, state.layout());
-  if (access.member->width) throw LowerError{LowerErrorCode::BitFieldMember, expression.site};
-  else if (!object) throw unimplemented(expression);
+  if (!object) throw unimplemented(expression);
   const auto record = lower_record_value(state, *access.operand);
+  if (access.member->width) return append_load(state, lower_bit_field_lvalue(state, expression, access, record));
   const LValue member{append_offset_address(state, record, access.member->offset), *object, {}};
   return append_load(state, member);
 }
@@ -410,14 +507,13 @@ tac::Ref lower_record_assignment(FunctionState &state, const AssignmentExpressio
   return destination;
 }
 
-// Returns the Ref stored by an assignment, which is the value of the expression (C23 6.5.16p3).
+// Returns the target's value after an assignment (C23 6.5.16p3).
 tac::Ref lower_assignment(FunctionState &state, const Expression &expression, const AssignmentExpression &assignment) {
   if (assignment.op) return lower_compound_assignment(state, expression, assignment);
   else if (is_record(expression.type.type)) return lower_record_assignment(state, assignment);
   const auto value = lower_expression(state, *assignment.value);
   const auto target = lower_lvalue(state, *assignment.target);
-  append_store(state, value, target);
-  return value;
+  return append_store(state, value, target);
 }
 
 // Returns the Ref loaded by a postfix '++' or '--' and the Ref stored by a prefix '++' or '--' (C23 6.5.2.4p2,
@@ -440,6 +536,8 @@ tac::Ref lower_comma(FunctionState &state, const CommaExpression &comma) {
 }
 } // namespace
 
+LowerError unimplemented(const Expression &expression) { return {LowerErrorCode::Expression, expression.site}; }
+
 tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset) {
   const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
   return state.builder.append_offset_address(pointer, base, static_cast<i64>(offset));
@@ -459,9 +557,10 @@ tac::Ref lower_expression(FunctionState &state, const Expression &expression) {
     return lower_integer_constant(state, expression, constant->value);
   else if (const auto *enumeration_constant = std::get_if<EnumerationConstant>(&expression.node))
     return lower_integer_constant(state, expression, enumeration_constant->value);
-  // Array bounds are constant, so sizeof and alignof yield a constant and skip the operand (C23 6.5.3.4p2, p3).
+  // Only the size of a variable length array evaluates the operand (C23 6.5.3.4p2, p3).
   else if (const auto *sizeof_alignof = std::get_if<SizeofAlignofExpression>(&expression.node))
-    return lower_integer_constant(state, expression, sizeof_alignof->value);
+    return sizeof_alignof->value ? lower_integer_constant(state, expression, *sizeof_alignof->value)
+                                 : lower_variable_sizeof(state, *sizeof_alignof);
   else if (const Expression &inner = ignore_parens(expression); &inner != &expression)
     return lower_expression(state, inner);
   else if (const auto *binary = std::get_if<BinaryExpression>(&expression.node))
@@ -483,8 +582,20 @@ tac::Ref lower_expression(FunctionState &state, const Expression &expression) {
     return lower_call(state, expression, *call);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&expression.node))
     return lower_rvalue_member(state, expression, *access);
+  else if (const auto *start = std::get_if<VaStartExpression>(&expression.node)) return lower_va_start(state, *start);
+  else if (const auto *fetch = std::get_if<VaArgExpression>(&expression.node))
+    return lower_va_arg(state, expression, *fetch);
+  else if (const auto *end = std::get_if<VaEndExpression>(&expression.node)) return lower_va_end(state, *end);
+  else if (const auto *copy = std::get_if<VaCopyExpression>(&expression.node)) return lower_va_copy(state, *copy);
+  // A void expression has no value to load (C23 6.3.2.2p1).
+  else if (const auto *indirection = std::get_if<IndirectionExpression>(&expression.node);
+           indirection && is_void(expression.type.type)) {
+    lower_any_expression(state, *indirection->operand);
+    return {};
+  }
   // nullptr has the object representation of a null void * (C23 7.21.2p3). That is all bits zero on our targets.
-  else if (std::holds_alternative<NullptrConstant>(expression.node)) return tac::zero_con;
+  else if (std::holds_alternative<NullptrConstant>(expression.node))
+    return tac::zero_con;
   else throw unimplemented(expression);
 }
 
@@ -497,7 +608,9 @@ tac::Ref lower_record_value(FunctionState &state, const Expression &expression) 
     return lower_lvalue_address(state, *value);
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
              std::holds_alternative<CallExpression>(value->node) ||
-             std::holds_alternative<CommaExpression>(value->node))
+             std::holds_alternative<VaArgExpression>(value->node) ||
+             std::holds_alternative<CommaExpression>(value->node) ||
+             std::holds_alternative<ConditionalExpression>(value->node))
     return lower_expression(state, *value);
   else if (const auto *access = std::get_if<MemberAccessExpression>(&value->node))
     return append_offset_address(state, lower_record_value(state, *access->operand), access->member->offset);
@@ -521,14 +634,33 @@ tac::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand
 
 tac::Ref lower_any_expression(FunctionState &state, const Expression &expression) {
   if (is_record(expression.type.type)) return lower_record_value(state, expression);
+  else if (expression.category == ValueCategory::FunctionDesignator) return lower_address_of(state, expression);
   else if (is_array(expression.type.type) && expression.category == ValueCategory::LValue)
     return lower_lvalue_address(state, expression);
   else return lower_lvalue_conversion(state, expression);
 }
 
-void append_store(FunctionState &state, tac::Ref value, const LValue &target) {
+LValue lower_lvalue(FunctionState &state, const Expression &lvalue) {
+  const Expression &inner = ignore_parens(lvalue);
+  if (const auto *member = std::get_if<MemberAccessExpression>(&inner.node); member && member->member->width)
+    return lower_bit_field_lvalue(state, inner, *member, lower_lvalue_address(state, *member->operand));
+  const auto access = object_access(inner.type.type, state.layout());
+  if (!access) throw unimplemented(inner);
+  return LValue{lower_lvalue_address(state, inner), *access, memory_flags(inner.type.qualifiers)};
+}
+
+tac::Ref append_load(FunctionState &state, const LValue &lvalue) {
+  if (!lvalue.bit_field_accesses.empty()) return append_bit_field_load(state, lvalue);
+  const auto load =
+      tac::Operation::memory(tac::Opcode::Load, sub_word_type(lvalue.access).value_or(tac::DataType{}), lvalue.flags);
+  return state.builder.append_instruction(load, lvalue.access.cls, {lvalue.address});
+}
+
+tac::Ref append_store(FunctionState &state, tac::Ref value, const LValue &target) {
+  if (!target.bit_field_accesses.empty()) return append_bit_field_store(state, value, target);
   const tac::DataType type{tac::Encoding::Bits, target.access.load.bits};
   state.builder.append_store(type, value, target.address, target.flags);
+  return value;
 }
 
 } // namespace pepp::tc::c

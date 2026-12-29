@@ -46,3 +46,22 @@ define @k\(\) -> i16 \{
 \^bb4\(%3: i16\):
   ret %3
 \}
+define @m\(%p: i16\) \{
+#...
+\^bb1:
+  %1 = load %p\.addr : .*
+  jump \^bb3\(%1\)
+\^bb2:
+  %2 = call @make\(\) : .*
+  jump \^bb3\(%2\)
+\^bb3\(%3: i16\):
+#...
+  brif %5, \^bb4, \^bb5
+\^bb4:
+  %6 = call @f\(\) : .*
+  jump \^bb6
+\^bb5:
+  jump \^bb6
+\^bb6:
+  ret
+\}

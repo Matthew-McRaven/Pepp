@@ -78,6 +78,9 @@ TEST_CASE("C object layout derives size and alignment from the target",
 
     CHECK(layout_of(builtins.get(BuiltinKind::Void)) == std::unexpected(LayoutError::Unsized));
     CHECK(layout_of(array_of(int_type, std::nullopt)) == std::unexpected(LayoutError::Unsized));
+    const TypeRef star_array = *types.array_of({.element = int_type, .is_variable = true});
+    CHECK(layout_of(array_of({star_array, {}}, 2)) == std::unexpected(LayoutError::VariableSize));
+    CHECK(type_alignment(star_array, layout) == layout.int_t.align);
     CHECK(layout_of(*types.function_of(int_type, {}, Prototype::Fixed)) == std::unexpected(LayoutError::Unsized));
     const u64 size_limit = bits::mask(layout.int_spec(layout.size_type).size);
     CHECK(layout_of(array_of(int_type, size_limit)) == std::unexpected(LayoutError::TooLarge));

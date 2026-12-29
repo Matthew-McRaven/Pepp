@@ -246,9 +246,13 @@ std::optional<TypeRef> integer_promotion(TypeRef type, const BuiltinTypes &built
 }
 
 TypeRef bit_field_promotion(TypeRef type, u16 width, const BuiltinTypes &builtins) noexcept {
-  if (const auto operand = integer_operand(type))
-    return promote({{width, operand->traits.is_signed}, type, operand->rank}, builtins).type;
-  else return type;
+  const auto operand = integer_operand(type);
+  if (!operand) return type;
+  const auto int_type = standard_integer(builtins.get(IntKind::Int));
+  // C23 6.3.1.1p2 promotes no bit-field of type long or long long. GCC and Clang promote one no wider than int.
+  const bool is_promoted = operand->rank != StandardIntRank::None && width <= int_type.traits.width;
+  const auto rank = is_promoted ? StandardIntRank::Int : operand->rank;
+  return promote({{width, operand->traits.is_signed}, operand->type, rank}, builtins).type;
 }
 
 TypeRef default_argument_promotion(TypeRef type, const BuiltinTypes &builtins) noexcept {

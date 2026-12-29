@@ -51,7 +51,7 @@ bool is_word_in_memory(const ValueLocation &location) {
 void copy(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref from, tac::TmpID to, tac::ProgramPoint point) {
   if (from == tac::Ref::tmp(to)) return;
   else if (const regalloc::RegisterID reg = vrm.assigned_register(to)) return load(vrm, builder, from, reg);
-  const ScratchRegister value = register_for_value(vrm, builder, from, point);
+  const ScratchRegister value = register_for_value(vrm, builder, vrm.location_of(from), point);
   load(vrm, builder, from, value.reg);
   builder.append_instruction(STW, value.reg, vrm.slot_location(to));
   if (value.pushed) builder.pop(value.reg);
@@ -172,6 +172,20 @@ void select_indexed_store(const VirtRegMap &vrm, MachineIRBuilder &builder, cons
   if (a_pushed) restore(vrm, builder, register_a, point);
 }
 
+// Stores the low bytes of the value. Callers must not pass a pointer holding only its index.
+void append_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const ValueLocation &value,
+                  const ValueLocation &pointer, u8 bytes, tac::ProgramPoint point) {
+  const ScratchRegister scratch = register_for_value(vrm, builder, value, point);
+  // Push the pointer if it is in A, or if loading the value would overwrite it.
+  const bool pointer_pushed = pointer.reg == register_a || (pointer.reg == scratch.reg && !value.reg);
+  if (pointer_pushed) builder.push(pointer.reg);
+  load(builder, value, scratch.reg);
+  builder.append_instruction(store_behavior(bytes), scratch.reg,
+                             memory_location(pointer_pushed ? builder.stack_location() : pointer));
+  if (pointer_pushed) builder.drop_word();
+  if (scratch.pushed) builder.pop(scratch.reg);
+}
+
 void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
   const tac::Ref value = ins.args[0];
   // Append nothing to store undef, since any value will do. If volatile, the store must still access memory.
@@ -179,18 +193,11 @@ void select_store(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::I
   else if (tac::load_store_size(ins) > word_bytes) return select_wide_access(vrm, builder, ins, point);
   else if (const auto indexed = vrm.indexed_location(ins.args[1]))
     return select_indexed_store(vrm, builder, ins, point, *indexed);
-  const u8 bytes = access_bytes(ins);
+  append_store(vrm, builder, vrm.location_of(value), vrm.location_of(ins.args[1]), access_bytes(ins), point);
+}
 
-  const ScratchRegister scratch = register_for_value(vrm, builder, value, point);
-  // Push the pointer if it is in A, or if loading the value would overwrite it.
-  const ValueLocation address = vrm.location_of(ins.args[1]);
-  const bool pointer_pushed = address.reg == register_a || (address.reg == scratch.reg && !vrm.location_of(value).reg);
-  if (pointer_pushed) builder.push(address.reg);
-  load(vrm, builder, value, scratch.reg);
-  builder.append_instruction(store_behavior(bytes), scratch.reg,
-                             memory_location(pointer_pushed ? builder.stack_location() : address));
-  if (pointer_pushed) builder.drop_word();
-  if (scratch.pushed) builder.pop(scratch.reg);
+void select_vastart(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  append_store(vrm, builder, vrm.unnamed_arguments_address(), vrm.location_of(ins.args[0]), word_bytes, point);
 }
 
 // Clears the register's high byte. Callers must pass a value of at most a word.
@@ -314,8 +321,7 @@ ScratchRegister scavenge_register(const VirtRegMap &vrm, MachineIRBuilder &build
   return {.reg = register_a, .pushed = true};
 }
 
-void load(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref, regalloc::RegisterID reg) {
-  const ValueLocation from = vrm.location_of(ref);
+void load(MachineIRBuilder &builder, const ValueLocation &from, regalloc::RegisterID reg) {
   if (from.reg) builder.copy_register(from.reg, reg);
   else if (!from.slot_address) builder.append_instruction(LDW, reg, from);
   // MOVSPA writes only A, so compute a slot address there.
@@ -328,9 +334,9 @@ void load(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref, regall
   }
 }
 
-ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref ref,
+ScratchRegister register_for_value(const VirtRegMap &vrm, MachineIRBuilder &builder, const ValueLocation &value,
                                    tac::ProgramPoint point) {
-  if (const regalloc::RegisterID reg = vrm.location_of(ref).reg) return {reg};
+  if (value.reg) return {value.reg};
   else return scavenge_register(vrm, builder, point);
 }
 
@@ -415,10 +421,11 @@ void InstructionSelector::select(const VirtRegMap &vrm, tac::ProgramPoint point)
   // The frame layout already reserves an Alloc's memory.
   case tac::Opcode::Alloc: [[fallthrough]];
   case tac::Opcode::Nop: return;
-  // A store, blit or call has an effect even if nothing reads a result.
+  // A store, blit or vastart has no result, and a call has an effect even if nothing reads its result.
   case tac::Opcode::Store: return select_store(vrm, _builder, ins, point);
   case tac::Opcode::Blit: return select_blit(vrm, _builder, ins, point);
   case tac::Opcode::Call: return select_call(vrm, _builder, ins, point);
+  case tac::Opcode::Vastart: return select_vastart(vrm, _builder, ins, point);
   case tac::Opcode::Load: return select_result(select_load);
   case tac::Opcode::Add: [[fallthrough]];
   case tac::Opcode::Sub: [[fallthrough]];

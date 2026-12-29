@@ -41,6 +41,7 @@
 
 #include <optional>
 #include "core/langs/c/ast/translation_unit.hpp"
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -86,7 +87,14 @@ struct DeclarationSpecifiers {
   u8 alignment = 0;
   // Unset unless a struct, union or enum specifier gives the type.
   std::optional<TagUse> tag_use;
+  // The attributes that appertain to each declared entity (C23 6.7p7).
+  AttributeSpecifiers attributes = {};
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
+
+// Set the attributes written before the specifiers, keeping those of the GNU attributes among the specifiers.
+void add_leading_attributes(DeclarationSpecifiers &specifiers, const AttributeSpecifiers &attributes);
 
 // Returns the specifier's storage class, or None for Typedef and Auto. A block-scope object with None has automatic
 // storage duration.
@@ -136,14 +144,14 @@ bool add_qualifier(TypeQualifiers &qualifiers, Keyword keyword);
 std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileContext &ctx);
 // Returns the type of an undiagnosed typedef name, otherwise nullopt.
 std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols);
-// Returns true for an undiagnosed specifier keyword or typedef name.
+// Returns true if the token is an undiagnosed specifier keyword or typedef name, or starts a GNU attribute.
 bool starts_specifier(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols);
-// <declaration-specifiers> ::= <declaration-specifier>+ (C23 6.7)
+// <declaration-specifiers> ::= (<gnu-attributes> <declaration-specifier>)+ <gnu-attributes> (C23 6.7)
 // Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations and an invalid _BitInt
 // width.
 DeclarationSpecifiers parse_declaration_specifiers(ParserState &parser);
 
-// <specifier-qualifier-list> ::= <type-specifier-qualifier>+ (C23 6.7.2.1)
+// <specifier-qualifier-list> ::= (<gnu-attributes> <type-specifier-qualifier>)+ <gnu-attributes> (C23 6.7.2.1)
 // Return the leading specifiers as parse_declaration_specifiers does, but reject storage-class and function
 // specifiers, and 'enum' <identifier> <enum-type-specifier> without an enumerator list.
 DeclarationSpecifiers parse_specifier_qualifier_list(ParserState &parser);

@@ -24,11 +24,13 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns the operand converted to the unqualified version of the type (C23 6.5.4p5).
-Expression apply_cast(const SourceSite &open, QualifiedType type, const Expression &operand, CompileContext &ctx) {
+Expression apply_cast(const SourceSite &open, const TypeName &name, const Expression &operand, CompileContext &ctx) {
+  const TypeRef type = name.type.type;
   const auto value = convert_to_rvalue(operand, ctx);
-  if (!can_cast(type.type, value.type.type)) throw ParseError{ParseErrorCode::InvalidCast, open};
-  const Conversion node{ctx.long_arena().make<Expression>(value), ConversionKind::Explicit};
-  return Expression{{type.type, {}}, ValueCategory::RValue, open, node};
+  if (!can_cast(type, value.type.type)) throw ParseError{ParseErrorCode::InvalidCast, open};
+  const Conversion node{ctx.long_arena().make<Expression>(value), ConversionKind::Explicit,
+                        name.specifiers.typeof_operand};
+  return Expression{{type, {}}, ValueCategory::RValue, open, node};
 }
 
 } // namespace
@@ -39,7 +41,7 @@ Expression parse_cast_expression(ParserState &parser) {
   const auto type_or_literal = parse_type_name_or_compound_literal(parser);
   if (const auto *literal = std::get_if<Expression>(&type_or_literal)) return *literal;
   const auto operand = parse_cast_expression(parser);
-  return apply_cast(open, std::get<QualifiedType>(type_or_literal), operand, parser.ctx);
+  return apply_cast(open, std::get<TypeName>(type_or_literal), operand, parser.ctx);
 }
 
 } // namespace pepp::tc::c

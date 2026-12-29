@@ -46,6 +46,10 @@ struct DeclarationStatement {
   // The objects and functions in declarator order, owned by the long arena. Empty for a declaration of neither (e.g., a
   // typedef).
   std::span<const Declaration> declarations;
+  // The variably modified typedef types, in declarator order. Execution evaluates their sizes (C23 6.7.8p3).
+  std::span<const TypeRef> typedef_types = {};
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // An expression or null statement (C23 6.8.3p1).

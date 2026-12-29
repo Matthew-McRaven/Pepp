@@ -34,6 +34,7 @@
 namespace pepp::tc::c {
 
 class BuiltinTypes;
+struct Token;
 class TypeTable;
 
 // One compilation run. Call reset() to reuse the layout, options and virtual files for the next.
@@ -105,5 +106,8 @@ private:
   u32 _counter = 0;
   u32 _entity_count = 0;
 };
+
+// Returns the keyword spelled by the token, or nullopt. Pass only expanded tokens, since keywords may be macro names.
+std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx);
 
 } // namespace pepp::tc::c

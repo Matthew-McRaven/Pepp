@@ -86,6 +86,8 @@ struct IdentifierReference {
   // type for an arithmetic object, or the checked initializer for an array, structure, union, pointer or nullptr_t
   // object (C23 6.6p7). An empty list holds zero (C23 6.7.10p11). Owned by the long arena.
   const Initializer *named_constant;
+  // True for a function that never returns (C23 6.7.4p8).
+  bool is_noreturn = false;
 };
 
 // A compound literal, an lvalue for the unnamed object it provides (C23 6.5.2.5p5, p6). An array of unknown size takes
@@ -104,6 +106,8 @@ struct CompoundLiteral {
   // literal, or the checked initializer for an array, structure, union, pointer or nullptr_t literal (C23 6.6p6). Owned
   // by the long arena.
   const Initializer *named_constant;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // A binary operation (C23 6.5.5 to 6.5.14).
@@ -188,10 +192,13 @@ struct SizeofAlignofExpression {
   SizeofAlignofOp op;
   // The type being measured, either written as a type name or taken from the operand expression.
   QualifiedType operand_type;
-  // The operand of 'sizeof', or null for a type name. Never evaluated. Owned by the long arena.
+  // The operand of 'sizeof', or null for a type name. Evaluated only if its type is a variable length array type (C23
+  // 6.5.3.4p2). Owned by the long arena.
   const Expression *operand;
-  // The size or alignment in bytes.
-  u64 value;
+  // The size or alignment in bytes. Unset for the size of a variable length array.
+  std::optional<u64> value;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 // A comma operation, which has the type and value of its right operand (C23 6.5.17p2).
@@ -233,6 +240,34 @@ struct CallExpression {
   std::span<const Expression *const> arguments;
 };
 
+// A va_start expression, which has type void (C23 7.16.1.4p1).
+struct VaStartExpression {
+  // The va_list lvalue to initialize. Never null. Owned by the long arena.
+  const Expression *list;
+};
+
+// A va_arg expression, which has the type written as its second argument (C23 7.16.1.1p2).
+struct VaArgExpression {
+  // The va_list lvalue to read and advance. Never null. Owned by the long arena.
+  const Expression *list;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
+};
+
+// A va_end expression, which has type void (C23 7.16.1.3p1).
+struct VaEndExpression {
+  // The va_list lvalue. Never null. Owned by the long arena.
+  const Expression *list;
+};
+
+// A va_copy expression, which has type void (C23 7.16.1.2p1).
+struct VaCopyExpression {
+  // The va_list lvalue to initialize. Never null. Owned by the long arena.
+  const Expression *destination;
+  // The va_list value. Never null. Owned by the long arena.
+  const Expression *source;
+};
+
 // An implicit conversion comes from an operator or assignment (C23 6.3), an explicit conversion from a cast
 // (C23 6.5.4), and a decay from an array or function designator operand (C23 6.3.2.1p3, p4).
 enum class ConversionKind : u8 { Implicit, Explicit, Decay };
@@ -243,14 +278,17 @@ struct Conversion {
   // Never null. Owned by the long arena.
   const Expression *operand;
   ConversionKind kind;
+  // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
+  const Expression *typeof_operand = nullptr;
 };
 
 using ExpressionNode =
     std::variant<IntegerConstant, EnumerationConstant, FloatingConstant, NullptrConstant, StringLiteral,
                  EmbedExpression, IdentifierReference, UnaryExpression, ParenthesizedExpression, BinaryExpression,
                  ConditionalExpression, AssignmentExpression, CommaExpression, SizeofAlignofExpression,
-                 AddressOfExpression, IndirectionExpression, MemberAccessExpression, CallExpression,
-                 IncrementExpression, Conversion, GenericSelectionExpression, CompoundLiteral>;
+                 AddressOfExpression, IndirectionExpression, MemberAccessExpression, CallExpression, VaStartExpression,
+                 VaArgExpression, VaEndExpression, VaCopyExpression, IncrementExpression, Conversion,
+                 GenericSelectionExpression, CompoundLiteral>;
 
 // An expression is an lvalue if it potentially designates an object (C23 6.3.2.1p1) and a function designator if it
 // has function type (C23 6.3.2.1p4). Any other expression is an rvalue.

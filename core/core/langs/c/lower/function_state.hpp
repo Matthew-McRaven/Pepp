@@ -25,6 +25,7 @@
 #include "core/compile/target/data_layout.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
+#include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
@@ -54,6 +55,8 @@ struct FunctionState {
   tac::Block *entry;
   // The address of the stack slot of each automatic object, by entity.
   std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> slots;
+  // The address of the size_t slot of each evaluated size expression.
+  std::unordered_map<const Expression *, tac::Ref> size_slots;
   // The number of allocs at the front of the entry block, where promote looks for them.
   u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.

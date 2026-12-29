@@ -18,6 +18,7 @@
 #pragma once
 
 #include <optional>
+#include <vector>
 #include "core/compile/ir_tac/data_type.hpp"
 #include "core/compile/ir_tac/operation.hpp"
 #include "core/compile/ir_tac/value_class.hpp"
@@ -26,6 +27,9 @@
 #include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
+
+// Returns the layout of an object's type, which the parser has checked to be complete and at most SIZE_MAX bytes.
+ObjectLayout complete_object_layout(TypeRef type, const DataLayout &layout);
 
 // Returns the class of a temporary holding a pointer, nullptr_t or an integer type with no padding bits (e.g., int), or
 // nullopt for any other type (e.g., double). _Bool, the character types and any other integer of rank at most int
@@ -62,5 +66,23 @@ tac::DataType abi_type(const ObjectAccess &access) noexcept;
 // Returns the access of an object whose type is a pointer or an integer with a value class, or nullopt for any other
 // type.
 std::optional<ObjectAccess> object_access(TypeRef type, const DataLayout &layout) noexcept;
+
+// A load or store of a whole bit-field, or of one part.
+struct BitFieldAccess {
+  // Signed or unsigned like the bit-field for the part with the sign bit, otherwise unsigned.
+  ObjectAccess storage;
+  // In bytes from the start of the record.
+  u64 storage_offset;
+  // The distance in bits from the least significant bit of the loaded integer to that of the part.
+  u16 bit_position;
+  // The distance in bits from the least significant bit of the bit-field's value to that of the part.
+  u16 value_position;
+  u16 width;
+};
+
+// Returns the accesses of a bit-field inside its record, or none if its type has no value class. Returns two if no
+// power-of-two size fits (e.g., 20 bits in a 3-byte record).
+std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const Member &member,
+                                               const DataLayout &layout);
 
 } // namespace pepp::tc::c

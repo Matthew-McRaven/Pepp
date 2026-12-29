@@ -24,11 +24,14 @@
 
 namespace pepp::tc::c {
 
-// <struct-or-union-specifier> ::= <struct-or-union> [<identifier>] '{' <member-declaration-list> '}'
-//                             | <struct-or-union> <identifier> (C23 6.7.2.1)
-// Return the specifier's record, declaring an unseen tag and completing the record from any member list. Callers must
-// consume the keyword first.
-TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keyword, SourceSite keyword_site);
+// <struct-or-union-specifier> ::=
+//     <struct-or-union> [<attribute-specifier-sequence>] [<identifier>] '{' <member-declaration-list> '}'
+//   | <struct-or-union> [<attribute-specifier-sequence>] <identifier> (C23 6.7.2.1)
+// Return the specifier's record, declaring an unseen tag and completing the record from any member list. Without a
+// member list, attributes make the specifier declare its tag even if one is visible. Callers must consume the keyword
+// and any attributes first.
+TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keyword, SourceSite keyword_site,
+                                             bool has_attributes);
 
 // Returns true if the next tokens are 'struct' or 'union', a tag and ';'. Consumes nothing.
 bool starts_forward_declaration(Cursor &tokens, const CompileContext &ctx);

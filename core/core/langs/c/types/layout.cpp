@@ -47,7 +47,8 @@ std::expected<ObjectLayout, LayoutError> layout_of(const PointerType &type, cons
 }
 
 std::expected<ObjectLayout, LayoutError> layout_of(const ArrayType &type, const DataLayout &layout) noexcept {
-  if (!type.count) return std::unexpected(LayoutError::Unsized);
+  if (type.is_variable) return std::unexpected(LayoutError::VariableSize);
+  else if (!type.count) return std::unexpected(LayoutError::Unsized);
   const auto element = object_layout(type.element.type, layout);
   if (!element) return element;
   else if (element->size != 0 && *type.count > size_max(layout) / element->size)
@@ -95,8 +96,18 @@ std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) 
 }
 
 u32 type_alignment(TypeRef type, const DataLayout &layout) noexcept {
-  const auto object = member_layout(type, layout);
-  return object ? object->align : 0;
+  const auto element = object_layout(strip_array_types({type, {}}).type, layout);
+  return element ? element->align : 0;
+}
+
+u64 bit_position(u64 distance, u64 width, u64 integer_bits, const DataLayout &layout) noexcept {
+  return layout.byte_order == bits::Order::LittleEndian ? distance : integer_bits - distance - width;
+}
+
+u64 data_bit_offset(const Member &member, const DataLayout &layout) {
+  const auto declared = object_layout(member.type.type, layout);
+  if (!declared || !member.width) throw std::logic_error("data_bit_offset: the member is not a bit-field");
+  return 8 * member.offset + bit_position(member.bit_position, *member.width, 8 * declared->size, layout);
 }
 
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
@@ -138,8 +149,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     member.offset = bits::align_down(start, align_bits) / 8;
     if (member.width && width != 0) {
       const u64 allocated = start - 8 * member.offset;
-      const u64 shift = layout.byte_order == bits::Order::LittleEndian ? allocated : unit_bits - allocated - width;
-      member.bit_position = static_cast<u16>(shift);
+      member.bit_position = static_cast<u16>(bit_position(allocated, width, unit_bits, layout));
     }
     end = std::max(end, start + width);
   }

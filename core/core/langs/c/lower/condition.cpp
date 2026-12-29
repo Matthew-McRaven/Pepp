@@ -30,7 +30,7 @@ namespace {
 // Returns the value class of an integer or pointer expression.
 tac::ValueClass require_value_class(const FunctionState &state, const Expression &expression) {
   const auto cls = value_class_of(expression.type.type, state.layout());
-  if (!cls) throw LowerError{LowerErrorCode::Expression, expression.site};
+  if (!cls) throw unimplemented(expression);
   return *cls;
 }
 
@@ -83,7 +83,7 @@ void branch_on_conditional_operator(FunctionState &state, const ConditionalExpre
 } // namespace
 
 tac::Ref lower_condition_value(FunctionState &state, const Expression &condition) {
-  const auto constant = evaluate_arithmetic_constant(condition);
+  const auto constant = evaluate_arithmetic_constant(condition, state.layout());
   const auto *integer = constant ? std::get_if<IntegerValue>(&*constant) : nullptr;
   return integer ? state.fn.get_con({as_signed(*integer)}) : lower_lvalue_conversion(state, condition);
 }
@@ -116,14 +116,18 @@ tac::Ref lower_logical_operator(FunctionState &state, const Expression &expressi
 
 tac::Ref lower_conditional_operator(FunctionState &state, const Expression &expression,
                                     const ConditionalExpression &conditional) {
-  const auto cls = require_value_class(state, expression);
   tac::Block *join = state.fn.new_block({});
-  const tac::Ref result = state.builder.append_block_param(join, cls);
+  tac::Ref result;
+  if (is_record(expression.type.type))
+    result = state.builder.append_block_param(join, tac::pointer_class(state.layout()).value());
+  else if (!is_void(expression.type.type))
+    result = state.builder.append_block_param(join, require_value_class(state, expression));
   const auto operands = branch_to_operands(state, conditional);
   for (const auto &[block, operand] : operands) {
     state.builder.switch_to_block(block);
-    const auto value = lower_lvalue_conversion(state, *operand);
-    state.builder.set_jump(join, {value});
+    const tac::Ref value = lower_any_expression(state, *operand);
+    if (result) state.builder.set_jump(join, {value});
+    else state.builder.set_jump(join, {});
   }
   state.builder.switch_to_block(join);
   return result;

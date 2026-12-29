@@ -22,20 +22,17 @@ namespace pepp::tc::c {
 
 std::string_view to_string(LowerErrorCode code) {
   switch (code) {
-  case LowerErrorCode::VariadicDefinition: return "a variadic function definition";
-  case LowerErrorCode::NoFixedPrototype: return "a call of a function with no fixed prototype";
+  case LowerErrorCode::NoPrototype: return "a call of a function without a prototype";
   case LowerErrorCode::FunctionTypeWithoutValueClass: return "a function type with no value class";
   case LowerErrorCode::Condition: return "this condition";
   case LowerErrorCode::SwitchCondition: return "this switch condition";
   case LowerErrorCode::Expression: return "this expression";
-  case LowerErrorCode::ObjectWithoutSize: return "an object with no size";
   case LowerErrorCode::ObjectWithoutValueClass: return "an object of a type with no value class";
   case LowerErrorCode::ObjectWithoutDataType: return "an object of a size with no data type";
   case LowerErrorCode::AggregateCopySize: return "a type with no layout or a size of 2^24 bytes or more";
   case LowerErrorCode::VolatileAggregate: return "a volatile aggregate";
   case LowerErrorCode::VolatileRecord: return "a volatile record";
   case LowerErrorCode::VolatileAggregateInitializer: return "a volatile aggregate initializer";
-  case LowerErrorCode::BitFieldInitializer: return "a bit-field initializer";
   case LowerErrorCode::FloatingInitializer: return "a floating initializer";
   case LowerErrorCode::NotConstantInitializer: return "an initializer that is not constant";
   case LowerErrorCode::InitializerWithoutValueClass: return "an initializer of a type with no value class";
@@ -43,7 +40,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::EmbedInWideArray: return "an #embed run in a wide array";
   case LowerErrorCode::UndeclaredEntity: return "the address of an undeclared entity";
   case LowerErrorCode::IncompleteRecord: return "an incomplete record";
-  case LowerErrorCode::BitFieldMember: return "a bit-field member";
   }
   PEPP_UNREACHABLE();
 }

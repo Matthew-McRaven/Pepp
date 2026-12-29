@@ -243,7 +243,7 @@ tac::Predicate select_comparison(const VirtRegMap &vrm, MachineIRBuilder &builde
   }
 
   // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
-  const ScratchRegister scratch = register_for_value(vrm, builder, left, point);
+  const ScratchRegister scratch = register_for_value(vrm, builder, vrm.location_of(left), point);
   // CPWr reads its right operand only as an immediate or from memory, so push a register or a slot address.
   const bool right_pushed = from_right.reg || from_right.slot_address;
   if (from_right.slot_address) {

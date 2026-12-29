@@ -170,6 +170,13 @@ private:
     return name ? fmt::format("'{}'", _ctx.idents().text(name)) : "(unnamed)";
   }
 
+  TextTree tree_of(const Parameter &parameter) const {
+    TextTree tree{fmt::format("Parameter {} {} #{} {}", to_string(parameter.site), name_text(parameter.name),
+                              parameter.entity.value, type_text(parameter.type))};
+    if (parameter.typeof_operand) tree.children.push_back(labeled("typeof", tree_of(parameter.typeof_operand)));
+    return tree;
+  }
+
   TextTree tree_of(const Declaration &declaration) const {
     TextTree tree{
         fmt::format("Declaration {} {} #{} {}{} linkage={}{}{}{}{} {}", to_string(declaration.name_site),
@@ -177,10 +184,7 @@ private:
                     storage_text(declaration.storage), to_string(declaration.linkage), duration_text(declaration),
                     alignment_text(declaration.alignment), declaration.is_inline ? " inline" : "",
                     declaration.is_inline_definition ? " inline_definition" : "", to_string(declaration.definition))};
-    for (const auto &parameter : declaration.parameters)
-      tree.children.push_back(
-          {fmt::format("Parameter {} {} #{} {}", to_string(parameter.site), name_text(parameter.name),
-                       parameter.entity.value, type_text(parameter.type))});
+    for (const auto &parameter : declaration.parameters) tree.children.push_back(tree_of(parameter));
     if (declaration.initializer) tree.children.push_back(tree_of(*declaration.initializer));
     if (declaration.body) tree.children.push_back({"CompoundStatement", text_of(*declaration.body).children});
     return tree;
@@ -267,11 +271,16 @@ private:
   NodeText text_of(const CommaExpression &comma, TypeRef) const {
     return {"CommaExpression", "", {tree_of(comma.lhs), tree_of(comma.rhs)}};
   }
+  void append_typeof_operand(NodeText &text, const Expression *operand) const {
+    if (operand) text.children.push_back(labeled("typeof", tree_of(operand)));
+  }
   NodeText text_of(const SizeofAlignofExpression &expression, TypeRef) const {
     NodeText text{"SizeofAlignofExpression",
-                  fmt::format(" {} {} {}", expression.op == SizeofAlignofOp::Sizeof ? "sizeof" : "alignof",
-                              type_text(expression.operand_type), expression.value)};
+                  fmt::format(" {} {}{}", expression.op == SizeofAlignofOp::Sizeof ? "sizeof" : "alignof",
+                              type_text(expression.operand_type),
+                              expression.value ? fmt::format(" {}", *expression.value) : "")};
     if (expression.operand) text.children.push_back(tree_of(expression.operand));
+    append_typeof_operand(text, expression.typeof_operand);
     return text;
   }
   NodeText text_of(const AddressOfExpression &address, TypeRef) const {
@@ -289,6 +298,18 @@ private:
     for (const auto *argument : call.arguments) text.children.push_back(tree_of(argument));
     return text;
   }
+  NodeText text_of(const VaStartExpression &start, TypeRef) const {
+    return {"VaStartExpression", "", {tree_of(start.list)}};
+  }
+  NodeText text_of(const VaArgExpression &node, TypeRef) const {
+    NodeText text{"VaArgExpression", "", {tree_of(node.list)}};
+    append_typeof_operand(text, node.typeof_operand);
+    return text;
+  }
+  NodeText text_of(const VaEndExpression &end, TypeRef) const { return {"VaEndExpression", "", {tree_of(end.list)}}; }
+  NodeText text_of(const VaCopyExpression &copy, TypeRef) const {
+    return {"VaCopyExpression", "", {tree_of(copy.destination), tree_of(copy.source)}};
+  }
   NodeText text_of(const IncrementExpression &increment, TypeRef) const {
     return {"IncrementExpression",
             fmt::format(" {}{}", to_string(increment.op),
@@ -296,17 +317,21 @@ private:
             {tree_of(increment.operand)}};
   }
   NodeText text_of(const Conversion &conversion, TypeRef) const {
-    return {"Conversion", fmt::format(" <{}>", to_string(conversion.kind)), {tree_of(conversion.operand)}};
+    NodeText text{"Conversion", fmt::format(" <{}>", to_string(conversion.kind)), {tree_of(conversion.operand)}};
+    append_typeof_operand(text, conversion.typeof_operand);
+    return text;
   }
   NodeText text_of(const GenericSelectionExpression &selection, TypeRef) const {
     return {"GenericSelectionExpression", "", {tree_of(selection.result)}};
   }
   NodeText text_of(const CompoundLiteral &literal, TypeRef) const {
-    return {"CompoundLiteral",
-            fmt::format(" #{} duration={}{}{}{}", literal.entity.value, to_string(literal.duration),
-                        storage_text(literal.storage), alignment_text(literal.alignment),
-                        literal.named_constant ? " constexpr" : ""),
-            {tree_of(literal.initializer)}};
+    NodeText text{"CompoundLiteral",
+                  fmt::format(" #{} duration={}{}{}{}", literal.entity.value, to_string(literal.duration),
+                              storage_text(literal.storage), alignment_text(literal.alignment),
+                              literal.named_constant ? " constexpr" : ""),
+                  {tree_of(literal.initializer)}};
+    append_typeof_operand(text, literal.typeof_operand);
+    return text;
   }
 
   NodeText text_of(const ReturnStatement &statement) const {
@@ -320,6 +345,8 @@ private:
   }
   NodeText text_of(const DeclarationStatement &statement) const {
     NodeText text{"DeclarationStatement"};
+    append_typeof_operand(text, statement.typeof_operand);
+    for (const TypeRef type : statement.typedef_types) text.children.push_back({"Typedef " + type_text(type)});
     for (const auto &declaration : statement.declarations) text.children.push_back(tree_of(declaration));
     return text;
   }

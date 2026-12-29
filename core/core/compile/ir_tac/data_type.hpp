@@ -55,5 +55,7 @@ DataType pointer_type(const DataLayout &layout);
 // Returns the class of a temporary holding a value of the type. An integer narrower than int takes int's class under
 // the layout. Returns nullopt for 0 bits, and for any other type with no class of its width.
 std::optional<ValueClass> promoted_class(DataType type, const DataLayout &layout) noexcept;
+// Returns the size in bytes of promoted_class(). Callers must pass a type with a class.
+u32 promoted_size(DataType type, const DataLayout &layout);
 
 } // namespace pepp::tc::tac

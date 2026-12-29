@@ -41,6 +41,7 @@
 #include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/lex/token_enum.hpp"
 #include "core/langs/c/parse/declarator.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
 #include "core/langs/c/parse/type_derivation.hpp"
 
@@ -51,7 +52,11 @@ namespace {
 // Consume one parameter declaration and declare any name in the innermost scope. Returns the adjusted parameter.
 Parameter parse_parameter_declaration(ParserState &parser) {
   const SourceSite start = parser.tokens.peek();
-  const auto specifiers = parse_declaration_specifiers(parser);
+  // The attributes appertain to the parameter (C23 6.7.6.3p12).
+  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
+  report_misplaced_attributes(attributes, AttributeSubject::Object, parser.ctx);
+  auto specifiers = parse_declaration_specifiers(parser);
+  add_leading_attributes(specifiers, attributes);
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   if (const auto error = function_specifier_error(specifiers)) throw *error;
   // Clang rejects an alignment specifier on a parameter, which C23 6.7.5p2 does not list.
@@ -65,17 +70,26 @@ Parameter parse_parameter_declaration(ParserState &parser) {
     throw ParseError{ParseErrorCode::ParameterStorage, site};
   const auto storage = storage_class_of(specifiers.storage.specifier);
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
-  const auto type = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
-  if (!declarator.name) return Parameter{{}, type, start};
+  report_misplaced_attributes(declarator.attributes, AttributeSubject::Object, parser.ctx);
+  auto entity_attributes = specifiers.attributes.entity;
+  entity_attributes.merge(declarator.attributes.entity);
+  entity_attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
+  const auto [type, variable_length_array] = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
+  if (!declarator.name) return Parameter{{}, type, start, {}, variable_length_array, specifiers.typeof_operand};
 
   const Token &name = *declarator.name;
   // Parameters have no linkage, so C23 6.7p3 forbids declaring one twice in a scope.
   if (const auto *previous = parser.symbols.lookup_innermost(name.ident_id()))
     throw error_at(ParseErrorCode::DuplicateParameter, name, site_of(*previous));
   const auto entity = parser.ctx.next_entity_id();
-  parser.symbols.define(name.ident_id(),
-                        ObjectName{type, name, Linkage::None, storage, entity, StorageDuration::Automatic});
-  return Parameter{name.ident_id(), type, name, entity};
+  parser.symbols.define(name.ident_id(), ObjectName{.type = type,
+                                                    .site = name,
+                                                    .linkage = Linkage::None,
+                                                    .storage = storage,
+                                                    .entity = entity,
+                                                    .duration = StorageDuration::Automatic,
+                                                    .deprecated = entity_attributes.deprecated});
+  return Parameter{name.ident_id(), type, name, entity, variable_length_array, specifiers.typeof_operand};
 }
 
 // Returns true for a list of one unnamed, unqualified void (C23 6.7.6.3p9, J.2).
@@ -91,6 +105,7 @@ ParameterList parse_parameter_type_list(ParserState &parser) {
   ParameterList list;
   if (match(parser.tokens, Punct::RParen)) return list;
   const ParseScope scope(parser.symbols);
+  const ParameterListScope parameter_list(parser);
   list.prototype = Prototype::Fixed;
   SourceSite void_site;
   do {

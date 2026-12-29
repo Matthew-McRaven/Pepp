@@ -38,8 +38,12 @@
  * SOFTWARE.
  */
 
+#include <algorithm>
+#include "core/langs/c/lex/identifier.hpp"
+#include "core/langs/c/lex/standard_attribute.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
+#include "core/langs/c/types/builtin_function.hpp"
 #include "core/macros.hpp"
 
 namespace pepp::tc::c {
@@ -84,6 +88,27 @@ std::vector<Token> collect_operand(SourceStack &sources, const Token &name) {
   return list;
 }
 
+bool has_builtin(const Token &name, const CompileContext &ctx) {
+  const auto keyword = keyword_at(name, ctx);
+  return (keyword && is_variadic_builtin(*keyword)) || keyword == Keyword::Offsetof || find_builtin_function(name.text);
+}
+
+// Returns false for a GNU attribute accepted by the parser without an effect (e.g., unused).
+bool has_gnu_attribute(const Token &name) {
+  constexpr std::string_view attributes[] = {name_of(StandardAttribute::Deprecated),
+                                             name_of(StandardAttribute::Fallthrough), "warn_unused_result"};
+  return std::ranges::contains(attributes, strip_underscores(name.text));
+}
+
+// Returns the value of a __has_c_attribute expression, given its tokens from the name through the ')'.
+u32 has_c_attribute(std::span<const Token> call) {
+  // A 'gnu' '::' <identifier> operand makes six tokens, with 'gnu' at index 2.
+  if (call.size() == 6 && strip_underscores(call[2].text) == "gnu" && call[3].is_punct(Punct::Colon2))
+    return has_gnu_attribute(call[4]);
+  const auto attribute = call.size() == 4 ? find_standard_attribute(call[2].text) : std::nullopt;
+  return attribute ? standard_attributes[static_cast<std::size_t>(*attribute)].date : 0;
+}
+
 } // namespace
 
 Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
@@ -97,12 +122,17 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
     auto call = collect_operand(_sources, *tok);
     return has_embed(tok, call);
   }
-  case BuiltinMacro::HasAttribute: [[fallthrough]];
-  case BuiltinMacro::HasStdAttribute: [[fallthrough]];
-  case BuiltinMacro::HasBuiltin:
-    collect_operand(_sources, *tok);
-    // These macros give 0 until the compiler supports attributes and built-in functions.
-    return make_synthetic_int(_ctx.short_arena(), *tok, 0);
+  case BuiltinMacro::HasBuiltin: {
+    const auto call = collect_operand(_sources, *tok);
+    // A one-token operand makes four tokens, with the operand at index 2.
+    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_builtin(call[2], _ctx));
+  }
+  case BuiltinMacro::HasAttribute: {
+    const auto call = collect_operand(_sources, *tok);
+    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_gnu_attribute(call[2]));
+  }
+  case BuiltinMacro::HasStdAttribute:
+    return make_synthetic_int(_ctx.short_arena(), *tok, has_c_attribute(collect_operand(_sources, *tok)));
   default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
   }
 }

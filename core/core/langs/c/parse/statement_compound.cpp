@@ -14,9 +14,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <algorithm>
 #include <span>
 #include <vector>
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/declaration.hpp"
+#include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/parse/specifier_declaration.hpp"
@@ -28,12 +31,31 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
   return keyword_at(token, ctx) == Keyword::StaticAssert || starts_specifier(token, ctx, symbols);
 }
 
-Statement parse_declaration_statement(ParserState &parser) {
+namespace {
+
+// Returns the types of the variably modified typedefs declared after the given name, in declaration order.
+std::vector<TypeRef> variably_modified_typedefs(const ScopedSymbolTable &symbols,
+                                                const VariablyModifiedName *innermost_before) {
+  std::vector<TypeRef> types;
+  for (const auto *name = symbols.innermost_variably_modified(); name != innermost_before; name = name->previous)
+    if (const auto *typedef_name = std::get_if<TypedefName>(symbols.lookup_innermost(name->name)))
+      types.push_back(typedef_name->type.type);
+  std::ranges::reverse(types);
+  return types;
+}
+
+} // namespace
+
+Statement parse_declaration_statement(ParserState &parser, const AttributeSpecifiers &attributes) {
   const SourceSite start = parser.tokens.peek();
+  const auto *innermost_before = parser.symbols.innermost_variably_modified();
   std::vector<Declaration> declarations;
-  parse_declaration(parser, declarations);
-  const auto stored_declarations = parser.ctx.long_arena().copy_array(std::span<const Declaration>(declarations));
-  return Statement{start, DeclarationStatement{stored_declarations}};
+  const auto *typeof_operand = parse_declaration(parser, declarations, attributes);
+  const auto typedef_types = variably_modified_typedefs(parser.symbols, innermost_before);
+  auto &arena = parser.ctx.long_arena();
+  return Statement{start,
+                   DeclarationStatement{arena.copy_array(std::span<const Declaration>(declarations)),
+                                        arena.copy_array(std::span<const TypeRef>(typedef_types)), typeof_operand}};
 }
 
 namespace {
@@ -48,14 +70,28 @@ void record_inline_statics(ScopedSymbolTable &symbols, IdentID function, std::sp
       symbols.record_inline_static({function, declaration.name_site});
 }
 
-// <block-item> ::= <declaration> | <unlabeled-statement> | <label> (C23 6.8.2)
+// <block-item> ::= [<attribute-specifier-sequence>] (<declaration> | <unlabeled-statement> | <label>) (C23 6.8.2)
 // Returns the block item as a statement.
 Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &function) {
+  auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
   // starts_declaration accepts a typedef name even before ':', so test for a label first.
-  if (starts_label(parser.tokens, parser.ctx)) return parse_block_item_label(parser, function);
-  else if (!starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols))
+  if (starts_label(parser.tokens, parser.ctx)) {
+    report_misplaced_statement_attributes(parser, function, attributes);
+    return parse_block_item_label(parser, function);
+  }
+  const auto gnu_attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
+  if ((attributes.site || gnu_attributes.site) && next_is(parser.tokens, Punct::Semi)) {
+    attributes.merge(gnu_attributes);
+    return parse_attribute_declaration(parser, function, attributes);
+  }
+  attributes.entity.merge(gnu_attributes.entity);
+  // GNU attributes before anything but a ';' start a declaration.
+  if (!gnu_attributes.site && !starts_declaration(parser.tokens.peek(), parser.ctx, parser.symbols)) {
+    report_misplaced_statement_attributes(parser, function, attributes);
     return parse_statement(parser, function);
-  const auto statement = parse_declaration_statement(parser);
+  }
+  report_pending_fallthroughs(function, parser.ctx);
+  const auto statement = parse_declaration_statement(parser, attributes);
   if (function.inline_function)
     record_inline_statics(parser.symbols, function.inline_function,
                           std::get<DeclarationStatement>(statement.node).declarations);
@@ -66,6 +102,7 @@ Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &functio
 
 CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function) {
   parser.tokens.advance();
+  const BracketScope bracket(parser);
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
     Cursor::Checkpoint checkpoint(parser.tokens);

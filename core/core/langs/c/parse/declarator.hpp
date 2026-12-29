@@ -43,6 +43,7 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/ast/expression.hpp"
+#include "core/langs/c/parse/attribute_specifier.hpp"
 #include "core/langs/c/parse/parameters.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/parser_tokens.hpp"
@@ -60,8 +61,10 @@ struct PointerDeclarator {
 
 // One pair of array brackets.
 struct ArrayDeclarator {
-  // Owned by the long arena. Null for empty brackets.
+  // Owned by the long arena. Null for empty brackets and for '[*]'.
   const Expression *bound = nullptr;
+  // True for '[*]'.
+  bool is_star = false;
   // Qualifiers in the brackets.
   TypeQualifiers qualifiers = {};
   // True if the brackets contain 'static'.
@@ -84,14 +87,18 @@ struct Declarator {
   std::optional<Token> name = {};
   // The first chunk is nearest to the name, so apply the last one to the base type first.
   std::vector<DeclaratorChunk> chunks;
+  // The attributes after the name, which appertain to the declared entity (C23 6.7.6p5).
+  AttributeSpecifiers attributes = {};
 };
 
 // Whether a declarator may omit its name.
 enum class DeclaratorName : u8 { Required, Optional };
 
-// <declarator> ::= ('*' <type-qualifier>*)* [<identifier> | '(' <declarator> ')'] <suffix>* (C23 6.7.6)
+// <declarator> ::= ('*' [<attribute-specifier-sequence>] (<gnu-attribute> | <type-qualifier>)*)*
+//                  [<identifier> [<attribute-specifier-sequence>] | '(' <gnu-attributes> <declarator> ')']
+//                  (<suffix> [<attribute-specifier-sequence>])* (C23 6.7.6)
 // <suffix> ::=
-//     '[' ('static' | <type-qualifier>)* [<conditional-expression>] ']' | '(' [<parameter-type-list>] ')'
+//     '[' ('static' | <type-qualifier>)* [<assignment-expression> | '*'] ']' | '(' [<parameter-type-list>] ')'
 // Returns the declarator's chunks and any identifier. Consume a token before calling, since errors for missing
 // syntax point just past it.
 Declarator parse_declarator(ParserState &parser, DeclaratorName name_rule);

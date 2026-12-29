@@ -212,7 +212,7 @@
       "io": [
         "../../data/books/cs5e/ch05/fig0519/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0522",
@@ -220,7 +220,7 @@
       "io": [
         "../../data/books/cs5e/ch05/fig0522/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0527",
@@ -228,7 +228,7 @@
       "io": [
         "../../data/books/cs5e/ch05/fig0527/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0604",
@@ -236,7 +236,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0604/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0606",
@@ -244,7 +244,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0606/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0608",
@@ -254,7 +254,7 @@
         "../../data/books/cs5e/ch06/fig0608/io1",
         "../../data/books/cs5e/ch06/fig0608/io2"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0610",
@@ -262,7 +262,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0610/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0612",
@@ -270,7 +270,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0612/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0614",
@@ -278,7 +278,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0614/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0618",
@@ -286,7 +286,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0618/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0621",
@@ -294,7 +294,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0621/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0623",
@@ -302,7 +302,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0623/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0625",
@@ -310,7 +310,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0625/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0627",
@@ -318,7 +318,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0627/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0629",
@@ -326,7 +326,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0629/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0632",
@@ -338,7 +338,7 @@
         "../../data/books/cs5e/ch06/fig0632/io3",
         "../../data/books/cs5e/ch06/fig0632/io4"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0634",
@@ -346,7 +346,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0634/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0636",
@@ -354,7 +354,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0636/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0638",
@@ -362,7 +362,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0638/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0640",
@@ -373,7 +373,7 @@
         "../../data/books/cs5e/ch06/fig0640/io2",
         "../../data/books/cs5e/ch06/fig0640/io3"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0642",
@@ -381,7 +381,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0642/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0644",
@@ -389,7 +389,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0644/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "check cannot run io fixtures yet."
     },
     {
       "name": "cs5e-0646",
@@ -397,7 +397,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0646/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "cs5e-0648",
@@ -405,7 +405,7 @@
       "io": [
         "../../data/books/cs5e/ch06/fig0648/io0"
       ],
-      "skip": "Needs printf or scanf from the C library, which is not written yet."
+      "skip": "Needs scanf from the C library, which is not written yet."
     },
     {
       "name": "divmnu64",
@@ -586,6 +586,21 @@
       "source": "programs/tarai.c",
       "result": 900,
       "benchmark": true
+    },
+    {
+      "name": "bit_fields",
+      "source": "programs/bit_fields.c",
+      "result": 844
+    },
+    {
+      "name": "variadic",
+      "source": "programs/variadic.c",
+      "result": 4258
+    },
+    {
+      "name": "variably_modified",
+      "source": "programs/variably_modified.c",
+      "result": 426
     }
   ]
 }

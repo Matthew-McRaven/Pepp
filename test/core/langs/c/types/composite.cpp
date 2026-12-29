@@ -15,11 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/types/composite.hpp"
 #include <array>
 #include <catch/catch.hpp>
+#include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
-#include "core/langs/c/types/composite.hpp"
 
 TEST_CASE("C composite types merge compatible types and reject the rest",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
@@ -52,6 +53,17 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
   // Arrays take the known size, including under a pointer parameter of a function.
   CHECK(composite(array_of(int_type, std::nullopt), array_of(int_type, 3)) == array_of(int_type, 3));
   CHECK(composite(array_of(int_type, 2), array_of(int_type, 3)) == std::nullopt);
+  // The composite takes a constant size first, then a size expression, then '*' (C23 6.2.7p3).
+  const Expression size{}, other_size{};
+  const auto variable_length_array = [&](const Expression *expression) {
+    return QualifiedType{*types.array_of({.element = int_type, .is_variable = true, .size_expression = expression}),
+                         {}};
+  };
+  CHECK(variable_length_array(&size) != variable_length_array(&other_size));
+  CHECK(composite(variable_length_array(&size), array_of(int_type, 3)) == array_of(int_type, 3));
+  CHECK(composite(variable_length_array(&size), variable_length_array(&other_size)) == variable_length_array(&size));
+  CHECK(composite(variable_length_array(nullptr), variable_length_array(&size)) == variable_length_array(&size));
+  CHECK(composite(array_of(int_type, std::nullopt), variable_length_array(nullptr)) == variable_length_array(nullptr));
   const auto rows = pointer_to(array_of(int_type, 3));
   const auto open_rows = pointer_to(array_of(int_type, std::nullopt));
   CHECK(composite(function(int_type, {open_rows.type}), function(int_type, {rows.type})) ==
@@ -163,4 +175,42 @@ TEST_CASE("C record and enum compatibility follows the tag, the members and the 
     CHECK(compatible(record_of(Union, tag, int_type, {next, value}), record_of(Union, tag, int_type, {value, next})) ==
           is_c23);
   }
+}
+
+TEST_CASE("C record compatibility requires equal layouts under #pragma pack",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  using namespace pepp::tc::c;
+
+  CompileOptions options;
+  options.std = LangStandard::C23;
+  CompileContext ctx(rv32_data_layout(), options);
+  auto &types = ctx.types();
+  auto &builtins = ctx.builtin_types();
+  const auto tag = ctx.idents().intern("T"), first = ctx.idents().intern("first"), last = ctx.idents().intern("last");
+  const QualifiedType char_type{builtins.get(BuiltinKind::Char), {}}, int_type{builtins.get(IntKind::Int), {}};
+  // Returns a complete structure with every member aligned to at most the cap, or uncapped for 0.
+  const auto structure = [&](IdentID name, const std::vector<Member> &members, u8 cap) {
+    auto *record = types.make_record(StructOrUnion::Struct, name);
+    REQUIRE(types.complete_record(*record, members, cap));
+    return QualifiedType{record, {}};
+  };
+  const auto compatible = [&](QualifiedType lhs, QualifiedType rhs) {
+    return are_compatible(lhs, rhs, types, builtins);
+  };
+
+  const std::vector<Member> number{{first, char_type}, {last, int_type}};
+  CHECK(compatible(structure(tag, number, 1), structure(tag, number, 1)));
+  CHECK_FALSE(compatible(structure(tag, number, 0), structure(tag, number, 1)));
+  // Both sizes are 12 and both alignments are 1, but packing moves the array from offset 8 to 5.
+  const std::vector<Member> array{
+      {first, char_type}, {{}, int_type, 30}, {last, {*types.array_of(char_type, 4), {}}}, {{}, int_type, 0}};
+  CHECK_FALSE(compatible(structure(tag, array, 0), structure(tag, array, 1)));
+  // Only the layout of the anonymous structure differs.
+  const auto with_anonymous = [&](u8 cap) {
+    const auto inner = structure({}, number, cap);
+    return structure(tag, {{IdentID{}, inner}, {ctx.idents().intern("tail"), int_type}}, 0);
+  };
+  CHECK(compatible(with_anonymous(1), with_anonymous(1)));
+  CHECK_FALSE(compatible(with_anonymous(0), with_anonymous(1)));
 }

@@ -92,6 +92,50 @@ TEST_CASE("C parser diagnoses invalid primary, unary, and binary expressions",
                  to_string(InvalidOperand, "~"), ExpectedRightParen);
 }
 
+TEST_CASE("C parser declares no library function for a __builtin_ name",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  CompileContext ctx(rv32_data_layout());
+  parse_source(ctx, "void f(void) { __builtin_abort(); abort(); }\n");
+  check_messages(ctx, to_string(UnknownIdentifier, "abort"));
+}
+
+TEST_CASE("C parser declares __func__ only inside functions, as an array",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  check_messages("const char *name = __func__;\nvoid f(void) { char copy[] = __func__; __func__[0] = 'g'; }\n",
+                 to_string(UnknownIdentifier, "__func__"), ArrayInitializerNotList, NotAssignable);
+}
+
+TEST_CASE("C parser diagnoses invalid uses of the variadic built-ins",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  check_messages("void fixed(__builtin_va_list ap) { __builtin_va_start(ap); }\n"
+                 "void f(const __builtin_va_list constant, __builtin_va_list ap, int n, ...) {\n"
+                 "  __builtin_va_end(n);\n"
+                 "  __builtin_va_end((void *)0);\n"
+                 "  __builtin_va_arg(constant, int);\n"
+                 "  __builtin_va_copy(ap, n);\n"
+                 "  __builtin_va_arg(ap, void);\n"
+                 "  __builtin_va_arg(ap, int[2]);\n"
+                 "  __builtin_va_arg(ap, short);\n"
+                 "}\n",
+                 VaStartInFixedFunction, to_string(NotVaList, "__builtin_va_end"),
+                 to_string(NotVaList, "__builtin_va_end"), to_string(NotVaList, "__builtin_va_arg"), InvalidAssignment,
+                 InvalidVaArgType, InvalidVaArgType,
+                 std::string{"'short' is promoted to 'int' when passed through '...'"});
+}
+
+TEST_CASE("C parser diagnoses invalid uses of __builtin_offsetof",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  check_messages("struct Rec { int bits : 3; int *link; int row[2]; }; int n;\n"
+                 "int a = __builtin_offsetof(struct Rec, bits);\n"
+                 "int b = __builtin_offsetof(struct Rec, row[n]);\n"
+                 "int c = __builtin_offsetof(struct Rec, link[1]);\n"
+                 "int d = __builtin_offsetof(struct Rec, none);\n"
+                 "int e = __builtin_offsetof(struct Unknown, row);\n"
+                 "int f = __builtin_offsetof(struct Rec, 1);\n",
+                 to_string(SizeofTypeofBitField, "__builtin_offsetof"), NotConstant, NotConstant,
+                 to_string(UnknownMember, "none"), InvalidMemberAccess, ExpectedName);
+}
+
 TEST_CASE("C parser diagnoses invalid conditional and assignment expressions",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());
@@ -132,12 +176,13 @@ TEST_CASE("C parser diagnoses invalid generic selections",
                                       "int ic = _Generic(1, void: 1, default: 2); int ia = _Generic(1, int[]: 1);\n"
                                       "int nf = _Generic(1, int(void): 1, default: 2);\n"
                                       "int nm = _Generic(1.5, int: 1); int mp = _Generic(1 int: 1);\n"
-                                      "int mk = _Generic(1, int 1);\n");
+                                      "int mk = _Generic(1, int 1);\n"
+                                      "int (*pa)[]; int ma = _Generic(pa, int (*)[3]: 1, int (*)[4]: 2);\n");
   // The parser keeps each object whose initializer is invalid.
-  REQUIRE(unit.declarations.size() == 8);
+  REQUIRE(unit.declarations.size() == 10);
   check_messages(ctx, DuplicateDefaultAssociation, CompatibleAssociationTypes, IncompleteAssociationType,
                  IncompleteAssociationType, NonObjectAssociationType, NoMatchingAssociation, ExpectedComma,
-                 ExpectedColon);
+                 ExpectedColon, MultipleMatchingAssociations);
 }
 
 TEST_CASE("C parser diagnoses invalid nullptr_t operands",

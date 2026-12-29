@@ -32,14 +32,6 @@ Expression subscript(const Token &open, const Expression &operand, const Express
   else return *element;
 }
 
-// Read '[' <expression> ']' and return the operand subscripted by the expression.
-Expression parse_subscript(ParserState &parser, const Expression &operand) {
-  const Token &open = parser.tokens.advance();
-  const auto index = parse_expression(parser);
-  expect_punct(parser.tokens, Punct::RBrack);
-  return subscript(open, operand, index, parser.ctx);
-}
-
 // Returns true if the next token is a '.' or '->'.
 bool starts_member_access(Cursor &tokens) { return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow); }
 
@@ -54,11 +46,19 @@ bool starts_postfix_suffix(Cursor &tokens) {
 Expression parse_postfix_suffix(ParserState &parser, const Expression &operand) {
   if (next_is(parser.tokens, Punct::LBrack)) return parse_subscript(parser, operand);
   else if (next_is(parser.tokens, Punct::LParen)) return parse_call(parser, operand);
-  else if (starts_member_access(parser.tokens)) return parse_member_access(parser.tokens, parser.ctx, operand);
+  else if (starts_member_access(parser.tokens)) return parse_member_access(parser, operand);
   else return parse_postfix_increment(parser.tokens, parser.ctx, operand);
 }
 
 } // namespace
+
+Expression parse_subscript(ParserState &parser, const Expression &operand) {
+  const Token &open = parser.tokens.advance();
+  const BracketScope bracket(parser);
+  const auto index = parse_expression(parser);
+  expect_punct(parser.tokens, Punct::RBrack);
+  return subscript(open, operand, index, parser.ctx);
+}
 
 Expression parse_postfix_expression(ParserState &parser) {
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {

@@ -14,7 +14,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include <assert.h>
 #include <iso646.h>
+#include <stdarg.h>
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -23,7 +25,12 @@
 #if __STDC_VERSION__ >= 202311L
 _Static_assert(sizeof(nullptr_t) == sizeof(char *), "nullptr_t");
 #endif
-_Static_assert(alignof(max_align_t) >= alignof(char), "max_align_t");
+static_assert(alignof(max_align_t) >= alignof(char), "max_align_t");
+
+struct pair {
+  char first[3], second;
+};
+_Static_assert(offsetof(struct pair, second) == 3, "offsetof");
 
 char letter;
 noreturn void halt(void) {
@@ -31,11 +38,20 @@ noreturn void halt(void) {
   }
 }
 
+int next(va_list ap) {
+  va_list copy;
+  va_copy(copy, ap);
+  int first = va_arg(copy, int);
+  va_end(copy);
+  return first;
+}
+
 int main(void) {
   bool declared = __bool_true_false_are_defined == 1;
   size_t size = sizeof letter;
   wchar_t wide = L'a';
   ptrdiff_t difference = &letter - &letter;
+  assert(declared);
   if (not declared) halt();
   return NULL == 0 and wide != size and difference == 0;
 }

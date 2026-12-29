@@ -17,8 +17,10 @@
 
 #pragma once
 
+#include <span>
 #include <vector>
 #include "core/compile/ir_tac/signature.hpp"
+#include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/source_site.hpp"
@@ -30,9 +32,14 @@ namespace pepp::tc::c {
 struct FunctionInfo {
   std::vector<tac::AbiParam> params;
   tac::AbiParam result;
+  bool variadic = false;
 };
 
-// Returns the signature shared by a call and a definition of a function of the type.
+// Returns the signature of a function of the type, without parameters for unnamed arguments.
 FunctionInfo arrange_free_function_type(ModuleState &state, const FunctionType &type, SourceSite site);
+
+// Returns the signature of a call to a function of the type, with one parameter for each argument.
+FunctionInfo arrange_free_function_call(ModuleState &state, const FunctionType &type,
+                                        std::span<const Expression *const> arguments, SourceSite site);
 
 } // namespace pepp::tc::c

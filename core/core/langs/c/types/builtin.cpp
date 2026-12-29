@@ -23,22 +23,11 @@
 
 namespace pepp::tc::c {
 
-namespace {
-
-// Returns the narrowest unsigned type of at least the given number of bytes, or ULLong if none is (C23 7.22.1.2).
-IntKind least_unsigned(const DataLayout &layout, u8 bytes) {
-  constexpr IntKind kinds[] = {IntKind::UChar, IntKind::UShort, IntKind::UInt, IntKind::ULong};
-  for (const IntKind kind : kinds)
-    if (layout.int_spec(kind).size >= bytes) return kind;
-  return IntKind::ULLong;
-}
-
-} // namespace
-
 BuiltinTypes::BuiltinTypes(const DataLayout &layout, bts::ObjectArena &arena)
     : _size_type(layout.size_type), _ptrdiff_type(layout.ptrdiff_type), _intmax_type(layout.intmax_type),
-      _uintmax_type(layout.uintmax_type), _wchar_type(layout.wchar_type), _char16_type(least_unsigned(layout, 2)),
-      _char32_type(least_unsigned(layout, 4)), _arena(arena) {
+      _uintmax_type(layout.uintmax_type), _wchar_type(layout.wchar_type),
+      _char16_type(DataLayout::to_unsigned(layout.exact_width_type(2))),
+      _char32_type(DataLayout::to_unsigned(layout.exact_width_type(4))), _arena(arena) {
   using enum BuiltinKind;
   _builtins[std::to_underlying(Void)] = {Void, {0, 0}};
   _builtins[std::to_underlying(Bool)] = {Bool, layout.bool_t, StandardIntRank::Bool};

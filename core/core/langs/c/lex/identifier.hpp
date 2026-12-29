@@ -62,4 +62,7 @@ ScannedIdentifier scan_identifier(std::string_view text) noexcept;
 // Returns an identifier's text, replacing UCNs with UTF-8 form.
 std::string expand_ucns(std::string_view text);
 
+// Returns the name without "__" on both sides (e.g., packed for __packed__). A "__" on one side stays.
+std::string_view strip_underscores(std::string_view name) noexcept;
+
 } // namespace pepp::tc::c

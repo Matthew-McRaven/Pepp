@@ -11,7 +11,7 @@ define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_
   %0 = copy 0.1 : (f64) -> f64
   store -3, @a+2 : (i16, i16) -> ()
   blit %x, @a {size = 12} : (i16, i16) -> ()
-  %r = call @"g-1"(%c, 2) : (s8, i16) -> i16
+  %r = call @"g-1"(%c, 2) : (s8, i16, ...) -> i16
   jump ^loop(%r)
 
 ^loop(%i: i16):
@@ -124,14 +124,15 @@ instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute
 // operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
 // a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
 // operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may
-// discard a result.
+// discard a result. The function-type of a `call` has one abi-param for each argument, unnamed ones included. End
+// its type-list with `...` if and only if the callee is variadic.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 operand         ::= value-id | constant
 // A `+` or `-` directly after a symbol starts its offset.
 constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-literal | float-literal | `undef`
 trailing-type   ::= `(` (value-class (`,` value-class)*)? `)` `->` (value-class | `(` `)`)
-function-type   ::= `(` (abi-param (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
+function-type   ::= `(` type-list? `)` `->` (result-type | `(` `)`)
 
 // Terminators. The entry block is never a successor. A successor has one operand for each parameter of its block, and a
 // ret has one if and only if the function has a result. A temporary in either place has the class of the parameter or

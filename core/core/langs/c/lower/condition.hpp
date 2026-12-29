@@ -37,7 +37,7 @@ void lower_condition(FunctionState &state, const Expression &condition, const ta
 tac::Ref lower_logical_operator(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a join block parameter holding the second operand of a '?:' if the first compares unequal to 0,
-// otherwise the third (C23 6.5.15p5). The join block becomes current.
+// otherwise the third (C23 6.5.15p5), or the null Ref for void operands. The join block becomes current.
 tac::Ref lower_conditional_operator(FunctionState &state, const Expression &expression,
                                     const ConditionalExpression &conditional);
 

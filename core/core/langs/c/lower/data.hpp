@@ -17,10 +17,12 @@
 
 #pragma once
 
+#include <optional>
 #include <vector>
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
+#include "core/langs/c/lower/types.hpp"
 
 namespace pepp::tc::c {
 
@@ -32,11 +34,13 @@ void lower_static_local(ModuleState &module_state, bts::StringID function, const
 
 // An element of an initializer list with a non-constant expression, stored at run time.
 struct NonConstantElement {
-  // In bytes from the start of the object.
+  // In bytes from the start of the object. For a bit-field, the offset of its first access.
   u64 offset;
   // Never null. Owned by the AST.
   const Expression *value;
   QualifiedType type;
+  // Empty unless the element is a bit-field.
+  std::vector<BitFieldAccess> bit_field_accesses = {};
 };
 
 // The internal data object holding the constant part of an initializer.

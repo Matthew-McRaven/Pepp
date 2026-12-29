@@ -32,6 +32,7 @@
 #include "core/compile/ir_tac/runtime_libcalls.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/math/bitmanip/copy.hpp"
+#include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::tac {
@@ -75,6 +76,8 @@ struct Frame {
   std::size_t next_ins = 0;
   // Where the caller reads an aggregate result.
   u64 result_address = 0;
+  // The address stored by vastart. 0 if the function is not variadic.
+  u64 unnamed_arguments = 0;
   // Returning releases the memory allocated after this mark.
   u64 mark = 0;
   std::optional<u64> result;
@@ -121,6 +124,9 @@ private:
   std::expected<void, RunError> step(const Frame &frame);
   // Each byval argument is the address of the aggregate to copy.
   std::expected<void, RunError> push_frame(const Module &module, const Function &fn, std::span<const u64> args);
+  // The callee's frame must be last in _frames.
+  std::expected<void, RunError> copy_unnamed_arguments(const Frame &caller, const CallSite &site,
+                                                       std::span<const u64> args);
   // Must follow a ret. Returns the result, and assigns it in the caller if the call has a destination.
   std::expected<std::optional<u64>, RunError> pop_frame();
   std::expected<void, RunError> execute(Frame &frame, const Ins &ins);
@@ -131,6 +137,8 @@ private:
   std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
   // Copies the aggregate into new bytes, and returns where the copy starts.
   std::expected<u64, RunError> copy_aggregate(const Frame &frame, TypeID type, u64 source);
+  // The module must define the type of a byval argument.
+  ObjectLayout argument_layout(const AbiParam &param, const Module &module) const;
   // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
@@ -332,6 +340,28 @@ std::expected<void, RunError> Interpreter::push_frame(const Module &module, cons
   return {};
 }
 
+std::expected<void, RunError> Interpreter::copy_unnamed_arguments(const Frame &caller, const CallSite &site,
+                                                                  std::span<const u64> args) {
+  Frame &callee = _frames.back();
+  const u32 slot_size = _layout.ptr_t.size;
+  const auto memory_error = [&](RunErrorCode code) { return fail(code, callee); };
+  const auto start = _memory.allocate(0, slot_size).transform_error(memory_error);
+  if (!start) return std::unexpected(start.error());
+  callee.unnamed_arguments = *start;
+  for (std::size_t i = callee.fn.signature.params.size(); i < args.size(); ++i) {
+    const ObjectLayout argument = argument_layout(site.signature.params[i], caller.module);
+    // Consecutive allocations leave only alignment padding between them, as vastart requires.
+    const auto address = _memory.allocate(bits::align_up(argument.size, slot_size), std::max(argument.align, slot_size))
+                             .transform_error(memory_error);
+    if (!address) return std::unexpected(address.error());
+    const auto copied = site.signature.params[i].is_byval()
+                            ? _memory.copy(args[i], *address, argument.size)
+                            : _memory.write(*address, static_cast<u8>(argument.size), args[i]);
+    if (!copied) return std::unexpected(memory_error(copied.error()));
+  }
+  return {};
+}
+
 std::expected<std::optional<u64>, RunError> Interpreter::pop_frame() {
   const Frame callee = std::move(_frames.back());
   _frames.pop_back();
@@ -371,12 +401,18 @@ std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, Typ
       .transform_error([&](RunErrorCode code) { return fail(code, frame); });
 }
 
+ObjectLayout Interpreter::argument_layout(const AbiParam &param, const Module &module) const {
+  if (param.is_byval()) return module.types[param.aggregate.value].layout;
+  const u32 size = promoted_size(param.type, _layout);
+  return {size, std::min<u32>(size, _layout.max_align)};
+}
+
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {
   if (ins.op.opcode == Opcode::Nop) return {};
   else if (const auto stepped = step(frame); !stepped) return stepped;
   else if (ins.op.opcode == Opcode::Call) return execute_call(frame, ins);
   else if (ins.op.opcode == Opcode::Load) return load(frame, ins);
-  else if (ins.op.opcode == Opcode::Vaarg || ins.op.opcode == Opcode::Vastart)
+  else if (ins.op.opcode == Opcode::Vaarg)
     return std::unexpected(fail(RunErrorCode::Unsupported, frame, std::string(opcode_info(ins.op.opcode).name)));
   const auto args = operands(frame, ins);
   if (!args) return std::unexpected(args.error());
@@ -384,6 +420,8 @@ std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins)
   const auto memory_error = [&](RunErrorCode code) { return fail(code, frame); };
   switch (ins.op.opcode) {
   case Opcode::Store: return _memory.write(rhs, load_store_size(ins), lhs).transform_error(memory_error);
+  case Opcode::Vastart:
+    return _memory.write(lhs, _layout.ptr_t.size, frame.unnamed_arguments).transform_error(memory_error);
   case Opcode::Blit: return _memory.copy(lhs, rhs, ins.op.size()).transform_error(memory_error);
   case Opcode::Alloc:
     return _memory.allocate(lhs, ins.op.alignment())
@@ -425,7 +463,9 @@ std::expected<void, RunError> Interpreter::execute_call(Frame &frame, const Ins 
   }
   if (!callee->second.fn) return call_runtime(frame, ins, callee->second, args);
   else if (const auto checked = check_call(frame, site, ins, args, callee->second); !checked) return checked;
-  return push_frame(*callee->second.module, *callee->second.fn, args);
+  const auto pushed = push_frame(*callee->second.module, *callee->second.fn, args);
+  if (!pushed || !callee->second.fn->signature.variadic) return pushed;
+  return copy_unnamed_arguments(frame, site, args);
 }
 
 std::expected<void, RunError> Interpreter::call_runtime(Frame &frame, const Ins &ins, const Callee &callee,

@@ -49,9 +49,8 @@ import re
 import shutil
 import tempfile
 
-from term import CRT, CommandFailed, add_pepp_term, run_executable, run_pepp
+from term import CRT, HERE, CommandFailed, add_pepp_term, run_executable, run_pepp
 
-HERE = pathlib.Path(__file__).resolve().parent
 ROUTINES = pathlib.Path("compiler-rt", "pep10")
 TEST = HERE / "compiler_rt.c"
 # The unaltered program takes about 1.2 million steps.

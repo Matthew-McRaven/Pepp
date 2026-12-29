@@ -100,9 +100,13 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   SECTION("Pep/10 IP16L32 big-endian target without atomics") {
     const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__"
-                                " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__",
+                                " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__ __STDC_NO_VLA__",
                                 pep10_data_layout());
-    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2"});
+    CHECK(toks == std::vector<std::string>{"1", "4321", "2", "2", "1", "0", "1", "2", "1"});
+    // short is as wide as int, so an unsigned short promotes to unsigned int.
+    const auto limits = pp_tokens("__INT_MAX__ __UINT16_MAX__ __INT32_MAX__ __INT_FAST16_MAX__ __INT_FAST32_MAX__",
+                                  pep10_data_layout());
+    CHECK(limits == std::vector<std::string>{"0x7fff", "0xffffU", "0x7fffffffL", "0x7fff", "0x7fffffffL"});
   }
 
   SECTION("RV32 ILP32 little-endian target with atomics") {
@@ -838,10 +842,16 @@ TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
   CHECK(ctx.short_arena().capacity() == pepp::bts::ObjectArena::DEFAULT_CHUNK_SIZE);
 }
 
-TEST_CASE("C Preprocessor __has_attribute and __has_builtin leave the next token pending",
+TEST_CASE("C Preprocessor __has_attribute, __has_c_attribute and __has_builtin leave the next token pending",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
-  CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n") ==
-        std::vector<std::string>{"0", "x", "0", "tail"});
+  CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n"
+                  "__has_builtin(__builtin_abort) __has_builtin(abort) __has_builtin(__builtin_va_arg) "
+                  "__has_builtin(__builtin_offsetof)\n"
+                  "__has_c_attribute(__nodiscard__) __has_c_attribute(_Noreturn) __has_c_attribute(gnu::unused) x\n"
+                  "__has_attribute(deprecated) __has_attribute(__fallthrough__) __has_attribute(unused) "
+                  "__has_c_attribute(__gnu__::warn_unused_result) __has_c_attribute(clang::deprecated)\n") ==
+        std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1", "202003", "202202", "0", "x", "1", "1", "0",
+                                 "1", "0"});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",

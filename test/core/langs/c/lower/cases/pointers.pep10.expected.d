@@ -38,6 +38,13 @@ define @v\(\) \{
   store 1, %0 \{volatile\} : .*
   ret
 \}
+define @w\(%flag: i16, %get: i16\) \{
+#...
+\^bb1:
+  %1 = load %get\.addr : .*
+  %2 = call %1\(\) : .*
+  jump \^bb3
+#...
 define @g\(\) -> i16 \{
 \^bb0:
   %0 = load @p : .*

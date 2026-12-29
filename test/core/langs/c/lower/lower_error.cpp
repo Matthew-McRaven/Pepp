@@ -28,8 +28,7 @@ TEST_CASE("C lowering reports unimplemented constructs",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   using enum LowerErrorCode;
   constexpr std::pair<LowerErrorCode, std::string_view> sources[] = {
-      {VariadicDefinition, "void f(int n, ...) {}"},
-      {NoFixedPrototype, "int g(int, ...); void f(void) { g(1); }"},
+      {NoPrototype, "int g(); void f(void) { g(1); }"},
       {FunctionTypeWithoutValueClass, "void f(double x) {}"},
       {Condition, "void f(void) { if (1.0) {} }"},
       {SwitchCondition, "void f(void) { switch ((_BitInt(9))1) {} }"},
@@ -40,19 +39,19 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {VolatileAggregate, "struct s { int a; }; volatile struct s v; void f(struct s x) { v = x; }"},
       {VolatileRecord, "struct s { int a; }; volatile struct s v; void f(void) { struct s x = v; }"},
       {VolatileAggregateInitializer, "void f(int n) { volatile struct { int a; } x = {n}; }"},
-      {BitFieldInitializer, "struct { int a : 3; } x = {1};"},
       {FloatingInitializer, "double x = 1;"},
       {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
       {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
       {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
       {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
-      {BitFieldMember, "struct s { int a : 3; }; void f(struct s *p) { p->a = 1; }"},
   };
   for (const auto &[code, source] : sources) {
     INFO(source);
     // Only RV32 can hold a 2^24-byte record, and only Pep/10 gives _BitInt(40) a size with no data type.
     CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
+    // Only before C23 does () declare a function without a prototype.
+    if (code == NoPrototype) ctx.options().std = LangStandard::C17;
     ctx.vfs().add_file("/r.bin", "a");
     tac::Module module;
     lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);

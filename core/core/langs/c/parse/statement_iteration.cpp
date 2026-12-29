@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <algorithm>
+#include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/statement.hpp"
@@ -27,7 +28,10 @@ namespace {
 // Returns the loop body, in which 'break' and 'continue' may appear (C23 6.8.6.2p1, 6.8.6.3p1).
 const Statement *parse_loop_body(ParserState &parser, FunctionScopeInfo function) {
   function.break_scope = function.continue_scope = true;
-  return parse_secondary_block(parser, function);
+  const auto body = parse_secondary_block(parser, function);
+  // Control leaves the body for the loop's next step, never for a label.
+  report_pending_fallthroughs(function, parser.ctx);
+  return body;
 }
 
 // 'while' '(' <expression> ')' ';' (C23 6.8.5)
@@ -36,7 +40,7 @@ Expression parse_do_condition(ParserState &parser) {
   if (keyword_at(parser.tokens.peek(), parser.ctx) != Keyword::While)
     throw missing_syntax(ParseErrorCode::ExpectedWhile, parser.tokens);
   parser.tokens.advance();
-  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_controlling_expression(parser); });
+  const auto condition = parse_parenthesized(parser, [&] { return parse_controlling_expression(parser); });
   expect_punct(parser.tokens, Punct::Semi);
   return condition;
 }
@@ -61,11 +65,14 @@ void check_for_loop_declarations(const Token &first, CompileContext &ctx, const 
 // Returns clause-1 of a 'for' statement, stored in the long arena, or null if it is omitted.
 const Statement *parse_for_init(ParserState &parser) {
   if (match(parser.tokens, Punct::Semi)) return nullptr;
+  // Only the declaration form of clause-1 takes attributes.
+  const auto attributes = parse_attribute_specifier_sequence(parser.tokens, parser.ctx);
   const Token &first = parser.tokens.peek();
-  const bool is_declaration = starts_declaration(first, parser.ctx, parser.symbols);
+  const bool is_declaration = attributes.site || starts_declaration(first, parser.ctx, parser.symbols);
   if (is_declaration && parser.ctx.options().std < LangStandard::C99)
     throw ParseError{ParseErrorCode::ForDeclarationRequiresC99, first};
-  const auto init = is_declaration ? parse_declaration_statement(parser) : parse_expression_statement(parser);
+  const auto init =
+      is_declaration ? parse_declaration_statement(parser, attributes) : parse_expression_statement(parser);
   if (is_declaration) check_for_loop_declarations(first, parser.ctx, parser.symbols);
   return parser.ctx.long_arena().make<Statement>(init);
 }
@@ -83,7 +90,9 @@ std::optional<Expression> parse_for_condition(ParserState &parser) {
 // Returns expression-3 of a 'for' statement, or nullopt if it is omitted. Leaves the ')' unconsumed.
 std::optional<Expression> parse_for_increment(ParserState &parser) {
   if (next_is(parser.tokens, Punct::RParen)) return std::nullopt;
-  else return parse_expression(parser);
+  const auto increment = parse_expression(parser);
+  report_unused_result(parser, increment);
+  return increment;
 }
 
 // [<expression>] ';' [<expression>] ';' [<expression>] (C23 6.8.5)
@@ -101,7 +110,7 @@ Statement parse_while_statement(ParserState &parser, const FunctionScopeInfo &fu
   const Token &keyword = parser.tokens.advance();
   // Tags and enumeration constants declared in the condition end with the loop, a block (C23 6.8p1, p3).
   const ParseScope scope(parser.symbols);
-  const auto condition = parse_parenthesized(parser.tokens, [&] { return parse_controlling_expression(parser); });
+  const auto condition = parse_parenthesized(parser, [&] { return parse_controlling_expression(parser); });
   const auto body = parse_loop_body(parser, function);
   return Statement{keyword, WhileStatement{condition, body}};
 }
@@ -119,7 +128,7 @@ Statement parse_for_statement(ParserState &parser, const FunctionScopeInfo &func
   const Token &keyword = parser.tokens.advance();
   // The scope of a clause-1 declaration ends with the 'for' statement, a block (C23 6.8p1, p3, 6.8.5.3p1).
   const ParseScope scope(parser.symbols);
-  auto node = parse_parenthesized(parser.tokens, [&] { return parse_for_clauses(parser); });
+  auto node = parse_parenthesized(parser, [&] { return parse_for_clauses(parser); });
   node.body = parse_loop_body(parser, function);
   return Statement{keyword, node};
 }
