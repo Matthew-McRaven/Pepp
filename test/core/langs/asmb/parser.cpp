@@ -14,15 +14,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "./parser.hpp"
+#include "core/langs/asmb_pep/parser.hpp"
 #include <memory>
+#include "asmb_parser.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
-#include "core/langs/asmb_pep/parser.hpp"
 
 // Tests the rules shared by the assemblers, using the Pep/10 parser.
 namespace {
@@ -78,7 +78,8 @@ TEST_CASE("Assembler directives", "[scope:core][scope:core.langs][level:asmb3][l
   }
 }
 
-TEST_CASE("Assembler conditionals", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+TEST_CASE("Assembler conditionals",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
   AsmbContext ctx;
   SECTION("Skip the lines of untaken branches") {
     const auto [source, kinds] = GENERATE(table<const char *, const char *>({
@@ -122,7 +123,7 @@ TEST_CASE("Assembler conditionals", "[scope:core][scope:core.langs][level:asmb3]
 }
 
 TEST_CASE("Assembler macro definitions",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
   AsmbContext ctx;
   SECTION("Register the parameters and body") {
     const auto lines = parse<Parser>(ctx, ".macro @A\n.byte 0xfe\n.endm\n.macro @B feed\n.byte \\feed\n.endm");
@@ -206,6 +207,13 @@ TEST_CASE("Assembler macro instantiations",
     const auto lines = parse<Parser>(ctx, "NOTA\nNOTA 5");
     REQUIRE(kinds_of(lines) == ".m");
     CHECK(dynamic_cast<PepInstructionLine *>(lines[0]));
+  }
+}
+
+TEST_CASE("Assembler macro instantiation errors",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
+  AsmbContext ctx;
+  SECTION("Share a name with an instruction") {
     // Report the instruction's error if the macro's body is invalid or no ADDA macro takes three arguments.
     define_macro(ctx, {"ADDA", {{.name = "x"}}, ".byte \\x,\n"});
     CHECK(parse_errors<Parser>(ctx, "ADDA 10") ==
@@ -234,7 +242,7 @@ TEST_CASE("Assembler macro instantiations",
 }
 
 TEST_CASE("Locate an unrecognized token that starts a line",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
   AsmbContext ctx;
   DiagnosticTable diag;
   (void)Parser(ctx, asmb_test::data("ASLA\n  , 5")).parse(diag);

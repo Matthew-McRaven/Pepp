@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <catch/catch.hpp>
 #include <vector>
-#include "../parse_function.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL use and definition lists", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

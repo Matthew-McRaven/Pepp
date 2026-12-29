@@ -21,7 +21,7 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
 
-TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   using enum LexError;
@@ -68,7 +68,7 @@ TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][kind:un
   }
 }
 
-TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   using namespace std::string_view_literals;

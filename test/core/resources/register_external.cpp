@@ -73,24 +73,6 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     // TODO: CS4E still has no figures and would fail the next line.
     // for (const auto &book : reg.books()) CHECK(!book->figures().empty());
   }
-  SECTION("Does not crash on malformed TOC") {
-    TempDir dir;
-    write_file(dir.path / "csde" / "toc.json", "{");
-    auto fs = pepp::make_figure_filesystem(dir.path);
-    auto reg = pepp::BuiltinRegistry(std::move(fs));
-    REQUIRE(reg.books().size() == 0);
-  }
-  SECTION("Does not crash on malformed figure") {
-    TempDir dir;
-    write_file(dir.path / "csde" / "toc.json", toc);
-    write_file(dir.path / "csde" / "ch01" / "manifest.json", "{");
-    auto fs = pepp::make_figure_filesystem(dir.path);
-    auto reg = pepp::BuiltinRegistry(std::move(fs));
-    REQUIRE(reg.books().size() == 1);
-    auto book = reg.find_book("Test");
-    REQUIRE(book != nullptr);
-    REQUIRE(book->figures().empty());
-  }
   SECTION("Reads regular files, only inside a nonempty base") {
     TempDir dir;
     write_file(dir.path / "books" / "inner.txt", "inner");
@@ -110,5 +92,26 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     const auto children = disk.enumerate_files(dir.path.string());
     REQUIRE(children.size() == 2);
     CHECK(disk.read_file(children.back()) == "outer\r\n");
+  }
+}
+
+TEST_CASE("Registry using malformed external data", "[scope:core][scope:core.io][kind:unit][arch:*][!throws]") {
+  SECTION("Does not crash on malformed TOC") {
+    TempDir dir;
+    write_file(dir.path / "csde" / "toc.json", "{");
+    auto fs = pepp::make_figure_filesystem(dir.path);
+    auto reg = pepp::BuiltinRegistry(std::move(fs));
+    REQUIRE(reg.books().size() == 0);
+  }
+  SECTION("Does not crash on malformed figure") {
+    TempDir dir;
+    write_file(dir.path / "csde" / "toc.json", toc);
+    write_file(dir.path / "csde" / "ch01" / "manifest.json", "{");
+    auto fs = pepp::make_figure_filesystem(dir.path);
+    auto reg = pepp::BuiltinRegistry(std::move(fs));
+    REQUIRE(reg.books().size() == 1);
+    auto book = reg.find_book("Test");
+    REQUIRE(book != nullptr);
+    REQUIRE(book->figures().empty());
   }
 }

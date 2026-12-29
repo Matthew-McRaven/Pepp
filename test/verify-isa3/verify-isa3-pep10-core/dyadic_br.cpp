@@ -117,55 +117,55 @@ TEST_CASE("(new) Pep/10, BRC, i", "[scope:core][scope:core.sim][kind:unit][arch:
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, mn("BRC"), br_c);
 }
 
-TEST_CASE("(new) Pep/9, BR, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BR, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BR"), br_unconditional);
 }
-TEST_CASE("(new) Pep/9, BRLE, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRLE, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BRLE"), br_le);
 }
-TEST_CASE("(new) Pep/9, BRLT, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRLT, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BRLT"), br_lt);
 }
-TEST_CASE("(new) Pep/9, BREQ, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BREQ, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BREQ"), br_eq);
 }
-TEST_CASE("(new) Pep/9, BRNE, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRNE, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BRNE"), br_ne);
 }
-TEST_CASE("(new) Pep/9, BRGE, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRGE, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BRGE"), br_ge);
 }
-TEST_CASE("(new) Pep/9, BRGT, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRGT, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BRGT"), br_gt);
 }
-TEST_CASE("(new) Pep/9, BRV, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRV, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, mn("BRV"), br_v);
 }
-TEST_CASE("(new) Pep/9, BRC, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, BRC, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};

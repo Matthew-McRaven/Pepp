@@ -18,9 +18,9 @@
 #include "core/compile/ir_ssa/analysis/alias.hpp"
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/global_alias.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
+#include "parse_function.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;

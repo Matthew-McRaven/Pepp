@@ -23,7 +23,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"

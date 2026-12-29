@@ -19,8 +19,8 @@
 #include <memory>
 #include <sstream>
 #include <vector>
-#include "../asmb/assemble.hpp"
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -44,8 +44,7 @@ using asmb_test::bytes_of;
 using asmb_test::data;
 } // namespace
 
-TEST_CASE("RISCV ASM code generator",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+TEST_CASE("RISCV ASM code generator", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using SymbolTable = pepp::core::symbol::LeafTable;
   using namespace pepp::tc;
@@ -163,7 +162,7 @@ struct Expect {
   pepp::core::symbol::Type type;
 };
 } // namespace
-TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:riscv]") {
+TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
   using namespace pepp::tc;
   const auto source = ".macro inc reg\naddi \\reg, \\reg, 1\n.endm\ninc x5\n";
   ExecutableSpec spec;
@@ -180,7 +179,7 @@ TEST_CASE("RISCV ASM .debug_macro", "[scope:core][scope:core.langs][kind:unit][a
 }
 
 TEST_CASE("RISCV ASM code generator symbol-only lines",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Type = pepp::core::symbol::Type;
   using namespace pepp::tc;
   // Sections run A B A, with labels at the tail of the first A and code after them in the second A.
@@ -223,7 +222,7 @@ TEST_CASE("RISCV ASM code generator symbol-only lines",
 }
 
 TEST_CASE("RISCV ASM code generator relocations",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   using enum pepp::bts::RelocationsRISCV;

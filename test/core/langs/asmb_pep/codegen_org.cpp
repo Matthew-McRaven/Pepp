@@ -16,7 +16,7 @@
 
 #include <string_view>
 #include <vector>
-#include "../asmb/assemble.hpp"
+#include "assemble.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 
 namespace {

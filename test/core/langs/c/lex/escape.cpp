@@ -21,7 +21,7 @@
 #include <string_view>
 #include "core/langs/c/lex/escape.hpp"
 
-TEST_CASE("C literal element reader", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C literal element reader", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using pepp::tc::c::LiteralElement;
   using pepp::tc::c::read_source_element;
 

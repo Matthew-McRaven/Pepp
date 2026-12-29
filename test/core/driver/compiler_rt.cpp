@@ -21,10 +21,10 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "../compile/backend/pep10/run_main.hpp"
-#include "../formats/tar/make_storage.hpp"
 #include "core/formats/tar/packed_tar.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
+#include "make_storage.hpp"
+#include "run_main.hpp"
 
 namespace {
 using namespace pepp;
@@ -80,10 +80,6 @@ main:    SUBSP   10,i
   }
 
   SECTION("Errors") {
-    const auto files = tar_files({{"compiler-rt/value.c", "\nint value(void) { return x; }\n"}});
-    const auto undeclared = tc::build_pep10_compiler_rt(*files);
-    REQUIRE(!undeclared);
-    CHECK(undeclared.error().starts_with("compiler-rt/value.c:2:26: error: "));
     CHECK(!tc::build_pep10_compiler_rt(TarFilesystemProvider(nullptr)));
 
     const auto caller_files = tar_files(
@@ -94,4 +90,11 @@ main:    SUBSP   10,i
     REQUIRE(!rejected);
     CHECK(rejected.error() == "compiler-rt/udivhi3.c: C cannot call the assembly version of __udivmodhi4");
   }
+}
+
+TEST_CASE("Pep/10 compiler-rt compile errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {
+  const auto files = tar_files({{"compiler-rt/value.c", "\nint value(void) { return x; }\n"}});
+  const auto undeclared = tc::build_pep10_compiler_rt(*files);
+  REQUIRE(!undeclared);
+  CHECK(undeclared.error().starts_with("compiler-rt/value.c:2:26: error: "));
 }

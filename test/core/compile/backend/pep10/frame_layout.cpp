@@ -21,9 +21,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "lowering_info.hpp"
+#include "parse_function.hpp"
 
 namespace {
 using namespace pepp::tc;
@@ -37,7 +37,8 @@ void check_offsets(const ssa::Function &fn, const ssa::Module &module, const bac
 }
 } // namespace
 
-TEST_CASE("Pep/10 frame layout", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Pep/10 frame layout",
+          "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using regalloc::RegisterID;
 
   ssa::Module module;

@@ -19,8 +19,8 @@
 #include <tuple>
 #include <variant>
 #include <vector>
-#include "../asmb/assemble.hpp"
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
+#include "assemble.hpp"
 #include "core/arch/pepx/asmb/pep9.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_table.hpp"
@@ -39,7 +39,7 @@ using asmb_test::parse_errors;
 using asmb_test::value_of;
 } // namespace
 
-TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
+TEST_CASE("Pep/9 dialect", "[scope:core][scope:core.langs][kind:unit][arch:pep9][!throws]") {
   using Parser = pepp::tc::parser::PepParser;
   namespace asmb = pepp::tc::asmb;
   pepp::tc::AsmbContext ctx;
@@ -82,7 +82,6 @@ NOTA
 
 TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]") {
   using Parser = pepp::tc::parser::PepParser;
-  namespace asmb = pepp::tc::asmb;
   pepp::tc::AsmbContext ctx;
   const auto &dialect = pep::pep9::dialect();
   SECTION(".BURN defines a symbol for the linker") {
@@ -124,10 +123,15 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     pepp::tc::pepp_split_to_sections(diag, code, *ctx.symbol_table());
     CHECK(diag.count() == 1);
   }
-  SECTION(".BURN requires a hex argument") {
-    CHECK(parse_errors<Parser>(ctx, ".BURN 65535\n", dialect) ==
-          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedHex)});
-  }
+}
+
+TEST_CASE("Pep/9 .BURN requires a hex argument", "[scope:core][scope:core.langs][kind:unit][arch:pep9][!throws]") {
+  using Parser = pepp::tc::parser::PepParser;
+  namespace asmb = pepp::tc::asmb;
+  pepp::tc::AsmbContext ctx;
+  const auto &dialect = pep::pep9::dialect();
+  CHECK(parse_errors<Parser>(ctx, ".BURN 65535\n", dialect) ==
+        std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedHex)});
 }
 
 TEST_CASE("Pep/9 driver", "[scope:core][scope:core.langs][kind:int][arch:pep9]") {

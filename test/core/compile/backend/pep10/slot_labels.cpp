@@ -18,14 +18,14 @@
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include <catch/catch.hpp>
 #include <vector>
-#include "../../ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_machine/attr_comment.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "lowering_info.hpp"
+#include "parse_function.hpp"
 
-TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
+TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
 
   ssa::Module module;

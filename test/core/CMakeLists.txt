@@ -21,6 +21,7 @@ pepp_embed_archive(test_core_cases INPUTS ${_case_inputs} DEPENDS
 
 target_link_libraries(test-core PRIVATE pepp-core catch-main
                                         pepp-test_core_cases-data)
+target_include_directories(test-core PRIVATE support)
 set_target_properties(test-core PROPERTIES FOLDER "qtc_runnable")
 pepp_precompile_headers(
   test-core

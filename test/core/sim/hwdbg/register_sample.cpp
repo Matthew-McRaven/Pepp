@@ -18,6 +18,7 @@
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#include "helpers.hpp"
 
 namespace {
 
@@ -26,20 +27,6 @@ using SR = RegisterScan::Register;
 using Sel = RegisterScan::Selection;
 
 const Operation std_op(Operation::Type::Standard, Operation::Kind::data);
-
-// One RAM under the root. Sampling only needs a device that exposes counters.
-auto make_system() {
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{
-      Device::Configuration{.basename = "memory", .compatible = Dense::compatible},
-      0x00,
-      AddressSpan(0x0000, 0x00ff),
-  };
-  auto sys = std::make_unique<System>(root_cfg);
-  auto *mem = sys->make_device<Dense>(mem_cfg);
-  sys->initialize();
-  return std::make_tuple(std::move(sys), mem);
-}
 
 u8 byte_at(Target *mem, Address at) {
   u8 v = 0;
@@ -60,7 +47,7 @@ RegisterScan::Selection counters_of(RegisterScan *scan, Device::ID dev) {
 } // namespace
 
 TEST_CASE("RegisterScan sampling", "[scope:core][scope:core.dbg][kind:unit][arch:*][!throws]") {
-  auto [sys, mem] = make_system();
+  auto [sys, mem] = make_system(AddressSpan(0x0000, 0x00ff));
   auto *scan = sys->register_scan();
 
   SECTION("a delta reports only the traffic between two samples") {

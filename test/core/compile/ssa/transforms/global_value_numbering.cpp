@@ -95,66 +95,7 @@ TEST_CASE("IL global value numbering replaces instructions", "[scope:core][scope
 
 TEST_CASE("IL global value numbering merges across blocks and replaces parameters",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // ^right precedes ^left in reverse postorder, so %a and %m merge into %b and %n.
-  const auto record = number_values(R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
-^start:
-  %k = copy 8 : (i16) -> i16
-  brif %c, ^left, ^right
-^left:
-  %a = add %p, 4 {loc = ["f.c", 1, 1]} : (i16, i16) -> i16
-  %m = add %x, %y {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
-  store %m, %a : (i16, i16) -> ()
-  jump ^join(%a, undef)
-^right:
-  %b = add %p, 4 {loc = ["f.c", 3, 1]} : (i16, i16) -> i16
-  %n = add %y, %x {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
-  store %n, %b : (i16, i16) -> ()
-  jump ^join(%b, undef)
-^join(%addr: i16, %z: i16):
-  jump ^loop(%k, 0, %x, %y, %x, %x, %x)
-^loop(%inv: i16, %i: i16, %l: i16, %l.1: i16, %d: i16, %d.1: i16, %r: i16):
-  %r.1 = copy %r : (i16) -> i16
-  %i.1 = add %i, %inv : (i16, i16) -> i16
-  %more = cmp.slt %i.1, %addr : (i16, i16) -> i16
-  brif %more, ^loop(%inv, %i.1, %l.1, %l, %i.1, %i.1, %r.1), ^done
-^done:
-  store %z, %addr : (i16, i16) -> ()
-  store %r, %addr : (i16, i16) -> ()
-  ret %d.1
-}
-)");
-  CHECK(*record.text == R"(define @f(%p: i16, %x: i16, %y: i16, %c: i16) -> i16 {
-^start:
-  %k = copy 8 : (i16) -> i16
-  brif %c, ^left, ^right
-
-^left:
-  %a = add %p, 4 {loc = ["f.c", 1, 1]} : (i16, i16) -> i16
-  %m = add %x, %y {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
-  store %n, %b : (i16, i16) -> ()
-  jump ^join(%b, undef)
-
-^right:
-  %b = add %p, 4 : (i16, i16) -> i16
-  %n = add %x, %y {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
-  store %n, %b : (i16, i16) -> ()
-  jump ^join(%b, undef)
-
-^join(%addr: i16, %z: i16):
-  jump ^loop(8, 0, %x, %y, %x, %x, %x)
-
-^loop(%inv: i16, %i: i16, %l: i16, %l.1: i16, %d: i16, %d.1: i16, %r: i16):
-  %r.1 = copy %x : (i16) -> i16
-  %i.1 = add %i, 8 : (i16, i16) -> i16
-  %more = cmp.slt %i.1, %b : (i16, i16) -> i16
-  brif %more, ^loop(8, %i.1, %l.1, %l, %i.1, %i.1, %x), ^done
-
-^done:
-  store %z, %b : (i16, i16) -> ()
-  store %x, %b : (i16, i16) -> ()
-  ret %d
-}
-)");
+  const auto record = run_case_function("global_value_numbering", "f");
   CHECK(counter_value(record, GlobalValueNumberingCounter::InstructionsMerged) == 2);
   CHECK(counter_value(record, GlobalValueNumberingCounter::CopiesReplaced) == 2);
   CHECK(counter_value(record, GlobalValueNumberingCounter::BlockParamsReplaced) == 4);

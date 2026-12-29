@@ -21,7 +21,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
-#include "../parse_function.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL call graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;

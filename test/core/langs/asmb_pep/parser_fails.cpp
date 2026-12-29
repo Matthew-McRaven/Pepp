@@ -14,7 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/langs/asmb/parser_error.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/expr/error.hpp"

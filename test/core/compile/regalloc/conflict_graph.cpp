@@ -20,10 +20,10 @@
 #include <catch/catch.hpp>
 #include <stdexcept>
 #include <vector>
-#include "../ssa/parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/base_offsets.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/analysis/liveness.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;

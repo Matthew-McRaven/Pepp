@@ -16,7 +16,7 @@
 #include "core/ds/alloc/pagechain.hpp"
 #include <catch.hpp>
 #include "core/ds/alloc/asan.hpp"
-TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   using namespace pepp::bts;
   SECTION("Allocate a chain") {
     const auto mgr = std::make_shared<BufferManager>();
@@ -113,8 +113,7 @@ TEST_CASE("Validations of Buffer chain classes", "[kind:unit][arch:*][!throws][t
     CHECK(second.loc.offset == first.loc.offset + 4);
   }
 }
-TEST_CASE("Buffer ids do not alias across reuse",
-          "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("Buffer ids do not alias across reuse", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   using namespace pepp::bts;
   // Indices have to be reusable -- ids are 16 bits and a long session churns through far more than 65536 buffers --
   // but an id that outlives the buffer it named must not resolve to whoever occupies that slot afterwards. That

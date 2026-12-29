@@ -26,6 +26,7 @@
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 #include "core/sim/memory/ram/dense.hpp"
 #include "core/sim/system.hpp"
+#include "helpers.hpp"
 #ifdef PEPP_ASAN
 #include <sanitizer/allocator_interface.h>
 #endif
@@ -219,24 +220,12 @@ TEST_CASE("tvm::TraceBuffer: sustained load through the recorder",
   // The same wrap-and-reclaim cycle, but with records built the way a running system builds them: real writes
   // through a real Target, filed by a Recorder. Exercises the payload path and, at the end, that an undo still
   // works after the ring has turned several times underneath it.
-  System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{Device::Configuration{.basename = "memory", .compatible = Dense::compatible}, 0x00,
-                               AddressSpan(0x0000, 0xffff)};
-  trace::BufferDevice::Configuration tb_cfg{Device::Configuration{.basename = "trace"}, 2};
-
-  auto sys = std::make_unique<System>(root_cfg);
-  auto *mem = sys->make_device<Dense>(mem_cfg);
-  auto *tbdev = sys->make_device<trace::BufferDevice>(tb_cfg);
-  sys->initialize();
+  auto [sys, mem, tbdev] = make_traced_system(2);
 
   auto &tb = tbdev->buffer();
   tb.trace(mem->id(), true);
   constexpr Device::ID CPU{1};
   const Operation wrote_op(Operation::Type::Standard, Operation::Kind::data, CPU);
-  const Operation app(Operation::Type::Application, Operation::Kind::data);
-
-  auto poke = [&](Address at, u16 v) { ((Target *)mem)->write<u16, bits::host_is_le>(at, v, app); };
-  auto peek = [&](Address at) { return ((Target *)mem)->read<u16, bits::host_is_le>(at, app).second; };
 
   // Two slots' worth plus change, reclaiming behind us the whole way.
   std::size_t total = 0;
@@ -249,17 +238,17 @@ TEST_CASE("tvm::TraceBuffer: sustained load through the recorder",
   CHECK(tb.instruction_count() == total);
 
   // One more instruction, then undo just that one. Everything before it has been reclaimed; this must not care.
-  poke(0x2000, 0xAAAA);
+  poke_be(mem, 0x2000, 0xAAAA);
   tb.begin(CPU);
   ((Target *)mem)->write<u16, bits::host_is_le>(0x2000, 0x5555, wrote_op);
   const auto last = tb.commit(CPU);
-  REQUIRE(peek(0x2000) == 0x5555);
+  REQUIRE(peek_be(mem, 0x2000) == 0x5555);
 
   auto blaster = sys->make_trace_interpreter();
   blaster->run(last);
   CHECK(blaster->csrs().F == 0);
-  CHECK(peek(0x2000) == 0xAAAA);
+  CHECK(peek_be(mem, 0x2000) == 0xAAAA);
   // And forward again, because the record is its own inverse either way round.
   blaster->run(last);
-  CHECK(peek(0x2000) == 0x5555);
+  CHECK(peek_be(mem, 0x2000) == 0x5555);
 }

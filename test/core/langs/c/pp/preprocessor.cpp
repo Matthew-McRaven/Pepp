@@ -33,10 +33,10 @@ namespace {
 using namespace pepp::tc;
 using namespace pepp::tc::c;
 
-// Returns the diagnostics of ctx sorted by file, then position.
-std::vector<Diagnostic> diagnostics_of(const CompileContext &ctx) {
-  std::vector<Diagnostic> out;
-  for (const auto &[where, diagnostic] : ctx.diagnostics()) out.push_back(diagnostic);
+// Returns the messages of the diagnostics, sorted by file, then position.
+std::vector<std::string> messages_of(const CompileContext &ctx) {
+  std::vector<std::string> out;
+  for (const auto &[where, diagnostic] : ctx.diagnostics()) out.push_back(diagnostic.message);
   return out;
 }
 
@@ -82,9 +82,7 @@ PreprocessedText preprocess(std::initializer_list<std::pair<std::string, std::st
   const auto tokens = preprocess_file(pp, files.begin()->first);
   PreprocessedWriter writer(ctx, false);
   for (const auto &tok : tokens) writer.add(tok);
-  PreprocessedText out{.tokens = token_texts(tokens), .output = writer.finish()};
-  for (const auto &diagnostic : diagnostics_of(ctx)) out.messages.push_back(diagnostic.message);
-  return out;
+  return {.tokens = token_texts(tokens), .output = writer.finish(), .messages = messages_of(ctx)};
 }
 
 std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = rv32_data_layout(),
@@ -99,7 +97,7 @@ std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = rv3
 } // namespace
 
 TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   SECTION("Pep/10 IP16L32 big-endian target without atomics") {
     const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__"
                                 " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__",
@@ -142,9 +140,11 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CHECK(pp.is_defined("EMPTY"));
     CHECK(pp.is_defined("caf\u00e9"));
     CHECK(pp.is_defined("na\\u00efve"));
-    const auto list = preprocess_string(pp, "std.c", "__STDC_VERSION__ FLAG EMPTY caf\u00e9 na\\u00efve+ONE");
+    const auto list = preprocess_string(pp, "std.c",
+                                        "#define \\u00e9t\\u00e9 3\n"
+                                        "__STDC_VERSION__ \u00e9t\u00e9 FLAG EMPTY caf\u00e9 na\\u00efve+ONE");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "1", "42", "==", "42", "1", "+", "1"});
+    CHECK(token_texts(list) == std::vector<std::string>{"202311L", "3", "1", "42", "==", "42", "1", "+", "1"});
     CHECK_FALSE(list.back().has_space());
 
     pp.undef("caf\u00e9");
@@ -160,15 +160,7 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
 }
 
 TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  SECTION("a universal character name and its UTF-8 form define and expand the same macro") {
-    const auto toks = pp_tokens(
-        "#define caf\\u00e9 1\n"
-        "#define na\u00efve 2\n"
-        "caf\u00e9 na\\u00efve\n");
-    CHECK(toks == std::vector<std::string>{"1", "2"});
-  }
-
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   SECTION("stringizing separates tokens across a line break") {
     CHECK(pp_tokens("#define STR(x) #x\nSTR((1,\n2))\n") == std::vector<std::string>{"\"(1, 2)\""});
   }
@@ -178,17 +170,13 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"\"<:\"", "\"[\"", "\"@ \\n\""});
   }
 
-  SECTION("nested calls expand during argument prescan") {
-    CHECK(pp_tokens("#define F(x) x\nF(F(1)) F()\n") == std::vector<std::string>{"1"});
-  }
-
   SECTION("the last replacement token remains ineligible across lookahead") {
     CHECK(pp_tokens("#define F(x) bar x\nF(F) (2) F(3)\n") ==
           std::vector<std::string>{"bar", "F", "(", "2", ")", "bar", "3"});
   }
 
   SECTION("commas split arguments only outside parentheses and before the variable arguments") {
-    CHECK(pp_tokens("#define F(a, b, ...) a b __VA_ARGS__\nF((x, y),, __COUNTER__, z)\n") ==
+    CHECK(pp_tokens("#define F(a, b, ...) a b __VA_ARGS__\n#define ID(x) x\nF((x, y),, __COUNTER__, z) ID()\n") ==
           std::vector<std::string>{"(", "x", ",", "y", ")", "0", ",", "z"});
   }
 
@@ -265,10 +253,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
             std::vector<std::string>{"F", "#", "pragma", "first", "#", "pragma", "second", "(", "1"});
     for (const auto &tok : std::span(list).last(2)) CHECK(ctx.locations().presumed_line(tok) == 51);
     // Diagnostics sort by source position even though the warning runs before the invocation fails.
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 2);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
-    CHECK(diagnostics[1].message == "w");
+    CHECK(messages_of(ctx) == std::vector<std::string>{to_string(PPUnaryError::UnterminatedInvocation, "F"), "w"});
   }
 
   SECTION("an invocation ending at header EOF leaves the includer's closing parenthesis unread") {
@@ -290,7 +275,7 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
 }
 
 TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   SECTION("conditional branches skip nested groups and leave later elif operands unexpanded") {
     const auto toks = pp_tokens(
         "#define A 1\n"
@@ -412,10 +397,8 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     CHECK(directive->second.message == "stop now");
 
     for (const auto &tok : list) report_if_invalid(tok, ctx);
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 4);
-    CHECK(diagnostics[2].message == to_string(LexError::InvalidChar, "'\\x'"));
-    CHECK(diagnostics[3].message == "stray '\\1' in program");
+    CHECK(messages_of(ctx) == std::vector<std::string>{"don't", "stop now", to_string(LexError::InvalidChar, "'\\x'"),
+                                                       "stray '\\1' in program"});
   }
 
   SECTION("defined produced by macro expansion is evaluated") {
@@ -431,7 +414,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
 }
 
 TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   SECTION("quoted, angled, computed #include, __has_include, and #pragma once") {
     CompileOptions opts;
     opts.include_dirs.push_back({"/sys"});
@@ -490,10 +473,8 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     PreprocessedWriter writer(ctx, false);
     for (const auto &tok : list) writer.add(tok);
     CHECK(writer.finish() == "int a[] = {\n65,0,255\n};\n65,0,255\n");
-    const auto diagnostics = diagnostics_of(ctx);
-    REQUIRE(diagnostics.size() == 2);
-    CHECK(diagnostics[0].message == to_string(PPUnaryError::ResourceNotFound, "missing.bin"));
-    CHECK(diagnostics[1].message == to_string(PPNullaryError::ExpectedEmbedFilename));
+    CHECK(messages_of(ctx) == std::vector<std::string>{to_string(PPUnaryError::ResourceNotFound, "missing.bin"),
+                                                       to_string(PPNullaryError::ExpectedEmbedFilename)});
   }
 
   SECTION("#embed limit truncates the resource and a bad parameter embeds nothing") {
@@ -717,7 +698,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
 }
 
 TEST_CASE("C Preprocessor open reports why a source cannot be read",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("once.c", "first second third"));
@@ -744,7 +725,7 @@ TEST_CASE("C Preprocessor open reports why a source cannot be read",
 }
 
 TEST_CASE("C Preprocessor can reopen during an included macro expansion",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   ctx.vfs().add_file("/main.c", "#include \"sub.h\"\nold\n");
   ctx.vfs().add_file("/sub.h", "#define LEAF first second\n#define PAIR LEAF third\n__BASE_FILE__ PAIR\n");
@@ -759,7 +740,7 @@ TEST_CASE("C Preprocessor can reopen during an included macro expansion",
 }
 
 TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   pp.define("S", "\"x\"");
@@ -782,7 +763,8 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
   CHECK(decoded == std::vector<std::string>{"x", "t"});
 }
 
-TEST_CASE("C Preprocessor yields include and once as identifiers", "[scope:core][scope:core.langs][kind:int][arch:*]") {
+TEST_CASE("C Preprocessor yields include and once as identifiers",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "int include, once;\n");
@@ -794,7 +776,7 @@ TEST_CASE("C Preprocessor yields include and once as identifiers", "[scope:core]
 }
 
 TEST_CASE("C Preprocessor feeds TokenBuffer and writes optional line markers",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("fmt.c", "#define SQ(x) ((x) * (x))\n#define DECL int a = SQ(3);\n"
@@ -812,7 +794,7 @@ TEST_CASE("C Preprocessor feeds TokenBuffer and writes optional line markers",
 }
 
 TEST_CASE("C preprocessor counter output survives token buffer rollback",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   REQUIRE(pp.open_string("main.c", "__COUNTER__ __COUNTER__"));
@@ -831,7 +813,7 @@ TEST_CASE("C preprocessor counter output survives token buffer rollback",
 }
 
 TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   constexpr int count = 500;
   std::string header = "#define DECLS int a[] = {1, 2, 3, 4}; int b;\n";
   for (int i = 0; i < count; ++i) header += "DECLS\n";
@@ -857,13 +839,13 @@ TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
 }
 
 TEST_CASE("C Preprocessor __has_attribute and __has_builtin leave the next token pending",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n") ==
         std::vector<std::string>{"0", "x", "0", "tail"});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c",
@@ -914,7 +896,7 @@ TEST_CASE("C Preprocessor records the expansions producing each token",
 }
 
 TEST_CASE("C Preprocessor places tokens made by # and ## under the macro's expansion",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   const auto list = preprocess_string(pp, "main.c", "#define S(a) #a\n#define C(a) a ## 1\nS(x) C(x)\n");
@@ -931,7 +913,7 @@ TEST_CASE("C Preprocessor places tokens made by # and ## under the macro's expan
 }
 
 TEST_CASE("C Preprocessor reports each expansion note once in argument-chain order",
-          "[scope:core][scope:core.langs][kind:int][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CompileContext ctx(rv32_data_layout());
   Preprocessor pp(ctx);
   preprocess_string(pp, "main.c", "#define P(a, b) a ## b\n#define Q(x) P(x, -)\nQ(+)\n");

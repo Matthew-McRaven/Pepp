@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include "../parse_function.hpp"
+#include "parse_function.hpp"
 
 // A function with a diamond followed by a loop.
 struct DiamondLoop {

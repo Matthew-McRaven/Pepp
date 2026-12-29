@@ -19,11 +19,11 @@
 #include <catch/catch.hpp>
 #include <string_view>
 #include <vector>
-#include "../ssa/parse_function.hpp"
 #include "core/compile/ir_ssa/analysis/cfg.hpp"
 #include "core/compile/ir_ssa/predicate.hpp"
+#include "parse_function.hpp"
 
-TEST_CASE("Loop rotation", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("Loop rotation", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:*]") {
   using namespace pepp::tc;
 
   // Only ^outer and ^inner rotate, since ^unsigned continues on ult, and ^bottom already tests at its end.

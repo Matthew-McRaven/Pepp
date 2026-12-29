@@ -18,9 +18,9 @@
 #include "core/compile/ir_ssa/verifier.hpp"
 #include <array>
 #include <catch/catch.hpp>
-#include "./parse_function.hpp"
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/langs/ssa/printer.hpp"
+#include "parse_function.hpp"
 
 namespace {
 using namespace pepp::tc::ssa;

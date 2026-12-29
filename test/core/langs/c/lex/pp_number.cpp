@@ -20,7 +20,7 @@
 #include "core/langs/c/lex/pp_number.hpp"
 #include "core/langs/c/options.hpp"
 
-TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C preprocessing numbers", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
 
   SECTION("recognizes prefixes in C17/C23 dialects") {

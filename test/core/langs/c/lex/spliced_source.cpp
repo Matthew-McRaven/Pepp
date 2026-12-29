@@ -19,7 +19,8 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/c/lex/spliced_source.hpp"
 
-TEST_CASE("C spliced source maps physical intervals", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C spliced source maps physical intervals",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using pepp::tc::c::SplicedSource;
   using pepp::tc::support::Location;
   pepp::bts::ObjectArena arena;

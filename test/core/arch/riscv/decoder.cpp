@@ -59,7 +59,7 @@ constexpr u32 claimed(riscv::RvSyntax syntax) {
 }
 } // namespace
 
-TEST_CASE("RISC-V decoder covers its decision space", "[scope:core][scope:core.arch][kind:unit][arch:riscv]") {
+TEST_CASE("RISC-V decoder covers its decision space", "[scope:core][scope:core.arch][kind:unit][arch:rv]") {
   SECTION("every op claims exactly its syntax's share, and from those three fields alone") {
     struct Pattern {
       u32 rd, rs1;

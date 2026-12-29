@@ -17,7 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <string_view>
-#include "../core/compile/ssa/parse_function.hpp"
 #include "core/compile/backend/pep10/instruction_selector.hpp"
 #include "selector_fixture.hpp"
 

@@ -21,7 +21,8 @@
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/pp_ident.hpp"
 
-TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C CompileContext diagnostics and reset",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
@@ -64,7 +65,8 @@ TEST_CASE("C CompileContext diagnostics and reset", "[scope:core][scope:core.lan
   }
 }
 
-TEST_CASE("C context pre-interns preprocessor names and keywords", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C context pre-interns preprocessor names and keywords",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   CompileContext ctx(rv32_data_layout());

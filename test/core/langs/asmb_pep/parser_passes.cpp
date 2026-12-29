@@ -17,7 +17,7 @@
 #include <map>
 #include <string>
 #include <vector>
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"

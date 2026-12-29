@@ -14,7 +14,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
@@ -34,7 +34,7 @@ using asmb_test::parse_errors;
 using asmb_test::parse_line;
 } // namespace
 
-TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
+TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
@@ -238,11 +238,6 @@ TEST_CASE("RISCV ASM parser directives",
     auto masked = ctx.symbol_table()->get("b").value()->value->value();
     CHECK(masked() == 6);
   }
-  SECTION("Expression constraints for assembler directives") {
-    // Equates cannot reference labels.
-    CHECK(parse_errors<Parser>(ctx, "l: .WORD 0\nb: .EQUATE l + 1") ==
-          std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Argument_SymbolicEquate)});
-  }
   SECTION("Constant-evaluated functions") {
     // %defined takes identifiers, %constant takes arbitrary expressions. k is a constant, l is a defined label without
     // a value, and m is defined after its use.
@@ -280,6 +275,18 @@ TEST_CASE("RISCV ASM parser directives",
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
     }
   }
+}
+
+TEST_CASE("RISCV ASM parser directive errors",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
+  using Parser = pepp::tc::parser::RISCVParser;
+  using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
+  SECTION("Expression constraints for assembler directives") {
+    // Equates cannot reference labels.
+    CHECK(parse_errors<Parser>(ctx, "l: .WORD 0\nb: .EQUATE l + 1") ==
+          std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Argument_SymbolicEquate)});
+  }
   SECTION(".ERROR only triggers in taken branches") {
     CHECK(parse_errors<Parser>(ctx, ".if 0\n.error \"skipped\"\n.endif\n.if 0x10000\n.error \"user text\"\n.endif") ==
           std::vector<std::string>{"5: user text"});
@@ -291,7 +298,7 @@ TEST_CASE("RISCV ASM parser directives",
 }
 
 TEST_CASE("RISCV ASM parser symbol-only lines",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv][!throws]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
@@ -325,7 +332,7 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
 }
 
 TEST_CASE("RISCV ASM pseudo-instructions",
-          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:riscv]") {
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
   using Parser = pepp::tc::parser::RISCVParser;
   using namespace pepp::tc;
   pepp::tc::AsmbContext ctx;
@@ -368,9 +375,6 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     // Prefers matching the instruction alternative when possible.
     CHECK(dynamic_cast<IntegerInstruction *>(results[2]));
     CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
-    // Only when we have a limited number of arguments do we choose the macro expansion.
-    CHECK(parse_errors<Parser>(ctx, "sw x5, 0(x6), x7") ==
-          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
   }
   SECTION("Pseudo-instructions are case-insensitive, like instructions") {
     for (const char *source : {"LI x5, 1", "SEXT.B x1, x2", "Lw x5, msg"}) {
@@ -415,14 +419,6 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK((pair[0]->rd == 5 && value_as<u32>(pair[0]->imm, *local_ctx.symbol_table()) == 1));
     CHECK(pair[1]->mnemonic.mn == riscv::ADDI);
     CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, *local_ctx.symbol_table()) == -2048));
-
-    for (const auto &[source, message] :
-         {std::pair{"li x5, l\nl:", "1: li requires a constant defined before use"},
-          std::pair{"li x5, 0x100000000", "1: li requires a value which fits in 32 bits"}}) {
-      CAPTURE(source);
-      pepp::tc::AsmbContext local_ctx;
-      CHECK(parse_errors<Parser>(local_ctx, source) == std::vector<std::string>{message});
-    }
   }
   SECTION("Flattened expansions have updated source intervals") {
     const auto flattened = parser::flatten_macros(ctx, parse<Parser>(ctx, "add x1, x2, x3\nli x5, 0x12345678"));
@@ -473,6 +469,27 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       CHECK(!auipc->typed_attribute<SymbolDeclaration>());
       CHECK((auipc->rd == rt && to_string(auipc->imm) == "%call_plt(f)"));
       CHECK((jalr->rd == rd && jalr->rs1 == rt && to_string(jalr->imm) == "0"));
+    }
+  }
+}
+
+TEST_CASE("RISCV ASM pseudo-instruction errors",
+          "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
+  using Parser = pepp::tc::parser::RISCVParser;
+  using namespace pepp::tc;
+  pepp::tc::AsmbContext ctx;
+  SECTION("Global loads/stores") {
+    // Only when we have a limited number of arguments do we choose the macro expansion.
+    CHECK(parse_errors<Parser>(ctx, "sw x5, 0(x6), x7") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
+  }
+  SECTION("Load immediate") {
+    for (const auto &[source, message] :
+         {std::pair{"li x5, l\nl:", "1: li requires a constant defined before use"},
+          std::pair{"li x5, 0x100000000", "1: li requires a value which fits in 32 bits"}}) {
+      CAPTURE(source);
+      pepp::tc::AsmbContext local_ctx;
+      CHECK(parse_errors<Parser>(local_ctx, source) == std::vector<std::string>{message});
     }
   }
 }

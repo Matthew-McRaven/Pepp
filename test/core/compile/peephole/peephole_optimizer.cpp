@@ -130,7 +130,7 @@ TEST_CASE("PeepholeOptimizer stops rules that undo each other", "[scope:core][sc
 }
 
 TEST_CASE("PeepholeOptimizer tells rules which registers are dead, and rejects unsafe rewrites",
-          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+          "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using enum ControlFlow;
   AsmbContext ctx;
   Entry *target = ctx.local_symbol();

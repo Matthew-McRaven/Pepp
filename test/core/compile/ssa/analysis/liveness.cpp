@@ -19,7 +19,7 @@
 #include <catch/catch.hpp>
 #include <initializer_list>
 #include <string_view>
-#include "../parse_function.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL liveness", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

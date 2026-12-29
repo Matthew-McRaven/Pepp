@@ -75,8 +75,7 @@ TEST_CASE("Slab variadic append is all-or-nothing", "[kind:unit][arch:*][!throws
   }
 }
 
-TEST_CASE("PagedAllocator page bases track padded allocations",
-          "[kind:unit][arch:*][!throws][tc2][scope:core][scope:core.ds]") {
+TEST_CASE("PagedAllocator page bases track padded allocations", "[kind:unit][arch:*][tc2][scope:core][scope:core.ds]") {
   SECTION("A padded insert into an earlier page moves later pages by the padded size") {
     // insert() is first-fit, so once a second page exists an allocation can still land in a gap left
     // at the end of an earlier one.

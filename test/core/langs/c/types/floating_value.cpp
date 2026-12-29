@@ -21,7 +21,8 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/builtin.hpp"
 
-TEST_CASE("C floating values follow C semantics for their type", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C floating values follow C semantics for their type",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   using namespace pepp::tc::expr;

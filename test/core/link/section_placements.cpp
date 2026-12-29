@@ -92,7 +92,7 @@ std::vector<InputElfSectionHandle> members_of(const SectionPlacements &placement
 }
 } // namespace
 
-TEST_CASE("place_sections", "[scope:core][scope:core.link][kind:unit][arch:*]") {
+TEST_CASE("place_sections", "[scope:core][scope:core.link][kind:unit][arch:*][!throws]") {
   using Handles = std::vector<InputElfSectionHandle>;
   PackedInputElfGroupLE32 group;
   // Section indices start at 2, after the null section and .shstrtab.

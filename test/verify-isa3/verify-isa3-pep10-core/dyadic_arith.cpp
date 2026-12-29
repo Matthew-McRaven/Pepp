@@ -117,13 +117,13 @@ TEST_CASE("(new) Pep/10, ADDX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_add<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, Register::A, mn("ADDX"));
 }
-TEST_CASE("(new) Pep/9, ADDA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ADDA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner_add<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, Register::A, Register::X, mn("ADDA"));
 }
-TEST_CASE("(new) Pep/9, ADDX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, ADDX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
@@ -142,13 +142,13 @@ TEST_CASE("(new) Pep/10, SUBX, i", "[scope:core][scope:core.sim][kind:unit][arch
   const Opcodes mn{pep::pep10::instructions};
   inner_sub<Register, CSR, u8>(PepISA3CPU::ISA::Pep10, Register::X, Register::A, mn("SUBX"));
 }
-TEST_CASE("(new) Pep/9, SUBA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, SUBA, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};
   inner_sub<Register, CSR, u8>(PepISA3CPU::ISA::Pep9, Register::A, Register::X, mn("SUBA"));
 }
-TEST_CASE("(new) Pep/9, SUBX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep10]") {
+TEST_CASE("(new) Pep/9, SUBX, i", "[scope:core][scope:core.sim][kind:unit][arch:pep9]") {
   using Register = pep::Register;
   using CSR = pep::StatusBit;
   const Opcodes mn{pep::pep9::instructions};

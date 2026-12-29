@@ -24,26 +24,22 @@
 #include <vector>
 
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/sim/clocktree.hpp"
 #include "core/sim/cores/cpu/pep/pep_instruction_histogram.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_interpreter.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 #include "core/sim/memory/ram/dense.hpp"
-#include "core/sim/clocktree.hpp"
 #include "core/sim/system.hpp"
+#include "helpers.hpp"
 
 namespace {
-// Offsets from a RAAA mnemonic's base opcode, mirroring how the ISA table lays the modes out. BR is not a RAAA
-// instruction, but its base is likewise the immediate form, so `I` works for it too.
-enum class Mode : u8 { i = 0, d = 1, n = 2, s = 3, sf = 4, x = 5 };
-constexpr u8 op(std::string_view mnemonic, Mode mode = Mode::i) {
-  const auto row = std::ranges::find(pep::pep10::instructions, mnemonic, &pep::InstructionDefinition::mnemonic);
-  return static_cast<u8>(row->base + static_cast<u8>(mode));
+constexpr u8 op(std::string_view mnemonic, pep::AddrMode mode = pep::AddrMode::I) {
+  return pep::encode(*pep::row_of(pep::pep10::instructions, mnemonic), mode);
 }
-
-// No initiator and will be directed to system root.
-const Operation app(Operation::Type::Application, Operation::Kind::data);
+constexpr u8 LDWA = op("LDWA"), LDWX = op("LDWX"), ADDA = op("ADDA"), ADDX = op("ADDX"), BR = op("BR"),
+             STWA_D = op("STWA", pep::AddrMode::D), STWA_X = op("STWA", pep::AddrMode::X);
 
 struct Harness {
   std::unique_ptr<System> sys;
@@ -57,13 +53,11 @@ Harness make_traced_cpu() {
       Device::Configuration{.basename = "cpu", .compatible = PepISA3CPU::compatible}, PepISA3CPU::ISA::Pep10,
       "/memory", "/clk"};
   System::Configuration root_cfg{{.basename = "/", .compatible = System::compatible}};
-  Dense::Configuration mem_cfg{Device::Configuration{.basename = "memory", .compatible = Dense::compatible}, 0x00,
-                               AddressSpan(0x0000, 0xffff)};
   trace::BufferDevice::Configuration tb_cfg{Device::Configuration{.basename = "trace"}, 4};
 
   Harness h;
   h.sys = std::make_unique<System>(root_cfg);
-  h.mem = h.sys->make_device<Dense>(mem_cfg);
+  h.mem = h.sys->make_device<Dense>(ram_configuration());
   pepp::IdealClock::Configuration clk_cfg{
       Device::Configuration{.basename = "clk", .compatible = pepp::IdealClock::compatible}, 1000};
   h.sys->make_device<pepp::IdealClock>(clk_cfg);
@@ -112,10 +106,10 @@ TEST_CASE("Trace footprint over a few thousand instructions",
   //   0x0006  STWA 0x9000,d   mem[0x9000] = A
   //   0x0009  BR   0x0003
   const std::array<u8, 12> fixed_program{
-      op("LDWA", Mode::i), 0x00, 0x01, //
-      op("ADDA", Mode::i), 0x00, 0x01, //
-      op("STWA", Mode::d), 0x90, 0x00, //
-      op("BR", Mode::i),   0x00, 0x03, //
+      LDWA,   0x00, 0x01, //
+      ADDA,   0x00, 0x01, //
+      STWA_D, 0x90, 0x00, //
+      BR,     0x00, 0x03, //
   };
 
   // Realistic case: the store walks through memory, so its body carries a different address every iteration and can
@@ -127,11 +121,11 @@ TEST_CASE("Trace footprint over a few thousand instructions",
   //   0x0009  ADDX 2,i        X += 2
   //   0x000C  BR   0x0003
   const std::array<u8, 15> walking_program{
-      op("LDWX", Mode::i), 0x00, 0x00, //
-      op("ADDA", Mode::i), 0x00, 0x01, //
-      op("STWA", Mode::x), 0x90, 0x00, //
-      op("ADDX", Mode::i), 0x00, 0x02, //
-      op("BR", Mode::i),   0x00, 0x03, //
+      LDWX,   0x00, 0x00, //
+      ADDA,   0x00, 0x01, //
+      STWA_X, 0x90, 0x00, //
+      ADDX,   0x00, 0x02, //
+      BR,     0x00, 0x03, //
   };
 
   auto h_fixed = make_traced_cpu();
@@ -176,10 +170,10 @@ TEST_CASE("A recorded loop reverses back to the state it started from",
   //   0x0006  STWA 0x9000,d   mem[0x9000] = A
   //   0x0009  BR   0x0003
   const std::array<u8, 12> program{
-      op("LDWA", Mode::i), 0x00, 0x01, //
-      op("ADDA", Mode::i), 0x00, 0x01, //
-      op("STWA", Mode::d), 0x90, 0x00, //
-      op("BR", Mode::i),   0x00, 0x03, //
+      LDWA,   0x00, 0x01, //
+      ADDA,   0x00, 0x01, //
+      STWA_D, 0x90, 0x00, //
+      BR,     0x00, 0x03, //
   };
 
   auto h = make_traced_cpu();
@@ -194,7 +188,7 @@ TEST_CASE("A recorded loop reverses back to the state it started from",
   h.cpu->write_register_uncached(R::SP, 0xCCCC);
   h.cpu->write_register_uncached(R::PC, 0x0000);
   h.cpu->write_packed_csr(0b1111);
-  ((Target *)h.mem)->write<u16, bits::host_is_le>(STORE, 0xDEAD, app);
+  poke_be(h.mem, STORE, 0xDEAD);
 
   struct Snapshot {
     u16 a, x, sp, pc, stored;
@@ -282,14 +276,13 @@ TEST_CASE("A recorded loop reverses back to the state it started from",
 TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
           "[scope:core][scope:core.dbg][kind:unit][arch:pep10]") {
   using R = pep::Register;
-  constexpr u32 LDWA = op("LDWA"), ADDA = op("ADDA"), STWA = op("STWA", Mode::d), BR = op("BR");
 
   const std::array<u8, 15> program{
-      LDWA, 0x00, 0x01, //
-      ADDA, 0x00, 0x01, //
-      ADDA, 0x00, 0x01, //
-      STWA, 0x90, 0x00, //
-      BR,   0x00, 0x03, //
+      LDWA,   0x00, 0x01, //
+      ADDA,   0x00, 0x01, //
+      ADDA,   0x00, 0x01, //
+      STWA_D, 0x90, 0x00, //
+      BR,     0x00, 0x03, //
   };
 
   auto h = make_traced_cpu();
@@ -311,8 +304,8 @@ TEST_CASE("An instruction histogram counts the opcode sequences of a trace",
   CHECK(capture() == before);
 
   // The CPU executed LDWA, then ADDA ADDA STWA BR twice.
-  CHECK(counts(histogram, 1) == std::map<std::vector<u32>, u64>{{{LDWA}, 1}, {{ADDA}, 4}, {{STWA}, 2}, {{BR}, 2}});
+  CHECK(counts(histogram, 1) == std::map<std::vector<u32>, u64>{{{LDWA}, 1}, {{ADDA}, 4}, {{STWA_D}, 2}, {{BR}, 2}});
   // BR ends a sequence, so no longer sequence starts with BR.
-  CHECK(counts(histogram, 2) == std::map<std::vector<u32>, u64>{
-                                    {{LDWA, ADDA}, 1}, {{ADDA, ADDA}, 2}, {{ADDA, STWA}, 2}, {{STWA, BR}, 2}});
+  CHECK(counts(histogram, 2) ==
+        std::map<std::vector<u32>, u64>{{{LDWA, ADDA}, 1}, {{ADDA, ADDA}, 2}, {{ADDA, STWA_D}, 2}, {{STWA_D, BR}, 2}});
 }

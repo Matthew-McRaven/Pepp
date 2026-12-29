@@ -85,92 +85,13 @@ TEST_CASE("IL tail recursion elimination selects tail calls", "[scope:core][scop
 }
 
 TEST_CASE("IL tail recursion elimination adds a loop header", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // An alloc is static only in the entry block, so %s stays there.
-  const auto record = rewrite(R"(define @f(%n: i16, %m: i16) -> i16 {
-^start:
-  %s = alloc 2 {align = 2} : (i16) -> i16  store %n, %s : (i16, i16) -> ()
-  switch %n, ^base, [1: ^one, 2: ^two]
-^base: jump ^join(7)
-^one: %r = call @f(%m, 1) : (i16, i16) -> i16  jump ^inner(%r)
-^two: %q = call @f(%m, %n) : (i16, i16) -> i16  ret %q
-^inner(%x: i16): jump ^join(%x)
-^join(%y: i16): ret %y
-}
-)");
-  CHECK(*record.text == R"(define @f(%n: i16, %m: i16) -> i16 {
-^start:
-  %s = alloc 2 {align = 2} : (i16) -> i16
-  jump ^start.1(%n, %m)
-
-^start.1(%n.1: i16, %m.1: i16):
-  store %n.1, %s : (i16, i16) -> ()
-  switch %n.1, ^base, [1: ^one, 2: ^two]
-
-^base:
-  jump ^join(7)
-
-^one:
-  nop : () -> ()
-  jump ^start.1(%m.1, 1)
-
-^two:
-  nop : () -> ()
-  jump ^start.1(%m.1, %n.1)
-
-^join(%y: i16):
-  ret %y
-}
-)");
+  const auto record = run_case_function("tail_recursion_elimination", "f");
   CHECK(counter_value(record, TailRecursionEliminationCounter::TailCallsEliminated) == 2);
 }
 
 TEST_CASE("IL tail recursion elimination accumulates through one operation",
           "[scope:core][scope:core.compile][kind:unit][arch:*]") {
-  // The add comes first in block order, so ^mul keeps its call.
-  const auto record = rewrite(R"(define @f(%n: i16, %m: i16) -> i16 {
-^start:
-  switch %n, ^base, [1: ^one, 2: ^tail, 3: ^add, 4: ^mul]
-^base: ret 5
-^one: jump ^join(%m)
-^tail: %t = call @f(%m, 1) : (i16, i16) -> i16  ret %t
-^add: %r = call @f(%m, 2) : (i16, i16) -> i16  %s = add %n, %r : (i16, i16) -> i16  jump ^join(%s)
-^mul: %q = call @f(%m, 3) : (i16, i16) -> i16  %p = mul %q, %n : (i16, i16) -> i16  jump ^join(%p)
-^join(%y: i16): ret %y
-}
-)");
-  CHECK(*record.text == R"(define @f(%n: i16, %m: i16) -> i16 {
-^start:
-  jump ^start.1(%n, %m, 0)
-
-^start.1(%n.1: i16, %m.1: i16, %0: i16):
-  switch %n.1, ^base, [1: ^one, 2: ^tail, 3: ^add, 4: ^mul]
-
-^base:
-  %1 = add %0, 5 : (i16, i16) -> i16
-  ret %1
-
-^one:
-  jump ^join(%m.1)
-
-^tail:
-  nop : () -> ()
-  jump ^start.1(%m.1, 1, %0)
-
-^add:
-  nop : () -> ()
-  %s = add %n.1, %0 : (i16, i16) -> i16
-  jump ^start.1(%m.1, 2, %s)
-
-^mul:
-  %q = call @f(%m.1, 3) : (i16, i16) -> i16
-  %p = mul %q, %n.1 : (i16, i16) -> i16
-  jump ^join(%p)
-
-^join(%y: i16):
-  %2 = add %0, %y : (i16, i16) -> i16
-  ret %2
-}
-)");
+  const auto record = run_case_function("tail_recursion_elimination", "g");
   CHECK(counter_value(record, TailRecursionEliminationCounter::TailCallsEliminated) == 2);
   CHECK(counter_value(record, TailRecursionEliminationCounter::AccumulatorsAdded) == 1);
 }

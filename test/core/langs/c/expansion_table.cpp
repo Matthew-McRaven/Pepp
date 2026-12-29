@@ -19,7 +19,7 @@
 #include <variant>
 #include "core/langs/c/expansion_table.hpp"
 
-TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc::c;
 
   ExpansionTable table;
@@ -41,7 +41,8 @@ TEST_CASE("C ExpansionTable chains", "[scope:core][scope:core.langs][kind:unit][
   CHECK(table.add(MacroExpansion{}).value == 1);
 }
 
-TEST_CASE("C ExpansionTable rejects invalid IDs", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
+TEST_CASE("C ExpansionTable rejects invalid IDs",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::c;
   ExpansionTable table;
   const auto id = table.add(MacroExpansion{});

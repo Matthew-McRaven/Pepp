@@ -19,8 +19,8 @@
 #include <catch/catch.hpp>
 #include <optional>
 #include <string_view>
-#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/verifier.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL base offsets", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

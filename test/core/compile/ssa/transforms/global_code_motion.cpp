@@ -45,67 +45,15 @@
 TEST_CASE("IL global code motion", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
+  const auto record = run_case_function("global_code_motion", "f");
+  CHECK(counter_value(record, GlobalCodeMotionCounter::InstructionsMoved) == 2);
+  CHECK(counter_value(record, GlobalCodeMotionCounter::InstructionsRemoved) == 2);
+  CHECK(counter_value(record, GlobalCodeMotionCounter::BlockParamsRemoved) == 1);
+
   // SSADominanceBroken also accepts SSA form.
   const auto rewrite = [](std::string_view text) {
     return run_pass(text, pepp::tc::Pass::GlobalCodeMotion, IlForm::SSADominanceBroken);
   };
-
-  // The pass sinks %sunk into ^then above its store, hoists %hoisted out of the loop, and clears both source locations.
-  // A store reads %both above its definition, so %both moves up within ^then and keeps its source location. The pass
-  // also removes %lone, %lone.addr, and %unused with its argument on all three edges into ^join.
-  const auto record = rewrite(R"(define @f(%p: i16, %x: i16) -> i16 {
-^start:
-  %sunk = mul %x, 3 {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
-  %lone.addr = add %p, 4 : (i16, i16) -> i16
-  %lone = load %lone.addr : (i16) -> i16
-  jump ^loop(0)
-
-^loop(%i: i16):
-  %hoisted = add %x, 7 {loc = ["f.c", 3, 1]} : (i16, i16) -> i16
-  %i.1 = add %i, %hoisted {loc = ["f.c", 4, 1]} : (i16, i16) -> i16
-  %more = cmp.slt %i.1, 100 : (i16, i16) -> i16
-  brif %more, ^loop(%i.1), ^end
-
-^end:
-  brif %x, ^then, ^join(%x, %i.1)
-
-^then:
-  store %sunk, %p : (i16, i16) -> ()
-  store %both, %p : (i16, i16) -> ()
-  %both = add %x, 9 {loc = ["f.c", 5, 1]} : (i16, i16) -> i16
-  brif %x, ^join(1, %sunk), ^join(2, %both)
-
-^join(%unused: i16, %r: i16):
-  ret %r
-}
-)");
-  CHECK(*record.text == R"(define @f(%p: i16, %x: i16) -> i16 {
-^start:
-  %hoisted = add %x, 7 : (i16, i16) -> i16
-  jump ^loop(0)
-
-^loop(%i: i16):
-  %i.1 = add %i, %hoisted {loc = ["f.c", 4, 1]} : (i16, i16) -> i16
-  %more = cmp.slt %i.1, 100 : (i16, i16) -> i16
-  brif %more, ^loop(%i.1), ^end
-
-^end:
-  brif %x, ^then, ^join(%i.1)
-
-^then:
-  %sunk = mul %x, 3 : (i16, i16) -> i16
-  store %sunk, %p : (i16, i16) -> ()
-  %both = add %x, 9 {loc = ["f.c", 5, 1]} : (i16, i16) -> i16
-  store %both, %p : (i16, i16) -> ()
-  brif %x, ^join(%sunk), ^join(%both)
-
-^join(%r: i16):
-  ret %r
-}
-)");
-  CHECK(counter_value(record, GlobalCodeMotionCounter::InstructionsMoved) == 2);
-  CHECK(counter_value(record, GlobalCodeMotionCounter::InstructionsRemoved) == 2);
-  CHECK(counter_value(record, GlobalCodeMotionCounter::BlockParamsRemoved) == 1);
 
   // The back edge passes %i.1 to the unused %unread before the used %i.
   const auto unused = rewrite(R"(define @unused(%p: i16, %n: i16) {

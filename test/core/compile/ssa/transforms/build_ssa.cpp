@@ -18,109 +18,15 @@
 #include "core/compile/ir_ssa/transforms/build_ssa.hpp"
 #include <catch/catch.hpp>
 #include <stdexcept>
-#include <string_view>
 #include "../run_pass.hpp"
 
-TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::BuildSSA, IlForm::General); };
-
-  // Both ^start and ^loop assign %x and %s, so ^loop takes each as a parameter.
-  CHECK(*rewrite(R"(define @f() -> i32 {
-^start:
-  %x = copy 100 : (i32) -> i32
-  %s = copy 0 : (i32) -> i32
-  jump ^loop
-
-^loop:
-  %s = add %s, %x : (i32, i32) -> i32
-  %x = sub %x, 1 : (i32, i32) -> i32
-  brif %x, ^loop, ^end
-
-^end:
-  ret %s
-}
-)")
-             .text == R"(define @f() -> i32 {
-^start:
-  %x = copy 100 : (i32) -> i32
-  %s = copy 0 : (i32) -> i32
-  jump ^loop(%x, %s)
-
-^loop(%x.1: i32, %s.1: i32):
-  %s.2 = add %s.1, %x.1 : (i32, i32) -> i32
-  %x.2 = sub %x.1, 1 : (i32, i32) -> i32
-  brif %x.2, ^loop(%x.2, %s.2), ^end
-
-^end:
-  ret %s.2
-}
-)");
-
-  // Both definitions of %t are dead at the end of ^start, and ^join merges the two definitions of %z.
-  const auto record = rewrite(R"(define @g() -> i32 {
-^start:
-  %z = copy undef : (i32) -> i32
-  %t = copy 1 : (i32) -> i32
-  %t = add %t, %t : (i32, i32) -> i32
-  call @h(%t) : (i32) -> ()
-  brif %t, ^then, ^join
-
-^then:
-  %z = copy 2 : (i32) -> i32
-  brif %z, ^join, ^join
-
-^join:
-  ret %z
-}
-)");
-  CHECK(*record.text == R"(define @g() -> i32 {
-^start:
-  %z = copy undef : (i32) -> i32
-  %t = copy 1 : (i32) -> i32
-  %t.1 = add %t, %t : (i32, i32) -> i32
-  call @h(%t.1) : (i32) -> ()
-  brif %t.1, ^then, ^join(%z)
-
-^then:
-  %z.1 = copy 2 : (i32) -> i32
-  brif %z.1, ^join(%z.1), ^join(%z.1)
-
-^join(%z.2: i32):
-  ret %z.2
-}
-)");
-  CHECK(counter_value(record, BuildSSACounter::BlockParamsInserted) == 1);
-
-  // %i enters ^loop as a parameter and is assigned again there, so ^loop lies in its own frontier.
-  CHECK(*rewrite(R"(define @h() -> i32 {
-^start:
-  jump ^loop(0)
-
-^loop(%i: i32):
-  %i = add %i, 1 : (i32, i32) -> i32
-  brif %i, ^loop(%i), ^done
-
-^done:
-  ret %i
-}
-)")
-             .text == R"(define @h() -> i32 {
-^start:
-  jump ^loop(0)
-
-^loop(%i: i32):
-  %i.1 = add %i, 1 : (i32, i32) -> i32
-  brif %i.1, ^loop(%i.1), ^done
-
-^done:
-  ret %i.1
-}
-)");
+  CHECK(counter_value(run_case_function("build_ssa", "g"), BuildSSACounter::BlockParamsInserted) == 1);
 
   // Both %y and %x may be uninitialized, and the error names only %y.
-  CHECK_THROWS_MATCHES(rewrite(R"(define @k(%c: i32) -> i32 {
+  CHECK_THROWS_MATCHES(run_pass(R"(define @k(%c: i32) -> i32 {
 ^start:
   %y = add %y, 1 : (i32, i32) -> i32
   brif %c, ^then, ^end
@@ -132,6 +38,7 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
 ^end:
   ret %x
 }
-)"),
+)",
+                                pepp::tc::Pass::BuildSSA, IlForm::General),
                        std::runtime_error, Catch::Matchers::Message("@k: Value %y may be used uninitialized"));
 }

@@ -92,7 +92,7 @@ TEST_CASE("(new) SimpleBus group in-bounds access", "[scope:core][scope:core.sim
   }
 }
 
-TEST_CASE("(new) SimpleBus permissions", "[scope:core][scope:core.sim][kind:int][arch:*]") {
+TEST_CASE("(new) SimpleBus permissions", "[scope:core][scope:core.sim][kind:int][arch:*][!throws]") {
   using Mapping = SimpleBus::Configuration::Mapping;
   const auto app = Operation{Operation::Type::Application, Operation::Kind::data};
   // One permission spanning the boundary between two devices, overlapping part of each.
@@ -161,7 +161,7 @@ TEST_CASE("(new) SimpleBus permissions", "[scope:core][scope:core.sim][kind:int]
   }
 }
 
-TEST_CASE("(new) Target::load fills a span", "[scope:core][scope:core.sim][kind:unit][arch:*]") {
+TEST_CASE("(new) Target::load fills a span", "[scope:core][scope:core.sim][kind:unit][arch:*][!throws]") {
   auto system = std::make_shared<System>();
   Target *mem = system->make_device<Dense>(Dense::Configuration{{.basename = "mem"}, 0xFF, AddressSpan(0, 99)});
   system->initialize();
@@ -178,7 +178,7 @@ TEST_CASE("(new) Target::load fills a span", "[scope:core][scope:core.sim][kind:
   }
 }
 
-TEST_CASE("(new) SimpleBus load", "[scope:core][scope:core.sim][kind:int][arch:*]") {
+TEST_CASE("(new) SimpleBus load", "[scope:core][scope:core.sim][kind:int][arch:*][!throws]") {
   using Mapping = SimpleBus::Configuration::Mapping;
   auto system = std::make_shared<System>();
   Target *lo = system->make_device<Dense>(Dense::Configuration{{.basename = "lo"}, 0, AddressSpan(0, 1000)});

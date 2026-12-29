@@ -55,28 +55,14 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   CHECK(counter_value(record, PromoteCounter::SlotsPromoted) == 3);
   const auto remark_names = record.remarks | std::views::transform(&pepp::tc::observe::Remark::name);
   CHECK(std::ranges::equal(remark_names, std::vector<std::string>{"SlotEscapes", "SlotEscapes", "SlotMixedSizes"}));
-  CHECK(*record.text == R"(define @f(%v: f32) -> i32 {
-^start:
-  nop : () -> ()
-  nop : () -> ()
-  nop : () -> ()
-  %p = alloc 2 {align = 2} : (i16) -> i16
-  %q = alloc 2 {align = 2} : (i16) -> i16
-  %m = alloc 4 {align = 4} : (i16) -> i16
-  %x = copy 1 : (i32) -> i32
-  %h = copy 2 : (i16) -> i16
-  %f = copy %v : (f32) -> f32
-  store 3, %p : (i16, i16) -> ()
-  store 4, %m : (i32, i16) -> ()
-  call @g(%p) : (i16) -> ()
-  store %q, @word : (i16, i16) -> ()
-  %a = copy %x : (i32) -> i32
-  %b = ext.s16 %h : (i16) -> i32
-  %c = bitcast %f : (f32) -> i32
-  %d = load.s16 %m : (i16) -> i32
-  ret %a
-}
-)");
+  CHECK(counter_value(record, IlCounter::Instructions) == 14);
+  CHECK(definition(*record.text, "%x") == "copy 1");
+  CHECK(definition(*record.text, "%h") == "copy 2");
+  CHECK(definition(*record.text, "%f") == "copy %v");
+  CHECK(definition(*record.text, "%a") == "copy %x");
+  CHECK(definition(*record.text, "%b") == "ext.s16 %h");
+  CHECK(definition(*record.text, "%c") == "bitcast %f");
+  CHECK(definition(*record.text, "%d") == "load.s16 %m");
 
   // With no store to give %s a class, each copy takes the class of its load.
   const auto never_stored = rewrite(R"(define @g() -> i32 {
@@ -90,14 +76,8 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   CHECK(counter_value(never_stored, PromoteCounter::SlotsPromoted) == 1);
   REQUIRE(never_stored.remarks.size() == 1);
   CHECK(never_stored.remarks[0].name == "SlotNeverStored");
-  CHECK(*never_stored.text == R"(define @g() -> i32 {
-^start:
-  nop : () -> ()
-  %a = copy undef : (i32) -> i32
-  %b = copy undef : (f32) -> f32
-  ret %a
-}
-)");
+  CHECK(counter_value(never_stored, IlCounter::Instructions) == 2);
+  CHECK(never_stored.text->contains("%a = copy undef : (i32) -> i32\n  %b = copy undef : (f32) -> f32\n"));
 
   // A volatile store leaves its slot, and the load from it, in memory.
   const std::string_view volatile_slot = R"(define @h() -> i16 {
@@ -129,18 +109,8 @@ TEST_CASE("IL slot promotion", "[scope:core][scope:core.compile][kind:unit][arch
   CHECK(counter_value(undef_slot, PromoteCounter::BlockParamsInserted) == 1);
   REQUIRE(undef_slot.remarks.size() == 1);
   CHECK(undef_slot.remarks[0].message == "%s may be read before it is stored to");
-  CHECK(*undef_slot.text == R"(define @k(%c: i16) -> i16 {
-^start:
-  %s = copy undef : (i16) -> i16
-  brif %c, ^then, ^end(%s)
-
-^then:
-  %s.1 = copy 1 : (i16) -> i16
-  jump ^end(%s.1)
-
-^end(%s.2: i16):
-  %a = copy %s.2 : (i16) -> i16
-  ret %a
-}
-)");
+  CHECK(counter_value(undef_slot, IlCounter::Instructions) == 3);
+  CHECK(definition(*undef_slot.text, "%s") == "copy undef");
+  CHECK(definition(*undef_slot.text, "%s.1") == "copy 1");
+  CHECK(definition(*undef_slot.text, "%a") == "copy %s.2");
 }

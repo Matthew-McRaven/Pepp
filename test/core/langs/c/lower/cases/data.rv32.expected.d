@@ -1,0 +1,14 @@
+#...
+@a = global <\{ i32 1, i32 2 \}> \{align = 4\}
+@p = global <\{ i32 @a\+4 \}> \{align = 4\}
+@s = global <\{ i8 1, \[3 x i8\] zeroinitializer, i32 2 \}> \{align = 4\}
+@k = internal constant <\{ i32 3 \}> \{align = 4\}
+@u = global <\{ i32 7 \}> \{align = 4\}
+@\.str = internal constant <\{ \[6 x i8\] c"hi\\x00yo\\x00" \}>
+@str = global <\{ i32 @\.str \}> \{align = 4\}
+@\.str\.1 = internal constant <\{ \[6 x i8\] c"a\\x00b\\x00\\x00\\x00" \}> \{align = 2\}
+@t = global <\{ \[4 x i8\] zeroinitializer \}> \{align = 4\}
+define @greet\(\) -> i32 \{
+\^bb0:
+  ret @\.str
+#...

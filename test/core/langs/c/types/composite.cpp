@@ -22,7 +22,7 @@
 #include "core/langs/c/types/composite.hpp"
 
 TEST_CASE("C composite types merge compatible types and reject the rest",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 
@@ -88,7 +88,7 @@ TEST_CASE("C composite types merge compatible types and reject the rest",
 }
 
 TEST_CASE("C record and enum compatibility follows the tag, the members and the standard",
-          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
 

@@ -1,0 +1,10 @@
+// p is a's address plus one element, padding precedes s.i, and t is zeroed.
+int a[] = {1, 2}; int *p = a + 1; struct { char c; int i; } s = {1, 2}; int t;
+static const int k = 3; union { int i; char c; } u = {7};
+
+// The embedded zero stays, and str shares the string object of greet.
+const char *greet(void) { return "hi\0yo"; }
+char *str = "hi\0yo";
+
+// A char16_t unit takes two bytes in the target's byte order.
+const unsigned short *wide(void) { return u"ab"; }

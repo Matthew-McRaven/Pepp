@@ -17,8 +17,8 @@
 
 #include "core/compile/ir_ssa/interpret/interpreter.hpp"
 #include <catch/catch.hpp>
-#include "../parse_function.hpp"
 #include "core/compile/ir_ssa/transforms/build_tac.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL interpreter", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;

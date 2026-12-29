@@ -17,67 +17,12 @@
 
 #include "core/compile/ir_ssa/transforms/simplify_cfg.hpp"
 #include <catch/catch.hpp>
-#include <string_view>
 #include "../run_pass.hpp"
 
 TEST_CASE("IL CFG simplification", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
 
-  const auto rewrite = [](std::string_view text) { return run_pass(text, pepp::tc::Pass::SimplifyCFG); };
-
-  // The add merged into ^start keeps its location, and the new copy has none.
-  CHECK(*rewrite(R"(define @f(%x: i32) -> i32 {
-^start:
-  %y = add %x, 1 : (i32, i32) -> i32
-  jump ^next(5)
-
-^next(%p: i32):
-  %z = add %y, %p {loc = ["f.c", 3, 5]} : (i32, i32) -> i32
-  ret %z
-}
-)")
-             .text == R"(define @f(%x: i32) -> i32 {
-^start:
-  %y = add %x, 1 : (i32, i32) -> i32
-  %p = copy 5 : (i32) -> i32
-  %z = add %y, %p {loc = ["f.c", 3, 5]} : (i32, i32) -> i32
-  ret %z
-}
-)");
-
-  // Merges a chain of blocks with one incoming edge each, and a latch into its loop header.
-  const auto record = rewrite(R"(define @g(%c: i32) {
-^start:
-  jump ^a(%c)
-
-^a(%p: i32):
-  jump ^b
-
-^b:
-  brif %p, ^loop, ^done
-
-^loop:
-  jump ^latch
-
-^latch:
-  jump ^loop
-
-^done:
-  ret
-}
-)");
-  CHECK(*record.text == R"(define @g(%c: i32) {
-^start:
-  %p = copy %c : (i32) -> i32
-  brif %p, ^loop, ^done
-
-^loop:
-  jump ^loop
-
-^done:
-  ret
-}
-)");
+  const auto record = run_case_function("simplify_cfg", "g");
   CHECK(counter_value(record, SimplifyCFGCounter::BlockParamsRemoved) == 1);
   CHECK(counter_value(record, SimplifyCFGCounter::BlocksMerged) == 3);
 }

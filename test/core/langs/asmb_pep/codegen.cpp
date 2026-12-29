@@ -17,7 +17,7 @@
 #include "core/langs/asmb_pep/codegen.hpp"
 #include <algorithm>
 #include <string>
-#include "../asmb/parser.hpp"
+#include "asmb_parser.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 

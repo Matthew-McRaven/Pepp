@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
-#include "../parse_function.hpp"
+#include "parse_function.hpp"
 
 TEST_CASE("IL loops", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::ssa;
