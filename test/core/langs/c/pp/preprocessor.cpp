@@ -847,8 +847,11 @@ TEST_CASE("C Preprocessor __has_attribute, __has_c_attribute and __has_builtin l
   CHECK(pp_tokens("__has_attribute x\n__has_builtin(nested(x)) tail\n"
                   "__has_builtin(__builtin_abort) __has_builtin(abort) __has_builtin(__builtin_va_arg) "
                   "__has_builtin(__builtin_offsetof)\n"
-                  "__has_c_attribute(__nodiscard__) __has_c_attribute(_Noreturn) __has_c_attribute(gnu::unused) x\n") ==
-        std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1", "202003", "202202", "0", "x"});
+                  "__has_c_attribute(__nodiscard__) __has_c_attribute(_Noreturn) __has_c_attribute(gnu::unused) x\n"
+                  "__has_attribute(deprecated) __has_attribute(__fallthrough__) __has_attribute(unused) "
+                  "__has_c_attribute(__gnu__::warn_unused_result) __has_c_attribute(clang::deprecated)\n") ==
+        std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1", "202003", "202202", "0", "x", "1", "1", "0",
+                                 "1", "0"});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",
