@@ -526,7 +526,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
 
   case mn::CPWA:
     // Perform bitwise negation at u16, but addition at u32 so that all we have to do is test bit [16].
-    tmp = tmp_ext = 1_u32 + u32(a) + u32(~operand) & 0xFFFF;
+    tmp = tmp_ext = 1_u32 + u32(a) + u16(~operand);
     // Is negative if high order bit is 1.
     n = tmp & 0x8000;
     // Is zero if all bits are 0's.
@@ -544,7 +544,7 @@ sim::api2::tick::Result targets::pep10::isa::CPU::nonunaryDispatch(u8 is, u16 os
     break;
   case mn::CPWX:
     // Perform bitwise negation at u16, but addition at u32 so that all we have to do is test bit [16].
-    tmp = tmp_ext = 1_u32 + u32(x) + u32(~operand) & 0xFFFF;
+    tmp = tmp_ext = 1_u32 + u32(x) + u16(~operand);
     // Is negative if high order bit is 1.
     n = tmp & 0x8000;
     // Is zero if all bits are 0's.
