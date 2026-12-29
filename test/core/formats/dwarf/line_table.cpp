@@ -21,7 +21,7 @@
 
 using namespace pepp::bts;
 
-TEST_CASE("DWARF line table lookups", "[scope:dwarf][kind:unit][arch:*]") {
+TEST_CASE("DWARF line table lookups", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   // Line 2 shares an address with line 3, so it is not found. Line 3 appears again after a gap, and section 2 overlaps
   // the addresses of section 1.
   const LineTable table({{1, 1, 0x0, 0x3}, {2, 1, 0x3, 0x3}, {3, 1, 0x3, 0x6}, {4, 2, 0x0, 0x2}, {3, 1, 0x10, 0x12}});

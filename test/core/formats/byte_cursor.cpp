@@ -22,7 +22,7 @@
 
 using namespace pepp::bts;
 
-TEST_CASE("Byte cursor", "[scope:dwarf][kind:unit][arch:*]") {
+TEST_CASE("Byte cursor", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   SECTION("Round-trip serialization tests") {
     BlockStorage storage;
     storage.append(U16<ElfEndian::be>(0x1234));

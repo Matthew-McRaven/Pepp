@@ -85,7 +85,7 @@ std::vector<Segment> segments_of(const std::vector<u8> &bytes) {
 }
 } // namespace
 
-TEST_CASE("Segments derive from sections", "[scope:core][scope:core.elf][kind:unit][arch:*]") {
+TEST_CASE("Segments derive from sections", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   constexpr u32 rx = 5, rw = 6; // PF_R | PF_X, PF_R | PF_W
 
   SECTION("Contiguous sections of same flags combine into one segment") {

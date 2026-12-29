@@ -271,7 +271,7 @@ void do_gnuhash(pepp::bts::ElfMachineType t, std::string fname) {
 }
 } // namespace
 
-TEST_CASE("Emit .gnu.hash and .hash sections", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Emit .gnu.hash and .hash sections", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedElfLE32;
 

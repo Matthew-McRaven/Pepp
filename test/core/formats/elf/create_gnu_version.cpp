@@ -208,7 +208,7 @@ void do_version_rd(pepp::bts::ElfMachineType t, std::string fname) {
 }
 } // namespace
 
-TEST_CASE("Emit .gnu.version* sections", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Emit .gnu.version* sections", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedElfLE32;
   SECTION("Emit a working 32-bit, little-endian .gnu.version") {
