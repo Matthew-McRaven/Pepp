@@ -67,7 +67,7 @@ public:
   constexpr bitset &operator>>=(size_t pos) noexcept {
     _storage >>= pos;
     _storage &= MASK;
-    return this;
+    return *this;
   }
   constexpr bitset &set() noexcept {
     _storage = MASK;

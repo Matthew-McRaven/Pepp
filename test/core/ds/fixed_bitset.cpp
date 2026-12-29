@@ -39,6 +39,7 @@ TEST_CASE("FixedBitset", "[scope:core][kind:unit][arch:*]") {
     CHECK(ones == (ones | zeros));
     CHECK(ones == (ones ^ zeros));
     CHECK(zeros == (ones & zeros));
+    CHECK((ones >>= 63) == Bitset(1));
   }
   SECTION("31-bit vector. all zeroes/ones") {
     using namespace pepp::bts;
