@@ -20,8 +20,11 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/entity_attribute.hpp"
@@ -47,10 +50,54 @@ struct PointerType;
 class RecordType;
 struct TypedefType;
 
-// Only a type as written holds a TypedefType, at any level. TypeTable, TypeEntries and the predicates on variable
-// sizes accept types as written. Other functions require the result of TypeTable::canonical_type.
-using TypeRef = std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *,
-                             const FunctionType *, const RecordType *, const EnumType *, const TypedefType *>;
+// An interned type. get_as() and the predicates look through typedef names and drop their qualifiers. == does not.
+class TypeRef {
+public:
+  // Creates the absent type.
+  TypeRef() noexcept = default;
+  template <typename Type> TypeRef(const Type *type) noexcept : _type(type) {}
+
+  bool operator==(const TypeRef &) const = default;
+
+  // Unlike get_as(), passes the visitor a TypedefType for a typedef name.
+  template <typename Visitor> decltype(auto) visit(Visitor &&visitor) const {
+    return std::visit(std::forward<Visitor>(visitor), _type);
+  }
+
+private:
+  template <typename Type> friend const Type *get_as(TypeRef type) noexcept;
+  friend struct std::hash<TypeRef>;
+
+  // Returns the type without its outermost typedef names or their qualifiers.
+  TypeRef desugared() const noexcept;
+
+  std::variant<const BuiltinType *, const BitIntType *, const PointerType *, const ArrayType *, const FunctionType *,
+               const RecordType *, const EnumType *, const TypedefType *>
+      _type;
+};
+
+// Returns the Type under any typedef names, or null. For TypedefType, returns the outermost typedef name.
+template <typename Type> const Type *get_as(TypeRef type) noexcept {
+  if constexpr (!std::is_same_v<Type, TypedefType>) type = type.desugared();
+  const auto *alternative = std::get_if<const Type *>(&type._type);
+  return alternative ? *alternative : nullptr;
+}
+
+// Like get_as(), but callers must know that the type is a Type.
+template <typename Type> const Type &cast_as(TypeRef type) {
+  if (const auto *result = get_as<Type>(type)) return *result;
+  else throw std::logic_error("cast_as: the type is of another kind");
+}
+
+} // namespace pepp::tc::c
+
+template <> struct std::hash<pepp::tc::c::TypeRef> {
+  std::size_t operator()(const pepp::tc::c::TypeRef &type) const noexcept {
+    return std::hash<decltype(type._type)>{}(type._type);
+  }
+};
+
+namespace pepp::tc::c {
 
 struct TypeQualifiers {
   bool is_const = false;
@@ -321,7 +368,7 @@ public:
   // Returns the type without its outermost typedef names.
   QualifiedType desugared_type(QualifiedType type);
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
-  // Callers must pass a type without outermost typedef names.
+  // Callers must first call desugared_type(), which keeps the qualifiers of typedef names.
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns the type with '*' in place of each variable size, as at function prototype scope (C23 6.7.6.2p5).
   TypeRef with_unspecified_sizes(TypeRef type);

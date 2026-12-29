@@ -149,8 +149,8 @@ BaseType parse_typeof_operand(ParserState &parser) {
 // Apply a deprecated attribute to the tag, and a nodiscard one to a defined type. Callers must not pass a tag
 // reference.
 void mark_tag(ScopedSymbolTable &symbols, const TagSpecifier &specifier, const AttributeSpecifiers &attributes) {
-  const auto *record = std::get_if<const RecordType *>(&specifier.type);
-  const IdentID tag = record ? (*record)->tag() : std::get<const EnumType *>(specifier.type)->tag();
+  const auto *record = get_as<RecordType>(specifier.type);
+  const IdentID tag = record ? record->tag() : cast_as<EnumType>(specifier.type).tag();
   // GCC ignores warn_unused_result on a type.
   if (specifier.use == TagUse::Definition && attributes.contains(StandardAttribute::Nodiscard))
     symbols.set_nodiscard(specifier.type, attributes.entity.nodiscard);
@@ -231,8 +231,7 @@ Specifiers parse_specifiers(ParserState &parser) {
     }
   }
   // The attributes after the specifiers appertain to their type (C23 6.7p9).
-  const bool gives_function_type =
-      result.type && is_function(parser.ctx.types().desugared_type(result.type->type).type);
+  const bool gives_function_type = result.type && is_function(result.type->type.type);
   report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
                               gives_function_type ? AttributeSubject::FunctionType : AttributeSubject::OtherType,
                               parser.ctx);
@@ -542,7 +541,7 @@ std::optional<ParseError> underaligned_error(const DeclarationSpecifiers &specif
 }
 
 bool declares_enum_without_enumerator_list(const DeclarationSpecifiers &specifiers) {
-  return std::holds_alternative<const EnumType *>(specifiers.type.type) && specifiers.tag_use == TagUse::Declaration;
+  return get_as<EnumType>(specifiers.type.type) && specifiers.tag_use == TagUse::Declaration;
 }
 
 bool declares_or_defines_tag(const DeclarationSpecifiers &specifiers) {
@@ -556,8 +555,8 @@ std::optional<ParseError> constexpr_tag_error(const DeclarationSpecifiers &speci
 }
 
 bool defines_untagged_record(const DeclarationSpecifiers &specifiers) {
-  const auto *record = std::get_if<const RecordType *>(&specifiers.type.type);
-  return record && !(*record)->tag() && specifiers.tag_use == TagUse::Definition;
+  const auto *record = get_as<RecordType>(specifiers.type.type);
+  return record && !record->tag() && specifiers.tag_use == TagUse::Definition;
 }
 
 DeclarationSpecifiers parse_declaration_specifiers(ParserState &parser) {

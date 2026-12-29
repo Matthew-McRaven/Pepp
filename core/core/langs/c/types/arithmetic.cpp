@@ -41,22 +41,21 @@ IntegerOperand standard_integer(const BuiltinType *type) noexcept {
 
 // Get the integer conversion properties if the type is integral.
 std::optional<IntegerOperand> integer_operand(TypeRef type) noexcept {
-  if (const auto *bit_int = std::get_if<const BitIntType *>(&type); bit_int && *bit_int)
-    return IntegerOperand{{(*bit_int)->width, !(*bit_int)->is_unsigned}, type, StandardIntRank::None};
-  else if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
-           builtin && *builtin && (*builtin)->rank != StandardIntRank::None)
-    return standard_integer(*builtin);
+  if (const auto *bit_int = get_as<BitIntType>(type))
+    return IntegerOperand{{bit_int->width, !bit_int->is_unsigned}, type, StandardIntRank::None};
+  else if (const auto *builtin = get_as<BuiltinType>(type); builtin && builtin->rank != StandardIntRank::None)
+    return standard_integer(builtin);
   // An enumeration has the rank and representation of its underlying type (C23 6.3.1.1p1, 6.7.2.2p2).
-  else if (const auto *enumeration = std::get_if<const EnumType *>(&type); enumeration && (*enumeration)->is_complete())
-    return standard_integer((*enumeration)->underlying_type());
+  else if (const auto *enumeration = get_as<EnumType>(type); enumeration && enumeration->is_complete())
+    return standard_integer(enumeration->underlying_type());
   else return std::nullopt;
 }
 
 // Select the real floating type if the operand has one.
 const BuiltinType *floating_type(TypeRef type) noexcept {
-  if (const auto *builtin = std::get_if<const BuiltinType *>(&type);
-      builtin && *builtin && (*builtin)->kind >= BuiltinKind::Float && (*builtin)->kind <= BuiltinKind::LongDouble)
-    return *builtin;
+  if (const auto *builtin = get_as<BuiltinType>(type);
+      builtin && builtin->kind >= BuiltinKind::Float && builtin->kind <= BuiltinKind::LongDouble)
+    return builtin;
   else return nullptr;
 }
 

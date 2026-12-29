@@ -20,7 +20,6 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
-#include <variant>
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -78,7 +77,7 @@ std::expected<ObjectLayout, LayoutError> layout_of(const TypedefType &type, cons
 // alignment, as a flexible array member does (C23 6.7.2.1p20).
 std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataLayout &layout) noexcept {
   if (!is_incomplete_array(type)) return object_layout(type, layout);
-  const auto element = object_layout(std::get<const ArrayType *>(type)->element.type, layout);
+  const auto element = object_layout(cast_as<ArrayType>(type).element.type, layout);
   if (!element) return element;
   else return ObjectLayout{0, element->align};
 }
@@ -88,7 +87,7 @@ std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataL
 u64 size_max(const DataLayout &layout) noexcept { return bits::mask(layout.int_spec(layout.size_type).size); }
 
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept {
-  return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
+  return type.visit([&](const auto *alternative) { return layout_of(*alternative, layout); });
 }
 
 std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) noexcept {

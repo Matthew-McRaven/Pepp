@@ -300,7 +300,7 @@ LValue lower_bit_field_lvalue(FunctionState &state, const Expression &expression
                               tac::Ref record) {
   const auto object = object_access(expression.type.type, state.layout());
   if (!object) throw unimplemented(expression);
-  const auto &record_type = *std::get<const RecordType *>(access.operand->type.type);
+  const auto &record_type = cast_as<RecordType>(access.operand->type.type);
   const auto accesses = bit_field_accesses(record_type, *access.member, state.layout());
   return LValue{.address = append_offset_address(state, record, accesses.front().storage_offset),
                 .access = *object,
@@ -313,9 +313,9 @@ LValue lower_bit_field_lvalue(FunctionState &state, const Expression &expression
 std::optional<tac::Ref> function_address(FunctionState &state, const Expression &expression) {
   const Expression &inner = ignore_parens(expression);
   const auto *reference = std::get_if<IdentifierReference>(&inner.node);
-  const auto *type = std::get_if<const FunctionType *>(&inner.type.type);
+  const auto *type = get_as<FunctionType>(inner.type.type);
   if (!reference || !type) return std::nullopt;
-  const auto symbol = state.module_state.get_or_create_function_symbol(reference->entity, reference->name, **type);
+  const auto symbol = state.module_state.get_or_create_function_symbol(reference->entity, reference->name, *type);
   if (reference->is_noreturn) state.module_state.noreturn_functions.insert(symbol);
   return symbol_address(state, symbol);
 }

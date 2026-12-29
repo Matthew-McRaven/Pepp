@@ -101,14 +101,14 @@ TEST_CASE("C parser binds struct and union tags",
                                       "void f(struct T *); struct T *t; typedef struct R; const struct W;\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto record_of = [&](std::string_view name) {
-    return std::get<const RecordType *>(pointee_of(find_declaration(ctx, unit, name).type.type)->type);
+    return get_as<RecordType>(pointee_of(find_declaration(ctx, unit, name).type.type)->type);
   };
   CHECK(record_of("p") == record_of("q"));
   CHECK_FALSE(record_of("p")->is_complete());
   CHECK(ctx.idents().text(record_of("p")->tag()) == "S");
   CHECK(record_of("u")->kind() == StructOrUnion::Union);
-  const auto *prototype = std::get<const FunctionType *>(find_declaration(ctx, unit, "f").type.type);
-  CHECK(std::get<const RecordType *>(pointee_of(prototype->parameters[0])->type) != record_of("t"));
+  const auto *prototype = get_as<FunctionType>(find_declaration(ctx, unit, "f").type.type);
+  CHECK(get_as<RecordType>(pointee_of(prototype->parameters[0])->type) != record_of("t"));
 }
 
 TEST_CASE("C parser diagnoses invalid tags and empty declarations",
@@ -183,7 +183,7 @@ TEST_CASE("C parser checks fixed underlying types",
                  to_string(EnumeratorTooLarge, "n"), to_string(EnumeratorWrapped, "p"),
                  to_string(EnumRedeclareFixedMismatch, "L"), to_string(IncompatibleRedefinition, "L"),
                  EnumBaseInTypeSpecifier, EnumBaseInTypeSpecifier, ExpectedLeftBrace);
-  const auto *enumeration = std::get<const EnumType *>(find_declaration(ctx, unit, "rv").type.type);
+  const auto *enumeration = get_as<EnumType>(find_declaration(ctx, unit, "rv").type.type);
   REQUIRE(enumeration->enumerators().size() == 2);
   CHECK(enumeration->enumerators()[0].value == u64{0xffff});
   CHECK(ctx.idents().text(enumeration->enumerators()[1].name) == "r1");
@@ -211,7 +211,7 @@ TEST_CASE("C parser completes struct and union definitions",
                                         "  struct { int : 1; int : 1; int d; }; } bf;\n");
     REQUIRE_FALSE(ctx.has_errors());
     const auto record_of = [&](std::string_view name) {
-      return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type);
+      return get_as<RecordType>(find_declaration(ctx, unit, name).type.type);
     };
 
     const u64 int_size = layout.int_t.size;
@@ -260,7 +260,7 @@ TEST_CASE("C parser caps member alignment with #pragma pack",
                                       "struct G { char c;\n#pragma pack(1)\n int i; } g;\n");
   REQUIRE_FALSE(ctx.has_errors());
   const auto layout_of = [&](std::string_view name) {
-    return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type)->layout();
+    return cast_as<RecordType>(find_declaration(ctx, unit, name).type.type).layout();
   };
   CHECK(layout_of("a") == ObjectLayout{6, 1});
   CHECK(layout_of("b") == ObjectLayout{6, 2});
@@ -289,7 +289,7 @@ TEST_CASE("C parser warns about and ignores an invalid #pragma pack",
                  to_string(PragmaPackWarning::MissingLeftParenAfterPack),
                  to_string(PragmaPackWarning::JunkAtEndOfPack));
   const auto layout_of = [&](std::string_view name) {
-    return std::get<const RecordType *>(find_declaration(ctx, unit, name).type.type)->layout();
+    return cast_as<RecordType>(find_declaration(ctx, unit, name).type.type).layout();
   };
   CHECK(layout_of("a") == ObjectLayout{6, 2});
   CHECK(layout_of("b") == ObjectLayout{5, 1});
@@ -932,8 +932,8 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
              "_Thread_local int late; __thread int gnu; _Noreturn void stop(void);");
     REQUIRE(unit.declarations.size() == 10);
     CHECK(find_declaration(ctx, unit, "gnu").duration == StorageDuration::Thread);
-    CHECK(std::get<const FunctionType *>(unit.declarations[1].type.type)->prototype == Prototype::None);
-    CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
+    CHECK(cast_as<FunctionType>(unit.declarations[1].type.type).prototype == Prototype::None);
+    CHECK(cast_as<FunctionType>(unit.declarations[2].type.type).prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
     check_messages(ctx, ExpectedType, RestrictedObject, VoidObject, to_string(TypedefRedefinitionRequiresC11, "T"),
                    ExpectedSpecifier, StaticAssertWithoutMessageRequiresC23, BitIntRequiresC23);

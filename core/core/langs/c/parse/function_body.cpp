@@ -55,7 +55,7 @@ void report_invalid_gotos(CompileContext &ctx, const LabelNames &labels) {
 } // namespace
 
 void parse_function_body(ParserState &parser, Declaration &function, const ScopeDeclarations &prototype_scope) {
-  const auto *type = std::get<const FunctionType *>(function.type.type);
+  const auto *type = get_as<FunctionType>(function.type.type);
   check_definition_types(function, type->result);
   const auto &entry = std::get<FunctionName>(*parser.symbols.lookup(function.name));
   const bool is_external_inline = entry.linkage == Linkage::External && entry.is_inline;

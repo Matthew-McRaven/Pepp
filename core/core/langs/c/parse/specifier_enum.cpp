@@ -200,10 +200,9 @@ const BuiltinType *parse_enum_type_specifier(ParserState &parser) {
     throw ParseError{ParseErrorCode::EnumFixedUnderlyingTypeRequiresC23, colon};
   // The underlying type must be an integer type other than an enumeration or a bit-precise type (C23 6.7.2.2p5). Drop
   // any qualifiers, as GCC and Clang do.
-  const auto type = parser.ctx.types().canonical_type(specifiers.type);
-  const auto *builtin = std::get_if<const BuiltinType *>(&type.type);
-  if (!builtin || !is_integer(*builtin)) throw ParseError{ParseErrorCode::EnumInvalidUnderlying, specifiers.type_site};
-  else return *builtin;
+  const auto *builtin = get_as<BuiltinType>(specifiers.type.type);
+  if (!builtin || !is_integer(builtin)) throw ParseError{ParseErrorCode::EnumInvalidUnderlying, specifiers.type_site};
+  else return builtin;
 }
 
 // 'enum' [<enum-type-specifier>] '{' <enumerator-list> [','] '}' (C23 6.7.2.2)

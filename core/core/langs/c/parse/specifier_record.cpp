@@ -55,8 +55,7 @@ struct MemberList {
 void add_member_names(const CompileContext &ctx, MemberList &list, const Member &member, SourceSite site,
                       std::string_view quoted_text = {}) {
   if (member.is_anonymous()) {
-    for (const auto &inner : std::get<const RecordType *>(member.type.type)->members())
-      add_member_names(ctx, list, inner, site);
+    for (const auto &inner : cast_as<RecordType>(member.type.type).members()) add_member_names(ctx, list, inner, site);
   } else if (member.name) {
     if (const auto [previous, added] = list.sites.try_emplace(member.name, site); !added)
       throw ParseError{ParseErrorCode::DuplicateMember, site,

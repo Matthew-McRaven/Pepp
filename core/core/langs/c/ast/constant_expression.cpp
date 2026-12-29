@@ -67,7 +67,7 @@ std::expected<const Initializer *, ConstantError> member_initializer(const Expre
     container = named_constant_initializer(std::get<Expression>(**container));
   if (!container) return container;
   const auto &list = std::get<InitializerList>(**container);
-  const auto &record = *std::get<const RecordType *>(access.operand->type.type);
+  const auto &record = cast_as<RecordType>(access.operand->type.type);
   const auto index = member_index(record, *access.member);
   const auto at = std::ranges::find(list.elements, index, &InitializerElement::index);
   // A union constant's accessed member must be the initialized one (C23 6.6p16). An empty list initializes the first

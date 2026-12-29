@@ -85,18 +85,18 @@ void cut_run_at(std::vector<InitializerElement> &elements, u64 index) {
 // Returns the type of the subobject at an index in the current object, which is an array, structure or union (C23
 // 6.7.10p18).
 QualifiedType subobject_type(TypeRef object, u64 index) {
-  if (const auto *array = std::get_if<const ArrayType *>(&object)) return (*array)->element;
-  else return std::get<const RecordType *>(object)->members()[index].type;
+  if (const auto *array = get_as<ArrayType>(object)) return array->element;
+  else return cast_as<RecordType>(object).members()[index].type;
 }
 
 // Returns the index of the next subobject in initialization order (C23 6.7.10p18), or none after the last. A union has
 // no next member, since initialization continues in the object containing it.
 std::optional<u64> next_subobject(TypeRef object, u64 index, CompileContext &ctx) {
-  if (const auto *array = std::get_if<const ArrayType *>(&object)) {
-    const bool has_next = index + 1 < (*array)->count.value_or(size_max(ctx.layout()));
+  if (const auto *array = get_as<ArrayType>(object)) {
+    const bool has_next = index + 1 < array->count.value_or(size_max(ctx.layout()));
     return has_next ? std::optional<u64>{index + 1} : std::nullopt;
   } else if (is_union(object)) return std::nullopt;
-  else return next_initializable_member(std::get<const RecordType *>(object)->members(), index + 1);
+  else return next_initializable_member(cast_as<RecordType>(object).members(), index + 1);
 }
 
 // Returns the word in Clang's excess-elements diagnostic for the initialized object.
@@ -134,7 +134,7 @@ ParseErrorCode string_mismatch_code(TypeRef element, TypeRef unit, CompileContex
 
 // Returns the code units of a string literal, up to the array's bound or the end of its text.
 std::vector<u64> string_code_units(const Expression &string, CompileContext &ctx) {
-  const auto &array = *std::get<const ArrayType *>(string.type.type);
+  const auto &array = cast_as<ArrayType>(string.type.type);
   const auto bytes = std::get<StringLiteral>(string.node).bytes;
   const auto size = object_layout(array.element.type, ctx.layout())->size;
   const auto order = ctx.layout().byte_order;
@@ -147,7 +147,7 @@ std::vector<u64> string_code_units(const Expression &string, CompileContext &ctx
 // Returns the elements initialized by a string literal, one constant per code unit, up to the array's bound or the end
 // of its text.
 InitializerList string_elements(const Expression &string, CompileContext &ctx) {
-  const auto &array = *std::get<const ArrayType *>(string.type.type);
+  const auto &array = cast_as<ArrayType>(string.type.type);
   const auto units = string_code_units(string, ctx);
   std::vector<InitializerElement> elements;
   for (u64 index = 0; index < units.size(); ++index)
@@ -159,7 +159,7 @@ InitializerList string_elements(const Expression &string, CompileContext &ctx) {
 
 // Reject a string literal with a code unit outside the range of the initialized array's element type (C23 6.7.1p5).
 void check_string_units(const Expression &string, CompileContext &ctx) {
-  const auto &array = *std::get<const ArrayType *>(string.type.type);
+  const auto &array = cast_as<ArrayType>(string.type.type);
   const auto unit = std::get<StringLiteral>(string.node).unit;
   const bool all_fit = std::ranges::all_of(
       string_code_units(string, ctx), [&](u64 value) { return fits(IntegerValue{value, unit}, array.element.type); });
@@ -181,7 +181,7 @@ std::optional<QualifiedType> append_member_indexes(const RecordType &record, Ide
   if (!member) return std::nullopt;
   indexes.push_back(member_index(record, *member));
   if (member->name == name) return member->type;
-  else return append_member_indexes(*std::get<const RecordType *>(member->type.type), name, indexes);
+  else return append_member_indexes(cast_as<RecordType>(member->type.type), name, indexes);
 }
 
 // Returns the error for a designator that does not apply to the object. A '[' needs an array (C23 6.7.10p7), and a '.'
@@ -213,15 +213,15 @@ std::vector<u64> find_designated_subobject(TypeRef object, std::span<const Desig
   std::vector<u64> indexes;
   for (const auto &designator : designators) {
     const auto *subscript = std::get_if<ArraySubscript>(&designator.target);
-    const auto *array = std::get_if<const ArrayType *>(&object);
-    const auto *record = std::get_if<const RecordType *>(&object);
+    const auto *array = get_as<ArrayType>(object);
+    const auto *record = get_as<RecordType>(object);
     if (subscript && array) {
-      check_subscript(*subscript, **array, ctx);
+      check_subscript(*subscript, *array, ctx);
       indexes.push_back(subscript->value);
-      object = (*array)->element.type;
+      object = array->element.type;
     } else if (!subscript && record) {
       const auto &name = std::get<Token>(designator.target);
-      const auto type = append_member_indexes(**record, name.ident_id(), indexes);
+      const auto type = append_member_indexes(*record, name.ident_id(), indexes);
       if (!type) throw error_at(ParseErrorCode::UnknownMember, name);
       object = type->type;
     } else throw inapplicable_designator(designator);
@@ -233,8 +233,8 @@ std::vector<u64> find_designated_subobject(TypeRef object, std::span<const Desig
 // character or wide character array (C23 6.7.10p15, p16), and for an expression of a compatible type given to a
 // structure or union (C23 6.7.10p14).
 bool initializes_whole_object(const Expression &value, QualifiedType type, CompileContext &ctx) {
-  if (const auto *array = std::get_if<const ArrayType *>(&type.type))
-    return is_string_element((*array)->element.type, ctx) &&
+  if (const auto *array = get_as<ArrayType>(type.type))
+    return is_string_element(array->element.type, ctx) &&
            std::holds_alternative<StringLiteral>(ignore_parens(value).node);
   else if (is_record(type.type)) return are_compatible(value.type.type, type.type, ctx.types(), ctx.builtin_types());
   else return true;
@@ -245,11 +245,11 @@ bool initializes_whole_object(const Expression &value, QualifiedType type, Compi
 // each at the caller's token. Callers must pass an array type.
 Expression convert_string_initializer(const Expression &value, QualifiedType type, const Token &token,
                                       CompileContext &ctx) {
-  const auto &array = *std::get<const ArrayType *>(type.type);
+  const auto &array = cast_as<ArrayType>(type.type);
   const auto &operand = ignore_parens(value);
   if (!std::holds_alternative<StringLiteral>(operand.node))
     throw ParseError{ParseErrorCode::ArrayInitializerNotList, token};
-  const auto &literal_type = *std::get<const ArrayType *>(operand.type.type);
+  const auto &literal_type = cast_as<ArrayType>(operand.type.type);
   const auto element = array.element.type;
   const auto unit = literal_type.element.type;
   if (!(is_character(element) && is_character(unit)) &&
@@ -355,11 +355,11 @@ Initializer convert_parsed_initializer(const ParsedInitializer &parsed, Qualifie
 // integer array or a designator remains. A _Bool array takes each byte as a scalar.
 std::optional<u64> place_run(TypeRef object, u64 index, std::span<const u64> inner_indexes,
                              std::vector<InitializerElement> &elements, RemainingItems &items, CompileContext &ctx) {
-  const auto *array = std::get_if<const ArrayType *>(&object);
-  if (!array || !inner_indexes.empty() || items.run().empty() || !is_integer((*array)->element.type) ||
-      is_bool((*array)->element.type))
+  const auto *array = get_as<ArrayType>(object);
+  if (!array || !inner_indexes.empty() || items.run().empty() || !is_integer(array->element.type) ||
+      is_bool(array->element.type))
     return std::nullopt;
-  const u64 count = std::min<u64>(items.run().size(), (*array)->count.value_or(size_max(ctx.layout())) - index);
+  const u64 count = std::min<u64>(items.run().size(), array->count.value_or(size_max(ctx.layout())) - index);
   split_run(elements, index);
   split_run(elements, index + count);
   const auto begin = std::ranges::lower_bound(elements, index, {}, &InitializerElement::index);
@@ -469,14 +469,13 @@ Initializer convert_parsed_initializer(const ParsedInitializer &parsed, Qualifie
 QualifiedType complete_array_type(const Initializer &initializer, QualifiedType type, const Token &start,
                                   CompileContext &ctx) {
   u64 bound = 0;
-  if (const auto *string = std::get_if<Expression>(&initializer))
-    bound = *std::get<const ArrayType *>(string->type.type)->count;
+  if (const auto *string = std::get_if<Expression>(&initializer)) bound = *cast_as<ArrayType>(string->type.type).count;
   else if (const auto elements = std::get<InitializerList>(initializer).elements; !elements.empty()) {
     const auto *run = as_embed(std::get_if<Expression>(&elements.back().value));
     bound = elements.back().index + (run ? run->bytes.size() : 1);
   }
   if (bound == 0) throw ParseError{ParseErrorCode::InvalidArrayBound, start};
-  else return derive_array_type({std::get<const ArrayType *>(type.type)->element, bound}, start, ctx);
+  else return derive_array_type({cast_as<ArrayType>(type.type).element, bound}, start, ctx);
 }
 
 // Require a constant, exactly representable initializer for each scalar subobject (C23 6.7.1p5). Each code unit of a

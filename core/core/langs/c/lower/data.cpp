@@ -83,8 +83,8 @@ bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
     return known == state.symbols.end() ? bts::StringID{} : known->second;
   }
   const Declaration &declaration = *found->second;
-  if (const auto *function = std::get_if<const FunctionType *>(&declaration.type.type))
-    return state.get_or_create_function_symbol(entity, declaration.name, **function);
+  if (const auto *function = get_as<FunctionType>(declaration.type.type))
+    return state.get_or_create_function_symbol(entity, declaration.name, *function);
   else return state.get_or_create_object_symbol(entity, declaration.name);
 }
 
@@ -207,15 +207,15 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
                    SourceSite site) {
   const auto *list = std::get_if<InitializerList>(&initializer);
   const auto *expression = std::get_if<Expression>(&initializer);
-  if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
+  if (const auto *array = get_as<ArrayType>(type.type)) {
     const auto *literal = expression ? std::get_if<StringLiteral>(&expression->node) : nullptr;
-    if (list) return append_array(state, data, offset, **array, *list, site);
+    if (list) return append_array(state, data, offset, *array, *list, site);
     else if (literal) {
       append_bytes(state, data, offset, literal->bytes, complete_object_layout(type.type, state.ctx.layout()).size);
       return;
     } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
-  } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
-    if (list) return append_record(state, data, offset, **record, *list, site);
+  } else if (const auto *record = get_as<RecordType>(type.type)) {
+    if (list) return append_record(state, data, offset, *record, *list, site);
     else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};
     else data.non_constant->push_back({offset, expression, type});
     return;

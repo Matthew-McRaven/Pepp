@@ -51,8 +51,8 @@ bool have_corresponding_members(StructOrUnion kind, std::span<const Member> lhs,
   const auto correspond = [&](const Member &left, const Member &right) {
     if (left.name != right.name || left.width != right.width || left.alignment != right.alignment) return false;
     else if (!left.is_anonymous()) return related(left.type, right.type);
-    const auto *left_record = std::get<const RecordType *>(left.type.type);
-    const auto *right_record = std::get<const RecordType *>(right.type.type);
+    const auto *left_record = get_as<RecordType>(left.type.type);
+    const auto *right_record = get_as<RecordType>(right.type.type);
     return left.type.qualifiers == right.type.qualifiers && left_record->kind() == right_record->kind() &&
            have_equal_layouts(*left_record, *right_record) &&
            have_corresponding_members(left_record->kind(), left_record->members(), right_record->members(), related);

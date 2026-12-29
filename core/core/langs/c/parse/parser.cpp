@@ -34,7 +34,7 @@ namespace {
 QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
   if (!is_incomplete_array(type.type)) return type;
   // The element of an array type is complete, so array_of always succeeds.
-  else return {*ctx.types().array_of(std::get<const ArrayType *>(type.type)->element, 1), type.qualifiers};
+  else return {*ctx.types().array_of(cast_as<ArrayType>(type.type).element, 1), type.qualifiers};
 }
 
 } // namespace

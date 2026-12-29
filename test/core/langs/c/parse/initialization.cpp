@@ -178,7 +178,7 @@ TEST_CASE("C parser reads constexpr objects as named constants",
            "struct Z { int *p; }; constexpr struct Z cnull = {0}; static int *zcopy = cnull.p;\n"
            "struct Y { int a; union W u; }; constexpr struct Y cy = {1}; static_assert(cy.u.i == 0);\n");
   CHECK_FALSE(ctx.has_errors());
-  CHECK(std::get<const ArrayType *>(find_declaration(ctx, unit, "a").type.type)->count == 3u);
+  CHECK(cast_as<ArrayType>(find_declaration(ctx, unit, "a").type.type).count == 3u);
   // The implicit 'const' qualifies the pointer, not the pointed-to type (C23 6.7.1p12).
   const auto &null = find_declaration(ctx, unit, "null").type;
   CHECK(null.qualifiers.is_const);
@@ -280,13 +280,13 @@ TEST_CASE("C parser reads enumeration constants",
                           "enum { lo = -(int)(~0u >> 1) - 1, hi = (int)(~0u >> 1) }; static_assert(lo < hi);\n");
     REQUIRE_FALSE(ctx.has_errors());
     const auto type_of = [&](std::string_view name) { return find_declaration(ctx, unit, name).type.type; };
-    CHECK(std::get<const ArrayType *>(type_of("ea"))->count == u64{6});
-    CHECK(std::get<const ArrayType *>(type_of("ec"))->count == u64{layout.int_t.size});
+    CHECK(cast_as<ArrayType>(type_of("ea")).count == u64{6});
+    CHECK(cast_as<ArrayType>(type_of("ec")).count == u64{layout.int_t.size});
     const auto &use = ignore_implicit_conversion(initializer_of(find_declaration(ctx, unit, "ev")));
     CHECK(ctx.idents().text(std::get<EnumerationConstant>(use.node).name) == "e6");
     // The underlying type is signed only if an enumerator is negative.
     const auto underlying_of = [&](std::string_view name) {
-      return std::get<const EnumType *>(type_of(name))->underlying_type();
+      return cast_as<EnumType>(type_of(name)).underlying_type();
     };
     CHECK(underlying_of("ex") == ctx.builtin_types().get(IntKind::Int));
     CHECK(underlying_of("ux") == ctx.builtin_types().get(IntKind::UInt));

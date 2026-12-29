@@ -18,7 +18,6 @@
 #include "core/langs/c/debug_info/debug_info.hpp"
 #include <string>
 #include <utility>
-#include <variant>
 
 namespace pepp::tc::c {
 
@@ -35,8 +34,7 @@ DebugInfo::DebugInfo(CompileContext &ctx) : _ctx(ctx), _types(ctx, _tree) {
 
 void DebugInfo::append_function(const Declaration &declaration, std::string_view symbol) {
   _function_symbol = symbol;
-  const TypeRef desugared = _ctx.types().desugared_type(declaration.type_as_written).type;
-  const auto &type = *std::get<const FunctionType *>(desugared);
+  const auto &type = cast_as<FunctionType>(declaration.type_as_written.type);
   const auto function = create_entry(_tree.root(), DW_TAG_subprogram, declaration);
   _scope_entry = function;
   _types.append_function_type(function, type);
@@ -85,10 +83,9 @@ void DebugInfo::append_slot_locations(const std::unordered_map<EntityID, tac::Re
 
 void DebugInfo::append_declaration(const Declaration &declaration) {
   if (_entity_entries.contains(declaration.entity)) return;
-  const auto type = _ctx.types().desugared_type(declaration.type_as_written).type;
-  const auto *function = std::get_if<const FunctionType *>(&type);
+  const auto *function = get_as<FunctionType>(declaration.type_as_written.type);
   const auto entry = create_entry(_tree.root(), function ? DW_TAG_subprogram : DW_TAG_variable, declaration);
-  if (function) _types.append_function_type(entry, **function);
+  if (function) _types.append_function_type(entry, *function);
   else _types.append_type(entry, declaration.type_as_written);
   // DWARF 5 2.13.1.
   _tree.append_flag(entry, DW_AT_declaration);

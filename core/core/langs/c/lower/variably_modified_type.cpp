@@ -52,9 +52,9 @@ void lower_variably_modified_type(FunctionState &state, TypeRef type, const Expr
   if (typeof_operand) lower_any_expression(state, *typeof_operand);
   if (!is_variably_modified(type)) return;
   else if (const auto *pointee = pointee_of(type)) return lower_variably_modified_type(state, pointee->type);
-  else if (const auto *function = std::get_if<const FunctionType *>(&type))
-    return lower_variably_modified_type(state, (*function)->result);
-  const ArrayType &array = *std::get<const ArrayType *>(type);
+  else if (const auto *function = get_as<FunctionType>(type))
+    return lower_variably_modified_type(state, function->result);
+  const ArrayType &array = cast_as<ArrayType>(type);
   if (array.size_expression) lower_size_expression(state, *array.size_expression);
   lower_variably_modified_type(state, array.element.type);
 }
@@ -63,7 +63,7 @@ tac::Ref lower_type_size(FunctionState &state, TypeRef type) {
   if (const auto layout = object_layout(type, state.layout()))
     return state.fn.get_con({static_cast<i64>(layout->size)});
   // A complete object type without a layout is a variable length array.
-  const ArrayType &array = *std::get<const ArrayType *>(type);
+  const ArrayType &array = cast_as<ArrayType>(type);
   const tac::Ref count = lower_element_count(state, array);
   const tac::Ref element_size = lower_type_size(state, array.element.type);
   if (tac::integer_constant(state.fn, element_size) == 1) return count;

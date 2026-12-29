@@ -62,7 +62,7 @@ bool is_end_reachable(const FunctionState &state) {
 
 std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const Declaration &declaration) {
   tac::Module &module = module_state.module;
-  const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
+  const FunctionType &type = cast_as<FunctionType>(declaration.type.type);
   const auto info = arrange_free_function_type(module_state, type, declaration.name_site);
 
   auto fn = std::make_unique<tac::Function>();
