@@ -185,7 +185,6 @@ struct Member {
   // The distance in bits from that byte to the bit-field's first bit, in allocation order. Under #pragma pack, the
   // bit-field can extend past the storage unit starting there. TypeTable::complete_record sets it.
   u16 bit_offset = 0;
-  QualifiedType type_as_written = {};
   EntityAttribute deprecated = {};
 
   // Returns true for an anonymous structure or union. An unnamed bit-field has a width, so it is not anonymous.
@@ -367,8 +366,6 @@ public:
   // Intern a function type, dropping the result's qualifiers. The descriptor lives until arena reset.
   std::expected<const FunctionType *, FunctionTypeError>
   function_of(QualifiedType result, std::span<const TypeRef> parameters, Prototype prototype);
-  // Copy the size of a canonical array to an array of unknown size. Returns any other type unchanged.
-  QualifiedType adopt_array_size(QualifiedType type, TypeRef sized_array);
   // Make an incomplete record, which lives until arena reset.
   RecordType *make_record(StructOrUnion kind, IdentID tag);
   // Lay out a copy of the members and complete the record. On a layout error, the record stays incomplete. Callers must

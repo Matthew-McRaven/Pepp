@@ -67,7 +67,8 @@ void check_promoted(TypeRef type, CompileContext &ctx, SourceSite site) {
   if (are_compatible(promoted, type, ctx.types(), ctx.builtin_types())) return;
   report_diagnostic(ctx, site, Severity::Warning,
                     fmt::format("'{}' is promoted to '{}' when passed through '...'",
-                                to_string({type, {}}, ctx.idents()), to_string({promoted, {}}, ctx.idents())));
+                                to_string({type.canonical(), {}}, ctx.idents()),
+                                to_string({promoted, {}}, ctx.idents())));
 }
 
 // <va-list> ',' <type-name>

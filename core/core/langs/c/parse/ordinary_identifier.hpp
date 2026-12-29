@@ -45,8 +45,6 @@ struct ObjectName {
   // True for the temporary entry hiding an underspecified identifier from its initializer (C23 6.2.1p7). Its type is
   // unset.
   bool in_own_initializer = false;
-  // The last declaration's type with its typedef names. Unset for a parameter.
-  QualifiedType type_as_written = {};
   EntityAttribute deprecated = {};
 };
 

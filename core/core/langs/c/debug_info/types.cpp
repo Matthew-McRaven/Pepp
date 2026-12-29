@@ -191,7 +191,7 @@ DebugInfoTreeID TypeEntries::create_type(const RecordType *type) {
 void TypeEntries::append_member(DebugInfoTreeID record, const Member &member) {
   const auto entry = _tree.append_child(record, DW_TAG_member);
   append_name(entry, member.name);
-  append_type(entry, member.type_as_written);
+  append_type(entry, member.type);
   if (!member.width) {
     _tree.append_attribute(entry, DW_AT_data_member_location, DW_FORM_udata, member.offset);
     return;

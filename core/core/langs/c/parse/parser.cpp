@@ -76,7 +76,6 @@ std::vector<Declaration> Parser::tentative_definitions() {
     if (is_complete_object(type.type))
       definitions.push_back({.name = name,
                              .type = type,
-                             .type_as_written = _ctx.types().adopt_array_size(object->type_as_written, type.type),
                              .storage = StorageClass::None,
                              .linkage = object->linkage,
                              .type_site = object->site,

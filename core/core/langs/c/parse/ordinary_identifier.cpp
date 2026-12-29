@@ -42,7 +42,8 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
 }
 
 // Returns the entry for a redeclaration, or the error rejecting it.
-// An object or function with linkage takes the composite of the two types (C23 6.2.7p4) and keeps the earlier entity.
+// An object or function with linkage takes the composite of the two types (C23 6.2.7p4), with the later typedef names,
+// and keeps the earlier entity.
 // Reject a second definition (C23 6.9p3, p5), and different linkage, which C23 6.2.2p7 leaves undefined.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdentifier &previous,
                                                             const OrdinaryIdentifier &next, CompileContext &ctx) {
@@ -51,7 +52,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
     return redefine_typedef(std::get<TypedefName>(previous), *typedef_name, ctx);
   // C23 6.7p3 forbids declaring an identifier without linkage twice in a scope.
   else if (linkage_of(previous) == Linkage::None) return std::unexpected(ParseErrorCode::Redefinition);
-  else if (const auto type = composite_type(type_of(previous), type_of(next), ctx.types(), ctx.builtin_types()); !type)
+  else if (const auto type = composite_type(type_of(next), type_of(previous), ctx.types(), ctx.builtin_types()); !type)
     return std::unexpected(ParseErrorCode::IncompatibleRedeclaration);
   else if (linkage_of(previous) != linkage_of(next)) return std::unexpected(ParseErrorCode::ConflictingLinkage);
   else if (const auto *object = std::get_if<ObjectName>(&next)) {
@@ -84,7 +85,6 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
                         .alignment = std::max(earlier.alignment, object->alignment),
                         .definition = std::max(earlier.definition, object->definition),
                         .named_constant = earlier.named_constant,
-                        .type_as_written = object->type_as_written,
                         .deprecated = earlier.deprecated ? earlier.deprecated : object->deprecated};
   } else {
     const auto &function = std::get<FunctionName>(next);

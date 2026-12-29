@@ -164,7 +164,9 @@ private:
     std::vector<TextTree> children = {};
   };
 
-  std::string type_text(const QualifiedType &type) const { return fmt::format("'{}'", to_string(type, _ctx.idents())); }
+  std::string type_text(const QualifiedType &type) const {
+    return fmt::format("'{}'", to_string(TypeTable::canonical_type(type), _ctx.idents()));
+  }
   std::string type_text(TypeRef type) const { return type_text(QualifiedType{type, {}}); }
   std::string name_text(IdentID name) const {
     return name ? fmt::format("'{}'", _ctx.idents().text(name)) : "(unnamed)";

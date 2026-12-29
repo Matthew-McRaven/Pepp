@@ -74,8 +74,9 @@ void report_unused_result(const ParserState &parser, const Expression &expressio
     report_ignored_value(parser.ctx, reference->site, fmt::format("'{}'", parser.ctx.idents().text(name)),
                          function->nodiscard);
   else if (const auto nodiscard = parser.symbols.nodiscard_attribute_of(value.type.type))
-    report_ignored_value(parser.ctx, call->callee->site,
-                         fmt::format("type '{}'", to_string(value.type, parser.ctx.idents())), nodiscard);
+    report_ignored_value(
+        parser.ctx, call->callee->site,
+        fmt::format("type '{}'", to_string(TypeTable::canonical_type(value.type), parser.ctx.idents())), nodiscard);
 }
 
 } // namespace pepp::tc::c

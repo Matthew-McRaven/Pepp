@@ -51,6 +51,7 @@ public:
       const auto *enumeration = get_as<EnumType>(enumerated);
       return enumeration && underlying == TypeRef{enumeration->underlying_type()};
     };
+    // Keep the left type's typedef names. C23 leaves the choice open, and this one is simplest.
     if (lhs == rhs) return lhs;
     // An enumeration is compatible with its underlying type (C23 6.7.2.2p2, p15). As in GCC, the composite type is the
     // enumeration.

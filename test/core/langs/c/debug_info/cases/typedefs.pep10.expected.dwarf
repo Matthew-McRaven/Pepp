@@ -22,8 +22,8 @@
 <23> variable name="from_type_name" decl_file=file 1 decl_line=24 external=1 type=<6> location=address of from_type_name
 <24> variable name="unqualified" decl_file=file 1 decl_line=25 external=1 type=<6> location=address of unqualified
 <25> variable name="replaced" decl_file=file 1 decl_line=26 external=1 type=<6> location=address of replaced
-<26> variable name="from_expression" decl_file=file 1 decl_line=28 external=1 type=<7> location=address of from_expression
-<27> variable name="inferred" decl_file=file 1 decl_line=29 external=1 type=<7> location=address of inferred
+<26> variable name="from_expression" decl_file=file 1 decl_line=28 external=1 type=<6> location=address of from_expression
+<27> variable name="inferred" decl_file=file 1 decl_line=29 external=1 type=<6> location=address of inferred
 <28> subprogram name="use" decl_file=file 1 decl_line=31 external=1 prototyped=1 type=<6> low_pc=address of use high_pc=size of use frame_base=frame of use
   <29> formal_parameter name="function" decl_file=file 1 decl_line=31 type=<30> location=object 2 of use
   <43> formal_parameter name="array" decl_file=file 1 decl_line=31 type=<44> location=object 4 of use

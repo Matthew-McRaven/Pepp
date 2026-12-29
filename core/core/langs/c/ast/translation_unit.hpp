@@ -43,8 +43,6 @@ struct Parameter {
   const ArrayType *variable_length_array = nullptr;
   // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
   const Expression *typeof_operand = nullptr;
-  // Adjusted like the type.
-  QualifiedType type_as_written = {};
 };
 
 // The linkage of an identifier (C23 6.2.2p1).
@@ -57,7 +55,6 @@ enum class DefinitionKind : u8 { DeclarationOnly, TentativeDefinition, Definitio
 struct Declaration {
   IdentID name;
   QualifiedType type;
-  QualifiedType type_as_written;
   StorageClass storage;
   // Depends on earlier declarations and 'constexpr' as well as the storage class.
   Linkage linkage = Linkage::None;

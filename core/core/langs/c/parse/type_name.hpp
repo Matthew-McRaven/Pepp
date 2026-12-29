@@ -35,7 +35,6 @@ bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, c
 // (C23 6.7.5p2) or a storage-class specifier (C23 6.5.2.5p1).
 struct TypeName {
   QualifiedType type;
-  QualifiedType type_as_written;
   DeclarationSpecifiers specifiers;
 };
 

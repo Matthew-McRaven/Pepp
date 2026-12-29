@@ -76,7 +76,7 @@ struct FunctionSpecifiers {
 };
 
 struct DeclarationSpecifiers {
-  // The type as written. 'void' plus the declaration's qualifiers until the initializer supplies an inferred type (C23
+  // The specified type. 'void' plus the declaration's qualifiers until the initializer supplies an inferred type (C23
   // 6.7.9p2).
   QualifiedType type;
   Storage storage;

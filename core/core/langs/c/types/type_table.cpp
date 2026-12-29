@@ -408,13 +408,6 @@ TypeTable::function_of(QualifiedType result, std::span<const TypeRef> parameters
   return intern(_functions, function, function, _arena);
 }
 
-QualifiedType TypeTable::adopt_array_size(QualifiedType type, TypeRef sized_array) {
-  if (!is_incomplete_array(type.type)) return type;
-  ArrayType array = cast_as<ArrayType>(sized_array);
-  array.element = cast_as<ArrayType>(type.type).element;
-  return {intern_array(array), {}};
-}
-
 RecordType *TypeTable::make_record(StructOrUnion kind, IdentID tag) {
   static_assert(std::is_trivially_destructible_v<RecordType>, "only ObjectArena::make registers a destructor");
   ++_tag_type_count;

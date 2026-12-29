@@ -10,7 +10,7 @@ struct node { node *next; };
 typedef void nothing;
 
 // A tentative definition takes the typedef names of the last declaration and the size given by any declaration.
-u16 sized[4];
+unsigned sized[4];
 u16 sized[];
 point origin;
 node list;
@@ -24,7 +24,7 @@ constexpr u16 constant = 1;
 typeof(u16) from_type_name = 1;
 typeof_unqual(const u16) unqualified = 1;
 typeof_unqual(fixed) replaced = 1;
-// Unlike GCC and Clang, Pepp drops the typedef names from the type of an expression.
+// 'typeof' and 'auto' keep the typedef name of an expression's type.
 typeof(from_type_name) from_expression = 1;
 auto inferred = (u16)1;
 callback declared;
