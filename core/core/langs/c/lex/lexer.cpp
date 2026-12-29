@@ -141,7 +141,8 @@ void Lexer::skip_line_comment() {
 
 void Lexer::skip_block_comment() {
   if (!scan_block_comment())
-    _ctx.report({_file, _source.interval(_cursor.start(), _cursor.end())}, Severity::Error, "unclosed block comment");
+    _ctx.report({_file, _source.interval(_cursor.start(), _cursor.end())}, Severity::Error,
+                "unterminated block comment");
   _cursor.skip(0);
 }
 
@@ -248,7 +249,7 @@ std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text
   if (first.is_eof()) return std::nullopt;
   if (lexer.lex_next().is_eof()) return first;
 
-  // Drain the input to report unclosed comments and intern later identifiers.
+  // Drain the input to report unterminated comments and intern later identifiers.
   while (!lexer.lex_next().is_eof()) {
   }
   return std::nullopt;

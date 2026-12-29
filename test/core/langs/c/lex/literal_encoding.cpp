@@ -58,8 +58,8 @@ TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][scope:c
       {"'next", rv, std::unexpected(EmptyChar)},
       {"\nnext", rv, std::unexpected(EmptyChar), None, "\nnext"},
       {"\\x'next", rv, std::unexpected(InvalidChar)},
-      {"\\x\nnext", rv, std::unexpected(UnclosedChar), None, "\nnext"},
-      {"", rv, std::unexpected(UnclosedChar), None, ""},
+      {"\\x\nnext", rv, std::unexpected(UnterminatedChar), None, "\nnext"},
+      {"", rv, std::unexpected(UnterminatedChar), None, ""},
   };
   for (auto [body, layout, expected, encoding, remaining] : cases) {
     CAPTURE(body, encoding, layout.arch);
@@ -98,8 +98,8 @@ TEST_CASE("C string literal reader", "[scope:core][scope:core.langs][scope:core.
       {"\\U0001F600\"next", pep, "\xD8\x3D\xDE\x00"sv, Utf16},
       {"\\U0001F600\"next", rv, "\x3D\xD8\x00\xDE"sv, Utf16},
       {"\\x10000\"next", rv, std::unexpected(LexError::InvalidString), Utf16},
-      {"\\x\nnext", rv, std::unexpected(LexError::UnclosedString), None, "\nnext"},
-      {"open", rv, std::unexpected(LexError::UnclosedString), None, ""},
+      {"\\x\nnext", rv, std::unexpected(LexError::UnterminatedString), None, "\nnext"},
+      {"open", rv, std::unexpected(LexError::UnterminatedString), None, ""},
   };
   for (auto [body, layout, expected, encoding, remaining] : cases) {
     CAPTURE(body, encoding, layout.arch);

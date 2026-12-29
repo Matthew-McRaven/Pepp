@@ -98,7 +98,7 @@ void require_initialized(const Function &fn, const Module &module, const Livenes
   for (const TmpID param : fn.entry()->params) uninitialized.reset(param.value);
   if (uninitialized.count() == 0) return;
   const TmpID first{static_cast<u32>(*uninitialized.set_bits().begin())};
-  throw std::runtime_error(fmt::format("@{}: Value %{} may be used uninitialized", module.names.text(fn.name),
+  throw std::runtime_error(fmt::format("@{}: Temporary %{} may be used uninitialized", module.names.text(fn.name),
                                        NameState(fn, module).tmp(first)));
 }
 

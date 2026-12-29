@@ -484,7 +484,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Parameter_Count: return fmt::format("Wrong number of parameters for ^{}", argument);
   case VerifierErrorCode::Parameter_Mismatch:
     return fmt::format("The class of parameter %{} does not match the signature", argument);
-  case VerifierErrorCode::Parameter_Duplicate: return fmt::format("Repeated parameter %{}", argument);
+  case VerifierErrorCode::Parameter_Duplicate: return fmt::format("Redefinition of parameter %{}", argument);
   case VerifierErrorCode::CallSite_Invalid: return "A call's second operand is not a call site of the function";
   case VerifierErrorCode::CallArgument_Count: return "A call needs one argument for each parameter of its signature";
   case VerifierErrorCode::CallArgument_Mismatch:
@@ -507,7 +507,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);
   case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
   case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
-  case VerifierErrorCode::Class_Mismatch: return fmt::format("Value %{} is given two classes", argument);
+  case VerifierErrorCode::Class_Mismatch: return fmt::format("Temporary %{} is given two classes", argument);
   case VerifierErrorCode::Operand_Mismatch:
     return fmt::format("The class of operand %{} does not match the operation", argument);
   case VerifierErrorCode::Argument_Mismatch:
@@ -519,8 +519,8 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::CaseValue_Invalid: return "A switch case value does not fit the class of the switched value";
   case VerifierErrorCode::CaseValue_Duplicate:
     return "Two switch case values are equal in the class of the switched value";
-  case VerifierErrorCode::Definition_Duplicate: return fmt::format("Value %{} is defined more than once", argument);
-  case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
+  case VerifierErrorCode::Definition_Duplicate: return fmt::format("Temporary %{} is defined more than once", argument);
+  case VerifierErrorCode::Value_Undefined: return fmt::format("Temporary %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("The definition of %{} does not dominate a use", argument);
   case VerifierErrorCode::Comparison_Unexpected: return "A comparison in a brif requires out-of-SSA form";
@@ -528,7 +528,7 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
     return fmt::format("Parameter %{} is outside the entry block", argument);
   case VerifierErrorCode::Alloc_Dynamic:
     return "In out-of-SSA form, an alloc must be in the entry block and have a non-negative constant size";
-  case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
+  case VerifierErrorCode::Symbol_Redefined: return fmt::format("Redefinition of symbol @{}", argument);
   case VerifierErrorCode::Section_Invalid:
     return fmt::format("The section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);
   }

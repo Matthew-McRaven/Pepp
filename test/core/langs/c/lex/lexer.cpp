@@ -135,9 +135,9 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
         {"U\"x\"", StringLiteral, Utf32},
         {"L\"x\"", StringLiteral, Wide},
         {"u8'x'", CharacterConstant, Utf8},
-        {"\"", Invalid, None, UnclosedString},
+        {"\"", Invalid, None, UnterminatedString},
         {"'", Invalid, None, EmptyChar},
-        {"u'a", Invalid, None, UnclosedChar},
+        {"u'a", Invalid, None, UnterminatedChar},
         {"u\"\\x10000\"", Invalid, None, InvalidString},
         {"@", Invalid, None, StrayCharacter},
         // U+2192 is neither XID_Start nor XID_Continue.
@@ -174,7 +174,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     CHECK(ctx.idents().text(tokenize(ctx, lexer, name)[0].ident_id()) == name);
   }
 
-  SECTION("reports unclosed comments and marks unclosed strings invalid") {
+  SECTION("reports unterminated comments and marks unterminated strings invalid") {
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);
     const auto toks = tokenize(ctx, lexer, "x\\\n \t/* open\nend");
@@ -186,7 +186,7 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     const auto diagnostic = ctx.diagnostics().begin();
     CHECK(diagnostic->first.span.lower() == Location(1, 2));
     CHECK(diagnostic->first.span.upper() == Location(2, 4));
-    CHECK(diagnostic->second.message == "unclosed block comment");
+    CHECK(diagnostic->second.message == "unterminated block comment");
     CHECK(lexer.cursor().location() == Location(2, 0));
 
     const auto *eof = lexer.next_token();

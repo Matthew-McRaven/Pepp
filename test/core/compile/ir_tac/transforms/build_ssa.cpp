@@ -40,5 +40,5 @@ TEST_CASE("IL SSA construction", "[scope:core][scope:core.compile][kind:unit][ar
 }
 )",
                                 pepp::tc::Pass::BuildSSA, TACForm::NonSSA),
-                       std::runtime_error, Catch::Matchers::Message("@k: Value %y may be used uninitialized"));
+                       std::runtime_error, Catch::Matchers::Message("@k: Temporary %y may be used uninitialized"));
 }

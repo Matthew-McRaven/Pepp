@@ -24,7 +24,7 @@ std::string to_string(NullaryError err) {
   switch (err) {
   case NullaryError::Name_Expected: return "Expected a name";
   case NullaryError::Symbol_Expected: return "Expected a symbol (e.g., @main)";
-  case NullaryError::Value_Expected: return "Expected a value (e.g., %x)";
+  case NullaryError::Value_Expected: return "Expected a temporary (e.g., %x)";
   case NullaryError::Block_Expected: return "Expected a block (e.g., ^start)";
   case NullaryError::Operand_Expected: return "Expected an operand";
   case NullaryError::Terminator_Expected: return "Expected a terminator";
@@ -59,12 +59,12 @@ std::string to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Form_Unknown: return fmt::format("Unknown form {}", arg);
   case UnaryError::Length_Mismatch: return fmt::format("Expected a string of {} bytes", arg);
   case UnaryError::Type_Unknown: return fmt::format("Type !{} is not defined", arg);
-  case UnaryError::Type_Redefined: return fmt::format("Type !{} is already defined", arg);
+  case UnaryError::Type_Redefined: return fmt::format("Redefinition of type !{}", arg);
   case UnaryError::Attribute_Unknown: return fmt::format("Unknown attribute \"{}\"", arg);
   case UnaryError::Attribute_Duplicate: return fmt::format("Repeated attribute \"{}\"", arg);
   case UnaryError::Operation_Unknown: return fmt::format("Unknown operation {}", arg);
   case UnaryError::Suffix_Invalid: return fmt::format("Missing or wrong suffix on {}", arg);
-  case UnaryError::Block_Redefined: return fmt::format("Block ^{} is already defined", arg);
+  case UnaryError::Block_Redefined: return fmt::format("Redefinition of block ^{}", arg);
   case UnaryError::Block_Undefined: return fmt::format("Block ^{} is never defined", arg);
   case UnaryError::Literal_OutOfRange: return fmt::format("Literal {} is out of range", arg);
   case UnaryError::Constant_Class: return fmt::format("Wrong class for the constant {}", arg);

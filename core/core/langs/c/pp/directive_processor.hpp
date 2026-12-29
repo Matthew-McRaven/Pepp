@@ -74,7 +74,7 @@ public:
 
   // Clear conditional state and dependencies on a successful open.
   void reset(support::SourceFileID main_file);
-  // Report an unclosed conditional once at main-file EOF.
+  // Report an unterminated conditional once at main-file EOF.
   void finish(support::SourceFileID main_file);
   // Read the file directive and skip inactive groups before returning.
   std::optional<std::span<Token>> run_directive(const Token &hash);
