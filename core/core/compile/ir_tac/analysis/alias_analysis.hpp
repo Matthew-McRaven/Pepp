@@ -96,7 +96,7 @@ private:
   enum class LocalState : u8 { NotLocal, Unescaped, Escaped };
 
   LocalState state_of(const BaseOffset &address) const;
-  // Returns true for a temporary base other than a local.
+  // Returns true for a constant address or a temporary base other than a local.
   bool is_unknown(const BaseOffset &address) const;
   // Returns true if the first base is internal data and the second cannot hold its address. The bases must differ.
   bool never_aliases(const BaseOffset &address, const BaseOffset &other) const;

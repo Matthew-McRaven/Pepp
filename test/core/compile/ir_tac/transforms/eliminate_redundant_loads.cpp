@@ -80,6 +80,10 @@ TEST_CASE("IL redundant load elimination in one block", "[scope:core][scope:core
       {"%s = alloc 2 {align = 2} : (i16) -> i16 store %v, %s : (i16, i16) -> () call @h() : () -> () "
        "%r = load %s : (i16) -> i16",
        "copy %v"},
+      // The store to 64206 may write %s, whose address escapes.
+      {"%s = alloc 2 {align = 2} : (i16) -> i16 store %s, @g : (i16, i16) -> () store %v, %s : (i16, i16) -> () "
+       "store 5, 64206 : (i16, i16) -> () %r = load %s : (i16) -> i16",
+       "load %s"},
       // Neither store can write @a, which is internal and whose address never escapes.
       {"store %v, @a : (i16, i16) -> () store 1, @g : (i16, i16) -> () store 2, %q : (i16, i16) -> () "
        "%r = load @a : (i16) -> i16",
@@ -127,6 +131,30 @@ TEST_CASE("IL redundant load elimination across blocks", "[scope:core][scope:cor
        "load @b"},
   };
   check_rows(rows);
+}
+
+TEST_CASE("IL redundant load elimination after an address compares equal to a constant",
+          "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  // gvn replaces %p with 64206 in ^equal, where the store of 5 may still change %a.
+  const auto numbered = run_pass(R"(define @f() -> i16 {
+^start:
+  %a = alloc 2 {align = 2} : (i16) -> i16
+  store %a, @g {volatile} : (i16, i16) -> ()
+  store 1, %a : (i16, i16) -> ()
+  %p = load @g {volatile} : (i16) -> i16
+  %c = cmp.eq %p, 64206 : (i16, i16) -> i16
+  brif %c, ^equal, ^other
+^equal:
+  store 5, %p : (i16, i16) -> ()
+  %r = load %a : (i16) -> i16
+  ret %r
+^other:
+  ret 0
+}
+)",
+                                 pepp::tc::Pass::GlobalValueNumbering);
+  const auto moved = run_pass(*numbered.text, pepp::tc::Pass::GlobalCodeMotion, TACForm::NonStrictSSA);
+  CHECK(definition(*rewrite(*moved.text).text, "%r") == "load %a");
 }
 
 TEST_CASE("IL redundant load elimination adds parameters at joins",

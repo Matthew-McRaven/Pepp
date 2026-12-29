@@ -176,14 +176,15 @@ define @f(%p: i16, %q: i16) -> i16 {
     Aliasing expected;
   };
   const TwoBases two_bases[] = {
-      // Even an escaped local never aliases another local, a symbol or a constant address.
+      // Even an escaped local never aliases another local or a symbol.
       {"a", "b", NoAlias},
       {"escaped", "a", NoAlias},
       {"escaped", "x", NoAlias},
-      {"escaped", "four", NoAlias},
-      // An unknown base may alias anything but a local or internal data whose address does not escape.
+      // An unknown base or a constant address may alias anything but an unescaped local or unescaped internal data.
       {"p", "a", NoAlias},
       {"p", "escaped", MayAlias},
+      {"four", "a", NoAlias},
+      {"four", "escaped", MayAlias},
       {"p", "q", MayAlias},
       {"p", "x", MayAlias},
       {"p", "four", MayAlias},

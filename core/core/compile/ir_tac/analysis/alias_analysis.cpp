@@ -139,7 +139,8 @@ AliasResult AliasAnalysis::alias(const MemoryLocation &first, const MemoryLocati
   // Any remaining bases may be equal if neither is a local (e.g., an external symbol and a constant address).
   else if (state_of(first.address) == LocalState::NotLocal && state_of(second.address) == LocalState::NotLocal)
     return {Aliasing::MayAlias};
-  // An escaped local may share an address only with an unknown base.
+  // An escaped local may share an address only with an unknown base or a constant. C23 6.3.2.3p5 leaves the conversion
+  // of an integer to a pointer to the implementation, and cc lets the result point to such a local.
   else if ((is_unknown(first.address) && escapes(second.address)) ||
            (is_unknown(second.address) && escapes(first.address)))
     return {Aliasing::MayAlias};
@@ -152,7 +153,7 @@ AliasAnalysis::LocalState AliasAnalysis::state_of(const BaseOffset &address) con
 }
 
 bool AliasAnalysis::is_unknown(const BaseOffset &address) const {
-  return base_tmp(address) && state_of(address) == LocalState::NotLocal;
+  return !base_symbol(address) && state_of(address) == LocalState::NotLocal;
 }
 
 bool AliasAnalysis::never_aliases(const BaseOffset &address, const BaseOffset &other) const {
