@@ -5,7 +5,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import "./" as Bp
-import "../pins" as Pins
 import CircuitDesign
 
 SplitView {
@@ -103,7 +102,7 @@ SplitView {
                 }
 
                 //  Pin logic
-                Pins.PinProperties {
+                Bp.PinProperties {
                     Layout.fillWidth: true
                 }
             }   //  StackLayout

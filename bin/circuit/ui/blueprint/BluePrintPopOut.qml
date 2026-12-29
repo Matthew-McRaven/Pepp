@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.VectorImage
-import "../pins" as Pins
 import CircuitDesign
 
 Item {
@@ -15,7 +14,7 @@ Item {
     property int colGridWidth: 5
     property string gateType: "qrc:/xor"
 
-    Pins.BlueprintPinModel {
+    BlueprintPinModel {
         id: pinModel
     }
 
