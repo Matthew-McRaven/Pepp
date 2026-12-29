@@ -38,10 +38,10 @@ TEST_CASE("DWARF compilation units written from a tree",
   const auto function = tree.append_child(tree.root(), DW_TAG_subprogram);
   const auto a = tree.append_child(record, DW_TAG_member), b = tree.append_child(record, DW_TAG_member);
   tree.append_attribute(head, DW_AT_type, DW_FORM_ref4, record);
-  tree.append_attribute(head, DW_AT_location, DW_FORM_exprloc, SymbolAddress{"head", 0x0102});
+  tree.append_attribute(head, DW_AT_location, DW_FORM_exprloc, SectionedAddress{"head", 0x0102});
   for (const auto member : {a, b}) tree.append_attribute(member, DW_AT_type, DW_FORM_ref4, pointer);
   tree.append_attribute(pointer, DW_AT_type, DW_FORM_ref4, record);
-  tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SymbolAddress{"f"});
+  tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SectionedAddress{"f"});
   tree.append_attribute(function, DW_AT_frame_base, DW_FORM_exprloc, FrameBase{"f"});
   const auto parameter = tree.append_child(function, DW_TAG_formal_parameter);
   tree.append_attribute(parameter, DW_AT_location, DW_FORM_exprloc, FrameObject{"f", 1, -4});

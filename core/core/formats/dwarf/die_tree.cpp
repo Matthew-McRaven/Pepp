@@ -32,7 +32,7 @@ bool form_holds(pepp::bts::AttributeForms form, const pepp::bts::DebugInfoTree::
   else if (std::holds_alternative<pepp::bts::SectionOffset>(value) ||
            std::holds_alternative<pepp::bts::RangeList>(value))
     return form == DW_FORM_sec_offset;
-  else if (std::holds_alternative<pepp::bts::SymbolAddress>(value))
+  else if (std::holds_alternative<pepp::bts::SectionedAddress>(value))
     return form == DW_FORM_addr || form == DW_FORM_exprloc;
   switch (form) {
   case DW_FORM_data1: [[fallthrough]];

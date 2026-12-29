@@ -36,7 +36,7 @@ namespace pepp::bts {
 using DebugInfoTreeID = OpaqueHandle<struct DebugInfoTreeTag, u32>;
 
 // Takes DW_FORM_addr, or DW_FORM_exprloc to form one DW_OP_addr.
-struct SymbolAddress {
+struct SectionedAddress {
   std::string symbol;
   // An offset in the symbol's section (e.g., where a block starts). Callers must set it before writing the unit.
   u64 offset = 0;
@@ -83,7 +83,7 @@ struct SectionOffset {
 class DebugInfoTree {
 public:
   // A DebugInfoTreeID must identify an entry of the same tree.
-  using Value = std::variant<u64, std::string, DebugInfoTreeID, SymbolAddress, SymbolSize, FrameBase, FrameObject,
+  using Value = std::variant<u64, std::string, DebugInfoTreeID, SectionedAddress, SymbolSize, FrameBase, FrameObject,
                              RangeList, SourceFile, SectionOffset>;
   struct Attribute {
     AttributeSpecification specification;
@@ -133,7 +133,7 @@ private:
 struct UnitFields {
   size_t abbrev_offset_field = 0;
   // Each is address_size bytes wide.
-  std::vector<std::pair<size_t, SymbolAddress>> addresses;
+  std::vector<std::pair<size_t, SectionedAddress>> addresses;
   // Each is 4 bytes wide.
   std::vector<std::pair<size_t, SectionOffset>> section_offsets;
 };
@@ -207,7 +207,7 @@ void detail::DebugInfoTreeWriter<E>::write_value(DebugInfoEntryWriter<E> &writer
   else if (const auto *object = std::get_if<FrameObject>(&value)) write_frame_object(writer, *object);
   else if (const auto *offset = std::get_if<SectionOffset>(&value))
     fields.section_offsets.emplace_back(writer.value({.number = offset->offset}), *offset);
-  else if (const auto *address = std::get_if<SymbolAddress>(&value)) {
+  else if (const auto *address = std::get_if<SectionedAddress>(&value)) {
     const bool is_location = attribute.specification.form == AttributeForms::DW_FORM_exprloc;
     const auto field =
         is_location ? writer.address_location(address->offset) : writer.value({.number = address->offset});

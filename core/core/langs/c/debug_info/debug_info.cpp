@@ -38,7 +38,7 @@ void DebugInfo::append_function(const Declaration &declaration, std::string_view
   const auto function = create_entry(_tree.root(), DW_TAG_subprogram, declaration);
   _scope_entry = function;
   _types.append_function_type(function, type);
-  _tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, bts::SymbolAddress{_function_symbol});
+  _tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, bts::SectionedAddress{_function_symbol});
   // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (DWARF 5 2.17.2).
   _tree.append_attribute(function, DW_AT_high_pc, DW_FORM_data4, bts::SymbolSize{_function_symbol});
   // DWARF 5 3.3.5.
@@ -108,7 +108,7 @@ void DebugInfo::append_variable(DebugInfoTreeID parent, const Declaration &decla
   _types.append_type(entry, declaration.type);
   // Omit a thread-local object's location, since DW_OP_addr gives one address for all threads.
   if (declaration.duration != StorageDuration::Thread)
-    _tree.append_attribute(entry, DW_AT_location, DW_FORM_exprloc, bts::SymbolAddress{std::string{symbol}});
+    _tree.append_attribute(entry, DW_AT_location, DW_FORM_exprloc, bts::SectionedAddress{std::string{symbol}});
 }
 
 } // namespace pepp::tc::c

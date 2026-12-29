@@ -112,14 +112,14 @@ template <ElfEndian E> std::tuple<std::string, std::string> valid_sections() {
   tree.append_attribute(type, DW_AT_encoding, DW_FORM_data1, u64{5});
   const auto function = tree.append_child(tree.root(), DW_TAG_subprogram);
   tree.append_attribute(function, DW_AT_name, DW_FORM_string, "f");
-  tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SymbolAddress{"f"});
+  tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SectionedAddress{"f"});
   tree.append_attribute(function, DW_AT_high_pc, DW_FORM_data4, u64{8});
   const auto object = tree.append_child(function, DW_TAG_variable);
   tree.append_attribute(object, DW_AT_name, DW_FORM_string, "x");
   tree.append_attribute(object, DW_AT_decl_line, DW_FORM_udata, u64{3});
   tree.append_flag(object, DW_AT_external);
   tree.append_attribute(object, DW_AT_type, DW_FORM_ref4, type);
-  tree.append_attribute(object, DW_AT_location, DW_FORM_exprloc, SymbolAddress{"x"});
+  tree.append_attribute(object, DW_AT_location, DW_FORM_exprloc, SectionedAddress{"x"});
 
   const AbbreviationSet abbreviations(tree);
   BlockStorage info, abbrev;
