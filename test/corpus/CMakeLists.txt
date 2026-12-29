@@ -68,7 +68,7 @@ add_test(NAME corpus/count COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOUR
 set_tests_properties(
   corpus/count PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
                           PASS_REGULAR_EXPRESSION "\n  instructions +[0-9].*\n  steps +[0-9].*\n  text_bytes +[1-9].*\
-\n  emu_steps +[1-9].*\n  stack_usage +[1-9]")
+\n  emu_steps +[1-9].*\n  stack_usage +[1-9].*\n  mode_i +[1-9].*\n  mode_n +[0-9]")
 add_test(NAME corpus/codegen-passes COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" count -O 1 collatz
                                              --codegen-passes --emu)
 set_tests_properties(

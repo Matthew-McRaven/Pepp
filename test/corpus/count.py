@@ -32,7 +32,8 @@ steps counter of the last pass. A multiplication or division is one step, since 
 the counters text_bytes, emu_steps and stack_usage to the last pass. text_bytes is the size of the program's code
 without compiler-rt and the C library, and emu_steps is the number of Pep/10 instructions executed, including those of
 compiler-rt, the C library and the OS. stack_usage is the maximum number of stack bytes used by the user program, not
-counting those of the OS. Without -O, count passes none to cc.
+counting those of the OS. --emu also counts the instructions in the program's code by addressing mode (e.g., mode_sfx),
+but prints no means of these counters. Without -O, count passes none to cc.
 
 --each-pass also adds steps, and with --emu text_bytes, emu_steps and stack_usage, to the input and to each optional
 pass. It measures a build that runs the optional passes up to that one, then gcm or ssa if needed to restore SSA form.
@@ -68,6 +69,8 @@ from manifest import benchmark_names, find_programs
 from tables import counts_by_run, each_pass_pairs, harmonic_mean, left_out_pairs, print_rows
 from term import LEVELS, CommandFailed, build_libc, optional_passes, pipeline_passes, run_executable, run_il, run_pepp
 
+ADDRESSING_MODES = ["unary", "i", "d", "n", "s", "sf", "x", "sx", "sfx"]
+
 
 def read_count(ran, label):
     """Returns the number printed after the label on stderr by a run of tacemu or emu."""
@@ -86,14 +89,24 @@ def count_text_bytes(obj, arguments):
     return int(re.search(r" \.text +\S+ +\S+ +\S+ +([0-9a-f]+) ", headers)[1], 16)
 
 
+def count_addressing_modes(program, flags, arguments):
+    """Returns the number of instructions of each addressing mode in the program's Pep/10 code."""
+    assembly = run_pepp(arguments.pepp_term, ["cc", *flags, "-S", "-o", "-", program.source], quiet=True).stdout
+    counts = dict.fromkeys(ADDRESSING_MODES, 0)
+    for operand, mode in re.findall(r"^ +[A-Z]+(?: +([^\s,;]+)(?:,(\w+))?)?", assembly, re.M):
+        # cc -S omits the mode of an immediate branch.
+        counts[mode or ("i" if operand else "unary")] += 1
+    return {f"mode_{mode}": count for mode, count in counts.items()}
+
+
 def count_code(program, scratch, flags, arguments):
-    """Returns the text_bytes, emu_steps and stack_usage counters of the program's Pep/10 code."""
+    """Returns the text_bytes, emu_steps, stack_usage and addressing mode counters of the program's Pep/10 code."""
     obj, elf = pathlib.Path(scratch, "program.o"), pathlib.Path(scratch, "program.elf")
     run_pepp(arguments.pepp_term, ["cc", *flags, "--verify-each", "-c", "-o", obj, program.source], quiet=True)
     run_pepp(arguments.pepp_term, ["cc", *flags, "-o", elf, obj], quiet=True)
     ran = run_executable(elf, arguments, "--print-steps", "--print-stack-usage", quiet=True)
     return {"text_bytes": count_text_bytes(obj, arguments), "emu_steps": read_count(ran, "steps"),
-            "stack_usage": read_count(ran, "stack usage")}
+            "stack_usage": read_count(ran, "stack usage"), **count_addressing_modes(program, flags, arguments)}
 
 
 def cc_flags(arguments):
