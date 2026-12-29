@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <compare>
 #include <cstring>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include "core/math/bitmanip/span.hpp"
@@ -209,19 +210,22 @@ size_t pepp::bts::PackedStringPool::unpooled_byte_size() const {
 }
 
 pepp::bts::PooledString pepp::bts::PackedStringPool::longest_container_of(std::string_view target) {
-  for (auto it = _identifiers.lower_bound(target); it != _identifiers.cend(); it++)
-    if (auto str = find(*it); str && str->find(target) != std::string_view::npos) return *it;
+  // `_identifiers` sorts by length, so search backward to find the longest match.
+  const auto candidates = std::ranges::subrange(_identifiers.lower_bound(target), _identifiers.end());
+  for (const PooledString candidate : candidates | std::views::reverse)
+    if (auto str = find(candidate); str && str->find(target) != std::string_view::npos) return candidate;
   return PooledString();
 }
 
 pepp::bts::PooledString pepp::bts::PackedStringPool::longest_container_of(NullTerminated target) {
   const auto target_size = target.str.size();
-  for (auto it = _identifiers.lower_bound(target); it != _identifiers.cend(); it++) {
-    auto str = find(*it);
+  const auto candidates = std::ranges::subrange(_identifiers.lower_bound(target), _identifiers.end());
+  for (const PooledString candidate : candidates | std::views::reverse) {
+    auto str = find(candidate);
     // Only test the tail of the candidate string and ignore the possibility of interior nulls.
     // So, candidate string must be at least as long as the target+'\0' and must be null-terminated.
     if (!str || str->size() < target_size + 1 || str->back() != '\0') continue;
-    if (str->substr(str->size() - target_size - 1, target_size) == target.str) return *it;
+    if (str->substr(str->size() - target_size - 1, target_size) == target.str) return candidate;
   }
   return PooledString();
 }
