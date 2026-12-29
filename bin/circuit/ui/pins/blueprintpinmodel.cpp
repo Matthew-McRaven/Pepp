@@ -5,13 +5,13 @@
 
 BlueprintPinModel::BlueprintPinModel(QObject *parent) : QAbstractListModel(parent) {}
 
-int BlueprintPinModel::rowCount(const QModelIndex &parent) const { return _pins.size(); }
+int BlueprintPinModel::rowCount(const QModelIndex &parent) const { return _rows; }
 
 QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
-  if (!index.isValid() || pins.empty()) return {};
-
   const int row = index.row();
-  const int col = index.column();
+  if (!index.isValid() || row >= _rows || _pins.empty()) return {};
+
+  // const int col = index.column();
 
   const auto search = _pins.find(row);
   if (search == _pins.cend()) return {};
@@ -21,8 +21,8 @@ QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
   switch (role) {
   case Role::Name: return QString::fromStdString(pin.name());
   case Role::Id: return pin.pinId().value;
-  case Role::GlobalId: return pin.globalPinId().local_pin_id.value;
-  // case Role::ParentId: return pin.;
+  // case Role::GlobalId: return pin.globalPinId().local_pin_id.value;
+  //  case Role::ParentId: return pin.;
   case Role::PinType: pin.pinType();
   case Role::PinDirection: pin.pinDirection();
   }
@@ -67,13 +67,18 @@ void BlueprintPinModel::setCurrentIndex(const QModelIndex v) {
     emit currentIndexChanged();
   }
 }
+void BlueprintPinModel::setRows(int rows) {
+  if (rows < 0) return;
+
+  _rows = static_cast<u16>(rows);
+}
 
 void BlueprintPinModel::insertRowAt(int row, const QString &value) {
-  if (row < 0 || row > _pins.size()) return;
+  if (row < 0 || row >= _rows) return;
 
   //  Notify listeners to model of insert change
   beginInsertRows(QModelIndex(), row, row);
-  _pins.try_emplace(row, value);
+  _pins.try_emplace(static_cast<u16>(row), value.toStdString());
   endInsertRows();
 }
 

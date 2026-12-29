@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.VectorImage
+import "../pins" as Pins
+import CircuitDesign
 
 Item {
     id: root
@@ -13,6 +15,10 @@ Item {
     property int colGridWidth: 5
     property string gateType: "qrc:/xor"
 
+    Pins.BlueprintPinModel {
+        id: pinModel
+    }
+
     Rectangle {
         anchors.fill: root
         color: "transparent"
@@ -21,6 +27,7 @@ Item {
         border.color: "cornflowerblue"
 
         Column {
+            id: gridCol
             spacing: 0
             anchors.top: parent.top
             anchors.left: parent.left
@@ -52,6 +59,29 @@ Item {
         }   //  Column
     }
 
+    //  Mouse area overlay
+    Column {
+        id: mouseArea
+        spacing: 0
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        width: root.width / root.colGridWidth
+        Repeater {
+            anchors.fill: parent
+            model: pinModel
+
+            MouseArea {
+                required property int index
+                onClicked: {
+                    console.log("clicked index:", index);
+                    //pinModel.setCurrentIndex = index;
+                }
+            }   //  Repeater
+        }   //  Column
+    }
+
+    //  Leave last so that grid and lines are under image.
     VectorImage {
         id: image
 

@@ -9,9 +9,31 @@
 //  Standard C++
 #include <unordered_map>
 
-#include "schematic/component.hpp"
-#include "schematic/orient.hpp"
+// #include "schematic/component.hpp"
+// #include "schematic/orient.hpp"
 #include "schematic/pin.hpp"
+
+class PinConstants {
+public:
+  Q_GADGET
+  // ... your properties/methods
+  enum class Direction : uint8_t {
+    Top = 0x0,
+    Bottom = 0x40,
+    Right = 0x80,
+    Left = 0xC0,
+  };
+  Q_ENUM(Direction)
+
+  //  Wrap c++ types in Qt enum so that they can be access in QML
+  enum class PinType : uint8_t {
+    HighZ = 0,
+    Input,
+    Output,
+    Clock,
+  };
+  Q_ENUM(PinType)
+};
 
 class BlueprintPinModel : public QAbstractListModel {
   Q_OBJECT
@@ -23,17 +45,6 @@ class BlueprintPinModel : public QAbstractListModel {
   // Q_PROPERTY(QVariant blueprintTypes READ blueprintTypes NOTIFY blueprintChanged);
 
 public:
-  /*enum class PinSide {
-    Top = 0x0,
-    Bottom = 0x4000,
-    Right = 0x8000,
-    Left = 0xC000,
-  };
-  Q_ENUM(PinSide)*/
-
-  //  Wrap c++ types in Qt enum so that they can be access in QML
-  Q_ENUM(Direction)
-  Q_ENUM(PinType)
 
   enum Role {
     Name = Qt::DisplayRole,
@@ -45,6 +56,7 @@ public:
     Selected,
   };
   Q_ENUM(Role)
+
   explicit BlueprintPinModel(QObject *parent = nullptr);
 
   // Basic functionality:
@@ -62,8 +74,9 @@ public:
   // void setBlueprint(u32 blueprint);
 
   //  Custom functions
-  const QModelIndex currentIndex() const;
-  void setCurrentIndex(const QModelIndex v);
+  Q_INVOKABLE const QModelIndex currentIndex() const;
+  Q_INVOKABLE void setCurrentIndex(const QModelIndex v);
+  Q_INVOKABLE void setRows(int rows);
 
   //  Pins are inserted and removed at specific location.
   //  Append is never correct. Use custom invokeables instead
@@ -78,6 +91,7 @@ private:
   //  Index (Pepp type) to component.
   //  Will likely move to component.hpp file once models are
   //  synchronized.
-  std::unordered_map<u16, Pin> _pins;
+  std::unordered_map<uint16_t, Pin> _pins;
   QModelIndex _current{};
+  int _rows = 12;
 };

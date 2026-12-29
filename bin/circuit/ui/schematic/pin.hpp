@@ -55,5 +55,5 @@ public:
   const schematic::Rectangle &geometry() const;
 
   // Combine component_id and pin_id to globally identify the pin within the circuit.
-  schematic::GlobalPinID globalPinId() const;
+  // schematic::GlobalPinID globalPinId() const;
 };
