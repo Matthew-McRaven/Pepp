@@ -35,12 +35,10 @@ namespace pepp::tc::c {
 
 namespace {
 
-// Intern a descriptor under a key, copying it into the arena on first use. Returns the interned copy.
+// Returns an arena copy of a descriptor, interned under a key. Callers must pass a new key.
 template <typename Map, typename T>
 const T *intern(Map &table, const typename Map::key_type &key, const T &value, bts::ObjectArena &arena) {
-  if (const auto entry = table.find(key); entry != table.end()) return entry->second;
-  const auto *descriptor = arena.make<T>(value);
-  return table.emplace(key, descriptor).first->second;
+  return table.emplace(key, arena.make<T>(value)).first->second;
 }
 
 std::string_view specifiers_of(BuiltinKind kind) noexcept {
@@ -143,7 +141,7 @@ bool has_array_derivation(TypeRef type, bool (*test)(const ArrayType &)) noexcep
 
 std::optional<std::string> canonical_type_name(const QualifiedType &type, const bts::HashedStringPool &idents) {
   // Compare names, since to_string() drops some typedef names (e.g., an unqualified type under a const name).
-  auto name = to_string(TypeTable::canonical_type(type), idents);
+  auto name = to_string(QualifiedType{type.type.canonical(), type.qualifiers}, idents);
   if (name == to_string(type, idents)) return std::nullopt;
   else return name;
 }

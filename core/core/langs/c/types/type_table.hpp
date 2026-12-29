@@ -125,7 +125,8 @@ struct TypeQualifiers {
 using QualifierTest = bool (*)(const TypeQualifiers &) noexcept;
 
 // A type reference with every qualifier of its outermost level, which replace those of a typedef name. C23 does not
-// specify where a name's qualifiers are kept, and keeping them in one place is simplest.
+// specify where a name's qualifiers are kept, and keeping them in one place is simplest. An array's qualifiers
+// are on its element type.
 struct QualifiedType {
   TypeRef type;
   TypeQualifiers qualifiers;
@@ -387,8 +388,6 @@ public:
   void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
   // Returns a new typedef name, qualified like the type. The TypedefType lives until arena reset.
   QualifiedType make_typedef(IdentID name, QualifiedType type, SourceSite site);
-  // Returns the type without typedef names at any level.
-  static QualifiedType canonical_type(QualifiedType type) noexcept { return {type.type.canonical(), type.qualifiers}; }
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns the type with '*' in place of each variable size, as at function prototype scope (C23 6.7.6.2p5).
