@@ -17,16 +17,14 @@
 
 #pragma once
 
-#include <expected>
 #include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 
 namespace pepp::tc::c {
 
-// Places the instructions of the statement, and a terminator if it ends the current block. Returns Unimplemented for a
-// statement not lowered yet.
-std::expected<void, Unimplemented> lower_statement(FunctionState &state, const Statement &statement);
+// Places the instructions of the statement, and a terminator if it ends the current block.
+void lower_statement(FunctionState &state, const Statement &statement);
 
-std::expected<void, Unimplemented> lower_compound_statement(FunctionState &state, const CompoundStatement &compound);
+void lower_compound_statement(FunctionState &state, const CompoundStatement &compound);
 
 } // namespace pepp::tc::c

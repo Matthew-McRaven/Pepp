@@ -190,7 +190,8 @@ template <ElfBits B, ElfEndian E>
 pepp::tc::ElfResult
 build(ElfMachineType machine,
       const std::vector<std::pair<pepp::tc::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
-      const pepp::tc::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols) {
+      const pepp::tc::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+      const pepp::tc::DebugLineFiles &files) {
   pepp::tc::ElfResult ret;
   using File = PackedGrowableElfFile<B, E>;
   using enum ElfFileType;
@@ -219,10 +220,12 @@ build(ElfMachineType machine,
     // Shares the assembler's object code rather than copying it.
     else elf->section_data[index] = std::make_shared<BlockStorage::BlockStorageSlice>(object_code.section_slices[it]);
   }
-  // write_debug_info fills these later, but their section symbols must exist before .symtab is written.
-  for (const auto *name : pepp::tc::debugSections) {
-    const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
-    elf->section_headers[index].sh_addralign = 1;
+  // write_symbols() adds a symbol for each section, so reserve the sections filled later by write_debug_info().
+  if (files.debug_info) {
+    for (const auto *name : pepp::tc::debugSections) {
+      const auto index = add_named_section(*elf, name, SectionTypes::SHT_PROGBITS);
+      elf->section_headers[index].sh_addralign = 1;
+    }
   }
   const auto written = write_symbols(*elf, symbols, preserved_symbols(object_code, machine));
   write_relocations(*elf, prog, object_code, written, machine);
@@ -233,13 +236,14 @@ build(ElfMachineType machine,
 pepp::tc::ElfResult
 pepp::tc::sections_to_elf(ElfBits bits, ElfEndian endian, ElfMachineType machine,
                           const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols) {
+                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+                          const DebugLineFiles &files) {
   using enum ElfBits;
   using enum ElfEndian;
-  if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols);
-  else if (bits == b32) return build<b32, be>(machine, prog, object_code, symbols);
-  else if (endian == le) return build<b64, le>(machine, prog, object_code, symbols);
-  else return build<b64, be>(machine, prog, object_code, symbols);
+  if (bits == b32 && endian == le) return build<b32, le>(machine, prog, object_code, symbols, files);
+  else if (bits == b32) return build<b32, be>(machine, prog, object_code, symbols, files);
+  else if (endian == le) return build<b64, le>(machine, prog, object_code, symbols, files);
+  else return build<b64, be>(machine, prog, object_code, symbols, files);
 }
 
 std::vector<u8> pepp::tc::elf_bytes(ElfResult &result) { return pepp::bts::elf_bytes(result.elf); }

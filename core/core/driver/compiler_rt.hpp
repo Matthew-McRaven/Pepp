@@ -26,9 +26,8 @@
 namespace pepp::tc {
 struct LinkedOS;
 
-// Returns the archive of Pep/10 objects built from the files of compiler-rt, which must be laid out like core/crt. An
-// assembly file in compiler-rt/pep10 replaces the C file with the same stem. Returns an error if a source does not
-// compile or assemble, or if there are no sources.
+// Returns the archive of Pep/10 objects built from compiler-rt, in a directory laid out like core/crt. An assembly file
+// in compiler-rt/pep10 replaces the C file with the same stem.
 std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const bts::FilesystemProvider &files);
 // Like build_pep10_compiler_rt, for libc.
 std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const bts::FilesystemProvider &files);

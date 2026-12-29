@@ -90,11 +90,12 @@ void lower_to_chain(Function &fn, Block &block) {
   const ValueClass cls = fn.tmps[terminator.arg.index].cls;
   const std::vector<std::vector<std::size_t>> tests = find_jump_tables(terminator, cls);
   if (tests.empty()) {
-    block.terminator = {TerminatorOp::Jump, {}, {default_call}};
+    replace_with_jump(block.terminator, default_call);
     return;
   }
   const Operation equal{Opcode::Cmp, Predicate::Eq, data_type_of(cls)};
   Builder builder(fn);
+  builder.set_current_location(terminator.location);
   Block *current = &block;
   for (std::size_t i = 0; i < tests.size(); ++i) {
     const BlockCall next = i + 1 < tests.size() ? BlockCall{fn.new_block(block.name)} : default_call;

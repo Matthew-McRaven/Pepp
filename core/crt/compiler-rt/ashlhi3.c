@@ -22,13 +22,7 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-// Clamp the count to the width, since 16 shifts clear every bit. A negative count shifts nothing.
-int __ashlhi3(int a, int count) {
-  unsigned value = (unsigned)a;
-  if (count > 16) count = 16;
-  while (count > 0) {
-    value <<= 1;
-    --count;
-  }
-  return (int)value;
-}
+#define fixint_t int
+#define fixuint_t unsigned
+#define __ashlXi3 __ashlhi3
+#include "int_ashl_impl.inc"

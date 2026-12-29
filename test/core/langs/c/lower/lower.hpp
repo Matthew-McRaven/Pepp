@@ -43,16 +43,16 @@ inline void lower_source(CompileContext &ctx, std::string source, ssa::Module &m
   ctx.reset();
 }
 
-// Returns the text of the module.
+// Returns the text of the module without source locations.
 inline std::string module_text(const ssa::Module &module) {
   const support::SourceFileTable sources;
-  return ssa::to_string(module, sources);
+  return ssa::to_string(module, sources, {.debug_info = false});
 }
 
-// Returns the text of the module's function at the index.
+// Returns the text of the module's function at the index, without source locations.
 inline std::string function_text(const ssa::Module &module, std::size_t index) {
   const support::SourceFileTable sources;
-  return ssa::to_string(*module.functions[index], module, sources);
+  return ssa::to_string(*module.functions[index], module, sources, {.debug_info = false});
 }
 
 } // namespace c_lower_test

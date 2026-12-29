@@ -75,6 +75,7 @@ codegen_function(const ssa::Function &fn, const ssa::Module &module, Streamer<Pe
 
   if (!assignment.optimal) streamer.append_comment("Register assignment might be sub-optimal.");
   selector.select_function(assignment.registers);
+  streamer.set_current_location({});
   append_slot_equates(fn, module, frame, labels, streamer);
   return assignment;
 }

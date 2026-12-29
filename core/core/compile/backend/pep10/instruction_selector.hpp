@@ -45,6 +45,8 @@ public:
   u32 prologue_size_in_bytes(std::span<const regalloc::RegisterID> registers);
 
 private:
+  // Sets the location of the lines appended next. Keeps the previous one if the ID has none in the context's files.
+  void set_current_location(ssa::SourceLocationID id);
   // Reserves the frame and moves each argument to its parameter's register or slot.
   void append_prologue(const VirtRegMap &vrm);
   // Appends the code of an instruction or terminator. Preserves the registers live after it.

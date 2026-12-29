@@ -15,13 +15,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/langs/c/lower/module_state.hpp"
-#include "core/langs/c/ast/translation_unit.hpp"
+#pragma once
+
+#include "core/langs/c/lower/function_state.hpp"
 
 namespace pepp::tc::c {
 
-ssa::Linkage definition_linkage(const Declaration &declaration) {
-  return declaration.linkage == Linkage::Internal ? ssa::Linkage::Internal : ssa::Linkage::External;
-}
+// A scope whose instructions and terminators take the location of a site, or none if the site has none.
+class ApplyDebugLocation {
+public:
+  ApplyDebugLocation(FunctionState &state, SourceSite site);
+  ~ApplyDebugLocation() { _builder.set_current_location(_previous); }
+  ApplyDebugLocation(const ApplyDebugLocation &) = delete;
+  ApplyDebugLocation &operator=(const ApplyDebugLocation &) = delete;
+
+private:
+  ssa::Builder &_builder;
+  ssa::SourceLocationID _previous;
+};
 
 } // namespace pepp::tc::c

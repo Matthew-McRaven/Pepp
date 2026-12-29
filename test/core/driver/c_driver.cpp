@@ -19,10 +19,14 @@
 #include <catch/catch.hpp>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 #include "core/compile/ir_ssa/opcode.hpp"
 #include "core/compile/ir_ssa/pass_pipeline.hpp"
 #include "core/compile/observe/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
+#include "core/formats/dwarf/line_table.hpp"
+#include "core/formats/elf/packed_io.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 
@@ -42,6 +46,19 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   auto unoptimized = compile_string(source, options);
   CHECK(unoptimized.elf() != nullptr);
   CHECK(il.contains(ssa::opcode_info(ssa::Opcode::Alloc).name));
+
+  // No row covers line 3, and the whole return statement gets line 5.
+  auto located = compile_string("int g(int);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  return\n    sum;\n}\n",
+                                {.debug_files = {.source = "main.c"}});
+  REQUIRE(located.elf() != nullptr);
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); },
+                                 pepp::bts::to_input_elf(located.elf()->elf));
+  REQUIRE(tables.has_value());
+  REQUIRE(tables->contains("main.c"));
+  std::vector<u32> lines;
+  for (const auto &row : tables->find("main.c")->second.ranges())
+    if (lines.empty() || lines.back() != row.line) lines.push_back(row.line);
+  CHECK(lines == std::vector<u32>{2, 4, 5});
 
   observe::PassLog log;
   options.opt_bisect.intervals->insert(1, 3);

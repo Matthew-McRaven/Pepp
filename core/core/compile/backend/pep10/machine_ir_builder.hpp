@@ -50,6 +50,8 @@ public:
     _dry_run_bytes = 0;
     append_code();
     _dry_run = false;
+    // An exception skips this reset, so codegen_module() can report the error's location.
+    _streamer.set_current_location({});
     // Clear the flag left by a volatile access, since the prologue never sets it.
     _is_volatile = false;
     return _dry_run_bytes;

@@ -23,29 +23,24 @@
 
 namespace pepp::tc::c {
 
-std::expected<ssa::Ref, Unimplemented> lower_call(FunctionState &state, const Expression &expression,
-                                                  const CallExpression &call) {
+ssa::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call) {
   const FunctionType &type = *pointee_function_of(call.callee->type.type);
-  if (type.prototype != Prototype::Fixed)
-    return std::unexpected(Unimplemented{expression.site, "a call of a function with no fixed prototype"});
+  if (type.prototype != Prototype::Fixed) throw LowerError{LowerErrorCode::NoFixedPrototype, expression.site};
   auto info = arrange_free_function_type(state.module_state, type, expression.site);
-  if (!info) return std::unexpected(info.error());
 
   // The evaluations of the callee and the arguments are unsequenced (C23 6.5p3), so we lower the callee first, then the
   // arguments left to right.
-  const auto target = lower_operand(state, *call.callee);
-  if (!target) return target;
+  const auto target = lower_lvalue_conversion(state, *call.callee);
   std::vector<ssa::Ref> arguments;
-  for (const Expression *argument : call.arguments) {
-    const auto value = lower_any_expression(state, *argument);
-    if (!value) return value;
-    arguments.push_back(*value);
-  }
-  const ssa::Ref call_site = state.fn.new_call_site({arguments, {info->params, info->result}});
+  for (const Expression *argument : call.arguments) arguments.push_back(lower_any_expression(state, *argument));
+  const auto *callee = ssa::symbol_address(state.fn, target);
+  if (callee && state.module_state.noreturn_functions.contains(callee->symbol))
+    state.noreturn_blocks.insert(state.builder.current());
+  const ssa::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result}});
   const ssa::Operation call_operation{ssa::Opcode::Call};
-  const auto cls = ssa::promoted_class(info->result.type, state.layout());
-  if (cls) return state.builder.place(call_operation, *cls, {*target, call_site});
-  state.builder.place({call_operation, ssa::ValueClass::None, {}, {*target, call_site}});
+  const auto cls = ssa::promoted_class(info.result.type, state.layout());
+  if (cls) return state.builder.place(call_operation, *cls, {target, call_site});
+  state.builder.place({call_operation, ssa::ValueClass::None, {}, {target, call_site}});
   return ssa::Ref{};
 }
 

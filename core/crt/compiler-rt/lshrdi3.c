@@ -22,13 +22,7 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-// Clamp the count to the width, since 64 shifts clear every bit. A negative count shifts nothing.
-long long __lshrdi3(long long a, int count) {
-  unsigned long long value = (unsigned long long)a;
-  if (count > 64) count = 64;
-  while (count > 0) {
-    value >>= 1;
-    --count;
-  }
-  return (long long)value;
-}
+#define fixint_t long long
+#define fixuint_t unsigned long long
+#define __lshrXi3 __lshrdi3
+#include "int_lshr_impl.inc"

@@ -287,7 +287,7 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
           destination.candidate ? partition_at(*destination.candidate, destination.offset + done).type : partition.type;
       const Ref value = load_field(builder, layout, source, done, type);
       const Ref to = address_at(builder, pointer, destination, done);
-      builder.place(Ins{{Opcode::Store, type}, ValueClass::None, {}, {value, to}});
+      builder.place_store(type, value, to);
     }
     done += length;
   }

@@ -22,13 +22,6 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-// Relies on >> of a negative value being arithmetic, which C leaves implementation-defined.
-// A count of 16 or more leaves only copies of the sign bit.
-int __ashrhi3(int a, int count) {
-  if (count > 16) count = 16;
-  while (count > 0) {
-    a >>= 1;
-    --count;
-  }
-  return a;
-}
+#define fixint_t int
+#define __ashrXi3 __ashrhi3
+#include "int_ashr_impl.inc"

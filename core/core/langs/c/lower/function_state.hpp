@@ -17,8 +17,8 @@
 
 #pragma once
 
-#include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "core/compile/ir_ssa/builder.hpp"
 #include "core/compile/ir_ssa/function.hpp"
@@ -26,18 +26,11 @@
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
 #include "core/langs/c/entity_id.hpp"
+#include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/pp_ident.hpp"
-#include "core/langs/c/source_site.hpp"
 
 namespace pepp::tc::c {
-
-// A construct rejected by lowering for now.
-struct Unimplemented {
-  SourceSite site;
-  // The text following "sorry, unimplemented: lowering " in the diagnostic, a view of a string literal.
-  std::string_view construct;
-};
 
 // The blocks reached by 'break' and 'continue' in one loop or switch (C23 6.8.6.3p2, 6.8.6.2p2). A switch reuses the
 // continue block of the enclosing loop, and has none outside a loop.
@@ -69,6 +62,8 @@ struct FunctionState {
   std::vector<BreakContinue> break_continue_stack;
   // The block ending in the switch being lowered, where case and default labels add successors. Null outside a switch.
   ssa::Block *switch_block = nullptr;
+  // The blocks calling a '_Noreturn' function, which control never leaves.
+  std::unordered_set<const ssa::Block *> noreturn_blocks;
 };
 
 } // namespace pepp::tc::c

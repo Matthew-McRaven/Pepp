@@ -23,9 +23,9 @@
 
 namespace pepp::tc::c {
 
-// Appends the IL of each function definition in the unit to the Module, and sets the Module's layout from the context.
-// Each construct rejected by lowering for now gets an error in the context's diagnostics, and its function is omitted.
-// Callers must pass a unit parsed without errors. The Module keeps no pointer into the context or unit.
+// Appends the IL of each definition in the unit to the Module, and sets the Module's layout from the context. Omits a
+// definition with a construct not lowered yet, and reports the first such construct in the context's diagnostics.
+// Callers must pass a unit parsed without errors. The Module's locations index ctx.sources(), which reset() discards.
 void lower_to_ssa(CompileContext &ctx, const TranslationUnit &unit, ssa::Module &module);
 
 } // namespace pepp::tc::c

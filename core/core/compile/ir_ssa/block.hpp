@@ -49,6 +49,7 @@ struct ProgramPoint {
 
   // Returns null for a terminator.
   const Ins *ins() const { return index < block->ins.size() ? &block->ins[index] : nullptr; }
+  SourceLocationID location() const { return ins() ? ins()->location() : block->terminator.location; }
   bool operator==(const ProgramPoint &) const = default;
 };
 

@@ -85,5 +85,13 @@ main:    SUBSP   10,i
     REQUIRE(!undeclared);
     CHECK(undeclared.error().starts_with("compiler-rt/value.c:2:26: error: "));
     CHECK(!tc::build_pep10_compiler_rt(TarFilesystemProvider(nullptr)));
+
+    const auto caller_files = tar_files(
+        {{"compiler-rt/udivhi3.c", "unsigned __udivmodhi4(unsigned num, unsigned den, int modwanted);\n"
+                                   "unsigned __udivhi3(unsigned a, unsigned b) { return __udivmodhi4(a, b, 0); }\n"},
+         {"compiler-rt/pep10/udivmodhi4.pep", ".EXPORT __udivmodhi4\n__udivmodhi4: RET\n"}});
+    const auto rejected = tc::build_pep10_compiler_rt(*caller_files);
+    REQUIRE(!rejected);
+    CHECK(rejected.error() == "compiler-rt/udivhi3.c: C cannot call the assembly version of __udivmodhi4");
   }
 }

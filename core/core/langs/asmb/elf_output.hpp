@@ -38,27 +38,27 @@
 namespace pepp::tc {
 class AsmbContext;
 
-// File names for .debug_line's source and listing units, and the directory they are relative to.
-// Replaces the default when a non-empty string.
+// The file names recorded in debug info, relative to the directory. A non-empty string replaces the default.
 struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
   // Supplies the files and #line records of source lines. If null, every line is in the source.
   const AsmbContext *context = nullptr;
+  // If false, write source lines only to ElfResult::source_lines.
+  bool debug_info = true;
 };
 
 struct ElfResult {
   pepp::bts::AnyGrowableElf elf;
-  // The source line table written to .debug_line, in section offsets. Retained to associate link errors with source
-  // lines.
+  // The source line table in section offsets, used to locate link errors.
   std::vector<pepp::bts::LineRange> source_lines;
 };
 
-// One section per entry of `prog`, written straight into a packed file, then the symbol table once every section a
-// symbol can name exists. Shared by every architecture, since only the file header differs between them.
-// The file is an ET_REL, so every section's address is 0.
+// Returns an ET_REL with one section per entry of the program, each at address 0. If debug info is on, callers must
+// then fill debugSections with write_debug_info().
 ElfResult sections_to_elf(pepp::bts::ElfBits bits, pepp::bts::ElfEndian endian, pepp::bts::ElfMachineType machine,
                           const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
-                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols);
+                          const ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,
+                          const DebugLineFiles &files);
 
 // Lay the file out and return its bytes. Empty if there is no file.
 std::vector<u8> elf_bytes(ElfResult &result);

@@ -9,6 +9,6 @@
 #...
 define @scale\(%value: i16\) -> i16 \{
 \^bb0:
-  %\d+ = mul %value, 3 .*
+  %\d+ = mul %value, 3 : \(i16, i16\) -> i16
   ret %\d+
 \}

@@ -231,6 +231,7 @@ Terminator copy_terminator(ValueMapper &values, const Terminator &terminator, st
     return to_rest;
   }
   Terminator copy = terminator;
+  copy.location = {};
   copy.arg = values.map_value(terminator.arg);
   for (BlockCall &successor : copy.successors) {
     successor.block = copies[successor.block->id];
@@ -281,8 +282,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   // switch_to_block() appends a block again unless Block::id gives its position.
   renumber_blocks(caller);
 
-  // Copy the location, since the set_current_location() calls below may reallocate Function::locations.
-  const support::SourceLocation location = caller.locations[call.location().value];
+  const SourceLocationID location = call.location();
   builder.switch_to_block(&block);
   builder.set_current_location(location);
   copy_arguments(info, builder, values, callee, args);
@@ -301,6 +301,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
       const u32 size = info.module.types[result_aggregate.value].layout.size;
       builder.place_blit(size, values.map_value(terminator.arg), result_slot);
     }
+    builder.set_current_location(callee.locations[terminator.location.value]);
     builder.place_terminator(copy_terminator(values, terminator, copies, rest));
   }
   return block_index + copies.size();

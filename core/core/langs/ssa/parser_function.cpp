@@ -320,6 +320,17 @@ Attributes Parser::read_instruction_attributes(Opcode opcode) {
   return ret;
 }
 
+support::SourceLocation Parser::read_terminator_location() {
+  support::SourceLocation ret;
+  if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
+  read_dictionary_attribute([&](AttributeKey key) {
+    if (key != AttributeKey::Loc) return false;
+    ret = read_source_location();
+    return true;
+  });
+  return ret;
+}
+
 u32 Parser::read_alignment() {
   const Token &next = _cursor.peek();
   if (next.category != TokenCategory::Int || !std::has_single_bit(next.value) ||
@@ -386,8 +397,8 @@ void Parser::read_terminator(Body &body, Block *block) {
     else terminator.arg = operand_ref(body, read_operand(), std::nullopt);
     expect_punct(Punct::Comma);
   } else if (*op == TerminatorOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
-             !_cursor.peek().is_category(Category::CaretId)) {
-    // Only the closing brace or a block can follow a ret without an operand.
+             !_cursor.peek().is_punct(Punct::LBrace) && !_cursor.peek().is_category(Category::CaretId)) {
+    // Only an attribute dictionary, the closing brace or a block can follow a ret without an operand.
     terminator.arg = operand_ref(body, read_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
   }
   for (std::size_t i = 0; i < info.successor_count; ++i) {
@@ -395,6 +406,7 @@ void Parser::read_terminator(Body &body, Block *block) {
     read_successor(body, block, i, terminator.successors.emplace_back());
   }
   if (info.has_cases) read_switch_cases(body, block, terminator);
+  body.builder.set_current_location(read_terminator_location());
   body.builder.place_terminator(terminator);
 }
 

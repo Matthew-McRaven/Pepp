@@ -16,6 +16,7 @@
  */
 
 #include "core/driver/compiler_rt.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fmt/format.h>
 #include <map>
@@ -70,7 +71,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
     return c::compile(ctx, pp, pp.open_file(path),
-                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path}});
+                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
   } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
@@ -79,7 +80,7 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path) {
   auto source = files.read_file(path);
   if (!source) return std::unexpected(fmt::format("{} is missing", path));
-  return assemble_pep10({.debug_files = {.source = path}}, {}, std::move(*source));
+  return assemble_pep10({.debug_files = {.source = path, .debug_info = false}}, {}, std::move(*source));
 }
 
 // Returns an ELF object built from C or assembly source.
@@ -88,6 +89,22 @@ std::expected<ElfResult, std::string> build_object(const Files &files, const std
   if (!result) return std::unexpected(result.error());
   else if (auto *elf = result->elf()) return std::move(*elf);
   return std::unexpected(first_error(result->diagnostics, result->context->sources(), path));
+}
+
+// Routines whose Pep/10 assembly takes other arguments than int_lib.h declares.
+constexpr std::string_view assembly_only_stems[] = {"udivmodhi4", "udivmodsi4"};
+
+// Returns the stem of a routine used by the object but callable only from assembly, or nullopt if there is none.
+std::optional<std::string_view> find_assembly_only_use(const bts::AnyInputElf &elf,
+                                                       const std::map<std::string, std::string> &paths) {
+  const auto used = bts::undefined_globals(elf);
+  const auto is_used = [&](std::string_view stem) {
+    const auto path = paths.find(std::string(stem));
+    return path != paths.end() && path->second.ends_with(".pep") &&
+           std::ranges::contains(used, fmt::format("__{}", stem));
+  };
+  const auto found = std::ranges::find_if(assembly_only_stems, is_used);
+  return found == std::end(assembly_only_stems) ? std::nullopt : std::optional(*found);
 }
 
 // Returns an archive of Pep/10 objects built from a library's sources.
@@ -105,6 +122,9 @@ std::expected<bts::PackedInputArchive, std::string> build_archive(const Files &f
     const auto bytes = elf_bytes(*object);
     const auto source = std::make_shared<bts::BufferSource>(std::vector<char>(bytes.begin(), bytes.end()));
     const auto elf = bts::open_input_elf(source);
+    if (path.ends_with(".c"))
+      if (const auto used = find_assembly_only_use(elf, paths))
+        return std::unexpected(fmt::format("{}: C cannot call the assembly version of __{}", path, *used));
     const auto symbols = bts::defined_globals(elf);
     if (const auto added = archive.add_member(stem + ".o", source->slice(0, source->size()), symbols); !added)
       return std::unexpected(describe(added.error()));

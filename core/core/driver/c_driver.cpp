@@ -49,11 +49,11 @@ DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module
   ssa::run_passes(module, ssa::ssa_repair_passes(module.form), log, context, run_options);
   const auto optimizations = ssa::build_module_optimization_pipeline(options.level, options.opt_bisect);
   ssa::run_passes(module, optimizations, log, context, run_options);
-  if (options.il) *options.il = ssa::to_string(module, sources);
+  if (options.il) *options.il = ssa::to_string(module, sources, options.il_options);
   if (!options.needs_object) return {};
   const auto codegen = ssa::build_codegen_pipeline(options.level, module.layout, options.opt_bisect);
   ssa::run_passes(module, codegen, log, context, run_options);
-  auto object = lower_to_object(module, options.debug_files, options.formatting, options.codegen_options);
+  auto object = lower_to_object(module, options.debug_files, options.formatting, options.codegen_options, sources);
   if (object) return std::move(*object);
   DriverResult rejected;
   rejected.diagnostics = std::move(object.error());
@@ -74,11 +74,11 @@ void add_default_include_paths(CompileContext &ctx, const std::string &resource_
   ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});
 }
 
-std::expected<DriverResult, DiagnosticTable> lower_to_object(const ssa::Module &module,
-                                                             const DebugLineFiles &debug_files,
-                                                             const FormattingConfig &fmtcfg,
-                                                             const backend::CodeGenOptions &options) {
+std::expected<DriverResult, DiagnosticTable>
+lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingConfig &fmtcfg,
+                const backend::CodeGenOptions &options, const support::SourceFileTable &sources) {
   auto context = std::make_unique<AsmbContext>();
+  context->sources() = sources;
   Streamer<PepInstruction> streamer{*context};
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer, options);

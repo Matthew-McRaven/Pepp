@@ -59,7 +59,10 @@ Ref Function::new_call_site(const CallSite &site) {
 }
 
 SourceLocationID Function::get_location(const support::SourceLocation &location) {
-  return SourceLocationID{find_or_add(locations, location)};
+  const auto [entry, inserted] =
+      location_ids.try_emplace(location, SourceLocationID{static_cast<u32>(locations.size())});
+  if (inserted) locations.push_back(location);
+  return entry->second;
 }
 
 } // namespace pepp::tc::ssa

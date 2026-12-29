@@ -32,9 +32,9 @@ void SourceManager::add_line_directive(support::SourceFileID file, u32 first_lin
 ExpansionID SourceManager::add_expansion(const Expansion &expansion) { return _expansions.add(expansion); }
 const Expansion &SourceManager::expansion(ExpansionID id) const { return _expansions.at(id); }
 ExpansionID SourceManager::root_expansion(ExpansionID id) const { return _expansions.root(id); }
-support::SourceLocation SourceManager::expansion_location(const Token &tok) const {
-  if (!tok.expansion) return tok.location;
-  return std::get<MacroExpansion>(_expansions.at(_expansions.root(tok.expansion))).invocation_site;
+support::SourceLocation SourceManager::expansion_location(const SourceSite &site) const {
+  if (!site.expansion) return site.location;
+  return std::get<MacroExpansion>(_expansions.at(_expansions.root(site.expansion))).invocation_site;
 }
 
 support::PresumedLocation SourceManager::presumed_location(const Token &tok) const {

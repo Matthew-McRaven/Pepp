@@ -29,7 +29,7 @@ TEST_CASE("C lowering branches on conditions and joins the value of &&, || and ?
                "int f(int a, int b, int c) { return a && (b || !c); }\n"
                "int g(int a, int b) { return !a || b; }\n"
                "int h(int a) { return a ? a > 2 ? 1 : 2 : 3; }\n"
-               "int k(int a, int b) { return (a ? b : 0) && b; }\n",
+               "int k(int a, int b) { return (a ? b : sizeof(int) == 1) && b; }\n",
                module);
   REQUIRE(module.functions.size() == 4);
   // The nested || and ! branch to the join block, so no 0 or 1 is compared again. The brif ending ^bb2 jumps to the
@@ -105,7 +105,7 @@ TEST_CASE("C lowering branches on conditions and joins the value of &&, || and ?
   ret %4
 }
 )");
-  // The ?: on the left of the && branches each operand to the successors of the &&.
+  // The ?: on the left of the && branches each operand to the successors of the &&. The constant comparison folds.
   CHECK(function_text(module, 3) == R"(define @k(%a: i16, %b: i16) -> i16 {
 ^bb0:
   %a.addr = alloc 2 {align = 2} : (i16) -> i16

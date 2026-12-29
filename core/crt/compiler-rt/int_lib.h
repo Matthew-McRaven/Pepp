@@ -24,8 +24,7 @@
  */
 #pragma once
 
-// The unsigned division routines return the remainder of num / den if the last argument is nonzero, otherwise the
-// quotient. Their signature follows libgcc's __udivmodsi4.
+// Return the remainder of num / den if the last argument is nonzero, otherwise the quotient.
 unsigned __udivmodhi4(unsigned num, unsigned den, int modwanted);
 unsigned long __udivmodsi4(unsigned long num, unsigned long den, int modwanted);
 unsigned long long __udivmoddi4(unsigned long long num, unsigned long long den, int modwanted);

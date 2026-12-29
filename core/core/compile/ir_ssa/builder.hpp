@@ -32,6 +32,8 @@ public:
   void append_block_param(Block *block, Ref param);
   // The index is into Terminator::successors. Throws std::logic_error if the terminator has no successor there.
   void append_argument(Block *block, std::size_t successor_index, Ref arg);
+  void append_case(Block *block, i64 value, Block *target);
+  void set_default_target(Block *block, Block *target);
   // Replaces the placeholder class of a temporary used before its definition.
   void set_tmp_class(Ref tmp, ValueClass cls);
   // Returns the Function::cons entry at the index of a Con Ref. The Ref must be a Con of this function.
@@ -42,6 +44,8 @@ public:
 
   // Adds a new location to Function::locations. A default SourceLocation clears the current location.
   void set_current_location(const support::SourceLocation &location);
+  void set_current_location(SourceLocationID location) noexcept { _current_location = location; }
+  SourceLocationID current_location() const noexcept { return _current_location; }
   // The first call for a block appends it to Function::blocks and sets its id. The first block appended is the entry
   // block. Throws std::logic_error if the block is null.
   void switch_to_block(Block *block);
@@ -52,12 +56,14 @@ public:
   Ref place(Operation op, ValueClass cls, std::array<Ref, 2> args = {});
   // Gives the instruction the current location if it has none. Throws std::logic_error if no block is current.
   void place(const Ins &ins);
+  void place_store(DataType type, Ref value, Ref address, MemFlags flags = {});
   // Throws std::logic_error if no block is current or the size exceeds Operation::max_size.
   void place_blit(u32 size, Ref source, Ref destination);
   // Returns the address a number of bytes past another. Places an add only if that number is nonzero.
   Ref place_offset_address(ValueClass pointer, Ref base, i64 offset);
-  // Ends the current block with the terminator. Throws std::logic_error if no block is current.
+  // Ends the current block with the terminator, giving it the current location if it has none.
   void place_terminator(const Terminator &terminator);
+  void place_jump(Block *target, std::vector<Ref> args = {});
 
 private:
   Function &_fn;
@@ -72,7 +78,7 @@ template <typename F> void rewrite_instructions(Function &fn, Builder &builder, 
     const std::vector<Ins> old = std::exchange(block->ins, {});
     builder.switch_to_block(block);
     for (Ins ins : old) {
-      builder.set_current_location(fn.locations[ins.location().value]);
+      builder.set_current_location(ins.location());
       f(ins);
     }
   }

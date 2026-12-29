@@ -17,10 +17,9 @@
 
 #pragma once
 
-#include <expected>
 #include <vector>
 #include "core/compile/ir_ssa/signature.hpp"
-#include "core/langs/c/lower/function_state.hpp"
+#include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/type_table.hpp"
@@ -33,10 +32,7 @@ struct FunctionInfo {
   ssa::AbiParam result;
 };
 
-// Returns the signature shared by a call and a definition of a function of the type. A record result becomes a pointer
-// to its bytes, and a record parameter becomes a StructArgument. Returns Unimplemented, located at the given source
-// site, for a parameter or result with no value class and for a record whose IL type get_or_create_record_type rejects.
-std::expected<FunctionInfo, Unimplemented> arrange_free_function_type(ModuleState &state, const FunctionType &type,
-                                                                      SourceSite site);
+// Returns the signature shared by a call and a definition of a function of the type.
+FunctionInfo arrange_free_function_type(ModuleState &state, const FunctionType &type, SourceSite site);
 
 } // namespace pepp::tc::c

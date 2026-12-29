@@ -17,17 +17,14 @@
 
 #pragma once
 
-#include <expected>
 #include "core/compile/ir_ssa/ref.hpp"
-#include "core/langs/c/lower/function_state.hpp"
+#include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/types/type_table.hpp"
 
 namespace pepp::tc::c {
 
-// Returns the IL type of a complete structure or union, defining it on first use. Returns Unimplemented for an
-// incomplete record or one the IL cannot represent. Throws std::logic_error if the IL and C layouts differ.
-std::expected<ssa::TypeID, Unimplemented> get_or_create_record_type(ModuleState &state, const RecordType &record,
-                                                                    SourceSite site);
+// Returns the IL type of a structure or union, an array of bytes with the record's size and alignment.
+ssa::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site);
 
 } // namespace pepp::tc::c

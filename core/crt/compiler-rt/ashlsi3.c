@@ -22,13 +22,7 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-// Clamp the count to the width, since 32 shifts clear every bit. A negative count shifts nothing.
-long __ashlsi3(long a, int count) {
-  unsigned long value = (unsigned long)a;
-  if (count > 32) count = 32;
-  while (count > 0) {
-    value <<= 1;
-    --count;
-  }
-  return (long)value;
-}
+#define fixint_t long
+#define fixuint_t unsigned long
+#define __ashlXi3 __ashlsi3
+#include "int_ashl_impl.inc"

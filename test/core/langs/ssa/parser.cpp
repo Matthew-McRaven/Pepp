@@ -113,7 +113,7 @@ define @f(%p: i32) -> i32 {
   %v = load @g {volatile, loc = ["\xc2\xa0.c", 1, 1]} : (i32) -> i32
   store %v, %p : (i32, i32) -> ()
   %r = call @puts(@g) : (i32) -> i32
-  switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad]
+  switch %r, ^done(%v), [1: ^done(%r), -5: ^done(%v), 7: ^bad] {loc = ["s.c", 2, 3]}
 
 ^bad:
   trap
@@ -124,12 +124,13 @@ define @f(%p: i32) -> i32 {
 
 define internal @g() {
 ^start:
-  ret
+  ret {loc = ["s.c", 9, 1]}
 }
 )";
   Parsed unit(text);
   REQUIRE(unit.diag.count() == 0);
   CHECK(to_string(unit.module, unit.sources) == text);
+  CHECK_FALSE(to_string(unit.module, unit.sources, {.debug_info = false}).contains("loc"));
 
   // A later parse() rejects a symbol already declared or defined in the Module.
   parse(unit.diag, unit.module, unit.sources, "declare @f()");

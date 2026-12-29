@@ -22,12 +22,8 @@
  * see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
  * <https://www.gnu.org/licenses/>.
  */
-#include "int_lib.h"
-
-// The quotient truncates toward zero.
-int __divhi3(int a, int b) {
-  const unsigned magnitude_a = a < 0 ? 0u - (unsigned)a : (unsigned)a;
-  const unsigned magnitude_b = b < 0 ? 0u - (unsigned)b : (unsigned)b;
-  const unsigned quotient = __udivmodhi4(magnitude_a, magnitude_b, 0);
-  return (a < 0) != (b < 0) ? (int)(0u - quotient) : (int)quotient;
-}
+#define fixint_t int
+#define fixuint_t unsigned
+#define __divXi3 __divhi3
+#define __udivmodXi4 __udivmodhi4
+#include "int_div_impl.inc"
