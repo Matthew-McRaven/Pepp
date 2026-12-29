@@ -59,7 +59,7 @@ void codegen_module(DiagnosticTable &diagnostics, const tac::Module &module,
       if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
       append_function_size(streamer, module.names.text(fn->name));
     } catch (const std::runtime_error &error) {
-      diagnostics.add_message(streamer.current_location(),
+      diagnostics.add_message(streamer.current_location().source,
                               fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
                               Severity::Error);
       streamer.set_current_location({});

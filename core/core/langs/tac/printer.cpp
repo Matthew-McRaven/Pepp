@@ -123,8 +123,10 @@ std::string location_entry(const Printer &printer, SourceLocationID id) {
   if (!id || !printer.options.debug_info) return "";
   const auto *at = printer.fn.find_location(id, printer.sources);
   if (!at) return fmt::format("loc = {}", null_value);
-  const auto column = at->span.lower().column + 1;
-  return fmt::format("loc = [{}, {}, {}]", string_literal(printer.sources.name(at->file)), at->physical_line(), column);
+  const auto &source = at->source;
+  const auto column = source.span.lower().column + 1;
+  return fmt::format("loc = [{}, {}, {}]", string_literal(printer.sources.name(source.file)), source.physical_line(),
+                     column);
 }
 
 // Includes a leading space. Returns an empty string if there are no attributes.

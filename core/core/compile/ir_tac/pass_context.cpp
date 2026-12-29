@@ -57,7 +57,7 @@ void PassContext::remark(const Function &fn, u32 name, std::array<remarks::Argum
     throw std::logic_error("PassContext: called remark() although keeps_remarks() is false");
   remarks::Remark remark{.name = name, .arguments = std::move(arguments)};
   if (const auto *at = fn.find_location(location, _sources))
-    remark.location = remarks::RemarkLocation{std::string(_sources.name(at->file)), at->physical_line()};
+    remark.location = remarks::RemarkLocation{std::string(_sources.name(at->source.file)), at->source.physical_line()};
   _entries[&fn].remarks.push_back(std::move(remark));
 }
 

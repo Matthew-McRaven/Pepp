@@ -55,7 +55,7 @@ Ins Builder::new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringI
   return Ins{Operation::alloc(alignment), pointer, slot, {bytes}};
 }
 
-void Builder::set_current_location(const support::SourceLocation &location) {
+void Builder::set_current_location(const support::DebugLocation &location) {
   // Consecutive instructions often share a location.
   if (location == _fn.locations[_current_location.value]) return;
   _current_location = _fn.get_location(location);

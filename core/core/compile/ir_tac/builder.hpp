@@ -42,8 +42,8 @@ public:
   // is not a power of two.
   Ins new_alloc(ValueClass pointer, u64 size, u32 alignment, bts::StringID name = {});
 
-  // Adds a new location to Function::locations. A default SourceLocation clears the current location.
-  void set_current_location(const support::SourceLocation &location);
+  // Adds the location to Function::locations if new. A default DebugLocation clears the current location.
+  void set_current_location(const support::DebugLocation &location);
   void set_current_location(SourceLocationID location) noexcept { _current_location = location; }
   SourceLocationID current_location() const noexcept { return _current_location; }
   // The first call for a block appends it to Function::blocks and sets its id. The first block appended is the entry

@@ -26,6 +26,7 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#include "core/compile/ir_machine/attr_debug_scope.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/machine_liveness.hpp"
 #include "core/ds/aho_corasick.hpp"
@@ -60,7 +61,7 @@ template <PeepholeTarget Target> struct PeepholeMatch {
 template <PeepholeTarget Target> struct PeepholeEdit {
   // The line's index in PeepholeMatch::lines.
   std::size_t index;
-  // Null deletes the line. Others must come from make_line(), and take the replaced line's location and CFA offset.
+  // Null deletes the line. Others must come from make_line(), and take the old line's location, scope and CFA offset.
   typename Target::Line *replacement = nullptr;
 };
 
@@ -160,6 +161,8 @@ PeepholeOptimizer<Target>::find_rewrite(const MachineLiveness<Target> &liveness,
         if (replacement) {
           replacement->location = matched.at(index)->location;
           replacement->cfa_offset = matched.at(index)->cfa_offset;
+          if (const auto *scope = matched.at(index)->template typed_attribute<DebugScope>())
+            replacement->template insert<DebugScope>(ctx.arena(), scope->id);
         }
         edited_lines.at(index) = replacement;
       }

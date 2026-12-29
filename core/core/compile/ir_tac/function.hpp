@@ -27,6 +27,7 @@
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/compile/ir_tac/signature.hpp"
 #include "core/compile/ir_tac/tmp.hpp"
+#include "core/compile/source/debug_location.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
@@ -50,9 +51,9 @@ struct Function {
   // Indexed by CallID. Index 0 is unused.
   std::vector<CallSite> calls{CallSite{}};
   // Indexed by SourceLocationID. Entry 0 means no location.
-  std::vector<support::SourceLocation> locations{support::SourceLocation{}};
+  std::vector<support::DebugLocation> locations{support::DebugLocation{}};
   // The inverse of locations. Only get_location() may add to either.
-  std::map<support::SourceLocation, SourceLocationID> location_ids{{support::SourceLocation{}, SourceLocationID{}}};
+  std::map<support::DebugLocation, SourceLocationID> location_ids{{support::DebugLocation{}, SourceLocationID{}}};
 
   // Callers must place the block (e.g., with Builder::switch_to_block()).
   Block *new_block(bts::StringID name);
@@ -62,7 +63,7 @@ struct Function {
   // Copies the arguments and parameter types into the arena. The returned Ref is a Call's second operand.
   Ref new_call_site(const CallSite &site);
   // Returns the ID of the location, appending to locations only if no entry equals it.
-  SourceLocationID get_location(const support::SourceLocation &location);
+  SourceLocationID get_location(const support::DebugLocation &location);
 
   Block *entry() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
   // Returns true if the Ref indexes an entry of the table for its kind, excluding the unused entry 0 of tmps and calls.
@@ -79,8 +80,8 @@ struct Function {
     return block && block->id < blocks.size() && blocks[block->id] == block;
   }
   // Returns null unless the ID indexes a location in a file of the table. Changing locations invalidates the pointer.
-  const support::SourceLocation *find_location(SourceLocationID id, const support::SourceFileTable &sources) const {
-    const bool known = id.value < locations.size() && sources.contains(locations[id.value].file);
+  const support::DebugLocation *find_location(SourceLocationID id, const support::SourceFileTable &sources) const {
+    const bool known = id.value < locations.size() && sources.contains(locations[id.value].source.file);
     return known ? &locations[id.value] : nullptr;
   }
 };

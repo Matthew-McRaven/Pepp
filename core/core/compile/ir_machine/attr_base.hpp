@@ -9,6 +9,7 @@ enum class Type {
   SymbolDeclaration,
   LocationCounterDeclaration,
   SectionFlags,
+  DebugScope,
   FirstUser
 };
 

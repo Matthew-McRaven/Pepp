@@ -58,7 +58,7 @@ Ref Function::new_call_site(const CallSite &site) {
   return Ref::call(CallID{static_cast<u32>(calls.size() - 1)});
 }
 
-SourceLocationID Function::get_location(const support::SourceLocation &location) {
+SourceLocationID Function::get_location(const support::DebugLocation &location) {
   const auto [entry, inserted] =
       location_ids.try_emplace(location, SourceLocationID{static_cast<u32>(locations.size())});
   if (inserted) locations.push_back(location);

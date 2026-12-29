@@ -176,8 +176,15 @@ Ref define_result(InlineFunctionInfo &info, Builder &builder, const Ins &call, T
   return slot;
 }
 
-void append_copy(Builder &builder, ValueMapper &values, const Function &callee, const Ins &ins) {
-  builder.set_current_location(callee.locations[ins.location().value]);
+// Returns the source location indexed by a callee's ID, in the scope of the call, or {} for ID 0.
+support::DebugLocation inlined_location(const Function &callee, SourceLocationID id, support::DebugScopeID call_scope) {
+  if (!id) return {};
+  return {callee.locations[id.value].source, call_scope};
+}
+
+void append_copy(Builder &builder, ValueMapper &values, const Function &callee, const Ins &ins,
+                 support::DebugScopeID call_scope) {
+  builder.set_current_location(inlined_location(callee, ins.location(), call_scope));
   Ins copy = ins;
   copy.set_location({});
   copy.to = values.map_value(ins.to);
@@ -248,13 +255,14 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
   renumber_blocks(caller);
 
   const SourceLocationID location = call.location();
+  const support::DebugScopeID scope = caller.locations[location.value].scope;
   builder.switch_to_block(&block);
   builder.set_current_location(location);
   copy_arguments(info, builder, values, callee, args);
   for (std::size_t i = 0; i < copies.size(); ++i) {
     builder.switch_to_block(copies[i]);
     for (const Ins &ins : callee.blocks[i]->ins) {
-      append_copy(builder, values, callee, ins);
+      append_copy(builder, values, callee, ins, scope);
       if (ins.op.opcode == Opcode::Alloc) {
         info.allocs.push_back(copies[i]->ins.back());
         copies[i]->ins.pop_back();
@@ -266,7 +274,7 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
       const u32 size = info.module.types[result_aggregate.value].layout.size;
       builder.append_blit(size, values.map_value(terminator.arg), result_slot);
     }
-    builder.set_current_location(callee.locations[terminator.location.value]);
+    builder.set_current_location(inlined_location(callee, terminator.location, scope));
     builder.set_terminator(copy_terminator(values, terminator, copies, rest));
   }
   return block_index + copies.size();
