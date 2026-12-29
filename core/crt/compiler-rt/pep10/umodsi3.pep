@@ -25,3 +25,4 @@
 __umodsi3:CALL   __udivmodsi4
          LDWX    6,s
          RET
+         .SIZE   __umodsi3, .-__umodsi3

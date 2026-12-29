@@ -28,10 +28,12 @@ _start:  MOVSPA
          STWA    entrySP,d
          CALL    main
 ;Fall through with the result of main in A, the register holding the argument of _exit.
+         .SIZE   _start, .-_start
 _exit:   LDWX    entrySP,d
          STWA    2,x         ;The OS's slot for the result of main, above the return address
          LDWA    entrySP,d
          MOVASP
          RET
+         .SIZE   _exit, .-_exit
          .SECTION ".bss","rwz"
 entrySP: .BLOCK  2

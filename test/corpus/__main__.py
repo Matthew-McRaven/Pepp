@@ -18,6 +18,7 @@
 
   python3 test/corpus list                            print each program, and why any is skipped
   python3 test/corpus check matrix -O 0               check one program at one level
+  python3 test/corpus verify-dwarf matrix             check the debug information written by cc -g
   python3 test/corpus count -O 1 --emu                print the programs' counters
   python3 test/corpus compare before.json after.json  print the counters that differ between two saved files
   python3 test/corpus pass-summary counts.json        print how each pass changes the counters
@@ -38,6 +39,7 @@ import mutate
 import pass_summary
 import term
 import torture
+import verify_dwarf
 
 CHECK_AND_COUNT_HELP = """\
 Arguments after -- go to cc. Don't pass -c, -S or -o, since check and count choose cc's outputs. Both compile
@@ -58,6 +60,7 @@ def main(argv):
     common.add_argument("--emu", action="store_true", help="also run each program on the Pep/10 simulator")
     manifest.add_parser(commands)
     check.add_parser(commands, common)
+    verify_dwarf.add_parser(commands)
     count.add_parser(commands, common)
     compare.add_parser(commands)
     pass_summary.add_parser(commands)

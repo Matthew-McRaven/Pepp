@@ -1,0 +1,29 @@
+<2> variable name="hidden" decl_file=file 1 decl_line=6 type=<3> location=address of hidden
+<3> const_type type=<4>
+<4> base_type name="char" encoding=signed char byte_size=1
+<5> variable name="address" decl_file=file 1 decl_line=7 external=1 type=<6> location=address of address
+<6> pointer_type type=<7>
+<7> base_type name="int" encoding=signed byte_size=2
+<8> subprogram name="count" decl_file=file 2 decl_line=40 prototyped=1 type=<7> low_pc=address of count high_pc=size of count frame_base=frame of count
+  <9> formal_parameter name="step" decl_file=file 2 decl_line=40 type=<7> location=object 2 of count
+  <10> formal_parameter name="name" decl_file=file 2 decl_line=40 type=<11> location=object 4 of count
+  <12> variable name="total" decl_file=file 2 decl_line=41 type=<7> location=address of count.total
+  <13> lexical_block
+    <14> variable name="total" decl_file=file 2 decl_line=43 type=<7> location=address of count.total.1
+    <15> variable name="copy" decl_file=file 2 decl_line=43 type=<7> location=object 5 of count
+<11> pointer_type type=<3>
+<16> subprogram name="main" decl_file=file 2 decl_line=47 external=1 prototyped=1 type=<7> low_pc=address of main high_pc=size of main frame_base=frame of main
+  <17> lexical_block
+    <18> variable name="i" decl_file=file 2 decl_line=50 type=<7> location=object 3 of main
+<19> subprogram name="variadic" decl_file=file 2 decl_line=53 external=1 prototyped=1 type=<7> low_pc=address of variadic high_pc=size of variadic frame_base=frame of variadic
+  <20> formal_parameter name="n" decl_file=file 2 decl_line=53 type=<7> location=object 2 of variadic
+  <21> formal_parameter name="rows" decl_file=file 2 decl_line=53 type=<22> location=object 4 of variadic
+  <26> unspecified_parameters
+<22> pointer_type type=<23>
+<23> array_type type=<4>
+  <24> subrange_type type=<25>
+<25> base_type name="unsigned int" encoding=unsigned byte_size=2
+<27> variable name="tentative" decl_file=file 1 decl_line=5 external=1 type=<7> location=address of tentative
+<28> variable name="per_thread" decl_file=file 1 decl_line=8 external=1 type=<7>
+<29> variable name="imported" decl_file=file 1 decl_line=1 external=1 type=<7> declaration=1
+<30> subprogram name="imported_function" decl_file=file 1 decl_line=2 external=1 prototyped=1 type=<7> declaration=1

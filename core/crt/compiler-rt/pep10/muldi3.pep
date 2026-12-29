@@ -133,3 +133,4 @@ __muldi3:SUBSP 8,i
          STWA    6,x
          ADDSP   8,i
          RET
+         .SIZE   __muldi3, .-__muldi3

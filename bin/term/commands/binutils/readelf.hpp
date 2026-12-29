@@ -30,6 +30,7 @@ public:
     bool notes = false;
     bool relocs = false;
     bool debug_line = false;
+    std::vector<std::string> debug_dump;
     std::string elffile;
     std::vector<std::string> dump_strs;
     std::vector<std::string> dump_hex;
@@ -45,6 +46,9 @@ private:
   bool notes(const pepp::bts::AnyInputElf &) const;
   bool relocs(const pepp::bts::AnyInputElf &) const;
   bool debug_line(const pepp::bts::AnyInputElf &) const;
+  bool debug_abbrev(const pepp::bts::AnyInputElf &) const;
+  bool debug_info(const pepp::bts::AnyInputElf &) const;
+  bool debug_frames(const pepp::bts::AnyInputElf &) const;
   bool dump_strs(const pepp::bts::AnyInputElf &) const;
   bool dump_hex(const pepp::bts::AnyInputElf &) const;
   Options &_opts;
@@ -74,6 +78,10 @@ request multiple hex dumps.");
   static auto relocs = readelf->add_flag("-r,--relocs", opts.relocs, "Display the relocations.");
   // GNU uses -wl, which CLI11 would parse as -w -l.
   static auto debug_line = readelf->add_flag("--wl", opts.debug_line, "Display debugger line numbers.");
+  static auto debug_dump = readelf->add_option("--debug-dump", opts.debug_dump, "Display the listed DWARF sections.")
+                               ->delimiter(',')
+                               ->allow_extra_args(false)
+                               ->check(CLI::IsMember({"abbrev", "frames", "info"}));
   static auto headers =
       readelf->add_flag("-e,--headers", "Display all the headers in the file.  Equivalent to -h -l -S");
   static auto all = readelf->add_flag("-a,--all", "Equivalent to specifying --file-header, --program-headers,\

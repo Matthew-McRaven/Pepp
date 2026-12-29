@@ -93,23 +93,32 @@ inline uint64_t decodeULEB128(const uint8_t *p, unsigned *n = nullptr, const uin
 inline int64_t decodeSLEB128(const uint8_t *p, unsigned *n = nullptr, const uint8_t *end = nullptr,
                              const char **error = nullptr) {
   const uint8_t *orig_p = p;
-  int64_t Value = 0;
+  uint64_t Value = 0;
   unsigned Shift = 0;
   uint8_t Byte;
+  if (error) *error = nullptr;
   do {
     if (end && p == end) {
       if (error) *error = "malformed sleb128, extends past end";
       if (n) *n = (unsigned)(p - orig_p);
       return 0;
     }
-    Byte = *p++;
-    Value |= (int64_t(Byte & 0x7f) << Shift);
+    Byte = *p;
+    const uint64_t Slice = Byte & 0x7f;
+    // Bit 0 of the tenth byte is bit 63 of the value, so bits 1 to 6 must equal it.
+    if (Shift >= 64 || (Shift == 63 && Slice != 0 && Slice != 0x7f)) {
+      if (error) *error = "sleb128 too big for int64";
+      if (n) *n = (unsigned)(p - orig_p);
+      return 0;
+    }
+    ++p;
+    Value |= Slice << Shift;
     Shift += 7;
   } while (Byte >= 128);
   // Sign extend negative numbers.
-  if (Byte & 0x40) Value |= (-1ULL) << Shift;
+  if (Shift < 64 && (Byte & 0x40)) Value |= (-1ULL) << Shift;
   if (n) *n = (unsigned)(p - orig_p);
-  return Value;
+  return static_cast<int64_t>(Value);
 }
 
 /// Utility function to get the size of the ULEB128-encoded value.

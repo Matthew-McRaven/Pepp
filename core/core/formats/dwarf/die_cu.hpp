@@ -123,7 +123,6 @@ template <ElfEndian E> detail::CompileUnitHeaderWriter<E>::~CompileUnitHeaderWri
                U32<E>(static_cast<u32>(_storage.size() - _unit - length_end)));
 }
 
-namespace detail {
 // Decode the PackedCompileUnitHeader at offset in info. Returns the header and the unit's size.
 template <ElfEndian E>
 std::expected<std::pair<PackedCompileUnitHeader<E>, size_t>, std::string>
@@ -132,19 +131,19 @@ parse_compile_unit_header(bits::span<const u8> info, size_t offset) {
   if (offset > info.size()) return std::unexpected("unit offset is past the end of .debug_info");
   ByteCursor c{info.subspan(offset)};
   if (const auto header = c.fixed<Packed>(); !c.ok()) return std::unexpected("section too small for a unit header");
-  else if (const auto size = unit_size(header.unit_length, c.data.size()); !size) return std::unexpected(size.error());
+  else if (const auto size = detail::unit_size(header.unit_length, c.data.size()); !size)
+    return std::unexpected(size.error());
   else if (*size < sizeof(Packed)) return std::unexpected("unit_length is shorter than the unit header");
-  else if (const u16 version = header.version; version != CompileUnitHeaderWriter<E>::version())
+  else if (const u16 version = header.version; version != detail::CompileUnitHeaderWriter<E>::version())
     return std::unexpected("unsupported unit version " + std::to_string(version));
   else if (header.unit_type != bits::to_underlying(UnitTypes::DW_UT_compile))
     return std::unexpected("unsupported unit type");
   else return std::pair{header, *size};
 }
-} // namespace detail
 
 template <ElfEndian E>
 auto CompileUnitReader<E>::unit(size_t offset) const -> std::expected<DebugInfoEntryReader<E>, std::string> {
-  const auto parsed = detail::parse_compile_unit_header<E>(_info, offset);
+  const auto parsed = parse_compile_unit_header<E>(_info, offset);
   if (!parsed) return std::unexpected(parsed.error());
   const auto &[header, size] = *parsed;
   const auto table = abbreviations(header.debug_abbrev_offset);

@@ -35,3 +35,4 @@ __modhi3:LDWX    2,s
          CALL    __udivmodhi4
          NEGA
          RET
+         .SIZE   __modhi3, .-__modhi3

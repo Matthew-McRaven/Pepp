@@ -63,7 +63,8 @@ std::string first_error(const DiagnosticTable &diagnostics, const support::Sourc
   return text.substr(0, text.find('\n'));
 }
 
-std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path) {
+std::expected<DriverResult, std::string> compile_to_object(const Files &files, const std::string &path,
+                                                           bool debug_info) {
   c::CompileContext ctx(pep10_data_layout());
   ctx.vfs().set_fallback(files);
 
@@ -71,21 +72,22 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
     return compile(ctx, pp, pp.open_file(path),
-                   {.level = tac::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
+                   {.level = tac::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = debug_info}});
   } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
 }
 
-std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path) {
+std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path, bool debug_info) {
   auto source = files.read_file(path);
   if (!source) return std::unexpected(fmt::format("{} is missing", path));
-  return assemble_pep10({.debug_files = {.source = path, .debug_info = false}}, {}, std::move(*source));
+  return assemble_pep10({.debug_files = {.source = path, .debug_info = debug_info}}, {}, std::move(*source));
 }
 
 // Returns an ELF object built from C or assembly source.
-std::expected<asmb::ElfResult, std::string> build_object(const Files &files, const std::string &path) {
-  auto result = path.ends_with(".c") ? compile_to_object(files, path) : assemble_file(files, path);
+std::expected<asmb::ElfResult, std::string> build_object(const Files &files, const std::string &path, bool debug_info) {
+  auto result =
+      path.ends_with(".c") ? compile_to_object(files, path, debug_info) : assemble_file(files, path, debug_info);
   if (!result) return std::unexpected(result.error());
   else if (auto *elf = result->elf()) return std::move(*elf);
   return std::unexpected(first_error(result->diagnostics, result->context->sources(), path));
@@ -108,7 +110,8 @@ std::optional<std::string_view> find_assembly_only_use(const bts::AnyInputElf &e
 }
 
 // Returns an archive of Pep/10 objects built from a library's sources.
-std::expected<bts::PackedInputArchive, std::string> build_archive(const Files &files, const std::string &library) {
+std::expected<bts::PackedInputArchive, std::string> build_archive(const Files &files, const std::string &library,
+                                                                  bool debug_info) {
   const auto paths = source_paths(files, library);
   if (paths.empty()) return std::unexpected(fmt::format("{} has no source files", library));
   const auto describe = [](const bts::ArchiveError &error) {
@@ -117,7 +120,7 @@ std::expected<bts::PackedInputArchive, std::string> build_archive(const Files &f
 
   bts::PackedGrowableArchive archive;
   for (const auto &[stem, path] : paths) {
-    auto object = build_object(files, path);
+    auto object = build_object(files, path, debug_info);
     if (!object) return std::unexpected(object.error());
     const auto bytes = elf_bytes(*object);
     const auto source = std::make_shared<bts::BufferSource>(std::vector<char>(bytes.begin(), bytes.end()));
@@ -134,23 +137,23 @@ std::expected<bts::PackedInputArchive, std::string> build_archive(const Files &f
 
 // Returns the archive of a library's compiled-in sources.
 bts::PackedInputArchive build_archive(const std::string &library) {
-  auto ret = build_archive(crt::sources(), library);
+  auto ret = build_archive(crt::sources(), library, false);
   if (!ret) throw std::logic_error(fmt::format("{}: {}", library, ret.error()));
   return std::move(*ret);
 }
 
 } // namespace
 
-std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const Files &files) {
-  return build_archive(files, "compiler-rt");
+std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const Files &files, bool debug_info) {
+  return build_archive(files, "compiler-rt", debug_info);
 }
 
-std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const Files &files) {
-  return build_archive(files, "libc");
+std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const Files &files, bool debug_info) {
+  return build_archive(files, "libc", debug_info);
 }
 
-std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files) {
-  auto object = build_object(files, "pep10/crt1.pep");
+std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files, bool debug_info) {
+  auto object = build_object(files, "pep10/crt1.pep", debug_info);
   if (!object) return std::unexpected(object.error());
   return link::LinkInput{link::LinkInput::Opened{"crt1.o", bts::OpenedInput{to_input_elf(*object)}}};
 }
@@ -158,19 +161,21 @@ std::expected<link::LinkInput, std::string> build_pep10_crt1(const Files &files)
 std::expected<std::vector<link::LinkInput>, std::string>
 add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const Files *files,
                        StandardLibraries libraries) {
+  const auto &sources = files ? *files : crt::sources();
+  const bool use_cached = !files && !libraries.debug_info;
   if (libraries.compiler_rt) {
-    if (!files) inputs.push_back({pep10_compiler_rt()});
-    else if (auto built = build_pep10_compiler_rt(*files)) inputs.push_back({std::move(*built)});
+    if (use_cached) inputs.push_back({pep10_compiler_rt()});
+    else if (auto built = build_pep10_compiler_rt(sources, libraries.debug_info)) inputs.push_back({std::move(*built)});
     else return std::unexpected(fmt::format("cannot build compiler-rt: {}", built.error()));
   }
   if (libraries.libc) {
-    if (!files) inputs.push_back({pep10_libc()});
-    else if (auto built = build_pep10_libc(*files)) inputs.push_back({std::move(*built)});
+    if (use_cached) inputs.push_back({pep10_libc()});
+    else if (auto built = build_pep10_libc(sources, libraries.debug_info)) inputs.push_back({std::move(*built)});
     else return std::unexpected(fmt::format("cannot build libc: {}", built.error()));
   }
   if (libraries.os_symbols) inputs.push_back({.source = os.executable->open(), .just_symbols = true});
   if (!libraries.start_files) return inputs;
-  auto crt1 = build_pep10_crt1(files ? *files : crt::sources());
+  auto crt1 = build_pep10_crt1(sources, libraries.debug_info);
   if (!crt1) return std::unexpected(fmt::format("cannot build crt1: {}", crt1.error()));
   // Link crt1.o first, since the OS calls address 0.
   inputs.insert(inputs.begin(), std::move(*crt1));

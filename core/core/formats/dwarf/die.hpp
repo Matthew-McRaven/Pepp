@@ -23,11 +23,11 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 #include "core/formats/byte_cursor.hpp"
 #include "core/formats/dwarf/abbrev.hpp"
 #include "core/formats/dwarf/enums.hpp"
+#include "core/formats/dwarf/expression.hpp"
 #include "core/formats/dwarf/forms.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 #include "core/formats/elf/packed_types.hpp"
@@ -35,16 +35,27 @@
 #include "core/math/bitmanip/span.hpp"
 namespace pepp::bts {
 
+struct DebugInfoAttribute {
+  // Offset of the value in .debug_info.
+  size_t offset = 0;
+  AttributeNames name;
+  AttributeForms form;
+  FormValue value;
+};
+
 // A decoded debugging information entry. Strings and blocks point into .debug_info.
 struct DebugInfoEntry {
   // Offset to the start of this entry in .debug_info, which is the abbreviation code.
   size_t offset = 0;
   // Number of ancestors (Section 2.3). 0 if the root.
   u32 depth = 0;
+  u64 abbreviation_code = 0;
   Tags tag;
   bool has_children = false;
-  std::vector<std::pair<AttributeNames, FormValue>> attributes;
+  std::vector<DebugInfoAttribute> attributes;
   // Returns null if the entry has no attribute name.
+  const DebugInfoAttribute *find_attribute(AttributeNames name) const;
+  // Like find_attribute(), but returns the attribute's value.
   const FormValue *find(AttributeNames name) const;
 };
 
@@ -130,6 +141,9 @@ public:
   size_t value(const FormValue &value);
   // Append the next attribute as a DW_OP_addr (Section 2.5.1.1) and return offset for relocation.
   size_t address_location(u64 value);
+  // Append the next attribute as an expression of one operation with at most one operand (Section 2.5.1). Returns the
+  // operand's offset in storage.
+  size_t operation(Operations op, u64 operand = 0);
   // Begin a child, nested at the current location in the parent.
   DebugInfoEntryWriter child(const Abbreviation &abbreviation) { return {_out, abbreviation, _address_size}; }
 
@@ -170,13 +184,20 @@ template <ElfEndian E> size_t DebugInfoEntryWriter<E>::value(const FormValue &va
 }
 
 template <ElfEndian E> size_t DebugInfoEntryWriter<E>::address_location(u64 value) {
+  return operation(Operations::DW_OP_addr, value);
+}
+
+template <ElfEndian E> size_t DebugInfoEntryWriter<E>::operation(Operations op, u64 operand) {
+  const auto encodings = detail::operand_encodings(op);
   if (next_form() != AttributeForms::DW_FORM_exprloc)
     throw std::logic_error("DebugInfoEntryWriter: the attribute's form is not DW_FORM_exprloc");
-  _out.append_uleb(1 + _address_size);
-  _out.append(bits::to_underlying(Operations::DW_OP_addr));
-  const auto ret = _out.size();
-  detail::write_address<E>(_out, _address_size, value);
-  return ret;
+  else if (!encodings || encodings->back() != OperandEncoding::none)
+    throw std::logic_error("DebugInfoEntryWriter: the operation takes more than one operand");
+  BlockStorage expression;
+  const auto operand_offset = expression.append(bits::to_underlying(op)) + sizeof(op);
+  detail::write_operand<E>(expression, encodings->front(), _address_size, operand);
+  write_form<E>(_out, AttributeForms::DW_FORM_exprloc, {.block = expression.get(0, expression.size())});
+  return _out.size() - expression.size() + operand_offset;
 }
 
 template <ElfEndian E>
@@ -188,13 +209,14 @@ std::expected<DebugInfoEntry, std::string> DebugInfoEntryReader<E>::read(ByteCur
   else if (abbreviation == _abbreviations->end()) return std::unexpected("no abbreviation declares the entry's code");
   DebugInfoEntry ret{.offset = _offset + offset,
                      .depth = depth,
+                     .abbreviation_code = code,
                      .tag = abbreviation->tag,
                      .has_children = abbreviation->children == ChildrenDetermination::DW_CHILDREN_yes};
   for (const auto &[name, form] : abbreviation->attributes) {
+    auto &attribute = ret.attributes.emplace_back(_offset + c.offset, name, form);
     // read_form does not know address_size.
-    if (form == AttributeForms::DW_FORM_addr)
-      ret.attributes.emplace_back(name, FormValue{.number = detail::read_address<E>(c, _address_size)});
-    else ret.attributes.emplace_back(name, read_form<E>(c, form));
+    if (form == AttributeForms::DW_FORM_addr) attribute.value.number = detail::read_address<E>(c, _address_size);
+    else attribute.value = read_form<E>(c, form);
   }
   if (!c.ok()) return std::unexpected(c.error);
   return ret;

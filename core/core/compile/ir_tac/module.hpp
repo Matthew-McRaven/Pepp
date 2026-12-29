@@ -51,4 +51,16 @@ struct Module {
   std::vector<std::unique_ptr<Function>> functions;
 };
 
+inline u64 item_size(const DataItem &item, const Module &module) {
+  if (const auto *value = std::get_if<DataValue>(&item)) return value->type.bits / 8;
+  else if (const auto *zeros = std::get_if<DataZeros>(&item)) return zeros->count;
+  return module.names.text(std::get<DataString>(item).bytes).size();
+}
+
+inline u64 object_size(const DataDefinition &data, const Module &module) {
+  u64 ret = 0;
+  for (const DataItem &item : data.items) ret += item_size(item, module);
+  return ret;
+}
+
 } // namespace pepp::tc::tac

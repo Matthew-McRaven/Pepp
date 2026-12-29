@@ -33,6 +33,9 @@ struct MachineIR {
     OrgDirective,
     SectionDirective,
     ConditionalDirective,
+    FileDirective,
+    LocDirective,
+    SizeDirective,
     MacroInstantiation,
     MacroDefinition,
     MachineFunction,
@@ -90,6 +93,8 @@ struct MachineIR {
   }
   support::SourceLocation location;
   Flags line_flags{};
+  // The canonical frame address minus SP before the line runs (DWARF 5 Section 6.4). 0 unless a back end sets it.
+  u16 cfa_offset = 0;
   // Head of linked list of additional attributes
   AAttributeListNode *extended_attributes = nullptr;
 

@@ -65,3 +65,4 @@ __divsi3:LDWX    6,s
          BRNE    .Lret
          ADDX    1,i
 .Lret:   RET
+         .SIZE   __divsi3, .-__divsi3

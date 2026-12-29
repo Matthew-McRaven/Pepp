@@ -22,6 +22,7 @@
 #include <variant>
 #include <vector>
 #include "core/driver/asmb_driver.hpp"
+#include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 
 namespace asmb_test {
@@ -44,6 +45,18 @@ inline std::vector<u8> bytes_of(DriverResult &result, std::string_view section) 
         return std::vector<u8>(bytes.begin(), bytes.end());
       },
       result.elf()->elf);
+}
+
+// Returns the rows of each line table whose primary file has the given name, in section order.
+inline std::vector<std::vector<pepp::bts::LineRange>> line_tables(DriverResult &result, const std::string &name) {
+  REQUIRE(result.elf() != nullptr);
+  const auto tables = std::visit([](const auto &file) { return pepp::bts::read_line_tables(*file); },
+                                 pepp::bts::to_input_elf(result.elf()->elf));
+  REQUIRE(tables.has_value());
+  std::vector<std::vector<pepp::bts::LineRange>> ret;
+  for (auto [it, last] = tables->equal_range(name); it != last; ++it)
+    ret.emplace_back(it->second.ranges().begin(), it->second.ranges().end());
+  return ret;
 }
 
 inline u64 value_of(const DriverResult &result, const char *symbol) {

@@ -366,8 +366,9 @@ void InstructionSelector::select_function(std::span<const regalloc::RegisterID> 
   if (fn.section.name) unsupported("a function in a non-default section");
   append_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
 
-  // The prologue takes the first location recorded in the function (e.g., a parameter's).
+  // The prologue takes the first location recorded in the function (e.g., a parameter's), but no lexical block.
   set_current_location(tac::SourceLocationID{1});
+  set_current_location({});
   append_prologue(vrm);
   for (const tac::Block *block : _info.block_order) {
     if (core::symbol::Entry *label = _builder.block_label(*block)) _builder.append_label(label);
@@ -386,12 +387,14 @@ u32 InstructionSelector::prologue_size_in_bytes(std::span<const regalloc::Regist
 }
 
 void InstructionSelector::set_current_location(tac::SourceLocationID id) {
-  if (const auto *location = _info.fn.find_location(id, _builder.context().sources()))
-    _builder.streamer().set_current_location(*location);
+  auto &streamer = _builder.streamer();
+  if (const auto *location = _info.fn.find_location(id, streamer.context().sources()))
+    streamer.set_current_location(*location);
+  else streamer.set_current_location(streamer.current_location().source);
 }
 
 void InstructionSelector::append_prologue(const VirtRegMap &vrm) {
-  if (_frame.size != 0) _builder.append_instruction(SUBSP, pep::AddrMode::I, word_immediate(_frame.size));
+  _builder.append_prologue(_frame.size);
   const ArgumentLocations locations = locate_arguments(_info.fn.signature, _info.module);
   // Move the parameters in order, since loading a later one may overwrite A, where the first argument arrives.
   for (std::size_t i = 0; i < locations.arguments.size(); ++i) {

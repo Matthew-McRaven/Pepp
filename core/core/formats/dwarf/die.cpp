@@ -16,9 +16,14 @@
  */
 
 #include "core/formats/dwarf/die.hpp"
+#include <algorithm>
+
+const pepp::bts::DebugInfoAttribute *pepp::bts::DebugInfoEntry::find_attribute(AttributeNames name) const {
+  const auto it = std::ranges::find(attributes, name, &DebugInfoAttribute::name);
+  return it == attributes.end() ? nullptr : &*it;
+}
 
 const pepp::bts::FormValue *pepp::bts::DebugInfoEntry::find(AttributeNames name) const {
-  for (const auto &[key, value] : attributes)
-    if (key == name) return &value;
-  return nullptr;
+  const auto *attribute = find_attribute(name);
+  return attribute ? &attribute->value : nullptr;
 }

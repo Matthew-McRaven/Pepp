@@ -108,6 +108,7 @@ attribute-value ::= integer-literal | string-literal | type-alias | bare-id
 //   size           a positive integer below 2^24                           blit
 //   thread_local   none                                                    data-def
 //   volatile       none                                                    load, store
+// The text omits the scope of a `loc`, so a function read from text has no DW_TAG_lexical_block.
 
 // Blocks. Each is reachable from the entry block, and none repeats a parameter.
 entry-block     ::= caret-id `:` instruction* terminator

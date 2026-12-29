@@ -54,6 +54,8 @@ public:
     _streamer.set_current_location({});
     // Clear the flag left by a volatile access, since the prologue never sets it.
     _is_volatile = false;
+    // The frame is not reserved until the prologue runs.
+    _frame_size = 0;
     return _dry_run_bytes;
   }
   bool is_dry_run() const { return _dry_run; }
@@ -82,6 +84,11 @@ public:
   // Appends a word holding the label's address.
   void append_address(core::symbol::Entry *label);
 
+  // Reserves the frame, which the CFA offsets of later instructions include.
+  void append_prologue(u32 frame_size);
+  // Frees the frame and returns. Instructions appended later still count the frame.
+  void append_epilogue(u32 frame_size);
+
   void copy_register(regalloc::RegisterID from, regalloc::RegisterID to);
   void push(regalloc::RegisterID reg);
   void pop(regalloc::RegisterID reg);
@@ -100,9 +107,14 @@ public:
   asmb::Operand offset_from_sp(const asmb::Operand &operand) const { return with_offset(operand, _pushed); }
 
 private:
+  // Appends an ADDSP or SUBSP. Appends nothing for 0.
+  void append_stack_adjustment(pep::SharedOpBehavior behavior, u32 bytes);
+
   asmb::Streamer<asmb_pep::Instruction> &_streamer;
   // Indexed by Block::id.
   std::vector<core::symbol::Entry *> _block_labels;
+  // Bytes reserved by append_prologue().
+  u32 _frame_size = 0;
   // Bytes reserved below the frame by reserve_bytes().
   u32 _pushed = 0;
   // True while selecting a volatile load or store.

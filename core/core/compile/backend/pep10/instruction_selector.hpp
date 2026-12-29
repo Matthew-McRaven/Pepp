@@ -45,7 +45,7 @@ public:
   u32 prologue_size_in_bytes(std::span<const regalloc::RegisterID> registers);
 
 private:
-  // Sets the location of the lines appended next. Keeps the previous one if the ID has none in the context's files.
+  // Sets the location of the next lines. If the ID has none, keeps the previous source without its scope.
   void set_current_location(tac::SourceLocationID id);
   // Reserves the frame and moves each argument to its parameter's register or slot.
   void append_prologue(const VirtRegMap &vrm);

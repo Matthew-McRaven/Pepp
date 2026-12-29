@@ -1,0 +1,60 @@
+<2> variable name="narrow" type=<3>
+<3> base_type name="_BitInt(7)" encoding=signed byte_size=1 bit_size=7
+<4> variable name="full" type=<5>
+<5> base_type name="unsigned _BitInt(16)" encoding=unsigned byte_size=2
+<6> variable name="boolean" type=<7>
+<7> base_type name="_Bool" encoding=boolean byte_size=1
+<8> variable name="plain" type=<9>
+<9> base_type name="char" encoding=unsigned char byte_size=1
+<10> variable name="negative" type=<11>
+<11> base_type name="signed char" encoding=signed char byte_size=1
+<12> variable name="byte" type=<13>
+<13> base_type name="unsigned char" encoding=unsigned char byte_size=1
+<14> variable name="word" type=<15>
+<15> base_type name="unsigned long" encoding=unsigned byte_size=4
+<16> variable name="real" type=<17>
+<17> base_type name="double" encoding=float byte_size=8
+<18> variable name="null" type=<19>
+<19> unspecified_type name="nullptr_t"
+<20> variable name="to_void" type=<21>
+<21> pointer_type
+<22> variable name="to_const_void" type=<23>
+<23> pointer_type type=<24>
+<24> const_type
+<25> variable name="both" type=<26>
+<26> const_type type=<27>
+<27> volatile_type type=<28>
+<28> base_type name="int" encoding=signed byte_size=4
+<29> variable name="pointer" type=<30>
+<30> restrict_type type=<31>
+<31> const_type type=<32>
+<32> pointer_type type=<28>
+<33> variable name="to_incomplete" type=<34>
+<34> pointer_type type=<35>
+<35> structure_type name="S" declaration=1
+<36> variable name="variadic" type=<37>
+<37> pointer_type type=<38>
+<38> subroutine_type prototyped=1 type=<28>
+  <39> formal_parameter type=<28>
+  <40> unspecified_parameters
+<41> variable name="handler" type=<42>
+<42> pointer_type type=<43>
+<43> subroutine_type prototyped=1
+<44> variable name="matrix" type=<45>
+<45> array_type type=<28>
+  <46> subrange_type type=<47> count=2
+  <48> subrange_type type=<47> count=3
+<47> base_type name="unsigned int" encoding=unsigned byte_size=4
+<49> variable name="unknown" type=<50>
+<50> array_type type=<51>
+  <52> subrange_type type=<47>
+<51> const_type type=<28>
+<53> variable name="enumeration" type=<54>
+<54> enumeration_type name="E" type=<28> byte_size=4
+  <55> enumerator name="A" const_value=0
+  <56> enumerator name="B" const_value=-1
+<57> variable name="untagged" type=<58>
+<58> enumeration_type type=<47> byte_size=4
+  <59> enumerator name="Z" const_value=300
+<60> variable name="declared" type=<61>
+<61> enumeration_type name="F" declaration=1 type=<13> byte_size=1

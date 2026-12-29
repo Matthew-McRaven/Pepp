@@ -8,6 +8,7 @@
 #include <iterator>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <sstream>
 #include <vector>
 #include "../link_os.hpp"
@@ -20,6 +21,7 @@
 #include "core/sim/api/loadable.hpp"
 #include "core/sim/cores/cpu/pep/pep_instruction_histogram.hpp"
 #include "core/sim/cores/cpu/pep/pep_isa.hpp"
+#include "core/sim/cores/cpu/pep/pep_pc_histogram.hpp"
 #include "core/sim/debugger/register_scanner.hpp"
 #include "core/sim/debugger/trace_device.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
@@ -30,7 +32,8 @@
 #include "core/sim/systemparser.hpp"
 
 namespace {
-// True if value, possibly a negative number in two's complement, can be stored in width bits without losing information.
+// True if value, possibly a negative number in two's complement, can be stored in width bits without losing
+// information.
 bool fits(u64 value, u8 width) {
   if (width == 0) return value == 0;
   else if (width >= 64 || value >> width == 0) return true;
@@ -143,6 +146,19 @@ void print_histogram(const PepInstructionHistogram &histogram, const pep::ISADes
     }
   }
 }
+
+// Prints the functions to stderr as a table, keeping their order.
+void print_flat_profile(std::span<const FunctionSteps> functions) {
+  u64 total = 0;
+  for (const auto &function : functions) total += function.steps;
+
+  std::cerr << "Flat profile:\n  %   cumulative     self\n steps     steps    steps  name\n";
+  u64 cumulative = 0;
+  for (const auto &[name, steps] : functions) {
+    cumulative += steps;
+    std::cerr << fmt::format("{:6.2f}{:>10}{:>9}  {}\n", 100.0 * steps / total, cumulative, steps, name);
+  }
+}
 } // namespace
 
 PeppEmulator::PeppEmulator(Options &opts) : _opts(opts) {}
@@ -180,7 +196,10 @@ int PeppEmulator::do_load(System &system) {
 
     try {
       auto group = pepp::bts::to_input_group(pepp::bts::open_input_elf(file));
-      if (loads_address(group, dispatcher)) needs_os = false;
+      const bool is_os = loads_address(group, dispatcher);
+      if (is_os) needs_os = false;
+      if (_flat_profile && is_os) _flat_profile->add_operating_system(group);
+      else if (_flat_profile) _flat_profile->add_program(group);
       loader.add_group(std::move(group), dest->id());
     } catch (const std::exception &e) {
       std::cerr << "Error: Could not load " << file << ": " << e.what() << "\n";
@@ -188,11 +207,19 @@ int PeppEmulator::do_load(System &system) {
     }
   }
 
+  if (_flat_profile && !_flat_profile->has_debug_info()) {
+    std::cerr << "Error: No function has debugging information. Compile and link the program with -g to print a flat "
+                 "profile\n";
+    return 1;
+  }
+
   if (needs_os) {
     auto logger = term::stderr_logger("emu");
     const auto os = term::link_os(logger, term::pep10_book(), pepp::tc::OSKind::Full, std::nullopt);
     if (!os.executable) return 1;
-    loader.add_group(pepp::bts::to_input_group(os.executable->open()), loadables.front()->id());
+    auto group = pepp::bts::to_input_group(os.executable->open());
+    if (_flat_profile) _flat_profile->add_operating_system(group);
+    loader.add_group(std::move(group), loadables.front()->id());
   }
 
   // Cores may depend on memory being initialized (e.g., Pep/10s memory vectors), so perform per-core init after program
@@ -358,22 +385,30 @@ int PeppEmulator::run() {
   system->initialize();
   const PepISA3CPU *cpu = find_pep_cpu(*system);
   std::optional<PepInstructionHistogram> histogram;
-  // The next record to add to the histogram.
+  std::optional<PepPCHistogram> pc_histogram;
+  // The next record to add to the histograms.
   tvm::Cursor unread;
+  const auto add_records = [&histogram, &pc_histogram, &unread](tvm::TraceBuffer &tb) {
+    const auto end = tb.cursor();
+    if (histogram) histogram->add(tb.range(unread, end));
+    if (pc_histogram) pc_histogram->add(tb.range(unread, end));
+    unread = end;
+  };
   if (trace_buffer != nullptr) {
     auto &tb = trace_buffer->buffer();
-    tb.on_watermark(1.0f / tb.ring_size(), [&tb, &histogram, &unread] {
-      const auto end = tb.cursor();
-      if (histogram) histogram->add(tb.range(unread, end));
-      tb.acknowledge(end);
-      unread = end;
+    tb.on_watermark(1.0f / tb.ring_size(), [&tb, &unread, &add_records] {
+      add_records(tb);
+      tb.acknowledge(unread);
     });
   }
 
   if (_opts.print_stack_usage && cpu == nullptr) {
     std::cerr << "Error: --print-stack-usage needs a system with a Pep CPU\n";
     return 1;
-  }
+  } else if (_opts.flat_profile && cpu == nullptr) {
+    std::cerr << "Error: --flat-profile needs a system with a Pep CPU\n";
+    return 1;
+  } else if (_opts.flat_profile) _flat_profile.emplace();
 
   if (const auto code = do_load(*system); code != 0) return code;
 
@@ -386,6 +421,7 @@ int PeppEmulator::run() {
       }
       histogram.emplace(*cpu, trace_buffer->buffer(), system->buffer_manager(), _opts.histogram_max_length);
     }
+    if (_opts.flat_profile) pc_histogram.emplace(*cpu, trace_buffer->buffer(), system->buffer_manager());
     unread = trace_buffer->buffer().cursor();
     for (auto *dev : *system->root()) trace_buffer->trace(dev->id(), true);
   }
@@ -398,14 +434,14 @@ int PeppEmulator::run() {
   if (trace_buffer != nullptr) {
     auto &tb = trace_buffer->buffer();
     try {
-      // Add the records written after the last watermark.
-      if (histogram) histogram->add(tb.range(unread, tb.cursor()));
+      add_records(tb);
     } catch (const std::exception &e) {
       std::cerr << "Error: Simulation stopped: " << e.what() << "\n";
       return 1;
     }
     std::cerr << tb.describe("pemu") << '\n';
     if (histogram) print_histogram(*histogram, *cpu->isa_description(), _opts.histogram_max_length);
+    if (pc_histogram) print_flat_profile(_flat_profile->functions(pc_histogram->counts()));
   }
 
   return 0;

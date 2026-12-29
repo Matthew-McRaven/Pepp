@@ -61,6 +61,10 @@ TEST_CASE("DWARF abbreviations and compile units", "[scope:core][scope:core.form
   };
   CHECK(abbrev_bytes == expected_abbrev);
   CHECK(parse_abbreviations(abbrev_bytes, table) == abbreviations);
+  ByteCursor cursor{abbrev_bytes};
+  CHECK(parse_abbreviations(cursor) == std::vector<Abbreviation>{});
+  CHECK(parse_abbreviations(cursor) == abbreviations);
+  CHECK(cursor.remaining() == 0);
   // Per Section 7.5.2, code 0 is reserved for null entries.
   CHECK_THROWS_AS(write_abbreviations(abbrev, std::array<Abbreviation, 1>{{{0, DW_TAG_base_type, DW_CHILDREN_no}}}),
                   std::logic_error);

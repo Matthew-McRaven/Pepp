@@ -30,7 +30,9 @@ struct ObjectCodeError {
     Expression_Invalid,
     Section_FlagsChanged, // The argument is the section's name.
     Symbol_MultiplyDefined,
-    Port_LocalLabel, // The argument is the port's name.
+    Port_LocalLabel,      // The argument is the port's name.
+    Size_UndefinedSymbol, // The argument is the symbol's name.
+    Size_NotConstant,     // The argument is the symbol's name.
   };
 
   static std::string to_string(NullaryError err);

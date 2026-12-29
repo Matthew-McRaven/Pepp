@@ -28,10 +28,10 @@
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/ir_machine/line_symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
+#include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -115,6 +115,9 @@ struct SourceVisitor : public IRVisitor {
   void visit(const SectionDirective *) override;
   void visit(const OrgDirective *) override;
   void visit(const ConditionalDirective *) override;
+  void visit(const FileDirective *) override;
+  void visit(const LocDirective *) override;
+  void visit(const SizeDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -193,6 +196,18 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const InlineMacroDefinition *lin
                      bits::rtrimmed_view(line->body), format_as_columns("", ".endm", "", ""));
 }
 
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const FileDirective *line) {
+  text = format_as_columns("", ".file", fmt::format("{} {}", line->number, line->name.string()), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const LocDirective *line) {
+  text = format_as_columns("", ".loc", line->operands(), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const SizeDirective *line) {
+  text = format_as_columns("", ".size", line->operands(), ::comment_of(line));
+}
+
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const MacroInstantiation *line) {
   const auto args = fmt::format("{}", fmt::join(line->arguments, ", "));
   text = format_as_columns(::symbol_of(line), line->macro->name, args, ::comment_of(line));
@@ -206,15 +221,7 @@ std::string pepp::tc::asmb_riscv::format_source(const MachineIR *line) {
 
 std::vector<std::string> pepp::tc::asmb_riscv::format_source(std::span<MachineIR *const> program) {
   std::vector<std::string> ret;
-  using namespace bits;
-  for (const auto &line : program) {
-    if (any(line->line_flags & MachineIR::Flags::HiddenFromSource)) continue;
-    else if (line->type() == MachineFunction::TYPE) {
-      const auto body = format_source(line->children());
-      ret.insert(ret.end(), body.begin(), body.end());
-    } else {
-      ret.emplace_back(format_source(line));
-    }
-  }
+  ret.reserve(program.size());
+  for (const auto *line : asmb::formatted_lines(program)) ret.emplace_back(format_source(line));
   return ret;
 }

@@ -57,6 +57,8 @@ template <ElfBits B, ElfEndian E> u16 find_named_section(const PackedElf<B, E> &
 
 // All of section `index`'s bytes. Empty for index 0 or if section's bytes are non-contiguous in memory.
 template <ElfBits B, ElfEndian E> bits::span<const u8> section_bytes(const PackedElf<B, E> &, u16 index);
+// Like section_bytes(index), for the first section with the name. The result is empty if there is none.
+template <ElfBits B, ElfEndian E> bits::span<const u8> section_bytes(const PackedElf<B, E> &, std::string_view name);
 // Return a subspan of the sections bytes, or nullopt if the (offset, length) would overflow the span of if the
 // section_bytes(index) returns nullopt.
 template <ElfBits B, ElfEndian E>
@@ -315,6 +317,11 @@ template <ElfBits B, ElfEndian E> bits::span<const u8> section_bytes(const Packe
   if (index == 0 || index >= elf.section_data.size()) return {};
   const auto &data = elf.section_data[index];
   return data->get(0, data->size());
+}
+
+template <ElfBits B, ElfEndian E>
+bits::span<const u8> section_bytes(const PackedElf<B, E> &elf, std::string_view name) {
+  return section_bytes(elf, find_named_section(elf, name));
 }
 
 template <ElfBits B, ElfEndian E>

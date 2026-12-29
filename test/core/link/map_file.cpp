@@ -75,7 +75,7 @@ charOut:.BLOCK 1
 
   // Bytes 1-2 and 4-5 are the operands of LDBA and STBA. The opcodes and RET do not change.
   const auto text_of = [](const auto &elf) {
-    const auto text = section_bytes(elf, find_named_section(elf, ".text"));
+    const auto text = section_bytes(elf, ".text");
     return std::vector<u8>(text.begin(), text.end());
   };
   const auto before = text_of(unlinked), after = text_of(linked);

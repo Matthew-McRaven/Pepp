@@ -30,8 +30,10 @@ StreamerBase::StreamerBase(Context &ctx) : _ctx(ctx) {}
 Context &StreamerBase::context() noexcept { return _ctx; }
 const Context &StreamerBase::context() const noexcept { return _ctx; }
 
-void StreamerBase::set_current_location(support::SourceLocation location) noexcept { _current_location = location; }
-support::SourceLocation StreamerBase::current_location() const noexcept { return _current_location; }
+void StreamerBase::set_current_location(const support::DebugLocation &location) noexcept {
+  _current_location = location;
+}
+const support::DebugLocation &StreamerBase::current_location() const noexcept { return _current_location; }
 
 SymbolLine *StreamerBase::append_label(core::symbol::Entry *symbol) {
   if (!symbol) throw std::logic_error("Streamer::append_label: null symbol");

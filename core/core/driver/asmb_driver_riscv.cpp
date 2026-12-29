@@ -52,6 +52,7 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
 
   auto addresses = asmb_riscv::assign_addresses(result.diagnostics, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
+  asmb::assign_symbol_sizes(result.diagnostics, flattened, *ctx.symbol_table());
   auto object_code = asmb_riscv::to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [](const MachineIR &line) { return asmb_riscv::format_source(&line); };
@@ -64,8 +65,10 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
       listings.push_back(layout_listing(kind, asmb_riscv::listing_style,
                                         listing_file(options.debug_files, kind, ".lst"), flattened, addresses, format));
   }
+  auto files = options.debug_files;
+  files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
-  result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), options.debug_files,
+  result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), files,
                                     asmb::defined_macros(program), listings));
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;

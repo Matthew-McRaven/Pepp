@@ -253,7 +253,14 @@ Ref fold_nonzero_compare(ValueNumbering &numbering, const Ins &ins, const Block 
   return predicate == Predicate::Ne ? one_con(numbering.fn) : zero_con;
 }
 
-// Reuses the result of an equal earlier instruction, and clears the earlier one's source location if the two differ.
+// Returns the location common to both IDs, or {}. Omits the scope if only the source locations match.
+SourceLocationID merged_location(Function &fn, SourceLocationID first, SourceLocationID second) {
+  if (first == second) return first;
+  const support::SourceLocation source = fn.locations[first.value].source;
+  return source == fn.locations[second.value].source ? fn.get_location(source) : SourceLocationID{};
+}
+
+// Reuses the result of an equal earlier instruction, which takes the merged location of both.
 void merge(ValueNumbering &numbering, Ins &ins) {
   const auto [found, added] = numbering.first_instructions.insert(&ins);
   if (added) {
@@ -261,7 +268,7 @@ void merge(ValueNumbering &numbering, Ins &ins) {
     return;
   }
   Ins &kept = **found;
-  if (kept.location() != ins.location()) kept.set_location({});
+  kept.set_location(merged_location(numbering.fn, kept.location(), ins.location()));
   numbering.replacements[ins.to.index] = kept.to;
   ++numbering.count(GlobalValueNumberingCounter::InstructionsMerged);
 }

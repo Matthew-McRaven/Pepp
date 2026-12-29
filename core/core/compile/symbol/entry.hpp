@@ -17,6 +17,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string_view>
 #include "core/compile/symbol/types.hpp"
 
@@ -60,6 +61,8 @@ public:
   std::string_view name;
   // The value taken on by this symbol.
   std::shared_ptr<symbol::AbstractValue> value;
+  // In bytes, set by .SIZE. Overrides the size of value.
+  std::optional<u64> size;
   // TODO: to be removed. It is often set to a guessed section index frin before the section header table is finalized.
   // It is computationally expensive to keep this value in sync while modifying section header table.
   u16 section_index = 0;

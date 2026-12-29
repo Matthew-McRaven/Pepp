@@ -41,6 +41,10 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Macro_Unterminated: return "unterminated macro definition";
   case NullaryError::Macro_UnmatchedEndm: return "unmatched .ENDM directive";
   case NullaryError::Macro_ExcessiveRecursion: return "macro expansion exceeded maximum recursion depth";
+  case NullaryError::File_NumberZero: return "file number must be at least 1";
+  case NullaryError::File_NumberReassigned: return "file number is already assigned to a different file";
+  case NullaryError::Loc_UnassignedFile: return "no .FILE directive assigned this file number";
+  case NullaryError::Loc_InMacro: return "a macro cannot contain a .LOC directive";
   case NullaryError::Argument_Exceeded2Bytes: return "argument must fit in two bytes";
   case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be (1|2|4|8)";
   case NullaryError::AddressingMode_Required: return "addressing mode required for this instruction";

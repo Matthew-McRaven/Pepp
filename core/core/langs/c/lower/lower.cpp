@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <utility>
 #include "core/compile/ir_tac/verifier.hpp"
+#include "core/langs/c/debug_info/debug_info.hpp"
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/data.hpp"
 #include "core/langs/c/lower/function.hpp"
@@ -61,10 +62,10 @@ void declare_undefined_functions(ModuleState &module_state) {
 }
 } // namespace
 
-void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module) {
+void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module, DebugInfo *debug_info) {
   module.layout = ctx.layout();
   module.form = tac::TACForm::SSA;
-  ModuleState module_state(ctx, module);
+  ModuleState module_state(ctx, module, debug_info);
   for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions}) {
     for (const Declaration &declaration : declarations) {
       try {
@@ -77,6 +78,9 @@ void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module 
     }
   }
   declare_undefined_functions(module_state);
+  if (debug_info)
+    for (const Declaration &declaration : unit.declarations)
+      if (module_state.symbols.contains(declaration.entity)) debug_info->append_declaration(declaration);
   if (const auto errors = tac::verify(module); !errors.empty())
     throw std::logic_error("lower_to_tac: " + tac::to_string(errors.front().code, errors.front().argument));
 }

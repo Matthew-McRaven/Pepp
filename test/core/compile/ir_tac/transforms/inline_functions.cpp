@@ -182,3 +182,36 @@ define @slots(%x: i16) {
   // The count includes the call of @c inlined into @b.
   CHECK(counter_value(functions[3], InlineFunctionsCounter::CallsInlined) == 2);
 }
+
+TEST_CASE("IL inlining gives each copy the scope of the call", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using pepp::tc::support::DebugScopeID;
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  parse_module(R"(define @main(%x: i16) -> i16 {
+^start:
+  %r = call @twice(%x) {loc = ["f.c", 9, 1]} : (i16) -> i16
+  ret %r {loc = ["f.c", 10, 1]}
+}
+define internal @twice(%n: i16) -> i16 {
+^start:
+  %a = add %n, 1 {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
+  %b = add %a, %n : (i16, i16) -> i16
+  ret %b {loc = ["f.c", 3, 1]}
+}
+)",
+               module, sources);
+  const DebugScopeID call_scope{1}, callee_scope{2};
+  Function &caller = *module.functions[0];
+  caller.locations[1].scope = call_scope;
+  for (auto &location : module.functions[1]->locations | std::views::drop(1)) location.scope = callee_scope;
+  run_module_pass(module, sources, pepp::tc::Pass::InlineFunctions, TACForm::SSA);
+
+  std::vector<pepp::tc::support::DebugLocation> copies;
+  for (const Block *block : caller.blocks)
+    for (const Ins &ins : block->ins)
+      if (ins.op.opcode == Opcode::Add) copies.push_back(caller.locations[ins.location().value]);
+  REQUIRE(copies.size() == 2);
+  CHECK(copies[0].source.physical_line() == 2);
+  CHECK(copies[0].scope == call_scope);
+  CHECK(copies[1] == pepp::tc::support::DebugLocation{});
+}

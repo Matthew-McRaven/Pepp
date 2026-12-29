@@ -23,11 +23,13 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/codegen_module.hpp"
 #include "core/compile/ir_tac/pass_context.hpp"
 #include "core/compile/ir_tac/pass_manager.hpp"
 #include "core/compile/remarks/pass_log.hpp"
 #include "core/langs/c/ast/printer.hpp"
+#include "core/langs/c/debug_info/debug_info.hpp"
 #include "core/langs/c/lower/lower.hpp"
 #include "core/langs/c/parse/parser.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -83,7 +85,11 @@ lower_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_fil
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer, options);
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
-  return assemble_pep10(debug_files, formatting, std::move(context));
+  if (debug_files.loc_directives) insert_loc_directives(*context);
+  auto files = debug_files;
+  files.origin = asmb::AssemblyOrigin::Compiler;
+  files.cie = &backend::pep10::common_information_entry();
+  return assemble_pep10(files, formatting, std::move(context));
 }
 
 namespace {
@@ -107,10 +113,13 @@ DriverResult compile(c::CompileContext &ctx, c::Preprocessor &pp, const std::exp
   const auto unit = parse(ctx, pp, opened);
   if (unit && options.ast) *options.ast = to_string(*unit, ctx);
   tac::Module module;
-  if (unit && options.needs_tac) lower_to_tac(ctx, *unit, module);
+  auto module_options = options;
+  std::optional<c::DebugInfo> debug_info;
+  if (options.debug_files.debug_info) module_options.debug_files.entries = &debug_info.emplace(ctx).tree();
+  if (unit && options.needs_tac) lower_to_tac(ctx, *unit, module, debug_info ? &*debug_info : nullptr);
 
   DriverResult result;
-  if (options.needs_tac && !ctx.has_errors()) result = compile_module(ctx.sources(), module, options);
+  if (options.needs_tac && !ctx.has_errors()) result = compile_module(ctx.sources(), module, module_options);
   result.diagnostics.merge(ctx.diagnostics());
   result.context->sources() = ctx.sources();
   return result;

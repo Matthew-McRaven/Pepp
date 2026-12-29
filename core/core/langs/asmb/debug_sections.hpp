@@ -17,6 +17,7 @@
 
 #pragma once
 #include <array>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -36,9 +37,11 @@ static inline const auto debugInfoSection = ".debug_info";
 static inline const auto debugLineSection = ".debug_line";
 static inline const auto debugMacroSection = ".debug_macro";
 static inline const auto debugRnglistsSection = ".debug_rnglists";
-// The sections filled by write_debug_info().
+// The sections filled by write_debug_info() for every source.
 static inline const std::array<const char *, 5> debugSections{debugAbbrevSection, debugInfoSection, debugLineSection,
                                                                debugRnglistsSection, debugMacroSection};
+// The call frame information of compiled functions. Assembly source gets no such section.
+static inline const auto debugFrameSection = ".debug_frame";
 // The producer named by DW_AT_producer.
 static inline const auto debugProducer = "Pepp";
 
@@ -99,12 +102,14 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
       : file(file), address_size(address_size), address_relocation(address_relocation),
         offset_relocation(offset_relocation), directory(directory), abbrev(reserved(debugAbbrevSection)),
         info(reserved(debugInfoSection)), line(reserved(debugLineSection)), rnglists(reserved(debugRnglistsSection)),
-        macro(reserved(debugMacroSection)) {}
+        macro(reserved(debugMacroSection)) {
+    if (pepp::bts::find_named_section(file, debugFrameSection) != 0) frame.emplace(reserved(debugFrameSection));
+  }
 
   // Write the .rela section of each DWARF section that has relocations.
   void relocate() {
-    for (const auto *section : {&line, &rnglists, &info, &macro})
-      detail::write_section_relocations<B, E>(file, section->index, section->name, section->relocations);
+    for (const auto *section : {&line, &rnglists, &info, &macro, frame ? &*frame : nullptr})
+      if (section) detail::write_section_relocations<B, E>(file, section->index, section->name, section->relocations);
   }
 
   pepp::bts::PackedGrowableElfFile<B, E> &file;
@@ -114,6 +119,8 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> struct DwarfOutput {
   // DW_AT_comp_dir, and the directory of every line program.
   std::string_view directory;
   detail::DwarfSection abbrev, info, line, rnglists, macro;
+  // Set only if sections_to_elf() reserved debugFrameSection.
+  std::optional<detail::DwarfSection> frame;
 
 private:
   detail::DwarfSection reserved(const char *name) const {

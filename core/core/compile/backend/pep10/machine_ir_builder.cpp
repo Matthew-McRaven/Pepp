@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include "core/arch/pepx/isa/pep10.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
+#include "core/compile/backend/pep10/frame_layout.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -38,7 +39,13 @@ void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, regall
   else if (mode == INVALID) throw std::logic_error("MachineIRBuilder: the location has no addressing mode");
   if (mode == S || mode == SF || mode == SX || mode == SFX) operand = offset_from_sp(operand);
   if (_dry_run) _dry_run_bytes += pep::size_in_bytes(*row);
-  else _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
+  else {
+    auto *line =
+        _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
+    const u32 cfa_offset = return_address_bytes + _frame_size + _pushed;
+    check_stack_frame_size(cfa_offset);
+    line->cfa_offset = static_cast<u16>(cfa_offset);
+  }
 }
 
 void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode, asmb::Operand operand) {
@@ -101,17 +108,31 @@ void MachineIRBuilder::pop(regalloc::RegisterID reg) {
   drop_word();
 }
 
+void MachineIRBuilder::append_stack_adjustment(pep::SharedOpBehavior behavior, u32 bytes) {
+  if (bytes != 0) append_instruction(behavior, pep::AddrMode::I, word_immediate(bytes));
+}
+
+void MachineIRBuilder::append_prologue(u32 frame_size) {
+  append_stack_adjustment(SUBSP, frame_size);
+  _frame_size = frame_size;
+}
+
+void MachineIRBuilder::append_epilogue(u32 frame_size) {
+  append_stack_adjustment(ADDSP, frame_size);
+  _frame_size = 0;
+  append_instruction(RET);
+  _frame_size = frame_size;
+}
+
 void MachineIRBuilder::drop_word() { drop_bytes(word_bytes); }
 
 void MachineIRBuilder::reserve_bytes(u32 bytes) {
-  if (bytes == 0) return;
-  append_instruction(SUBSP, pep::AddrMode::I, word_immediate(bytes));
+  append_stack_adjustment(SUBSP, bytes);
   _pushed += bytes;
 }
 
 void MachineIRBuilder::drop_bytes(u32 bytes) {
-  if (bytes == 0) return;
-  append_instruction(ADDSP, pep::AddrMode::I, word_immediate(bytes));
+  append_stack_adjustment(ADDSP, bytes);
   _pushed -= bytes;
 }
 

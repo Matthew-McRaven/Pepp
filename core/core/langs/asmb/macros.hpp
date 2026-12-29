@@ -68,6 +68,8 @@ std::vector<MachineIR *> flatten_macros(Context &ctx, std::span<MachineIR *const
                                         std::optional<MacroComments> comments = std::nullopt);
 // Replace each function node with its lines.
 std::vector<MachineIR *> flatten_functions(std::span<MachineIR *const> program);
+// Returns the lines printed by format_source(), in order. Omits hidden lines and function nodes.
+std::vector<MachineIR *> formatted_lines(std::span<MachineIR *const> program);
 // Return each .MACRO in an unflattened program, in source order. After flattening, a definition inside an expansion
 // has the location of the outermost instantiation.
 std::vector<const InlineMacroDefinition *> defined_macros(std::span<MachineIR *const> program);

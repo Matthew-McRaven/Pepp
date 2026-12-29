@@ -29,11 +29,13 @@ TEST_CASE("C parser diagnoses invalid derived types",
   CompileContext ctx(rv32_data_layout());
   const auto unit = parse_source(ctx, "int f[n]; void v[2]; int z[0]; int h[1.5];\n"
                                       "int w[2](void); int x()[3]; int (*restrict r)(void);\n"
-                                      "typedef int F(void); const F k;\n"
+                                      "typedef int F(void); const F k; F *restrict q; F e[2]; F g(void);\n"
+                                      "typedef int A[]; typedef A B; B i[2];\n"
                                       "char huge[4294967296];\n");
   CHECK(unit.declarations.empty());
   check_messages(ctx, to_string(UnknownIdentifier, "n"), IncompleteElement, InvalidArrayBound, NonIntegerArrayBound,
-                 FunctionElement, InvalidReturnType, RestrictedObject, QualifiedFunction, ArrayTooLarge);
+                 FunctionElement, InvalidReturnType, RestrictedObject, QualifiedFunction, RestrictedObject,
+                 FunctionElement, InvalidReturnType, IncompleteElement, ArrayTooLarge);
 
   // The terminating null puts the second and third literals over SIZE_MAX bytes.
   CompileContext pep10(pep10_data_layout());
@@ -65,7 +67,8 @@ TEST_CASE("C parser accepts variably modified types at block and prototype scope
                                       "void f(int n, int (*a)[3], int (*b)[n + 1]);\n"
                                       "void f(int n, int a[static n][n], int b[n + 1][n]) {\n"
                                       "  typedef int T[n]; T *t = a; static int (*s)[n]; int (*c)[4] = t;\n"
-                                      "  int (*(*g)(void))[n]; int size[_Alignof(T)]; int element[sizeof t[0][0]];\n"
+                                      "  int (*(*g)(void))[n]; void h(T *, T); int size[_Alignof(T)];"
+                                      "  int element[sizeof t[0][0]];\n"
                                       "}\n");
   check_messages(ctx);
   REQUIRE(unit.declarations.size() == 4);

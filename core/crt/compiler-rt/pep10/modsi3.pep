@@ -52,3 +52,4 @@ __modsi3:LDWX    6,s
          BRNE    .Lret
          ADDX    1,i
 .Lret:   RET
+         .SIZE   __modsi3, .-__modsi3

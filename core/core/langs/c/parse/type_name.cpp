@@ -30,7 +30,8 @@ TypeName parse_type_name_with_specifiers(ParserState &parser) {
   const auto declarator = parse_declarator(parser, DeclaratorName::Optional);
   // A type name's declarator is abstract (C23 6.7.7p1).
   if (declarator.name) throw error_at(ParseErrorCode::NameInTypeName, *declarator.name);
-  return TypeName{derive_type(specifiers.type, declarator.chunks, parser.ctx), specifiers};
+  const auto type_as_written = derive_type(specifiers.type, declarator.chunks, parser.ctx);
+  return TypeName{parser.ctx.types().canonical_type(type_as_written), type_as_written, specifiers};
 }
 
 } // namespace

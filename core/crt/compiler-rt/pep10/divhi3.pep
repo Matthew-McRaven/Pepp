@@ -43,3 +43,4 @@ __divhi3:LDWX    2,s
          STWX    2,s
          LDWA    2,s
          RET
+         .SIZE   __divhi3, .-__divhi3

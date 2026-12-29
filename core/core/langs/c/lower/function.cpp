@@ -21,6 +21,7 @@
 #include <vector>
 #include "core/compile/ir_tac/analysis/cfg.hpp"
 #include "core/compile/ir_tac/transforms/remove_unreachable_blocks.hpp"
+#include "core/langs/c/debug_info/debug_info.hpp"
 #include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lower/debug_location.hpp"
 #include "core/langs/c/lower/declaration.hpp"
@@ -69,10 +70,12 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
   // An inline definition provides no external definition (C23 6.7.4p7).
   fn->linkage = declaration.is_inline_definition ? tac::Linkage::AvailableExternally : definition_linkage(declaration);
   fn->signature = {fn->arena.copy_array<tac::AbiParam>(info.params), info.result, info.variadic};
+  if (module_state.debug_info) module_state.debug_info->append_function(declaration, module.names.text(fn->name));
   FunctionState state(module_state, *fn);
   for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
   for (const Parameter &parameter : declaration.parameters) lower_parameter_type(state, parameter);
   lower_compound_statement(state, *declaration.body);
+  if (module_state.debug_info) module_state.debug_info->append_slot_locations(state.slots);
   // A block that is still current needs a ret at the closing brace.
   if (state.builder.current()) {
     const SourceSite end_site = declaration.body->rbrace_site;

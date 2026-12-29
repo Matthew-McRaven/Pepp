@@ -17,9 +17,24 @@
 
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/ir_tac/data_type.hpp"
+#include "core/formats/dwarf/call_frame.hpp"
+#include "core/math/bitmanip/enums.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
 namespace pepp::tc::backend::pep10 {
+
+const pepp::bts::CommonInformationEntry &common_information_entry() {
+  using enum pepp::bts::CallFrameOpcodes;
+  constexpr u8 sp = pep::dwarf_register_number(pep::Register::SP), pc = pep::dwarf_register_number(pep::Register::PC);
+  // On entry, SP points to the return address, just below the CFA (DWARF 5 Sections 6.4.2.2 and 6.4.2.3).
+  static constexpr u8 initial_instructions[] = {bits::to_underlying(DW_CFA_def_cfa), sp, return_address_bytes,
+                                                bits::to_underlying(DW_CFA_offset) | pc, 1};
+  static constexpr pepp::bts::CommonInformationEntry ret{.address_size = word_bytes,
+                                                         .data_alignment_factor = -word_bytes,
+                                                         .return_address_register = pc,
+                                                         .initial_instructions = initial_instructions};
+  return ret;
+}
 
 bool returns_in_memory(const tac::Signature &signature, const DataLayout &layout) {
   // A function with no result has no class.

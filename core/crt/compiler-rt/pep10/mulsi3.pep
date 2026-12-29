@@ -183,3 +183,4 @@ __mulsi3:LDWA    2,s
          BR      .Lstep17
 .Lcar16: ADDX    1,i
          BR      .Lstep17
+         .SIZE   __mulsi3, .-__mulsi3

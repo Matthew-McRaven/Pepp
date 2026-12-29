@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <span>
+#include "core/langs/c/ast/statement.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 
 namespace pepp::tc::c {
@@ -32,6 +34,19 @@ public:
 private:
   tac::Builder &_builder;
   tac::SourceLocationID _previous;
+};
+
+// A block (C23 6.8p3), with a DW_TAG_lexical_block (DWARF 5 3.5) if it declares a local.
+class LexicalScope {
+public:
+  LexicalScope(FunctionState &state, std::span<const Statement> statements);
+  ~LexicalScope();
+  LexicalScope(const LexicalScope &) = delete;
+  LexicalScope &operator=(const LexicalScope &) = delete;
+
+private:
+  // Null without a DW_TAG_lexical_block.
+  DebugInfo *_debug_info = nullptr;
 };
 
 } // namespace pepp::tc::c

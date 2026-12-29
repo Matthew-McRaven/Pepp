@@ -33,6 +33,7 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/ir_program.hpp"
+#include "core/langs/asmb/loc_directives.hpp"
 
 namespace pepp::tc {
 struct MachineFunction;
@@ -71,6 +72,8 @@ public:
   const support::SourceFileTable &sources() const noexcept;
   support::LineTable &line_directives() noexcept;
   const support::LineTable &line_directives() const noexcept;
+  LocDirectives &loc_directives() noexcept { return _loc_directives; }
+  const LocDirectives &loc_directives() const noexcept { return _loc_directives; }
   std::shared_ptr<core::symbol::LeafTable> symbol_table() noexcept;
   std::shared_ptr<const core::symbol::LeafTable> symbol_table() const noexcept;
   std::shared_ptr<MacroTable> macros() noexcept;
@@ -97,6 +100,7 @@ private:
   std::optional<support::SourceFileTable> _owned_sources;
   support::SourceFileTable &_sources;
   support::LineTable _line_directives;
+  LocDirectives _loc_directives;
   std::shared_ptr<core::symbol::LeafTable> _symtab = std::make_shared<core::symbol::LeafTable>(2);
   // Declared before _arena, so the definitions outlive the lines that point to them. A purge frees a definition that a
   // line still points to.

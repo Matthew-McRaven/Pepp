@@ -73,6 +73,9 @@ enum class Directive : u8 {
   ENDIF,
   MACRO,
   ENDM,
+  FILE,
+  LOC,
+  SIZE,
 };
 using DirectiveMask = u32;
 constexpr DirectiveMask mask_of(Directive d) { return static_cast<DirectiveMask>(1u << static_cast<u8>(d)); }
@@ -83,13 +86,14 @@ constexpr DirectiveMask mask_of(std::initializer_list<Directive> ds) {
 }
 
 inline constexpr auto directive_names = std::to_array<NamedEnum<Directive>>({
-    {Directive::ADDRSS, "ADDRSS"}, {Directive::ALIGN, "ALIGN"},   {Directive::ASCII, "ASCII"},
-    {Directive::BLOCK, "BLOCK"},   {Directive::BURN, "BURN"},     {Directive::BYTE, "BYTE"},
-    {Directive::END, "END"},       {Directive::EQUATE, "EQUATE"}, {Directive::EXPORT, "EXPORT"},
-    {Directive::INPUT, "INPUT"},   {Directive::ORG, "ORG"},       {Directive::OUTPUT, "OUTPUT"},
+    {Directive::ADDRSS, "ADDRSS"}, {Directive::ALIGN, "ALIGN"},     {Directive::ASCII, "ASCII"},
+    {Directive::BLOCK, "BLOCK"},   {Directive::BURN, "BURN"},       {Directive::BYTE, "BYTE"},
+    {Directive::END, "END"},       {Directive::EQUATE, "EQUATE"},   {Directive::EXPORT, "EXPORT"},
+    {Directive::INPUT, "INPUT"},   {Directive::ORG, "ORG"},         {Directive::OUTPUT, "OUTPUT"},
     {Directive::SCALL, "SCALL"},   {Directive::SECTION, "SECTION"}, {Directive::WORD, "WORD"},
-    {Directive::IF, "IF"},         {Directive::ELSEIF, "ELSEIF"}, {Directive::ELSE, "ELSE"},
-    {Directive::ENDIF, "ENDIF"},   {Directive::MACRO, "MACRO"},   {Directive::ENDM, "ENDM"},
+    {Directive::IF, "IF"},         {Directive::ELSEIF, "ELSEIF"},   {Directive::ELSE, "ELSE"},
+    {Directive::ENDIF, "ENDIF"},   {Directive::MACRO, "MACRO"},     {Directive::ENDM, "ENDM"},
+    {Directive::FILE, "FILE"},     {Directive::LOC, "LOC"},         {Directive::SIZE, "SIZE"},
 });
 
 // The details about a Pep assembly language needed by the assembler.

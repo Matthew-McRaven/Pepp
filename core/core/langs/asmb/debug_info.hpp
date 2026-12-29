@@ -31,9 +31,12 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
+#include "core/langs/asmb/debug_frame.hpp"
+#include "core/langs/asmb/debug_info_tree.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
+#include "core/langs/asmb/sized_function.hpp"
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::core::symbol {
@@ -42,20 +45,23 @@ class LeafTable;
 
 namespace pepp::tc::asmb {
 namespace detail {
-// The source unit, listing unit, label, variable, constant, and declaration abbreviations, in that order. The
-// variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a symbol's tag.
+// The source unit, line-tables-only unit, label, variable, constant, declaration and function abbreviations, in that
+// order. The variable must precede the declaration, since write_symbol_entry selects the first abbreviation with a
+// symbol's tag.
 extern const bits::span<const pepp::bts::Abbreviation> unit_abbreviations;
 
 // A symbol defined by a source line.
 struct DefinedSymbol {
   // Points into the symbol table.
   std::string_view name;
-  // DW_TAG_label, DW_TAG_variable, or DW_TAG_constant.
+  // DW_TAG_subprogram, DW_TAG_label, DW_TAG_variable, or DW_TAG_constant.
   pepp::bts::Tags tag;
   // The declaration coordinates of the defining line.
   u32 file, line;
-  // The offset of a label or variable within its section, or the value of a constant.
+  // The offset of a function, label or variable within its section, or the value of a constant.
   u64 value;
+  // In bytes, set by .SIZE, or 0.
+  u64 size;
   u16 section;
   bool external;
 };
@@ -75,7 +81,7 @@ void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter
   unit.value({.number = bits::to_underlying(pepp::bts::Languages::DW_LANG_Assembler)});
 }
 
-// Write a child of unit for symbol. Relocate the address of a label or variable against its section.
+// Write a child of unit for symbol. Relocate the address of a function, label or variable against its section.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, const DefinedSymbol &symbol) {
   using enum pepp::bts::Tags;
@@ -91,9 +97,12 @@ void write_symbol_entry(DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<
     out.info.relocations.push_back({offset, symbol.section, symbol.value, out.address_relocation});
   };
   if (symbol.tag == DW_TAG_constant) child.value({.number = symbol.value});
-  else if (symbol.tag == DW_TAG_label) relocate(child.value({.number = symbol.value}));
+  else if (symbol.tag == DW_TAG_label || symbol.tag == DW_TAG_subprogram)
+    relocate(child.value({.number = symbol.value}));
   else relocate(child.address_location(symbol.value));
   child.value({.number = symbol.external});
+  // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (Section 2.17.2).
+  if (symbol.tag == DW_TAG_subprogram) child.value({.number = symbol.size});
 }
 } // namespace detail
 
@@ -134,9 +143,10 @@ void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string
   for (const auto declaration : declarations) unit.child(detail::unit_abbreviations[5]).value({.string = declaration});
 }
 
-// Write a listing's compile unit. Unlike the source's unit, it has no DW_AT_ranges or DW_AT_macros.
+// Write a compile unit with a line table but no DW_AT_ranges or DW_AT_macros.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_listing_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit) {
+void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
+                                 size_t line_unit) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[1], out.address_size,
                                        static_cast<u32>(abbrev_offset));
   auto &relocations = out.info.relocations;
@@ -145,8 +155,7 @@ void write_listing_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::strin
   detail::describe_unit(out, unit, name);
 }
 
-// Fills debugSections, or writes nothing if debug info is off. Returns the source's line table in section offsets
-// either way.
+// Returns the source's line table in section offsets. If debug info is on, also fills the DWARF sections.
 template <typename Address>
 std::vector<pepp::bts::LineRange>
 write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
@@ -156,23 +165,37 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
                  const std::vector<const InlineMacroDefinition *> &macros = {}) {
   const auto source_name = source_unit_name(files);
   const auto directory = detail::name_or(files.directory, ".");
-  // Map every row, symbol and macro before writing the line program's header, which lists the files.
+  // Map every row, symbol, entry and macro before writing the source's line program, whose header lists the files.
   DebugFileTable file_table(files);
   auto rows = detail::source_line_rows(prog, addrs, file_table);
   if (!files.debug_info) return rows;
-  const auto symbols = detail::defined_symbols(prog, file_table);
+  const auto assembly_rows = detail::assembly_line_rows(prog, addrs, files, rows);
+  std::vector<detail::SizedFunction> functions;
+  if (files.context) functions = detail::sized_functions(files.context->lines(), addrs);
+  std::optional<pepp::bts::DebugInfoTree> compiled_tree;
+  std::vector<detail::DefinedSymbol> symbols;
+  if (!files.entries) symbols = detail::defined_symbols(prog, file_table);
+  else compiled_tree = detail::resolve_values(*files.entries, table, functions, file_table);
   for (const auto *macro : macros) file_table.coordinates(macro->location);
   auto f = [&](auto &file) {
     if (!file) return;
     DwarfOutput out(*file, address_size, address_relocation, offset_relocation, directory);
-    const auto lines = write_line_units(out, file_table, listings, rows);
+    const auto line_program = write_line_program(out, source_name, file_table.names().subspan(1), rows);
     const auto range_list = write_range_list(out, prog);
-    const auto macro_unit = write_macro_unit(out, lines.source, file_table, macros);
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
-    const auto declarations = detail::undefined_symbols(table);
-    write_source_unit(out, abbrev_offset, source_name, lines.source, range_list, macro_unit, symbols, declarations);
-    for (size_t it = 0; it < listings.size(); ++it)
-      write_listing_unit(out, abbrev_offset, listings[it].file, lines.listings.at(it));
+    if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, line_program, range_list, table);
+    else {
+      const auto macro_unit = write_macro_unit(out, line_program, file_table, macros);
+      const auto declarations = detail::undefined_symbols(table);
+      write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_unit, symbols, declarations);
+    }
+    const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRange> line_table) {
+      write_line_tables_only_unit(out, abbrev_offset, name, write_line_program(out, name, {}, line_table));
+    };
+    // Must follow the source's unit, since LLDB and addr2line report the first unit covering an address.
+    if (!assembly_rows.empty()) write_lines(assembly_file(files), assembly_rows);
+    for (const auto &listing : listings) write_lines(listing.file, listing.rows);
+    if (files.cie) write_call_frames(out, *files.cie, functions, addrs);
     out.relocate();
   };
   std::visit(f, elf);

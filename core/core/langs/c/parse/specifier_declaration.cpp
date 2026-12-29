@@ -128,13 +128,13 @@ std::optional<SpecifierValue> next_specifier(ParserState &parser, Specifiers &pr
   else return std::nullopt;
 }
 
-// Consume the parenthesized operand after a typeof operator, and return its type and any evaluated operand (C23
-// 6.7.2.5p4). Callers must consume the keyword first.
+// Consume the parenthesized operand after a typeof operator, and return its type as written and any evaluated operand
+// (C23 6.7.2.5p4). Callers must consume the keyword first.
 BaseType parse_typeof_operand(ParserState &parser) {
   const Token &keyword = *parser.tokens.matched().back();
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     const auto name = parse_parenthesized_type_name(parser);
-    return BaseType{.type = name.type, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
+    return BaseType{.type = name.type_as_written, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
   }
   const auto operand = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
@@ -231,7 +231,8 @@ Specifiers parse_specifiers(ParserState &parser) {
     }
   }
   // The attributes after the specifiers appertain to their type (C23 6.7p9).
-  const bool gives_function_type = result.type && is_function(result.type->type.type);
+  const bool gives_function_type =
+      result.type && is_function(parser.ctx.types().desugared_type(result.type->type).type);
   report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
                               gives_function_type ? AttributeSubject::FunctionType : AttributeSubject::OtherType,
                               parser.ctx);

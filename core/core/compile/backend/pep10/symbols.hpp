@@ -33,4 +33,10 @@ void define_symbols(asmb::Context &ctx, const tac::Module &module);
 // Also exports the symbol unless the linkage is internal. Callers must pass a name defined by define_symbols().
 void append_label(asmb::StreamerBase &streamer, std::string_view name, tac::Linkage linkage);
 
+// Appends `.SIZE f, .-f`. Call right after the last line of the function.
+void append_function_size(asmb::StreamerBase &streamer, std::string_view name);
+
+// Appends a .SIZE directive, except for a local label (e.g., .L.str), which the assembler omits from .symtab.
+void append_object_size(asmb::StreamerBase &streamer, std::string_view name, u64 size);
+
 } // namespace pepp::tc::backend::pep10

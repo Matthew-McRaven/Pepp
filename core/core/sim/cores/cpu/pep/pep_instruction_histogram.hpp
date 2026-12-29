@@ -18,7 +18,7 @@
 #include "core/ds/prefix_histogram.hpp"
 #include "core/ds/sliding_window.hpp"
 #include "core/integers.h"
-#include "core/sim/debugger/tvm_interpreter.hpp"
+#include "core/sim/cores/cpu/pep/pep_trace_replay.hpp"
 #include "core/sim/debugger/tvm_tracebuffer.hpp"
 
 class PepISA3CPU;
@@ -40,7 +40,7 @@ public:
 
 private:
   const pep::ISADescription &_isa;
-  tvm::Interpreter _interpreter;
+  PepTraceReplay _replay;
   pepp::bts::SlidingWindow<u32> _window;
   pepp::bts::PrefixHistogram<u32> _histogram;
 };

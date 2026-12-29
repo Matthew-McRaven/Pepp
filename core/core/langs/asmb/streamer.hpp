@@ -18,10 +18,11 @@
 
 #include <string_view>
 #include <utility>
+#include "core/compile/ir_machine/attr_debug_scope.hpp"
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/source/source_table.hpp"
+#include "core/compile/source/debug_location.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/instruction.hpp"
 
@@ -48,8 +49,8 @@ public:
   const Context &context() const noexcept;
 
   // Set the location for lines made by append_* calls.
-  void set_current_location(support::SourceLocation location) noexcept;
-  support::SourceLocation current_location() const noexcept;
+  void set_current_location(const support::DebugLocation &location) noexcept;
+  const support::DebugLocation &current_location() const noexcept;
 
   // Throws std::logic_error if the symbol is null.
   SymbolLine *append_label(core::symbol::Entry *symbol);
@@ -63,14 +64,15 @@ public:
   // Allocate a Line in the context's arena, set the current location, and append it.
   template <typename Line, typename... Args> Line *allocate_line(Args &&...args) {
     auto *line = _ctx.make_line<Line>(std::forward<Args>(args)...);
-    line->location = _current_location;
+    line->location = _current_location.source;
+    if (_current_location.scope) line->template insert<DebugScope>(_ctx.arena(), _current_location.scope);
     append_line(static_cast<MachineIR *>(line));
     return line;
   }
 
 private:
   Context &_ctx;
-  support::SourceLocation _current_location;
+  support::DebugLocation _current_location;
 };
 
 // Writer producing assembler IR lines into a Context.
@@ -78,7 +80,7 @@ template <typename Instruction, typename Line = typename Instruction::Line> clas
 public:
   using StreamerBase::StreamerBase;
 
-  void append_instruction(Instruction instruction) { allocate_line<Line>(std::move(instruction)); }
+  Line *append_instruction(Instruction instruction) { return allocate_line<Line>(std::move(instruction)); }
 };
 
 } // namespace pepp::tc::asmb

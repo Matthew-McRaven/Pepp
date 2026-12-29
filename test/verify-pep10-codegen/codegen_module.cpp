@@ -92,10 +92,13 @@ define @twice(%x: i32) -> i32 {
     DiagnosticTable diagnostics;
     backend::pep10::codegen_module(diagnostics, module, streamer, options);
     REQUIRE(diagnostics.count() == 0);
+    for (const MachineIR *line : ctx.lines())
+      if (line->type() == MachineFunction::TYPE) check_cfa_offsets(line->children());
     std::string text = context_source(ctx);
     CHECK(run_main(text).a == static_cast<u16>(expected));
     CHECK(!text.contains("thrice"));
     CHECK(!text.contains("primes"));
+    CHECK(text.contains("\n         .SIZE   twice, . - twice\n"));
     return text;
   };
   using namespace bits;
@@ -104,12 +107,18 @@ define @twice(%x: i32) -> i32 {
 }
 
 TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {
-  // The 2-byte return address and the 4-byte %wide bring the frame of @large_frame to 65536 bytes.
+  // @large_frame exceeds the limit with its return address, @large_push only after pushing an argument.
   constexpr std::string_view il = R"(form out_of_ssa
 @local = global <{ i16 1 }> {thread_local}
 define @large_frame(%wide: i32) {
 ^start:
   %slot = alloc 65530 {align = 2} : (i16) -> i16
+  ret
+}
+define @large_push(%a: i16) {
+^start:
+  %slot = alloc 65532 {align = 2} : (i16) -> i16
+  %r = call @shift(%a, %a) : (i16, i16) -> i16
   ret
 }
 define @shift(%a: i16, %n: i16) -> i16 {
@@ -156,6 +165,7 @@ define @large_switch(%x: i16) {
   for (const auto &[where, diagnostic] : diagnostics) messages.push_back(diagnostic.message);
   CHECK(messages == std::vector<std::string>{
                         "in function 'large_frame': stack frame size (65536) exceeds limit (65535)",
+                        "in function 'large_push': stack frame size (65536) exceeds limit (65535)",
                         "in function 'shift': a shift by a variable count is not supported",
                         "in function 'multiply': the operation mul is not supported",
                         "in function 'call_stack': a call to a stack address is not supported",

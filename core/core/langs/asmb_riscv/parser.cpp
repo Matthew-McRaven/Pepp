@@ -258,7 +258,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::LOCAL: [[fallthrough]];
   case D::WEAK: {
     auto arg = parse_identifier_argument();
-    const auto entry = _symtab->reference(std::get<asmb::SymbolReference>(arg).target.symbol->name);
+    const auto entry = entry_of(arg);
     SymbolDirective::Which w;
     if (*directive == D::GLOBAL) {
       w = SymbolDirective::Which::Global;
@@ -311,6 +311,9 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::ENDM: throw error(NullaryError::Macro_UnmatchedEndm);
   case D::ORG: return parse_org(symbol);
   case D::SECTION: return parse_section(symbol);
+  case D::FILE: return parse_file(symbol);
+  case D::LOC: return parse_loc(symbol);
+  case D::SIZE: return parse_size(symbol);
   case D::TEXT: {
     static const std::string name = ".text";
     SectionFlags flags({.r = true, .x = true});

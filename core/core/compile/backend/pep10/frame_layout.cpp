@@ -17,10 +17,12 @@
 
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include <algorithm>
+#include <fmt/format.h>
 #include <stdexcept>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/stack_slot_coloring.hpp"
 #include "core/math/bitmanip/log2.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -93,6 +95,11 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp)
     if (stack_offsets[tmp]) ret.offsets[tmp] = ret.size + return_address_bytes + *stack_offsets[tmp];
   return ret;
+}
+
+void check_stack_frame_size(u32 bytes) {
+  constexpr auto limit = bits::mask(word_bytes);
+  if (bytes > limit) throw std::runtime_error(fmt::format("stack frame size ({}) exceeds limit ({})", bytes, limit));
 }
 
 } // namespace pepp::tc::backend::pep10

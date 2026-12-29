@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+#include <string>
 #include <type_traits>
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_identifier.hpp"
@@ -77,6 +79,43 @@ struct ConditionalDirective : public MachineIR {
   int type() const override;
   Argument argument;
 };
+
+// A source file's number, as used by later .loc directives.
+struct FileDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::FileDirective);
+  // The name must be a string.
+  FileDirective(u32 number, Argument name);
+  const AAttribute *attribute(int type) const override;
+  int type() const override;
+  u32 number;
+  Argument name;
+};
+
+// The source location of the instructions up to the next .loc.
+struct LocDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::LocDirective);
+  LocDirective(u32 file, u32 line, std::optional<u32> column = std::nullopt);
+  // Returns the operands separated by spaces.
+  std::string operands() const;
+  int type() const override;
+  // The number assigned by a FileDirective.
+  u32 file;
+  // 1-based. 0 marks an instruction without a source line.
+  u32 line;
+  std::optional<u32> column;
+};
+
+// The size of a symbol (e.g., `.SIZE f, .-f`). Has no object_size(), so that a label targets the next line.
+struct SizeDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(MachineIR::Type::SizeDirective);
+  SizeDirective(core::symbol::Entry *symbol, Argument size);
+  // Returns the operands separated by a comma.
+  std::string operands() const;
+  const AAttribute *attribute(int type) const override;
+  int type() const override;
+  core::symbol::Entry *symbol;
+  Argument size;
+};
 static_assert(std::is_trivially_destructible_v<AlignDirective>);
 static_assert(std::is_trivially_destructible_v<LiteralDirective>);
 static_assert(std::is_trivially_destructible_v<BlockDirective>);
@@ -84,4 +123,7 @@ static_assert(std::is_trivially_destructible_v<EquateDirective>);
 static_assert(std::is_trivially_destructible_v<SectionDirective>);
 static_assert(std::is_trivially_destructible_v<OrgDirective>);
 static_assert(std::is_trivially_destructible_v<ConditionalDirective>);
+static_assert(std::is_trivially_destructible_v<FileDirective>);
+static_assert(std::is_trivially_destructible_v<LocDirective>);
+static_assert(std::is_trivially_destructible_v<SizeDirective>);
 } // namespace pepp::tc

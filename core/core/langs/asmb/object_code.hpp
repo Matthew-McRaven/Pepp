@@ -109,6 +109,15 @@ inline void suppress_object_code_before_burn(std::vector<MachineIR *> &prog) {
   for (auto it = prog.begin(); it != burn; ++it) suppress_object_code(**it);
 }
 
+inline void assign_location_counter(const MachineIR &line, u64 size, u16 address_size, u64 address) {
+  namespace symbol = pepp::core::symbol;
+  const auto *counter = line.typed_attribute<LocationCounterDeclaration>();
+  // An alias of the line's label already has the address.
+  if (!counter || dynamic_cast<const symbol::AliasValue *>(counter->entry->value.get())) return;
+  counter->entry->value =
+      std::make_shared<symbol::LocationValue>(size, address_size, address, 0, symbol::Type::LocationCounter);
+}
+
 // Each section's IR lines are asigned addresses in program order from 0, so an address is an offset into its section.
 // Each section has an independent location counter and .ORG is only allowed to move the location counter forward.
 template <typename Address>
@@ -158,6 +167,10 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         base_address = target;
         continue;
       }
+      // Give the "." in ".-f" the byte_count, since base_address wraps to 0 at the end of a full Pep section.
+      case (int)Type::SizeDirective:
+        assign_location_counter(*line, 0, sizeof(sec_desc.byte_count), sec_desc.byte_count);
+        continue;
       // The parser values an equate's symbol, which must not be clobbered with an address below.
       case (int)Type::EquateDirective: continue;
       default: break;
@@ -169,11 +182,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
       base_address = (base_address + size) % MODULUS;
       sec_desc.byte_count += size;
 
-      // A location counter which aliases the line's label imlicitly has the line's address
-      if (auto counter = line->template typed_attribute<LocationCounterDeclaration>();
-          counter && !dynamic_cast<const pepp::core::symbol::AliasValue *>(counter->entry->value.get()))
-        counter->entry->value = std::make_shared<pepp::core::symbol::LocationValue>(
-            size, sizeof(addr_t), symbol_base, 0, pepp::core::symbol::Type::LocationCounter);
+      assign_location_counter(*line, size, sizeof(addr_t), symbol_base);
       if (auto line_symbol = line->template typed_attribute<SymbolDeclaration>(); line_symbol) {
         // Do not update the value of a symbol which aliases another.
         if (dynamic_cast<const pepp::core::symbol::AliasValue *>(line_symbol->entry->value.get())) continue;
@@ -286,6 +295,10 @@ bool validate_argument(DiagnosticTable &diag, const MachineIR &line, const Opera
                        bool narrowing_relocation = false);
 // As above, for a value computed while generating object code (e.g., a branch's offset to its target).
 bool validate_value(DiagnosticTable &diag, const MachineIR &line, expr::Value value, ArgumentConstraint constraint);
+
+// Must follow assign_addresses(), since .SIZE may subtract addresses.
+void assign_symbol_sizes(DiagnosticTable &diag, std::span<MachineIR *const> lines,
+                         const pepp::core::symbol::LeafTable &symtab);
 
 struct ProgramObjectCodeResult {
   // Indexed like prog, with each sections' relocations kept in insertion order.

@@ -24,3 +24,4 @@
          .EXPORT __umodhi3
 __umodhi3:CALL   __udivmodhi4
          RET
+         .SIZE   __umodhi3, .-__umodhi3

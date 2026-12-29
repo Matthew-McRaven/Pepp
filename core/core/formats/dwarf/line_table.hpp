@@ -122,8 +122,8 @@ std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tabl
 template <ElfBits B, ElfEndian E>
 std::expected<std::set<std::string>, std::string> files_with_addresses(const PackedElf<B, E> &elf) {
   using enum AttributeNames;
-  const auto info = section_bytes(elf, find_named_section(elf, ".debug_info"));
-  const auto abbrev = section_bytes(elf, find_named_section(elf, ".debug_abbrev"));
+  const auto info = section_bytes(elf, ".debug_info");
+  const auto abbrev = section_bytes(elf, ".debug_abbrev");
   std::set<std::string> ret;
   for (const auto &unit : CompileUnitReader<E>(info, abbrev)) {
     if (!unit) return std::unexpected(unit.error());
@@ -136,8 +136,7 @@ std::expected<std::set<std::string>, std::string> files_with_addresses(const Pac
 template <ElfBits B, ElfEndian E>
 ElfLineSection<B, E>::ElfLineSection(const PackedElf<B, E> &elf, const char *name)
     : _index(find_named_section(elf, name)), _data(section_bytes(elf, _index)),
-      _line_str(section_bytes(elf, find_named_section(elf, ".debug_line_str"))),
-      _relocated(relocation_symbol_sections(elf, _index)) {}
+      _line_str(section_bytes(elf, ".debug_line_str")), _relocated(relocation_symbol_sections(elf, _index)) {}
 template <ElfBits B, ElfEndian E> LineProgramUnitReader<E> ElfLineSection<B, E>::units() const noexcept {
   return {_data, _line_str};
 }

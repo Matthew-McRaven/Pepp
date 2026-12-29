@@ -102,7 +102,8 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
   std::vector<pepp::tc::MachineIR *> pending;
   const auto contributes_nothing = [](const auto &line) {
     return line->type() == static_cast<int>(MachineIR::Type::Empty) ||
-           line->type() == static_cast<int>(MachineIR::Type::Comment);
+           line->type() == static_cast<int>(MachineIR::Type::Comment) || line->type() == FileDirective::TYPE ||
+           line->type() == LocDirective::TYPE;
   };
   // A symbol which can move must be used in a form which a fixup rule can relocate.
   const auto check_operand = [&diag, &symtab](const MachineIR &line, const asmb::Operand &arg) {
@@ -268,6 +269,9 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const AnnotateDirective *) override;
   void visit(const OrgDirective *) override;
   void visit(const ConditionalDirective *) override;
+  void visit(const FileDirective *) override;
+  void visit(const LocDirective *) override;
+  void visit(const SizeDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -372,6 +376,18 @@ void pepp::tc::asmb_pep::ObjectVisitor::visit(const OrgDirective *line) {
 }
 
 void pepp::tc::asmb_pep::ObjectVisitor::visit(const ConditionalDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_pep::ObjectVisitor::visit(const FileDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_pep::ObjectVisitor::visit(const LocDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_pep::ObjectVisitor::visit(const SizeDirective *) {
   // Does not generate object code
 }
 

@@ -96,6 +96,9 @@ TEST_CASE("DWARF debugging information entry trees", "[scope:core][scope:core.fo
   const auto &variable = variable_it->value();
   CHECK(std::ranges::equal(variable.find(DW_AT_location)->block, location));
   CHECK(info_bytes[operand] == location[1]);
+  CHECK(variable.abbreviation_code == abbreviations[3].code);
+  // The expression's length and DW_OP_addr precede the operand.
+  CHECK(variable.attributes[1].offset == entries_offset + operand - 2);
   CHECK(variable.find(DW_AT_external)->number == 1);
   CHECK(variable.find(DW_AT_low_pc) == nullptr);
   const auto constant = std::ranges::next(root, 4);

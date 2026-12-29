@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <expected>
 #include <fmt/format.h>
 #include <iostream>
 #include <optional>
@@ -26,8 +27,16 @@
 #include <string_view>
 #include <variant>
 #include <vector>
+#include "core/arch/pepx/asmb/pep_dialect.hpp"
+#include "core/arch/pepx/isa/pep_registers.hpp"
+#include "core/arch/riscv/isa/rv_base.hpp"
+#include "core/formats/dwarf/abbrev.hpp"
+#include "core/formats/dwarf/call_frame.hpp"
+#include "core/formats/dwarf/die_cu.hpp"
+#include "core/formats/dwarf/enum_names.hpp"
 #include "core/formats/dwarf/line_program.hpp"
 #include "core/formats/dwarf/line_table.hpp"
+#include "core/formats/dwarf/print.hpp"
 #include "core/formats/elf/enum_names.hpp"
 #include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_relocations.hpp"
@@ -54,6 +63,9 @@ int ReadElfTask::run() {
   if (_opts.notes) ok &= notes(*file);
   if (_opts.relocs) ok &= relocs(*file);
   if (_opts.debug_line) ok &= debug_line(*file);
+  if (std::ranges::contains(_opts.debug_dump, "abbrev")) ok &= debug_abbrev(*file);
+  if (std::ranges::contains(_opts.debug_dump, "info")) ok &= debug_info(*file);
+  if (std::ranges::contains(_opts.debug_dump, "frames")) ok &= debug_frames(*file);
   if (!_opts.dump_strs.empty()) ok &= dump_strs(*file);
   if (!_opts.dump_hex.empty()) ok &= dump_hex(*file);
   return ok ? 0 : 1;
@@ -328,6 +340,11 @@ bool ReadElfTask::relocs(const pepp::bts::AnyInputElf &file) const {
 }
 
 namespace {
+bool report_read_failure(std::string_view what, std::string_view why) {
+  std::cerr << "Failed to read " << what << ": " << why << std::endl;
+  return false;
+}
+
 // Print the source line program in the layout of GNU readelf -wL, without its View column. In an ET_REL, addresses are
 // section offsets, so a Section column follows.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
@@ -335,14 +352,10 @@ bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
   const pepp::bts::ElfLineSection line(elf);
   const auto units = line.units();
   if (units.begin() == units.end()) return true;
-  const auto fail = [](const std::string &why) {
-    std::cerr << "Failed to read line table: " << why << std::endl;
-    return false;
-  };
   const auto absolute = bits::to_underlying(pepp::bts::SectionIndices::SHN_ABS);
   std::cout << "Contents of the .debug_line section:\n";
   for (const auto &unit : units) {
-    if (!unit) return fail(unit.error());
+    if (!unit) return report_read_failure("line table", unit.error());
     const auto &files = unit->header.files;
     const auto file = [&](u64 index) -> std::string_view {
       return index < files.size() ? std::string_view(files[index].path) : "<unknown>";
@@ -353,7 +366,7 @@ bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
     // Fit the longest name instead of padding to GNU's 32 characters.
     size_t name_width = std::string_view("File name").size();
     for (auto it = rows.begin(); it != rows.end(); ++it) {
-      if (!*it) return fail(it->error());
+      if (!*it) return report_read_failure("line table", it->error());
       sections |= line.section_of(*unit, it.address_operand()) != absolute;
       name_width = std::max(name_width, file((*it)->file).size());
     }
@@ -381,6 +394,173 @@ bool print_line_table(const pepp::bts::PackedElf<B, E> &elf) {
 
 bool ReadElfTask::debug_line(const pepp::bts::AnyInputElf &file) const {
   return std::visit([](const auto &elf) { return print_line_table(*elf); }, file);
+}
+
+namespace {
+// Print .debug_abbrev in the layout of GNU readelf --debug-dump=abbrev.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
+bool print_abbreviations(const pepp::bts::PackedElf<B, E> &elf) {
+  pepp::bts::ByteCursor c{pepp::bts::section_bytes(elf, ".debug_abbrev")};
+  if (c.remaining() == 0) return true;
+  std::cout << "Contents of the .debug_abbrev section:\n\n";
+  while (c.remaining() > 0) {
+    const auto offset = c.offset;
+    const auto table = pepp::bts::parse_abbreviations(c);
+    if (!table) return report_read_failure("abbreviations", table.error());
+    if (!table->empty()) std::cout << fmt::format("  Number TAG ({})\n", pepp::bts::alternate_form_hex(offset));
+    for (const auto &[code, tag, children, attributes] : *table) {
+      const bool has_children = children == pepp::bts::ChildrenDetermination::DW_CHILDREN_yes;
+      std::cout << fmt::format("   {}      {}    [{}]\n", code, to_string(tag),
+                               has_children ? "has children" : "no children");
+      const auto print = [](const pepp::bts::AttributeSpecification &attribute) {
+        std::cout << fmt::format("    {:<18} {}\n", to_string(attribute.name), to_string(attribute.form));
+      };
+      std::ranges::for_each(attributes, print);
+      // GNU also prints the 0, 0 pair ending the attributes (Section 7.5.3).
+      print({});
+    }
+  }
+  std::cout << "\n";
+  return true;
+}
+} // namespace
+
+bool ReadElfTask::debug_abbrev(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_abbreviations(*elf); }, file);
+}
+
+namespace {
+std::string_view pep_register_name(u64 number) {
+  for (const auto &[reg, name] : pep::register_names)
+    if (pep::dwarf_register_number(reg) == number) return name;
+  return {};
+}
+
+// Numbers 0 to 31 are x0 to x31 ("DWARF Register Numbers" in the RISC-V ELF psABI).
+std::string_view riscv_register_name(u64 number) {
+  return number < riscv::ABINAMES.size() ? riscv::abiname(static_cast<u8>(number)) : std::string_view{};
+}
+
+pepp::bts::RegisterNameLookup register_name_lookup(pepp::bts::ElfMachineType machine) {
+  using enum pepp::bts::ElfMachineType;
+  switch (machine) {
+  case EM_PEP8: [[fallthrough]];
+  case EM_PEP9: [[fallthrough]];
+  case EM_PEP10: return pep_register_name;
+  case EM_RISCV: return riscv_register_name;
+  default: return [](u64) { return std::string_view{}; };
+  }
+}
+
+template <pepp::bts::ElfEndian E>
+void print_unit_header(size_t offset, const pepp::bts::PackedCompileUnitHeader<E> &header) {
+  using pepp::bts::alternate_form_hex;
+  const auto type = pepp::bts::UnitTypes(header.unit_type);
+  std::cout << fmt::format("  Compilation Unit @ offset {}:\n", alternate_form_hex(offset))
+            << fmt::format("   Length:        {} (32-bit)\n", alternate_form_hex(header.unit_length))
+            << fmt::format("   Version:       {}\n", u16(header.version))
+            << fmt::format("   Unit Type:     {} ({:x})\n", to_string(type), header.unit_type)
+            << fmt::format("   Abbrev Offset: {}\n", alternate_form_hex(header.debug_abbrev_offset))
+            << fmt::format("   Pointer Size:  {}\n", header.address_size);
+}
+
+// Print consecutive one-byte null entries up to an offset, each ending a chain of siblings (Section 2.3).
+void print_null_entries(u32 depth, u32 count, size_t end) {
+  for (; count > 0; --count, --depth) std::cout << fmt::format(" <{}><{:x}>: Abbrev Number: 0\n", depth, end - count);
+}
+
+template <pepp::bts::ElfEndian E>
+std::expected<void, std::string> print_entries(const pepp::bts::DebugInfoEntryReader<E> &unit, size_t unit_offset,
+                                               pepp::bts::RegisterNameLookup register_name) {
+  // Depth of the next entry if no null entry precedes it.
+  u32 depth = 0;
+  for (const auto &entry : unit) {
+    if (!entry) return std::unexpected(entry.error());
+    print_null_entries(depth, depth - entry->depth, entry->offset);
+    std::cout << fmt::format(" <{}><{:x}>: Abbrev Number: {} ({})\n", entry->depth, entry->offset,
+                             entry->abbreviation_code, to_string(entry->tag));
+    for (const auto &attribute : entry->attributes)
+      std::cout << fmt::format(
+          "    <{:x}>   {:<18}: {}\n", attribute.offset, to_string(attribute.name),
+          pepp::bts::attribute_string<E>(attribute, unit_offset, unit.address_size(), register_name));
+    depth = entry->depth + (entry->has_children ? 1 : 0);
+  }
+  print_null_entries(depth, depth, unit.end_offset());
+  return {};
+}
+
+// Print .debug_info in the layout of GNU readelf --debug-dump=info.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool print_debug_info(const pepp::bts::PackedElf<B, E> &elf) {
+  const auto info = pepp::bts::section_bytes(elf, ".debug_info");
+  if (info.empty()) return true;
+  const pepp::bts::CompileUnitReader<E> units(info, pepp::bts::section_bytes(elf, ".debug_abbrev"));
+  const auto register_name = register_name_lookup(pepp::bts::ElfMachineType(u16(elf.header.e_machine)));
+  std::cout << "Contents of the .debug_info section:\n\n";
+  for (size_t offset = 0; offset < info.size();) {
+    const auto header = pepp::bts::parse_compile_unit_header<E>(info, offset);
+    if (!header) return report_read_failure("debugging information", header.error());
+    print_unit_header(offset, header->first);
+    const auto unit = units.unit(offset);
+    if (!unit) return report_read_failure("debugging information", unit.error());
+    else if (const auto printed = print_entries(*unit, offset, register_name); !printed)
+      return report_read_failure("debugging information", printed.error());
+    offset = unit->end_offset();
+  }
+  std::cout << "\n";
+  return true;
+}
+} // namespace
+
+bool ReadElfTask::debug_info(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_debug_info(*elf); }, file);
+}
+
+namespace {
+void print_frame_header(const pepp::bts::CallFrameEntry &entry) {
+  const auto &cie = entry.cie;
+  // GNU also pads the length to the size of an address.
+  std::cout << fmt::format("\n{:08x} {:0{}x} ", entry.offset, entry.length, 2 * cie.address_size);
+  if (const auto &fde = entry.fde) {
+    std::cout << fmt::format("{0:08x} FDE cie={0:08x} pc={1}..{2}\n", fde->cie_pointer,
+                             pepp::bts::address_string(fde->initial_location, cie.address_size),
+                             pepp::bts::address_string(fde->initial_location + fde->address_range, cie.address_size));
+  } else {
+    std::cout << fmt::format("{:08x} CIE\n", pepp::bts::cie_id)
+              << fmt::format("  Version:               {}\n", pepp::bts::cie_version)
+              << "  Augmentation:          \"\"\n"
+              << fmt::format("  Pointer Size:          {}\n", cie.address_size) << "  Segment Size:          0\n"
+              << fmt::format("  Code alignment factor: {}\n", cie.code_alignment_factor)
+              << fmt::format("  Data alignment factor: {}\n", cie.data_alignment_factor)
+              << fmt::format("  Return address column: {}\n\n", cie.return_address_register);
+  }
+}
+
+// Print .debug_frame in the layout of GNU readelf --debug-dump=frames.
+template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> bool print_frames(const pepp::bts::PackedElf<B, E> &elf) {
+  const auto frame = pepp::bts::section_bytes(elf, ".debug_frame");
+  if (frame.empty()) return true;
+  const auto register_name = register_name_lookup(pepp::bts::ElfMachineType(u16(elf.header.e_machine)));
+  std::cout << "Contents of the .debug_frame section:\n\n";
+  for (const auto &entry : pepp::bts::CallFrameReader<E>(frame)) {
+    if (!entry) return report_read_failure("call frame information", entry.error());
+    print_frame_header(*entry);
+    const auto &cie = entry->cie;
+    u64 location = entry->initial_location();
+    for (const auto &instruction : pepp::bts::CallFrameInstructionReader<E>(entry->instructions(), cie.address_size)) {
+      if (!instruction) return report_read_failure("call frame information", instruction.error());
+      location = pepp::bts::next_location(*instruction, cie, location);
+      const auto expression = pepp::bts::expression_string<E>(instruction->expression, cie.address_size, register_name);
+      std::cout << "  " << call_frame_instruction_string(*instruction, cie, location, expression, register_name)
+                << "\n";
+    }
+  }
+  std::cout << "\n";
+  return true;
+}
+} // namespace
+
+bool ReadElfTask::debug_frames(const pepp::bts::AnyInputElf &file) const {
+  return std::visit([](const auto &elf) { return print_frames(*elf); }, file);
 }
 
 namespace {

@@ -38,6 +38,9 @@ void pepp::tc::asmb_pep::accept(IRVisitor &visitor, const MachineIR *line) {
   case AnnotateDirective::TYPE: visitor.visit(static_cast<const AnnotateDirective *>(line)); break;
   case OrgDirective::TYPE: visitor.visit(static_cast<const OrgDirective *>(line)); break;
   case ConditionalDirective::TYPE: visitor.visit(static_cast<const ConditionalDirective *>(line)); break;
+  case FileDirective::TYPE: visitor.visit(static_cast<const FileDirective *>(line)); break;
+  case LocDirective::TYPE: visitor.visit(static_cast<const LocDirective *>(line)); break;
+  case SizeDirective::TYPE: visitor.visit(static_cast<const SizeDirective *>(line)); break;
   case InlineMacroDefinition::TYPE: visitor.visit(static_cast<const InlineMacroDefinition *>(line)); break;
   case MacroInstantiation::TYPE: visitor.visit(static_cast<const MacroInstantiation *>(line)); break;
   default: throw std::logic_error("Unknown IR line type");

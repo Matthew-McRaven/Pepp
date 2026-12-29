@@ -87,6 +87,7 @@ struct MemberDeclarator {
   // Unset for an unnamed bit-field.
   std::optional<Token> name = {};
   QualifiedType type;
+  QualifiedType type_as_written;
   EntityAttribute deprecated = {};
 };
 
@@ -94,10 +95,12 @@ struct MemberDeclarator {
 // Read a declarator and return its name and derived type. If the next token is ':', consume nothing and return the base
 // type.
 MemberDeclarator parse_optional_declarator(ParserState &parser, const QualifiedType &base) {
-  if (next_is(parser.tokens, Punct::Colon)) return MemberDeclarator{.type = base};
+  if (next_is(parser.tokens, Punct::Colon))
+    return MemberDeclarator{.type = parser.ctx.types().canonical_type(base), .type_as_written = base};
   const auto declarator = parse_declarator(parser, DeclaratorName::Required);
   report_misplaced_attributes(declarator.attributes, AttributeSubject::Member, parser.ctx);
-  return MemberDeclarator{declarator.name, derive_type(base, declarator.chunks, parser.ctx),
+  const auto type_as_written = derive_type(base, declarator.chunks, parser.ctx);
+  return MemberDeclarator{declarator.name, parser.ctx.types().canonical_type(type_as_written), type_as_written,
                           declarator.attributes.entity.deprecated};
 }
 
@@ -123,7 +126,7 @@ u16 parse_bit_field_width(ParserState &parser, const MemberDeclarator &declarato
 void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &specifiers,
                              const EntityAttributes &attributes, MemberList &list) {
   const auto declarator = parse_optional_declarator(parser, specifiers.type);
-  const auto &[name, type, deprecated] = declarator;
+  const auto &[name, type, type_as_written, deprecated] = declarator;
   const Token *colon = match(parser.tokens, Punct::Colon);
   // Only a bit-field may lack a name, so an unnamed member has a ':'.
   const Token &name_or_colon = name ? *name : *colon;
@@ -151,6 +154,7 @@ void parse_member_declarator(ParserState &parser, const DeclarationSpecifiers &s
               .type = type,
               .width = width,
               .alignment = specifiers.alignment,
+              .type_as_written = type_as_written,
               .deprecated = entity_attributes.deprecated},
              name_or_colon, name_or_colon.text);
   if (is_flexible) list.flexible_name = *name;
@@ -175,7 +179,9 @@ void parse_member_declaration(ParserState &parser, MemberList &list) {
       attributes, is_anonymous ? AttributeSubject::AttributeDeclaration : AttributeSubject::Member, parser.ctx);
   if (is_anonymous) {
     if (const auto error = underaligned_error(specifiers, specifiers.type.type, parser.ctx.layout())) throw *error;
-    add_member(parser.ctx, list, {.type = specifiers.type, .alignment = specifiers.alignment}, specifiers.type_site);
+    add_member(parser.ctx, list,
+               {.type = specifiers.type, .alignment = specifiers.alignment, .type_as_written = specifiers.type},
+               specifiers.type_site);
   } else {
     parse_member_declarator(parser, specifiers, {}, list);
     parse_remaining_declarators(

@@ -165,3 +165,25 @@ TEST_CASE("IL global value numbering uses branch conditions and folds jumps",
   CHECK(counter_value(jumps_record, GlobalValueNumberingCounter::JumpsFolded) == 3);
   CHECK_NOTHROW(run_pass(*jumps_record.text, pepp::tc::Pass::GlobalCodeMotion, TACForm::NonStrictSSA));
 }
+
+TEST_CASE("IL global value numbering merges source locations", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::support;
+  Module module;
+  SourceFileTable sources;
+  Function &fn = parse_function(R"(define @f(%x: i16) -> i16 {
+^start:
+  %a = add %x, 1 {loc = ["f.c", 2, 1]} : (i16, i16) -> i16
+  %b = add %x, 1 : (i16, i16) -> i16
+  ret %b
+}
+)",
+                                module, sources);
+  std::vector<Ins> &ins = fn.entry()->ins;
+  const SourceLocation source = fn.locations[ins[0].location().value].source;
+  ins[0].set_location(fn.get_location({source, DebugScopeID{1}}));
+  ins[1].set_location(fn.get_location({source, DebugScopeID{2}}));
+  run_module_pass(module, sources, pepp::tc::Pass::GlobalValueNumbering, TACForm::SSA);
+
+  // The two instructions share a line, but no scope.
+  CHECK(fn.locations[ins[0].location().value] == DebugLocation{source});
+}

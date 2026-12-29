@@ -186,8 +186,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
   case D::EXPORT: {
     auto arg = parse_identifier_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    const auto entry = _symtab->reference(std::get<asmb::SymbolReference>(arg).target.symbol->name);
-    entry->binding = pepp::core::symbol::Binding::Global;
+    entry_of(arg)->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::EXPORT, Argument{arg});
   }
   case D::INPUT: {
@@ -207,6 +206,9 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
     return _ctx.make_line<AnnotateDirective>(AnnotateDirective::Which::SCALL, Argument{arg});
   }
   case D::SECTION: return parse_section(symbol);
+  case D::FILE: return parse_file(symbol);
+  case D::LOC: return parse_loc(symbol);
+  case D::SIZE: return parse_size(symbol);
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte2);
   case D::IF: return parse_if(symbol);
   case D::ELSEIF: return parse_elseif(symbol);

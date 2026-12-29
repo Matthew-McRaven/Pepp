@@ -83,6 +83,7 @@ define @main() -> i16 {
          .EXPORT k
 k:
          .WORD   0x0102
+         .SIZE   k, 2
 .L.str:
          .ASCII  "hi\0"
          .SECTION ".data", "rw"
@@ -91,13 +92,16 @@ k:
 a:
          .WORD   0xFFFF
          .WORD   0xFFFE
+         .SIZE   a, 4
 b:
          .BYTE   0x05
          .BLOCK  2
          .BLOCK  2
          .WORD   a+2
+         .SIZE   b, 7
          .SECTION ".bss", "rwz"
          .EXPORT z
 z:
-         .BLOCK  3)");
+         .BLOCK  3
+         .SIZE   z, 3)");
 }

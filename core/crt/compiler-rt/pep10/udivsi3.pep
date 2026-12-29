@@ -26,3 +26,4 @@ __udivsi3:CALL   __udivmodsi4
          LDWA    4,s
          LDWX    2,s
          RET
+         .SIZE   __udivsi3, .-__udivsi3
