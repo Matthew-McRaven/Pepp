@@ -20,25 +20,25 @@
 #include <catch/catch.hpp>
 #include <stdexcept>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/analysis/liveness.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/analysis/cfg.hpp"
+#include "core/compile/ir_tac/analysis/liveness.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
 
-  const auto build_conflicts = [](const ssa::Function &fn) {
-    const ssa::ControlFlowGraph cfg(fn);
-    const regalloc::InstructionLiveness liveness(fn, ssa::Liveness(fn, cfg));
-    const ssa::UseDefLists use_defs(fn);
-    const ssa::BaseOffsets base_offsets(fn, cfg, use_defs);
+  const auto build_conflicts = [](const tac::Function &fn) {
+    const tac::ControlFlowGraph cfg(fn);
+    const regalloc::InstructionLiveness liveness(fn, tac::Liveness(fn, cfg));
+    const tac::UseDefLists use_defs(fn);
+    const tac::BaseOffsets base_offsets(fn, cfg, use_defs);
     return regalloc::build_conflict_graph(fn, regalloc::build_instruction_cfg(fn), liveness, base_offsets, use_defs, 2);
   };
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%a: i16, %b: i16) -> i16 {
+  const tac::Function &fn = parse_function(R"(define @f(%a: i16, %b: i16) -> i16 {
 ^start:
   %s = add %a, %b : (i16, i16) -> i16
   %u = copy 1 : (i16) -> i16
@@ -58,7 +58,7 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
 
   // The parser assigns TmpIDs in order of first appearance. Nothing reads %unread (TmpID 6), and %v (TmpID 5), %arr
   // and %p (TmpIDs 9 and 10) have BaseOffsets entries, so none of the four has a variable.
-  using ssa::TmpID;
+  using tac::TmpID;
   CHECK(conflicts.tmps == std::vector<TmpID>{TmpID{1}, TmpID{2}, TmpID{3}, TmpID{4}, TmpID{7}, TmpID{8}});
 
   // %a, %b, %s, %u, %w and %x are variables 0 to 5.
@@ -75,8 +75,8 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
 
   // %l and %d are loads, since constants would have no variables. The comparison in ^test's brif keeps both live from
   // their writes.
-  ssa::Module cmp_module;
-  const ssa::Function &cmp_fn = parse_function(R"(form tac
+  tac::Module cmp_module;
+  const tac::Function &cmp_fn = parse_function(R"(form out_of_ssa
 define @f() {
 ^start:
   %l = load 2 : (i16) -> i16
@@ -97,8 +97,8 @@ define @f() {
 
   // Wide temporaries have no variables, so pass them directly. %a, %b, %s and %t are TmpIDs 1 to 4, listed with %s
   // first. %b dies at the instruction writing %s, and %s and %a die at the one writing %t.
-  ssa::Module wide_module;
-  const ssa::Function &wide = parse_function(R"(define @f(%a: i32, %b: i32) -> i32 {
+  tac::Module wide_module;
+  const tac::Function &wide = parse_function(R"(define @f(%a: i32, %b: i32) -> i32 {
 ^start:
   %s = add %a, %b : (i32, i32) -> i32
   %t = add %s, %a : (i32, i32) -> i32
@@ -106,17 +106,17 @@ define @f() {
 }
 )",
                                              wide_module, sources);
-  const ssa::ControlFlowGraph wide_flow(wide);
+  const tac::ControlFlowGraph wide_flow(wide);
   const auto wide_graph = regalloc::build_tmp_conflict_graph(
-      wide, regalloc::build_instruction_cfg(wide), regalloc::InstructionLiveness(wide, ssa::Liveness(wide, wide_flow)),
+      wide, regalloc::build_instruction_cfg(wide), regalloc::InstructionLiveness(wide, tac::Liveness(wide, wide_flow)),
       std::vector<TmpID>{TmpID{3}, TmpID{1}, TmpID{2}, TmpID{4}});
   const std::vector<std::vector<u32>> wide_neighbors{{1}, {0, 2}, {1}, {}};
   for (u32 position = 0; position < wide_neighbors.size(); ++position)
     CHECK(std::ranges::equal(wide_graph.neighbors(position), wide_neighbors[position]));
 
   // The live ranges of %t in ^then and ^else are not connected.
-  ssa::Module split_module;
-  const ssa::Function &split = parse_function(R"(define @f(%c: i16) -> i16 {
+  tac::Module split_module;
+  const tac::Function &split = parse_function(R"(define @f(%c: i16) -> i16 {
 ^start:
   brif %c, ^then, ^else
 

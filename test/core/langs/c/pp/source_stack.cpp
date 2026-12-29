@@ -32,7 +32,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   SourceStack sources(ctx, macros);
   auto tokens = lex_text(ctx, "F", ctx.short_arena());
   REQUIRE(tokens.size() == 1);
-  macros.add(tokens.front(), {});
+  macros.define(tokens.front(), {});
   Macro *original = macros.find(tokens.front());
   REQUIRE(original);
 
@@ -43,7 +43,7 @@ TEST_CASE("C source stack re-enables the original macro after redefinition",
   CHECK(original->disabled);
   CHECK(skipped.tok->dont_expand());
 
-  macros.add(tokens.front(), {});
+  macros.define(tokens.front(), {});
   const Macro *replacement = macros.find(tokens.front());
   REQUIRE(replacement);
   REQUIRE(replacement != original);

@@ -78,7 +78,7 @@ TagSpecifier parse_tag_definition(const CompileContext &ctx, ScopedSymbolTable &
     return parse_list();
   }();
   // Report errors inside the list before rejecting a redefinition, which only C23 allows.
-  if (was_defined && ctx.options().std < CStd::C23) throw redefinition();
+  if (was_defined && ctx.options().std < LangStandard::C23) throw redefinition();
   finish(list);
   // Point later notes at the first definition.
   if (!was_defined) symbols.define_tag(tag, {declared.type, name});

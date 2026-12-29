@@ -95,7 +95,7 @@ private:
     // Within one translation unit, C17 makes a record compatible only with itself (C17 6.2.7p1, as GCC applies it with
     // -std=c17). C23 also allows two complete structures, or two complete unions, with one tag and corresponding
     // members (C23 6.2.7p1).
-    if (_types.options().std < CStd::C23 || lhs.kind() != rhs.kind() || !lhs.tag() || lhs.tag() != rhs.tag() ||
+    if (_types.options().std < LangStandard::C23 || lhs.kind() != rhs.kind() || !lhs.tag() || lhs.tag() != rhs.tag() ||
         !lhs.is_complete() || !rhs.is_complete())
       return std::nullopt;
     // A member may point back to its record, so treat records already under comparison as compatible.
@@ -114,7 +114,7 @@ private:
     // Within one translation unit, C17 makes an enumeration compatible only with itself (C17 6.2.7p1). C23 also allows
     // defined enumerations with one tag. Their enumerators may match in any order, since C23 6.2.7p1 orders only
     // structure members. Both must have one underlying type, and both or neither a fixed one.
-    if (_types.options().std < CStd::C23 || !lhs.tag() || lhs.tag() != rhs.tag() || !lhs.is_defined() ||
+    if (_types.options().std < LangStandard::C23 || !lhs.tag() || lhs.tag() != rhs.tag() || !lhs.is_defined() ||
         lhs.has_fixed_underlying_type() != rhs.has_fixed_underlying_type() ||
         lhs.underlying_type() != rhs.underlying_type() ||
         !std::ranges::is_permutation(lhs.enumerators(), rhs.enumerators()))

@@ -41,8 +41,8 @@ TEST_CASE("C lowering warns when control reaches the end of a non-void function"
   CompileContext ctx(pep10_data_layout());
   const auto lower = [&](std::string_view source) {
     ctx.reset();
-    ssa::Module module;
-    lower_to_ssa(ctx, parse_source(ctx, std::string(source)), module);
+    tac::Module module;
+    lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);
   };
   for (const auto source : reached) {
     INFO(source);

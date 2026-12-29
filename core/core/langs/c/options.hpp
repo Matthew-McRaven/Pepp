@@ -24,7 +24,7 @@
 
 namespace pepp::tc::c {
 
-enum class CStd : u8 {
+enum class LangStandard : u8 {
   C89,
   C99,
   C11,
@@ -45,7 +45,7 @@ struct IncludeDir {
 inline constexpr std::string_view builtin_include_dir = "<built-in>";
 
 struct CompileOptions {
-  CStd std = CStd::C23;
+  LangStandard std = LangStandard::C23;
   // Set by -w. report() still records warnings, so a printer must drop them.
   bool suppress_warnings = false;
   bool warnings_as_errors = false;

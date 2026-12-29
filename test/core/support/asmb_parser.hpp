@@ -40,7 +40,7 @@ inline std::vector<std::string> diagnostics_in(const DiagnosticTable &diag) {
 
 // Returns the lines of the text. The test fails if the parser reports a diagnostic.
 template <typename Parser, typename... Options>
-std::span<MachineIR *const> parse(AsmbContext &ctx, std::string_view text, const Options &...options) {
+std::span<MachineIR *const> parse(asmb::Context &ctx, std::string_view text, const Options &...options) {
   DiagnosticTable diag;
   const auto lines = Parser(ctx, data(text), options...).parse(diag);
   CAPTURE(text);
@@ -49,7 +49,7 @@ std::span<MachineIR *const> parse(AsmbContext &ctx, std::string_view text, const
 }
 
 // Returns the only line of the text. The test fails unless it is a Line.
-template <typename Line, typename Parser> Line *parse_line(AsmbContext &ctx, std::string_view text) {
+template <typename Line, typename Parser> Line *parse_line(asmb::Context &ctx, std::string_view text) {
   const auto lines = parse<Parser>(ctx, text);
   CAPTURE(text);
   REQUIRE(lines.size() == 1);
@@ -60,7 +60,7 @@ template <typename Line, typename Parser> Line *parse_line(AsmbContext &ctx, std
 
 // Returns the diagnostics reported for the text.
 template <typename Parser, typename... Options>
-std::vector<std::string> parse_errors(AsmbContext &ctx, std::string_view text, const Options &...options) {
+std::vector<std::string> parse_errors(asmb::Context &ctx, std::string_view text, const Options &...options) {
   DiagnosticTable diag;
   (void)Parser(ctx, data(text), options...).parse(diag);
   return diagnostics_in(diag);

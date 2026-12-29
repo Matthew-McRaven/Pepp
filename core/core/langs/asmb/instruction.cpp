@@ -70,7 +70,7 @@ std::string escaped(std::string_view bytes, char delimiter) {
 }
 } // namespace
 
-u64 pepp::tc::serialized_size(const Operand &operand) {
+u64 pepp::tc::asmb::serialized_size(const Operand &operand) {
   const auto f = [](const auto &n) -> u64 {
     using T = std::decay_t<decltype(n)>;
     if constexpr (std::is_same_v<T, std::monostate>) return 0;
@@ -81,12 +81,12 @@ u64 pepp::tc::serialized_size(const Operand &operand) {
   return std::visit(f, operand);
 }
 
-const pepp::core::symbol::Entry *pepp::tc::lone_symbol(const Operand &operand) {
+const pepp::core::symbol::Entry *pepp::tc::asmb::lone_symbol(const Operand &operand) {
   const auto *reference = std::get_if<SymbolReference>(&operand);
   return reference && reference->target.addend == 0 ? reference->target.symbol : nullptr;
 }
 
-u64 pepp::tc::minimum_size(const Operand &operand, const core::symbol::LeafTable &symtab) {
+u64 pepp::tc::asmb::minimum_size(const Operand &operand, const core::symbol::LeafTable &symtab) {
   const auto f = [&](const auto &n) -> u64 {
     using T = std::decay_t<decltype(n)>;
     if constexpr (std::is_same_v<T, Immediate>) {
@@ -102,8 +102,8 @@ u64 pepp::tc::minimum_size(const Operand &operand, const core::symbol::LeafTable
   return std::visit(f, operand);
 }
 
-u32 pepp::tc::serialize(const Operand &operand, const core::symbol::LeafTable &symtab, bits::span<u8> dest,
-                        bits::Order dest_endian, u32 max_size) {
+u32 pepp::tc::asmb::serialize(const Operand &operand, const core::symbol::LeafTable &symtab, bits::span<u8> dest,
+                              bits::Order dest_endian, u32 max_size) {
   const auto f = [&](const auto &n) -> u32 {
     using T = std::decay_t<decltype(n)>;
     if constexpr (std::is_same_v<T, std::monostate>) return 0;
@@ -120,7 +120,7 @@ u32 pepp::tc::serialize(const Operand &operand, const core::symbol::LeafTable &s
   return std::visit(f, operand);
 }
 
-std::string pepp::tc::to_string(const Operand &operand) {
+std::string pepp::tc::asmb::to_string(const Operand &operand) {
   const auto f = [](const auto &n) -> std::string {
     using T = std::decay_t<decltype(n)>;
     if constexpr (std::is_same_v<T, std::monostate>) return std::string{};
@@ -142,7 +142,7 @@ std::string pepp::tc::to_string(const Operand &operand) {
 }
 
 std::expected<pepp::tc::expr::Value, pepp::tc::expr::EvaluationError>
-pepp::tc::evaluate(const Operand &operand, const core::symbol::LeafTable &symtab) {
+pepp::tc::asmb::evaluate(const Operand &operand, const core::symbol::LeafTable &symtab) {
   using Result = std::expected<expr::Value, expr::EvaluationError>;
   const auto f = [&](const auto &n) -> Result {
     using T = std::decay_t<decltype(n)>;
@@ -163,7 +163,7 @@ pepp::tc::evaluate(const Operand &operand, const core::symbol::LeafTable &symtab
   return std::visit(f, operand);
 }
 
-pepp::tc::expr::Value pepp::tc::symbol_value(const core::symbol::Entry &entry, expr::Type default_type) {
+pepp::tc::expr::Value pepp::tc::asmb::symbol_value(const core::symbol::Entry &entry, expr::Type default_type) {
   if (!entry.value) return {0, {default_type.bits, Unsigned}};
   auto value = entry.value->value();
   if (entry.is_constant()) {
@@ -173,7 +173,7 @@ pepp::tc::expr::Value pepp::tc::symbol_value(const core::symbol::Entry &entry, e
   return {value() & bits::mask(default_type.bits / 8), {default_type.bits, Unsigned}};
 }
 
-pepp::tc::expr::ValueOf pepp::tc::constants_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
+pepp::tc::expr::ValueOf pepp::tc::asmb::constants_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::EvaluatedSymbol {
     const auto entry = table->get(id.name);
     if (!entry) return {};
@@ -182,14 +182,14 @@ pepp::tc::expr::ValueOf pepp::tc::constants_of(const core::symbol::LeafTable &sy
   };
 }
 
-pepp::tc::expr::ValueOf pepp::tc::values_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
+pepp::tc::expr::ValueOf pepp::tc::asmb::values_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::EvaluatedSymbol {
     if (const auto entry = table->get(id.name)) return {(*entry)->state, symbol_value(**entry, default_type)};
     return {};
   };
 }
 
-pepp::tc::expr::TypeOf pepp::tc::types_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
+pepp::tc::expr::TypeOf pepp::tc::asmb::types_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::Type {
     if (const auto entry = table->get(id.name)) return symbol_value(**entry, default_type).type;
     return {default_type.bits, Unsigned};

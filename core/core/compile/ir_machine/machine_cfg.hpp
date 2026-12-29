@@ -42,7 +42,7 @@ bool takes_space(const MachineIR &line);
 struct LineControlFlow {
   // Must be FallThrough for a call.
   ControlFlow flow = ControlFlow::FallThrough;
-  Operand operand;
+  asmb::Operand operand;
   // The label of a direct branch, or null (e.g., for a label plus an offset).
   const core::symbol::Entry *branch_target = nullptr;
   // The label of the jump table read by the branch, or null.

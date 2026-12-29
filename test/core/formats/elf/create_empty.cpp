@@ -222,7 +222,7 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
     CHECK(symbols.get_symbols_num() == 7);
   }
   SECTION("Test relocations") {
-    // A mirror of "Pepp ASM codegen ELF" test
+    // A mirror of "Pepp ASM object code elf" test
     Packed elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP8, ElfABI::ELFOSABI_NONE);
     ensure_section_header_table(elf);
     auto strtab_idx = add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB);

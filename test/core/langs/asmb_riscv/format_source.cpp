@@ -24,20 +24,20 @@
 namespace {
 // Parse one line and format it. Failure to parse terminates test.
 std::string parse_format(const std::string &source) {
-  pepp::tc::AsmbContext ctx;
-  const auto lines = asmb_test::parse<pepp::tc::parser::RISCVParser>(ctx, source);
+  pepp::tc::asmb::Context ctx;
+  const auto lines = asmb_test::parse<pepp::tc::asmb_riscv::Parser>(ctx, source);
   REQUIRE(lines.size() == 1);
-  return pepp::tc::riscv_format_source(lines[0]);
+  return pepp::tc::asmb_riscv::format_source(lines[0]);
 }
 
 // Parse a multi-line program and format every line, joined by '\n'.
 std::string parse_format_all(const std::string &source) {
-  pepp::tc::AsmbContext ctx;
-  const auto lines = asmb_test::parse<pepp::tc::parser::RISCVParser>(ctx, source);
+  pepp::tc::asmb::Context ctx;
+  const auto lines = asmb_test::parse<pepp::tc::asmb_riscv::Parser>(ctx, source);
   std::string ret;
   for (size_t it = 0; it < lines.size(); it++) {
     if (it != 0) ret += '\n';
-    ret += pepp::tc::riscv_format_source(lines[it]);
+    ret += pepp::tc::asmb_riscv::format_source(lines[it]);
   }
   return ret;
 }

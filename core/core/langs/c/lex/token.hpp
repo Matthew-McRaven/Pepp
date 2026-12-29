@@ -59,22 +59,22 @@ struct Token : lex::TokenHeader {
   std::string_view decoded_str;
 
   constexpr bool is_ident(IdentID id) const noexcept {
-    return category == lex::TokenCategory::Ident && ident_id() == id;
+    return category == lex::TokenCategory::Identifier && ident_id() == id;
   }
   constexpr bool is_ident(PPIdent ident) const noexcept { return is_ident(id_of(ident)); }
   constexpr bool is_hash_at_bol() const noexcept { return at_bol() && is_punct(Punct::Hash); }
   constexpr Punct punct() const noexcept { return subcategory<Punct>(); }
   constexpr LiteralEncoding encoding() const noexcept { return subcategory<LiteralEncoding>(); }
   constexpr LexError lex_error() const noexcept { return subcategory<LexError>(); }
-  // Meaningful only for TokenCategory::Ident.
+  // Meaningful only for TokenCategory::Identifier.
   constexpr IdentID ident_id() const noexcept { return IdentID{static_cast<u32>(value)}; }
-  constexpr bool dont_expand() const noexcept { return has_flag(CTokenFlag::DontExpand); }
-  constexpr void set_dont_expand(bool on = true) noexcept { set_flag(CTokenFlag::DontExpand, on); }
+  constexpr bool dont_expand() const noexcept { return has_flag(TokenFlag::DontExpand); }
+  constexpr void set_dont_expand(bool on = true) noexcept { set_flag(TokenFlag::DontExpand, on); }
 };
 
 static_assert(std::is_trivially_destructible_v<Token>);
 
-// Formats a token for diagnostics and tests (e.g., Ident(x)).
+// Formats a token for diagnostics and tests (e.g., Identifier(x)).
 std::string token_repr(const Token &tok);
 
 } // namespace pepp::tc::c

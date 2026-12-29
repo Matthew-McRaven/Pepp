@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/ir_tac/ref.hpp"
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/types/type_table.hpp"
@@ -25,6 +25,6 @@
 namespace pepp::tc::c {
 
 // Returns the IL type of a structure or union, an array of bytes with the record's size and alignment.
-ssa::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site);
+tac::TypeID get_or_create_record_type(ModuleState &state, const RecordType &record, SourceSite site);
 
 } // namespace pepp::tc::c

@@ -28,9 +28,9 @@ namespace asmb_test {
 
 using namespace pepp::tc;
 
-template <typename Config = Pep10DriverConfig>
-DriverResult assemble(std::string text, const FormattingConfig &formatting = {}) {
-  return pepp::tc::assemble(DriverConfig{Config{}}, formatting, std::move(text));
+template <typename Config = Pep10DriverOptions>
+DriverResult assemble(std::string text, const FormattingOptions &formatting = {}) {
+  return pepp::tc::assemble(DriverOptions{Config{}}, formatting, std::move(text));
 }
 
 // Returns a copy of a section's bytes.

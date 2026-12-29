@@ -33,7 +33,7 @@
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/span.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 
 // The listings an assembly can produce.
 enum class ListingKind : u8 {
@@ -102,4 +102,4 @@ std::expected<std::vector<std::string>, std::string> format_listing(const pepp::
 std::expected<std::vector<std::string>, std::string>
 format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows, const Listing &listing);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

@@ -25,15 +25,15 @@
 namespace pepp::tc::backend::pep10 {
 
 namespace {
-u32 alloc_size(const ssa::Function &fn, const ssa::Ins &ins, u32 max_align) {
+u32 alloc_size(const tac::Function &fn, const tac::Ins &ins, u32 max_align) {
   // Calls keep the stack pointer aligned only to max_align.
   if (ins.op.alignment() > max_align)
     throw std::logic_error("compute_frame_layout: an alloc is aligned above max_align");
-  else return static_cast<u32>(ssa::integer_constant(fn, ins.args[0]).value());
+  else return static_cast<u32>(tac::integer_constant(fn, ins.args[0]).value());
 }
 
-ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::TmpID result,
-                           const ssa::UseDefLists &use_defs) {
+ObjectLayout result_layout(const tac::Module &module, tac::TypeID type, tac::TmpID result,
+                           const tac::UseDefLists &use_defs) {
   const ObjectLayout layout = module.types.at(type.value).layout;
   // Code finds the memory by the temporary's BaseOffsets entry, which requires a single definition.
   if (use_defs.def_count(result) != 1)
@@ -45,8 +45,8 @@ ObjectLayout result_layout(const ssa::Module &module, ssa::TypeID type, ssa::Tmp
 } // namespace
 
 FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regalloc::RegisterAssignment &assignment) {
-  const ssa::Function &fn = info.fn;
-  const ssa::Module &module = info.module;
+  const tac::Function &fn = info.fn;
+  const tac::Module &module = info.module;
   const u32 max_align = module.layout.max_align;
   FrameLayout ret{std::vector<std::optional<u32>>(fn.tmps.size())};
   const auto place = [&](u32 tmp, u32 size, u32 align) {
@@ -55,11 +55,11 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
     ret.size += size;
   };
 
-  for (const ssa::Block *block : fn.blocks)
-    for (const ssa::Ins &ins : block->ins)
-      if (ins.op.opcode == ssa::Opcode::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
-      else if (ins.op.opcode == ssa::Opcode::Call && ins.to) {
-        if (const ssa::TypeID type = ssa::call_site(fn, ins).signature.result.aggregate) {
+  for (const tac::Block *block : fn.blocks)
+    for (const tac::Ins &ins : block->ins)
+      if (ins.op.opcode == tac::Opcode::Alloc) place(ins.to.index, alloc_size(fn, ins, max_align), ins.op.alignment());
+      else if (ins.op.opcode == tac::Opcode::Call && ins.to) {
+        if (const tac::TypeID type = tac::call_site(fn, ins).signature.result.aggregate) {
           const ObjectLayout layout = result_layout(module, type, ins.to.tmp_id(), info.use_defs);
           place(ins.to.index, layout.size, layout.align);
         }
@@ -72,19 +72,19 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
     if (!locations.arguments[i].reg)
       stack_offsets[fn.entry()->params.at(i).value] = locations.arguments[i].stack_offset;
 
-  std::vector<ssa::TmpID> in_memory;
+  std::vector<tac::TmpID> in_memory;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
-    const ssa::TmpID id{tmp};
+    const tac::TmpID id{tmp};
     if (!stack_offsets[tmp] && !info.use_defs.uses(id).empty() && !assignment.registers[tmp] &&
         !info.base_offsets.find(id) && !info.equivalent_memory[tmp])
       in_memory.push_back(id);
   }
-  const std::vector<std::vector<ssa::TmpID>> slots =
+  const std::vector<std::vector<tac::TmpID>> slots =
       color_slots(fn, info.instruction_cfg, info.liveness, info.loops, in_memory);
-  for (const std::vector<ssa::TmpID> &slot : slots) {
-    const u32 size = ssa::size_of(fn.tmps[slot.front().value].cls);
+  for (const std::vector<tac::TmpID> &slot : slots) {
+    const u32 size = tac::size_of(fn.tmps[slot.front().value].cls);
     const u32 offset = bits::align_up(ret.size, std::min(size, max_align));
-    for (const ssa::TmpID tmp : slot) ret.offsets[tmp.value] = offset;
+    for (const tac::TmpID tmp : slot) ret.offsets[tmp.value] = offset;
     ret.size = offset + size;
   }
   ret.size = bits::align_up(ret.size, max_align);

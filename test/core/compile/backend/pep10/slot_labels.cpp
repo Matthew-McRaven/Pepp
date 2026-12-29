@@ -28,7 +28,7 @@
 TEST_CASE("Pep/10 slot labels", "[scope:core][scope:core.compile][scope:core.compile.backend][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   parse_module(R"(define @f(%n: i16, %m: i16) {
 ^start:
@@ -48,9 +48,9 @@ define @g(%m: i16) {
 }
 )",
                module, sources);
-  const ssa::Function &fn = *module.functions[0];
-  AsmbContext ctx;
-  StreamerBase streamer(ctx);
+  const tac::Function &fn = *module.functions[0];
+  asmb::Context ctx;
+  asmb::StreamerBase streamer(ctx);
   regalloc::RegisterAssignment assignment{std::vector<regalloc::RegisterID>(fn.tmps.size())};
   auto labels = backend::pep10::create_slot_labels(
       backend::pep10::compute_frame_layout(lowering_info(fn, module), assignment), ctx);
@@ -67,7 +67,7 @@ define @g(%m: i16) {
   CHECK(labels[i]->name == "i");
   CHECK(frame.offsets[a] == frame.offsets[b]);
   // These keep .L labels, since @g has an %m too, @x is a symbol, and %a and %b share a slot.
-  for (const std::size_t tmp : {m, x, a, b}) CHECK(is_local_label(*labels[tmp]));
+  for (const std::size_t tmp : {m, x, a, b}) CHECK(asmb::is_local_label(*labels[tmp]));
   REQUIRE(ctx.lines().size() == 5);
   const auto comment_of = [&](std::size_t line) {
     const auto *comment = ctx.lines()[line]->typed_attribute<Comment>();

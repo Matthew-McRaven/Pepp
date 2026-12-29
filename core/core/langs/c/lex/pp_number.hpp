@@ -46,7 +46,7 @@
 
 namespace pepp::tc::c {
 
-enum class CStd : u8;
+enum class LangStandard : u8;
 
 // Returns true if a sign directly after an exponent letter belongs to a pp-number (e.g., 1e+2, 0x1p-3).
 constexpr bool is_exponent_sign(char c, char previous) noexcept {
@@ -54,6 +54,6 @@ constexpr bool is_exponent_sign(char c, char previous) noexcept {
 }
 
 // Return the length in bytes of the preprocessing number at the start of the text.
-std::size_t pp_number_length(std::string_view text, CStd standard) noexcept;
+std::size_t pp_number_length(std::string_view text, LangStandard standard) noexcept;
 
 } // namespace pepp::tc::c

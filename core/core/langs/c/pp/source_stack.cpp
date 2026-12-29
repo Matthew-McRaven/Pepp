@@ -128,7 +128,7 @@ SourceStack::InputToken SourceStack::read() {
   auto &list = std::get<ListSource>(_sources.back());
   Token *tok = &list.tokens[list.index++];
   // An occurrence of a disabled macro stays ineligible after the replacement list ends.
-  if (_disabled_macro_count != 0 && tok->category == TokenCategory::Ident) {
+  if (_disabled_macro_count != 0 && tok->category == TokenCategory::Identifier) {
     const Macro *macro = _macros.find(*tok);
     if (macro && macro->disabled) tok->set_dont_expand();
   }

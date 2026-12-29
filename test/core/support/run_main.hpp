@@ -33,7 +33,7 @@
 // Assembles the source and links it, with any other input, into a user program.
 inline pepp::tc::ExecutableResult assemble_user(std::string source, std::optional<pepp::link::LinkInput> input) {
   pepp::tc::ExecutableSpec spec;
-  spec.sources.push_back(pepp::tc::AssemblySource{"user.pep", pepp::tc::Pep10DriverConfig{}, {}, std::move(source)});
+  spec.sources.push_back(pepp::tc::AssemblySource{"user.pep", pepp::tc::Pep10DriverOptions{}, {}, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   if (input) spec.link.inputs.push_back(std::move(*input));
   return pepp::tc::assemble_and_link(std::move(spec));
@@ -95,5 +95,5 @@ inline RunResult run_main(std::string_view text, pepp::bts::PackedInputArchive l
 // Fails the test if the object has errors.
 inline RunResult run_main(std::string_view text, pepp::tc::DriverResult object) {
   REQUIRE(object.ok());
-  return run_main(text, pepp::link::LinkInput{pepp::tc::to_input_elf(*object.elf())});
+  return run_main(text, pepp::link::LinkInput{pepp::tc::asmb::to_input_elf(*object.elf())});
 }

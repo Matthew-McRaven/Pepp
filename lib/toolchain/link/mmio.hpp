@@ -27,7 +27,7 @@ const ELFIO::section *getMMIONoteSection(const ELFIO::elfio &elf);
 // If no MMIO note section, will create.
 ELFIO::section *addMMIONoteSection(ELFIO::elfio &elf);
 
-using IO = pepp::tc::IO;
+using IO = pepp::tc::asmb::IO;
 void addMMIODeclarations(ELFIO::elfio &elf, ELFIO::section *symTab, std::vector<IO> mmios);
 // Mark the following symbol as the starting symbol for an memory-mapped IDE controller.
 void addIDEDeclaration(ELFIO::elfio &elf, ELFIO::section *symTab, std::string symbol);

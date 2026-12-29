@@ -18,14 +18,14 @@
 #pragma once
 #include "core/integers.h"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb_pep {
 // Intentionally NOT an AAttribute, because I do not want it stored in my primary IR.
 // I want it stored in a side table
-struct PeppAddress {
+struct Address {
   using Type = u16;
-  PeppAddress(u16 address, u16 size, u16 section) : address(address), size(size), section(section) {}
+  Address(u16 address, u16 size, u16 section) : address(address), size(size), section(section) {}
   u16 address = 0, size = 0;
   u16 section = 0;
 };
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep

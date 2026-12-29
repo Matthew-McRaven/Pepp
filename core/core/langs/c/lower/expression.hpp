@@ -17,48 +17,48 @@
 
 #pragma once
 
-#include "core/compile/ir_ssa/operation.hpp"
-#include "core/compile/ir_ssa/ref.hpp"
+#include "core/compile/ir_tac/operation.hpp"
+#include "core/compile/ir_tac/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/lower/function_state.hpp"
 #include "core/langs/c/lower/types.hpp"
 
 namespace pepp::tc::c {
 
-// Places the instructions computing an rvalue of integer, pointer or void type, and returns the Ref holding the result,
-// or the null Ref for void. For a record assignment, call or comma operation, the Ref holds the address of the record.
-ssa::Ref lower_expression(FunctionState &state, const Expression &expression);
+// Appends the code computing an rvalue of integer, pointer or void type, and returns the Ref holding the result, or the
+// null Ref for void. For a record assignment, call or comma operation, the Ref holds the address of the record.
+tac::Ref lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
-ssa::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand);
+tac::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand);
 
 // Returns the address of a record expression's value. An lvalue yields its own address, not that of a copy.
-ssa::Ref lower_record_value(FunctionState &state, const Expression &expression);
+tac::Ref lower_record_value(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a scalar's value, the null Ref for void, or the address of a record or a discarded array lvalue.
-ssa::Ref lower_any_expression(FunctionState &state, const Expression &expression);
+tac::Ref lower_any_expression(FunctionState &state, const Expression &expression);
 
-ssa::Ref symbol_address(FunctionState &state, bts::StringID symbol);
+tac::Ref symbol_address(FunctionState &state, bts::StringID symbol);
 
-// Places an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 places nothing.
-ssa::Ref place_offset_address(FunctionState &state, ssa::Ref base, u64 offset);
+// Appends an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 appends nothing.
+tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset);
 
-// Places a blit copying a record or array. A blit has no flags, so the type must not be volatile.
-void place_aggregate_copy(FunctionState &state, ssa::Ref source, ssa::Ref destination, QualifiedType type,
-                          SourceSite site);
+// Appends a blit copying a record or array. A blit has no flags, so the type must not be volatile.
+void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref destination, QualifiedType type,
+                           SourceSite site);
 
-// Places a copy of a record expression into the object at an address.
-void lower_record_initializer(FunctionState &state, const Expression &initializer, ssa::Ref destination,
+// Appends a copy of a record expression into the object at an address.
+void lower_record_initializer(FunctionState &state, const Expression &initializer, tac::Ref destination,
                               QualifiedType type);
 
 // The object designated by an lvalue (C23 6.3.2.1p1).
 struct LValue {
-  ssa::Ref address;
+  tac::Ref address;
   ObjectAccess access;
-  ssa::MemFlags flags;
+  tac::MemFlags flags;
 };
 
-// Places a Store of a value to the object designated by an lvalue, with the size and flags of the access.
-void place_store(FunctionState &state, ssa::Ref value, const LValue &target);
+// Appends a Store of a value to the object designated by an lvalue, with the size and flags of the access.
+void append_store(FunctionState &state, tac::Ref value, const LValue &target);
 
 } // namespace pepp::tc::c

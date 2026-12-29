@@ -104,16 +104,16 @@ using DiagnosticCode =
     std::variant<LinkCode, bts::InputGroupError::Code, bts::ArchiveError::Code, SymbolCode, RelocationCode>;
 std::string_view to_string(const DiagnosticCode &code);
 
-// Index of an input in LinkConfig::inputs, for problems found before the input has a file ID.
-using ConfigInputID = bts::OpaqueHandle<struct ConfigInputTag, u32>;
+// Index of an input in LinkOptions::inputs, for problems found before the input has a file ID.
+using LinkInputID = bts::OpaqueHandle<struct LinkInputTag, u32>;
 // A byte offset within an input file
-struct ConfigInputOffset {
-  ConfigInputID input;
+struct LinkInputOffset {
+  LinkInputID input;
   u32 offset = 0;
-  bool operator==(const ConfigInputOffset &) const = default;
+  bool operator==(const LinkInputOffset &) const = default;
 };
 
-// A problem with a linker script, which has no ConfigInputID. If location is invalid, the problem is with the whole
+// A problem with a linker script, which has no LinkInputID. If location is invalid, the problem is with the whole
 // file. If message is empty, the diagnostic's code describes the problem.
 struct ScriptMessage {
   std::string file;
@@ -171,10 +171,9 @@ struct OverlappingSections {
 
 // What entity caused the error? monostate means the diagnostic can't be narrowed down to an item like a symbol or a
 // file offset.
-using DiagnosticSubject = std::variant<std::monostate, ConfigInputID, ConfigInputOffset, ScriptMessage,
+using DiagnosticSubject = std::variant<std::monostate, LinkInputID, LinkInputOffset, ScriptMessage,
                                        bts::InputElfSymbolHandle, InputSymbolID, SymbolConflict, EntryFallback,
-                                       RelocationSite, UndefinedReference, OutsideAddressSpace,
-                                       OverlappingSections>;
+                                       RelocationSite, UndefinedReference, OutsideAddressSpace, OverlappingSections>;
 
 struct Diagnostic {
   Severity severity;

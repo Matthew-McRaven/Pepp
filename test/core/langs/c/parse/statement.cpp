@@ -125,12 +125,12 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps",
                  to_string(LabelRedefinition, "L"), to_string(UndeclaredLabel, "M"));
 
   CompileOptions options;
-  options.std = CStd::C89;
+  options.std = LangStandard::C89;
   CompileContext c89(rv32_data_layout(), options);
   parse_source(c89, "void g(void) { for (int i = 0;;) ; }\n");
   check_messages(c89, ForDeclarationRequiresC99);
 
-  options.std = CStd::C17;
+  options.std = LangStandard::C17;
   CompileContext c17(rv32_data_layout(), options);
   parse_source(c17, "void h(void) { switch (0) { case 0: int y; case 1: } }\n");
   check_messages(c17, LabelFollowedByDeclarationRequiresC23, LabelEndOfCompoundStatementRequiresC23);

@@ -21,9 +21,9 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#include "core/compile/ir_ssa/opcode.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/ir_tac/opcode.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_io.hpp"
@@ -33,22 +33,22 @@
 namespace {
 using namespace pepp::tc;
 
-DriverResult compile_string(std::string source, const c::CDriverOptions &options) {
+DriverResult compile_string(std::string source, const CDriverOptions &options) {
   c::CompileContext ctx(pep10_data_layout());
   c::Preprocessor pp(ctx);
-  return c::compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
+  return compile(ctx, pp, pp.open_string("main.c", std::move(source)), options);
 }
 } // namespace
 
 TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
   const std::string source = "int f(int x) { int y = x; return y; }\n";
   std::string il;
-  c::CDriverOptions options{
-      .level = ssa::OptimizationLevel::O1, .opt_bisect = {.intervals = pepp::core::IntervalSet<u32>{}}, .il = &il};
+  CDriverOptions options{
+      .level = tac::OptimizationLevel::O1, .opt_bisect = {.intervals = pepp::core::IntervalSet<u32>{}}, .tac = &il};
 
   auto unoptimized = compile_string(source, options);
   CHECK(unoptimized.elf() != nullptr);
-  CHECK(il.contains(ssa::opcode_info(ssa::Opcode::Alloc).name));
+  CHECK(il.contains(tac::opcode_info(tac::Opcode::Alloc).name));
 
   // No row covers line 3, and the whole return statement gets line 5.
   auto located = compile_string("int g(int);\nint f(int n) {\n  int sum;\n  sum = g(n);\n  return\n    sum;\n}\n",
@@ -63,13 +63,13 @@ TEST_CASE("C driver", "[scope:core][scope:core.driver][kind:int][arch:pep10]") {
     if (lines.empty() || lines.back() != row.line) lines.push_back(row.line);
   CHECK(lines == std::vector<u32>{2, 4, 5});
 
-  observe::PassLog log;
+  remarks::PassLog log;
   options.opt_bisect.intervals->insert(1, 3);
   options.log = &log;
   auto partly_optimized = compile_string(source, options);
   CHECK(partly_optimized.elf() != nullptr);
   // Run 0 holds the input.
-  CHECK(log.runs.size() == 1 + ssa::default_passes(options.level, pep10_data_layout(), options.opt_bisect).size());
+  CHECK(log.runs.size() == 1 + tac::default_passes(options.level, pep10_data_layout(), options.opt_bisect).size());
 
   options.needs_object = false;
   options.log = nullptr;

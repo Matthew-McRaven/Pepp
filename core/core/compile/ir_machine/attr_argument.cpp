@@ -4,12 +4,12 @@
 
 int pepp::tc::Argument::type() const { return TYPE; }
 
-pepp::tc::Argument::Argument(Operand operand) : operand(operand) {}
+pepp::tc::Argument::Argument(asmb::Operand operand) : operand(operand) {}
 
 std::string pepp::tc::Argument::string() const { return to_string(operand); }
 
 u64 pepp::tc::Argument::immediate_value() const {
-  const auto *immediate = std::get_if<Immediate>(&operand);
+  const auto *immediate = std::get_if<asmb::Immediate>(&operand);
   if (!immediate) throw std::logic_error("Argument is not an immediate");
   return immediate->value & bits::mask(immediate->size);
 }

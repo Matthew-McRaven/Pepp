@@ -22,7 +22,7 @@
 
 namespace pepp::tc::c {
 
-// Places the instructions of the statement, and a terminator if it ends the current block.
+// Appends the instructions of the statement, and sets a terminator if it ends the current block.
 void lower_statement(FunctionState &state, const Statement &statement);
 
 void lower_compound_statement(FunctionState &state, const CompoundStatement &compound);

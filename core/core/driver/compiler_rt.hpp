@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/formats/ar/packed_archive.hpp"
 #include "core/io/filesystem_provider.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 
 namespace pepp::tc {
 struct LinkedOS;

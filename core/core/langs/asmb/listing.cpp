@@ -46,8 +46,8 @@ std::expected<bits::span<const u8>, std::string> row_bytes(const PackedElf<B, E>
 }
 
 // Place the address and object code columns before the text, and continue object code onto further rows.
-std::vector<std::string> source_rows(pepp::tc::ListingStyle style, std::optional<u64> start, bits::span<const u8> bytes,
-                                     std::string_view source) {
+std::vector<std::string> source_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> start,
+                                     bits::span<const u8> bytes, std::string_view source) {
   const int address_width = style.address_width, object_width = 2 * style.bytes_per_row;
   const std::string gap(style.address_gap, ' ');
   std::vector<char> hex(object_width);
@@ -76,7 +76,7 @@ std::string rstrip(std::string row) {
 }
 
 // Only the first row is right-stripped. Continuation rows keep their padding, as in the book's exported figures.
-std::vector<std::string> object_rows(pepp::tc::ListingStyle style, std::optional<u64> address,
+std::vector<std::string> object_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> address,
                                      bits::span<const u8> bytes, std::string_view suffix, size_t width,
                                      const std::function<std::string(bits::span<const u8>)> &chunk) {
   const auto first = bytes.first(std::min<size_t>(style.bytes_per_row, bytes.size()));
@@ -93,8 +93,8 @@ std::vector<std::string> object_rows(pepp::tc::ListingStyle style, std::optional
 
 // Format one source line as rows of a hex listing (e.g., `0000     D1000F ;Load byte`), as in CS6E chapter 4.
 // Comments are included on the first line only.
-std::vector<std::string> hex_rows(pepp::tc::ListingStyle style, std::optional<u64> address, bits::span<const u8> bytes,
-                                  std::string_view comment) {
+std::vector<std::string> hex_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> address,
+                                  bits::span<const u8> bytes, std::string_view comment) {
   const auto hex = [](bits::span<const u8> chunk) {
     std::string ret(2 * chunk.size(), '\0');
     bits::bytes_to_ascii_hex(bits::span<char>(ret.data(), ret.size()), chunk, {});
@@ -105,7 +105,8 @@ std::vector<std::string> hex_rows(pepp::tc::ListingStyle style, std::optional<u6
 }
 
 // As hex_rows, but in binary nybbles (e.g., `0000     1101 0001 1111 1111`) and without the comment.
-std::vector<std::string> bin_rows(pepp::tc::ListingStyle style, std::optional<u64> address, bits::span<const u8> bytes) {
+std::vector<std::string> bin_rows(pepp::tc::asmb::ListingStyle style, std::optional<u64> address,
+                                  bits::span<const u8> bytes) {
   const auto bin = [](bits::span<const u8> chunk) {
     std::string ret;
     for (const u8 byte : chunk) ret += fmt::format("{:04b} {:04b} ", byte >> 4, byte & 0xF);
@@ -116,13 +117,13 @@ std::vector<std::string> bin_rows(pepp::tc::ListingStyle style, std::optional<u6
 
 template <ElfBits B, ElfEndian E>
 std::expected<std::vector<std::string>, std::string>
-format(const PackedElf<B, E> &elf, bits::span<const LineRange> rows, const pepp::tc::Listing &listing) {
+format(const PackedElf<B, E> &elf, bits::span<const LineRange> rows, const pepp::tc::asmb::Listing &listing) {
   const auto &text = listing.text;
   const auto &style = listing.style;
   const auto print_rows = [&](std::optional<u64> address, bits::span<const u8> bytes, std::string_view line) {
     switch (listing.kind) {
-    case pepp::tc::ListingKind::Hex: return hex_rows(style, address, bytes, line);
-    case pepp::tc::ListingKind::Binary: return bin_rows(style, address, bytes);
+    case pepp::tc::asmb::ListingKind::Hex: return hex_rows(style, address, bytes, line);
+    case pepp::tc::asmb::ListingKind::Binary: return bin_rows(style, address, bytes);
     default: return source_rows(style, address, bytes, line);
     }
   };
@@ -149,13 +150,13 @@ format(const PackedElf<B, E> &elf, bits::span<const LineRange> rows, const pepp:
 }
 } // namespace
 
-std::expected<std::vector<std::string>, std::string> pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf,
-                                                                              const Listing &listing) {
+std::expected<std::vector<std::string>, std::string> pepp::tc::asmb::format_listing(const pepp::bts::AnyInputElf &elf,
+                                                                                    const Listing &listing) {
   return format_listing(elf, listing.rows, listing);
 }
 
 std::expected<std::vector<std::string>, std::string>
-pepp::tc::format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows,
-                         const Listing &listing) {
+pepp::tc::asmb::format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows,
+                               const Listing &listing) {
   return std::visit([&](const auto &file) { return format(*file, rows, listing); }, elf);
 }

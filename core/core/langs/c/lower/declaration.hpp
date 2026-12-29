@@ -27,7 +27,7 @@ namespace pepp::tc::c {
 void lower_parameter(FunctionState &state, const Parameter &parameter);
 
 // Returns the address of the object designated by a compound literal. Callers must pass a CompoundLiteral expression.
-ssa::Ref lower_compound_literal(FunctionState &state, const Expression &expression);
+tac::Ref lower_compound_literal(FunctionState &state, const Expression &expression);
 
 // Gives each automatic object a slot and stores its initializer, if any.
 void lower_local_declaration(FunctionState &state, const Declaration &declaration);

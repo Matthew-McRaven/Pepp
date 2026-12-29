@@ -40,23 +40,23 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
       symbols.add_symbol(std::move(symbol));
     }
   }
-  const auto line = add_named_section(elf, debugLineSection, SectionTypes::SHT_PROGBITS);
+  const auto line = add_named_section(elf, asmb::debugLineSection, SectionTypes::SHT_PROGBITS);
   LineProgramWriter<ElfEndian::le> writer(*elf.section_data[line],
-                                          pepp::tc::detail::debug_line_header(4, ".", debugLineSourceFile));
+                                          pepp::tc::asmb::detail::debug_line_header(4, ".", asmb::debugLineSourceFile));
   writer.row(0x0, 4, 1, 1);
   writer.end_sequence();
   writer.row(0x0, 4, 1, 5);
   writer.finish();
   // A second unit with the same file name, as when two objects assembled from stdin are linked.
   LineProgramWriter<ElfEndian::le> second(*elf.section_data[line],
-                                          pepp::tc::detail::debug_line_header(4, ".", debugLineSourceFile));
+                                          pepp::tc::asmb::detail::debug_line_header(4, ".", asmb::debugLineSourceFile));
   second.row(0x0, 4, 1, 9);
   second.finish();
   const auto &operands = writer.address_operands();
   REQUIRE(operands.size() == 2);
   REQUIRE(second.address_operands().size() == 1);
-  pepp::tc::detail::write_section_relocations<ElfBits::b32, ElfEndian::le>(
-      elf, line, debugLineSection,
+  pepp::tc::asmb::detail::write_section_relocations<ElfBits::b32, ElfEndian::le>(
+      elf, line, asmb::debugLineSection,
       {{operands[0].offset, text, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)},
        {operands[1].offset, data, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)},
        {second.address_operands()[0].offset, text, 0, bits::to_underlying(RelocationsRISCV::R_RISCV_32)}});
@@ -64,32 +64,32 @@ TEST_CASE("ET_REL and .debug_line", "[scope:core][scope:core.langs][kind:unit][a
   // text and data are at the same address, but are both kept because they have different sections.
   const auto tables = read_line_tables(elf);
   REQUIRE(tables.has_value());
-  REQUIRE(tables->count(debugLineSourceFile) == 2);
-  const auto first_ranges = tables->find(debugLineSourceFile)->second.ranges();
+  REQUIRE(tables->count(asmb::debugLineSourceFile) == 2);
+  const auto first_ranges = tables->find(asmb::debugLineSourceFile)->second.ranges();
   CHECK(std::vector<LineRange>(first_ranges.begin(), first_ranges.end()) ==
         std::vector<LineRange>{{1, text, 0, 4}, {5, data, 0, 4}});
   // The units are not merged, and keep their section order.
-  const auto second_ranges = std::next(tables->find(debugLineSourceFile))->second.ranges();
+  const auto second_ranges = std::next(tables->find(asmb::debugLineSourceFile))->second.ranges();
   CHECK(std::vector<LineRange>(second_ranges.begin(), second_ranges.end()) == std::vector<LineRange>{{9, text, 0, 4}});
 }
 
 TEST_CASE("Listing file names", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
-  const DebugLineFiles named{.source = "src/prog.pep", .listing = "out/prog.lst"};
+  const asmb::DebugLineFiles named{.source = "src/prog.pep", .listing = "out/prog.lst"};
   // Only the Assembler listing takes files.listing as-is, so that every kind gets its own line table.
-  CHECK(listing_file(named, ListingKind::Assembler, ".pepl") == "out/prog.lst");
-  CHECK(listing_file(named, ListingKind::Hex, ".peph") == "out/prog.peph");
-  CHECK(listing_file({.source = "src/prog.pep"}, ListingKind::Assembler, ".pepl") == "src/prog.pepl");
-  CHECK(listing_file({}, ListingKind::Binary, ".pepb") == "source.pepb");
+  CHECK(listing_file(named, asmb::ListingKind::Assembler, ".pepl") == "out/prog.lst");
+  CHECK(listing_file(named, asmb::ListingKind::Hex, ".peph") == "out/prog.peph");
+  CHECK(listing_file({.source = "src/prog.pep"}, asmb::ListingKind::Assembler, ".pepl") == "src/prog.pepl");
+  CHECK(listing_file({}, asmb::ListingKind::Binary, ".pepb") == "source.pepb");
 }
 
 TEST_CASE("Macro define strings keep default values", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   const MacroDefinition macro{
       "m", {{.name = "a"}, {.name = "b", .default_value = "0"}, {.name = "c", .default_value = ""}}, ".WORD \\a"};
-  const auto string = detail::define_string(macro);
+  const auto string = asmb::detail::define_string(macro);
   CHECK(string == "m(a,b=0,c=) .WORD \\a");
-  const auto parsed = detail::parse_define_string(string);
+  const auto parsed = asmb::detail::parse_define_string(string);
   REQUIRE(parsed.has_value());
   const auto &parameters = (*parsed)->parameters;
   REQUIRE(parameters.size() == 3);

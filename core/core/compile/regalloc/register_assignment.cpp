@@ -296,7 +296,7 @@ void join(AssignmentList &list, AssignmentList &other, Spare &spare) {
 
 } // namespace
 
-RegisterAssignment assign_registers(const ssa::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
+RegisterAssignment assign_registers(const tac::Function &fn, const InstructionCFG &cfg, const ConflictGraph &conflicts,
                                     u8 register_count,
                                     const std::function<float(u32 vertex, std::span<const RegisterID> registers)> &cost,
                                     std::size_t max_assignments) {

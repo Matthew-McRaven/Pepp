@@ -45,8 +45,8 @@ namespace pepp::tc::c {
 using lex::TokenCategory;
 
 Directive directive_of(const Token &tok) {
-  if (tok.is_category(CCategory::PPNumber)) return Directive::LineMarker;
-  if (tok.category != TokenCategory::Ident) return Directive::Unknown;
+  if (tok.is_category(Category::PPNumber)) return Directive::LineMarker;
+  if (tok.category != TokenCategory::Identifier) return Directive::Unknown;
   const auto id = tok.ident_id();
   if (id >= id_of(PPIdent::Count)) return Directive::Unknown;
   switch (static_cast<PPIdent>(id.value)) {

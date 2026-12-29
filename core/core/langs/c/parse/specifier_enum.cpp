@@ -90,7 +90,7 @@ IntegerValue parse_enumerator_value(ParserState &parser, const EnumType &enumera
 void parse_enumerator(ParserState &parser, const EnumType &enumeration, std::vector<ParsedEnumerator> &constants) {
   const auto name = expect_name(parser.tokens, parser.ctx);
   auto value = parse_enumerator_value(parser, enumeration, name, constants);
-  if (parser.ctx.options().std < CStd::C23 && !fits(value, parser.ctx.builtin_types().get(IntKind::Int)))
+  if (parser.ctx.options().std < LangStandard::C23 && !fits(value, parser.ctx.builtin_types().get(IntKind::Int)))
     throw error_at(ParseErrorCode::EnumeratorNotInt, name);
 
   // A redeclared constant keeps its previously declared type (C23 6.7.2.2p11). A value outside that type cannot match,
@@ -188,7 +188,7 @@ const BuiltinType *parse_enum_type_specifier(ParserState &parser) {
   if (specifiers.alignas_site) throw ParseError{ParseErrorCode::AlignasInTypeName, specifiers.alignas_site};
   // Read the type before checking the standard, since recovery treats a type keyword as the start of the next
   // declaration.
-  else if (parser.ctx.options().std < CStd::C23)
+  else if (parser.ctx.options().std < LangStandard::C23)
     throw ParseError{ParseErrorCode::EnumFixedUnderlyingTypeRequiresC23, colon};
   // The underlying type must be an integer type other than an enumeration or a bit-precise type (C23 6.7.2.2p5). Drop
   // any qualifiers, as GCC and Clang do.

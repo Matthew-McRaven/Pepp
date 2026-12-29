@@ -18,9 +18,9 @@
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 function codegen", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(form tac
+  const tac::Function &fn = parse_function(R"(form out_of_ssa
 define @f(%n: i16) -> i16 {
 ^start:
   %i = copy 0 : (i16) -> i16
@@ -37,8 +37,8 @@ define @f(%n: i16) -> i16 {
 }
 )",
                                            module, sources);
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
+  asmb::Context ctx;
+  asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
   backend::pep10::define_symbols(ctx, module);
   const regalloc::RegisterAssignment assignment = backend::pep10::codegen_function(fn, module, streamer);
   // The bytes of ^loop follow the second label, and count ten times. The cost prices a SUBSP and an ADDSP, which the

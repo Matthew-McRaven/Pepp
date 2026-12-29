@@ -24,7 +24,7 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_tac/module.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
@@ -37,8 +37,8 @@
 namespace pepp::tc::c {
 
 // Returns the IL linkage of a file-scope definition. Callers must give an inline definition AvailableExternally.
-inline ssa::Linkage definition_linkage(const Declaration &declaration) {
-  return declaration.linkage == Linkage::Internal ? ssa::Linkage::Internal : ssa::Linkage::External;
+inline tac::Linkage definition_linkage(const Declaration &declaration) {
+  return declaration.linkage == Linkage::Internal ? tac::Linkage::Internal : tac::Linkage::External;
 }
 
 // A function defined or used in the unit.
@@ -50,7 +50,7 @@ struct UsedFunction {
 
 // Lowering a Module creates one ModuleState, and one FunctionState per function.
 struct ModuleState {
-  ModuleState(CompileContext &ctx, ssa::Module &module) : ctx(ctx), module(module) {}
+  ModuleState(CompileContext &ctx, tac::Module &module) : ctx(ctx), module(module) {}
 
   // Interns the identifier's text plus a suffix in the module. Returns the zero ID if the identifier is absent.
   bts::StringID intern_name(IdentID ident, std::string_view suffix = {}) {
@@ -90,7 +90,7 @@ struct ModuleState {
   }
 
   CompileContext &ctx;
-  ssa::Module &module;
+  tac::Module &module;
   std::unordered_map<EntityID, bts::StringID, bts::handle_hash<EntityID>> symbols;
   // The number of calls to unique_symbol() for each base.
   std::unordered_map<bts::StringID, u32, bts::handle_hash<bts::StringID>> symbol_counts;
@@ -98,7 +98,7 @@ struct ModuleState {
   // of the key because equal bytes can come from different code unit types.
   std::map<std::pair<bts::StringID, u32>, bts::StringID> string_symbols;
   // Maps each RecordType to its IL type, so two definitions with one tag get separate types.
-  std::unordered_map<const RecordType *, ssa::TypeID> record_types;
+  std::unordered_map<const RecordType *, tac::TypeID> record_types;
   // The first declaration of each file-scope entity, for looking up the base of an address constant.
   std::unordered_map<EntityID, const Declaration *, bts::handle_hash<EntityID>> declarations;
   // In order of first use.

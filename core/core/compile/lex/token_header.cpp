@@ -21,10 +21,10 @@ std::string pepp::tc::lex::token_repr(const TokenHeader &tok) {
   switch (tok.category) {
   case TokenCategory::Eof: return "Eof()";
   case TokenCategory::Newline: return "Newline()";
-  case TokenCategory::Ident: return fmt::format("Identifier({})", tok.text);
-  case TokenCategory::Punct: return fmt::format("Punctuator({})", tok.text);
-  case TokenCategory::Char: return fmt::format("CharacterConstant({})", tok.text);
-  case TokenCategory::String: return fmt::format("StringLiteral({})", tok.text);
+  case TokenCategory::Identifier: return fmt::format("Identifier({})", tok.text);
+  case TokenCategory::Punctuator: return fmt::format("Punctuator({})", tok.text);
+  case TokenCategory::CharacterConstant: return fmt::format("CharacterConstant({})", tok.text);
+  case TokenCategory::StringLiteral: return fmt::format("StringLiteral({})", tok.text);
   case TokenCategory::ExpressionPlaceholder: return fmt::format("ExpressionPlaceholder({})", tok.text);
   default: return fmt::format("Invalid({})", tok.text);
   }

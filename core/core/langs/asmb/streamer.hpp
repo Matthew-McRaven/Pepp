@@ -30,20 +30,22 @@ class Entry;
 }
 
 namespace pepp::tc {
-
 struct CommentLine;
 struct SymbolLine;
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb {
 
 class StreamerBase {
 public:
-  explicit StreamerBase(AsmbContext &ctx);
+  explicit StreamerBase(Context &ctx);
   StreamerBase(const StreamerBase &) = delete;
   StreamerBase &operator=(const StreamerBase &) = delete;
   StreamerBase(StreamerBase &&) = delete;
   StreamerBase &operator=(StreamerBase &&) = delete;
 
-  AsmbContext &context() noexcept;
-  const AsmbContext &context() const noexcept;
+  Context &context() noexcept;
+  const Context &context() const noexcept;
 
   // Set the location for lines made by append_* calls.
   void set_current_location(support::SourceLocation location) noexcept;
@@ -67,11 +69,11 @@ public:
   }
 
 private:
-  AsmbContext &_ctx;
+  Context &_ctx;
   support::SourceLocation _current_location;
 };
 
-// Writer producing assembler IR lines into an AsmbContext.
+// Writer producing assembler IR lines into a Context.
 template <typename Instruction, typename Line = typename Instruction::Line> class Streamer : public StreamerBase {
 public:
   using StreamerBase::StreamerBase;
@@ -79,4 +81,4 @@ public:
   void append_instruction(Instruction instruction) { allocate_line<Line>(std::move(instruction)); }
 };
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

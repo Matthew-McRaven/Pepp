@@ -36,13 +36,14 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
   pepp::core::symbol::LeafTable symtab(pointer_size);
 
   SECTION("Immediates and symbols format as written") {
-    CHECK(to_string(Immediate{.value = 0x10, .size = 1, .radix = Radix::Hexadecimal}) == "0x10");
-    CHECK(to_string(Immediate{.value = static_cast<u64>(-1), .size = 1, .radix = Radix::SignedDecimal}) == "-1");
-    CHECK(to_string(Immediate{.value = 'a', .size = 1, .radix = Radix::Character}) == "'a'");
-    const auto target = SymbolOffset{.symbol = symtab.reference("main.0").get(), .addend = 4};
-    CHECK(to_string(SymbolReference{.target = target, .size = 2}) == "main.0+4");
-    CHECK(to_string(Operand{}) == "");
-    CHECK(serialized_size(Operand{}) == 0);
+    CHECK(to_string(asmb::Immediate{.value = 0x10, .size = 1, .radix = asmb::Radix::Hexadecimal}) == "0x10");
+    CHECK(to_string(asmb::Immediate{.value = static_cast<u64>(-1), .size = 1, .radix = asmb::Radix::SignedDecimal}) ==
+          "-1");
+    CHECK(to_string(asmb::Immediate{.value = 'a', .size = 1, .radix = asmb::Radix::Character}) == "'a'");
+    const auto target = asmb::SymbolOffset{.symbol = symtab.reference("main.0").get(), .addend = 4};
+    CHECK(to_string(asmb::SymbolReference{.target = target, .size = 2}) == "main.0+4");
+    CHECK(to_string(asmb::Operand{}) == "");
+    CHECK(serialized_size(asmb::Operand{}) == 0);
   }
   SECTION("An expression over an equate evaluates to a constant") {
     symtab.define("x")->value = std::make_shared<pepp::core::symbol::ConstantValue>(
@@ -50,18 +51,20 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
     expr::Tree tree;
     const auto x = tree.add(expr::Identifier{"x"});
     tree.add(expr::Binary{expr::BinaryOp::Add, x, tree.add(expr::Integer{4})});
-    const Operand operand = Expression{.tree = &tree, .default_type = {16, expr::Signedness::Unsigned}, .size = 2};
+    const asmb::Operand operand =
+        asmb::Expression{.tree = &tree, .default_type = {16, expr::Signedness::Unsigned}, .size = 2};
     CHECK(evaluate(operand, symtab).value().bits == 7);
   }
   SECTION("An immediate serializes at its size") {
-    CHECK(serialized_size(Immediate{.value = 0, .size = 0}) == 0);
-    CHECK(serialized_size(Immediate{.value = 0, .size = 4}) == 4);
+    CHECK(serialized_size(asmb::Immediate{.value = 0, .size = 0}) == 0);
+    CHECK(serialized_size(asmb::Immediate{.value = 0, .size = 4}) == 4);
   }
   SECTION("An expression serializes at its size, with a minimum set by its signed value") {
     symtab.reference("l")->value =
         std::make_shared<pepp::core::symbol::LocationValue>(1, 2, 0, 0, pepp::core::symbol::Type::Object);
     const auto tree = tree_of("(l - 1) * 2");
-    const Operand operand = Expression{.tree = &tree, .default_type = {16, expr::Signedness::Unsigned}, .size = 2};
+    const asmb::Operand operand =
+        asmb::Expression{.tree = &tree, .default_type = {16, expr::Signedness::Unsigned}, .size = 2};
     CHECK(to_string(operand) == "(l - 1) * 2");
     CHECK(value_as<u16>(operand, symtab) == 0xFFFE);
     // 0xFFFE fits in one byte when read as signed.
@@ -73,7 +76,7 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
   SECTION("An expression that fails to evaluate serializes as zero, and an undefined symbol reads as 0") {
     constexpr expr::Type unsigned16{16, expr::Signedness::Unsigned};
     const auto division = tree_of("1 / 0");
-    const Operand by_zero = Expression{.tree = &division, .default_type = unsigned16, .size = 2};
+    const asmb::Operand by_zero = asmb::Expression{.tree = &division, .default_type = unsigned16, .size = 2};
     CHECK(!evaluate(by_zero, symtab).has_value());
     CHECK(value_as<u16>(by_zero, symtab) == 0);
     CHECK(minimum_size(by_zero, symtab) == 2);
@@ -83,7 +86,7 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
 
     (void)symtab.reference("u");
     const auto undefined = tree_of("u - 2");
-    const auto value = evaluate(Expression{.tree = &undefined, .default_type = unsigned16, .size = 2}, symtab);
+    const auto value = evaluate(asmb::Expression{.tree = &undefined, .default_type = unsigned16, .size = 2}, symtab);
     CHECK(value.value() == expr::Value{0xFFFE, unsigned16});
   }
 }

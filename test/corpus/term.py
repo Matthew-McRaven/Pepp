@@ -56,19 +56,20 @@ def build_libc(out, arguments):
     libc.mkdir(parents=True, exist_ok=True)
     modules = []
     for source in sorted((CRT / "libc").glob("*.c")):
-        modules.append(libc / f"{source.stem}.ssa")
+        modules.append(libc / f"{source.stem}.pept")
         # cc builds its library archive at -O2 without the user's flags.
         try:
-            run_pepp(arguments.pepp_term, ["cc", "-O2", "--emit-il", modules[-1], source], quiet=True)
+            run_pepp(arguments.pepp_term, ["cc", "-O2", "--emit-tac", modules[-1], source], quiet=True)
         except CommandFailed as error:
             sys.exit(f"corpus: {error}")
     return modules
 
 
 def run_il(il, arguments, *options, quiet):
-    """Returns the completed ilemu run of the IL linked with the C library."""
+    """Returns the completed tacemu run of the IL linked with the C library."""
     return run_pepp(arguments.pepp_term,
-                    ["ilemu", *options, il, *(f"--extra-module={module}" for module in arguments.extra_modules)], quiet)
+                    ["tacemu", *options, il, *(f"--extra-module={module}" for module in arguments.extra_modules)],
+                    quiet)
 
 
 def run_executable(elf, arguments, *options, max_steps=30_000_000, quiet):
@@ -78,7 +79,7 @@ def run_executable(elf, arguments, *options, max_steps=30_000_000, quiet):
 
 
 def pipeline_passes(program, flags, arguments):
-    """Returns cc's optimization and code generation passes as a comma-separated list for il --passes."""
+    """Returns cc's optimization and code generation passes as a comma-separated list for tac --passes."""
     return run_pepp(arguments.pepp_term, ["cc", *flags, "--print-pipeline-passes", "-S", program.source],
                     quiet=True).stdout.strip()
 

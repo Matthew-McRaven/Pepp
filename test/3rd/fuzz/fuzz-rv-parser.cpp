@@ -24,8 +24,8 @@ namespace {
 // The parser must turn any text into IR plus diagnostics, without throwing or crashing.
 void ParsesAnyText(const std::string &text) {
   fuzz_asm::print_input(text);
-  pepp::tc::AsmbContext ctx;
-  pepp::tc::parser::RISCVParser parser(ctx, pepp::tc::support::SeekableData{text});
+  pepp::tc::asmb::Context ctx;
+  pepp::tc::asmb_riscv::Parser parser(ctx, pepp::tc::support::SeekableData{text});
   pepp::tc::DiagnosticTable diag;
   parser.parse(diag);
 }

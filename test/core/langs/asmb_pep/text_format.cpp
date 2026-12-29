@@ -30,9 +30,9 @@ using asmb_test::parse;
 // The listing of a Pep/10 `source`, which must assemble without errors.
 std::vector<std::string> listing_of(std::string source) {
   pepp::tc::ExecutableSpec spec;
-  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+  const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::asmb::ListingKind::Assembler}};
   spec.sources.push_back(
-      pepp::tc::AssemblySource{"listing.pep", pepp::tc::Pep10DriverConfig{}, formatting, std::move(source)});
+      pepp::tc::AssemblySource{"listing.pep", pepp::tc::Pep10DriverOptions{}, formatting, std::move(source)});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = pepp::tc::assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -43,9 +43,9 @@ std::vector<std::string> listing_of(std::string source) {
 } // namespace
 
 TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::PepParser;
-  using pepp::tc::format_source;
-  pepp::tc::AsmbContext ctx;
+  using Parser = pepp::tc::asmb_pep::Parser;
+  using pepp::tc::asmb_pep::format_source;
+  pepp::tc::asmb::Context ctx;
   SECTION("a line formats to its canonical spelling") {
     // Source on the left, the text it must format to on the right.
     using T = std::tuple<std::string, std::string>;
@@ -77,18 +77,18 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
     CHECK(format_source(pep::pep10::dialect(), r[0]) == expected);
   }
   SECTION("row_of returns the expected instruction and formats as expected") {
-    using pepp::tc::PepInstructionLine, pepp::tc::PepInstruction, pepp::tc::SymbolReference;
+    using pepp::tc::asmb_pep::InstructionLine, pepp::tc::asmb_pep::Instruction, pepp::tc::asmb::SymbolReference;
     const auto *ldwa = pep::row_of(pep::pep10::instructions, "LDWA");
     const auto *br = pep::row_of(pep::pep10::instructions, "BR");
     const auto reference_to = [&](std::string_view name, i64 addend) {
       const auto *entry = ctx.symbol_table()->reference(name).get();
       return SymbolReference{.target = {.symbol = entry, .addend = addend}, .size = 2};
     };
-    const auto *with_offset = ctx.make_line<PepInstructionLine>(
-        PepInstruction{.row = ldwa, .mode = pep::AddrMode::S, .operand = reference_to(".L3", 2)});
+    const auto *with_offset = ctx.make_line<InstructionLine>(
+        Instruction{.row = ldwa, .mode = pep::AddrMode::S, .operand = reference_to(".L3", 2)});
     CHECK(format_source(pep::pep10::dialect(), with_offset) == "         LDWA    .L3+2,s");
-    const auto *elided = ctx.make_line<PepInstructionLine>(
-        PepInstruction{.row = br, .mode = pep::AddrMode::I, .operand = reference_to("x", 0)});
+    const auto *elided = ctx.make_line<InstructionLine>(
+        Instruction{.row = br, .mode = pep::AddrMode::I, .operand = reference_to("x", 0)});
     CHECK(format_source(pep::pep10::dialect(), elided) == "         BR      x");
   }
   SECTION("Macro Definition") {
@@ -124,7 +124,6 @@ TEST_CASE("Pepp ASM source formatting", "[scope:core][scope:core.langs][level:as
 TEST_CASE("Pepp ASM listing formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
   using namespace pepp::tc::lex;
-  using pepp::tc::format_source;
   SECTION("Comment-only") {
     const auto listing = listing_of(R"(;******* STRO)");
     CHECK(listing.size() == 1);
@@ -156,14 +155,14 @@ ADDA 15,d ;hi)");
 
 TEST_CASE("Pepp ASM symbol-only line formatting",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::PepParser;
-  pepp::tc::AsmbContext ctx;
+  using Parser = pepp::tc::asmb_pep::Parser;
+  pepp::tc::asmb::Context ctx;
   // Symbol-only lines (with and without a comment) before code with a trailing label.
   static const auto txt = "a: ;hi\nb:\nLDWA 10,d\nend:";
   const auto r = parse<Parser>(ctx, txt);
   REQUIRE(r.size() == 4);
 
-  const auto source = pepp::tc::format_source(pep::pep10::dialect(), r);
+  const auto source = pepp::tc::asmb_pep::format_source(pep::pep10::dialect(), r);
   const std::vector<std::string> expected_source = {"a:" + std::string(27, ' ') + ";hi", "b:", "         LDWA    10,d",
                                                     "end:"};
   CHECK(source == expected_source);
@@ -196,7 +195,7 @@ TEST_CASE("Pepp ASM symbol + value operands", "[scope:core][scope:core.langs][le
 }
 
 TEST_CASE("Pepp ASM object code as pepo", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using pepp::tc::format_object_code;
+  using pepp::tc::asmb_pep::format_object_code;
   const std::vector<u8> short_program{0xC0, 0x00, 0x00, 0xE1, 0x00, 0x00};
   std::vector<u8> seventeen(17);
   for (size_t it = 0; it < seventeen.size(); ++it) seventeen[it] = static_cast<u8>(it);

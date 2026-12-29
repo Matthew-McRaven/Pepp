@@ -143,9 +143,10 @@ std::vector<TableEntry> add_branch_edges(std::span<MachineIR *const> lines,
 }
 
 // Adds the names of the symbols in an operand.
-void add_mentions(const Operand &operand, std::unordered_set<std::string_view> &names) {
-  if (const auto *reference = std::get_if<SymbolReference>(&operand)) names.insert(reference->target.symbol->name);
-  else if (const auto *expression = std::get_if<Expression>(&operand))
+void add_mentions(const asmb::Operand &operand, std::unordered_set<std::string_view> &names) {
+  if (const auto *reference = std::get_if<asmb::SymbolReference>(&operand))
+    names.insert(reference->target.symbol->name);
+  else if (const auto *expression = std::get_if<asmb::Expression>(&operand))
     expr::for_each_node<expr::Identifier>(*expression->tree,
                                           [&](const expr::Identifier &id) { names.insert(id.name); });
 }

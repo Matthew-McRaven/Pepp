@@ -21,7 +21,6 @@
 #include <string>
 #include <vector>
 #include <zpp_bits.h>
-#include "codegen.hpp"
 #include "core/compile/ir_machine/attr_section.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/symbol/entry.hpp"
@@ -31,18 +30,19 @@
 #include "core/formats/elf/packed_io.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/integers.h"
+#include "core/langs/asmb/object_code.hpp"
 #include "core/math/bitmanip/leb128.hpp"
 #include "core/math/bitmanip/span.hpp"
 #include "fmt/format.h"
 
-namespace pepp::tc {
-class AsmbContext;
+namespace pepp::tc::asmb {
+class Context;
 
 // The file names recorded in debug info, relative to the directory. A non-empty string replaces the default.
 struct DebugLineFiles {
   std::optional<std::string> source, listing, directory;
   // Supplies the files and #line records of source lines. If null, every line is in the source.
-  const AsmbContext *context = nullptr;
+  const Context *context = nullptr;
   // If false, write source lines only to ElfResult::source_lines.
   bool debug_info = true;
 };
@@ -67,4 +67,4 @@ void write_elf(ElfResult &result, std::ostream &out);
 // Lay the file out and hand back a read-only view of it, so a just-assembled program can be loaded without a trip
 // through the file system. With a path, the image is also left on disk there.
 pepp::bts::AnyInputElf to_input_elf(ElfResult &result, std::optional<std::string> path = std::nullopt);
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

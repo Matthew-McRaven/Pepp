@@ -23,6 +23,6 @@ namespace pepp::tc::backend::pep10 {
 
 // Deletes each load whose register already holds the value on every path, after GCC's -fgcse-after-reload.
 // Assumes selected code, where each label has a line of its own. Callers must pass the context that made the function.
-void remove_redundant_loads(MachineFunction &function, AsmbContext &ctx);
+void remove_redundant_loads(MachineFunction &function, asmb::Context &ctx);
 
 } // namespace pepp::tc::backend::pep10

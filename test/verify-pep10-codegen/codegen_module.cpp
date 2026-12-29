@@ -20,10 +20,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_ssa/pass_context.hpp"
-#include "core/compile/ir_ssa/pass_manager.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/ir_tac/pass_context.hpp"
+#include "core/compile/ir_tac/pass_manager.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 module codegen", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -74,21 +74,21 @@ define @twice(%x: i32) -> i32 {
   ret %r
 }
 )";
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   parse_module(il, module, sources);
-  const i64 expected = ssa::run(module, "main").value().value.value();
+  const i64 expected = tac::run(module, "main").value().value.value();
 
-  observe::PassLog log;
-  ssa::PassContext context(sources);
-  ssa::run_passes(module, ssa::ssa_repair_passes(module.form), log, context);
-  ssa::run_passes(module, ssa::default_passes(ssa::OptimizationLevel::O1, module.layout), log, context,
+  remarks::PassLog log;
+  tac::PassContext context(sources);
+  tac::run_passes(module, tac::ssa_repair_passes(module.form), log, context);
+  tac::run_passes(module, tac::default_passes(tac::OptimizationLevel::O1, module.layout), log, context,
                   {.verify_each = true});
 
   // Checks the code generated for the module, and returns the assembly.
   const auto codegen = [&](const backend::CodeGenOptions &options) {
-    AsmbContext ctx;
-    Streamer<PepInstruction> streamer{ctx};
+    asmb::Context ctx;
+    asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
     DiagnosticTable diagnostics;
     backend::pep10::codegen_module(diagnostics, module, streamer, options);
     REQUIRE(diagnostics.count() == 0);
@@ -105,7 +105,7 @@ define @twice(%x: i32) -> i32 {
 
 TEST_CASE("Pep/10 unsupported input", "[scope:core][scope:core.compile][kind:int][arch:pep10][!throws]") {
   // The 2-byte return address and the 4-byte %wide bring the frame of @large_frame to 65536 bytes.
-  constexpr std::string_view il = R"(form tac
+  constexpr std::string_view il = R"(form out_of_ssa
 @local = global <{ i16 1 }> {thread_local}
 define @large_frame(%wide: i32) {
 ^start:
@@ -145,11 +145,11 @@ define @large_switch(%x: i16) {
   ret
 }
 )";
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   parse_module(il, module, sources);
-  AsmbContext ctx;
-  Streamer<PepInstruction> streamer{ctx};
+  asmb::Context ctx;
+  asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
   DiagnosticTable diagnostics;
   backend::pep10::codegen_module(diagnostics, module, streamer);
   std::vector<std::string> messages;

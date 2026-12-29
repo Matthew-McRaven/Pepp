@@ -31,7 +31,7 @@ struct PassName {
 constexpr std::array pass_names{
     PassName{Pass::Input, "input"},
     PassName{Pass::BuildSSA, "ssa"},
-    PassName{Pass::BuildTAC, "tac"},
+    PassName{Pass::DestructSSA, "destruct_ssa"},
     PassName{Pass::EliminateRedundantLoads, "loadopt"},
     PassName{Pass::ExpandLibcalls, "expand_libcalls"},
     PassName{Pass::GlobalCodeMotion, "gcm"},
@@ -52,7 +52,7 @@ static_assert(pass_names.size() == std::to_underlying(Pass::Count));
 
 } // namespace
 
-std::string_view pass_name(Pass pass) noexcept {
+std::string_view to_string(Pass pass) noexcept {
   const auto index = static_cast<std::size_t>(pass);
   return index < pass_names.size() ? pass_names[index].name : "<<UNKNOWN PASS>>";
 }

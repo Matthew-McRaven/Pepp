@@ -1,6 +1,6 @@
 #name: cc writes debug info only under -g, without changing the assembly
 #run: cc -O1 -S -o plain.s divide.c
-#run: cc -O1 -S -g -o debug.s --emit-il - divide.c
+#run: cc -O1 -S -g -o debug.s --emit-tac - divide.c
 #cmp: debug.s plain.s
 # The last level wins, and -gcolumn-info has no level.
 #run: cc -O1 -c -g0 -ggdb3 -gcolumn-info divide.c

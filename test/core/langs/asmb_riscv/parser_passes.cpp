@@ -35,19 +35,19 @@ using asmb_test::parse_line;
 } // namespace
 
 TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("No input") { CHECK(parse_line<EmptyLine, Parser>(ctx, " ")); }
   SECTION("R Type: add x1, x2, x3") {
-    const auto *as_r = parse_line<IntegerInstruction, Parser>(ctx, "add x1, x2, x3");
+    const auto *as_r = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "add x1, x2, x3");
     CHECK(as_r->mnemonic.mn == riscv::ADD);
     CHECK(as_r->rd == 1);
     CHECK(as_r->rs1 == 2);
     CHECK(as_r->rs2 == 3);
   }
   SECTION("I Type: lw x1, 0(x3)") {
-    const auto *as_i = parse_line<IntegerInstruction, Parser>(ctx, "lw x1, 0(x3)");
+    const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "lw x1, 0(x3)");
     CHECK(as_i->mnemonic.mn == riscv::LW);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 3);
@@ -55,7 +55,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
   }
   SECTION("I Type: addi x1, x7, 0xfeed") {
-    const auto *as_i = parse_line<IntegerInstruction, Parser>(ctx, "addi x1, x7, 0xfeed");
+    const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "addi x1, x7, 0xfeed");
     CHECK(as_i->mnemonic.mn == riscv::ADDI);
     CHECK(as_i->rd == 1);
     CHECK(as_i->rs1 == 7);
@@ -63,7 +63,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0xfeed);
   }
   SECTION("S Type: sw x1, 0(x3)") {
-    const auto *as_s = parse_line<IntegerInstruction, Parser>(ctx, "sw x1, 0xfeed(x3)");
+    const auto *as_s = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "sw x1, 0xfeed(x3)");
     CHECK(as_s->mnemonic.mn == riscv::SW);
     CHECK(as_s->rs2 == 1);
     CHECK(as_s->rs1 == 3);
@@ -71,7 +71,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(value_as<u32>(as_s->imm, *ctx.symbol_table()) == 0xfeed);
   }
   SECTION("B Type: BEQ x5, x7, 15") {
-    const auto *as_b = parse_line<IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
+    const auto *as_b = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
     CHECK(as_b->rs1 == 5);
     CHECK(as_b->rs2 == 7);
@@ -84,19 +84,19 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     const auto declared = results[0]->typed_attribute<SymbolDeclaration>();
     REQUIRE(declared);
     CHECK(declared->entry->name == ".Lloop");
-    const auto branch = dynamic_cast<IntegerInstruction *>(results[1]);
+    const auto branch = dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1]);
     REQUIRE(branch);
     CHECK(to_string(branch->imm) == ".Lloop");
   }
   SECTION("J Type: JaL x31, -72") {
-    const auto *as_j = parse_line<IntegerInstruction, Parser>(ctx, "JaL x31, -72");
+    const auto *as_j = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "JaL x31, -72");
     CHECK(as_j->mnemonic.mn == riscv::JAL);
     CHECK(as_j->rd == 31);
     CHECK(!is_empty(as_j->imm));
     CHECK(value_as<i32>(as_j->imm, *ctx.symbol_table()) == -72);
   }
   SECTION("U Type: auipc x31, 0xcafe") {
-    const auto *as_u = parse_line<IntegerInstruction, Parser>(ctx, "auipc x31, 0xcafe");
+    const auto *as_u = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "auipc x31, 0xcafe");
     CHECK(as_u->mnemonic.mn == riscv::AUIPC);
     CHECK(as_u->rd == 31);
     CHECK(!is_empty(as_u->imm));
@@ -106,15 +106,15 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     const auto results =
         parse<Parser>(ctx, "addi x1, x2, 4 * 3 + 1\nlw x1, 8 + 4(x3)\naddi x1, x2, -1\nl: jal ra, l + 4\njal l + 4");
     REQUIRE(results.size() == 5);
-    const auto imm = [&](size_t index) { return dynamic_cast<IntegerInstruction *>(results[index])->imm; };
-    CHECK(std::holds_alternative<Expression>(imm(0)));
+    const auto imm = [&](size_t index) { return dynamic_cast<asmb_riscv::IntegerInstruction *>(results[index])->imm; };
+    CHECK(std::holds_alternative<asmb::Expression>(imm(0)));
     CHECK(value_as<i32>(imm(0), *ctx.symbol_table()) == 13);
     CHECK(to_string(imm(0)) == "4 * 3 + 1");
     // An expression ends at the parenthesized register.
     CHECK(value_as<i32>(imm(1), *ctx.symbol_table()) == 12);
-    CHECK(dynamic_cast<IntegerInstruction *>(results[1])->rs1 == 3);
+    CHECK(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
-    CHECK(std::get<Immediate>(imm(2)).radix == Radix::SignedDecimal);
+    CHECK(std::get<asmb::Immediate>(imm(2)).radix == asmb::Radix::SignedDecimal);
     // Both forms of jal reach the expression, though one is tried and rolled back first.
     CHECK(to_string(imm(3)) == "l + 4");
     CHECK(to_string(imm(4)) == "l + 4");
@@ -128,8 +128,9 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     const auto results = parse<Parser>(ctx, "lui x1, %hi(0x12345FFF)\naddi x1, x1, %lo(0x12345FFF)");
     REQUIRE(results.size() == 2);
     // %hi rounds up, since %lo's lower 12 bits are sign-extended: 0x12346000 - 1 == 0x12345FFF.
-    CHECK(value_as<u32>(dynamic_cast<IntegerInstruction *>(results[0])->imm, *ctx.symbol_table()) == 0x12346);
-    CHECK(value_as<i32>(dynamic_cast<IntegerInstruction *>(results[1])->imm, *ctx.symbol_table()) == -1);
+    CHECK(value_as<u32>(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[0])->imm, *ctx.symbol_table()) ==
+          0x12346);
+    CHECK(value_as<i32>(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->imm, *ctx.symbol_table()) == -1);
     // Only the known modifiers may be named with a %.
     CHECK(parse_errors<Parser>(ctx, "addi x1, x1, %nope(1)").size() == 1);
   }
@@ -145,9 +146,9 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
 
 TEST_CASE("RISCV ASM parser directives",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
 
   SECTION(".ALIGN") {
     CHECK(parse_line<AlignDirective, Parser>(ctx, ".ALIGN 1")->which == AlignDirective::Which::Pow2);
@@ -253,7 +254,7 @@ TEST_CASE("RISCV ASM parser directives",
              {"%constant(l + 1)", 0},
          }) {
       CAPTURE(expression);
-      pepp::tc::AsmbContext local_ctx;
+      pepp::tc::asmb::Context local_ctx;
       (void)parse<Parser>(local_ctx, "k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:");
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
       // Arguments are not added to the symbol table.
@@ -270,7 +271,7 @@ TEST_CASE("RISCV ASM parser directives",
              {"%bitwidth(0x100000000)", 33},
          }) {
       CAPTURE(expression);
-      pepp::tc::AsmbContext local_ctx;
+      pepp::tc::asmb::Context local_ctx;
       (void)parse<Parser>(local_ctx, "r: .equ " + expression);
       CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
     }
@@ -279,9 +280,9 @@ TEST_CASE("RISCV ASM parser directives",
 
 TEST_CASE("RISCV ASM parser directive errors",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("Expression constraints for assembler directives") {
     // Equates cannot reference labels.
     CHECK(parse_errors<Parser>(ctx, "l: .WORD 0\nb: .EQUATE l + 1") ==
@@ -299,9 +300,9 @@ TEST_CASE("RISCV ASM parser directive errors",
 
 TEST_CASE("RISCV ASM parser symbol-only lines",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   // Symbol-only lines (with and without comments) interleaved with other line types.
   const auto results = parse<Parser>(ctx, "a: # first\n"
                                           "b:\n"
@@ -322,7 +323,7 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
   CHECK(!symbol_line(1, "b")->typed_attribute<Comment>());
   CHECK(dynamic_cast<CommentLine *>(results[2]));
   CHECK(dynamic_cast<EmptyLine *>(results[3]));
-  REQUIRE(dynamic_cast<IntegerInstruction *>(results[4]));
+  REQUIRE(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[4]));
   CHECK(results[4]->typed_attribute<SymbolDeclaration>()->entry->name == "c");
   symbol_line(5, "d");
   REQUIRE(dynamic_cast<LiteralDirective *>(results[6]));
@@ -333,17 +334,17 @@ TEST_CASE("RISCV ASM parser symbol-only lines",
 
 TEST_CASE("RISCV ASM pseudo-instructions",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("Multi-instruction pseudo-instructions expand as macros") {
     const auto results = parse<Parser>(ctx, "sext.b x1, x2");
     REQUIRE(results.size() == 1);
     const auto macro = dynamic_cast<MacroInstantiation *>(results[0]);
     REQUIRE(macro);
     REQUIRE(macro->lines.size() >= 2);
-    const auto slli = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
-    const auto srai = dynamic_cast<IntegerInstruction *>(macro->lines[1]);
+    const auto slli = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[0]);
+    const auto srai = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[1]);
     REQUIRE(slli);
     REQUIRE(srai);
     CHECK(slli->mnemonic.mn == riscv::SLLI);
@@ -358,41 +359,41 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
+      const auto auipc = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[0]);
       REQUIRE(auipc);
       CHECK(to_string(auipc->imm) == "%pcrel_hi(msg)");
       return std::pair{auipc, macro->lines[1]};
     };
     // A load's auipc writes its rd, while a store's writes the scratch rt.
     const auto [load_auipc, load_line] = lines(0);
-    const auto lw = dynamic_cast<IntegerInstruction *>(load_line);
+    const auto lw = dynamic_cast<asmb_riscv::IntegerInstruction *>(load_line);
     REQUIRE(lw);
     CHECK((load_auipc->rd == 5 && lw->rd == 5 && lw->rs1 == 5 && to_string(lw->imm) == "%pcrel_lo(.Lpcrel_hi0)"));
     const auto [store_auipc, store_line] = lines(1);
-    const auto sw = dynamic_cast<IntegerInstruction *>(store_line);
+    const auto sw = dynamic_cast<asmb_riscv::IntegerInstruction *>(store_line);
     REQUIRE(sw);
     CHECK((store_auipc->rd == 6 && sw->rs2 == 5 && sw->rs1 == 6 && to_string(sw->imm) == "%pcrel_lo(.Lpcrel_hi1)"));
     // Prefers matching the instruction alternative when possible.
-    CHECK(dynamic_cast<IntegerInstruction *>(results[2]));
-    CHECK(dynamic_cast<IntegerInstruction *>(results[3]));
+    CHECK(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[2]));
+    CHECK(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[3]));
   }
   SECTION("Pseudo-instructions are case-insensitive, like instructions") {
     for (const char *source : {"LI x5, 1", "SEXT.B x1, x2", "Lw x5, msg"}) {
       CAPTURE(source);
-      pepp::tc::AsmbContext local_ctx;
+      pepp::tc::asmb::Context local_ctx;
       CHECK(parse_line<MacroInstantiation, Parser>(local_ctx, source));
     }
   }
   SECTION("Load immediate") {
     // The (instruction) lines of the macro instantiation for li.
-    pepp::tc::AsmbContext local_ctx;
+    pepp::tc::asmb::Context local_ctx;
     const auto expand = [&](const char *source) {
       const auto results = parse<Parser>(local_ctx, source);
       const auto macro = dynamic_cast<MacroInstantiation *>(results.back());
       REQUIRE(macro);
-      std::vector<IntegerInstruction *> ret;
+      std::vector<asmb_riscv::IntegerInstruction *> ret;
       for (const auto &line : macro->lines)
-        if (auto instruction = dynamic_cast<IntegerInstruction *>(line)) ret.push_back(instruction);
+        if (auto instruction = dynamic_cast<asmb_riscv::IntegerInstruction *>(line)) ret.push_back(instruction);
       return ret;
     };
 
@@ -421,7 +422,7 @@ TEST_CASE("RISCV ASM pseudo-instructions",
     CHECK((pair[1]->rd == 5 && pair[1]->rs1 == 5 && value_as<i32>(pair[1]->imm, *local_ctx.symbol_table()) == -2048));
   }
   SECTION("Flattened expansions have updated source intervals") {
-    const auto flattened = parser::flatten_macros(ctx, parse<Parser>(ctx, "add x1, x2, x3\nli x5, 0x12345678"));
+    const auto flattened = asmb::flatten_macros(ctx, parse<Parser>(ctx, "add x1, x2, x3\nli x5, 0x12345678"));
     // li needs to be lui+addi
     REQUIRE(flattened.size() >= 3);
     CHECK(flattened[0]->location.span.lower().row == 0);
@@ -437,8 +438,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
-      const auto addi = dynamic_cast<IntegerInstruction *>(macro->lines[1]);
+      const auto auipc = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[0]);
+      const auto addi = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(addi);
       CHECK((auipc->rd == rd && to_string(auipc->imm) == "%pcrel_hi(msg)"));
@@ -461,8 +462,8 @@ TEST_CASE("RISCV ASM pseudo-instructions",
       const auto macro = dynamic_cast<MacroInstantiation *>(results[index]);
       REQUIRE(macro);
       REQUIRE(macro->lines.size() == 2);
-      const auto auipc = dynamic_cast<IntegerInstruction *>(macro->lines[0]);
-      const auto jalr = dynamic_cast<IntegerInstruction *>(macro->lines[1]);
+      const auto auipc = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[0]);
+      const auto jalr = dynamic_cast<asmb_riscv::IntegerInstruction *>(macro->lines[1]);
       REQUIRE(auipc);
       REQUIRE(jalr);
       // The auipc's R_RISCV_CALL_PLT relocates both instructions, so the jalr holds 0 and needs no label.
@@ -475,9 +476,9 @@ TEST_CASE("RISCV ASM pseudo-instructions",
 
 TEST_CASE("RISCV ASM pseudo-instruction errors",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv][!throws]") {
-  using Parser = pepp::tc::parser::RISCVParser;
+  using Parser = pepp::tc::asmb_riscv::Parser;
   using namespace pepp::tc;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("Global loads/stores") {
     // Only when we have a limited number of arguments do we choose the macro expansion.
     CHECK(parse_errors<Parser>(ctx, "sw x5, 0(x6), x7") ==
@@ -488,7 +489,7 @@ TEST_CASE("RISCV ASM pseudo-instruction errors",
          {std::pair{"li x5, l\nl:", "1: li requires a constant defined before use"},
           std::pair{"li x5, 0x100000000", "1: li requires a value which fits in 32 bits"}}) {
       CAPTURE(source);
-      pepp::tc::AsmbContext local_ctx;
+      pepp::tc::asmb::Context local_ctx;
       CHECK(parse_errors<Parser>(local_ctx, source) == std::vector<std::string>{message});
     }
   }

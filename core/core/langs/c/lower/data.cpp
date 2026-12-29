@@ -26,8 +26,8 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#include "core/compile/ir_ssa/data.hpp"
-#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_tac/data.hpp"
+#include "core/compile/ir_tac/data_type.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/ast/initializer.hpp"
@@ -43,7 +43,7 @@ namespace {
 
 // The items of one object, in increasing offset order.
 struct DataItems {
-  std::vector<ssa::DataItem> items;
+  std::vector<tac::DataItem> items;
   // The byte offset just past the last item.
   u64 end = 0;
   // Receives each non-constant element, whose bytes stay zero in the items. If null, such an element is an error.
@@ -58,15 +58,15 @@ bool is_not_constant(ConstantErrorCode code) {
 // Appends zeros, merging them into a final run of zeros.
 void append_zeros(DataItems &data, u64 count) {
   if (count == 0) return;
-  else if (!data.items.empty() && std::holds_alternative<ssa::DataZeros>(data.items.back()))
-    std::get<ssa::DataZeros>(data.items.back()).count += count;
-  else data.items.push_back(ssa::DataZeros{count});
+  else if (!data.items.empty() && std::holds_alternative<tac::DataZeros>(data.items.back()))
+    std::get<tac::DataZeros>(data.items.back()).count += count;
+  else data.items.push_back(tac::DataZeros{count});
   data.end += count;
 }
 
 // Appends an item at a byte offset, zero-filling the gap before it. Callers must pass an offset no less than the end of
 // the last item.
-void append_item(DataItems &data, u64 offset, ssa::DataItem item, u64 size) {
+void append_item(DataItems &data, u64 offset, tac::DataItem item, u64 size) {
   if (offset < data.end) throw std::logic_error("lower_data_definition: an initializer overlaps an earlier one");
   append_zeros(data, offset - data.end);
   data.items.push_back(std::move(item));
@@ -89,38 +89,38 @@ bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
 // Returns the value of a pointer or nullptr_t object, which is the address of the base's symbol plus the constant's
 // offset, or the offset alone without a base. The base is an entity, a string literal or a compound literal. Returns
 // nullopt if the expression is not constant.
-std::optional<ssa::DataValue> pointer_value(ModuleState &state, const Expression &expression, ssa::DataType type) {
+std::optional<tac::DataValue> pointer_value(ModuleState &state, const Expression &expression, tac::DataType type) {
   const auto address = evaluate_address_constant(expression, state.ctx.layout());
   if (!address && is_not_constant(address.error().code)) return std::nullopt;
   else if (!address) throw LowerError{LowerErrorCode::NotConstantInitializer, address.error().site};
   const i64 offset = static_cast<i64>(address->offset);
-  if (std::holds_alternative<std::monostate>(address->base)) return ssa::DataValue{type, {offset}};
+  if (std::holds_alternative<std::monostate>(address->base)) return tac::DataValue{type, {offset}};
   else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
     const bts::StringID symbol = entity_symbol(state, *entity);
     if (!symbol) throw LowerError{LowerErrorCode::UndeclaredEntity, expression.site};
-    return ssa::DataValue{type, {ssa::SymbolAddress{symbol, offset}}};
+    return tac::DataValue{type, {tac::SymbolAddress{symbol, offset}}};
   } else if (const auto *base = std::get_if<const Expression *>(&address->base)) {
     if (const auto *literal = std::get_if<StringLiteral>(&(*base)->node))
-      return ssa::DataValue{type, {ssa::SymbolAddress{get_or_create_string_symbol(state, *literal), offset}}};
-    return ssa::DataValue{type, {ssa::SymbolAddress{get_or_create_compound_literal_symbol(state, **base), offset}}};
-  } else throw LowerError{LowerErrorCode::UnknownAddressBase, expression.site};
+      return tac::DataValue{type, {tac::SymbolAddress{get_or_create_string_symbol(state, *literal), offset}}};
+    return tac::DataValue{type, {tac::SymbolAddress{get_or_create_compound_literal_symbol(state, **base), offset}}};
+  } else throw std::logic_error("pointer_value: the address constant has an unknown base");
 }
 
 // Returns the value of an integer object, or nullopt if the expression is not constant.
-std::optional<ssa::DataValue> integer_data_value(const Expression &expression, ssa::DataType type) {
+std::optional<tac::DataValue> integer_data_value(const Expression &expression, tac::DataType type) {
   const auto value = evaluate_arithmetic_constant(expression);
   if (!value && is_not_constant(value.error().code)) return std::nullopt;
   else if (!value) throw LowerError{LowerErrorCode::NotConstantInitializer, value.error().site};
   const auto *integer = std::get_if<IntegerValue>(&*value);
   if (!integer) throw LowerError{LowerErrorCode::FloatingInitializer, expression.site};
   const auto traits = integer_traits(integer->type);
-  return ssa::DataValue{type, {traits && traits->is_signed ? as_signed(*integer) : static_cast<i64>(integer->bits)}};
+  return tac::DataValue{type, {traits && traits->is_signed ? as_signed(*integer) : static_cast<i64>(integer->bits)}};
 }
 
 // Returns the value of a scalar object, or nullopt if the expression is not constant.
-std::optional<ssa::DataValue> scalar_value(ModuleState &state, const Expression &expression, TypeRef type, u64 size) {
-  const ssa::DataType data_type{ssa::Encoding::Bits, static_cast<u8>(8 * size)};
-  if (!ssa::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
+std::optional<tac::DataValue> scalar_value(ModuleState &state, const Expression &expression, TypeRef type, u64 size) {
+  const tac::DataType data_type{tac::Encoding::Bits, static_cast<u8>(8 * size)};
+  if (!tac::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
   else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
   else return integer_data_value(expression, data_type);
 }
@@ -134,7 +134,7 @@ SourceSite initializer_site(const Initializer &initializer, SourceSite fallback)
 // Appends the bytes of a string literal or #embed run at the offset, truncated to the capacity of the array.
 void append_bytes(ModuleState &state, DataItems &data, u64 offset, std::string_view bytes, u64 capacity) {
   const std::string_view held = bytes.substr(0, std::min<u64>(bytes.size(), capacity));
-  if (!held.empty()) append_item(data, offset, ssa::DataString{state.module.names.intern(held)}, held.size());
+  if (!held.empty()) append_item(data, offset, tac::DataString{state.module.names.intern(held)}, held.size());
 }
 
 void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type, const Initializer &initializer,
@@ -181,7 +181,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
       if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, site};
       append_bytes(state, data, offset, literal->bytes, layout->size);
       return;
-    } else throw LowerError{LowerErrorCode::ArrayInitializedByExpression, site};
+    } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
   } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
     if (list) return append_record(state, data, offset, **record, *list, site);
     else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};
@@ -202,7 +202,7 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
 }
 
 struct DefinitionItems {
-  std::span<ssa::DataItem> items;
+  std::span<tac::DataItem> items;
   ObjectLayout layout;
 };
 
@@ -214,15 +214,15 @@ DefinitionItems create_definition_items(ModuleState &state, QualifiedType type, 
   DataItems data{.non_constant = non_constant};
   if (initializer) append_object(state, data, 0, type, *initializer, site);
   append_zeros(data, layout->size - data.end);
-  return DefinitionItems{state.module.arena.copy_array<ssa::DataItem>(data.items), *layout};
+  return DefinitionItems{state.module.arena.copy_array<tac::DataItem>(data.items), *layout};
 }
 
-ssa::StorageDuration data_duration(StorageDuration duration) {
-  return duration == StorageDuration::Thread ? ssa::StorageDuration::Thread : ssa::StorageDuration::Static;
+tac::StorageDuration data_duration(StorageDuration duration) {
+  return duration == StorageDuration::Thread ? tac::StorageDuration::Thread : tac::StorageDuration::Static;
 }
 
 // Appends a definition of the declared object under the symbol and linkage.
-void define_object(ModuleState &state, const Declaration &declaration, bts::StringID symbol, ssa::Linkage linkage) {
+void define_object(ModuleState &state, const Declaration &declaration, bts::StringID symbol, tac::Linkage linkage) {
   const auto definition_items =
       create_definition_items(state, declaration.type, declaration.initializer ? &*declaration.initializer : nullptr,
                               declaration.name_site, nullptr);
@@ -237,7 +237,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
 } // namespace
 
 bts::StringID get_or_create_string_symbol(ModuleState &module_state, const StringLiteral &literal) {
-  ssa::Module &module = module_state.module;
+  tac::Module &module = module_state.module;
   const auto unit_layout = object_layout(literal.unit, module_state.ctx.layout());
   if (!unit_layout) throw std::logic_error("get_or_create_string_symbol: the code unit has no layout");
   const u32 alignment = unit_layout->align;
@@ -245,12 +245,12 @@ bts::StringID get_or_create_string_symbol(ModuleState &module_state, const Strin
   const auto [entry, inserted] = module_state.string_symbols.try_emplace(std::pair{bytes, alignment});
   if (!inserted) return entry->second;
   entry->second = module_state.unique_symbol(".str");
-  const std::array items{ssa::DataItem{ssa::DataString{bytes}}};
+  const std::array items{tac::DataItem{tac::DataString{bytes}}};
   module.data.push_back({.name = entry->second,
-                         .linkage = ssa::Linkage::Internal,
+                         .linkage = tac::Linkage::Internal,
                          .constant = true,
                          .alignment = alignment,
-                         .items = module.arena.copy_array<ssa::DataItem>(items)});
+                         .items = module.arena.copy_array<tac::DataItem>(items)});
   return entry->second;
 }
 
@@ -259,10 +259,10 @@ UnnamedGlobal create_unnamed_global(ModuleState &module_state, QualifiedType typ
   UnnamedGlobal global;
   const auto definition_items =
       create_definition_items(module_state, type, &initializer, site, &global.non_constant_elements);
-  ssa::Module &module = module_state.module;
+  tac::Module &module = module_state.module;
   global.symbol = module_state.unique_symbol(".const");
   module.data.push_back({.name = global.symbol,
-                         .linkage = ssa::Linkage::Internal,
+                         .linkage = tac::Linkage::Internal,
                          .constant = true,
                          .alignment = definition_items.layout.align,
                          .items = definition_items.items});
@@ -275,10 +275,10 @@ bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, c
     return found->second;
   const auto definition_items =
       create_definition_items(module_state, expression.type, literal.initializer, expression.site, nullptr);
-  ssa::Module &module = module_state.module;
+  tac::Module &module = module_state.module;
   const bts::StringID symbol = module_state.unique_symbol(".compoundliteral");
   module.data.push_back({.name = symbol,
-                         .linkage = ssa::Linkage::Internal,
+                         .linkage = tac::Linkage::Internal,
                          .duration = data_duration(literal.duration),
                          .constant = expression.type.qualifiers.is_const,
                          .alignment = std::max<u32>(definition_items.layout.align, literal.alignment),
@@ -294,13 +294,13 @@ void lower_data_definition(ModuleState &module_state, const Declaration &declara
 }
 
 void lower_static_local(ModuleState &module_state, bts::StringID function, const Declaration &declaration) {
-  ssa::Module &module = module_state.module;
+  tac::Module &module = module_state.module;
   const std::string base = std::string(module.names.text(function)) + "." +
                            std::string(module_state.ctx.idents().text(declaration.name));
   const bts::StringID symbol = module_state.unique_symbol(base);
   // Registers the symbol first, so the initializer can take the address of the object.
   module_state.symbols.emplace(declaration.entity, symbol);
-  define_object(module_state, declaration, symbol, ssa::Linkage::Internal);
+  define_object(module_state, declaration, symbol, tac::Linkage::Internal);
 }
 
 } // namespace pepp::tc::c

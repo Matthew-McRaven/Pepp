@@ -19,7 +19,7 @@
 #include "fuzz-asm.hpp"
 
 namespace {
-void LexesAnyText(const std::string &text) { fuzz_asm::lexes_to_eof<pepp::langs::RISCVLexer>(text); }
+void LexesAnyText(const std::string &text) { fuzz_asm::lexes_to_eof(text, pepp::tc::asmb_riscv::lexer_options()); }
 
 void LexesFragments(const std::vector<std::string> &fragments) { LexesAnyText(fuzz_asm::join(fragments)); }
 } // namespace

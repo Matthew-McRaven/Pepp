@@ -122,7 +122,7 @@ TypeSpecifier type_specifier(Keyword keyword) {
 
 bool is_builtin_type_specifier(Keyword keyword) { return type_specifier(keyword) != None; }
 
-std::expected<void, ParseErrorCode> BuiltinTypeSpecifiers::add(Keyword keyword, CStd standard) {
+std::expected<void, ParseErrorCode> BuiltinTypeSpecifiers::add(Keyword keyword, LangStandard standard) {
   auto specifier = type_specifier(keyword);
   if (specifier == Long && any(_specifiers & Long)) specifier = SecondLong;
   if (specifier == None || any(_specifiers & specifier)) return std::unexpected(ParseErrorCode::ConflictingTypes);
@@ -133,9 +133,10 @@ std::expected<void, ParseErrorCode> BuiltinTypeSpecifiers::add(Keyword keyword, 
   };
   if (!std::ranges::any_of(type_specifier_combinations, allows_specifiers))
     return std::unexpected(ParseErrorCode::ConflictingTypes);
-  else if (specifier == SecondLong && standard == CStd::C89)
+  else if (specifier == SecondLong && standard == LangStandard::C89)
     return std::unexpected(ParseErrorCode::LongLongRequiresC99);
-  else if (specifier == BitInt && standard < CStd::C23) return std::unexpected(ParseErrorCode::BitIntRequiresC23);
+  else if (specifier == BitInt && standard < LangStandard::C23)
+    return std::unexpected(ParseErrorCode::BitIntRequiresC23);
   _specifiers = combined;
   return {};
 }

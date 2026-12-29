@@ -54,7 +54,7 @@ Token *read_defined(CompileContext &ctx, SourceStack &sources, const MacroTable 
   auto name = sources.read();
   const bool has_paren = name.tok->is_punct(Punct::LParen);
   if (has_paren) name = sources.read();
-  const bool has_name = name.tok->category == TokenCategory::Ident;
+  const bool has_name = name.tok->category == TokenCategory::Identifier;
   if (!has_name) {
     report_error(ctx, {defined_tok, PPNullaryError::ExpectedMacroNameAfterDefined});
     sources.put_back(name);
@@ -89,7 +89,7 @@ std::vector<Token> Preprocessor::expand_until_eof(std::span<const Token> tokens,
 }
 
 bool Preprocessor::try_expand(Token *tok) {
-  if (tok->category != TokenCategory::Ident || tok->dont_expand()) return false;
+  if (tok->category != TokenCategory::Identifier || tok->dont_expand()) return false;
   Macro *macro = _macros.find(*tok);
   if (!macro) return false;
   if (macro->disabled) {
@@ -99,7 +99,7 @@ bool Preprocessor::try_expand(Token *tok) {
 
   if (macro->builtin != BuiltinMacro::None) {
     auto *replacement = expand_builtin(macro->builtin, tok);
-    if (tok->has_flag(CTokenFlag::Diagnosed)) replacement->set_flag(CTokenFlag::Diagnosed);
+    if (tok->has_flag(TokenFlag::Diagnosed)) replacement->set_flag(TokenFlag::Diagnosed);
     _sources.push_tokens(std::span<Token>(replacement, 1));
     return true;
   }
@@ -111,7 +111,7 @@ bool Preprocessor::try_expand(Token *tok) {
     const Token &lparen = *_sources.read().tok;
     auto collected = collect_args(_sources, _directives, _ctx, *tok, lparen);
     if (!collected.argument_tokens) {
-      tok->set_flag(CTokenFlag::Diagnosed);
+      tok->set_flag(TokenFlag::Diagnosed);
       push_pragmas(collected.pragmas);
       return false;
     }
@@ -142,8 +142,8 @@ void Preprocessor::queue_replacement(Macro &macro, SubstitutedList body, Token *
   }
   body.tokens.front().set_flag(lex::TokenFlag::AtBol, call->at_bol());
   if (call->has_space()) body.tokens.front().set_flag(lex::TokenFlag::HasSpace);
-  if (call->has_flag(CTokenFlag::Diagnosed)) {
-    for (auto &token : body.tokens) token.set_flag(CTokenFlag::Diagnosed);
+  if (call->has_flag(TokenFlag::Diagnosed)) {
+    for (auto &token : body.tokens) token.set_flag(TokenFlag::Diagnosed);
   }
   _sources.push_expansion(_ctx.short_arena().copy_array(std::span<const Token>(body.tokens)), macro);
 }

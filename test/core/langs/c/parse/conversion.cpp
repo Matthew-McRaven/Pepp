@@ -46,7 +46,7 @@ TEST_CASE("C parser recognizes null pointer constants",
 TEST_CASE("C parser promotes the arguments of an unprototyped call",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileOptions options;
-  options.std = CStd::C17;
+  options.std = LangStandard::C17;
   CompileContext ctx(rv32_data_layout(), options);
   const auto unit = parse_source(ctx, "short sh; float fl; int legacy();\nunsigned ka = sizeof(legacy(sh, fl, 1));\n"
                                       "struct S; struct S *sp; unsigned kb = sizeof(legacy(*sp));\n");

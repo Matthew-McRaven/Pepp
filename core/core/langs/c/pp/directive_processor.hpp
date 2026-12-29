@@ -102,7 +102,7 @@ private:
   void run_else(const Token &hash);
   void run_endif(const Token &hash);
   void skip_untaken_groups();
-  bool eval_const_expr(const SpanCursor &cursor);
+  bool evaluate_directive_expression(const SpanCursor &cursor);
   // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.
   i64 evaluate_operands(std::span<Token> operands, const Token &last);
   // Returns the tokens inside a clause after macro replacement, or an empty vector if the parameter is absent.

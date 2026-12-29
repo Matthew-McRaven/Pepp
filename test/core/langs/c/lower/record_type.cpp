@@ -15,10 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/lower/record_type.hpp"
 #include <catch/catch.hpp>
 #include <string>
-#include "core/compile/ir_ssa/verifier.hpp"
-#include "core/langs/c/lower/record_type.hpp"
+#include "core/compile/ir_tac/verifier.hpp"
 #include "fmt/format.h"
 #include "lower.hpp"
 
@@ -28,7 +28,7 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
-    ssa::Module module;
+    tac::Module module;
     lower_source(ctx,
                  "struct S { char c; int i; }; union U { int i; char c; };\n"
                  "int get(struct S *p) { return p->i; }\n"
@@ -39,7 +39,7 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
                  "int measure(struct S *p) { return sizeof p->i + alignof(struct S); }\n",
                  module);
     REQUIRE(module.functions.size() == 5);
-    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    for (const auto &fn : module.functions) CHECK(tac::verify_ssa(*fn, module).empty());
     // The char pads to the alignment of int, so i sits one int from the start.
     const u64 int_size = layout.int_spec(IntKind::Int).size;
     const u64 int_bits = 8 * int_size;
@@ -81,7 +81,7 @@ TEST_CASE("C lowering defines an IL type for each record",
     const TranslationUnit unit = parse_source(ctx, "struct In { char c; short s; };\n"
                                                    "struct S { char c; int i; struct In n; int a[2]; } s;\n"
                                                    "union U { char c; int i; long l; char b[7]; } u;\n");
-    ssa::Module module;
+    tac::Module module;
     module.layout = ctx.layout();
     ModuleState state(ctx, module);
     for (const std::string_view name : {"s", "u"}) {
@@ -102,14 +102,14 @@ TEST_CASE("C lowering returns a record as the address of its bytes",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
-    ssa::Module module;
+    tac::Module module;
     lower_source(ctx,
                  "struct P { int x; int y; };\n"
                  "struct P make(int a) { struct P p; p.x = a; p.y = 2; return p; }\n"
                  "int use(void) { struct P q = make(1); return _Generic(q, struct P: make(3).y) + q.x; }\n",
                  module);
     REQUIRE(module.functions.size() == 2);
-    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    for (const auto &fn : module.functions) CHECK(tac::verify_ssa(*fn, module).empty());
     const u64 int_size = layout.int_spec(IntKind::Int).size;
     const u64 int_bits = 8 * int_size;
     const std::string make = function_text(module, 0);
@@ -127,7 +127,7 @@ TEST_CASE("C lowering passes a record parameter as the address of its bytes",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   for (const auto &layout : {pep10_data_layout(), rv32_data_layout()}) {
     CompileContext ctx(layout);
-    ssa::Module module;
+    tac::Module module;
     lower_source(ctx,
                  "struct P { int x; int y; };\n"
                  "int sum(struct P p) { return p.x + p.y; }\n"
@@ -135,10 +135,10 @@ TEST_CASE("C lowering passes a record parameter as the address of its bytes",
                  "int call_sum(void) { struct P q = make(4); return sum(q); }\n",
                  module);
     REQUIRE(module.functions.size() == 2);
-    for (const auto &fn : module.functions) CHECK(ssa::verify_ssa(*fn, module).empty());
+    for (const auto &fn : module.functions) CHECK(tac::verify_ssa(*fn, module).empty());
     // The parameter is the record's address, so the callee allocs no slot, and the call passes %q.
     const std::string sum = function_text(module, 0);
-    CHECK(sum.contains(fmt::format("define @sum(%p: i{} {{byval = !struct.P}}) -> i{}", ssa::pointer_type(layout).bits,
+    CHECK(sum.contains(fmt::format("define @sum(%p: i{} {{byval = !struct.P}}) -> i{}", tac::pointer_type(layout).bits,
                                    8 * layout.int_spec(IntKind::Int).size)));
     CHECK_FALSE(sum.contains("alloc"));
     const std::string call_sum = function_text(module, 1);

@@ -24,14 +24,14 @@ namespace pepp::tc::backend::pep10 {
 
 using enum pep::SharedOpBehavior;
 
-MachineIRBuilder::MachineIRBuilder(const ssa::Function &fn, Streamer<PepInstruction> &streamer)
+MachineIRBuilder::MachineIRBuilder(const tac::Function &fn, asmb::Streamer<asmb_pep::Instruction> &streamer)
     : _streamer(streamer), _block_labels(fn.blocks.size()) {
   // The entry block is never a successor, so only later blocks need a label.
   for (std::size_t i = 1; i < _block_labels.size(); ++i) _block_labels[i] = context().local_symbol();
 }
 
 void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, regalloc::RegisterID reg, pep::AddrMode mode,
-                                          Operand operand) {
+                                          asmb::Operand operand) {
   using enum pep::AddrMode;
   const pep::InstructionDefinition *row = pep::pep10::row_of(behavior, register_of(reg));
   if (!row) throw std::logic_error("MachineIRBuilder: no instruction has the behavior and target register");
@@ -41,7 +41,7 @@ void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, regall
   else _streamer.append_instruction({.row = row, .mode = mode, .is_volatile = _is_volatile, .operand = operand});
 }
 
-void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode, Operand operand) {
+void MachineIRBuilder::append_instruction(pep::SharedOpBehavior behavior, pep::AddrMode mode, asmb::Operand operand) {
   append_instruction(behavior, regalloc::RegisterID{}, mode, operand);
 }
 
@@ -60,7 +60,7 @@ void MachineIRBuilder::append_move(regalloc::RegisterID reg, const ValueLocation
   append_instruction(store_behavior(bytes), reg, to);
 }
 
-void MachineIRBuilder::append_stack_address(const Operand &operand) {
+void MachineIRBuilder::append_stack_address(const asmb::Operand &operand) {
   append_instruction(MOVSPA);
   append_instruction(ADD, register_a, pep::AddrMode::I, offset_from_sp(operand));
 }
@@ -71,7 +71,7 @@ void MachineIRBuilder::append_label(core::symbol::Entry *label) {
   if (!_dry_run) _streamer.append_label(label);
 }
 
-void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, const ssa::Block &target) {
+void MachineIRBuilder::append_branch(pep::SharedOpBehavior behavior, const tac::Block &target) {
   append_branch(behavior, block_label(target));
 }
 

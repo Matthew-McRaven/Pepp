@@ -65,7 +65,7 @@ QualifiedType derive_function(QualifiedType result, const FunctionDeclarator &fu
   const auto &list = function.list;
   // C23 6.7.6.3p13 reads () as (void). Before C23, () declares no prototype.
   const auto prototype =
-      list.prototype == Prototype::None && ctx.options().std >= CStd::C23 ? Prototype::Fixed : list.prototype;
+      list.prototype == Prototype::None && ctx.options().std >= LangStandard::C23 ? Prototype::Fixed : list.prototype;
   std::vector<TypeRef> types;
   for (const auto &parameter : list.parameters) types.push_back(parameter.type.type);
   if (const auto type = ctx.types().function_of(result, types, prototype); !type)
@@ -77,6 +77,7 @@ QualifiedType derive_function(QualifiedType result, const FunctionDeclarator &fu
 
 QualifiedType derive_array_type(QualifiedType element, std::optional<u64> count, SourceSite site, CompileContext &ctx) {
   if (const auto type = ctx.types().array_of(element, count); !type) throw to_parse_error(type.error(), site);
+  // The size of a complete type is at most SIZE_MAX (C23 6.2.5p28).
   else if (object_layout(*type, ctx.layout()) == std::unexpected(LayoutError::TooLarge))
     throw ParseError{ParseErrorCode::ArrayTooLarge, site};
   else return QualifiedType{*type, {}};

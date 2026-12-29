@@ -75,7 +75,7 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
     if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
     const Token &operand = token_at(macro.body, i + 1);
     const bool is_param =
-        operand.category == TokenCategory::Ident &&
+        operand.category == TokenCategory::Identifier &&
         (std::ranges::find(macro.parameters, operand.ident_id()) != macro.parameters.end() ||
          (macro.is_variadic() && (operand.is_ident(macro.va_args_id) || operand.is_ident(PPIdent::VaOpt))));
     if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
@@ -89,7 +89,7 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
 
 // Returns the name token of the macro being defined.
 std::expected<const Token *, PPError> read_macro_name(SpanCursor &cursor) {
-  if (const Token *name = match(cursor, TokenCategory::Ident)) return name;
+  if (const Token *name = match(cursor, TokenCategory::Identifier)) return name;
   return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedMacroName));
 }
 
@@ -101,7 +101,7 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
   params.function_like = true;
   if (match(cursor, Punct::RParen)) return params;
   do {
-    const Token *param = match(cursor, TokenCategory::Ident);
+    const Token *param = match(cursor, TokenCategory::Identifier);
     if (!param && !cursor.peek().is_punct(Punct::Dot3))
       return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
     else if (param && std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
@@ -150,7 +150,7 @@ std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, c
 }
 
 Macro *MacroTable::find(const Token &name) const {
-  if (name.category != TokenCategory::Ident) return nullptr;
+  if (name.category != TokenCategory::Identifier) return nullptr;
   const auto it = _macros.find(name.ident_id());
   return it == _macros.end() ? nullptr : it->second;
 }
@@ -160,22 +160,22 @@ bool MacroTable::contains(std::string_view name) const {
   return id && _macros.contains(id);
 }
 
-void MacroTable::add(std::string_view name, const Macro &macro) {
+void MacroTable::define(std::string_view name, const Macro &macro) {
   set(_idents.intern(name.contains('\\') ? expand_ucns(name) : name), macro);
 }
 
-void MacroTable::add(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
+void MacroTable::define(const Token &name, const Macro &macro) { set(name.ident_id(), macro); }
 
 void MacroTable::set(IdentID id, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
   _macros[id] = _arena.make<Macro>(macro);
 }
 
-void MacroTable::remove(const Token &name) {
-  if (name.category == TokenCategory::Ident) _macros.erase(name.ident_id());
+void MacroTable::undef(const Token &name) {
+  if (name.category == TokenCategory::Identifier) _macros.erase(name.ident_id());
 }
 
-void MacroTable::remove(std::string_view name) {
+void MacroTable::undef(std::string_view name) {
   if (const auto id = find_id(name)) _macros.erase(id);
 }
 
@@ -195,21 +195,21 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   macro.va_args_id = params->va_args_id;
   macro.body = copy_replacement_list(ctx.long_arena(), cursor.rest());
   if (auto ok = check_macro_body(macro); !ok) return ok;
-  macros.add(**name, macro);
+  macros.define(**name, macro);
   return {};
 }
 
 std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash) {
-  const Token *name = match(cursor, TokenCategory::Ident);
+  const Token *name = match(cursor, TokenCategory::Identifier);
   if (!name) return std::unexpected(PPError(hash, PPNullaryError::ExpectedMacroNameAfterUndef));
-  macros.remove(*name);
+  macros.undef(*name);
   return {};
 }
 
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
   auto &arena = ctx.long_arena();
   const auto tokens = lex_text(ctx, body, arena);
-  macros.add(name, {.body = copy_replacement_list(arena, tokens)});
+  macros.define(name, {.body = copy_replacement_list(arena, tokens)});
 }
 
 } // namespace pepp::tc::c

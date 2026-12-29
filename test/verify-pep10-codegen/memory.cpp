@@ -22,9 +22,9 @@
 
 TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
   // Nothing reads the loaded values, so the selector appends code only for the volatile loads.
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f() -> i16 {
+  const tac::Function &fn = parse_function(R"(define @f() -> i16 {
 ^start:
   %a = alloc 2 {align = 2} : (i16) -> i16
   %x = load 4 {volatile} : (i16) -> i16
@@ -48,7 +48,7 @@ TEST_CASE("Pep/10 volatile load selection", "[scope:core][scope:core.compile][ki
   selector.select_function(assignment.registers);
   std::vector<std::string_view> volatile_mnemonics;
   for (const MachineIR *line : fixture.ctx->lines())
-    if (const auto *code = dynamic_cast<const PepInstructionLine *>(line); code && code->instruction.is_volatile)
+    if (const auto *code = dynamic_cast<const asmb_pep::InstructionLine *>(line); code && code->instruction.is_volatile)
       volatile_mnemonics.push_back(code->instruction.row->mnemonic);
   // %x loads one word, and %z loads two. The dry run of %z must clear its volatile flag before the prologue.
   CHECK(volatile_mnemonics == std::vector<std::string_view>{"LDWA", "LDWA", "LDWA"});
@@ -175,10 +175,10 @@ define @main() -> i16 {
 )";
   check_random_assignments(il, caller);
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  parse_module("form tac\n" + std::string(il), module, sources);
-  const ssa::Function &fn = *module.functions[0];
+  parse_module("form out_of_ssa\n" + std::string(il), module, sources);
+  const tac::Function &fn = *module.functions[0];
   regalloc::RegisterAssignment assignment = in_memory(fn);
   CHECK(context_source(*select_code(fn, module, assignment)).contains(",sx"));
   assignment.registers[find_tmp(fn, module, "p9").value] = backend::pep10::register_x;
@@ -233,9 +233,9 @@ define @main() -> i16 {
 )";
   check_random_assignments(il, caller);
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  parse_module("form tac\n" + std::string(il), module, sources);
-  const ssa::Function &fn = *module.functions[0];
+  parse_module("form out_of_ssa\n" + std::string(il), module, sources);
+  const tac::Function &fn = *module.functions[0];
   CHECK(context_source(*select_code(fn, module, in_memory(fn))).contains("LDBA    g+2,d"));
 }

@@ -17,20 +17,20 @@
 #pragma once
 
 #include <string_view>
-#include "core/compile/ir_ssa/linkage.hpp"
-#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_tac/linkage.hpp"
+#include "core/compile/ir_tac/module.hpp"
 #include "core/langs/asmb/streamer.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
 // Returns a word-sized reference, plus a byte offset, to the symbol for a name in the module.
-SymbolReference symbol_reference(AsmbContext &ctx, std::string_view name, i64 offset);
+asmb::SymbolReference symbol_reference(asmb::Context &ctx, std::string_view name, i64 offset);
 
 // Skips available_externally definitions. Call before instruction selection and data placement, since a body or
 // initializer may use a later definition.
-void define_symbols(AsmbContext &ctx, const ssa::Module &module);
+void define_symbols(asmb::Context &ctx, const tac::Module &module);
 
 // Also exports the symbol unless the linkage is internal. Callers must pass a name defined by define_symbols().
-void append_label(StreamerBase &streamer, std::string_view name, ssa::Linkage linkage);
+void append_label(asmb::StreamerBase &streamer, std::string_view name, tac::Linkage linkage);
 
 } // namespace pepp::tc::backend::pep10

@@ -54,7 +54,7 @@ using lex::TokenCategory;
 bool is_literal(const Token &tok) noexcept {
   if (tok.category == TokenCategory::Invalid)
     return tok.lex_error() != LexError::StrayCharacter && tok.lex_error() != LexError::InvalidIdentifier;
-  else return tok.category == TokenCategory::String || tok.category == TokenCategory::Char;
+  else return tok.category == TokenCategory::StringLiteral || tok.category == TokenCategory::CharacterConstant;
 }
 
 // Join tokens into a string literal, escaping \ and " only within the literals among them.
@@ -89,7 +89,7 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs, ExpansionID
   if (!lexed || lexed->category == TokenCategory::Invalid) {
     report_error(_ctx, {lhs, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     Token fallback = lhs;
-    fallback.set_flag(CTokenFlag::Diagnosed);
+    fallback.set_flag(TokenFlag::Diagnosed);
     return fallback;
   }
   set_replacement_site(*lexed, lhs, expansion);
@@ -231,11 +231,11 @@ std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement 
 Substitution::Operand Substitution::read_operand(const Replacement &r, std::size_t i) {
   const Token &t = r.body[i];
   const Token &name = token_at(r.body, i + 1);
-  if (t.is_punct(Punct::Hash) && name.category == TokenCategory::Ident) {
+  if (t.is_punct(Punct::Hash) && name.category == TokenCategory::Identifier) {
     if (const auto *arg = find_arg(r.args, name.ident_id()))
       return {{stringize(t, arg->unexpanded, r.expansion)}, i + 1};
   }
-  if (t.category == TokenCategory::Ident) {
+  if (t.category == TokenCategory::Identifier) {
     if (const auto *arg = find_arg(r.args, t.ident_id()))
       return {substitute_argument_tokens(arg->unexpanded, t, r.expansion), i};
   }
@@ -261,7 +261,7 @@ std::optional<std::size_t> Substitution::substitute_paste_chain(const Replacemen
   const Token &t = r.body[i];
   const Token &next = token_at(r.body, i + 1);
   std::size_t operand_end = i;
-  if (t.is_punct(Punct::Hash) && next.category == TokenCategory::Ident && find_arg(r.args, next.ident_id()))
+  if (t.is_punct(Punct::Hash) && next.category == TokenCategory::Identifier && find_arg(r.args, next.ident_id()))
     operand_end = i + 1;
   if (!token_at(r.body, operand_end + 1).is_punct(Punct::Hash2)) return std::nullopt;
 
@@ -287,7 +287,7 @@ std::optional<std::size_t> Substitution::substitute_paste_chain(const Replacemen
 std::optional<std::size_t> Substitution::substitute_stringized(const Replacement &r, std::size_t i,
                                                                ReplacementBuilder &builder) {
   const Token &name = token_at(r.body, i + 1);
-  if (!r.body[i].is_punct(Punct::Hash) || name.category != TokenCategory::Ident) return std::nullopt;
+  if (!r.body[i].is_punct(Punct::Hash) || name.category != TokenCategory::Identifier) return std::nullopt;
   const auto *arg = find_arg(r.args, name.ident_id());
   if (!arg) return std::nullopt;
   builder.append(stringize(r.body[i], arg->unexpanded, r.expansion));
@@ -297,7 +297,7 @@ std::optional<std::size_t> Substitution::substitute_stringized(const Replacement
 // Substitute a parameter with its argument, macro-expanding the argument first.
 std::optional<std::size_t> Substitution::substitute_argument(const Replacement &r, std::size_t i,
                                                              ReplacementBuilder &builder) {
-  if (r.body[i].category != TokenCategory::Ident) return std::nullopt;
+  if (r.body[i].category != TokenCategory::Identifier) return std::nullopt;
   auto *arg = find_arg(r.args, r.body[i].ident_id());
   if (!arg) return std::nullopt;
   builder.append_expansion(substitute_argument_tokens(prescan_argument(*arg), r.body[i], r.expansion), r.body[i]);

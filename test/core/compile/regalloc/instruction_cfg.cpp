@@ -24,9 +24,9 @@
 TEST_CASE("Instruction control flow graph", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%c: i32) -> i32 {
+  const tac::Function &fn = parse_function(R"(define @f(%c: i32) -> i32 {
 ^start:
   %i = copy 0 : (i32) -> i32
   jump ^loop
@@ -55,7 +55,7 @@ TEST_CASE("Instruction control flow graph", "[scope:core][scope:core.compile][ki
   for (u32 vertex = 0; vertex < expected.size(); ++vertex)
     CHECK(std::ranges::equal(cfg.graph.successors(vertex), expected[vertex]));
 
-  const ssa::Block *loop = fn.blocks[1];
-  CHECK(cfg.points[2] == ssa::ProgramPoint{loop, 0});
-  CHECK(cfg.points[3] == ssa::ProgramPoint{loop, 1});
+  const tac::Block *loop = fn.blocks[1];
+  CHECK(cfg.points[2] == tac::ProgramPoint{loop, 0});
+  CHECK(cfg.points[3] == tac::ProgramPoint{loop, 1});
 }

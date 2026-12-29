@@ -89,14 +89,14 @@ struct LineDirective {
 // Read the operands shared by #line and GNU line markers.
 std::expected<LineDirective, PPError> read_line_directive(std::span<const Token> tokens, const Token &first) {
   const Token &number = token_at(tokens, 0);
-  if (!number.is_category(CCategory::PPNumber))
+  if (!number.is_category(Category::PPNumber))
     return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
   // A leading zero still denotes a decimal line number.
   const auto value = bits::from_chars_exact<u32>(number.text);
   if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));
 
   const Token &file = token_at(tokens, 1);
-  if (file.category == TokenCategory::String && file.encoding() == LiteralEncoding::None)
+  if (file.category == TokenCategory::StringLiteral && file.encoding() == LiteralEncoding::None)
     return LineDirective{*value, file.decoded_str};
   return LineDirective{*value, std::nullopt};
 }
@@ -208,11 +208,11 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Tok
   return std::nullopt;
 }
 
-void DirectiveProcessor::run_if(SpanCursor &cursor) { _conditionals.on_if(eval_const_expr(cursor)); }
+void DirectiveProcessor::run_if(SpanCursor &cursor) { _conditionals.on_if(evaluate_directive_expression(cursor)); }
 
 void DirectiveProcessor::run_ifdef(const Token &hash, SpanCursor &cursor, bool negated) {
   bool val = false;
-  if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
+  if (const Token *name = match(cursor, TokenCategory::Identifier)) val = _macros.contains(*name);
   else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterIfdef});
   _conditionals.on_if(negated ? !val : val);
 }
@@ -222,9 +222,9 @@ void DirectiveProcessor::run_elif(const Token &hash, SpanCursor &cursor, Directi
   const bool negated = kind == Directive::Elifndef;
   // Read the group's condition only if no earlier group was taken.
   const auto holds = [&]() -> bool {
-    if (has_expression) return eval_const_expr(cursor);
+    if (has_expression) return evaluate_directive_expression(cursor);
     bool val = false;
-    if (const Token *name = match(cursor, TokenCategory::Ident)) val = _macros.contains(*name);
+    if (const Token *name = match(cursor, TokenCategory::Identifier)) val = _macros.contains(*name);
     else report_error(_ctx, {hash, PPNullaryError::ExpectedMacroNameAfterElifdef});
     return negated ? !val : val;
   };
@@ -242,7 +242,7 @@ void DirectiveProcessor::run_endif(const Token &hash) {
     report_error(_ctx, {hash, conditional_error(ok.error())});
 }
 
-bool DirectiveProcessor::eval_const_expr(const SpanCursor &cursor) {
+bool DirectiveProcessor::evaluate_directive_expression(const SpanCursor &cursor) {
   return evaluate_operands(cursor.rest(), cursor.line().back()) != 0;
 }
 
@@ -271,7 +271,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_pragma(const Token &hash
   // Keep any other pragma for later stages and -E output.
   std::vector<Token> kept{hash};
   for (const Token &t : cursor.line()) kept.push_back(t);
-  for (Token &t : kept) t.set_flag(CTokenFlag::Pragma);
+  for (Token &t : kept) t.set_flag(TokenFlag::Pragma);
   return _ctx.short_arena().copy_array(std::span<const Token>(kept));
 }
 

@@ -25,15 +25,15 @@
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector_detail.hpp"
-#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_tac/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
 
 namespace pepp::tc::backend::pep10::detail {
 
 namespace {
 // Returns the branch taken after CPWr if the predicate holds. Callers must pass eq, ne or a signed predicate.
-pep::SharedOpBehavior branch_behavior(ssa::Predicate predicate) {
-  using enum ssa::Predicate;
+pep::SharedOpBehavior branch_behavior(tac::Predicate predicate) {
+  using enum tac::Predicate;
   switch (predicate) {
   case Eq: return BREQ;
   case Ne: return BRNE;
@@ -45,14 +45,14 @@ pep::SharedOpBehavior branch_behavior(ssa::Predicate predicate) {
   }
 }
 
-bool is_unsigned(ssa::Predicate predicate) {
-  using enum ssa::Predicate;
+bool is_unsigned(tac::Predicate predicate) {
+  using enum tac::Predicate;
   return predicate == Uge || predicate == Ugt || predicate == Ule || predicate == Ult;
 }
 
 // uge and ult test only C.
-bool tests_carry(ssa::Predicate predicate) {
-  return predicate == ssa::Predicate::Uge || predicate == ssa::Predicate::Ult;
+bool tests_carry(tac::Predicate predicate) {
+  return predicate == tac::Predicate::Uge || predicate == tac::Predicate::Ult;
 }
 
 // How to move the result of a comparison from N, Z and C into C alone.
@@ -62,11 +62,11 @@ struct FlagsToCarry {
   // True to invert the copy of C in A before testing for a nonzero A.
   bool inverts_carry = false;
   // uge to branch if C is set, or ult if C is clear.
-  ssa::Predicate predicate = ssa::Predicate::None;
+  tac::Predicate predicate = tac::Predicate::None;
 };
 
-FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
-  using enum ssa::Predicate;
+FlagsToCarry flags_to_carry(tac::Predicate predicate) {
+  using enum tac::Predicate;
   using pep::uarch::csr_mask;
   using pep::uarch::StatusPosition;
   constexpr u8 n = csr_mask(StatusPosition::N), z = csr_mask(StatusPosition::Z), c = csr_mask(StatusPosition::C);
@@ -83,9 +83,9 @@ FlagsToCarry flags_to_carry(ssa::Predicate predicate) {
   }
 }
 
-ssa::ValueClass compared_class(const ssa::Operation &comparison) {
-  const auto cls = ssa::value_class(comparison.type());
-  if (!cls || !ssa::is_integer(*cls)) unsupported("a comparison of a type other than a 16-, 32- or 64-bit integer");
+tac::ValueClass compared_class(const tac::Operation &comparison) {
+  const auto cls = tac::value_class(comparison.type());
+  if (!cls || !tac::is_integer(*cls)) unsupported("a comparison of a type other than a 16-, 32- or 64-bit integer");
   return *cls;
 }
 
@@ -94,7 +94,7 @@ i16 case_word(i64 value) { return static_cast<i16>(value); }
 
 // Leaves in X the byte offset of the value's table entry, or branches to the label for a value outside the cases'
 // range. Callers must pass the range's lowest value and its size.
-void append_jump_table_header(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Ref value, i16 low, u32 size,
+void append_jump_table_header(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Ref value, i16 low, u32 size,
                               core::symbol::Entry *outside) {
   load(vrm, builder, value, register_x);
   if (low != 0) builder.append_instruction(SUB, register_x, immediate_location(low));
@@ -105,7 +105,7 @@ void append_jump_table_header(const VirtRegMap &vrm, MachineIRBuilder &builder, 
 }
 
 // A value in the range without a case gets the default's address.
-void append_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
+void append_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Terminator &terminator,
                        core::symbol::Entry *table, i16 low, u32 size) {
   std::vector<core::symbol::Entry *> entries(size, builder.block_label(*terminator.successors[0].block));
   for (std::size_t i = 0; i < terminator.case_values.size(); ++i)
@@ -115,12 +115,12 @@ void append_jump_table(const VirtRegMap &vrm, MachineIRBuilder &builder, const s
 }
 
 // Branches through a table of target addresses, indexed by the value.
-void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
-                   ssa::ProgramPoint point) {
+void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Terminator &terminator,
+                   tac::ProgramPoint point) {
   // The verifier accepts only a temporary as the operand of a switch.
   if (!terminator.arg.is_tmp())
     throw std::logic_error("InstructionSelector: a switch on an operand other than a temporary");
-  else if (ssa::is_wide(vrm.info().fn.tmps[terminator.arg.index].cls)) unsupported("a switch on a wide value");
+  else if (tac::is_wide(vrm.info().fn.tmps[terminator.arg.index].cls)) unsupported("a switch on a wide value");
   else if (terminator.case_values.empty()) unsupported("a switch without cases");
   const auto [low, high] = std::ranges::minmax(terminator.case_values | std::views::transform(case_word));
   const u32 size = high - low + 1;
@@ -154,7 +154,7 @@ void select_switch(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::
 
 // Moves the predicate's result into C, overwriting A, and returns uge (true if C is set) or ult (true if C is clear).
 // Appends nothing for uge or ult.
-ssa::Predicate append_flags_to_carry(MachineIRBuilder &builder, ssa::Predicate predicate) {
+tac::Predicate append_flags_to_carry(MachineIRBuilder &builder, tac::Predicate predicate) {
   if (tests_carry(predicate)) return predicate;
   const FlagsToCarry move = flags_to_carry(predicate);
   builder.append_instruction(MOVFLGA);
@@ -169,7 +169,7 @@ ssa::Predicate append_flags_to_carry(MachineIRBuilder &builder, ssa::Predicate p
 }
 
 // Pops any pushed register, first moving a result in N or Z to C. Returns the predicate to test afterward.
-ssa::Predicate pop_after_comparison(MachineIRBuilder &builder, ssa::Predicate predicate,
+tac::Predicate pop_after_comparison(MachineIRBuilder &builder, tac::Predicate predicate,
                                     const ScratchRegister &scratch) {
   if (!scratch.pushed) return predicate;
 
@@ -180,21 +180,21 @@ ssa::Predicate pop_after_comparison(MachineIRBuilder &builder, ssa::Predicate pr
 }
 
 // Like select_comparison(), but only for i32 or i64 operands.
-ssa::Predicate select_wide_comparison(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::ValueClass cls,
-                                      ssa::Predicate predicate, ssa::Ref left, ssa::Ref right,
-                                      ssa::ProgramPoint point) {
-  using enum ssa::Predicate;
+tac::Predicate select_wide_comparison(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::ValueClass cls,
+                                      tac::Predicate predicate, tac::Ref left, tac::Ref right,
+                                      tac::ProgramPoint point) {
+  using enum tac::Predicate;
   // Swap the operands of ugt, ule, sgt and sle, since each tests two flags while its swapped predicate tests one.
   if (predicate == Ugt || predicate == Ule || predicate == Sgt || predicate == Sle) {
     std::swap(left, right);
-    predicate = ssa::swapped_predicate(predicate);
+    predicate = tac::swapped_predicate(predicate);
   }
 
   const ScratchRegister scratch = scavenge_register(vrm, builder, point);
-  const u32 words = ssa::size_of(cls) / word_bytes;
+  const u32 words = tac::size_of(cls) / word_bytes;
   const auto is_zero_word = [&](u32 word) { return is_zero(vrm.word_location(right, word)); };
   const bool right_is_zero = std::ranges::all_of(std::views::iota(0u, words), is_zero_word);
-  const bool is_equality = ssa::is_equality(predicate);
+  const bool is_equality = tac::is_equality(predicate);
   const bool is_signed = !is_equality && !is_unsigned(predicate);
   if (right_is_zero && is_equality) {
     // Set Z only if every word is 0.
@@ -224,14 +224,14 @@ ssa::Predicate select_wide_comparison(const VirtRegMap &vrm, MachineIRBuilder &b
 }
 
 // Returns the predicate to test, which may differ from the one passed. Callers must pass an integer class.
-ssa::Predicate select_comparison(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::ValueClass cls,
-                                 ssa::Predicate predicate, ssa::Ref left, ssa::Ref right, ssa::ProgramPoint point) {
-  if (cls != ssa::ValueClass::I16) return select_wide_comparison(vrm, builder, cls, predicate, left, right, point);
+tac::Predicate select_comparison(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::ValueClass cls,
+                                 tac::Predicate predicate, tac::Ref left, tac::Ref right, tac::ProgramPoint point) {
+  if (cls != tac::ValueClass::I16) return select_wide_comparison(vrm, builder, cls, predicate, left, right, point);
 
   // Given a slot address and a register, put the address on the left, since the register is cheaper to push. Otherwise
   // put a lone register on the left, to skip its load. With both or neither in registers, swap the operands of ugt and
   // ule, since the swapped predicates test only C.
-  const bool tests_z_and_c = predicate == ssa::Predicate::Ugt || predicate == ssa::Predicate::Ule;
+  const bool tests_z_and_c = predicate == tac::Predicate::Ugt || predicate == tac::Predicate::Ule;
   ValueLocation from_left = vrm.location_of(left), from_right = vrm.location_of(right);
   bool swaps = tests_z_and_c;
   if (from_left.reg) swaps = from_right.slot_address || (from_right.reg && tests_z_and_c);
@@ -239,7 +239,7 @@ ssa::Predicate select_comparison(const VirtRegMap &vrm, MachineIRBuilder &builde
   if (swaps) {
     std::swap(left, right);
     std::swap(from_left, from_right);
-    predicate = ssa::swapped_predicate(predicate);
+    predicate = tac::swapped_predicate(predicate);
   }
 
   // CPWr only reads its register, so compare in the left operand's register even if its value stays live.
@@ -262,14 +262,14 @@ ssa::Predicate select_comparison(const VirtRegMap &vrm, MachineIRBuilder &builde
 }
 
 // Appends nothing if the target is the next block.
-void append_jump(MachineIRBuilder &builder, const ssa::Block &target, const ssa::Block *next) {
+void append_jump(MachineIRBuilder &builder, const tac::Block &target, const tac::Block *next) {
   if (&target != next) builder.append_branch(BR, target);
 }
 
 // Callers must pass the block placed next, or null after the last one.
-void append_branches(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Predicate predicate,
-                     const ssa::Block &if_true, const ssa::Block &if_false, const ssa::Block *next) {
-  using enum ssa::Predicate;
+void append_branches(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::Predicate predicate,
+                     const tac::Block &if_true, const tac::Block &if_false, const tac::Block *next) {
+  using enum tac::Predicate;
   // BRC, the only branch on C, is taken if C is set (i.e., on uge).
   switch (predicate) {
   case Uge: builder.append_branch(BRC, if_true); return append_jump(builder, if_false, next);
@@ -286,9 +286,9 @@ void append_branches(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Pred
   }
   // The inverse of each remaining predicate has a branch too, so either target can be the fall-through. If neither is
   // next, branch to the target that runs more often first, since only the other one then needs the BR.
-  const auto weight = [&](const ssa::Block &block) { return vrm.info().loops.loop_weight(&block); };
+  const auto weight = [&](const tac::Block &block) { return vrm.info().loops.loop_weight(&block); };
   if (&if_true == next || (&if_false != next && weight(if_false) > weight(if_true))) {
-    builder.append_branch(branch_behavior(ssa::inverse_predicate(predicate).value()), if_false);
+    builder.append_branch(branch_behavior(tac::inverse_predicate(predicate).value()), if_false);
     append_jump(builder, if_true, next);
   } else {
     builder.append_branch(branch_behavior(predicate), if_true);
@@ -297,9 +297,9 @@ void append_branches(const VirtRegMap &vrm, MachineIRBuilder &builder, ssa::Pred
 }
 } // namespace
 
-void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins &ins, ssa::ProgramPoint point) {
-  const ssa::TmpID to = ins.to.tmp_id();
-  ssa::Predicate predicate =
+void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
+  const tac::TmpID to = ins.to.tmp_id();
+  tac::Predicate predicate =
       select_comparison(vrm, builder, compared_class(ins.op), ins.op.predicate(), ins.args[0], ins.args[1], point);
   // scratch_register() may push A, which keeps the flags.
   const ScratchRegister scratch = scratch_register(vrm, builder, ins, point);
@@ -311,41 +311,41 @@ void select_cmp(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Ins
   // Rotate C into a zeroed register, and flip the 0 or 1 for ult, which holds if C is clear.
   builder.append_instruction(LDW, scratch.reg, pep::AddrMode::I, word_immediate(0));
   builder.append_instruction(ROL, scratch.reg);
-  if (predicate == ssa::Predicate::Ult)
+  if (predicate == tac::Predicate::Ult)
     builder.append_instruction(XOR, scratch.reg, pep::AddrMode::I, word_immediate(1));
   if (!vrm.assigned_register(to)) builder.append_instruction(STW, scratch.reg, vrm.slot_location(to));
   if (scratch.pushed) builder.pop(scratch.reg);
 }
 
-void select_terminator(const VirtRegMap &vrm, MachineIRBuilder &builder, const ssa::Terminator &terminator,
-                       ssa::ProgramPoint point, const ssa::Block *next) {
-  const ssa::Function &fn = vrm.info().fn;
+void select_terminator(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Terminator &terminator,
+                       tac::ProgramPoint point, const tac::Block *next) {
+  const tac::Function &fn = vrm.info().fn;
   switch (terminator.op) {
-  case ssa::TerminatorOp::Ret:
+  case tac::TerminatorOp::Ret:
     // Any word will do for an undef result that needs no extension.
     if (terminator.arg &&
-        (terminator.arg != ssa::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
+        (terminator.arg != tac::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
       append_return_value(vrm, builder, terminator.arg);
     if (vrm.frame_size() != 0) builder.append_instruction(ADDSP, pep::AddrMode::I, word_immediate(vrm.frame_size()));
     return builder.append_instruction(RET);
-  case ssa::TerminatorOp::Jump: return append_jump(builder, *terminator.successors[0].block, next);
-  case ssa::TerminatorOp::Brif: {
-    const ssa::Block &if_true = *terminator.successors[0].block, &if_false = *terminator.successors[1].block;
-    ssa::Predicate predicate = ssa::Predicate::Ne;
-    ssa::ValueClass cls = ssa::ValueClass::I16;
+  case tac::TerminatorOp::Jump: return append_jump(builder, *terminator.successors[0].block, next);
+  case tac::TerminatorOp::Brif: {
+    const tac::Block &if_true = *terminator.successors[0].block, &if_false = *terminator.successors[1].block;
+    tac::Predicate predicate = tac::Predicate::Ne;
+    tac::ValueClass cls = tac::ValueClass::I16;
     if (terminator.has_comparison()) {
       cls = compared_class(terminator.comparison);
       predicate = terminator.comparison.predicate();
-    } else if (const auto constant = ssa::integer_constant(fn, terminator.arg)) {
+    } else if (const auto constant = tac::integer_constant(fn, terminator.arg)) {
       // A constant condition may exceed a word (e.g., 65536), so test all of its bits.
       return append_jump(builder, *constant != 0 ? if_true : if_false, next);
     } else if (terminator.arg.is_tmp()) cls = fn.tmps[terminator.arg.index].cls;
-    const ssa::Ref right = terminator.has_comparison() ? terminator.rhs : ssa::zero_con;
+    const tac::Ref right = terminator.has_comparison() ? terminator.rhs : tac::zero_con;
     return append_branches(vrm, builder, select_comparison(vrm, builder, cls, predicate, terminator.arg, right, point),
                            if_true, if_false, next);
   }
-  case ssa::TerminatorOp::Switch: return select_switch(vrm, builder, terminator, point);
-  default: unsupported(fmt::format("the terminator {}", ssa::terminator_info(terminator.op).name));
+  case tac::TerminatorOp::Switch: return select_switch(vrm, builder, terminator, point);
+  default: unsupported(fmt::format("the terminator {}", tac::terminator_info(terminator.op).name));
   }
 }
 

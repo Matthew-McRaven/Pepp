@@ -29,10 +29,10 @@ namespace pepp::tc::c {
 
 namespace {
 // Returns the address of a new slot for the entity's object.
-ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
+tac::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u8 alignment) {
-  const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
-  ssa::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
+  const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
+  tac::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
   alloc.set_location(state.builder.current_location());
   // promote looks for allocs at the front of the entry block.
   auto &ins = state.entry->ins;
@@ -43,29 +43,30 @@ ssa::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name,
 }
 
 // Stores a non-constant element of an initializer list at its offset in the object.
-void store_non_constant_element(FunctionState &state, ssa::Ref slot, const NonConstantElement &element) {
-  const ssa::Ref address = place_offset_address(state, slot, element.offset);
+void store_non_constant_element(FunctionState &state, tac::Ref slot, const NonConstantElement &element) {
+  const tac::Ref address = append_offset_address(state, slot, element.offset);
   if (is_record(element.type.type)) return lower_record_initializer(state, *element.value, address, element.type);
   const auto access = object_access(element.type.type, state.layout());
   if (!access) throw std::logic_error("store_non_constant_element: the element has no value class");
   const auto value = lower_expression(state, *element.value);
-  place_store(state, value, {address, *access, memory_flags(element.type.qualifiers)});
+  append_store(state, value, {address, *access, memory_flags(element.type.qualifiers)});
 }
 
-void lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType type, const Initializer &initializer,
+void lower_object_initializer(FunctionState &state, tac::Ref slot, QualifiedType type, const Initializer &initializer,
                               SourceSite site) {
   const auto *expression = std::get_if<Expression>(&initializer);
   if (const auto access = object_access(type.type, state.layout())) {
     const auto *list = std::get_if<InitializerList>(&initializer);
-    if (list && !list->elements.empty()) throw LowerError{LowerErrorCode::BracedInitializer, site};
+    if (list && !list->elements.empty())
+      throw std::logic_error("lower_object_initializer: the initializer of a scalar is a nonempty list");
     // An empty initializer gives zero or a null pointer (C23 6.7.10p11).
-    const ssa::Ref value = expression ? lower_expression(state, *expression) : ssa::zero_con;
-    place_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
+    const tac::Ref value = expression ? lower_expression(state, *expression) : tac::zero_con;
+    append_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
     return;
   } else if (expression && is_record(type.type)) return lower_record_initializer(state, *expression, slot, type);
   else if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregateInitializer, site};
   const auto global = create_unnamed_global(state.module_state, type, initializer, site);
-  place_aggregate_copy(state, symbol_address(state, global.symbol), slot, type, site);
+  append_aggregate_copy(state, symbol_address(state, global.symbol), slot, type, site);
   // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
   for (const NonConstantElement &element : global.non_constant_elements)
     store_non_constant_element(state, slot, element);
@@ -74,7 +75,7 @@ void lower_object_initializer(FunctionState &state, ssa::Ref slot, QualifiedType
 void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
   const auto layout = object_layout(declaration.type.type, state.layout());
   if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, declaration.name_site};
-  const ssa::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
+  const tac::Ref slot = declare_slot(state, declaration.entity, state.module_state.intern_name(declaration.name),
                                      *layout, declaration.alignment);
   if (declaration.initializer)
     lower_object_initializer(state, slot, declaration.type, *declaration.initializer, declaration.name_site);
@@ -83,8 +84,8 @@ void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
 // Appends a temporary holding the address of the record to the entry block. If the parameter is named, the temporary is
 // its slot, with no alloc or store.
 void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
-  const ssa::ValueClass pointer = ssa::pointer_class(state.layout()).value();
-  const ssa::Ref address =
+  const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
+  const tac::Ref address =
       state.builder.append_block_param(state.entry, pointer, state.module_state.intern_name(parameter.name));
   if (parameter.entity) state.slots.emplace(parameter.entity, address);
 }
@@ -95,23 +96,23 @@ void lower_parameter(FunctionState &state, const Parameter &parameter) {
   if (is_record(parameter.type.type)) return lower_record_parameter(state, parameter);
   const auto access = object_access(parameter.type.type, state.layout());
   if (!access) throw std::logic_error("lower_parameter: the parameter has no value class");
-  const ssa::Ref value =
+  const tac::Ref value =
       state.builder.append_block_param(state.entry, access->cls, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
-    const ssa::Ref slot = declare_slot(state, parameter.entity, slot_name, access->layout, 0);
-    place_store(state, value, {slot, *access, memory_flags(parameter.type.qualifiers)});
+    const tac::Ref slot = declare_slot(state, parameter.entity, slot_name, access->layout, 0);
+    append_store(state, value, {slot, *access, memory_flags(parameter.type.qualifiers)});
   }
 }
 
-ssa::Ref lower_compound_literal(FunctionState &state, const Expression &expression) {
+tac::Ref lower_compound_literal(FunctionState &state, const Expression &expression) {
   const auto &literal = std::get<CompoundLiteral>(expression.node);
   if (literal.duration != StorageDuration::Automatic)
     return symbol_address(state, get_or_create_compound_literal_symbol(state.module_state, expression));
   const auto layout = object_layout(expression.type.type, state.layout());
   if (!layout) throw LowerError{LowerErrorCode::ObjectWithoutSize, expression.site};
   const bts::StringID name = state.module_state.module.names.intern("compoundliteral");
-  const ssa::Ref slot = declare_slot(state, literal.entity, name, *layout, literal.alignment);
+  const tac::Ref slot = declare_slot(state, literal.entity, name, *layout, literal.alignment);
   lower_object_initializer(state, slot, expression.type, *literal.initializer, expression.site);
   return slot;
 }

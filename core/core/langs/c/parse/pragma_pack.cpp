@@ -61,7 +61,7 @@ std::expected<u8, PackWarning> read_alignment(const Token &number, const Compile
 std::expected<PackRequest, PackWarning> read_push(ConstSpanCursor &cursor, const CompileContext &ctx,
                                                   const Token &pack) {
   if (match(cursor, Punct::RParen)) return PackRequest{PackOperation::Push};
-  const Token *number = match(cursor, Punct::Comma) ? match(cursor, lex::category_of(CCategory::PPNumber)) : nullptr;
+  const Token *number = match(cursor, Punct::Comma) ? match(cursor, lex::category_of(Category::PPNumber)) : nullptr;
   if (!number || !match(cursor, Punct::RParen))
     return std::unexpected(PackWarning{PragmaPackWarning::MalformedPackPush, pack});
   const auto alignment = read_alignment(*number, ctx);
@@ -88,12 +88,12 @@ std::expected<PackRequest, PackWarning> read_request(ConstSpanCursor &cursor, co
     return std::unexpected(PackWarning{PragmaPackWarning::MissingLeftParenAfterPack, pack});
   const Token &action = cursor.peek();
   if (match(cursor, Punct::RParen)) return PackRequest{PackOperation::Set, 0};
-  else if (action.is_category(CCategory::PPNumber)) return read_set(cursor, ctx, pack);
+  else if (action.is_category(Category::PPNumber)) return read_set(cursor, ctx, pack);
   else if (match_ident(cursor, PPIdent::Push)) return read_push(cursor, ctx, pack);
   else if (match_ident(cursor, PPIdent::Pop)) {
     if (!match(cursor, Punct::RParen)) return std::unexpected(PackWarning{PragmaPackWarning::MalformedPackPop, pack});
     else return PackRequest{PackOperation::Pop};
-  } else if (action.category == lex::TokenCategory::Ident)
+  } else if (action.category == lex::TokenCategory::Identifier)
     return std::unexpected(PackWarning{PragmaPackWarning::UnknownPackAction, action, action.text});
   else return std::unexpected(PackWarning{PragmaPackWarning::MalformedPack, pack});
 }

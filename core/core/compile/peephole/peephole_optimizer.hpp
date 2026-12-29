@@ -69,7 +69,7 @@ template <PeepholeTarget Target> struct PeepholeRule {
   // The rule matches any one of these opcode sequences.
   std::vector<std::vector<u8>> sequences;
   // Returns at most one edit per matched line. If it returns none, the optimizer tries the next matching rule.
-  std::vector<PeepholeEdit<Target>> (*rewrite)(const PeepholeMatch<Target> &match, AsmbContext &ctx);
+  std::vector<PeepholeEdit<Target>> (*rewrite)(const PeepholeMatch<Target> &match, asmb::Context &ctx);
 };
 
 template <PeepholeTarget Target> class PeepholeOptimizer {
@@ -80,7 +80,7 @@ public:
   explicit PeepholeOptimizer(std::vector<PeepholeRule<Target>> rules);
   // Callers must pass the context that made the function, since the context's arena will hold the new lines. Throws
   // std::logic_error if a rewrite makes another register live or adds bytes.
-  void run(MachineFunction &function, AsmbContext &ctx) const;
+  void run(MachineFunction &function, asmb::Context &ctx) const;
 
 private:
   using RegisterMask = typename Target::RegisterMask;
@@ -103,7 +103,7 @@ private:
   static const typename Target::Line *first_unread_instruction(std::span<const LiveLine> unread);
   // Returns the first rewrite offered by a rule matching the last lines of the output, or nullopt if there is none.
   std::optional<Rewrite> find_rewrite(const MachineLiveness<Target> &liveness, std::span<const LiveLine> output,
-                                      std::span<const LiveLine> unread, i32 state, AsmbContext &ctx) const;
+                                      std::span<const LiveLine> unread, i32 state, asmb::Context &ctx) const;
   // Returns the edited lines with their live sets. Throws std::logic_error if they make a register live or add bytes.
   std::vector<LiveLine> recompute_liveness(const MachineLiveness<Target> &liveness, std::span<const LiveLine> matched,
                                            const Rewrite &rewrite, RegisterMask next) const;
@@ -138,7 +138,7 @@ const typename Target::Line *PeepholeOptimizer<Target>::first_unread_instruction
 template <PeepholeTarget Target>
 std::optional<typename PeepholeOptimizer<Target>::Rewrite>
 PeepholeOptimizer<Target>::find_rewrite(const MachineLiveness<Target> &liveness, std::span<const LiveLine> output,
-                                        std::span<const LiveLine> unread, i32 state, AsmbContext &ctx) const {
+                                        std::span<const LiveLine> unread, i32 state, asmb::Context &ctx) const {
   using Line = typename Target::Line;
   for (const i64 sequence_index : _matcher.values(state)) {
     const RuleSequence &sequence = _sequences[sequence_index];
@@ -191,7 +191,7 @@ PeepholeOptimizer<Target>::recompute_liveness(const MachineLiveness<Target> &liv
 }
 
 template <PeepholeTarget Target>
-void PeepholeOptimizer<Target>::run(MachineFunction &function, AsmbContext &ctx) const {
+void PeepholeOptimizer<Target>::run(MachineFunction &function, asmb::Context &ctx) const {
   const MachineLiveness<Target> liveness(function.lines);
   // In reverse order.
   std::vector<LiveLine> unread;

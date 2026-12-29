@@ -55,7 +55,7 @@ void set_replacement_site(Token &tok, const Token &replaced, ExpansionID expansi
 
 Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 value) {
   auto *tok = arena.make<Token>();
-  tok->category = lex::category_of(CCategory::PPNumber);
+  tok->category = lex::category_of(Category::PPNumber);
   tok->text = arena.copy_text(fmt::to_string(value));
   set_replacement_site(*tok, replaced, replaced.expansion);
   return tok;
@@ -63,7 +63,7 @@ Token *make_synthetic_int(bts::ObjectArena &arena, const Token &replaced, i64 va
 
 Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punct punct) {
   auto *tok = arena.make<Token>();
-  tok->category = TokenCategory::Punct;
+  tok->category = TokenCategory::Punctuator;
   tok->set_subcategory(punct);
   tok->text = to_string(punct);
   set_replacement_site(*tok, replaced, replaced.expansion);
@@ -72,7 +72,7 @@ Token *make_synthetic_punct(bts::ObjectArena &arena, const Token &replaced, Punc
 
 Token *make_synthetic_string(bts::ObjectArena &arena, const Token &replaced, std::string_view text) {
   auto *tok = arena.make<Token>();
-  tok->category = TokenCategory::String;
+  tok->category = TokenCategory::StringLiteral;
   tok->set_subcategory(LiteralEncoding::None);
   tok->text = arena.copy_text(quote_string(text));
   tok->decoded_str = arena.copy_text(text);

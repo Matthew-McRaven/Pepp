@@ -44,6 +44,7 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {FloatingInitializer, "double x = 1;"},
       {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
       {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
+      {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
       {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
       {BitFieldMember, "struct s { int a : 3; }; void f(struct s *p) { p->a = 1; }"},
@@ -53,8 +54,8 @@ TEST_CASE("C lowering reports unimplemented constructs",
     // Only RV32 can hold a 2^24-byte record, and only Pep/10 gives _BitInt(40) a size with no data type.
     CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
     ctx.vfs().add_file("/r.bin", "a");
-    ssa::Module module;
-    lower_to_ssa(ctx, parse_source(ctx, std::string(source)), module);
+    tac::Module module;
+    lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);
     check_messages(ctx, fmt::format("sorry, unimplemented: lowering {}", to_string(code)));
     CHECK(module.functions.empty());
   }

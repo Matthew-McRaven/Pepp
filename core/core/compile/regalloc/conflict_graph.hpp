@@ -18,10 +18,10 @@
 
 #include <span>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/loops.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/analysis/loop_info.hpp"
+#include "core/compile/ir_tac/analysis/use_def_lists.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/compile/regalloc/instruction_liveness.hpp"
 #include "core/ds/graph/undirected_graph.hpp"
@@ -34,7 +34,7 @@ namespace pepp::tc::regalloc {
 // BaseOffsets entry, since selection recomputes a temporary with an entry at each use.
 struct ConflictGraph {
   // Indexed by variable, in increasing order.
-  std::vector<ssa::TmpID> tmps;
+  std::vector<tac::TmpID> tmps;
   // Indexed by InstructionCFG vertex. The variables alive after it, read or written by it, in increasing order.
   bts::VecGraph<u32> alive;
   // An edge joins two variables that cannot share a register.
@@ -43,18 +43,18 @@ struct ConflictGraph {
 
 // The graph's indices are positions in the list, and an edge joins two temporaries that cannot share storage. An
 // operand that dies at an instruction does not conflict with that instruction's result. Callers must pass each
-// temporary once, and a function in TAC form with its InstructionCFG and liveness.
-bts::UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                              const InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps);
+// temporary once, and a function in out-of-SSA form with its InstructionCFG and liveness.
+bts::UndirectedGraph build_tmp_conflict_graph(const tac::Function &fn, const InstructionCFG &cfg,
+                                              const InstructionLiveness &liveness, std::span<const tac::TmpID> tmps);
 
 // Returns the positions of the temporaries each listed one is copied to or from, by decreasing total loop_weight().
-std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa::LoopInfo &loops,
-                                              std::span<const ssa::TmpID> tmps);
+std::vector<std::vector<u32>> find_copy_hints(const tac::Function &fn, const tac::LoopInfo &loops,
+                                              std::span<const tac::TmpID> tmps);
 
-// Callers must pass a function in TAC form and its analyses. Throws std::logic_error if the vertices where any one
-// variable is alive are not connected.
-ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                   const InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
-                                   const ssa::UseDefLists &use_defs, u32 register_size_in_bytes);
+// Callers must pass a function in out-of-SSA form and its analyses. Throws std::logic_error if the vertices where any
+// one variable is alive are not connected.
+ConflictGraph build_conflict_graph(const tac::Function &fn, const InstructionCFG &cfg,
+                                   const InstructionLiveness &liveness, const tac::BaseOffsets &base_offsets,
+                                   const tac::UseDefLists &use_defs, u32 register_size_in_bytes);
 
 } // namespace pepp::tc::regalloc

@@ -28,7 +28,7 @@ TEST_CASE("C keyword classification by dialect",
     return ctx.keywords().classify(ctx.idents().intern(name), options);
   };
   CompileOptions c89;
-  c89.std = CStd::C89;
+  c89.std = LangStandard::C89;
   c89.gnu_keywords = false;
   CHECK(!classify("constexpr", c89));
   CHECK(!classify("asm", c89));
@@ -45,13 +45,13 @@ TEST_CASE("C keyword classification by dialect",
   CHECK(classify("__inline", c89) == Keyword::Inline);
 
   CompileOptions gnu89;
-  gnu89.std = CStd::C89;
+  gnu89.std = LangStandard::C89;
   CHECK(classify("asm", gnu89) == Keyword::Asm);
   CHECK(classify("inline", gnu89) == Keyword::Inline);
   CHECK(classify("typeof", gnu89) == Keyword::Typeof);
 
   CompileOptions c23;
-  c23.std = CStd::C23;
+  c23.std = LangStandard::C23;
   CHECK(classify("constexpr", c23) == Keyword::Constexpr);
   CHECK(classify("_Atomic", c23) == Keyword::Atomic);
 

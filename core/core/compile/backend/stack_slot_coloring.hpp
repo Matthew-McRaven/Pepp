@@ -18,8 +18,8 @@
 
 #include <span>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/loops.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/loop_info.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/compile/regalloc/instruction_liveness.hpp"
 
@@ -27,8 +27,8 @@ namespace pepp::tc::backend {
 
 // Groups temporaries of equal size that can share a stack slot, after LLVM's StackSlotColoring. Returns the slots by
 // increasing size. Callers must pass each temporary once.
-std::vector<std::vector<ssa::TmpID>> color_slots(const ssa::Function &fn, const regalloc::InstructionCFG &cfg,
+std::vector<std::vector<tac::TmpID>> color_slots(const tac::Function &fn, const regalloc::InstructionCFG &cfg,
                                                  const regalloc::InstructionLiveness &liveness,
-                                                 const ssa::LoopInfo &loops, std::span<const ssa::TmpID> tmps);
+                                                 const tac::LoopInfo &loops, std::span<const tac::TmpID> tmps);
 
 } // namespace pepp::tc::backend

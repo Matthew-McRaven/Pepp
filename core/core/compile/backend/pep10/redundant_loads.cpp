@@ -45,20 +45,20 @@ struct RegisterValue {
 };
 
 // Returns the low 16 bits of an immediate or a constant symbol plus its addend. Returns nullopt for other operands.
-std::optional<u16> constant_word(const Operand &operand) {
-  if (const auto *immediate = std::get_if<Immediate>(&operand)) return static_cast<u16>(immediate->value);
-  const auto *reference = std::get_if<SymbolReference>(&operand);
+std::optional<u16> constant_word(const asmb::Operand &operand) {
+  if (const auto *immediate = std::get_if<asmb::Immediate>(&operand)) return static_cast<u16>(immediate->value);
+  const auto *reference = std::get_if<asmb::SymbolReference>(&operand);
   if (!reference || !reference->target.symbol->is_constant()) return std::nullopt;
   const u64 value = reference->target.symbol->value->value()();
   return static_cast<u16>(value + reference->target.addend);
 }
 
 // Returns the value loaded by LDWr, or nullopt for a volatile load, an untracked operand or any other instruction.
-std::optional<RegisterValue> loaded_value(const PepInstruction &instruction) {
+std::optional<RegisterValue> loaded_value(const asmb_pep::Instruction &instruction) {
   using enum pep::AddrMode;
   if (instruction.row->behavior != pep::SharedOpBehavior::LDW || instruction.is_volatile) return std::nullopt;
   // Programs rarely reload a symbol's address, so mode I tracks only literals.
-  const bool is_literal = instruction.mode == I && std::holds_alternative<Immediate>(instruction.operand);
+  const bool is_literal = instruction.mode == I && std::holds_alternative<asmb::Immediate>(instruction.operand);
   const auto specifier = is_literal || instruction.mode == S ? constant_word(instruction.operand) : std::nullopt;
   if (!specifier) return std::nullopt;
   else return RegisterValue{.reg = instruction.row->target, .mode = instruction.mode, .specifier = *specifier};
@@ -69,7 +69,7 @@ void forget_slots(std::vector<RegisterValue> &values) {
 }
 
 // Adjusts the slots' offsets for an SP moved by ADDSP or SUBSP. Forgets the slots if the distance is unknown.
-void transfer_stack_adjustment(const PepInstruction &instruction, std::vector<RegisterValue> &values) {
+void transfer_stack_adjustment(const asmb_pep::Instruction &instruction, std::vector<RegisterValue> &values) {
   const auto bytes = instruction.mode == pep::AddrMode::I ? constant_word(instruction.operand) : std::nullopt;
   if (!bytes) return forget_slots(values);
   const bool is_add = instruction.row->behavior == pep::SharedOpBehavior::ADDSP;
@@ -81,7 +81,7 @@ void transfer_stack_adjustment(const PepInstruction &instruction, std::vector<Re
 }
 
 // Forgets the slots possibly overwritten by the store. A nonvolatile STWr leaves its register holding the slot.
-void transfer_store(const PepInstruction &instruction, std::vector<RegisterValue> &values) {
+void transfer_store(const asmb_pep::Instruction &instruction, std::vector<RegisterValue> &values) {
   const bool is_word = instruction.row->behavior == pep::SharedOpBehavior::STW;
   const auto offset = instruction.mode == pep::AddrMode::S ? constant_word(instruction.operand) : std::nullopt;
   if (offset) {
@@ -96,16 +96,16 @@ void transfer_store(const PepInstruction &instruction, std::vector<RegisterValue
       bts::insert_sorted(values, {.reg = instruction.row->target, .mode = pep::AddrMode::S, .specifier = *offset});
   } else {
     // A label's address is in static data, outside every slot.
-    const bool is_static = instruction.mode == pep::AddrMode::D && parser::is_symbol(instruction.operand) &&
+    const bool is_static = instruction.mode == pep::AddrMode::D && asmb::is_symbol(instruction.operand) &&
                            !constant_word(instruction.operand);
     if (!is_static) forget_slots(values);
   }
 }
 
 // Updates the values held by A and X for the effect of one line.
-void transfer(const PepInstructionLine &line, std::vector<RegisterValue> &values) {
+void transfer(const asmb_pep::InstructionLine &line, std::vector<RegisterValue> &values) {
   using enum pep::SharedOpBehavior;
-  const PepInstruction &instruction = line.instruction;
+  const asmb_pep::Instruction &instruction = line.instruction;
   const pep::SharedOpBehavior behavior = instruction.row->behavior;
   // Pep10Target::registers_written() reports none for a trap, so test for one first.
   if (pep::is_call(behavior)) return values.clear();
@@ -138,7 +138,7 @@ held_in(const MachineCFG &graph, const std::vector<std::optional<std::vector<Reg
 }
 } // namespace
 
-void remove_redundant_loads(MachineFunction &function, AsmbContext &ctx) {
+void remove_redundant_loads(MachineFunction &function, asmb::Context &ctx) {
   const MachineLiveness<Pep10Target> liveness(function.lines);
   const MachineCFG &graph = liveness.graph();
   const auto blocks = graph.blocks();

@@ -20,8 +20,8 @@
 #include <fmt/ranges.h>
 #include <string>
 #include "core/compile/diagnostic/format.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
-#include "core/compile/observe/pass_log.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
+#include "core/compile/remarks/pass_log.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -37,18 +37,18 @@ CCompiler::CCompiler(QObject *parent) : QObject(parent) {}
 
 void CCompiler::compile(const QString &source, int level) {
   _output = {};
-  observe::PassLog log;
+  remarks::PassLog log;
   std::string il;
-  const c::CDriverOptions options{.level = static_cast<ssa::OptimizationLevel>(level),
-                                  .debug_files = {.source = source_name},
-                                  .formatting = {.source = true},
-                                  .il = &il,
-                                  .log = &log};
+  const CDriverOptions options{.level = static_cast<tac::OptimizationLevel>(level),
+                               .debug_files = {.source = source_name},
+                               .formatting = {.source = true},
+                               .tac = &il,
+                               .log = &log};
   c::CompileContext ctx(pep10_data_layout());
   c::Preprocessor pp(ctx);
   // Passes throw on unsupported input, and any stage throws on a broken invariant.
   try {
-    const auto result = c::compile(ctx, pp, pp.open_string(source_name, source.toStdString()), options);
+    const auto result = pepp::tc::compile(ctx, pp, pp.open_string(source_name, source.toStdString()), options);
     _output.diagnostics =
         QString::fromStdString(format_diagnostics(result.diagnostics, result.context->sources(), source_name));
     if (result.formatted_source)

@@ -60,16 +60,16 @@ constexpr bool continues_word(char c) noexcept {
 // either token is an Embed token.
 bool would_paste(const Token &prev, const Token &tok) {
   // Embed prints a comma-separated list of values rather than its path text, so it takes a space on both sides.
-  if (prev.is_category(CCategory::Embed) || tok.is_category(CCategory::Embed)) return true;
+  if (prev.is_category(Category::Embed) || tok.is_category(Category::Embed)) return true;
   const std::string_view prev_text = prev.text, tok_text = tok.text;
   if (prev_text.empty() || tok_text.empty()) return false;
   const char last_char = prev_text.back(), first_char = tok_text.front();
   // An identifier may become an encoding prefix, and a number may take a digit separator.
   if (continues_word(last_char) && (continues_word(first_char) || first_char == '"' || first_char == '\''))
     return true;
-  if (prev.is_category(CCategory::PPNumber) && (first_char == '.' || is_exponent_sign(first_char, last_char)))
+  if (prev.is_category(Category::PPNumber) && (first_char == '.' || is_exponent_sign(first_char, last_char)))
     return true;
-  if (prev.category != TokenCategory::Punct) return false;
+  if (prev.category != TokenCategory::Punctuator) return false;
   if (last_char == '.' && (bits::is_ascii_digit(first_char) || first_char == '.')) return true;
   if (last_char == '/' && (first_char == '/' || first_char == '*')) return true;
   std::string joined(prev_text);
@@ -107,11 +107,11 @@ void PreprocessedWriter::add(const Token &tok) {
     _at_line_start = true;
   }
   // GCC runs a directive of a .i file only if its '#' is in the first column.
-  if (tok.has_space() || (_at_line_start && tok.is_punct(Punct::Hash) && !tok.has_flag(CTokenFlag::Pragma)) ||
+  if (tok.has_space() || (_at_line_start && tok.is_punct(Punct::Hash) && !tok.has_flag(TokenFlag::Pragma)) ||
       (!_at_line_start && would_paste(*_prev, tok)))
     _out.push_back(' ');
 
-  if (tok.is_category(CCategory::Embed)) append_embed_list(_out, tok.decoded_str);
+  if (tok.is_category(Category::Embed)) append_embed_list(_out, tok.decoded_str);
   else _out.append(tok.text);
   _at_line_start = false;
   _prev = tok;

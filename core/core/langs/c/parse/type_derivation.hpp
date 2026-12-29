@@ -23,8 +23,8 @@
 namespace pepp::tc::c {
 
 // Returns an array of the element type. Without a count, the array has unknown size. Rejects a function element, an
-// incomplete element, an element with a flexible array member, and a size too large for sizeof to yield
-// (C23 6.5.3.4p5). Errors point to the given location.
+// incomplete element, an element with a flexible array member, and an array larger than SIZE_MAX bytes (C23 6.2.5p28).
+// Errors point to the given location.
 QualifiedType derive_array_type(QualifiedType element, std::optional<u64> count, SourceSite site, CompileContext &ctx);
 
 // Returns the type derived from a base type by declarator chunks (C23 6.7.6.1p1, 6.7.6.2p3, 6.7.6.3p4). Rejects

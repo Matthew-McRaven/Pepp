@@ -85,7 +85,7 @@ DeclaratorChunk parse_function_suffix(ParserState &parser, SourceSite open) {
 // name, there may be none.
 Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule) {
   if (!next_is(parser.tokens, Punct::LParen)) {
-    if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Ident)
+    if (name_rule == DeclaratorName::Optional && parser.tokens.peek().category != lex::TokenCategory::Identifier)
       return Declarator{};
     return Declarator{expect_name(parser.tokens, parser.ctx), {}};
   }
@@ -107,7 +107,7 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 DeclaratorChunk parse_array_suffix(ParserState &parser) {
   ArrayDeclarator array{.site = parser.tokens.advance()};
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
-    if (parser.ctx.options().std < CStd::C99)
+    if (parser.ctx.options().std < LangStandard::C99)
       throw ParseError{ParseErrorCode::BracketKeywordRequiresC99, parser.tokens.peek()};
     else if (*keyword == Keyword::Static) array.is_static = true;
     else if (!add_qualifier(array.qualifiers, *keyword))

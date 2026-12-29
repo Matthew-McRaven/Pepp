@@ -18,16 +18,16 @@
 
 #include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_tac/module.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
 // Appends each function's code in a MachineFunction, then the data definitions. Omits available_externally definitions.
-// Callers must pass functions in TAC form and a streamer on a new context. The code has source locations only if the
-// context holds the module's file table. If the diagnostics have errors, discard the appended code.
-void codegen_module(DiagnosticTable &diagnostics, const ssa::Module &module, Streamer<PepInstruction> &streamer,
-                    const CodeGenOptions &options = {});
+// Callers must pass functions in out-of-SSA form and a streamer on a new context. The code has source locations only if
+// the context holds the module's file table. If the diagnostics have errors, discard the appended code.
+void codegen_module(DiagnosticTable &diagnostics, const tac::Module &module,
+                    asmb::Streamer<asmb_pep::Instruction> &streamer, const CodeGenOptions &options = {});
 
 } // namespace pepp::tc::backend::pep10

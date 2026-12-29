@@ -21,6 +21,7 @@
 #include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include "core/langs/c/parse/expression.hpp"
+#include "core/langs/c/parse/type_derivation.hpp"
 #include "core/langs/c/pp/synthetic_token.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/macros.hpp"
@@ -104,8 +105,7 @@ Expression parse_string_literal(Cursor &tokens, CompileContext &ctx) {
   const auto joined = join_string_literals(parse_string_literals(tokens, ctx), ctx);
   const QualifiedType element{ctx.builtin_types().code_unit_type(joined.encoding), {}};
   const auto count = joined.bytes.size() / code_unit_size(joined.encoding, ctx.layout());
-  // A code unit type is complete, so array_of always succeeds.
-  const QualifiedType type{*ctx.types().array_of(element, count), {}};
+  const QualifiedType type = derive_array_type(element, count, joined.site, ctx);
   return Expression{type, ValueCategory::LValue, joined.site, StringLiteral{joined.bytes, element.type}};
 }
 
@@ -152,12 +152,12 @@ Expression parse_parenthesized_expression(ParserState &parser) {
 
 Expression parse_primary_expression(ParserState &parser) {
   const auto &token = parser.tokens.peek();
-  const bool is_diagnosed = token.has_flag(CTokenFlag::Diagnosed);
+  const bool is_diagnosed = token.has_flag(TokenFlag::Diagnosed);
   const auto keyword = keyword_at(token, parser.ctx);
   if (next_is(parser.tokens, Punct::LParen)) return parse_parenthesized_expression(parser);
-  else if (!is_diagnosed && token.is_category(CCategory::PPNumber))
+  else if (!is_diagnosed && token.is_category(Category::PPNumber))
     return number_constant(parser.tokens.advance(), parser.ctx);
-  else if (!is_diagnosed && token.category == lex::TokenCategory::Char)
+  else if (!is_diagnosed && token.category == lex::TokenCategory::CharacterConstant)
     return character_constant(parser.tokens.advance(), parser.ctx);
   else if (next_is_embed(parser.tokens)) {
     expand_embed(parser);

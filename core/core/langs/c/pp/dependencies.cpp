@@ -22,13 +22,13 @@ namespace pepp::tc::c {
 namespace {
 
 // GCC's line width for make rules.
-constexpr std::size_t MAX_COLUMN = 72;
+constexpr std::size_t max_column = 72;
 
 // Appends a space and the word, after breaking the line if the word does not fit.
 void append_word(std::string &out, std::string_view word) {
   // If there is no line break, npos + 1 is 0.
   const std::size_t column = out.size() - (out.rfind('\n') + 1);
-  if (column + word.size() > MAX_COLUMN) out.append(" \\\n");
+  if (column + word.size() > max_column) out.append(" \\\n");
   out.push_back(' ');
   out.append(word);
 }

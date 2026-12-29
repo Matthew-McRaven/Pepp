@@ -36,7 +36,7 @@
 #include "core/compile/backend/pep10/slot_labels.hpp"
 #include "core/compile/backend/pep10/static_data.hpp"
 #include "core/compile/backend/pep10/symbols.hpp"
-#include "core/compile/ir_ssa/interpret/interpreter.hpp"
+#include "core/compile/ir_tac/interpret/interpreter.hpp"
 #include "core/compile/regalloc/conflict_graph.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "lowering_info.hpp"
@@ -46,44 +46,44 @@
 using namespace pepp::tc;
 
 // Returns an assignment that puts every value of the function in memory.
-inline regalloc::RegisterAssignment in_memory(const ssa::Function &fn) {
+inline regalloc::RegisterAssignment in_memory(const tac::Function &fn) {
   return {std::vector<regalloc::RegisterID>(fn.tmps.size())};
 }
 
 // The selection state of one function.
 struct SelectorFixture {
-  SelectorFixture(const ssa::Function &fn, const ssa::Module &module) : info(lowering_info(fn, module, true)) {
+  SelectorFixture(const tac::Function &fn, const tac::Module &module) : info(lowering_info(fn, module, true)) {
     backend::pep10::define_symbols(*ctx, module);
     labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), *ctx);
   }
 
   const backend::FunctionLoweringInfo info;
   // A pointer, since the assembler takes ownership of the context.
-  std::unique_ptr<AsmbContext> ctx = std::make_unique<AsmbContext>();
-  Streamer<PepInstruction> streamer{*ctx};
+  std::unique_ptr<asmb::Context> ctx = std::make_unique<asmb::Context>();
+  asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
   std::vector<pepp::core::symbol::Entry *> labels;
 };
 
-inline std::string context_source(const AsmbContext &ctx) {
-  return fmt::format("{}", fmt::join(format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
+inline std::string context_source(const asmb::Context &ctx) {
+  return fmt::format("{}", fmt::join(asmb_pep::format_source(pep::pep10::dialect(), ctx.lines()), "\n"));
 }
 
 // Returns true for a copy within one slot, which final selection drops and a dry run counts in full.
-inline bool is_copy_within_slot(const ssa::Ins &ins, const backend::pep10::FrameLayout &frame,
+inline bool is_copy_within_slot(const tac::Ins &ins, const backend::pep10::FrameLayout &frame,
                                 const regalloc::RegisterAssignment &assignment) {
-  if (ins.op.opcode != ssa::Opcode::Copy || !ins.args[0].is_tmp()) return false;
+  if (ins.op.opcode != tac::Opcode::Copy || !ins.args[0].is_tmp()) return false;
   const u32 from = ins.args[0].tmp_id().value, to = ins.to.tmp_id().value;
   return !assignment.registers[from] && !assignment.registers[to] && frame.offsets[from] == frame.offsets[to];
 }
 
 // Returns the function's code under the assignment, and checks that the dry runs counted its size.
-inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const ssa::Module &module,
-                                                const regalloc::RegisterAssignment &assignment) {
+inline std::unique_ptr<asmb::Context> select_code(const tac::Function &fn, const tac::Module &module,
+                                                  const regalloc::RegisterAssignment &assignment) {
   SelectorFixture fixture(fn, module);
   const backend::pep10::FrameLayout frame = backend::pep10::compute_frame_layout(fixture.info, assignment);
   backend::pep10::InstructionSelector selector(fixture.info, frame, fixture.labels, fixture.streamer);
   u32 dry_run_size = selector.prologue_size_in_bytes(assignment.registers);
-  for (const ssa::Block *block : fn.blocks)
+  for (const tac::Block *block : fn.blocks)
     for (u32 i = 0; i <= block->ins.size(); ++i)
       if (i == block->ins.size() || !is_copy_within_slot(block->ins[i], frame, assignment))
         dry_run_size += selector.size_in_bytes({block, i}, assignment.registers);
@@ -97,17 +97,18 @@ inline std::unique_ptr<AsmbContext> select_code(const ssa::Function &fn, const s
 }
 
 // Checks the value left in A by main, after linking the assembly with the code and the module's data.
-inline void check_code(std::string_view assembly, std::unique_ptr<AsmbContext> code, const ssa::Module &module,
+inline void check_code(std::string_view assembly, std::unique_ptr<asmb::Context> code, const tac::Module &module,
                        i64 expected) {
-  Streamer<PepInstruction> streamer{*code};
+  asmb::Streamer<asmb_pep::Instruction> streamer{*code};
   backend::pep10::append_data(module, streamer);
   INFO(context_source(*code));
-  CHECK(run_main(assembly, assemble_pep10(DebugLineFiles{}, {}, std::move(code))).a == static_cast<u16>(expected));
+  CHECK(run_main(assembly, assemble_pep10(asmb::DebugLineFiles{}, {}, std::move(code))).a ==
+        static_cast<u16>(expected));
 }
 
 // Returns a random assignment of the function's variables to memory, A and X. A variable stays in memory if a
 // conflicting variable already has the drawn register.
-inline regalloc::RegisterAssignment random_assignment(const ssa::Function &fn, const regalloc::ConflictGraph &conflicts,
+inline regalloc::RegisterAssignment random_assignment(const tac::Function &fn, const regalloc::ConflictGraph &conflicts,
                                                       u32 seed) {
   constexpr std::array registers{regalloc::RegisterID{}, backend::pep10::register_a, backend::pep10::register_x};
   regalloc::RegisterAssignment ret = in_memory(fn);
@@ -126,10 +127,10 @@ inline regalloc::RegisterAssignment random_assignment(const ssa::Function &fn, c
 // checks that A equals the IL interpreter's result.
 inline void check_main(std::string_view il) {
   INFO(il);
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function("form tac\n" + std::string(il), module, sources);
-  const i64 expected = ssa::run(module, "main").value().value.value();
+  const tac::Function &fn = parse_function("form out_of_ssa\n" + std::string(il), module, sources);
+  const i64 expected = tac::run(module, "main").value().value.value();
   check_code({}, select_code(fn, module, in_memory(fn)), module, expected);
 }
 
@@ -141,13 +142,13 @@ inline constexpr std::string_view call_f = R"(main:    CALL    f
 // Checks that the assembly calling @f, the first function of the IL text, computes the IL interpreter's result for
 // @main under random assignments and with codegen_function(). The assembly must export each function called by @f.
 inline void check_random_assignments(std::string_view il, std::string_view assembly, u32 seed_count = 50) {
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  parse_module("form tac\n" + std::string(il), module, sources);
-  const i64 expected = ssa::run(module, "main").value().value.value();
+  parse_module("form out_of_ssa\n" + std::string(il), module, sources);
+  const i64 expected = tac::run(module, "main").value().value.value();
   // The assembly defines the other functions.
-  for (const auto &other : module.functions | std::views::drop(1)) other->linkage = ssa::Linkage::AvailableExternally;
-  const ssa::Function &fn = *module.functions[0];
+  for (const auto &other : module.functions | std::views::drop(1)) other->linkage = tac::Linkage::AvailableExternally;
+  const tac::Function &fn = *module.functions[0];
   const backend::FunctionLoweringInfo info = lowering_info(fn, module);
   const regalloc::ConflictGraph conflicts = regalloc::build_conflict_graph(
       fn, info.instruction_cfg, info.liveness, info.base_offsets, info.use_defs, backend::pep10::word_bytes);
@@ -156,8 +157,8 @@ inline void check_random_assignments(std::string_view il, std::string_view assem
     CAPTURE(seed);
     check_code(assembly, select_code(fn, module, random_assignment(fn, conflicts, seed)), module, expected);
   }
-  auto ctx = std::make_unique<AsmbContext>();
-  Streamer<PepInstruction> streamer{*ctx};
+  auto ctx = std::make_unique<asmb::Context>();
+  asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
   backend::pep10::define_symbols(*ctx, module);
   backend::pep10::codegen_function(fn, module, streamer);
   check_code(assembly, std::move(ctx), module, expected);

@@ -22,20 +22,20 @@
 #include <span>
 #include <stdexcept>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/cfg.hpp"
-#include "core/compile/ir_ssa/analysis/liveness.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/analysis/cfg.hpp"
+#include "core/compile/ir_tac/analysis/liveness.hpp"
 #include "parse_function.hpp"
 
 TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   using namespace pepp::tc;
   using regalloc::RegisterID;
 
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
   // The loop and the if-else give the tree join nodes. Placing ^next before ^then makes a later leaf reuse a list
   // consumed by a join.
-  const ssa::Function &fn = parse_function(R"(define @f(%n: i16, %k: i16) -> i16 {
+  const tac::Function &fn = parse_function(R"(define @f(%n: i16, %k: i16) -> i16 {
 ^start:
   %sum = copy 0 : (i16) -> i16
   %i = copy 0 : (i16) -> i16
@@ -67,10 +67,10 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
 )",
                                            module, sources);
   const regalloc::InstructionCFG cfg = regalloc::build_instruction_cfg(fn);
-  const ssa::ControlFlowGraph flow(fn);
-  const regalloc::InstructionLiveness liveness(fn, ssa::Liveness(fn, flow));
-  const ssa::UseDefLists use_defs(fn);
-  const ssa::BaseOffsets base_offsets(fn, flow, use_defs);
+  const tac::ControlFlowGraph flow(fn);
+  const regalloc::InstructionLiveness liveness(fn, tac::Liveness(fn, flow));
+  const tac::UseDefLists use_defs(fn);
+  const tac::BaseOffsets base_offsets(fn, flow, use_defs);
   const regalloc::ConflictGraph conflicts =
       regalloc::build_conflict_graph(fn, cfg, liveness, base_offsets, use_defs, 2);
   REQUIRE(conflicts.tmps.size() == 6);
@@ -78,15 +78,15 @@ TEST_CASE("Register assignment", "[scope:core][scope:core.compile][kind:unit][ar
   // Costs 1 for each operand or result in memory. Rejects a second operand in register 2, to imitate operand rules like
   // Pep/10's.
   const auto cost = [&](u32 vertex, std::span<const RegisterID> registers) {
-    const ssa::ProgramPoint point = cfg.points[vertex];
+    const tac::ProgramPoint point = cfg.points[vertex];
     float ret = 0;
-    const auto count = [&](ssa::Ref ref) {
+    const auto count = [&](tac::Ref ref) {
       if (ref.is_tmp() && !registers[ref.index]) ret += 1;
     };
-    if (const ssa::Ins *ins = point.ins()) {
+    if (const tac::Ins *ins = point.ins()) {
       if (ins->args[1].is_tmp() && registers[ins->args[1].index] == RegisterID{2})
         return std::numeric_limits<float>::infinity();
-      for (const ssa::Ref ref : {ins->to, ins->args[0], ins->args[1]}) count(ref);
+      for (const tac::Ref ref : {ins->to, ins->args[0], ins->args[1]}) count(ref);
     } else count(point.block->terminator.arg);
     return ret;
   };

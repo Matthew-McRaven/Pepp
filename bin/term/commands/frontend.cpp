@@ -23,9 +23,9 @@
 #include <system_error>
 #include <utility>
 #include "core/compile/diagnostic/format.hpp"
-#include "core/compile/ir_ssa/module.hpp"
+#include "core/compile/ir_tac/module.hpp"
 #include "core/io/disk_filesystem_provider.hpp"
-#include "core/langs/ssa/parser.hpp"
+#include "core/langs/tac/parser.hpp"
 
 using namespace pepp::tc;
 
@@ -35,8 +35,8 @@ std::optional<pepp::tc::DataLayout> term::parse_march(std::string_view march) {
   return ret;
 }
 
-bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std::string_view input_file,
-                    std::string_view march) {
+bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std::string_view input_file,
+                     std::string_view march) {
   const auto text = read_text(input_file);
   if (!text) {
     std::cerr << "error: cannot open input file '" << input_file << "'\n";
@@ -51,7 +51,7 @@ bool term::parse_il(ssa::Module &module, support::SourceFileTable &sources, std:
 
   DiagnosticTable diagnostics;
   const auto file = sources.find_or_add(std::string(input_file));
-  ssa::parse(diagnostics, module, sources, *text, file);
+  tac::parse(diagnostics, module, sources, *text, file);
   print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return false;
   // parse() overwrites the -march layout with the file's target, so a different layout name means the two disagree.
@@ -103,7 +103,7 @@ void term::replace_gcc_options(std::vector<const char *> &args) {
   static constexpr std::pair<std::string_view, const char *> replacements[] = {
       {"-O", "-O1"}, {"-W", "-Wextra"}, {"-g", "-g2"}, {"-M", "--dependencies"}};
   const auto command = std::ranges::find_if(
-      args, [](std::string_view arg) { return arg == "cc" || arg == "pcc" || arg == "cpp" || arg == "il"; });
+      args, [](std::string_view arg) { return arg == "cc" || arg == "pcc" || arg == "cpp" || arg == "tac"; });
   for (auto &arg : std::ranges::subrange(command, args.end()))
     for (const auto &[option, replacement] : replacements)
       if (option == arg) arg = replacement;

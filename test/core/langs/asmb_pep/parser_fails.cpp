@@ -26,12 +26,12 @@ using asmb_test::parse_errors;
 
 TEST_CASE("Pepp ASM parser errors",
           "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:*][!throws]") {
-  using Parser = pepp::tc::parser::PepParser;
+  using Parser = pepp::tc::asmb_pep::Parser;
   using namespace pepp::tc;
   using NullaryError = pepp::tc::asmb::NullaryError;
   using UnaryError = pepp::tc::asmb::UnaryError;
   using ExprError = pepp::tc::expr::NullaryError;
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   SECTION("One error on the second line") {
     const auto [source, message] = GENERATE(table<const char *, std::string>({
         {"\nadda", to_string(NullaryError::Argument_Missing)},

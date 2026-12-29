@@ -16,27 +16,27 @@
  */
 
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/ir_ssa/data_type.hpp"
+#include "core/compile/ir_tac/data_type.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
-bool returns_in_memory(const ssa::Signature &signature, const DataLayout &layout) {
+bool returns_in_memory(const tac::Signature &signature, const DataLayout &layout) {
   // A function with no result has no class.
-  const auto cls = ssa::promoted_class(signature.result.type, layout);
-  return signature.result.aggregate || (cls && ssa::size_of(*cls) > register_count * word_bytes);
+  const auto cls = tac::promoted_class(signature.result.type, layout);
+  return signature.result.aggregate || (cls && tac::size_of(*cls) > register_count * word_bytes);
 }
 
-ArgumentLocations locate_arguments(const ssa::Signature &signature, const ssa::Module &module) {
+ArgumentLocations locate_arguments(const tac::Signature &signature, const tac::Module &module) {
   const DataLayout &layout = module.layout;
   ArgumentLocations ret;
   if (returns_in_memory(signature, layout)) ret.stack_bytes = layout.ptr_t.size;
 
   for (std::size_t i = 0; i < signature.params.size(); ++i) {
-    const ssa::AbiParam &param = signature.params[i];
+    const tac::AbiParam &param = signature.params[i];
     const bool by_value = param.is_byval();
     const u32 size = by_value ? module.types.at(param.aggregate.value).layout.size
-                              : ssa::size_of(ssa::promoted_class(param.type, layout).value());
+                              : tac::size_of(tac::promoted_class(param.type, layout).value());
     if (i == 0 && !signature.variadic && !by_value && size <= word_bytes) ret.arguments.push_back({register_a});
     else {
       ret.arguments.push_back({{}, ret.stack_bytes});

@@ -18,17 +18,17 @@
 
 #include <optional>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/analysis/use_def_lists.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::backend {
 
 // Indexed by TmpID. The source address of each loaded value whose uses can all read the source instead of a copy.
-std::vector<std::optional<ssa::BaseOffset>> find_equivalent_memory(const ssa::Function &fn,
-                                                                   const ssa::BaseOffsets &base_offsets,
-                                                                   const ssa::UseDefLists &use_defs,
+std::vector<std::optional<tac::BaseOffset>> find_equivalent_memory(const tac::Function &fn,
+                                                                   const tac::BaseOffsets &base_offsets,
+                                                                   const tac::UseDefLists &use_defs,
                                                                    u32 register_size_in_bytes);
 
 } // namespace pepp::tc::backend

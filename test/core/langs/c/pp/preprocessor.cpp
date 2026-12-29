@@ -129,7 +129,7 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
 
   SECTION("C standard version and CLI -D definitions") {
     CompileOptions opts;
-    opts.std = CStd::C23;
+    opts.std = LangStandard::C23;
     CompileContext ctx(rv32_data_layout(), opts);
     Preprocessor pp(ctx);
     pp.define("FLAG");
@@ -333,7 +333,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     DataLayout layout = rv32_data_layout();
     layout.intmax_type = IntKind::Long;
     CompileOptions opts;
-    opts.std = CStd::C23;
+    opts.std = LangStandard::C23;
     CHECK(pp_tokens("#if 2 + 3 * 4 == 14 && 1 << 2 + 1 == 8 && -1 < 0 && -1U > 0 && true && UNKNOWN_SYM == 0\n"
                     "precedence\n#endif\n"
                     "#if 0x7fffffff + 1 < 0 && 0xffffffffu + 1 == 0 && -1 >> 40 == -1\nwrap\n#endif\n"
@@ -464,7 +464,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
 
     std::vector<Token> embeds;
     for (const auto &tok : list)
-      if (tok.is_category(CCategory::Embed)) embeds.push_back(tok);
+      if (tok.is_category(Category::Embed)) embeds.push_back(tok);
     // The empty resource adds no token, and the second #embed of /sys/r.bin reuses the registered bytes.
     REQUIRE(embeds.size() == 2);
     CHECK(embeds[0].decoded_str == bytes);
@@ -759,7 +759,7 @@ TEST_CASE("C Preprocessor macro definitions survive releasing the short arena",
                                                       ")", "\"x\"", "\"t\""});
   std::vector<std::string> decoded;
   for (const auto &tok : list)
-    if (tok.category == lex::TokenCategory::String) decoded.emplace_back(tok.decoded_str);
+    if (tok.category == lex::TokenCategory::StringLiteral) decoded.emplace_back(tok.decoded_str);
   CHECK(decoded == std::vector<std::string>{"x", "t"});
 }
 

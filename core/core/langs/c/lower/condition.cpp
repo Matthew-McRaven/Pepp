@@ -28,26 +28,26 @@ namespace pepp::tc::c {
 
 namespace {
 // Returns the value class of an integer or pointer expression.
-ssa::ValueClass require_value_class(const FunctionState &state, const Expression &expression) {
+tac::ValueClass require_value_class(const FunctionState &state, const Expression &expression) {
   const auto cls = value_class_of(expression.type.type, state.layout());
   if (!cls) throw LowerError{LowerErrorCode::Expression, expression.site};
   return *cls;
 }
 
 // Ends the current block with a Brif on the value of an integer or pointer expression.
-void branch_on_value(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
-                     const ssa::BlockCall &on_false) {
+void branch_on_value(FunctionState &state, const Expression &condition, const tac::BlockCall &on_true,
+                     const tac::BlockCall &on_false) {
   if (!value_class_of(condition.type.type, state.layout())) throw LowerError{LowerErrorCode::Condition, condition.site};
   const auto value = lower_condition_value(state, condition);
   const ApplyDebugLocation location(state, condition.site);
-  state.builder.place_terminator({ssa::TerminatorOp::Brif, value, {on_true, on_false}});
+  state.builder.set_terminator({tac::TerminatorOp::Brif, value, {on_true, on_false}});
 }
 
 // Branches on the first operand of '&&' or '||'. If the second operand decides the result, a new block branches on it
 // (C23 6.5.13p4, 6.5.14p4).
-void branch_on_logical_operator(FunctionState &state, const BinaryExpression &binary, const ssa::BlockCall &on_true,
-                                const ssa::BlockCall &on_false) {
-  const ssa::BlockCall second{state.fn.new_block({})};
+void branch_on_logical_operator(FunctionState &state, const BinaryExpression &binary, const tac::BlockCall &on_true,
+                                const tac::BlockCall &on_false) {
+  const tac::BlockCall second{state.fn.new_block({})};
   const bool is_and = binary.op == expr::BinaryOp::LogicalAnd;
   lower_condition(state, *binary.lhs, is_and ? second : on_true, is_and ? on_false : second);
   state.builder.switch_to_block(second.block);
@@ -56,7 +56,7 @@ void branch_on_logical_operator(FunctionState &state, const BinaryExpression &bi
 
 // A new block that evaluates the second or third operand of a '?:'.
 struct OperandBlock {
-  ssa::Block *block;
+  tac::Block *block;
   const Expression *expression;
 };
 
@@ -65,15 +65,15 @@ struct OperandBlock {
 std::array<OperandBlock, 2> branch_to_operands(FunctionState &state, const ConditionalExpression &conditional) {
   const std::array operands{OperandBlock{state.fn.new_block({}), conditional.when_true},
                             OperandBlock{state.fn.new_block({}), conditional.when_false}};
-  const ssa::BlockCall second{operands[0].block};
-  const ssa::BlockCall third{operands[1].block};
+  const tac::BlockCall second{operands[0].block};
+  const tac::BlockCall third{operands[1].block};
   lower_condition(state, *conditional.condition, second, third);
   return operands;
 }
 
 // Branches on the first operand of a '?:' to new blocks, each of which branches on its operand to the two given blocks.
 void branch_on_conditional_operator(FunctionState &state, const ConditionalExpression &conditional,
-                                    const ssa::BlockCall &on_true, const ssa::BlockCall &on_false) {
+                                    const tac::BlockCall &on_true, const tac::BlockCall &on_false) {
   const auto operands = branch_to_operands(state, conditional);
   for (const auto &[block, expression] : operands) {
     state.builder.switch_to_block(block);
@@ -82,14 +82,14 @@ void branch_on_conditional_operator(FunctionState &state, const ConditionalExpre
 }
 } // namespace
 
-ssa::Ref lower_condition_value(FunctionState &state, const Expression &condition) {
+tac::Ref lower_condition_value(FunctionState &state, const Expression &condition) {
   const auto constant = evaluate_arithmetic_constant(condition);
   const auto *integer = constant ? std::get_if<IntegerValue>(&*constant) : nullptr;
   return integer ? state.fn.get_con({as_signed(*integer)}) : lower_lvalue_conversion(state, condition);
 }
 
-void lower_condition(FunctionState &state, const Expression &condition, const ssa::BlockCall &on_true,
-                     const ssa::BlockCall &on_false) {
+void lower_condition(FunctionState &state, const Expression &condition, const tac::BlockCall &on_true,
+                     const tac::BlockCall &on_false) {
   const Expression &inner = ignore_parens(condition);
   const auto *unary = std::get_if<UnaryExpression>(&inner.node);
   const auto *binary = std::get_if<BinaryExpression>(&inner.node);
@@ -103,27 +103,27 @@ void lower_condition(FunctionState &state, const Expression &condition, const ss
   else return branch_on_value(state, inner, on_true, on_false);
 }
 
-ssa::Ref lower_logical_operator(FunctionState &state, const Expression &expression) {
+tac::Ref lower_logical_operator(FunctionState &state, const Expression &expression) {
   const auto cls = require_value_class(state, expression);
-  ssa::Block *join = state.fn.new_block({});
-  const ssa::Ref result = state.builder.append_block_param(join, cls);
-  const ssa::BlockCall one{join, {state.fn.get_con({i64{1}})}};
-  const ssa::BlockCall zero{join, {ssa::zero_con}};
+  tac::Block *join = state.fn.new_block({});
+  const tac::Ref result = state.builder.append_block_param(join, cls);
+  const tac::BlockCall one{join, {state.fn.get_con({i64{1}})}};
+  const tac::BlockCall zero{join, {tac::zero_con}};
   lower_condition(state, expression, one, zero);
   state.builder.switch_to_block(join);
   return result;
 }
 
-ssa::Ref lower_conditional_operator(FunctionState &state, const Expression &expression,
+tac::Ref lower_conditional_operator(FunctionState &state, const Expression &expression,
                                     const ConditionalExpression &conditional) {
   const auto cls = require_value_class(state, expression);
-  ssa::Block *join = state.fn.new_block({});
-  const ssa::Ref result = state.builder.append_block_param(join, cls);
+  tac::Block *join = state.fn.new_block({});
+  const tac::Ref result = state.builder.append_block_param(join, cls);
   const auto operands = branch_to_operands(state, conditional);
   for (const auto &[block, operand] : operands) {
     state.builder.switch_to_block(block);
     const auto value = lower_lvalue_conversion(state, *operand);
-    state.builder.place_jump(join, {value});
+    state.builder.set_jump(join, {value});
   }
   state.builder.switch_to_block(join);
   return result;

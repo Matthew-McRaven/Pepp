@@ -51,7 +51,7 @@
 namespace pepp::tc::c {
 
 // A token category specific to C.
-enum class CCategory : u8 {
+enum class Category : u8 {
   PPNumber = static_cast<u8>(lex::TokenCategory::FirstUser),
   // decoded_str views the bytes of an #embed resource, which the context's SourceFileTable owns. The token stands for
   // their comma-separated values (C23 6.10.3.1p7).
@@ -128,7 +128,7 @@ enum class LiteralEncoding : u8 {
   Wide,
 };
 
-enum class CTokenFlag : u8 {
+enum class TokenFlag : u8 {
   // Suppress expansion after reading the name of an active macro.
   DontExpand = static_cast<u8>(lex::TokenFlag::FirstUser),
   // The preprocessor reported an error and kept the token for recovery.

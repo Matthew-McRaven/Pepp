@@ -3,9 +3,9 @@
 `manifest.json` lists the C programs used to measure the compiler. Harnesses find programs through the manifest, never
 by listing a directory. Run each subcommand below as `python3 test/corpus SUBCOMMAND` from the repository's root.
 
-`list` prints the programs, and `check` compiles each one, runs it in `ilemu` and compares the result of `main`. With
+`list` prints the programs, and `check` compiles each one, runs it in `tacemu` and compares the result of `main`. With
 `--emu`, it also runs the program on the Pep/10 simulator. `count` prints the IL counters after each pass. It also runs
-the final IL in `ilemu` and reports the number of executed instructions and jumps as `steps`. With `--emu`, it adds the
+the final IL in `tacemu` and reports the number of executed instructions and jumps as `steps`. With `--emu`, it adds the
 size of the Pep/10 code as `text_bytes`, the number of Pep/10 instructions executed as `emu_steps`, and the maximum
 number of stack bytes used by the user program, without those of the OS, as `stack_usage`. With `--each-pass`, it also
 measures these after each optional pass, and prints the harmonic mean of each pass's before / after ratios. With

@@ -182,7 +182,7 @@ std::expected<double, FloatLiteralErrorCode> convert_bytes(u8 bytes, const Parts
 std::expected<FloatLiteral, FloatLiteralError> parse_float_literal(std::string_view text, const DataLayout &layout,
                                                                    const CompileOptions &options) {
   const auto size = text.size();
-  const auto parts = read_parts(text, options.std >= CStd::C23);
+  const auto parts = read_parts(text, options.std >= LangStandard::C23);
   if (!parts) return std::unexpected(parts.error());
   const auto kind = read_suffix(text);
   // Leftover text starting with a letter or '_' is a bad suffix. Other leftover text (e.g., the .2 in 1.5.2) makes the

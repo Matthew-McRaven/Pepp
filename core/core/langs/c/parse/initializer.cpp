@@ -91,7 +91,7 @@ std::vector<ParsedInitializer> parse_braced_initializer(ParserState &parser) {
   const Token &brace = parser.tokens.advance();
   std::vector<ParsedInitializer> items;
   if (match(parser.tokens, Punct::RBrace)) {
-    if (parser.ctx.options().std >= CStd::C23) return items;
+    if (parser.ctx.options().std >= LangStandard::C23) return items;
     else throw ParseError{ParseErrorCode::EmptyInitializerRequiresC23, brace};
   }
   do {

@@ -20,7 +20,7 @@
 #include <ranges>
 #include <string>
 #include <vector>
-#include "core/compile/ir_ssa/names.hpp"
+#include "core/compile/ir_tac/names.hpp"
 #include "fmt/ranges.h"
 #include "parse_function.hpp"
 
@@ -28,9 +28,9 @@ TEST_CASE("Instruction liveness", "[scope:core][scope:core.compile][kind:unit][a
   using namespace pepp::tc;
 
   // `%i = add %i, 1` comes second in ^loop, so the set after the first instruction shows %i live before the write.
-  ssa::Module module;
+  tac::Module module;
   support::SourceFileTable sources;
-  const ssa::Function &fn = parse_function(R"(define @f(%n: i32) -> i32 {
+  const tac::Function &fn = parse_function(R"(define @f(%n: i32) -> i32 {
 ^start:
   %k = copy 7 : (i32) -> i32
   %i = copy 0 : (i32) -> i32
@@ -47,11 +47,11 @@ TEST_CASE("Instruction liveness", "[scope:core][scope:core.compile][kind:unit][a
 }
 )",
                                            module, sources);
-  const regalloc::InstructionLiveness liveness(fn, ssa::Liveness(fn, ssa::ControlFlowGraph(fn)));
-  const auto names = ssa::tmp_names(fn, module);
-  const auto name_of = [&](ssa::TmpID tmp) { return names[tmp.value]; };
+  const regalloc::InstructionLiveness liveness(fn, tac::Liveness(fn, tac::ControlFlowGraph(fn)));
+  const auto names = tac::tmp_names(fn, module);
+  const auto name_of = [&](tac::TmpID tmp) { return names[tmp.value]; };
   std::vector<std::string> live_sets;
-  for (const ssa::Block *block : fn.blocks)
+  for (const tac::Block *block : fn.blocks)
     for (u32 index = 0; index <= block->ins.size(); ++index) {
       const auto live = liveness.live_after({block, index}) | std::views::transform(name_of);
       live_sets.push_back(fmt::format("{}", fmt::join(live, " ")));

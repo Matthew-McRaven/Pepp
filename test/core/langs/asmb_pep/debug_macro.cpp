@@ -40,7 +40,7 @@ twice 5
 outer
 )";
   ExecutableSpec spec;
-  spec.sources.push_back(AssemblySource{"macros.pep", Pep10DriverConfig{.macros = table}, {}, source});
+  spec.sources.push_back(AssemblySource{"macros.pep", Pep10DriverOptions{.macros = table}, {}, source});
   spec.link.inputs.push_back({pepp::link::LinkInput::Script{pepp::link::pep_user_script()}});
   auto result = assemble_and_link(std::move(spec));
   REQUIRE(result.ok());
@@ -48,10 +48,10 @@ outer
 
   auto f = [](const auto &file) {
     constexpr auto E = std::remove_cvref_t<decltype(*file)>::elf_endian;
-    const auto macro_index = find_named_section(*file, debugMacroSection);
+    const auto macro_index = find_named_section(*file, asmb::debugMacroSection);
     REQUIRE(macro_index != 0);
-    const CompileUnitReader<E> units(section_bytes(*file, find_named_section(*file, debugInfoSection)),
-                                     section_bytes(*file, find_named_section(*file, debugAbbrevSection)));
+    const CompileUnitReader<E> units(section_bytes(*file, find_named_section(*file, asmb::debugInfoSection)),
+                                     section_bytes(*file, find_named_section(*file, asmb::debugAbbrevSection)));
     const auto source_unit = units.begin();
     REQUIRE(source_unit != units.end());
     REQUIRE(source_unit->has_value());
@@ -63,7 +63,7 @@ outer
   };
   std::visit(f, input);
 
-  const auto read = std::visit([](const auto &file) { return read_macros(*file); }, input);
+  const auto read = std::visit([](const auto &file) { return asmb::read_macros(*file); }, input);
   REQUIRE(read.has_value());
   REQUIRE(read->size() == 3);
   const auto &twice = (*read)[0];

@@ -46,7 +46,7 @@
 namespace pepp::tc::c {
 
 enum class BuiltinKind : u8;
-enum class CStd : u8;
+enum class LangStandard : u8;
 enum class Keyword : u16;
 enum class TypeSpecifier : u16;
 
@@ -56,7 +56,7 @@ bool is_builtin_type_specifier(Keyword keyword);
 class BuiltinTypeSpecifiers {
 public:
   // Reject a keyword forbidden by the standard or conflicting with earlier specifiers.
-  std::expected<void, ParseErrorCode> add(Keyword keyword, CStd standard);
+  std::expected<void, ParseErrorCode> add(Keyword keyword, LangStandard standard);
   bool empty() const noexcept;
   // Returns int for an empty set, which callers must reject outside C89. Requires !is_bit_int().
   BuiltinKind kind() const;

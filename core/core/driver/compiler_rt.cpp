@@ -28,7 +28,7 @@
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/format.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/driver/c_driver.hpp"
 #include "core/driver/figure_build.hpp"
@@ -70,8 +70,8 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
   c::Preprocessor pp(ctx);
   // A std::logic_error marks a bug in the compiler, so let it propagate.
   try {
-    return c::compile(ctx, pp, pp.open_file(path),
-                      {.level = ssa::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
+    return compile(ctx, pp, pp.open_file(path),
+                   {.level = tac::OptimizationLevel::O2, .debug_files = {.source = path, .debug_info = false}});
   } catch (const std::runtime_error &error) {
     return std::unexpected(fmt::format("{}: {}", path, error.what()));
   }
@@ -84,7 +84,7 @@ std::expected<DriverResult, std::string> assemble_file(const Files &files, const
 }
 
 // Returns an ELF object built from C or assembly source.
-std::expected<ElfResult, std::string> build_object(const Files &files, const std::string &path) {
+std::expected<asmb::ElfResult, std::string> build_object(const Files &files, const std::string &path) {
   auto result = path.ends_with(".c") ? compile_to_object(files, path) : assemble_file(files, path);
   if (!result) return std::unexpected(result.error());
   else if (auto *elf = result->elf()) return std::move(*elf);

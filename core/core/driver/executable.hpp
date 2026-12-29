@@ -30,8 +30,8 @@
 #include "core/driver/c_driver.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/link/diagnostics_describe.hpp"
-#include "core/link/link_config.hpp"
 #include "core/link/link_context.hpp"
+#include "core/link/link_options.hpp"
 
 namespace pepp::tc {
 
@@ -39,8 +39,8 @@ namespace pepp::tc {
 struct AssemblySource {
   // Used in link diagnostics, the link map, and as the debug source name unless DebugLineFiles::source is set.
   std::string name;
-  DriverConfig config;
-  FormattingConfig formatting;
+  DriverOptions options;
+  FormattingOptions formatting;
   std::string source;
 };
 
@@ -49,7 +49,7 @@ struct CSource {
   // Diagnostics and the link map show this name, and debug info does too unless DebugLineFiles::source is set.
   std::string name;
   c::CompileOptions options;
-  c::CDriverOptions driver_options;
+  CDriverOptions driver_options;
   // Files for #include besides the standard headers.
   bts::VirtualFS vfs;
   std::string source;
@@ -58,7 +58,7 @@ struct CSource {
 // The inputs linked into one ET_EXEC.
 struct ExecutableSpec {
   std::vector<std::variant<AssemblySource, CSource>> sources;
-  link::LinkConfig link;
+  link::LinkOptions link;
 };
 
 // An assembler, compiler or linker message for the user.
@@ -98,7 +98,7 @@ struct ExecutableResult {
                                                                       std::span<const bts::LineRange> rows) const;
   // Format a requested listing of sources[index] with linked addresses and bytes, even if the link has errors.
   std::expected<std::vector<std::string>, std::string> listing(std::size_t index,
-                                                               ListingKind kind = ListingKind::Assembler);
+                                                               asmb::ListingKind kind = asmb::ListingKind::Assembler);
   // Call visit(const SourceDiagnostic &) for every source's diagnostics in source order, then for the link's.
   template <typename Visitor> void for_each_diagnostic(Visitor &&visit);
 };

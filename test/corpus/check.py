@@ -20,21 +20,21 @@
   python3 test/corpus check matrix -O 0              check one program at one level
   python3 test/corpus check collatz --emu -- -fno-peephole2
                                                      pass the flags after -- to cc
-  python3 test/corpus check collatz --keep           also write each program's IL to ./corpus/NAME.O<level>.ssa, and its
-                                                     Pep/10 assembly to ./corpus/NAME.O<level>.pep
+  python3 test/corpus check collatz --keep           also write each program's IL to ./corpus/NAME.O<level>.pept, and
+                                                     its Pep/10 assembly to ./corpus/NAME.O<level>.pep
   python3 test/corpus check collatz --emu            also run each program on the Pep/10 simulator
   python3 test/corpus check --each-pass              add one optional pass at a time, and report the first that makes a
                                                      program fail
 
-To inspect the passes, keep a program's unoptimized IL and give it to il:
+To inspect the passes, keep a program's unoptimized IL and give it to tac:
   python3 test/corpus check collatz -O 0 --keep
-  pepp-term il -O1 --print-changed --side-by-side -o /dev/null corpus/collatz.O0.ssa
+  pepp-term tac -O1 --print-changed --side-by-side -o /dev/null corpus/collatz.O0.pept
 
 --keep also writes the library's IL to ./corpus/libc. If the backend rejects a program, --keep reports the error without
 failing the check. To run a kept IL file:
-  pepp-term ilemu corpus/collatz.O0.ssa $(printf -- '--extra-module=%s ' corpus/libc/*.ssa)
+  pepp-term tacemu corpus/collatz.O0.pept $(printf -- '--extra-module=%s ' corpus/libc/*.pept)
 
-check lets the stderr of cc and ilemu through to its own. --each-pass limits cc with --opt-bisect and discards the
+check lets the stderr of cc and tacemu through to its own. --each-pass limits cc with --opt-bisect and discards the
 stderr of each command that exits with 0. cc then restores SSA form with gcm if needed. cc legalizes the IL only
 for the backend, so only --emu checks legalization.
 
@@ -72,13 +72,13 @@ def check_program(program, level, out, arguments, limit=None):
     """Compiles the program at the level into the output directory and interprets the IL. If --emu is given, also
     links the program and runs it on the simulator. If limit is set, runs only that many optional passes and captures
     stderr. Returns the failure, or None if main returns the expected result."""
-    il = out / f"{program.name}.O{level}.ssa"
+    il = out / f"{program.name}.O{level}.pept"
     asm = il.with_suffix(".pep")
     quiet = limit is not None
     limits = [] if limit is None else [f"--opt-bisect=0-{limit}"]
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
-        run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-il", il, program.source], quiet)
+        run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-tac", il, program.source], quiet)
         # cc writes neither output if one fails, so the assembly takes a second run.
         if arguments.keep: write_assembly(program, level, asm, flags, arguments)
         returned = run_il(il, arguments, quiet=quiet).stdout.strip()

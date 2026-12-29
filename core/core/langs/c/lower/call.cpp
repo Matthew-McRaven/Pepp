@@ -19,11 +19,11 @@
 #include <variant>
 #include <vector>
 #include "core/langs/c/lower/expression.hpp"
-#include "core/langs/c/lower/signature.hpp"
+#include "core/langs/c/lower/function_info.hpp"
 
 namespace pepp::tc::c {
 
-ssa::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call) {
+tac::Ref lower_call(FunctionState &state, const Expression &expression, const CallExpression &call) {
   const FunctionType &type = *pointee_function_of(call.callee->type.type);
   if (type.prototype != Prototype::Fixed) throw LowerError{LowerErrorCode::NoFixedPrototype, expression.site};
   auto info = arrange_free_function_type(state.module_state, type, expression.site);
@@ -31,17 +31,17 @@ ssa::Ref lower_call(FunctionState &state, const Expression &expression, const Ca
   // The evaluations of the callee and the arguments are unsequenced (C23 6.5p3), so we lower the callee first, then the
   // arguments left to right.
   const auto target = lower_lvalue_conversion(state, *call.callee);
-  std::vector<ssa::Ref> arguments;
+  std::vector<tac::Ref> arguments;
   for (const Expression *argument : call.arguments) arguments.push_back(lower_any_expression(state, *argument));
-  const auto *callee = ssa::symbol_address(state.fn, target);
+  const auto *callee = tac::symbol_address(state.fn, target);
   if (callee && state.module_state.noreturn_functions.contains(callee->symbol))
     state.noreturn_blocks.insert(state.builder.current());
-  const ssa::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result}});
-  const ssa::Operation call_operation{ssa::Opcode::Call};
-  const auto cls = ssa::promoted_class(info.result.type, state.layout());
-  if (cls) return state.builder.place(call_operation, *cls, {target, call_site});
-  state.builder.place({call_operation, ssa::ValueClass::None, {}, {target, call_site}});
-  return ssa::Ref{};
+  const tac::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result}});
+  const tac::Operation call_operation{tac::Opcode::Call};
+  const auto cls = tac::promoted_class(info.result.type, state.layout());
+  if (cls) return state.builder.append_instruction(call_operation, *cls, {target, call_site});
+  state.builder.append_instruction({call_operation, tac::ValueClass::None, {}, {target, call_site}});
+  return tac::Ref{};
 }
 
 } // namespace pepp::tc::c

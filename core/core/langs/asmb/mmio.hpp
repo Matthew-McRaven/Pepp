@@ -26,7 +26,7 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 // A named memory-mapped IO port.
 struct IO {
   std::string name;
@@ -125,4 +125,4 @@ std::vector<AddressedIO> MMIONoteReader<B, E>::declarations() const {
   }
   return ret;
 }
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

@@ -15,8 +15,8 @@
  */
 #include <catch/catch.hpp>
 #include "core/arch/pepx/uarch/pep10.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/parser.hpp"
+#include "core/langs/ucode/str.hpp"
 
 namespace {
 using pep::uarch::Signal;

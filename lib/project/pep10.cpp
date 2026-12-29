@@ -17,8 +17,8 @@
 #include <QQmlEngine>
 #include <elfio/elfio.hpp>
 #include "core/arch/pep/isa/pep10.hpp"
-#include "core/langs/ucode/pep_parser.hpp"
-#include "core/langs/ucode/pep_str.hpp"
+#include "core/langs/ucode/parser.hpp"
+#include "core/langs/ucode/str.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"

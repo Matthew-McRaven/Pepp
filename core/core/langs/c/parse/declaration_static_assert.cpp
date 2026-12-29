@@ -42,8 +42,8 @@ void parse_static_assert_declaration(ParserState &parser) {
   const auto condition = parse_conditional_expression(parser);
   const auto message = parse_message(parser.tokens, parser.ctx);
   // C23 makes the message of a static assertion optional (C23 6.7.11p1).
-  if (message.empty() && parser.ctx.options().std < CStd::C23)
-    throw ParseError{ParseErrorCode::StaticAssertMessageRequiresC23, keyword};
+  if (message.empty() && parser.ctx.options().std < LangStandard::C23)
+    throw ParseError{ParseErrorCode::StaticAssertWithoutMessageRequiresC23, keyword};
   expect_punct(parser.tokens, Punct::RParen);
   const auto value = evaluate_integer_constant(condition);
   if (!value) throw to_parse_error(value.error());

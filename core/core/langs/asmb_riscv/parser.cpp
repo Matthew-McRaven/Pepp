@@ -110,9 +110,9 @@ const expr::Options options{.default_type = {32, expr::Signedness::Signed},
 
 } // namespace
 
-pepp::tc::parser::RISCVParser::RISCVParser(AsmbContext &ctx, support::SeekableData &&data, support::SourceFileID file)
-    : Parser(ctx, std::move(data), {.lexer = langs::RISCVLexer::options(), .expressions = options}, file) {
-  riscv_insert_pseudo_instructions(*_macros);
+pepp::tc::asmb_riscv::Parser::Parser(asmb::Context &ctx, support::SeekableData &&data, support::SourceFileID file)
+    : asmb::Parser(ctx, std::move(data), {.lexer = lexer_options(), .expressions = options}, file) {
+  insert_pseudo_instructions(*_macros);
 }
 
 namespace {
@@ -135,7 +135,7 @@ NullaryError expected_error(D destination) {
 }
 
 // N
-void store_value(pepp::tc::ParsedOperands &values, D destination, u8 v) {
+void store_value(pepp::tc::asmb_riscv::ParsedOperands &values, D destination, u8 v) {
   switch (destination) {
   case D::RD: values.rd = v; break;
   // RS is the lone source of a two-operand pseudo, occupying the RS1 position.
@@ -176,7 +176,7 @@ std::optional<u8> fence_ordering_of(const pepp::tc::expr::Tree &tree) {
 // Why the written operands do not fit a pattern, or nullopt if they do. Nothing is lowered, so trying a pattern has no
 // effect on the symbol table.
 std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
-                                     std::span<const pepp::tc::parser::RISCVOperand> ops) {
+                                     std::span<const pepp::tc::asmb_riscv::Operand> ops) {
   using OT = riscv::Operand::Type;
   const auto operands = desc.operands();
   std::size_t next = 0, previous = 0;
@@ -198,8 +198,8 @@ std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
 }
 } // namespace
 
-std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::parse_operands() {
-  std::vector<RISCVOperand> ret;
+std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_operands() {
+  std::vector<Operand> ret;
   bool comma = false;
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
   // previous one without a comma, as (x3) does in 0(x3).
@@ -213,8 +213,8 @@ std::vector<pepp::tc::parser::RISCVOperand> pepp::tc::parser::RISCVParser::parse
   return ret;
 }
 
-pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(const riscv::Mnemonic &entry,
-                                                                               std::span<const RISCVOperand> ops) {
+pepp::tc::asmb_riscv::IntegerInstruction *
+pepp::tc::asmb_riscv::Parser::match_alternative(const riscv::Mnemonic &entry, std::span<const Operand> ops) {
   using OT = riscv::Operand::Type;
   ParsedOperands values;
   std::size_t next = 0;
@@ -236,9 +236,9 @@ pepp::tc::IntegerInstruction *pepp::tc::parser::RISCVParser::match_alternative(c
   return make_instruction(_ctx, entry.name, entry.mn, values);
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
-  auto dot = match(cursor, lex::AsmbCategory::Directive);
+  auto dot = match(cursor, asmb::Category::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = riscv::parse_directive(dot_str);
@@ -258,7 +258,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::LOCAL: [[fallthrough]];
   case D::WEAK: {
     auto arg = parse_identifier_argument();
-    const auto entry = _symtab->reference(std::get<SymbolReference>(arg).target.symbol->name);
+    const auto entry = _symtab->reference(std::get<asmb::SymbolReference>(arg).target.symbol->name);
     SymbolDirective::Which w;
     if (*directive == D::GLOBAL) {
       w = SymbolDirective::Which::Global;
@@ -280,7 +280,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
-    const Argument arg{string_operand(_ctx.arena(), text)};
+    const Argument arg{asmb::string_operand(_ctx.arena(), text)};
     return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
   }
   case D::BLOCK: return parse_block();
@@ -294,7 +294,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
     else if (!symbol) throw error(NullaryError::SymbolDeclaration_Required);
     // Equates are assigned values as they are parsed. s:.EQUATE y creates an alias which may be a forward reference.
     // s: .EQUATE x+y requires that x and y be previously defined constants.
-    if (const auto *reference = std::get_if<SymbolReference>(&arg)) {
+    if (const auto *reference = std::get_if<asmb::SymbolReference>(&arg)) {
       (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, reference->target.symbol);
     } else {
       const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
@@ -335,10 +335,10 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_directive(OptionalSymb
   throw std::logic_error("parse_directive: unhandled directive");
 }
 
-pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(DiagnosticTable &diag) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
-  lex::AsmbCursor::Checkpoint cp(cursor);
-  const auto name = match(cursor, lex::TokenCategory::Ident);
+  asmb::Cursor::Checkpoint cp(cursor);
+  const auto name = match(cursor, lex::TokenCategory::Identifier);
   if (!name) return cp.rollback(), nullptr;
 
   // Determine if this matches an instruction and/or a macro.
@@ -351,7 +351,7 @@ pepp::tc::MachineIR *pepp::tc::parser::RISCVParser::parse_instruction(Diagnostic
   const bool is_macro = _macros->contains(macro_name);
   if (first == last && !is_macro) return cp.rollback(), nullptr;
   // Argument parsing behaves slightly differently for instructions vs macros, so we may need to backtrack to this marker.
-  lex::AsmbCursor::Checkpoint after_name(cursor);
+  asmb::Cursor::Checkpoint after_name(cursor);
 
   // Parse the operands once and try to match them against any possible candidate.
   // mismatch_error is set when there is at least one candidate and the most recent alternative reports an error.

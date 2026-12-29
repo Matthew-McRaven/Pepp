@@ -25,7 +25,7 @@
 #include <span>
 #include <stdexcept>
 #include <utility>
-#include "core/compile/ir_ssa/traversal.hpp"
+#include "core/compile/ir_tac/traversal.hpp"
 #include "core/ds/disjoint_set.hpp"
 #include "core/ds/sort_unique.hpp"
 
@@ -33,12 +33,12 @@ namespace pepp::tc::regalloc {
 
 namespace {
 // Returns the temporaries that have a variable, in increasing order.
-std::vector<ssa::TmpID> find_variables(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets,
-                                       const ssa::UseDefLists &use_defs, u32 register_size_in_bytes) {
-  std::vector<ssa::TmpID> ret;
+std::vector<tac::TmpID> find_variables(const tac::Function &fn, const tac::BaseOffsets &base_offsets,
+                                       const tac::UseDefLists &use_defs, u32 register_size_in_bytes) {
+  std::vector<tac::TmpID> ret;
   for (u32 tmp = 1; tmp < fn.tmps.size(); ++tmp) {
-    const ssa::TmpID id{tmp};
-    if (!use_defs.uses(id).empty() && ssa::size_of(fn.tmps[tmp].cls) <= register_size_in_bytes &&
+    const tac::TmpID id{tmp};
+    if (!use_defs.uses(id).empty() && tac::size_of(fn.tmps[tmp].cls) <= register_size_in_bytes &&
         !base_offsets.find(id))
       ret.push_back(id);
   }
@@ -46,7 +46,7 @@ std::vector<ssa::TmpID> find_variables(const ssa::Function &fn, const ssa::BaseO
 }
 
 // Returns each listed temporary's position, indexed by TmpID. Unlisted temporaries hold nullopt.
-std::vector<std::optional<u32>> tmp_positions(const ssa::Function &fn, std::span<const ssa::TmpID> tmps) {
+std::vector<std::optional<u32>> tmp_positions(const tac::Function &fn, std::span<const tac::TmpID> tmps) {
   std::vector<std::optional<u32>> ret(fn.tmps.size());
   for (u32 position = 0; position < tmps.size(); ++position) ret[tmps[position].value] = position;
   return ret;
@@ -92,38 +92,38 @@ void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive,
 }
 } // namespace
 
-bts::UndirectedGraph build_tmp_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                              const InstructionLiveness &liveness, std::span<const ssa::TmpID> tmps) {
+bts::UndirectedGraph build_tmp_conflict_graph(const tac::Function &fn, const InstructionCFG &cfg,
+                                              const InstructionLiveness &liveness, std::span<const tac::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
   // The listed temporaries holding a value at the current vertex, or on entry.
   std::vector<u32> clique;
-  const auto add_tmp = [&](ssa::TmpID tmp) {
+  const auto add_tmp = [&](tac::TmpID tmp) {
     if (const std::optional<u32> position = positions[tmp.value]) clique.push_back(*position);
   };
 
   bts::UndirectedGraph ret(tmps.size());
   // Every parameter holds a value on entry without an instruction writing it, so add their edges before the walk.
-  if (const ssa::Block *entry = fn.entry()) std::ranges::for_each(entry->params, add_tmp);
+  if (const tac::Block *entry = fn.entry()) std::ranges::for_each(entry->params, add_tmp);
   add_clique(ret, clique);
 
-  for (const ssa::ProgramPoint point : cfg.points) {
+  for (const tac::ProgramPoint point : cfg.points) {
     clique.clear();
     std::ranges::for_each(liveness.live_after(point), add_tmp);
     // Add the result even if nothing reads it, since writing it still overwrites its storage.
-    if (const ssa::Ins *ins = point.ins(); ins && ins->to.is_tmp()) add_tmp(ins->to.tmp_id());
+    if (const tac::Ins *ins = point.ins(); ins && ins->to.is_tmp()) add_tmp(ins->to.tmp_id());
     add_clique(ret, clique);
   }
   return ret;
 }
 
-std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa::LoopInfo &loops,
-                                              std::span<const ssa::TmpID> tmps) {
+std::vector<std::vector<u32>> find_copy_hints(const tac::Function &fn, const tac::LoopInfo &loops,
+                                              std::span<const tac::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
   // Indexed by position. Maps the position of each temporary at the other end of a copy to the weight of those copies.
   std::vector<std::map<u32, float>> weights(tmps.size());
-  for (const ssa::Block *block : fn.blocks)
-    for (const ssa::Ins &ins : block->ins) {
-      if (ins.op.opcode != ssa::Opcode::Copy || !ins.args[0].is_tmp()) continue;
+  for (const tac::Block *block : fn.blocks)
+    for (const tac::Ins &ins : block->ins) {
+      if (ins.op.opcode != tac::Opcode::Copy || !ins.args[0].is_tmp()) continue;
       const std::optional<u32> from = positions[ins.args[0].tmp_id().value], to = positions[ins.to.tmp_id().value];
       if (!from || !to) continue;
       const auto weight = static_cast<float>(loops.loop_weight(block));
@@ -139,34 +139,34 @@ std::vector<std::vector<u32>> find_copy_hints(const ssa::Function &fn, const ssa
   return ret;
 }
 
-ConflictGraph build_conflict_graph(const ssa::Function &fn, const InstructionCFG &cfg,
-                                   const InstructionLiveness &liveness, const ssa::BaseOffsets &base_offsets,
-                                   const ssa::UseDefLists &use_defs, u32 register_size_in_bytes) {
-  std::vector<ssa::TmpID> tmps = find_variables(fn, base_offsets, use_defs, register_size_in_bytes);
+ConflictGraph build_conflict_graph(const tac::Function &fn, const InstructionCFG &cfg,
+                                   const InstructionLiveness &liveness, const tac::BaseOffsets &base_offsets,
+                                   const tac::UseDefLists &use_defs, u32 register_size_in_bytes) {
+  std::vector<tac::TmpID> tmps = find_variables(fn, base_offsets, use_defs, register_size_in_bytes);
   const std::vector<std::optional<u32>> variable_of = tmp_positions(fn, tmps);
   bts::UndirectedGraph graph = build_tmp_conflict_graph(fn, cfg, liveness, tmps);
 
   // The variables of the current vertex.
   std::vector<u32> point_variables;
-  const auto add_variable = [&](ssa::TmpID tmp) {
+  const auto add_variable = [&](tac::TmpID tmp) {
     if (const std::optional<u32> variable = variable_of[tmp.value]) point_variables.push_back(*variable);
   };
-  const auto add_ref = [&](ssa::Ref ref) {
+  const auto add_ref = [&](tac::Ref ref) {
     if (ref.is_tmp()) add_variable(ref.tmp_id());
   };
 
   // (vertex, variable) pairs.
   std::vector<std::pair<u32, u32>> alive;
   for (u32 vertex = 0; vertex < cfg.points.size(); ++vertex) {
-    const ssa::ProgramPoint point = cfg.points[vertex];
-    const ssa::Ins *ins = point.ins();
+    const tac::ProgramPoint point = cfg.points[vertex];
+    const tac::Ins *ins = point.ins();
     point_variables.clear();
     std::ranges::for_each(liveness.live_after(point), add_variable);
     if (ins) {
       add_ref(ins->to);
-      ssa::for_each_operand(fn, *ins, add_ref);
+      tac::for_each_operand(fn, *ins, add_ref);
     } else {
-      ssa::for_each_operand(point.block->terminator, add_ref);
+      tac::for_each_operand(point.block->terminator, add_ref);
     }
     bts::sort_unique(point_variables);
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);

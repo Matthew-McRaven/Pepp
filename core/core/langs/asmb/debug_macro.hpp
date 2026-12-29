@@ -31,7 +31,7 @@
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_sections.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb {
 namespace detail {
 // Convert a macro definition into a well-formatted definition string per Section 6.3.2.2. A parameter with a default
 // value is written as name=default, which Section 6.3.2.2 does not describe.
@@ -104,4 +104,4 @@ std::expected<std::vector<DebugMacro>, std::string> read_macros(const pepp::bts:
 // Insert the macros of elf's .debug_macro into a new table with a given parent.
 std::expected<std::shared_ptr<MacroTable>, std::string> read_macro_table(const pepp::bts::AnyInputElf &elf,
                                                                          std::shared_ptr<const MacroTable> parent);
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb

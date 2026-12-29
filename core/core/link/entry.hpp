@@ -30,7 +30,7 @@ namespace pepp::link {
 u64 code_section_address(const tc::ldscript::Sections &sections);
 
 // Compute the entry point for an executable output according to the following algorithm:
-// - the ‘-e’ entry command-line option, stored on LinkConfig::entry and passed via option
+// - the ‘-e’ entry command-line option, stored on LinkOptions::entry and passed via option
 // - else the last ENTRY(symbol) command in a linker script
 // - else a target-specific symbol, which is start
 // If the symbol is undefined, the entry point becomes the address of the code section, which is often .text.

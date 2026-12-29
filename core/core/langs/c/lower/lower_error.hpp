@@ -29,7 +29,6 @@ enum class LowerErrorCode {
   Condition,
   SwitchCondition,
   Expression,
-  Statement,
   ObjectWithoutSize,
   ObjectWithoutValueClass,
   ObjectWithoutDataType,
@@ -37,22 +36,18 @@ enum class LowerErrorCode {
   VolatileAggregate,
   VolatileRecord,
   VolatileAggregateInitializer,
-  BracedInitializer,
   BitFieldInitializer,
   FloatingInitializer,
   NotConstantInitializer,
   InitializerWithoutValueClass,
-  ArrayInitializedByExpression,
   RecordInitializedByExpression,
   EmbedInWideArray,
   UndeclaredEntity,
-  UnknownAddressBase,
   IncompleteRecord,
-  RecordSize,
   BitFieldMember,
 };
 
-// The rejection of a construct not lowered yet. Any lowering function may throw it, and lower_to_ssa() reports it.
+// The rejection of a construct not lowered yet. Any lowering function may throw it, and lower_to_tac() reports it.
 struct LowerError {
   LowerErrorCode code;
   SourceSite site;

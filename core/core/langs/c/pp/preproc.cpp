@@ -59,7 +59,7 @@ struct PragmaOperand {
 PragmaOperand read_pragma_operand(SourceStack &sources) {
   constexpr bool (*predicates[])(const Token &) = {
       [](const Token &tok) { return tok.is_punct(Punct::LParen); },
-      [](const Token &tok) { return tok.category == lex::TokenCategory::String; },
+      [](const Token &tok) { return tok.category == lex::TokenCategory::StringLiteral; },
       [](const Token &tok) { return tok.is_punct(Punct::RParen); },
   };
   PragmaOperand operand;
@@ -110,7 +110,7 @@ void Preprocessor::define(std::string_view name, std::string_view body) {
   define_object_like_macro(_ctx, _macros, name, body);
 }
 
-void Preprocessor::undef(std::string_view name) { _macros.remove(name); }
+void Preprocessor::undef(std::string_view name) { _macros.undef(name); }
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 
@@ -172,7 +172,7 @@ bool Preprocessor::run_pragma_operator(Token *tok) {
   const auto operand = read_pragma_operand(_sources);
   if (!operand.complete) {
     report_error(_ctx, {*tok, PPNullaryError::PragmaOperand});
-    tok->set_flag(CTokenFlag::Diagnosed);
+    tok->set_flag(TokenFlag::Diagnosed);
     _sources.reinject(operand.tokens);
     return false;
   }

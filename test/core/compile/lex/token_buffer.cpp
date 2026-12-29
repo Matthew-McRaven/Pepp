@@ -47,7 +47,7 @@ struct StubLexer {
       tok->category = TokenCategory::Eof;
       return tok;
     }
-    tok->category = TokenCategory::Int;
+    tok->category = TokenCategory::IntegerConstant;
     tok->value = values[index++];
     return tok;
   }
@@ -138,12 +138,12 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
     const auto *peeked = &buffer.peek();
     CHECK(peeked == lexer.last_token);
     CHECK(match_punct(buffer, Punct::Comma) == nullptr);
-    CHECK(match(buffer, TokenCategory::Int) == peeked);
+    CHECK(match(buffer, TokenCategory::IntegerConstant) == peeked);
     TokenHeader comma;
-    comma.category = TokenCategory::Punct;
+    comma.category = TokenCategory::Punctuator;
     comma.set_subcategory(Punct::Comma);
     buffer.push(&comma);
-    CHECK(match(buffer, TokenCategory::Int) == nullptr);
+    CHECK(match(buffer, TokenCategory::IntegerConstant) == nullptr);
     CHECK(match_punct(buffer, Punct::Comma) == &comma);
   }
 
@@ -198,15 +198,15 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
     CHECK(buffer.advance().value == 10);
     CHECK(buffer.lookahead().empty());
     TokenHeader pushed;
-    pushed.category = TokenCategory::Ident;
+    pushed.category = TokenCategory::Identifier;
     buffer.push(&pushed);
     CHECK(buffer.lookahead().size() == 1);
-    CHECK(buffer.advance().category == TokenCategory::Ident);
+    CHECK(buffer.advance().category == TokenCategory::Identifier);
     CHECK(buffer.matched().size() == 2);
     cp.rollback();
     CHECK(buffer.matched().empty());
     CHECK(buffer.advance().value == 10);
-    CHECK(buffer.advance().category == TokenCategory::Ident);
+    CHECK(buffer.advance().category == TokenCategory::Identifier);
     CHECK(buffer.advance().value == 20);
   }
 

@@ -49,12 +49,12 @@
 namespace pepp::tc::c {
 namespace {
 
-constexpr u32 MAX_INCLUDE_DEPTH = 200;
+constexpr u32 max_include_depth = 200;
 
 // Returns the token standing for the bytes of a resource (C23 6.10.3.1p10), located at the directive's '#'.
 Token make_embed_token(const Token &hash, std::string_view path, std::string_view bytes) {
   Token token = hash;
-  token.category = lex::category_of(CCategory::Embed);
+  token.category = lex::category_of(Category::Embed);
   token.text = path;
   token.decoded_str = bytes;
   return token;
@@ -95,7 +95,7 @@ support::SourceFileID DirectiveProcessor::add_dependency(const Token &hash, cons
 void DirectiveProcessor::enter_include(const Token &hash, const ResolvedHeader &header) {
   const auto id = add_dependency(hash, header);
   if (_pragma_once.contains(header.path)) return;
-  if (_sources.include_depth() >= MAX_INCLUDE_DEPTH) {
+  if (_sources.include_depth() >= max_include_depth) {
     report_error(_ctx, {hash, PPNullaryError::IncludeDepthExceeded});
     return;
   }

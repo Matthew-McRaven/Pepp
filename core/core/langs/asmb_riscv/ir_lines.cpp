@@ -17,39 +17,40 @@
 
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 
-pepp::tc::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd, u8 rs1,
-                                                 u8 rs2, Operand imm)
+pepp::tc::asmb_riscv::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc,
+                                                             u8 rd, u8 rs1, u8 rs2, asmb::Operand imm)
     : mnemonic({name, desc}), rd(rd), rs1(rs1), rs2(rs2), imm(imm) {}
 
-const pepp::tc::AAttribute *pepp::tc::IntegerInstruction::attribute(int type) const {
-  if (type == RISCVMnemonicAttribute::TYPE) return &mnemonic;
+const pepp::tc::AAttribute *pepp::tc::asmb_riscv::IntegerInstruction::attribute(int type) const {
+  if (type == MnemonicAttribute::TYPE) return &mnemonic;
   else return MachineIR::attribute(type);
 }
 
-int pepp::tc::IntegerInstruction::type() const { return TYPE; }
+int pepp::tc::asmb_riscv::IntegerInstruction::type() const { return TYPE; }
 
-std::optional<u64> pepp::tc::IntegerInstruction::object_size(u64) const { return far ? 8 : 4; }
+std::optional<u64> pepp::tc::asmb_riscv::IntegerInstruction::object_size(u64) const { return far ? 8 : 4; }
 
-pepp::tc::SymbolDirective::SymbolDirective(Which which, Argument arg) : which(which), argument(arg) {}
+pepp::tc::asmb_riscv::SymbolDirective::SymbolDirective(Which which, Argument arg) : which(which), argument(arg) {}
 
-const pepp::tc::AAttribute *pepp::tc::SymbolDirective::attribute(int type) const {
+const pepp::tc::AAttribute *pepp::tc::asmb_riscv::SymbolDirective::attribute(int type) const {
   if (type == Argument::TYPE) return &argument;
   else return MachineIR::attribute(type);
 }
 
-int pepp::tc::SymbolDirective::type() const { return TYPE; }
+int pepp::tc::asmb_riscv::SymbolDirective::type() const { return TYPE; }
 
-pepp::tc::IntegerInstruction *pepp::tc::make_instruction(AsmbContext &ctx, std::string_view name,
-                                                         const riscv::MnemonicDescriptor &desc,
-                                                         const ParsedOperands &operands) {
+pepp::tc::asmb_riscv::IntegerInstruction *pepp::tc::asmb_riscv::make_instruction(asmb::Context &ctx,
+                                                                                 std::string_view name,
+                                                                                 const riscv::MnemonicDescriptor &desc,
+                                                                                 const ParsedOperands &operands) {
   if (desc.type() == riscv::MnemonicDescriptor::Type::INVALID) return nullptr;
-  Operand imm = operands.imm;
+  asmb::Operand imm = operands.imm;
   using Dest = riscv::Operand::Destination;
   // A fence packs its predecessor and successor sets into the immediate, beside any preset bits on the descriptor.
   if (desc.sources(Dest::PRED) || desc.sources(Dest::SUCC)) {
     const u32 order = (u32(operands.pred & 0xF) << 4) | u32(operands.succ & 0xF);
     const u32 fmt = desc.get_raw_imm().value_or(0) & 0xFF;
-    imm = Immediate{.value = fmt | order, .size = 2, .radix = Radix::UnsignedDecimal};
+    imm = asmb::Immediate{.value = fmt | order, .size = 2, .radix = asmb::Radix::UnsignedDecimal};
   }
   return ctx.make_line<IntegerInstruction>(name, desc, operands.rd, operands.rs1, operands.rs2, imm);
 }

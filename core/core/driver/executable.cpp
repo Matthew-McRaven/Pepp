@@ -32,19 +32,19 @@ namespace {
 
 // Returns the object assembled from the source.
 DriverResult build_object(AssemblySource &file) {
-  std::visit([&](auto &config) { config.debug_files.source = config.debug_files.source.value_or(file.name); },
-             file.config);
-  return assemble(file.config, file.formatting, std::move(file.source));
+  std::visit([&](auto &options) { options.debug_files.source = options.debug_files.source.value_or(file.name); },
+             file.options);
+  return assemble(file.options, file.formatting, std::move(file.source));
 }
 
 // Returns the Pep/10 object compiled from the source.
 DriverResult build_object(CSource &file) {
   c::CompileContext ctx(pep10_data_layout(), std::move(file.options));
   ctx.vfs() = std::move(file.vfs);
-  c::add_default_include_paths(ctx);
+  add_default_include_paths(ctx);
   c::Preprocessor pp(ctx);
   file.driver_options.debug_files.source = file.driver_options.debug_files.source.value_or(file.name);
-  return c::compile(ctx, pp, pp.open_string(file.name, std::move(file.source)), file.driver_options);
+  return compile(ctx, pp, pp.open_string(file.name, std::move(file.source)), file.driver_options);
 }
 
 } // namespace
@@ -75,10 +75,12 @@ ExecutableResult::linked_rows(std::size_t index, std::span<const bts::LineRange>
   return ret;
 }
 
-std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index, ListingKind kind) {
+std::expected<std::vector<std::string>, std::string> ExecutableResult::listing(std::size_t index,
+                                                                               asmb::ListingKind kind) {
   const auto &listings = assemblies.at(index).listings;
   const auto it = listings.find(kind);
-  if (it == listings.end()) return std::unexpected("the listing was not requested, or assembly failed before codegen");
+  if (it == listings.end())
+    return std::unexpected("the listing was not requested, or assembly failed before generating object code");
   const auto rows = linked_rows(index, it->second.rows);
   if (!rows) return std::unexpected(rows.error());
   return format_listing(open(), *rows, it->second);

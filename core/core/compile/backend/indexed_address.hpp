@@ -18,14 +18,14 @@
 
 #include <optional>
 #include <vector>
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/analysis/use_def_lists.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/analysis/use_def_lists.hpp"
+#include "core/compile/ir_tac/function.hpp"
 
 namespace pepp::tc::backend {
 
 // Indexed by TmpID. Set for a pointer that may hold only its index, since loads and stores can add the rest.
-std::vector<std::optional<ssa::IndexedAddress>>
-find_indexed_addresses(const ssa::Function &fn, const ssa::BaseOffsets &base_offsets, const ssa::UseDefLists &use_defs);
+std::vector<std::optional<tac::IndexedAddress>>
+find_indexed_addresses(const tac::Function &fn, const tac::BaseOffsets &base_offsets, const tac::UseDefLists &use_defs);
 
 } // namespace pepp::tc::backend

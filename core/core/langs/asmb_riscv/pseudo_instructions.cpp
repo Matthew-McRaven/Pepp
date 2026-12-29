@@ -143,7 +143,7 @@ std::vector<MacroDefinition> definitions() {
 }
 } // namespace
 
-void pepp::tc::riscv_insert_pseudo_instructions(MacroTable &table) {
+void pepp::tc::asmb_riscv::insert_pseudo_instructions(MacroTable &table) {
   // Fails, keeping the existing macro, if the name is already defined.
   for (const auto &definition : definitions()) (void)table.insert(std::make_shared<MacroDefinition>(definition));
 }

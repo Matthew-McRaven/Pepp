@@ -56,12 +56,12 @@ std::size_t number_start_length(std::string_view text) noexcept {
 }
 
 // Require an ASCII identifier character after a separator. The GNU dollar extension does not apply here.
-bool at_digit_separator(std::string_view text, CStd standard) noexcept {
-  return standard >= CStd::C23 && text.size() > 1 && text.front() == '\'' && bits::is_ascii_ident(text[1]);
+bool at_digit_separator(std::string_view text, LangStandard standard) noexcept {
+  return standard >= LangStandard::C23 && text.size() > 1 && text.front() == '\'' && bits::is_ascii_ident(text[1]);
 }
 
 // Return the length of the next part of the number, or zero at the end.
-std::size_t pp_number_step(std::string_view text, CStd standard) noexcept {
+std::size_t pp_number_step(std::string_view text, LangStandard standard) noexcept {
   if (text.empty()) return 0;
   else if (const char c = text.front(); text.size() > 1 && is_exponent_sign(text[1], c)) return 2;
   else if (is_ident_char(c) || c == '.') return 1;
@@ -72,7 +72,7 @@ std::size_t pp_number_step(std::string_view text, CStd standard) noexcept {
 
 } // namespace
 
-std::size_t pp_number_length(std::string_view text, CStd standard) noexcept {
+std::size_t pp_number_length(std::string_view text, LangStandard standard) noexcept {
   std::size_t length = number_start_length(text);
   if (length == 0) return 0;
   while (const auto step = pp_number_step(text.substr(length), standard)) length += step;

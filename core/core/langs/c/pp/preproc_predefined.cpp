@@ -84,11 +84,11 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   if (!ctx.options().gnu_keywords) define("__STRICT_ANSI__", "1");
 
   switch (ctx.options().std) {
-  case CStd::C89: break;
-  case CStd::C99: define("__STDC_VERSION__", "199901L"); break;
-  case CStd::C11: define("__STDC_VERSION__", "201112L"); break;
-  case CStd::C17: define("__STDC_VERSION__", "201710L"); break;
-  case CStd::C23: define("__STDC_VERSION__", "202311L"); break;
+  case LangStandard::C89: break;
+  case LangStandard::C99: define("__STDC_VERSION__", "199901L"); break;
+  case LangStandard::C11: define("__STDC_VERSION__", "201112L"); break;
+  case LangStandard::C17: define("__STDC_VERSION__", "201710L"); break;
+  case LangStandard::C23: define("__STDC_VERSION__", "202311L"); break;
   }
 
   define("__ORDER_LITTLE_ENDIAN__", "1234");
@@ -135,7 +135,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
       {"__has_c_attribute", BuiltinMacro::HasStdAttribute},
       {"__has_builtin", BuiltinMacro::HasBuiltin},
   };
-  for (const auto &[name, builtin] : builtins) macros.add(name, {.builtin = builtin});
+  for (const auto &[name, builtin] : builtins) macros.define(name, {.builtin = builtin});
 }
 
 } // namespace pepp::tc::c

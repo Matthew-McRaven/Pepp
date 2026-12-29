@@ -19,7 +19,7 @@
 #include <span>
 #include <vector>
 #include "core/arch/pepx/uarch/pep_uarch.hpp"
-#include "core/langs/ucode/pep_ir.hpp"
+#include "core/langs/ucode/ir.hpp"
 #include "project/architectures.hpp"
 #include "sim/debug/debugger.hpp"
 #include "sim3/api/traced/memory_target.hpp"

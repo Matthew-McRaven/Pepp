@@ -19,7 +19,7 @@
 #include <QStringListModel>
 #include <qabstractitemmodel.h>
 #include "aproject.hpp"
-#include "core/langs/ucode/pep_ir.hpp"
+#include "core/langs/ucode/ir.hpp"
 #include "core/resources/figures/builtin_registry.hpp"
 #include "cpu/ma2/dataflow.hpp"
 #include "cpu/registermodel.hpp"

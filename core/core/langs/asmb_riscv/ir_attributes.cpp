@@ -17,7 +17,7 @@
 
 #include "ir_attributes.hpp"
 
-int pepp::tc::RISCVMnemonicAttribute::type() const { return TYPE; }
+int pepp::tc::asmb_riscv::MnemonicAttribute::type() const { return TYPE; }
 
-pepp::tc::RISCVMnemonicAttribute::RISCVMnemonicAttribute(std::string_view name, riscv::MnemonicDescriptor mn)
+pepp::tc::asmb_riscv::MnemonicAttribute::MnemonicAttribute(std::string_view name, riscv::MnemonicDescriptor mn)
     : name(name), mn(mn) {}

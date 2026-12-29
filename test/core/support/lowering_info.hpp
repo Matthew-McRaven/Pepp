@@ -21,7 +21,7 @@
 #include "core/compile/backend/pep10/target.hpp"
 
 inline pepp::tc::backend::FunctionLoweringInfo
-lowering_info(const pepp::tc::ssa::Function &fn, const pepp::tc::ssa::Module &module, bool reorder_blocks = false) {
+lowering_info(const pepp::tc::tac::Function &fn, const pepp::tc::tac::Module &module, bool reorder_blocks = false) {
   using namespace pepp::tc::backend;
   return {.fn = fn,
           .module = module,

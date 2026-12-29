@@ -28,10 +28,10 @@ using bts::InputGroupError;
 
 // Report a Fatal error for input, preferring the archive's code and offset because they are more specific than the
 // group's. Returns false to simplify populate().
-bool bad_input(Diagnostics &diagnostics, ConfigInputID input, const InputGroupError &error) {
+bool bad_input(Diagnostics &diagnostics, LinkInputID input, const InputGroupError &error) {
   if (error.archive)
     diagnostics.add(
-        {Severity::Fatal, error.archive->code, ConfigInputOffset{input, static_cast<u32>(error.archive->offset)}});
+        {Severity::Fatal, error.archive->code, LinkInputOffset{input, static_cast<u32>(error.archive->offset)}});
   else diagnostics.add({Severity::Fatal, error.code, input});
   return false;
 }
@@ -62,7 +62,7 @@ template <bts::ElfBits B, bts::ElfEndian E>
 bool populate(Diagnostics &diagnostics, bts::PackedInputElfGroup<B, E> &group, std::vector<LinkInput> inputs,
               std::vector<Liveness> &files) {
   // Eagerly extract archive members (like ELF). Later reachability passes remove unused members from the output.
-  const auto add_members = [&](bts::ElfArchiveID archive, ConfigInputID input) {
+  const auto add_members = [&](bts::ElfArchiveID archive, LinkInputID input) {
     for (const auto &member : group.archive(archive).members()) {
       if (!member) return bad_input(diagnostics, input, {InputGroupError::Code::BadArchive, member.error()});
       else if (const auto id = group.add_member(archive, *member); !id)
@@ -70,16 +70,16 @@ bool populate(Diagnostics &diagnostics, bts::PackedInputElfGroup<B, E> &group, s
     }
     return true;
   };
-  const auto add_archive = [&](bts::PackedInputArchive archive, ConfigInputID input) {
+  const auto add_archive = [&](bts::PackedInputArchive archive, LinkInputID input) {
     const auto id = group.add(std::move(archive));
     if (!id) return bad_input(diagnostics, input, id.error());
     return add_members(*id, input);
   };
-  // Indexed by ConfigInputID. Each input adds the files from first_file[index] up to first_file[index + 1].
+  // Indexed by LinkInputID. Each input adds the files from first_file[index] up to first_file[index + 1].
   std::vector<u32> first_file(inputs.size() + 1);
   // Extract all input files into the group.
   for (u32 index = 0; index < inputs.size(); ++index) {
-    const ConfigInputID input{index};
+    const LinkInputID input{index};
     first_file[index] = static_cast<u32>(group.size() + 1);
     auto &source = inputs[index].source;
     if (const auto *path = std::get_if<std::filesystem::path>(&source)) {

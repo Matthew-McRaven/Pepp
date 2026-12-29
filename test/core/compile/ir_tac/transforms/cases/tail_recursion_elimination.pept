@@ -1,0 +1,25 @@
+; RUN: tac --passes=tail_recursion_elimination
+form ssa
+; An alloc is static only in the entry block, so %s stays there.
+define @f(%n: i16, %m: i16) -> i16 {
+^start:
+  %s = alloc 2 {align = 2} : (i16) -> i16  store %n, %s : (i16, i16) -> ()
+  switch %n, ^base, [1: ^one, 2: ^two]
+^base: jump ^join(7)
+^one: %r = call @f(%m, 1) : (i16, i16) -> i16  jump ^inner(%r)
+^two: %q = call @f(%m, %n) : (i16, i16) -> i16  ret %q
+^inner(%x: i16): jump ^join(%x)
+^join(%y: i16): ret %y
+}
+
+; The add comes first in block order, so ^mul keeps its call.
+define @g(%n: i16, %m: i16) -> i16 {
+^start:
+  switch %n, ^base, [1: ^one, 2: ^tail, 3: ^add, 4: ^mul]
+^base: ret 5
+^one: jump ^join(%m)
+^tail: %t = call @g(%m, 1) : (i16, i16) -> i16  ret %t
+^add: %r = call @g(%m, 2) : (i16, i16) -> i16  %s = add %n, %r : (i16, i16) -> i16  jump ^join(%s)
+^mul: %q = call @g(%m, 3) : (i16, i16) -> i16  %p = mul %q, %n : (i16, i16) -> i16  jump ^join(%p)
+^join(%y: i16): ret %y
+}

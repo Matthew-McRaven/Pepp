@@ -44,12 +44,12 @@
 #include "commands/dumptex.hpp"
 #include "commands/frontend.hpp"
 #include "commands/get.hpp"
-#include "commands/il.hpp"
-#include "commands/ilemu.hpp"
 #include "commands/interactive.hpp"
 #include "commands/license.hpp"
 #include "commands/ls.hpp"
 #include "commands/microasm.hpp"
+#include "commands/tac.hpp"
+#include "commands/tacemu.hpp"
 #ifdef PEPP_BUILD_GUI
 #include "commands/get-qrc.hpp"
 #include "commands/ls-imgfmt.hpp"
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
   const bool is_pepp_term = lower_name.ends_with("term");
   CLI::App app{"Pepp", "pepp"};
   app.set_help_flag("-h,--help", "Display this help message and exit.");
-  // Match one command, so that later arguments can be file names such as il.
+  // Match one command, so that later arguments can be file names such as tac.
   app.require_subcommand(0, 1);
 
   auto shared_flags = detail::SharedFlags{.kind = detail::SharedFlags::Kind::DEFAULT};
@@ -104,8 +104,8 @@ int main(int argc, char **argv) {
   registerAsm(app, task, shared_flags);
   registerCc(app, task, shared_flags);
   registerCpp(app, task, shared_flags);
-  registerIl(app, task, shared_flags);
-  registerIlEmu(app, task, shared_flags);
+  registerTAC(app, task, shared_flags);
+  registerTACEmu(app, task, shared_flags);
   registerMicroAsm(app, task, shared_flags);
   // binutils-like programs
   registerAddr2Line(app, task, shared_flags);

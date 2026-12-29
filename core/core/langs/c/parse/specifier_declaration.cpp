@@ -180,8 +180,8 @@ Specifiers parse_specifiers(ParserState &parser) {
 
 // Returns the 'auto' inferring the declaration's type (C23 6.7.9p1), or null. Before C23, or beside a type specifier,
 // 'auto' is only a storage class.
-const Specifier *find_inferring_auto(const Specifiers &specifiers, CStd standard) {
-  if (standard < CStd::C23 || specifiers.has_type) return nullptr;
+const Specifier *find_inferring_auto(const Specifiers &specifiers, LangStandard standard) {
+  if (standard < LangStandard::C23 || specifiers.has_type) return nullptr;
   const auto found = std::ranges::find(specifiers.keywords, Keyword::Auto, &Specifier::keyword);
   return found == specifiers.keywords.end() ? nullptr : &*found;
 }
@@ -204,7 +204,7 @@ bool may_combine(Keyword first, Keyword second, bool infers_type) {
 
 // Returns the storage-class specifier, or None, and any 'thread_local', 'constexpr' or inferring 'auto'. Rejects a
 // storage-class specifier that repeats an earlier one or may not accompany it (see may_combine).
-Storage select_storage(const Specifiers &specifiers, CStd standard) {
+Storage select_storage(const Specifiers &specifiers, LangStandard standard) {
   const bool infers_type = find_inferring_auto(specifiers, standard) != nullptr;
   const std::span keywords(specifiers.keywords);
   Storage storage;
@@ -279,7 +279,7 @@ BaseType select_base_type(const Specifiers &specifiers, CompileContext &ctx) {
   // Return 'void' until the initializer supplies the inferred type.
   else if (const auto *inferring = find_inferring_auto(specifiers, standard))
     return BaseType{{ctx.builtin_types().get(BuiltinKind::Void), {}}, inferring->site};
-  else if (type_specifiers.empty() && standard != CStd::C89)
+  else if (type_specifiers.empty() && standard != LangStandard::C89)
     throw missing_syntax(ParseErrorCode::ExpectedType, site_after_token(specifiers.last_site));
   const auto site = first_type_site ? first_type_site : specifiers.keywords.front().site;
   if (!type_specifiers.is_bit_int()) return BaseType{{ctx.builtin_types().get(type_specifiers.kind()), {}}, site};
@@ -373,12 +373,12 @@ bool add_qualifier(TypeQualifiers &qualifiers, Keyword keyword) {
 
 std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileContext &ctx) {
   const auto keyword = keyword_at(token, ctx);
-  if (!keyword || token.has_flag(CTokenFlag::Diagnosed) || !is_type_keyword(*keyword)) return std::nullopt;
+  if (!keyword || token.has_flag(TokenFlag::Diagnosed) || !is_type_keyword(*keyword)) return std::nullopt;
   else return keyword;
 }
 
 std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols) {
-  if (token.category != lex::TokenCategory::Ident || token.has_flag(CTokenFlag::Diagnosed)) return std::nullopt;
+  if (token.category != lex::TokenCategory::Identifier || token.has_flag(TokenFlag::Diagnosed)) return std::nullopt;
   const auto *found = std::get_if<TypedefName>(symbols.lookup(token.ident_id()));
   return found ? std::optional(found->type) : std::nullopt;
 }

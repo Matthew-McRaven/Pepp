@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/langs/ldscript/ir.hpp"
 #include "core/link/diagnostics.hpp"
-#include "core/link/link_config.hpp"
+#include "core/link/link_options.hpp"
 
 namespace pepp::link {
 struct ParsedScripts {

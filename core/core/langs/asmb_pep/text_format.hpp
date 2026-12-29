@@ -27,11 +27,10 @@
 #include "core/math/bitmanip/span.hpp"
 #include "ir_attributes.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb_pep {
 namespace ir {
 struct LinearIR;
 }
-struct ProgramObjectCodeResult;
 
 // Relative sizes for each column in the listing.
 struct FormatOptions {
@@ -54,5 +53,5 @@ std::vector<std::string> format_source(const pep::Dialect &dialect, std::span<Ma
 std::string format_object_code(bits::span<const u8> bytes, u16 bytes_per_line = 16, bool terminated = true);
 
 // Longer lines continue onto extra rows.
-inline constexpr ListingStyle pep_listing_style{.address_width = 4, .address_gap = 2, .bytes_per_row = 3};
-} // namespace pepp::tc
+inline constexpr asmb::ListingStyle listing_style{.address_width = 4, .address_gap = 2, .bytes_per_row = 3};
+} // namespace pepp::tc::asmb_pep

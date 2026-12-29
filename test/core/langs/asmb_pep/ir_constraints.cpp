@@ -20,20 +20,20 @@
 #include "assemble.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_table.hpp"
-#include "core/langs/asmb/codegen_error.hpp"
-#include "core/langs/asmb_pep/codegen.hpp"
+#include "core/langs/asmb/object_code_error.hpp"
+#include "core/langs/asmb_pep/object_code.hpp"
 #include "core/langs/asmb_pep/parser.hpp"
 
 namespace {
 using asmb_test::assemble;
-using pepp::tc::ArgumentConstraint;
+using pepp::tc::asmb::ArgumentConstraint;
 using enum pepp::tc::expr::Signedness;
 } // namespace
 
 TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  pepp::tc::AsmbContext ctx;
+  pepp::tc::asmb::Context ctx;
   const auto lines =
-      asmb_test::parse<pepp::tc::parser::PepParser>(ctx, ".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\"");
+      asmb_test::parse<pepp::tc::asmb_pep::Parser>(ctx, ".BYTE 1\n.WORD 1\nLDWA 1,i\nASLA\n.ASCII \"a\"");
   REQUIRE(lines.size() == 5);
   const std::vector<std::optional<ArgumentConstraint>> expected{
       ArgumentConstraint{8, Bits},
@@ -43,18 +43,20 @@ TEST_CASE("Argument constraints of Pep/10 lines", "[scope:core][scope:core.langs
       std::nullopt};
   for (std::size_t it = 0; it < lines.size(); it++) {
     CAPTURE(it);
-    CHECK(pepp::tc::pepp_argument_constraint(*lines[it]) == expected[it]);
+    CHECK(pepp::tc::asmb_pep::argument_constraint(*lines[it]) == expected[it]);
   }
 }
 
-TEST_CASE("Pep/10 arguments are validated at codegen", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
-  using E = pepp::tc::CodegenError;
+TEST_CASE("Pep/10 arguments are validated while generating object code",
+          "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+  using E = pepp::tc::asmb::ObjectCodeError;
   for (const char *source : {".BYTE 255", ".BYTE -128", ".WORD 0xFFFF", ".WORD -1", "LDWA 0xFFFF,i", "l: .BYTE l"}) {
     CAPTURE(source);
     CHECK(assemble(source).ok());
   }
 
-  // Value of k is not known when .byte is parsed, which demonstrates why we check constraints during codegen.
+  // Value of k is not known when .byte is parsed, which demonstrates why we check constraints while generating object
+  // code.
   for (const auto &[source, bits] :
        std::vector<std::pair<const char *, const char *>>{{".BYTE 256", "8 bits"},
                                                           {".BYTE -129", "8 bits"},
@@ -85,10 +87,10 @@ TEST_CASE("Pep/10 warns on non-immediate ADD/SUBSP", "[scope:core][scope:core.la
   }
 }
 
-TEST_CASE("Pep/10 codegen errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
-  using E = pepp::tc::CodegenError;
+TEST_CASE("Pep/10 object code errors still produce a listing", "[scope:core][scope:core.langs][kind:int][arch:pep10]") {
+  using E = pepp::tc::asmb::ObjectCodeError;
   const auto source = "LDWA 1,i\n.BYTE 256\nRET\n";
-  const pepp::tc::FormattingConfig formatting{.listings = {pepp::tc::ListingKind::Assembler}};
+  const pepp::tc::FormattingOptions formatting{.listings = {pepp::tc::asmb::ListingKind::Assembler}};
   auto result = assemble(source, formatting);
   REQUIRE(result.diagnostics.count() == 1);
   CHECK(result.diagnostics.cbegin()->second.message == E::to_string(E::UnaryError::Argument_ValueDoesNotFit, "8 bits"));

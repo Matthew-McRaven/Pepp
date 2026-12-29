@@ -21,26 +21,26 @@
 #include "core/arch/riscv/asmb/rv_mnemonics.hpp"
 #include "core/compile/ir_machine/attr_base.hpp"
 
-namespace pepp::tc {
-enum class RISCVIRAttr {
+namespace pepp::tc::asmb_riscv {
+enum class IRAttr {
   Mnemonic = static_cast<int>(Type::FirstUser),
 };
 
-struct RISCVMnemonicAttribute : public AAttribute {
-  static constexpr int TYPE = static_cast<int>(RISCVIRAttr::Mnemonic);
+struct MnemonicAttribute : public AAttribute {
+  static constexpr int TYPE = static_cast<int>(IRAttr::Mnemonic);
   int type() const override;
-  RISCVMnemonicAttribute(std::string_view name, riscv::MnemonicDescriptor mn);
+  MnemonicAttribute(std::string_view name, riscv::MnemonicDescriptor mn);
   std::string_view name;
   riscv::MnemonicDescriptor mn;
 };
 
 // Intentionally NOT an AAttribute, because I do not want it stored in my primary IR.
 // I want it stored in a side table
-struct RISCVAddress {
+struct Address {
   using Type = u32;
-  RISCVAddress(u32 address, u32 size, u16 section) : address(address), size(size), section(section) {}
+  Address(u32 address, u32 size, u16 section) : address(address), size(size), section(section) {}
   u32 address = 0, size = 0;
   u16 section = 0;
 };
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_riscv

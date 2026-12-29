@@ -16,7 +16,7 @@
  */
 #include "core/langs/asmb_pep/pep_control_flow.hpp"
 
-namespace pepp::tc {
+namespace pepp::tc::asmb_pep {
 
 ControlFlow control_flow_of(pep::SharedOpBehavior behavior) {
   using enum pep::SharedOpBehavior;
@@ -40,7 +40,7 @@ ControlFlow control_flow_of(pep::SharedOpBehavior behavior) {
 }
 
 LineControlFlow PepControlFlow::control_flow(const Line &line) {
-  const Operand &operand = line.instruction.operand;
+  const asmb::Operand &operand = line.instruction.operand;
   LineControlFlow ret{.flow = control_flow_of(line.instruction.row->behavior), .operand = operand};
   if (!is_branch(ret.flow)) return ret;
   else if (line.instruction.mode == pep::AddrMode::I) ret.branch_target = lone_symbol(operand);
@@ -48,4 +48,4 @@ LineControlFlow PepControlFlow::control_flow(const Line &line) {
   return ret;
 }
 
-} // namespace pepp::tc
+} // namespace pepp::tc::asmb_pep

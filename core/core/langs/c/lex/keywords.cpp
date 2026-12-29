@@ -47,12 +47,12 @@ namespace {
 
 // An identifier name reserved as a keyword in one or more dialects.
 struct KeywordEntry {
-  static constexpr CStd no_standard = static_cast<CStd>(std::numeric_limits<u8>::max());
+  static constexpr LangStandard no_standard = static_cast<LangStandard>(std::numeric_limits<u8>::max());
 
   std::string_view name;
   Keyword kind;
   // The earliest standard reserving the name. GNU-only names use no_standard.
-  CStd min_std = CStd::C89;
+  LangStandard min_std = LangStandard::C89;
   // Reserve the name whenever GNU keywords are enabled.
   bool gnu_reserved = false;
 };
@@ -92,16 +92,16 @@ constexpr KeywordEntry keywords[] = {
     {"__typeof_unqual__", Keyword::TypeofUnqual},
     {"__volatile", Keyword::Volatile},
     {"__volatile__", Keyword::Volatile},
-    {"alignas", Keyword::Alignas, CStd::C23},
-    {"alignof", Keyword::Alignof, CStd::C23},
+    {"alignas", Keyword::Alignas, LangStandard::C23},
+    {"alignof", Keyword::Alignof, LangStandard::C23},
     {"asm", Keyword::Asm, KeywordEntry::no_standard, true},
     {"auto", Keyword::Auto},
-    {"bool", Keyword::Bool, CStd::C23},
+    {"bool", Keyword::Bool, LangStandard::C23},
     {"break", Keyword::Break},
     {"case", Keyword::Case},
     {"char", Keyword::Char},
     {"const", Keyword::Const},
-    {"constexpr", Keyword::Constexpr, CStd::C23},
+    {"constexpr", Keyword::Constexpr, LangStandard::C23},
     {"continue", Keyword::Continue},
     {"default", Keyword::Default},
     {"do", Keyword::Do},
@@ -109,30 +109,30 @@ constexpr KeywordEntry keywords[] = {
     {"else", Keyword::Else},
     {"enum", Keyword::Enum},
     {"extern", Keyword::Extern},
-    {"false", Keyword::False, CStd::C23},
+    {"false", Keyword::False, LangStandard::C23},
     {"float", Keyword::Float},
     {"for", Keyword::For},
     {"goto", Keyword::Goto},
     {"if", Keyword::If},
-    {"inline", Keyword::Inline, CStd::C99, true},
+    {"inline", Keyword::Inline, LangStandard::C99, true},
     {"int", Keyword::Int},
     {"long", Keyword::Long},
-    {"nullptr", Keyword::Nullptr, CStd::C23},
+    {"nullptr", Keyword::Nullptr, LangStandard::C23},
     {"register", Keyword::Register},
-    {"restrict", Keyword::Restrict, CStd::C99},
+    {"restrict", Keyword::Restrict, LangStandard::C99},
     {"return", Keyword::Return},
     {"short", Keyword::Short},
     {"signed", Keyword::Signed},
     {"sizeof", Keyword::Sizeof},
     {"static", Keyword::Static},
-    {"static_assert", Keyword::StaticAssert, CStd::C23},
+    {"static_assert", Keyword::StaticAssert, LangStandard::C23},
     {"struct", Keyword::Struct},
     {"switch", Keyword::Switch},
-    {"thread_local", Keyword::ThreadLocal, CStd::C23},
-    {"true", Keyword::True, CStd::C23},
+    {"thread_local", Keyword::ThreadLocal, LangStandard::C23},
+    {"true", Keyword::True, LangStandard::C23},
     {"typedef", Keyword::Typedef},
-    {"typeof", Keyword::Typeof, CStd::C23, true},
-    {"typeof_unqual", Keyword::TypeofUnqual, CStd::C23},
+    {"typeof", Keyword::Typeof, LangStandard::C23, true},
+    {"typeof_unqual", Keyword::TypeofUnqual, LangStandard::C23},
     {"union", Keyword::Union},
     {"unsigned", Keyword::Unsigned},
     {"void", Keyword::Void},

@@ -21,7 +21,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_ssa/predicate.hpp"
+#include "core/compile/ir_tac/predicate.hpp"
 #include "selector_fixture.hpp"
 
 TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int][arch:pep10]") {
@@ -44,7 +44,7 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
   // Each block ^cN triples %r and adds 1 if its comparison holds. Since 3 is odd, one wrong branch always changes the
   // result. %a, %b and %r stay live, so comparing values in memory can require pushing A. In alternate blocks, the true
   // target is next in layout order.
-  using enum ssa::Predicate;
+  using enum tac::Predicate;
   constexpr std::array predicates{Eq, Ne, Slt, Sle, Sgt, Sge, Ult, Ule, Ugt, Uge};
   constexpr std::array<std::pair<std::string_view, std::string_view>, 4> operands{
       {{"%a", "%b"}, {"%b", "%a"}, {"%a", "%a"}, {"%a", "0"}}};
@@ -59,7 +59,7 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
   %r = copy 0 : (i16) -> i16
 )";
   u32 count = 0;
-  for (const ssa::Predicate predicate : predicates)
+  for (const tac::Predicate predicate : predicates)
     for (const auto &[left, right] : operands) {
       const auto taken = fmt::format("^y{}:\n  %r = add %r, 1 : (i16, i16) -> i16\n  jump ^c{}\n", count, count + 1);
       const auto skipped = fmt::format("^n{}:\n  jump ^c{}\n", count, count + 1);
@@ -68,14 +68,14 @@ TEST_CASE("Pep/10 branch selection", "[scope:core][scope:core.compile][kind:int]
   %r = add %t{0}, %r : (i16, i16) -> i16
   brif cmp.{1} {2}, {3} : (i16, i16), ^y{0}, ^n{0}
 {4}{5})",
-                              count, ssa::predicate_name(predicate), left, right, count % 2 ? skipped : taken,
+                              count, tac::predicate_name(predicate), left, right, count % 2 ? skipped : taken,
                               count % 2 ? taken : skipped);
       cmp_program += fmt::format(R"(  %v{0} = cmp.{1} {2}, {3} : (i16, i16) -> i16
   %t{0} = add %r, %r : (i16, i16) -> i16
   %r = add %t{0}, %r : (i16, i16) -> i16
   %r = add %r, %v{0} : (i16, i16) -> i16
 )",
-                                 count, ssa::predicate_name(predicate), left, right);
+                                 count, tac::predicate_name(predicate), left, right);
       ++count;
     }
   compares += fmt::format(R"(^c{}:

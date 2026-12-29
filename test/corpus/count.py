@@ -26,9 +26,9 @@
   python3 test/corpus count -O 1 --without-each-pass
                                                    leave out one pass at a time, and print how each changes the counters
 
-count runs the optimization passes in il, which logs the counters. Except with --codegen-passes, count also runs the
-final IL in ilemu, and lists the number of executed instructions and jumps, including those of the C library, as the
-steps counter of the last pass. A multiplication or division is one step, since il does not legalize the IL. --emu adds
+count runs the optimization passes in tac, which logs the counters. Except with --codegen-passes, count also runs the
+final IL in tacemu, and lists the number of executed instructions and jumps, including those of the C library, as the
+steps counter of the last pass. A multiplication or division is one step, since tac does not legalize the IL. --emu adds
 the counters text_bytes, emu_steps and stack_usage to the last pass. text_bytes is the size of the program's code
 without compiler-rt and the C library, and emu_steps is the number of Pep/10 instructions executed, including those of
 compiler-rt, the C library and the OS. stack_usage is the maximum number of stack bytes used by the user program, not
@@ -49,7 +49,7 @@ without ssa or the first gcm, so neither has means. Leaving out the last gcm cha
 restore SSA form. --save writes a run for each pass left out, then the full build. The compare subcommand reads that
 last run.
 
---codegen-passes has il run all of cc's passes for Pep/10, adding those from strength_reduction to place_blocks. count
+--codegen-passes has tac run all of cc's passes for Pep/10, adding those from strength_reduction to place_blocks. count
 then lists no steps, since expand_libcalls replaces multiplications with calls.
 
 The exit code is 0 even if a program fails to compile or run.
@@ -70,12 +70,12 @@ from term import LEVELS, CommandFailed, build_libc, optional_passes, pipeline_pa
 
 
 def read_count(ran, label):
-    """Returns the number printed after the label on stderr by a run of ilemu or emu."""
+    """Returns the number printed after the label on stderr by a run of tacemu or emu."""
     return int(re.search(rf"^{label}: (\d+)$", ran.stderr, re.M)[1])
 
 
 def count_steps(il, arguments):
-    """Returns the number of IL instructions and jumps executed by ilemu."""
+    """Returns the number of IL instructions and jumps executed by tacemu."""
     return read_count(run_il(il, arguments, "--print-steps", quiet=True), "steps")
 
 
@@ -103,10 +103,10 @@ def cc_flags(arguments):
 
 def count_passes(program, il, selection, arguments):
     """Writes the final IL to the given path, and returns the counters of each pass run. Run 0 is the input."""
-    source_il = il.with_name("input.ssa")
-    run_pepp(arguments.pepp_term, ["cc", *cc_flags(arguments), "-O0", "--emit-il", source_il, program.source],
+    source_il = il.with_name("input.pept")
+    run_pepp(arguments.pepp_term, ["cc", *cc_flags(arguments), "-O0", "--emit-tac", source_il, program.source],
              quiet=True)
-    ran = run_pepp(arguments.pepp_term, ["il", selection, "--verify-each", "--save-log=-", "-o", il, source_il],
+    ran = run_pepp(arguments.pepp_term, ["tac", selection, "--verify-each", "--save-log=-", "-o", il, source_il],
                    quiet=True)
     return [{"pass": run["pass"], "counters": {name: value for name, value in run["counters"].items() if value}}
             for run in json.loads(ran.stdout)["runs"]]
@@ -115,7 +115,7 @@ def count_passes(program, il, selection, arguments):
 def count_program(program, arguments):
     """Returns the counters of each pass run at the -O level, and the error from running the program, or None."""
     with tempfile.TemporaryDirectory() as scratch:
-        il = pathlib.Path(scratch, "program.ssa")
+        il = pathlib.Path(scratch, "program.pept")
         runs = count_passes(program, il, f"-O{arguments.level or 0}", arguments)
         try:
             runs[-1]["counters"]["steps"] = count_steps(il, arguments)
@@ -129,8 +129,8 @@ def count_after(program, pass_flags, arguments):
     """Returns the counters of the program compiled with the cc flags selecting its passes."""
     flags = [*cc_flags(arguments), *pass_flags]
     with tempfile.TemporaryDirectory() as scratch:
-        il = pathlib.Path(scratch, "program.ssa")
-        run_pepp(arguments.pepp_term, ["cc", *flags, "--verify-each", "--emit-il", il, program.source], quiet=True)
+        il = pathlib.Path(scratch, "program.pept")
+        run_pepp(arguments.pepp_term, ["cc", *flags, "--verify-each", "--emit-tac", il, program.source], quiet=True)
         steps = {"steps": count_steps(il, arguments)}
         return steps | count_code(program, scratch, flags, arguments) if arguments.emu else steps
 
@@ -283,7 +283,7 @@ def count_codegen_passes(programs, arguments):
 
     def codegen_runs(program, arguments):
         with tempfile.TemporaryDirectory() as scratch:
-            runs = count_passes(program, pathlib.Path(scratch, "program.ssa"), selection, arguments)
+            runs = count_passes(program, pathlib.Path(scratch, "program.pept"), selection, arguments)
             try:
                 if arguments.emu: runs[-1]["counters"] |= count_code(program, scratch, cc_flags(arguments), arguments)
             except CommandFailed as error:
@@ -294,7 +294,7 @@ def count_codegen_passes(programs, arguments):
 
 
 def run_count(arguments):
-    # il runs the counted passes, and does not receive these arguments.
+    # tac runs the counted passes, and does not receive these arguments.
     pass_flags = ("-O", "--opt-bisect", "--opt-disable")
     if any(arg.startswith(pass_flags) for arg in arguments.cc_args):
         arguments.error("pass -O before --, and select passes with --each-pass or --without-each-pass")

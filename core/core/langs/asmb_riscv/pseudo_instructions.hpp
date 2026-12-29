@@ -17,8 +17,11 @@
 
 namespace pepp::tc {
 class MacroTable;
+} // namespace pepp::tc
+
+namespace pepp::tc::asmb_riscv {
 
 // Insert RISC-V's pseudo-instructions (e.g., li, mv) into the table as macros.
 // Macros with clashing names will not be replaced.
-void riscv_insert_pseudo_instructions(MacroTable &table);
-} // namespace pepp::tc
+void insert_pseudo_instructions(MacroTable &table);
+} // namespace pepp::tc::asmb_riscv

@@ -16,13 +16,10 @@
  */
 
 #pragma once
-#include "core/langs/asmb/asmb_lexer.hpp"
-namespace pepp::tc::lex {
+#include "core/langs/asmb/lexer.hpp"
 
-class PepLexer : public AsmbLexer {
-public:
-  explicit PepLexer(support::SeekableData &&data, support::SourceFileID file = {});
-  static pepp::tc::lex::AsmbOptions options();
-};
+namespace pepp::tc::asmb_pep {
 
-} // namespace pepp::tc::lex
+asmb::LexerOptions lexer_options();
+
+} // namespace pepp::tc::asmb_pep

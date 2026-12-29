@@ -33,7 +33,7 @@ std::vector<std::string> list(const std::string &directory, const std::string &e
 // Returns the path of the input's expected file for the target (e.g., sizeof.rv32.expected.ast), or nullopt if none.
 std::optional<std::string> expected_path(const std::string &input, std::string_view target, std::string_view extension);
 
-// Returns the path of the expected file of an input without targets (e.g., sroa.expected.ssa).
+// Returns the path of the expected file of an input without targets (e.g., sroa.expected.pept).
 std::string expected_path(const std::string &input);
 
 // Fails the test if the file does not exist.

@@ -30,8 +30,8 @@ public:
   ApplyDebugLocation &operator=(const ApplyDebugLocation &) = delete;
 
 private:
-  ssa::Builder &_builder;
-  ssa::SourceLocationID _previous;
+  tac::Builder &_builder;
+  tac::SourceLocationID _previous;
 };
 
 } // namespace pepp::tc::c

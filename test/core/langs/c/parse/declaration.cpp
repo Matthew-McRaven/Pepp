@@ -188,7 +188,7 @@ TEST_CASE("C parser checks fixed underlying types",
   CHECK(ctx.idents().text(enumeration->enumerators()[1].name) == "r1");
 
   CompileOptions options;
-  options.std = CStd::C17;
+  options.std = LangStandard::C17;
   CompileContext c17(rv32_data_layout(), options);
   parse_source(c17, "enum : int { q };\n");
   check_messages(c17, EnumFixedUnderlyingTypeRequiresC23);
@@ -340,7 +340,7 @@ TEST_CASE("C parser diagnoses invalid member lists",
 
 TEST_CASE("C parser compares a repeated struct, union or enum definition",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
-  for (const auto standard : {CStd::C17, CStd::C23}) {
+  for (const auto standard : {LangStandard::C17, LangStandard::C23}) {
     CAPTURE(standard);
     CompileOptions options;
     options.std = standard;
@@ -367,7 +367,7 @@ TEST_CASE("C parser compares a repeated struct, union or enum definition",
                       "enum V { v0 = 0x7fffffffffffffff, v1 };\n"
                       "enum T2 { t1 = sizeof(enum T2 { t2 }) };\n");
     // C23 accepts lines 1 to 3, 8 and 13, which redefine tags with the same members or enumerators.
-    if (standard == CStd::C17)
+    if (standard == LangStandard::C17)
       check_messages(ctx, to_string(Redefinition, "bar"), to_string(Redefinition, "q"), to_string(Redefinition, "S"),
                      to_string(Redefinition, "T"), to_string(Redefinition, "foo"), to_string(Redefinition, "u"),
                      to_string(ConflictingTypedef, "r_t"), to_string(Redefinition, "P"), to_string(Redefinition, "X"),
@@ -471,7 +471,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
                  NotConstantInitializer, ThreadLocalNonGlobal, ConflictingStorage, NonLocalVariableInFor);
 
   // The first 'struct T' has prototype scope, so the prototypes use distinct records, which C23 makes compatible.
-  for (const auto standard : {CStd::C11, CStd::C23}) {
+  for (const auto standard : {LangStandard::C11, LangStandard::C23}) {
     CAPTURE(standard);
     CompileOptions options;
     options.std = standard;
@@ -479,7 +479,7 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
     parse_source(standard_ctx, "void f(struct T { int x; } *p); struct T { int x; }; void f(struct T *p);\n"
                                "_Thread_local int tl; constexpr int ce = 1;\n");
     // Before C23, 'constexpr' is an identifier.
-    if (standard == CStd::C11) check_messages(standard_ctx, redeclared("f"), ExpectedSpecifier);
+    if (standard == LangStandard::C11) check_messages(standard_ctx, redeclared("f"), ExpectedSpecifier);
     else CHECK_FALSE(standard_ctx.has_errors());
   }
 }
@@ -637,7 +637,7 @@ TEST_CASE("C parser diagnoses invalid braced initializers",
                  to_string(ExcessInitializers, "array"));
 
   CompileOptions options;
-  options.std = CStd::C17;
+  options.std = LangStandard::C17;
   CompileContext c17_ctx(rv32_data_layout(), options);
   parse_source(c17_ctx, "int z[1] = {};");
   check_messages(c17_ctx, EmptyInitializerRequiresC23);
@@ -692,7 +692,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   SECTION("C89 permits an omitted type and rejects long long and bracket keywords") {
     CompileOptions options;
-    options.std = CStd::C89;
+    options.std = LangStandard::C89;
     CompileContext ctx(pep10_data_layout(), options);
     const auto unit = parse_source(ctx, "static legacy; long long later; long double long conflict; int bad[static 2];"
                                         "static __inline void quick(void); void f(void) { auto omitted; }");
@@ -705,7 +705,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
   }
   SECTION("C99 rejects an omitted type, a restrict int, a void object and a repeated typedef") {
     CompileOptions options;
-    options.std = CStd::C99;
+    options.std = LangStandard::C99;
     CompileContext ctx(rv32_data_layout(), options);
     const auto unit = parse_source(
         ctx, "static legacy; int restrict bad; void nothing; long signed long int good;"
@@ -718,7 +718,7 @@ TEST_CASE("C parser checks scalar declaration constraints in the selected standa
     CHECK(std::get<const FunctionType *>(unit.declarations[2].type.type)->prototype == Prototype::Fixed);
     CHECK(unit.declarations.front().type.type == TypeRef{ctx.builtin_types().get(IntKind::LLong)});
     check_messages(ctx, ExpectedType, RestrictedObject, VoidObject, to_string(TypedefRedefinitionRequiresC11, "T"),
-                   ExpectedSpecifier, StaticAssertMessageRequiresC23, BitIntRequiresC23);
+                   ExpectedSpecifier, StaticAssertWithoutMessageRequiresC23, BitIntRequiresC23);
     CHECK(std::next(ctx.diagnostics().begin(), 2)->first.span.lower() == support::Location(0, 38));
   }
 }

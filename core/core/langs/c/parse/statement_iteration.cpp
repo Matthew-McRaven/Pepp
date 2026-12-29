@@ -63,7 +63,7 @@ const Statement *parse_for_init(ParserState &parser) {
   if (match(parser.tokens, Punct::Semi)) return nullptr;
   const Token &first = parser.tokens.peek();
   const bool is_declaration = starts_declaration(first, parser.ctx, parser.symbols);
-  if (is_declaration && parser.ctx.options().std < CStd::C99)
+  if (is_declaration && parser.ctx.options().std < LangStandard::C99)
     throw ParseError{ParseErrorCode::ForDeclarationRequiresC99, first};
   const auto init = is_declaration ? parse_declaration_statement(parser) : parse_expression_statement(parser);
   if (is_declaration) check_for_loop_declarations(first, parser.ctx, parser.symbols);

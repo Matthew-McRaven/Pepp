@@ -37,13 +37,13 @@ public:
 
   Token *next_token() {
     Token *token = _preprocessor.next_token();
-    while (token->has_flag(CTokenFlag::Pragma)) {
+    while (token->has_flag(TokenFlag::Pragma)) {
       // A pragma runs from its '#' to the next token that lacks the Pragma flag or begins a line with '#'.
       _line.clear();
       do {
         _line.push_back(*token);
         token = _preprocessor.next_token();
-      } while (token->has_flag(CTokenFlag::Pragma) && !token->is_hash_at_bol());
+      } while (token->has_flag(TokenFlag::Pragma) && !token->is_hash_at_bol());
       apply_pragma(_pack, _ctx, _line);
     }
     return token;
@@ -61,14 +61,14 @@ using Cursor = lex::TokenBuffer<Token, PragmaFilter>;
 
 // Pass only expanded tokens, since keywords may be macro names.
 inline std::optional<Keyword> keyword_at(const Token &token, const CompileContext &ctx) {
-  if (token.category != lex::TokenCategory::Ident) return std::nullopt;
+  if (token.category != lex::TokenCategory::Identifier) return std::nullopt;
   else return ctx.keywords().classify(token.ident_id(), ctx.options());
 }
 
 // Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
 inline bool next_is(Cursor &tokens, Punct punct) {
   const auto &token = tokens.peek();
-  return token.is_punct(punct) && !token.has_flag(CTokenFlag::Diagnosed);
+  return token.is_punct(punct) && !token.has_flag(TokenFlag::Diagnosed);
 }
 
 // Returns an error for syntax missing just past the last consumed token, which must exist.
@@ -127,7 +127,7 @@ template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) {
 // Returns true if the next token is a non-keyword identifier without a preprocessing diagnostic.
 inline bool next_is_name(Cursor &tokens, const CompileContext &ctx) {
   const auto &token = tokens.peek();
-  return token.category == lex::TokenCategory::Ident && !token.has_flag(CTokenFlag::Diagnosed) &&
+  return token.category == lex::TokenCategory::Identifier && !token.has_flag(TokenFlag::Diagnosed) &&
          !keyword_at(token, ctx);
 }
 
@@ -144,7 +144,7 @@ inline bool next_is_name_then(Cursor &tokens, const CompileContext &ctx, Punct p
 // Returns true if the next token is an #embed resource without a preprocessing diagnostic.
 inline bool next_is_embed(Cursor &tokens) {
   const auto &token = tokens.peek();
-  return token.is_category(CCategory::Embed) && !token.has_flag(CTokenFlag::Diagnosed);
+  return token.is_category(Category::Embed) && !token.has_flag(TokenFlag::Diagnosed);
 }
 
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.

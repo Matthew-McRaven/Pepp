@@ -59,11 +59,11 @@ LinkedOS link_pep_os(const Figure &os, const Book &book);
 LinkedOS link_pep_os(Architecture arch, std::string name, std::string source, ldscript::Script script,
                      const Book &book);
 // The outputs requested for a user program by default.
-FormattingConfig user_formatting(Architecture arch);
+FormattingOptions user_formatting(Architecture arch);
 // Assemble a user program, linking it against an os that supplies symbols and macros. The user program is placed at
 // address 0. Specified listings are produced.
 ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os,
-                               const FormattingConfig &formatting);
+                               const FormattingOptions &formatting);
 // As above, inferring formatting from the OS's architecture.
 ExecutableResult link_pep_user(std::string name, std::string source, const LinkedOS &os);
 // Returns the loadable bytes of program, starting from address 0. Must be ok(). Returns an error if a segment ends past

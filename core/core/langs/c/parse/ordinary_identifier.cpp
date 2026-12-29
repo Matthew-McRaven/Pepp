@@ -34,9 +34,10 @@ QualifiedType type_of(const OrdinaryIdentifier &identifier) {
 
 // Returns the typedef if it has the same type as the earlier one and the standard allows redefinition.
 std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const TypedefName &previous, const TypedefName &next,
-                                                                   CStd standard) {
+                                                                   LangStandard standard) {
   if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
-  else if (standard < CStd::C11) return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
+  else if (standard < LangStandard::C11)
+    return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
   else return next;
 }
 

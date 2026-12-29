@@ -21,29 +21,32 @@
 #include "core/compile/backend/codegen_options.hpp"
 #include "core/compile/backend/pep10/codegen_module.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_ssa/module.hpp"
-#include "core/compile/ir_ssa/pass_pipeline.hpp"
+#include "core/compile/ir_tac/module.hpp"
+#include "core/compile/ir_tac/pass_pipeline.hpp"
 #include "core/driver/asmb_driver.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/error.hpp"
-#include "core/langs/ssa/printer.hpp"
+#include "core/langs/tac/printer.hpp"
 
-namespace pepp::tc::observe {
+namespace pepp::tc::remarks {
 struct PassLog;
 }
 
 namespace pepp::tc::c {
 class Preprocessor;
+}
+
+namespace pepp::tc {
 
 struct CDriverOptions {
-  ssa::OptimizationLevel level = ssa::OptimizationLevel::O0;
+  tac::OptimizationLevel level = tac::OptimizationLevel::O0;
   // Assigning `level` later does not update this member.
   backend::CodeGenOptions codegen_options = backend::default_codegen_options(level);
-  ssa::OptBisect opt_bisect;
-  DebugLineFiles debug_files;
-  FormattingConfig formatting;
+  tac::OptBisect opt_bisect;
+  asmb::DebugLineFiles debug_files;
+  FormattingOptions formatting;
   // If false, stop after parsing and return a result without an ELF file.
-  bool needs_il = true;
+  bool needs_tac = true;
   // If false, stop before code generation and return a result without an ELF file.
   bool needs_object = true;
   // If set, receives the printed syntax tree of a valid program.
@@ -51,28 +54,28 @@ struct CDriverOptions {
   // Sets PassRunOptions::verify_each. If false, verify the IL only at the end of each pass pipeline.
   bool verify_each = false;
   // If set, receives the IL before code generation.
-  std::string *il = nullptr;
-  ssa::PrintOptions il_options;
+  std::string *tac = nullptr;
+  tac::PrintOptions tac_options;
   // If set, receives IL counts and remarks. The log must be empty.
-  observe::PassLog *log = nullptr;
+  remarks::PassLog *log = nullptr;
 };
 
 // Appends the directory of the standard headers to the include search path. Call before opening the source. A resource
 // directory needs a VirtualFS fallback which reads the disk.
-void add_default_include_paths(CompileContext &ctx, const std::string &resource_dir = {});
+void add_default_include_paths(c::CompileContext &ctx, const std::string &resource_dir = {});
 
-// Lowers a module in TAC form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have errors.
-// The object has source lines only if the table holds the module's files.
+// Lowers a module in out-of-SSA form to a Pep/10 object, or returns the diagnostics of codegen_module() if they have
+// errors. The object has source lines only if the table holds the module's files.
 std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const ssa::Module &module, const DebugLineFiles &debug_files, const FormattingConfig &,
+lower_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &,
                 const backend::CodeGenOptions &options = {}, const support::SourceFileTable &sources = {});
 
-// Runs the passes on a module in general or SSA form, then lowers it to a Pep/10 object. Throws on unsupported input.
-DriverResult compile_module(const support::SourceFileTable &sources, ssa::Module &module,
+// Runs the passes on a module in non-SSA or SSA form, then lowers it to a Pep/10 object. Throws on unsupported input.
+DriverResult compile_module(const support::SourceFileTable &sources, tac::Module &module,
                             const CDriverOptions &options);
 
 // Targets Pep/10 and throws on unsupported input. The result's context->sources() holds the files of the diagnostics.
-DriverResult compile(CompileContext &ctx, Preprocessor &pp, const std::expected<void, PPError> &opened,
+DriverResult compile(c::CompileContext &ctx, c::Preprocessor &pp, const std::expected<void, c::PPError> &opened,
                      const CDriverOptions &options);
 
-} // namespace pepp::tc::c
+} // namespace pepp::tc

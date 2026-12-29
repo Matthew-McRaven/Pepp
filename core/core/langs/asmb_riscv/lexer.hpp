@@ -16,14 +16,10 @@
  */
 
 #pragma once
-#include "core/langs/asmb/asmb_lexer.hpp"
+#include "core/langs/asmb/lexer.hpp"
 
-namespace pepp::langs {
+namespace pepp::tc::asmb_riscv {
 
-class RISCVLexer : public pepp::tc::lex::AsmbLexer {
-public:
-  explicit RISCVLexer(tc::support::SeekableData &&data, tc::support::SourceFileID file = {});
+asmb::LexerOptions lexer_options();
 
-  static pepp::tc::lex::AsmbOptions options();
-};
-} // namespace pepp::langs
+} // namespace pepp::tc::asmb_riscv

@@ -20,8 +20,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "core/compile/ir_ssa/builder.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/builder.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/target/data_layout.hpp"
 #include "core/ds/opaque_handle.hpp"
 #include "core/integers.h"
@@ -35,12 +35,12 @@ namespace pepp::tc::c {
 // The blocks reached by 'break' and 'continue' in one loop or switch (C23 6.8.6.3p2, 6.8.6.2p2). A switch reuses the
 // continue block of the enclosing loop, and has none outside a loop.
 struct BreakContinue {
-  ssa::Block *break_block;
-  ssa::Block *continue_block;
+  tac::Block *break_block;
+  tac::Block *continue_block;
 };
 
 struct FunctionState {
-  FunctionState(ModuleState &module_state, ssa::Function &fn)
+  FunctionState(ModuleState &module_state, tac::Function &fn)
       : module_state(module_state), fn(fn), builder(fn), entry(fn.new_block({})) {
     builder.switch_to_block(entry);
   }
@@ -48,22 +48,22 @@ struct FunctionState {
   const DataLayout &layout() const { return module_state.module.layout; }
 
   ModuleState &module_state;
-  ssa::Function &fn;
-  ssa::Builder builder;
+  tac::Function &fn;
+  tac::Builder builder;
   // Receives the alloc of every slot.
-  ssa::Block *entry;
+  tac::Block *entry;
   // The address of the stack slot of each automatic object, by entity.
-  std::unordered_map<EntityID, ssa::Ref, bts::handle_hash<EntityID>> slots;
+  std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> slots;
   // The number of allocs at the front of the entry block, where promote looks for them.
   u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.
-  std::unordered_map<IdentID, ssa::Block *, bts::handle_hash<IdentID>> labels;
+  std::unordered_map<IdentID, tac::Block *, bts::handle_hash<IdentID>> labels;
   // The jump targets of the loops and switches enclosing the statement being lowered. The innermost is last.
   std::vector<BreakContinue> break_continue_stack;
   // The block ending in the switch being lowered, where case and default labels add successors. Null outside a switch.
-  ssa::Block *switch_block = nullptr;
+  tac::Block *switch_block = nullptr;
   // The blocks calling a '_Noreturn' function, which control never leaves.
-  std::unordered_set<const ssa::Block *> noreturn_blocks;
+  std::unordered_set<const tac::Block *> noreturn_blocks;
 };
 
 } // namespace pepp::tc::c

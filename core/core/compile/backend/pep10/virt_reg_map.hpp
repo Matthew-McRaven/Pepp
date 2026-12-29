@@ -25,8 +25,8 @@
 #include "core/compile/backend/function_lowering_info.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/frame_layout.hpp"
-#include "core/compile/ir_ssa/analysis/base_offsets.hpp"
-#include "core/compile/ir_ssa/function.hpp"
+#include "core/compile/ir_tac/analysis/base_offsets.hpp"
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/regalloc/register_assignment.hpp"
 #include "core/langs/asmb/streamer.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
@@ -40,12 +40,12 @@ struct ValueLocation {
   regalloc::RegisterID reg;
   // INVALID for a register or a slot address.
   pep::AddrMode mode = pep::AddrMode::INVALID;
-  Operand operand = {};
+  asmb::Operand operand = {};
   // Set if the value is a stack address, not the word stored there.
-  std::optional<Operand> slot_address;
+  std::optional<asmb::Operand> slot_address;
 };
 
-inline Immediate word_immediate(u64 value, Radix radix = Radix::UnsignedDecimal) {
+inline asmb::Immediate word_immediate(u64 value, asmb::Radix radix = asmb::Radix::UnsignedDecimal) {
   return {.value = value, .size = word_bytes, .radix = radix};
 }
 
@@ -56,11 +56,11 @@ inline u32 word_offset(u32 size, u32 word) { return size - word_bytes - word * w
 inline ValueLocation immediate_location(i64 integer) {
   // Immediate::value takes a sign-extended bit pattern.
   const u64 result_bits = bits::sign_extend(static_cast<u64>(integer), word_bytes);
-  return {{}, pep::AddrMode::I, word_immediate(result_bits, Radix::SignedDecimal)};
+  return {{}, pep::AddrMode::I, word_immediate(result_bits, asmb::Radix::SignedDecimal)};
 }
 
 inline ValueLocation label_location(core::symbol::Entry *label) {
-  return {{}, pep::AddrMode::I, SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
+  return {{}, pep::AddrMode::I, asmb::SymbolReference{.target = {.symbol = label}, .size = word_bytes}};
 }
 
 // Returns true only for an immediate 0.
@@ -91,9 +91,9 @@ inline bool is_known_address(const ValueLocation &address) {
   return address.slot_address || address.mode == pep::AddrMode::I;
 }
 
-inline Operand with_offset(Operand operand, u32 offset) {
-  if (auto *integer = std::get_if<Immediate>(&operand)) integer->value += offset;
-  else std::get<SymbolReference>(operand).target.addend += offset;
+inline asmb::Operand with_offset(asmb::Operand operand, u32 offset) {
+  if (auto *integer = std::get_if<asmb::Immediate>(&operand)) integer->value += offset;
+  else std::get<asmb::SymbolReference>(operand).target.addend += offset;
   return operand;
 }
 
@@ -105,7 +105,7 @@ inline ValueLocation with_offset(ValueLocation address, u32 offset) {
     return address;
   }
   address.operand = with_offset(address.operand, offset);
-  if (auto *integer = std::get_if<Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
+  if (auto *integer = std::get_if<asmb::Immediate>(&address.operand); integer && address.mode != pep::AddrMode::S)
     integer->value = bits::sign_extend(integer->value, word_bytes);
   return address;
 }
@@ -115,37 +115,37 @@ class VirtRegMap {
 public:
   // Callers must pass a define_symbols() context and one register per TmpID. Arguments must outlive the map.
   VirtRegMap(const FunctionLoweringInfo &info, const FrameLayout &frame, std::span<core::symbol::Entry *const> labels,
-             std::span<const regalloc::RegisterID> registers, AsmbContext &context)
+             std::span<const regalloc::RegisterID> registers, asmb::Context &context)
       : _info(info), _frame(frame), _labels(labels), _registers(registers), _context(context) {}
 
   const FunctionLoweringInfo &info() const { return _info; }
   u32 frame_size() const { return _frame.size; }
 
   // Returns an immediate 0 for undef.
-  ValueLocation location_of(ssa::Ref ref) const;
+  ValueLocation location_of(tac::Ref ref) const;
   // Returns nullopt if the temporary has a register or no equivalent memory.
-  std::optional<ValueLocation> equivalent_memory_location(ssa::TmpID tmp) const;
+  std::optional<ValueLocation> equivalent_memory_location(tac::TmpID tmp) const;
   // Returns null unless the pointer holds only its index.
-  const ssa::IndexedAddress *find_indexed_address(ssa::TmpID pointer) const;
+  const tac::IndexedAddress *find_indexed_address(tac::TmpID pointer) const;
   // Returns nullopt unless the pointer holds only its index. Callers must load the pointer into X before the access.
-  std::optional<ValueLocation> indexed_location(ssa::Ref pointer) const;
+  std::optional<ValueLocation> indexed_location(tac::Ref pointer) const;
   // Word 0 is the least significant. Throws std::logic_error for a temporary with a register.
-  ValueLocation word_location(ssa::Ref ref, u32 word) const;
+  ValueLocation word_location(tac::Ref ref, u32 word) const;
   // Returns the stack location a number of bytes into the temporary's slot.
-  ValueLocation slot_location(ssa::TmpID tmp, i64 offset = 0) const;
+  ValueLocation slot_location(tac::TmpID tmp, i64 offset = 0) const;
   // Returns the location of the hidden result pointer passed by the caller.
   ValueLocation hidden_pointer_location() const;
   // Returns null for a temporary in memory.
-  regalloc::RegisterID assigned_register(ssa::TmpID tmp) const { return _registers[tmp.value]; }
-  bool has_slot_label(ssa::TmpID tmp) const { return _labels[tmp.value]; }
+  regalloc::RegisterID assigned_register(tac::TmpID tmp) const { return _registers[tmp.value]; }
+  bool has_slot_label(tac::TmpID tmp) const { return _labels[tmp.value]; }
   // Returns true if the register holds a value live after the point, other than the instruction's result.
-  bool is_register_used(regalloc::RegisterID reg, ssa::ProgramPoint point) const;
-  bool is_read(ssa::TmpID tmp) const;
+  bool is_register_used(regalloc::RegisterID reg, tac::ProgramPoint point) const;
+  bool is_read(tac::TmpID tmp) const;
   // Callers must assign the final frame layout first.
-  bool shares_slot(ssa::Ref ref, ssa::TmpID tmp) const;
+  bool shares_slot(tac::Ref ref, tac::TmpID tmp) const;
 
 private:
-  ValueLocation location_of(const ssa::BaseOffset &value) const;
+  ValueLocation location_of(const tac::BaseOffset &value) const;
   // Returns an immediate location for the symbol's address plus a byte offset.
   ValueLocation symbol_location(bts::StringID name, i64 offset) const;
 
@@ -156,7 +156,7 @@ private:
   std::span<core::symbol::Entry *const> _labels;
   // Indexed by TmpID.
   std::span<const regalloc::RegisterID> _registers;
-  AsmbContext &_context;
+  asmb::Context &_context;
 };
 
 } // namespace pepp::tc::backend::pep10
