@@ -49,7 +49,7 @@ std::optional<std::string> current_directory();
 void print_diagnostics(const pepp::tc::DiagnosticTable &diagnostics, const pepp::tc::support::SourceFileTable &sources,
                        std::string_view default_file = {}, pepp::tc::Severity least_severity = pepp::tc::Severity::Note,
                        const pepp::tc::PresumedLocationOf &presumed_location = {});
-// Writes the text to the file, or to stdout for '-'. If the file cannot be opened, prints an error and returns false.
+// Writes the text to the file, or to stdout for '-'. If opening or writing fails, prints an error and returns false.
 bool write_output(const std::string &path, std::string_view text);
 // Rewrites arguments of cc, cpp and tac that CLI11 misreads (e.g., -MD as -M -D, or a bare -O taking the next
 // argument).

@@ -87,16 +87,19 @@ void term::print_diagnostics(const DiagnosticTable &diagnostics, const support::
 }
 
 bool term::write_output(const std::string &path, std::string_view text) {
-  if (path == "-") std::cout << text;
-  else {
-    std::ofstream out(path, std::ios::binary);
-    if (!out.is_open()) {
+  std::ofstream file;
+  if (path != "-") {
+    file.open(path, std::ios::binary);
+    if (!file.is_open()) {
       std::cerr << "error: cannot open output file '" << path << "'\n";
       return false;
     }
-    out << text;
   }
-  return true;
+  std::ostream &out = path == "-" ? std::cout : file;
+  // A stream's destructor ignores a failed write, so flush here.
+  if ((out << text).flush()) return true;
+  std::cerr << "error: cannot write output file '" << path << "'\n";
+  return false;
 }
 
 void term::replace_gcc_options(std::vector<const char *> &args) {
