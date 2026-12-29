@@ -12,7 +12,7 @@ TranslationUnit
 |   | `-SizeofAlignofExpression <7:37> 'unsigned int' alignof 'long' 2
 |   |-[3]: Conversion <7:64> 'unsigned long' <implicit>
 |   | `-BinaryExpression <7:64> 'unsigned int' '*'
-|   |   |-SizeofAlignofExpression <7:52> 'unsigned int' sizeof 'int *[2]' 4
+|   |   |-SizeofAlignofExpression <7:52> 'unsigned int' sizeof 'Row':'int *[2]' 4
 |   |   `-Conversion <7:66> 'unsigned int' <implicit>
 |   |     `-IntegerConstant <7:66> 'int' 2
 |   `-[4]: Conversion <7:81> 'unsigned long' <implicit>

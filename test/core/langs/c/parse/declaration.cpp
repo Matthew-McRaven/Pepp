@@ -413,7 +413,7 @@ TEST_CASE("C parser warns about discarded nodiscard results",
     return "ignoring return value of " + source + ", declared with attribute 'nodiscard'";
   };
   const std::string declarations = "[[nodiscard(\"why\")]] int f(void); int f(void);\n"
-                                   "struct [[nodiscard]] S { int a; }; struct S s(void);\n"
+                                   "typedef struct [[nodiscard]] S { int a; } record; record s(void);\n"
                                    "enum [[nodiscard]] E { A }; enum E (*pointer)(void);\n"
                                    "int * __attribute__((warn_unused_result)) g(void); int c;\n";
   const auto f = ignored("'f'") + ": \"why\"";
@@ -424,7 +424,7 @@ TEST_CASE("C parser warns about discarded nodiscard results",
                                   "  (f()); (&f)(); (int)f(); f(), c++; c, f();\n"
                                   "  for (f(); c; f());\n"
                                   "}\n",
-                   f, ignored("type 'struct S'"), ignored("type 'enum E'"), g, f, f, f, f, f, f, f);
+                   f, ignored("type 'record' {aka 'struct S'}"), ignored("type 'enum E'"), g, f, f, f, f, f, f, f);
   }
   SECTION("Used or cast to void") {
     check_messages(declarations + "int h(void) { (void)f(); (void)(c, s()); c = f(); s().a; return *g(); }\n");

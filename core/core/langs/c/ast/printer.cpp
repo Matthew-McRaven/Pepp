@@ -164,8 +164,10 @@ private:
     std::vector<TextTree> children = {};
   };
 
+  // Returns the quoted name with any other canonical name after a ':' (e.g., "'u16':'unsigned short'").
   std::string type_text(const QualifiedType &type) const {
-    return fmt::format("'{}'", to_string(TypeTable::canonical_type(type), _ctx.idents()));
+    const auto canonical = canonical_type_name(type, _ctx.idents());
+    return fmt::format("'{}'{}", to_string(type, _ctx.idents()), canonical ? fmt::format(":'{}'", *canonical) : "");
   }
   std::string type_text(TypeRef type) const { return type_text(QualifiedType{type, {}}); }
   std::string name_text(IdentID name) const {

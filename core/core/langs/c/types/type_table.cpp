@@ -141,6 +141,18 @@ bool has_array_derivation(TypeRef type, bool (*test)(const ArrayType &)) noexcep
 
 } // namespace
 
+std::optional<std::string> canonical_type_name(const QualifiedType &type, const bts::HashedStringPool &idents) {
+  // Compare names, since to_string() drops some typedef names (e.g., an unqualified type under a const name).
+  auto name = to_string(TypeTable::canonical_type(type), idents);
+  if (name == to_string(type, idents)) return std::nullopt;
+  else return name;
+}
+
+std::string quoted_type_name(const QualifiedType &type, const bts::HashedStringPool &idents) {
+  const auto canonical = canonical_type_name(type, idents);
+  return fmt::format("'{}'{}", to_string(type, idents), canonical ? fmt::format(" {{aka '{}'}}", *canonical) : "");
+}
+
 std::string to_string(const QualifiedType &type, const bts::HashedStringPool &idents) {
   return derived_type_name(type, "", idents);
 }

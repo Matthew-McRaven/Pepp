@@ -332,6 +332,10 @@ QualifiedType with_local_qualifiers(QualifiedType type) noexcept;
 
 // Returns the type name of C23 6.7.7 (e.g., "const char *", "int (*)[4]").
 std::string to_string(const QualifiedType &type, const bts::HashedStringPool &idents);
+// Returns the canonical type's name, or nullopt if to_string() already returns it.
+std::optional<std::string> canonical_type_name(const QualifiedType &type, const bts::HashedStringPool &idents);
+// Returns the quoted name with any other canonical name (e.g., "'u16' {aka 'unsigned short'}").
+std::string quoted_type_name(const QualifiedType &type, const bts::HashedStringPool &idents);
 
 // Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
 // is unsigned (GCC's rule). The first width is in bits of the most negative value, sign bit included, or 0 if no value
