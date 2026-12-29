@@ -267,6 +267,41 @@ define @main() -> i16 {
   CHECK(result->value == std::optional<i64>{0x34});
 }
 
+TEST_CASE("IL interpreter passes argc and argv to main", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc::tac;
+  Module module;
+  pepp::tc::support::SourceFileTable sources;
+  // @main returns 100 * argc + 10 * (argv[0][0] == 0) + (argv[1] == 0).
+  parse_module(R"(target rv32
+define @main(%argc: i32, %argv: i32) -> i32 {
+^start:
+  %name = load %argv : (i32) -> i32
+  %first = load.u8 %name : (i32) -> i32
+  %empty = cmp.eq %first, 0 : (i32, i32) -> i32
+  %argv1_address = add %argv, 4 : (i32, i32) -> i32
+  %argv1 = load %argv1_address : (i32) -> i32
+  %is_null = cmp.eq %argv1, 0 : (i32, i32) -> i32
+  %hundreds = mul %argc, 100 : (i32, i32) -> i32
+  %tens = mul %empty, 10 : (i32, i32) -> i32
+  %sum = add %hundreds, %tens : (i32, i32) -> i32
+  %r = add %sum, %is_null : (i32, i32) -> i32
+  ret %r
+}
+
+define @other(%argc: i32, %argv: i32) -> i32 {
+^start:
+  ret %argc
+}
+)",
+               module, sources);
+  const auto result = run(module, "main");
+  REQUIRE(result);
+  CHECK(result->value == std::optional<i64>{111});
+  const auto other = run(module, "other");
+  REQUIRE_FALSE(other);
+  CHECK(other.error().code == RunErrorCode::EntryHasParameters);
+}
+
 TEST_CASE("IL interpreter links modules", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::tac;
   Module program, library;

@@ -64,9 +64,10 @@ static int check_formats(void) {
   return snprintf(NULL, 0, "%p", (void *)text) > 2 && sprintf(text, "%s", "") == 0 && text[0] == '\0';
 }
 
-int main(void) {
+int main(int argc, char *argv[]) {
   char number[4];
   size_t length;
+  if (argc != 1 || argv[0][0] != '\0' || argv[1]) return 2;
   memcpy(number, "65x", sizeof number);
   length = strlen(number);
   charOut = (unsigned char)atoi(number);

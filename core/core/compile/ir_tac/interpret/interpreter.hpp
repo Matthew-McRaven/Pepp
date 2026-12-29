@@ -59,7 +59,8 @@ struct RunResult {
 };
 
 // Links the modules by the names of their external symbols, and runs a function of the first module. Fails if the
-// function takes parameters. Each module must pass verify() and have the first module's layout.
+// function takes parameters other than main's argc and argv. Each module must pass verify() and have the first module's
+// layout.
 std::expected<RunResult, RunError> run(std::span<const Module *const> modules, std::string_view entry,
                                        const RunLimits &limits = {});
 std::expected<RunResult, RunError> run(const Module &module, std::string_view entry, const RunLimits &limits = {});

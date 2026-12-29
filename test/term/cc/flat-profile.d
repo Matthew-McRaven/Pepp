@@ -13,7 +13,7 @@ Flat profile:
  +[0-9.]+ +[0-9]+ +[0-9]+  sum_of_squares
  +[0-9.]+ +[0-9]+ +[0-9]+  <operating system>
  +[0-9.]+ +[0-9]+ +[0-9]+  main
- +[0-9.]+ +[0-9]+ +[0-9]+  _exit
  +[0-9.]+ +[0-9]+ +[0-9]+  _start
+ +[0-9.]+ +[0-9]+ +[0-9]+  _exit
 Error: --flat-profile needs a system with a Pep CPU
 Error: No function has debugging information\. Compile and link the program with -g to print a flat profile

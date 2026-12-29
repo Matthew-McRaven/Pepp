@@ -58,6 +58,12 @@ bool is_extended(DataType type, u64 value, const DataLayout &layout) noexcept {
   return !extended || ((*extended ^ value) & mask_of(promoted_class(type, layout).value())) == 0;
 }
 
+// Returns true for an int and a pointer, the types of argc and argv (C23 5.1.2.2.1p1).
+bool takes_argc_and_argv(const Signature &signature, const DataLayout &layout) {
+  const auto int_type = data_type_of(integer_class(layout, IntKind::Int).value());
+  return std::ranges::equal(signature.params, std::array{AbiParam{int_type}, AbiParam{pointer_type(layout)}});
+}
+
 struct Frame {
   const Module &module;
   const Function &fn;
@@ -92,7 +98,9 @@ public:
 
   // Allocate the globals and one address per function, then write the data items.
   std::expected<void, RunError> place_symbols();
-  std::expected<std::optional<u64>, RunError> run(const Module &module, const Function &fn);
+  // Allocates argv's array, and returns the values of argc and argv.
+  std::expected<std::array<u64, 2>, RunError> create_program_arguments();
+  std::expected<std::optional<u64>, RunError> run(const Module &module, const Function &fn, std::span<const u64> args);
   u64 steps() const noexcept { return _steps; }
 
 private:
@@ -286,8 +294,24 @@ std::expected<void, RunError> Interpreter::step(const Frame &frame) {
   return {};
 }
 
-std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &module, const Function &fn) {
-  if (const auto pushed = push_frame(module, fn, {}); !pushed) return std::unexpected(pushed.error());
+// An argc of 1 needs an empty argv[0] if the program's name is unavailable (C23 5.1.2.2.1p2). A freestanding
+// implementation may choose other values (5.1.2.1p1). crt1.pep passes the same ones.
+std::expected<std::array<u64, 2>, RunError> Interpreter::create_program_arguments() {
+  const u8 pointer_size = _layout.ptr_t.size;
+  // allocate() zeroes the bytes, so argv[1] and the empty name after it need no write.
+  const u64 name_offset = 2 * pointer_size;
+  return _memory.allocate(name_offset + 1, _layout.ptr_t.align)
+      .and_then([&](u64 argv) {
+        return _memory.write(argv, pointer_size, argv + name_offset).transform([&] {
+          return std::array<u64, 2>{1, argv};
+        });
+      })
+      .transform_error([](RunErrorCode code) { return RunError{.code = code}; });
+}
+
+std::expected<std::optional<u64>, RunError> Interpreter::run(const Module &module, const Function &fn,
+                                                             std::span<const u64> args) {
+  if (const auto pushed = push_frame(module, fn, args); !pushed) return std::unexpected(pushed.error());
   std::optional<u64> result;
   while (!_frames.empty()) {
     Frame &frame = _frames.back();
@@ -581,7 +605,8 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
   if (found == module.functions.end())
     return std::unexpected(RunError{.code = RunErrorCode::NoEntry, .argument = std::string(entry)});
   const Function &fn = **found;
-  if (!fn.signature.params.empty())
+  const bool has_parameters = !fn.signature.params.empty();
+  if (has_parameters && !(entry == "main" && takes_argc_and_argv(fn.signature, module.layout)))
     return std::unexpected(RunError{.code = RunErrorCode::EntryHasParameters, .argument = std::string(entry)});
   else if (fn.signature.result.aggregate)
     return std::unexpected(
@@ -589,8 +614,14 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
 
   Interpreter interpreter(modules, limits);
   if (const auto placed = interpreter.place_symbols(); !placed) return std::unexpected(placed.error());
+  std::array<u64, 2> args{};
+  if (has_parameters) {
+    const auto created = interpreter.create_program_arguments();
+    if (!created) return std::unexpected(created.error());
+    args = *created;
+  }
   const auto cls = promoted_class(fn.signature.result.type, module.layout);
-  return interpreter.run(module, fn).transform([&](std::optional<u64> result) {
+  return interpreter.run(module, fn, args).transform([&](std::optional<u64> result) {
     RunResult ret{.value = std::nullopt, .steps = interpreter.steps()};
     if (result && cls) ret.value = sign_extend(*result, *cls);
     return ret;
