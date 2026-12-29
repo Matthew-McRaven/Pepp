@@ -92,3 +92,4 @@ __udivmodhi4:CPWA 4,s
          BRLT    .Ldone
          SUBA    6,s
 .Ldone:  RET
+         .SIZE   __udivmodhi4, .-__udivmodhi4

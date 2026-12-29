@@ -219,3 +219,4 @@ __mulhi3:CPWA    2,s
          .WORD   .Lx13
          .WORD   .Lx14
          .WORD   .Lx15
+         .SIZE   __mulhi3, .-__mulhi3

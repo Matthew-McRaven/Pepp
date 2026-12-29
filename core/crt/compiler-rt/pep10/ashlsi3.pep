@@ -90,3 +90,4 @@ __ashlsi3:LDWA 4,s
          .WORD   .Lby5
          .WORD   .Lby6
          .WORD   .Lby7
+         .SIZE   __ashlsi3, .-__ashlsi3

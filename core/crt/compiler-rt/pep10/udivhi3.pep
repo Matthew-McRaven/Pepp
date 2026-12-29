@@ -26,3 +26,4 @@ __udivhi3:CALL   __udivmodhi4
          STWX    2,s
          LDWA    2,s
          RET
+         .SIZE   __udivhi3, .-__udivhi3

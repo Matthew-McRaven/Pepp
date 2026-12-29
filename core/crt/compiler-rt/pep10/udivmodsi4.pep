@@ -184,3 +184,4 @@ __udivmodsi4:LDWA 8,s
          LDWX    2,s
          ADDSP   4,i
          BR      .Ldone
+         .SIZE   __udivmodsi4, .-__udivmodsi4
