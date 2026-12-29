@@ -46,7 +46,7 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Loc_UnassignedFile: return "no .FILE directive assigned this file number";
   case NullaryError::Loc_InMacro: return "a macro cannot contain a .LOC directive";
   case NullaryError::Argument_Exceeded2Bytes: return "argument must fit in two bytes";
-  case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be (1|2|4|8)";
+  case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be a power of two from 1 to 32768";
   case NullaryError::AddressingMode_Required: return "addressing mode required for this instruction";
   case NullaryError::AddressingMode_Invalid: return "invalid addressing mode";
   case NullaryError::AddressingMode_Missing: return "expected addressing mode";
