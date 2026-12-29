@@ -167,8 +167,10 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
         base_address = target;
         continue;
       }
-      // The "." in ".-f" needs an address, although the directive occupies no memory.
-      case (int)Type::SizeDirective: assign_location_counter(*line, 0, sizeof(addr_t), base_address); continue;
+      // Give the "." in ".-f" the byte_count, since base_address wraps to 0 at the end of a full Pep section.
+      case (int)Type::SizeDirective:
+        assign_location_counter(*line, 0, sizeof(sec_desc.byte_count), sec_desc.byte_count);
+        continue;
       // The parser values an equate's symbol, which must not be clobbered with an address below.
       case (int)Type::EquateDirective: continue;
       default: break;

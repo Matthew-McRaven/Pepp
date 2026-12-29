@@ -53,6 +53,11 @@ TEST_CASE("Symbol sizes from .SIZE", "[scope:core][scope:core.langs][kind:int][a
   CHECK(symbol_sizes(assemble("k: .EQUATE 6\n.SIZE f, 1\n.SIZE y, k\nf: ASLA\nASLA\n.SIZE f, .-f\ny: .WORD 1\n.WORD 2\n"
                               "z: .BLOCK 1\n.SIZE z, y - f + 1\n")) ==
         std::map<std::string, u64>{{"f", 2}, {"k", 2}, {"y", 6}, {"z", 3}});
+  // The 16-bit location counter of the Pep assembler wraps to 0 at the end of a full section.
+  CHECK(symbol_sizes(assemble("a: .BLOCK 1\nf: .BLOCK 65535\n.SIZE f, .-f\n")) ==
+        std::map<std::string, u64>{{"a", 1}, {"f", 65535}});
+  CHECK(symbol_sizes(assemble("f: .BLOCK 65535\n.BLOCK 1\n.SIZE f, .-f\n")) ==
+        std::map<std::string, u64>{{"f", 65536}});
   // GCC ends a function with ".-f", and Clang with a ".Lfunc_end" label.
   CHECK(symbol_sizes(assemble<RISCVDriverOptions>("f: nop\nnop\n.size f, .-f\ng: nop\n.Lfunc_end1:\n"
                                                   ".size g, .Lfunc_end1-g\n.bss\nb: .zero 8\n.size b, 8\n")) ==
