@@ -32,8 +32,7 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redefine_typedef(const Typedef
                                                                    CompileContext &ctx) {
   // A redefinition may not have a variably modified type (C23 6.7p3).
   if (is_variably_modified(next.type.type)) return std::unexpected(ParseErrorCode::VariablyModifiedTypedefRedefinition);
-  else if (ctx.types().canonical_type(previous.type) != ctx.types().canonical_type(next.type))
-    return std::unexpected(ParseErrorCode::ConflictingTypedef);
+  else if (previous.type != next.type) return std::unexpected(ParseErrorCode::ConflictingTypedef);
   else if (ctx.options().std < LangStandard::C11)
     return std::unexpected(ParseErrorCode::TypedefRedefinitionRequiresC11); // C11 6.7p3
   else

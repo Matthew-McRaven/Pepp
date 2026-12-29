@@ -45,6 +45,8 @@ public:
 private:
   // Call before creating the entry's referenced types, so that a recursive type finds this entry.
   bts::DebugInfoTreeID create_entry(const QualifiedType &type, bts::Tags tag);
+  // Callers must pass the type with only its local qualifiers.
+  bts::DebugInfoTreeID get_or_create_local_type(const QualifiedType &type);
   bts::DebugInfoTreeID create_qualified_type(const QualifiedType &type);
   bts::DebugInfoTreeID create_type(const BuiltinType *type);
   bts::DebugInfoTreeID create_type(const BitIntType *type);
@@ -58,7 +60,7 @@ private:
 
   CompileContext &_ctx;
   bts::DebugInfoTree &_tree;
-  std::unordered_map<QualifiedType, bts::DebugInfoTreeID, TypeTable::QualifiedTypeHash> _entries;
+  std::unordered_map<QualifiedType, bts::DebugInfoTreeID, TypeTable::AsWrittenHash, TypeTable::AsWrittenEqual> _entries;
 };
 
 } // namespace pepp::tc::c

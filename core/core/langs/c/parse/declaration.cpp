@@ -263,7 +263,7 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
     }
   }
   if (const auto error = variably_modified_error(specifiers, type, name, parser.symbols)) throw *error;
-  if (is_typedef) type_as_written = {parser.ctx.types().make_typedef(name.ident_id(), type_as_written, name), {}};
+  if (is_typedef) type_as_written = parser.ctx.types().make_typedef(name.ident_id(), type_as_written, name);
 
   const auto definition =
       definition_of(parser.tokens, storage.specifier, type, declarator, parser.symbols, has_initializer);

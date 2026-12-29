@@ -44,7 +44,7 @@ Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
   _symbols.push_scope(); // File scope.
   const QualifiedType va_list{va_list_type(ctx.types(), ctx.builtin_types()), {}};
   const IdentID name = ctx.idents().intern("__builtin_va_list");
-  _symbols.define(name, TypedefName{.type = {ctx.types().make_typedef(name, va_list, {}), {}}, .site = {}});
+  _symbols.define(name, TypedefName{.type = ctx.types().make_typedef(name, va_list, {}), .site = {}});
 }
 
 std::optional<Declaration> Parser::next_declaration() {

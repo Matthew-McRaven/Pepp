@@ -121,7 +121,7 @@ TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][scope:c
     return TypeRef{*types.function_of({result, {}}, parameters, prototype)};
   };
 
-  const TypeRef row = types.make_typedef(ctx.idents().intern("row"), {array_of({int_type, {}}, 4), {}}, {});
+  const auto row = types.make_typedef(ctx.idents().intern("row"), {array_of({int_type, {}}, 4), {}}, {}).type;
 
   const std::pair<QualifiedType, std::string_view> cases[]{
       {{}, "<<NULL TYPE>>"},
@@ -150,4 +150,9 @@ TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][scope:c
        "char (*(*[2])(int *, int, ...))(int)"},
   };
   for (const auto &[type, expected] : cases) CHECK(to_string(type, ctx.idents()) == expected);
+
+  // Two types that differ only in typedef names are equal, but intern apart.
+  const TypeRef pointer_to_array = pointer_to(array_of({int_type, {}}, 4));
+  CHECK(pointer_to(row) == pointer_to_array);
+  CHECK(pointer_to(row).address() != pointer_to_array.address());
 }

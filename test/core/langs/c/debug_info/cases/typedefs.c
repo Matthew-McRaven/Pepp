@@ -4,7 +4,7 @@ typedef const u16 fixed;
 typedef struct { u16 x, bits : 3; struct { u16 inner; }; } point;
 typedef u16 row[2];
 typedef int open[];
-typedef u16 callback(u16, point *);
+typedef fixed callback(fixed, point *); // Drops the const of fixed.
 typedef struct node node;
 struct node { node *next; };
 typedef void nothing;

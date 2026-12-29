@@ -51,7 +51,7 @@ struct ObjectName {
 };
 
 struct TypedefName {
-  // The unqualified TypedefType of the name's first declaration.
+  // The TypedefType of the name's first declaration.
   QualifiedType type;
   // Where the name was last declared.
   SourceSite site;

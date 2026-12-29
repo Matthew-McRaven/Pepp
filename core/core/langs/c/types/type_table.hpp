@@ -50,23 +50,32 @@ struct PointerType;
 class RecordType;
 struct TypedefType;
 
-// An interned type. get_as() and the predicates look through typedef names and drop their qualifiers. == does not.
+// An interned type. get_as() and the predicates look through typedef names and drop their qualifiers.
 class TypeRef {
 public:
   // Creates the absent type.
   TypeRef() noexcept = default;
   template <typename Type> TypeRef(const Type *type) noexcept : _type(type) {}
 
-  bool operator==(const TypeRef &) const = default;
-
   // Unlike get_as(), passes the visitor a TypedefType for a typedef name.
   template <typename Visitor> decltype(auto) visit(Visitor &&visitor) const {
     return std::visit(std::forward<Visitor>(visitor), _type);
   }
 
+  explicit operator bool() const noexcept { return address() != nullptr; }
+  // Ignores typedef names at every level. Compare address() to tell them apart.
+  bool operator==(const TypeRef &other) const noexcept { return canonical().address() == other.canonical().address(); }
+
+  // Returns the type without typedef names at any level.
+  TypeRef canonical() const noexcept;
+  bool is_canonical() const noexcept { return address() == canonical().address(); }
+  // Returns an address that distinguishes two typedef names for one type.
+  const void *address() const noexcept {
+    return visit([](const auto *type) -> const void * { return type; });
+  }
+
 private:
   template <typename Type> friend const Type *get_as(TypeRef type) noexcept;
-  friend struct std::hash<TypeRef>;
 
   // Returns the type without its outermost typedef names or their qualifiers.
   TypeRef desugared() const noexcept;
@@ -93,7 +102,7 @@ template <typename Type> const Type &cast_as(TypeRef type) {
 
 template <> struct std::hash<pepp::tc::c::TypeRef> {
   std::size_t operator()(const pepp::tc::c::TypeRef &type) const noexcept {
-    return std::hash<decltype(type._type)>{}(type._type);
+    return std::hash<const void *>{}(type.canonical().address());
   }
 };
 
@@ -115,7 +124,8 @@ struct TypeQualifiers {
 // A predicate selecting qualifiers.
 using QualifierTest = bool (*)(const TypeQualifiers &) noexcept;
 
-// A type reference with qualifiers on its outermost level.
+// A type reference with every qualifier of its outermost level, which replace those of a typedef name. C23 does not
+// specify where a name's qualifiers are kept, and keeping them in one place is simplest.
 struct QualifiedType {
   TypeRef type;
   TypeQualifiers qualifiers;
@@ -126,6 +136,8 @@ struct QualifiedType {
 struct PointerType {
   QualifiedType pointee;
   PrimitiveSpec spec;
+  // The pointer type without typedef names, or absent if the pointee has none.
+  TypeRef canonical = {};
 };
 
 struct ArrayType {
@@ -137,8 +149,8 @@ struct ArrayType {
   bool is_variable = false;
   // The size converted to size_t. Two expressions make two types. Owned by the long arena.
   const Expression *size_expression = nullptr;
-
-  bool operator==(const ArrayType &) const = default;
+  // The array type without typedef names, or absent if the element has none.
+  TypeRef canonical = {};
 };
 
 // A function type's prototype form. None is () before C23.
@@ -151,8 +163,8 @@ struct FunctionType {
   // array.
   std::span<const TypeRef> parameters;
   Prototype prototype;
-
-  bool operator==(const FunctionType &other) const noexcept;
+  // The function type without typedef names, or absent if the result and parameters have none.
+  TypeRef canonical = {};
 };
 
 // The keyword of a structure or union specifier (C23 6.7.2.1p1).
@@ -316,6 +328,9 @@ bool is_complete_object(TypeRef type) noexcept;
 // 6.5.2.2p1, 6.9.1p3). An array passes, so function_of rejects an array result.
 bool is_void_or_complete_object(TypeRef type) noexcept;
 
+// Keeps only the qualifiers a typedef name lacks, after dropping each name with a qualifier that the type lacks.
+QualifiedType with_local_qualifiers(QualifiedType type) noexcept;
+
 // Returns the type name of C23 6.7.7 (e.g., "const char *", "int (*)[4]").
 std::string to_string(const QualifiedType &type, const bts::HashedStringPool &idents);
 
@@ -326,8 +341,16 @@ std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, cons
 
 class TypeTable {
 public:
-  struct QualifiedTypeHash {
+  // For maps keyed by types as written, where two typedef names for one type differ.
+  struct AsWrittenHash {
     std::size_t operator()(const QualifiedType &type) const noexcept;
+    std::size_t operator()(const ArrayType &array) const noexcept;
+    std::size_t operator()(const FunctionType &function) const noexcept;
+  };
+  struct AsWrittenEqual {
+    bool operator()(const QualifiedType &lhs, const QualifiedType &rhs) const noexcept;
+    bool operator()(const ArrayType &lhs, const ArrayType &rhs) const noexcept;
+    bool operator()(const FunctionType &lhs, const FunctionType &rhs) const noexcept;
   };
 
   TypeTable(const DataLayout &layout, const CompileOptions &options, bts::ObjectArena &arena);
@@ -361,14 +384,11 @@ public:
   // Complete and define the enumeration with an underlying type and a copy of the enumerators. For a fixed underlying
   // type, callers must pass that type. Callers must pass an undefined enumeration and at least one enumerator.
   void define_enum(EnumType &enumeration, const BuiltinType *underlying, std::span<const Enumerator> enumerators);
-  // Make a TypedefType, which lives until arena reset.
-  const TypedefType *make_typedef(IdentID name, QualifiedType type, SourceSite site);
+  // Returns a new typedef name, qualified like the type. The TypedefType lives until arena reset.
+  QualifiedType make_typedef(IdentID name, QualifiedType type, SourceSite site);
   // Returns the type without typedef names at any level.
-  QualifiedType canonical_type(QualifiedType type);
-  // Returns the type without its outermost typedef names.
-  QualifiedType desugared_type(QualifiedType type);
+  static QualifiedType canonical_type(QualifiedType type) noexcept { return {type.type.canonical(), type.qualifiers}; }
   // Returns the pointer type that replaces an array or function type, or nullopt otherwise (C23 6.3.2.1p3, p4).
-  // Callers must first call desugared_type(), which keeps the qualifiers of typedef names.
   std::optional<TypeRef> decayed_type(TypeRef type);
   // Returns the type with '*' in place of each variable size, as at function prototype scope (C23 6.7.6.2p5).
   TypeRef with_unspecified_sizes(TypeRef type);
@@ -380,20 +400,16 @@ public:
   QualifiedType unqualified(QualifiedType type);
 
 private:
-  struct ArrayHash {
-    std::size_t operator()(const ArrayType &array) const noexcept;
-  };
-  struct FunctionHash {
-    std::size_t operator()(const FunctionType &function) const noexcept;
-  };
+  // Intern an array and its canonical form. Callers must pass a valid element.
+  const ArrayType *intern_array(ArrayType array);
 
   // Owned by the compile context, which must outlive this TypeTable.
   const DataLayout &_layout;
   const CompileOptions &_options;
   bts::ObjectArena &_arena;
-  std::unordered_map<QualifiedType, const PointerType *, QualifiedTypeHash> _pointers;
-  std::unordered_map<ArrayType, const ArrayType *, ArrayHash> _arrays;
-  std::unordered_map<FunctionType, const FunctionType *, FunctionHash> _functions;
+  std::unordered_map<QualifiedType, const PointerType *, AsWrittenHash, AsWrittenEqual> _pointers;
+  std::unordered_map<ArrayType, const ArrayType *, AsWrittenHash, AsWrittenEqual> _arrays;
+  std::unordered_map<FunctionType, const FunctionType *, AsWrittenHash, AsWrittenEqual> _functions;
   std::size_t _tag_type_count = 0;
 };
 

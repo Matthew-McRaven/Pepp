@@ -68,6 +68,10 @@ const ArrayType *inner_dimension(const ArrayType &array) {
 } // namespace
 
 DebugInfoTreeID TypeEntries::get_or_create_type(const QualifiedType &type) {
+  return get_or_create_local_type(with_local_qualifiers(type));
+}
+
+DebugInfoTreeID TypeEntries::get_or_create_local_type(const QualifiedType &type) {
   if (const auto found = _entries.find(type); found != _entries.end()) return found->second;
   else if (type.qualifiers != TypeQualifiers{}) return create_qualified_type(type);
   else return type.type.visit([&](const auto *unqualified) { return create_type(unqualified); });
@@ -109,7 +113,7 @@ DebugInfoTreeID TypeEntries::create_qualified_type(const QualifiedType &type) {
   const auto ret = create_entry(type, outermost->tag);
   auto modified = type;
   modified.qualifiers.*outermost->flag = false;
-  append_type(ret, modified);
+  if (const auto id = get_or_create_local_type(modified)) _tree.append_attribute(ret, DW_AT_type, DW_FORM_ref4, id);
   return ret;
 }
 
