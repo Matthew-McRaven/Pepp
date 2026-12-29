@@ -52,12 +52,12 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::AddressingMode_Missing: return "expected addressing mode";
   case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
   case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
-  case NullaryError::Argument_ExpectedRD: return "expected register rd";
-  case NullaryError::Argument_ExpectedRS1: return "expected register rs1";
-  case NullaryError::Argument_ExpectedRS2: return "expected register rs2";
-  case NullaryError::Argument_ExpectedIdentNumeric: return "expected identifier or numeric operand";
-  case NullaryError::Argument_ExpectedImm: return "expected immediate operand";
-  case NullaryError::Argument_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
+  case NullaryError::Operand_ExpectedRD: return "expected register rd";
+  case NullaryError::Operand_ExpectedRS1: return "expected register rs1";
+  case NullaryError::Operand_ExpectedRS2: return "expected register rs2";
+  case NullaryError::Operand_ExpectedIdentNumeric: return "expected identifier or numeric operand";
+  case NullaryError::Operand_ExpectedImm: return "expected immediate operand";
+  case NullaryError::Operand_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
   case NullaryError::Token_MissingComma: return "expected ','";
   }
   PEPP_UNREACHABLE();

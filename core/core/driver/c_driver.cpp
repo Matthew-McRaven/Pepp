@@ -55,7 +55,7 @@ DriverResult compile_module(const support::SourceFileTable &sources, tac::Module
   if (!options.needs_object) return {};
   const auto codegen = tac::build_codegen_pipeline(options.level, module.layout, options.opt_bisect);
   tac::run_passes(module, codegen, log, context, run_options);
-  auto object = lower_to_object(module, options.debug_files, options.formatting, options.codegen_options, sources);
+  auto object = codegen_to_object(module, options.debug_files, options.formatting, options.codegen_options, sources);
   if (object) return std::move(*object);
   DriverResult rejected;
   rejected.diagnostics = std::move(object.error());
@@ -76,9 +76,11 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
   ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});
 }
 
-std::expected<DriverResult, DiagnosticTable>
-lower_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
-                const backend::CodeGenOptions &options, const support::SourceFileTable &sources) {
+std::expected<DriverResult, DiagnosticTable> codegen_to_object(const tac::Module &module,
+                                                               const asmb::DebugLineFiles &debug_files,
+                                                               const FormattingOptions &formatting,
+                                                               const backend::CodeGenOptions &options,
+                                                               const support::SourceFileTable &sources) {
   auto context = std::make_unique<asmb::Context>();
   context->sources() = sources;
   asmb::Streamer<asmb_pep::Instruction> streamer{*context};

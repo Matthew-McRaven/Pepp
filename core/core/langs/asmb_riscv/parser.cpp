@@ -121,17 +121,17 @@ using D = riscv::Operand::Destination;
 // What error should be returned if a field is expected but not present?
 NullaryError expected_error(D destination) {
   switch (destination) {
-  case D::RD: return NullaryError::Argument_ExpectedRD;
+  case D::RD: return NullaryError::Operand_ExpectedRD;
   case D::RS: [[fallthrough]];
-  case D::RS1: return NullaryError::Argument_ExpectedRS1;
-  case D::RS2: return NullaryError::Argument_ExpectedRS2;
+  case D::RS1: return NullaryError::Operand_ExpectedRS1;
+  case D::RS2: return NullaryError::Operand_ExpectedRS2;
   case D::IMM: [[fallthrough]];
-  case D::SHAMT: return NullaryError::Argument_ExpectedImm;
+  case D::SHAMT: return NullaryError::Operand_ExpectedImm;
   case D::PRED: [[fallthrough]];
   case D::SUCC: [[fallthrough]];
   case D::Invalid: break;
   }
-  return NullaryError::Argument_ExpectedIdentNumeric;
+  return NullaryError::Operand_ExpectedIdentNumeric;
 }
 
 // N
@@ -190,7 +190,7 @@ std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
     if (operand.type == OT::Register && !register_of(tree, false)) return expected_error(operand.destination);
     else if (operand.type == OT::ParenthesizedRegister && !register_of(tree, true))
       return expected_error(operand.destination);
-    else if (operand.type == OT::Fence && !fence_ordering_of(tree)) return NullaryError::Argument_ExpectedFenceOrdering;
+    else if (operand.type == OT::Fence && !fence_ordering_of(tree)) return NullaryError::Operand_ExpectedFenceOrdering;
     previous = i, next++;
   }
   if (next != ops.size()) return NullaryError::Token_MissingNewline;
@@ -209,7 +209,7 @@ std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_o
     else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
     else break;
   }
-  if (comma) throw error(NullaryError::Argument_ExpectedIdentNumeric);
+  if (comma) throw error(NullaryError::Operand_ExpectedIdentNumeric);
   return ret;
 }
 

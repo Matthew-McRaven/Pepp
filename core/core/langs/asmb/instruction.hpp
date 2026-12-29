@@ -77,7 +77,7 @@ struct String {
   bool operator==(const String &) const = default;
 };
 
-// An argument of an instruction or directive. The default, std::monostate, means no argument (e.g., .END).
+// An instruction's operand or a directive's argument. The default, std::monostate, means neither (e.g., .END).
 using Operand = std::variant<std::monostate, Register, Immediate, SymbolReference, Expression, String>;
 static_assert(std::is_trivially_destructible_v<Operand>, "Operand must be trivially destructible");
 static_assert(std::is_trivially_copyable_v<Operand>, "Operand must be trivially copyable");
