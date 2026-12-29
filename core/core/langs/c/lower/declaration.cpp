@@ -112,10 +112,7 @@ tac::Ref create_slot(FunctionState &state, bts::StringID name, const ObjectLayou
   const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
   tac::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
   alloc.set_location(state.builder.current_location());
-  // promote looks for allocs at the front of the entry block.
-  auto &ins = state.entry->ins;
-  ins.insert(ins.begin() + state.allocations, alloc);
-  ++state.allocations;
+  state.allocs.push_back(alloc);
   return alloc.to;
 }
 
