@@ -226,6 +226,8 @@ enum class ParseErrorCode {
   UndeclaredLabel,
   GotoIntoVariablyModifiedScope,
   SwitchIntoVariablyModifiedScope,
+  BracketDepthExceeded,
+  CaseLabelDepthExceeded,
 };
 
 // Returns the diagnostic's message. Some messages insert the given text (e.g., a redeclared identifier).

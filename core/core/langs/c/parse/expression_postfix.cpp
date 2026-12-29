@@ -54,6 +54,7 @@ Expression parse_postfix_suffix(ParserState &parser, const Expression &operand) 
 
 Expression parse_subscript(ParserState &parser, const Expression &operand) {
   const Token &open = parser.tokens.advance();
+  const BracketScope bracket(parser);
   const auto index = parse_expression(parser);
   expect_punct(parser.tokens, Punct::RBrack);
   return subscript(open, operand, index, parser.ctx);

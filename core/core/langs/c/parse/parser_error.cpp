@@ -18,6 +18,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/macros.hpp"
@@ -297,6 +298,10 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
     return "jump into scope of identifier with variably modified type";
   case ParseErrorCode::SwitchIntoVariablyModifiedScope:
     return "switch jumps into scope of identifier with variably modified type";
+  case ParseErrorCode::BracketDepthExceeded:
+    return fmt::format("bracket nesting level exceeded maximum of {}", max_bracket_depth);
+  case ParseErrorCode::CaseLabelDepthExceeded:
+    return fmt::format("case label nesting level exceeded maximum of {}", max_case_label_depth);
   }
   PEPP_UNREACHABLE();
 }

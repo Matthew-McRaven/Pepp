@@ -95,6 +95,7 @@ bool starts_parameter_list(Cursor &tokens, const CompileContext &ctx, const Scop
 
 // Consume the parameter list after a '(' and return a function chunk located at that '('.
 DeclaratorChunk parse_function_suffix(ParserState &parser, SourceSite open) {
+  const BracketScope bracket(parser);
   return FunctionDeclarator{parse_parameter_type_list(parser), open};
 }
 
@@ -111,6 +112,7 @@ Declarator parse_direct_declarator(ParserState &parser, DeclaratorName name_rule
   const auto attributes = parse_gnu_attributes(parser.tokens, parser.ctx);
   if (name_rule == DeclaratorName::Optional && starts_parameter_list(parser.tokens, parser.ctx, parser.symbols))
     return Declarator{std::nullopt, {parse_function_suffix(parser, open)}};
+  const BracketScope bracket(parser);
   auto grouped = parse_declarator(parser, name_rule);
   expect_punct(parser.tokens, Punct::RParen);
   grouped.attributes.entity.merge_earlier(attributes.entity);
@@ -136,6 +138,7 @@ bool match_star_size(Cursor &tokens) {
 // Consume one array suffix, rejecting _Atomic and a misplaced 'static' or '[*]' (C23 6.7.6.2p1, p4).
 DeclaratorChunk parse_array_suffix(ParserState &parser) {
   ArrayDeclarator array{.site = parser.tokens.advance()};
+  const BracketScope bracket(parser);
   while (const auto keyword = bracket_keyword_at(parser.tokens.peek(), parser.ctx, array.is_static)) {
     if (parser.ctx.options().std < LangStandard::C99)
       throw ParseError{ParseErrorCode::BracketKeywordRequiresC99, parser.tokens.peek()};

@@ -186,6 +186,7 @@ void parse_member_declaration(ParserState &parser, MemberList &list) {
 // <member-declaration-list> ::= <member-declaration>+ (C23 6.7.2.1)
 // Return the members, consuming through the '}'. Callers must consume the '{' first.
 std::vector<Member> parse_member_declaration_list(ParserState &parser, StructOrUnion kind) {
+  const BracketScope bracket(parser);
   MemberList list{.kind = kind};
   do {
     parse_member_declaration(parser, list);

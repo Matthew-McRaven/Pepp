@@ -53,7 +53,7 @@ AlignmentSpecifier parse_alignment_specifier(ParserState &parser, const Token &k
     return AlignmentSpecifier{keyword, parse_parenthesized_type_name(parser).type};
   else
     return AlignmentSpecifier{keyword,
-                              parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); })};
+                              parse_parenthesized(parser, [&] { return parse_conditional_expression(parser); })};
 }
 
 u8 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout) {

@@ -50,11 +50,11 @@ bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, c
 }
 
 TypeName parse_parenthesized_type_name(ParserState &parser) {
-  return parse_parenthesized(parser.tokens, [&] { return parse_type_name(parser); });
+  return parse_parenthesized(parser, [&] { return parse_type_name(parser); });
 }
 
 TypeName parse_parenthesized_type_name_with_specifiers(ParserState &parser) {
-  return parse_parenthesized(parser.tokens, [&] { return parse_type_name_with_specifiers(parser); });
+  return parse_parenthesized(parser, [&] { return parse_type_name_with_specifiers(parser); });
 }
 
 std::optional<ParseError> type_name_specifier_error(const TypeName &name) {

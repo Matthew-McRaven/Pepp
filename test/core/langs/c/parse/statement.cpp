@@ -18,6 +18,8 @@
 #include <catch/catch.hpp>
 #include "./parser.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
+#include "core/langs/c/parse/parser_state.hpp"
+#include "fmt/format.h"
 
 using namespace c_parser_test;
 
@@ -148,4 +150,28 @@ TEST_CASE("C parser rejects invalid branches, loops and jumps",
   CompileContext c17(rv32_data_layout(), options);
   parse_source(c17, "void h(void) { switch (0) { case 0: int y; case 1: } }\n");
   check_messages(c17, LabelFollowedByDeclarationRequiresC23, LabelEndOfCompoundStatementRequiresC23);
+}
+
+TEST_CASE("C parser limits the nesting of brackets and case labels",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  // The function body, blocks, subscript and parentheses share one depth.
+  const auto nested = [](u32 depth) {
+    const u32 blocks = depth / 2, parentheses = depth - blocks - 2;
+    return "int a[2]; void f(void) {" + std::string(blocks, '{') + "a[" + std::string(parentheses, '(') + "0" +
+           std::string(parentheses, ')') + "];" + std::string(blocks, '}') + "}\n";
+  };
+  check_messages(nested(max_bracket_depth));
+  check_messages(nested(max_bracket_depth + 1), BracketDepthExceeded);
+
+  const auto case_labels = [](u32 count, std::string_view separator) {
+    std::string text;
+    for (u32 value = 0; value < count; ++value) text += fmt::format("case {}:{}", value, separator);
+    return text;
+  };
+  const auto stacked = case_labels(max_case_label_depth, "");
+  // A nested switch counts its own labels, and labels with separate statements do not nest.
+  check_messages("void f(int x) { switch (x) { " + stacked + " switch (x) { " + stacked + " default: ; } } }\n" +
+                 "void g(int x) { switch (x) { " + case_labels(max_case_label_depth + 1, ";") + " } }\n");
+  check_messages("void f(int x) { switch (x) { " + case_labels(max_case_label_depth + 1, "") + " ; } }\n",
+                 CaseLabelDepthExceeded);
 }

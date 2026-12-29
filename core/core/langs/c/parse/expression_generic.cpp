@@ -86,6 +86,7 @@ void parse_generic_association(ParserState &parser, Selection &selection) {
 Expression parse_generic_selection(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   expect_punct(parser.tokens, Punct::LParen);
+  const BracketScope bracket(parser);
   const auto controlling = parse_assignment_expression(parser);
   expect_punct(parser.tokens, Punct::Comma);
   Selection selection{.controlling = convert_to_rvalue(controlling, parser.ctx).type};

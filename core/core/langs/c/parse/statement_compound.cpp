@@ -111,6 +111,7 @@ Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &functio
 
 CompoundStatement parse_compound_statement(ParserState &parser, const FunctionScopeInfo &function) {
   parser.tokens.advance();
+  const BracketScope bracket(parser);
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
     Cursor::Checkpoint checkpoint(parser.tokens);

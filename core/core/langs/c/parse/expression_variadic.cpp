@@ -94,7 +94,7 @@ Expression void_expression(const Token &keyword, const ExpressionNode &node, Com
 Expression parse_variadic_builtin(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   const auto kind = keyword_at(keyword, parser.ctx);
-  return parse_parenthesized(parser.tokens, [&] {
+  return parse_parenthesized(parser, [&] {
     if (kind == Keyword::VaArg) return parse_va_arg(parser, keyword);
     else if (kind == Keyword::VaStart) return void_expression(keyword, parse_va_start(parser, keyword), parser.ctx);
     else if (kind == Keyword::VaCopy) return void_expression(keyword, parse_va_copy(parser, keyword), parser.ctx);

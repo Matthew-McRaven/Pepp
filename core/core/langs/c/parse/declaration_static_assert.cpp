@@ -39,6 +39,7 @@ std::span<Token *const> parse_message(Cursor &tokens, CompileContext &ctx) {
 void parse_static_assert_declaration(ParserState &parser) {
   const Token keyword = parser.tokens.advance();
   expect_punct(parser.tokens, Punct::LParen);
+  const BracketScope bracket(parser);
   const auto condition = parse_conditional_expression(parser);
   const auto message = parse_message(parser.tokens, parser.ctx);
   // C23 makes the message of a static assertion optional (C23 6.7.11p1).

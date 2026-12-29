@@ -135,7 +135,7 @@ BaseType parse_typeof_operand(ParserState &parser) {
     const auto name = parse_parenthesized_type_name(parser);
     return BaseType{.type = name.type, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
   }
-  const auto operand = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
+  const auto operand = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
   if (source_bit_field(operand)) throw error_at(ParseErrorCode::SizeofTypeofBitField, keyword);
   // The type keeps its qualifiers and array type.
@@ -209,7 +209,7 @@ Specifiers parse_specifiers(ParserState &parser) {
       result.keywords.push_back({*keyword, result.last_site});
       result.has_type = result.has_type || is_builtin_type_specifier(*keyword);
       if (*keyword == Keyword::BitInt) {
-        const auto width = parse_parenthesized(parser.tokens, [&] { return parse_conditional_expression(parser); });
+        const auto width = parse_parenthesized(parser, [&] { return parse_conditional_expression(parser); });
         if (!result.bit_int_width) result.bit_int_width = width;
       } else if (*keyword == Keyword::Alignas) result.alignments.push_back(parse_alignment_specifier(parser, token));
     } else {

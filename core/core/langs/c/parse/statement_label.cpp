@@ -70,6 +70,25 @@ void check_switch_jump(const Token &keyword, const SwitchInfo &switch_info, cons
                  keyword);
 }
 
+// Counts a 'case' at the next token against the innermost switch while the parser reads its statement. Throws at the
+// 'case' if the depth would exceed max_case_label_depth.
+struct CaseLabelScope {
+  CaseLabelScope(ParserState &parser, SwitchInfo *innermost_switch)
+      : switch_info(keyword_at(parser.tokens.peek(), parser.ctx) == Keyword::Case ? innermost_switch : nullptr) {
+    if (!switch_info) return;
+    else if (switch_info->case_label_depth == max_case_label_depth)
+      throw ParseError{ParseErrorCode::CaseLabelDepthExceeded, parser.tokens.peek()};
+    ++switch_info->case_label_depth;
+  }
+  ~CaseLabelScope() {
+    if (switch_info) --switch_info->case_label_depth;
+  }
+  CaseLabelScope(const CaseLabelScope &) = delete;
+  CaseLabelScope &operator=(const CaseLabelScope &) = delete;
+
+  SwitchInfo *switch_info;
+};
+
 // <label> ::= <identifier> ':' | 'case' <constant-expression> ':' | 'default' ':' (C23 6.8.1)
 // Returns the label with no statement. The next tokens must start a label.
 Statement parse_label(ParserState &parser, const FunctionScopeInfo &function) {
@@ -97,6 +116,7 @@ bool starts_label(Cursor &tokens, const CompileContext &ctx) {
 }
 
 Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &function) {
+  const CaseLabelScope case_label(parser, function.innermost_switch);
   auto label = parse_label(parser, function);
   parse_gnu_attributes(parser.tokens, parser.ctx);
   const auto substatement = parse_statement(parser, function);
@@ -105,6 +125,7 @@ Statement parse_labeled_statement(ParserState &parser, const FunctionScopeInfo &
 }
 
 Statement parse_block_item_label(ParserState &parser, const FunctionScopeInfo &function) {
+  const CaseLabelScope case_label(parser, function.innermost_switch);
   const bool is_identifier_label = !keyword_at(parser.tokens.peek(), parser.ctx);
   auto label = parse_label(parser, function);
   // In C23, leave GNU attributes after a case or default label for the next declaration.

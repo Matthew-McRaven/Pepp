@@ -156,6 +156,7 @@ void define_enumeration(CompileContext &ctx, ScopedSymbolTable &symbols, EnumTyp
 // '{' <enumerator-list> [','] '}' (C23 6.7.2.2)
 // Return the enumeration constants in declaration order, consuming through the '}'. Callers must consume the '{' first.
 std::vector<ParsedEnumerator> parse_enumerator_list(ParserState &parser, const EnumType &enumeration) {
+  const BracketScope bracket(parser);
   std::vector<ParsedEnumerator> constants;
   do {
     parse_enumerator(parser, enumeration, constants);

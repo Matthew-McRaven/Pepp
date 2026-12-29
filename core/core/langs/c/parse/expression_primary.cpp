@@ -199,7 +199,7 @@ Expression identifier_reference(const Token &token, ParserState &parser) {
 // Returns the parenthesized expression, sited at the '('.
 Expression parse_parenthesized_expression(ParserState &parser) {
   const SourceSite open = parser.tokens.peek();
-  const auto inner = parse_parenthesized(parser.tokens, [&] { return parse_expression(parser); });
+  const auto inner = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   const ParenthesizedExpression node{parser.ctx.long_arena().make<Expression>(inner)};
   return Expression{inner.type, inner.category, open, node};
 }

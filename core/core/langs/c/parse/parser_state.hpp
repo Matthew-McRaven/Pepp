@@ -39,7 +39,36 @@ struct ParserState {
   // True within a deprecated entity, where deprecated names give no warning (C23 6.7.12.4p6).
   bool in_deprecated_entity = false;
   bool in_parameter_list = false;
+  // Counts open '(', '[' and '{' together.
+  u32 bracket_depth = 0;
 };
+
+// Clang's default, above the minimums of C23 5.2.4.1p1 (e.g., 127 nested blocks).
+inline constexpr u32 max_bracket_depth = 256;
+
+// Counts one open bracket. Callers must consume it first. Throws at the last consumed token if the depth would exceed
+// max_bracket_depth.
+struct BracketScope {
+  explicit BracketScope(ParserState &parser) : parser(parser) {
+    if (parser.bracket_depth == max_bracket_depth)
+      throw ParseError{ParseErrorCode::BracketDepthExceeded, *parser.tokens.matched().back()};
+    ++parser.bracket_depth;
+  }
+  ~BracketScope() { --parser.bracket_depth; }
+  BracketScope(const BracketScope &) = delete;
+  BracketScope &operator=(const BracketScope &) = delete;
+
+  ParserState &parser;
+};
+
+// '(' <item> ')'
+// Returns the parsed <item>, counting the parentheses as one bracket level.
+template <class Parse> auto parse_parenthesized(ParserState &parser, Parse parse) {
+  return parse_parenthesized(parser.tokens, [&] {
+    const BracketScope bracket(parser);
+    return parse();
+  });
+}
 
 // Sets in_deprecated_entity for the guard's lifetime if the entity is deprecated.
 struct DeprecatedEntityScope {

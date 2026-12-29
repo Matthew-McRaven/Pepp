@@ -161,7 +161,12 @@ struct SwitchInfo {
   bool has_default = false;
   // The latest variably modified name in scope at the 'switch', or null.
   const VariablyModifiedName *variably_modified = nullptr;
+  // The number of case labels whose statements enclose the next token.
+  u32 case_label_depth = 0;
 };
+
+// Every case label of a 'switch' may label the same statement, and C23 5.2.4.1p1 requires accepting 1023.
+inline constexpr u32 max_case_label_depth = 1023;
 
 // A 'goto' to check after the function body.
 struct GotoLabel {
