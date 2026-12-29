@@ -47,10 +47,10 @@ Item {
                             height: root.height / root.rowGridHeight
                             width: root.width / root.colGridWidth
                             //  Applies to first and last column. Note, output has limited pin lines
-                            isActive: cols.index === 0 || (cols.index === 4 && rows.index === 1)
+                            isActive: false//cols.index === 0 || (cols.index === 4 && rows.index === 1)
 
                             //  Only applies to top row
-                            ignorePin: rows.index === 0 || (cols.index === 4 && rows.index === 1)
+                            ignorePin: false //rows.index === 0 || (cols.index === 4 && rows.index === 1)
                         }
                     }   //  Repeater
                 }   //  Row
@@ -66,15 +66,37 @@ Item {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         width: root.width / root.colGridWidth
+        z: 10
         Repeater {
             anchors.fill: parent
             model: pinModel
 
             MouseArea {
+                id: ma
                 required property int index
-                onClicked: {
+
+                height: root.height / (root.rowGridHeight * 4)
+                width: root.width / root.colGridWidth
+                onClicked: mouse => {
                     console.log("clicked index:", index);
-                    //pinModel.setCurrentIndex = index;
+                    const topHalf = mouse.y < height / 2;
+                    //console.log(topHalf ? "Top" : "Bottom");
+
+                    //   If use clicks on bottom half, they are clicking lower cell.
+                    if (!topHalf)
+                        index = index + 1;
+                    console.log("adjusted index:", index);
+                /*if (test.color === "black")
+                        test.color = "red";
+                    else
+                        test.color = "black";*/
+                //pinModel.setCurrentIndex = index;
+                }
+                Rectangle {
+                    id: test
+                    anchors.fill: parent
+                    color: ma.index % 2 ? "green" : "blue"
+                    opacity: .25
                 }
             }   //  Repeater
         }   //  Column

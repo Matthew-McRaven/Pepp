@@ -15,8 +15,9 @@
 
 class PinConstants {
 public:
+  //  Gadget cannot have data or inheritance
   Q_GADGET
-  // ... your properties/methods
+  //  Wrap c++ types in Qt enum so that they can be access in QML
   enum class Direction : uint8_t {
     Top = 0x0,
     Bottom = 0x40,
@@ -25,7 +26,6 @@ public:
   };
   Q_ENUM(Direction)
 
-  //  Wrap c++ types in Qt enum so that they can be access in QML
   enum class PinType : uint8_t {
     HighZ = 0,
     Input,
