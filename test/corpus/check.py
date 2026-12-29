@@ -49,6 +49,7 @@ The exit code is 0 if every program that runs passes.
 
 import argparse
 import pathlib
+import re
 import tempfile
 
 from manifest import find_programs
@@ -59,6 +60,10 @@ KEEP = pathlib.Path("corpus")
 CHECKED_LEVELS = [0, 1]
 # tacemu prints this message when a program calls exit(0).
 EXIT_SUCCESS_MESSAGE = "@_exit ^success: trap"
+# The OS prints this message last, unless main returns 0.
+MAIN_FAILED = re.compile(r"Main failed with return value (-?\d+)$")
+# The OS prints one of these messages last when it stops a program. emu still exits with 0.
+OS_ERROR = re.compile(r"(?:Could not find system call|ERROR: Invalid (?:trap addressing mode|DECI input)).*$")
 
 
 def write_assembly(program, level, asm, flags, arguments):
@@ -80,6 +85,14 @@ def main_result(il, arguments):
         raise
 
 
+def emulated_result(elf, arguments, quiet):
+    """Returns the result of main reported by the OS. Raises CommandFailed if the OS stops the program."""
+    printed = run_executable(elf, arguments, quiet=quiet).stdout.strip()
+    if os_error := OS_ERROR.search(printed): raise CommandFailed(f"the OS stopped the program: {os_error[0]}")
+    main_failed = MAIN_FAILED.search(printed)
+    return main_failed[1] if main_failed else "0"
+
+
 def check_program(program, level, out, arguments, limit=None, quiet=False):
     """Compiles the program at the level into the output directory and interprets the IL. If --emu is given, also
     links the program and runs it on the simulator. If limit is set, runs only that many optional passes. If limit or
@@ -98,9 +111,7 @@ def check_program(program, level, out, arguments, limit=None, quiet=False):
         if arguments.emu:
             elf = il.with_suffix(".elf")
             run_pepp(arguments.pepp_term, ["cc", *flags, "-o", elf, program.source], quiet)
-            printed = run_executable(elf, arguments, quiet=quiet).stdout.strip()
-            # The OS prints main's result unless it is 0.
-            returned = printed.removeprefix("Main failed with return value ") or "0"
+            returned = emulated_result(elf, arguments, quiet)
             if returned != str(program.result): return f"emu returned {returned}, expected {program.result}"
     except CommandFailed as error:
         return str(error)
