@@ -21,6 +21,7 @@
 #include <catch/catch.hpp>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include "./diamond_loop.hpp"
 
 TEST_CASE("IL dominator tree", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
@@ -82,5 +83,11 @@ TEST_CASE("IL dominator tree of an irreducible graph", "[scope:core][scope:core.
            {{"b", "a"}, {"c", "a"}, {"d", "a"}, {"e", "a"}, {"f", "a"}, {"g", "b"}, {"h", "a"}}}) {
     CAPTURE(name);
     CHECK(tree.idom(block(name)) == block(idom));
+  }
+  for (const Block *below : fn.blocks) {
+    std::vector<const Block *> dominators;
+    for (const Block *at = below; at; at = tree.idom(at)) dominators.push_back(at);
+    for (const Block *above : fn.blocks)
+      CHECK(tree.dominates(above, below) == std::ranges::contains(dominators, above));
   }
 }

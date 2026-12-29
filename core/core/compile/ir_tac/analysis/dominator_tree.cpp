@@ -110,9 +110,19 @@ DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : 
     _nodes[tree.blocks[block]->id].idom = tree.blocks[idom];
   }
 
-  // Reverse postorder visits a block after its idom, whose level is therefore already set.
-  for (const Block *block : cfg.rpo | std::views::drop(1))
-    _nodes[block->id].level = node(node(block).idom).level + 1;
+  // Reverse postorder visits an idom before its blocks, so walking it backward adds each size once it is final.
+  for (const Block *block : cfg.rpo | std::views::drop(1) | std::views::reverse)
+    _nodes[node(block).idom->id].size += node(block).size;
+  // Indexed by Block::id. The preorder number of the block's next child.
+  std::vector<u32> next_preorders(fn.blocks.size(), 1);
+  for (const Block *block : cfg.rpo | std::views::drop(1)) {
+    DominatorTreeNode &child = _nodes[block->id];
+    u32 &next = next_preorders[child.idom->id];
+    child.level = node(child.idom).level + 1;
+    child.preorder = next;
+    next += child.size;
+    next_preorders[block->id] = child.preorder + 1;
+  }
 
   std::vector<std::pair<u32, Block *>> edges;
   for (Block *block : fn.blocks)
@@ -129,10 +139,8 @@ u32 DominatorTree::level(const Block *block) const { return node(block).level; }
 bool DominatorTree::dominates(const Block *a, const Block *b) const { return a == b || properly_dominates(a, b); }
 
 bool DominatorTree::properly_dominates(const Block *a, const Block *b) const {
-  if (a == b) return false;
-  // A proper dominator has a smaller level, so stop climbing at the first argument's level.
-  while (level(b) > level(a)) b = idom(b);
-  return a == b;
+  const DominatorTreeNode &above = node(a), &below = node(b);
+  return above.preorder < below.preorder && below.preorder < above.preorder + above.size;
 }
 
 const Block *DominatorTree::find_nearest_common_dominator(const Block *a, const Block *b) const {
