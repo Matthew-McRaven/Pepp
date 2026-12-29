@@ -29,8 +29,7 @@ namespace pepp::tc::backend::pep10 {
 namespace {
 u32 alloc_size(const tac::Function &fn, const tac::Ins &ins, u32 max_align) {
   // Calls keep the stack pointer aligned only to max_align.
-  if (ins.op.alignment() > max_align)
-    throw std::logic_error("compute_frame_layout: an alloc is aligned above max_align");
+  if (ins.op.alignment() > max_align) throw std::logic_error("alloc_size: an alloc is aligned above max_align");
   else return static_cast<u32>(tac::integer_constant(fn, ins.args[0]).value());
 }
 
@@ -97,7 +96,15 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
   return ret;
 }
 
-void check_stack_frame_size(u32 bytes) {
+u64 sum_alloc_sizes(const tac::Function &fn, const tac::Module &module) {
+  u64 ret = 0;
+  for (const tac::Block *block : fn.blocks)
+    for (const tac::Ins &ins : block->ins)
+      if (ins.op.opcode == tac::Opcode::Alloc) ret += alloc_size(fn, ins, module.layout.max_align);
+  return ret;
+}
+
+void check_stack_frame_size(u64 bytes) {
   constexpr auto limit = bits::mask(word_bytes);
   if (bytes > limit) throw std::runtime_error(fmt::format("stack frame size ({}) exceeds limit ({})", bytes, limit));
 }

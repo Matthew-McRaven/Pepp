@@ -39,7 +39,10 @@ struct FrameLayout {
 // one definition, and for an Alloc or such a result aligned above module.layout.max_align.
 FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regalloc::RegisterAssignment &assignment);
 
+// Returns the total size of a function's allocs, without padding. The frame gives each its own memory.
+u64 sum_alloc_sizes(const tac::Function &fn, const tac::Module &module);
+
 // Throws std::runtime_error for a stack frame over 0xFFFF bytes. Count the return address and the arguments too.
-void check_stack_frame_size(u32 bytes);
+void check_stack_frame_size(u64 bytes);
 
 } // namespace pepp::tc::backend::pep10
