@@ -230,14 +230,13 @@ TEST_CASE("C parser completes struct and union definitions",
     CHECK_FALSE(static_cast<bool>(record_of("v1")->members()[0].name));
     CHECK(record_of("e4")->members().size() == 2);
     // The ':0' moves `b` to the next int, where `c` follows it in the same byte.
-    const bool is_big = layout.byte_order == bits::Order::BigEndian;
     const auto fields = record_of("bf")->members();
     REQUIRE(fields.size() == 5);
     CHECK_FALSE(static_cast<bool>(fields[1].name));
     CHECK(fields[1].width == u16{0});
     CHECK(fields[3].width == u16{7});
     CHECK(fields[3].offset == int_size);
-    CHECK(fields[3].bit_position == (is_big ? 0u : 1u));
+    CHECK(fields[3].bit_offset == 1);
   }
 }
 

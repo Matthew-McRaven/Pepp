@@ -120,12 +120,12 @@ struct Member {
   std::optional<u16> width = std::nullopt;
   // The strictest alignment specified by the member's declaration, in bytes, or 0 (C23 6.7.5p7).
   u8 alignment = 0;
-  // In bytes from the start of the record. For a bit-field, the offset of its storage unit, which is aligned for the
-  // declared type. TypeTable::complete_record sets it.
+  // In bytes from the start of the record. For a bit-field, the last boundary of the member's alignment at or before
+  // its first bit. TypeTable::complete_record sets it.
   u64 offset = 0;
-  // The bit-field's distance in bits from the least significant bit of its storage unit. Big-endian targets allocate
-  // from the most significant bit down. TypeTable::complete_record sets it and leaves 0 for any other member.
-  u16 bit_position = 0;
+  // The distance in bits from that byte to the bit-field's first bit, in allocation order. Under #pragma pack, the
+  // bit-field can extend past the storage unit starting there. TypeTable::complete_record sets it.
+  u16 bit_offset = 0;
   QualifiedType type_as_written = {};
   EntityAttribute deprecated = {};
 

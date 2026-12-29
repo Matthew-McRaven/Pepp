@@ -81,7 +81,7 @@ struct BitFieldAccess {
 };
 
 // Returns the accesses of a bit-field inside its record, or none if its type has no value class. Returns two if no
-// power-of-two size fits (e.g., 20 bits in a 3-byte record).
+// loadable power-of-two size fits (e.g., 20 bits in a 3-byte record).
 std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const Member &member,
                                                const DataLayout &layout);
 

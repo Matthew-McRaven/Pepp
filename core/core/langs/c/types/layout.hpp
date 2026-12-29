@@ -52,14 +52,14 @@ u32 type_alignment(TypeRef type, const DataLayout &layout) noexcept;
 u64 bit_position(u64 distance, u64 width, u64 integer_bits, const DataLayout &layout) noexcept;
 
 // Returns the distance in bits from the start of a record to the first bit allocated to a bit-field member.
-u64 data_bit_offset(const Member &member, const DataLayout &layout);
+u64 data_bit_offset(const Member &member);
 
-// Set each member's offset and each bit-field's bit position, and return the record's layout or why it has none. Every
-// target places bit-fields by the RISC-V psABI's rules, and a big-endian one allocates from the most significant bit.
-// An alignment specifier can raise a member's alignment above its type's. Callers must pass no bit-field wider than its
-// type. Callers must pass an array of unknown size only as the last member of a structure (C23 6.7.2.1p3). A nonzero
-// cap from #pragma pack lowers each member's alignment to the cap, including one from an alignment specifier. For a
-// zero-width bit-field, the cap does not apply.
+// Set each member's offset and bit offset, and return the record's layout or why it has none. Without #pragma pack,
+// every target places bit-fields by the RISC-V psABI's rules. A nonzero cap from #pragma pack lowers each member's
+// alignment to the cap, including one from an alignment specifier, and lets a bit-field cross a boundary of its type's
+// alignment. For a zero-width bit-field, the cap does not apply. An alignment specifier can raise a member's alignment
+// above its type's. Callers must pass no bit-field wider than its type. Callers must pass an array of unknown size only
+// as the last member of a structure (C23 6.7.2.1p3).
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
                                                        const DataLayout &layout, u8 maximum_field_alignment);
 

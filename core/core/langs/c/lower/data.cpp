@@ -184,7 +184,7 @@ void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Rec
   const auto value = scalar_value(state, *expression, member.type.type, declared_size);
   if (value) {
     const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
-    return append_bits(data, 8 * offset + data_bit_offset(member, layout), *member.width, constant, layout);
+    return append_bits(data, 8 * offset + data_bit_offset(member), *member.width, constant, layout);
   } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
   const auto accesses = bit_field_accesses(record, member, layout);
   if (accesses.empty()) throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};

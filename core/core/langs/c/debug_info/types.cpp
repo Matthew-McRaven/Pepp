@@ -188,7 +188,7 @@ void TypeEntries::append_member(DebugInfoTreeID record, const Member &member) {
     return;
   }
   _tree.append_attribute(entry, DW_AT_bit_size, DW_FORM_udata, u64{*member.width});
-  _tree.append_attribute(entry, DW_AT_data_bit_offset, DW_FORM_udata, data_bit_offset(member, _ctx.layout()));
+  _tree.append_attribute(entry, DW_AT_data_bit_offset, DW_FORM_udata, data_bit_offset(member));
 }
 
 // DWARF 5 5.9.
