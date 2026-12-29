@@ -83,7 +83,7 @@ void branch_on_conditional_operator(FunctionState &state, const ConditionalExpre
 } // namespace
 
 tac::Ref lower_condition_value(FunctionState &state, const Expression &condition) {
-  const auto constant = evaluate_arithmetic_constant(condition);
+  const auto constant = evaluate_arithmetic_constant(condition, state.layout());
   const auto *integer = constant ? std::get_if<IntegerValue>(&*constant) : nullptr;
   return integer ? state.fn.get_con({as_signed(*integer)}) : lower_lvalue_conversion(state, condition);
 }

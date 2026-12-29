@@ -108,8 +108,9 @@ std::optional<tac::DataValue> pointer_value(ModuleState &state, const Expression
 }
 
 // Returns the value of an integer object, or nullopt if the expression is not constant.
-std::optional<tac::DataValue> integer_data_value(const Expression &expression, tac::DataType type) {
-  const auto value = evaluate_arithmetic_constant(expression);
+std::optional<tac::DataValue> integer_data_value(const Expression &expression, tac::DataType type,
+                                                 const DataLayout &layout) {
+  const auto value = evaluate_arithmetic_constant(expression, layout);
   if (!value && is_not_constant(value.error().code)) return std::nullopt;
   else if (!value) throw LowerError{LowerErrorCode::NotConstantInitializer, value.error().site};
   const auto *integer = std::get_if<IntegerValue>(&*value);
@@ -123,7 +124,7 @@ std::optional<tac::DataValue> scalar_value(ModuleState &state, const Expression 
   const tac::DataType data_type{tac::Encoding::Bits, static_cast<u8>(8 * size)};
   if (!tac::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
   else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
-  else return integer_data_value(expression, data_type);
+  else return integer_data_value(expression, data_type, state.ctx.layout());
 }
 
 // Returns the site of an initializer expression, or the fallback for a list.

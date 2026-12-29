@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <optional>
 #include <variant>
+#include "core/langs/c/ast/constant_initializer.hpp"
 #include "core/langs/c/ast/initializer.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/macros.hpp"
@@ -33,7 +34,8 @@ const Initializer zero_initializer{InitializerList{}};
 // A predicate selecting the operand types allowed in one kind of constant expression.
 using TypeTest = bool (*)(TypeRef) noexcept;
 
-std::expected<ArithmeticValue, ConstantError> evaluate(const Expression &expression, TypeTest allows);
+std::expected<ArithmeticValue, ConstantError> evaluate(const Expression &expression, TypeTest allows,
+                                                       const DataLayout *layout);
 
 ConstantErrorCode code_of(IntegerError error) noexcept {
   switch (error) {
@@ -89,6 +91,8 @@ std::expected<ArithmeticValue, ConstantError> attach_site(std::expected<Arithmet
 struct Evaluate {
   const Expression &expression;
   TypeTest allows;
+  // Null for an integer constant expression, which allows no pointer difference.
+  const DataLayout *layout;
 
   std::expected<ArithmeticValue, ConstantError> operator()(const IntegerConstant &constant) const {
     return IntegerValue{constant.value, expression.type.type};
@@ -108,15 +112,15 @@ struct Evaluate {
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ParenthesizedExpression &group) const {
-    return evaluate(*group.inner, allows);
+    return evaluate(*group.inner, allows, layout);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const GenericSelectionExpression &selection) const {
-    return evaluate(*selection.result, allows);
+    return evaluate(*selection.result, allows, layout);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const UnaryExpression &unary) const {
-    const auto operand = evaluate(*unary.operand, allows);
+    const auto operand = evaluate(*unary.operand, allows, layout);
     if (!operand) return operand;
     else if (const auto *integer = std::get_if<IntegerValue>(&*operand))
       return attach_site(apply_unary(unary.op, *integer, expression.type.type), expression);
@@ -125,12 +129,14 @@ struct Evaluate {
 
   std::expected<ArithmeticValue, ConstantError> operator()(const BinaryExpression &binary) const {
     const TypeRef result = expression.type.type;
-    const auto lhs = evaluate(*binary.lhs, allows);
+    if (layout && binary.op == expr::BinaryOp::Subtract && is_pointer(binary.lhs->type.type))
+      return evaluate_pointer_difference(expression, *layout);
+    const auto lhs = evaluate(*binary.lhs, allows, layout);
     if (!lhs) return lhs;
     // Skip the right operand if the left one decides the result (C23 6.6p3, 6.5.13p4, 6.5.14p4).
     else if (expr::short_circuits(binary.op, is_nonzero(*lhs)))
       return IntegerValue{binary.op == expr::BinaryOp::LogicalOr, result};
-    const auto rhs = evaluate(*binary.rhs, allows);
+    const auto rhs = evaluate(*binary.rhs, allows, layout);
     if (!rhs) return rhs;
     // The operands of '&&' and '||' keep their own types, so test the right one against zero.
     else if (expr::is_logical_op(binary.op)) return IntegerValue{is_nonzero(*rhs), result};
@@ -141,9 +147,9 @@ struct Evaluate {
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const ConditionalExpression &conditional) const {
-    const auto condition = evaluate(*conditional.condition, allows);
+    const auto condition = evaluate(*conditional.condition, allows, layout);
     if (!condition) return condition;
-    else return evaluate(evaluated_operand(conditional, *condition), allows);
+    else return evaluate(evaluated_operand(conditional, *condition), allows, layout);
   }
 
   std::expected<ArithmeticValue, ConstantError> operator()(const Conversion &conversion) const {
@@ -151,7 +157,7 @@ struct Evaluate {
     // C23 6.6p8 allows a floating or named constant of any arithmetic type as the immediate operand of a cast, even in
     // an integer constant expression.
     const TypeTest operand_test = casts_immediate_constant(conversion) ? is_arithmetic : allows;
-    const auto operand = evaluate(*conversion.operand, operand_test);
+    const auto operand = evaluate(*conversion.operand, operand_test, layout);
     if (!operand) return operand;
     else return attach_site(convert_arithmetic(*operand, expression.type.type), expression);
   }
@@ -171,7 +177,7 @@ struct Evaluate {
   std::expected<ArithmeticValue, ConstantError> operator()(const Node &) const {
     const auto initializer = named_constant_initializer(expression);
     if (!initializer) return std::unexpected(initializer.error());
-    else if (const auto *value = std::get_if<Expression>(*initializer)) return evaluate(*value, allows);
+    else if (const auto *value = std::get_if<Expression>(*initializer)) return evaluate(*value, allows, layout);
     // An empty list holds zero (C23 6.7.10p11). Only arithmetic types reach this overload, because the caller's type
     // test excludes the others.
     else if (const TypeRef type = expression.type.type; is_integer(type)) return IntegerValue{0, type};
@@ -179,9 +185,10 @@ struct Evaluate {
   }
 };
 
-std::expected<ArithmeticValue, ConstantError> evaluate(const Expression &expression, TypeTest allows) {
+std::expected<ArithmeticValue, ConstantError> evaluate(const Expression &expression, TypeTest allows,
+                                                       const DataLayout *layout) {
   if (!allows(expression.type.type)) return constant_error(ConstantErrorCode::NotConstant, expression);
-  else return std::visit(Evaluate{expression, allows}, expression.node);
+  else return std::visit(Evaluate{expression, allows, layout}, expression.node);
 }
 
 // Returns true if the expression is an integer constant expression with the value 0.
@@ -208,14 +215,15 @@ const Expression &evaluated_operand(const ConditionalExpression &conditional,
 }
 
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression) {
-  const auto value = evaluate(expression, is_integer);
+  const auto value = evaluate(expression, is_integer, nullptr);
   if (!value) return std::unexpected(value.error());
   // The is_integer test rules out a FloatingValue, so std::get cannot throw.
   else return std::get<IntegerValue>(*value);
 }
 
-std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const Expression &expression) {
-  return evaluate(expression, is_arithmetic);
+std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const Expression &expression,
+                                                                           const DataLayout &layout) {
+  return evaluate(expression, is_arithmetic, &layout);
 }
 
 std::expected<const Initializer *, ConstantError> named_constant_initializer(const Expression &outer) {

@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <expected>
+#include "core/compile/target/data_layout.hpp"
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/source_site.hpp"
 #include "core/langs/c/types/floating_value.hpp"
@@ -47,8 +48,10 @@ std::unexpected<ConstantError> constant_error(ConstantErrorCode code, const Expr
 // named constant.
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression);
 
-// Evaluate an arithmetic constant expression (C23 6.6p10). Return NotConstant for an operand that 6.6p10 excludes.
-std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const Expression &expression);
+// Evaluate an arithmetic constant expression (C23 6.6p10), also accepting a pointer difference, as C23 6.6p14
+// allows. Return NotConstant for any other operand that 6.6p10 excludes.
+std::expected<ArithmeticValue, ConstantError> evaluate_arithmetic_constant(const Expression &expression,
+                                                                           const DataLayout &layout);
 
 // Returns the operand of a conditional that it evaluates, given the value of its condition (C23 6.5.15p5).
 const Expression &evaluated_operand(const ConditionalExpression &conditional,
