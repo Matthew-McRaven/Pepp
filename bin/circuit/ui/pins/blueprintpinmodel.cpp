@@ -5,45 +5,87 @@
 
 BlueprintPinModel::BlueprintPinModel(QObject *parent) : QAbstractListModel(parent) {}
 
-int BlueprintPinModel::rowCount(const QModelIndex &parent) const {
-  // For list models only the root node (an invalid parent) should return the list's size. For all
-  // other (valid) parents, rowCount() should return 0 so that it does not become a tree model.
-  if (parent.isValid() || _project == nullptr) return 0;
-  const auto library = _project->library();
-  return library->groups().size();
-}
+int BlueprintPinModel::rowCount(const QModelIndex &parent) const { return _pins.size(); }
 
 QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
-  /*if (!index.isValid() || _project == nullptr) return {};
-  const auto library = _project->library();
-  const auto &groups = library->groups();
-  const auto &group = groups.container.at(index.row());
+  if (!index.isValid() || pins.empty()) return {};
+
+  const int row = index.row();
+  const int col = index.column();
+
+  const auto search = _pins.find(row);
+  if (search == _pins.cend()) return {};
+
+  const auto &pin = search->second;
 
   switch (role) {
-  case Role::Name: return QString::fromStdString(group.second->name);
-  case Role::Path: {
-    const auto img = group.second->image;
-    const std::string fname = **_project->find_file(img);
-    // icon.source expects the string to start with qrc:/
-    return "qrc" + QString::fromStdString(fname);
+  case Role::Name: return QString::fromStdString(pin.name());
+  case Role::Id: return pin.pinId().value;
+  case Role::GlobalId: return pin.globalPinId().local_pin_id.value;
+  // case Role::ParentId: return pin.;
+  case Role::PinType: pin.pinType();
+  case Role::PinDirection: pin.pinDirection();
   }
-  case Role::Id: return group.first.value;
-  }*/
 
   //  property not found
   return {};
 }
 
-QHash<int, QByteArray> BlueprintPinModel::roleNames() const { return {{Role::Name, "name"}, {Role::Id, "id"}}; }
+QHash<int, QByteArray> BlueprintPinModel::roleNames() const {
+  return {
+      {Role::Name, "name"},         {Role::Id, "id"},           {Role::ParentId, "parentId"},
+      {Role::GlobalId, "globalId"}, {Role::PinType, "pinType"}, {Role::PinDirection, "pinDirection"},
+  };
+}
 
-/*void BlueprintPinModel::setProject(CircuitProject *project) {
-  if (_project != project) {
-    beginResetModel();
-    _project = project;
-    endResetModel();
-    emit projectChanged();
+bool BlueprintPinModel::setData(const QModelIndex &index, const QVariant &value, int role) {
+  if (!index.isValid()) return {};
+
+  const int row = index.row();
+  const int col = index.column();
+
+  //  Set currently selected if value is true
+  if (role == Role::Selected && value.toBool()) {
+    // setCurrentIndex(index);
+    emit dataChanged(index, index);
   }
-}*/
+
+  // if (_data.setData(DiagramKey{row, col}, value, role)) emit dataChanged(index, index);
+
+  return true;
+}
+Qt::ItemFlags BlueprintPinModel::flags(const QModelIndex &index) const {
+  if (!index.isValid()) return Qt::NoItemFlags;
+
+  return Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable;
+}
+
+const QModelIndex BlueprintPinModel::currentIndex() const { return _current; }
+void BlueprintPinModel::setCurrentIndex(const QModelIndex v) {
+  if (v != _current) {
+    _current = v;
+    emit currentIndexChanged();
+  }
+}
+
+void BlueprintPinModel::insertRowAt(int row, const QString &value) {
+  if (row < 0 || row > _pins.size()) return;
+
+  //  Notify listeners to model of insert change
+  beginInsertRows(QModelIndex(), row, row);
+  _pins.try_emplace(row, value);
+  endInsertRows();
+}
+
+// --- Remove Row ---
+void BlueprintPinModel::removeRowAt(int row) {
+  if (!_pins.contains(row)) return;
+
+  //  Notify listeners to model of removal change
+  beginRemoveRows(QModelIndex(), row, row);
+  _pins.erase(row);
+  endRemoveRows();
+}
 
 /*void BlueprintPinModel::setBlueprint(u32 blueprint) {
   if (_blueprintGroupId.value != blueprint) {
@@ -52,22 +94,5 @@ QHash<int, QByteArray> BlueprintPinModel::roleNames() const { return {{Role::Nam
     createBlueprintList();
 
     emit blueprintChanged();
-  }
-}*/
-
-/*void BlueprintPinModel::createBlueprintList() {
-  if (_blueprintGroupId.value <= 0) return;
-
-  const auto library = _project->library();
-  const auto &groups = library->groups();
-
-  _currentBlueprints.clear();
-  if (const auto group = groups.find(_blueprintGroupId); group != groups.end()) {
-
-    for (const auto types : group->second->members) {
-      auto it = library->blueprints().find(types);
-      if (it == library->blueprints().end()) continue;
-      _currentBlueprints.append(QString::fromStdString(it->second->name));
-    }
   }
 }*/
