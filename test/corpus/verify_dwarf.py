@@ -27,6 +27,8 @@ itself does not run. A program fails if any of these is true:
   - the DW_OP_fbreg of a parameter or local matches no .EQUATE for a slot of that name in the text of `cc -S`
   - a named parameter has no DW_OP_fbreg at -O0
 
+The checks of DW_OP_fbreg skip the runtime, and the others cover it too.
+
 The exit code is 0 if every program passes, 1 if any fails and 2 if a reader is missing.
 """
 
@@ -114,6 +116,8 @@ def compare_locations(dump, assembly, level):
         name = re.search(r"DW_AT_name .* (\S+)$", entry, re.MULTILINE)
         offset = re.search(r"\(DW_OP_fbreg: (-?\d+)\)", entry)
         if "(DW_TAG_subprogram)" in entry: function = name[1]
+        # The assembly holds no function of the runtime.
+        elif f"\n{function}:\n" not in assembly: continue
         elif offset:
             if (name[1], int(offset[1])) not in slots[function]: mislocated.append(name[1])
         # At -O0, every named parameter has a slot.

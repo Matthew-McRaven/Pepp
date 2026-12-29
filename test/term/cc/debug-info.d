@@ -9,6 +9,7 @@
 #run: cc -c -gdwarf-5 return_one.pep
 #run: addr2line -e return_one.o 0x0
 #run: cc -O1 -g -o debug_program divide.c
+#run: readelf --debug-dump=info debug_program
 #run: readelf --debug-dump=frames debug_program
 # The link also loads __divhi3 from compiler-rt.
 #run: cc -O1 -g -g0 -o program divide.c
@@ -32,6 +33,9 @@ main:
  +<[0-9a-f]+> +DW_AT_name +: main
 #...
 0000 => 17
+#...
+ <1><[0-9a-f]+>: Abbrev Number: [0-9]+ \(DW_TAG_subprogram\)
+ +<[0-9a-f]+> +DW_AT_name +: __divhi3
 #...
 [0-9a-f]+ [0-9a-f]+ 00000000 FDE cie=00000000 pc=0*[1-9a-f][0-9a-f]*\.\.[0-9a-f]+
 #...

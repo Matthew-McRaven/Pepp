@@ -28,17 +28,23 @@ struct LinkedOS;
 
 // Returns the archive of Pep/10 objects built from compiler-rt, in a directory laid out like core/crt. An assembly file
 // in compiler-rt/pep10 replaces the C file with the same stem.
-std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const bts::FilesystemProvider &files);
+std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const bts::FilesystemProvider &files,
+                                                                            bool debug_info = false);
 // Like build_pep10_compiler_rt, for libc.
-std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const bts::FilesystemProvider &files);
-// Each returns an archive of compiled-in sources, built on the first call. Throws std::logic_error on a source error.
+std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const bts::FilesystemProvider &files,
+                                                                     bool debug_info = false);
+// Each returns an archive of compiled-in sources without debugging information, built on the first call. Throws
+// std::logic_error on a source error.
 const bts::PackedInputArchive &pep10_compiler_rt();
 const bts::PackedInputArchive &pep10_libc();
 // Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
-std::expected<link::LinkInput, std::string> build_pep10_crt1(const bts::FilesystemProvider &files);
-// The runtime parts added by add_standard_libraries. The startup file is crt1.o.
+std::expected<link::LinkInput, std::string> build_pep10_crt1(const bts::FilesystemProvider &files,
+                                                             bool debug_info = false);
+// The parts of the runtime added by add_standard_libraries, and how to build them. The startup file is crt1.o.
 struct StandardLibraries {
   bool libc = false, compiler_rt = false, os_symbols = false, start_files = false;
+  // If true, build the libraries and crt1.o with debugging information.
+  bool debug_info = false;
 };
 // Returns the link inputs with the selected parts of the runtime added. A null file provider selects the compiled-in
 // runtime. Adding the OS's symbols requires an ok() executable.

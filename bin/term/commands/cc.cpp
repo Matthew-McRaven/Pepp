@@ -424,7 +424,8 @@ int CcTask::run() try {
   StandardLibraries libraries{.libc = default_libraries,
                               .compiler_rt = default_libraries,
                               .os_symbols = default_libraries,
-                              .start_files = !_opts.no_standard_libraries && !_opts.no_start_files};
+                              .start_files = !_opts.no_standard_libraries && !_opts.no_start_files,
+                              .debug_info = _opts.debug_info};
   for (const auto &file : _opts.input_files) {
     const auto language = language_of(file);
     if (language == InputLanguage::None) {
