@@ -351,8 +351,9 @@ void convert_subobjects(TypeRef object, std::span<const u64> indexes, StorageDur
 Initializer convert_parsed_initializer(const ParsedInitializer &parsed, QualifiedType type, StorageDuration duration,
                                        CompileContext &ctx);
 
-// Returns the byte count stored from the front #embed run as one array element, or nullopt if the object is not an
-// integer array or a designator remains. A _Bool array takes each byte as a scalar.
+// Stores the front #embed run, up to the end of the array, as one element, and returns the byte count stored. Returns
+// nullopt if the front item is not a run, a designator remains, or the object is not an array of integers. A _Bool
+// array takes each byte as a scalar.
 std::optional<u64> place_run(TypeRef object, u64 index, std::span<const u64> inner_indexes,
                              std::vector<InitializerElement> &elements, RemainingItems &items, CompileContext &ctx) {
   const auto *array = get_as<ArrayType>(object);

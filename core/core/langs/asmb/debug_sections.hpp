@@ -37,7 +37,7 @@ static inline const auto debugInfoSection = ".debug_info";
 static inline const auto debugLineSection = ".debug_line";
 static inline const auto debugMacroSection = ".debug_macro";
 static inline const auto debugRnglistsSection = ".debug_rnglists";
-// The sections filled by write_debug_info() for every source.
+// The sections required by write_debug_info(). Only assembly source fills .debug_macro.
 static inline const std::array<const char *, 5> debugSections{debugAbbrevSection, debugInfoSection, debugLineSection,
                                                                debugRnglistsSection, debugMacroSection};
 // The call frame information of compiled functions. Assembly source gets no such section.

@@ -28,8 +28,8 @@
 
 namespace pepp::tc::c {
 
-// Appends the code computing an rvalue of integer, pointer or void type, and returns the Ref holding the result, or the
-// null Ref for void. For a record assignment, call, comma operation or '?:', the Ref holds the address of the record.
+// Appends the code computing an rvalue of integer, pointer, void or record type, and returns the Ref holding it. The
+// Ref is null for void, and holds the address of a record.
 tac::Ref lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
@@ -39,7 +39,8 @@ tac::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand
 // of a call's result or a va_arg is aligned to at most max_align.
 tac::Ref lower_record_value(FunctionState &state, const Expression &expression);
 
-// Returns the Ref of a scalar's value, the null Ref for void, or the address of a record or a discarded array lvalue.
+// Returns the Ref of a scalar's value, the null Ref for void, or the address of a record, function or discarded array
+// lvalue.
 tac::Ref lower_any_expression(FunctionState &state, const Expression &expression);
 
 tac::Ref symbol_address(FunctionState &state, bts::StringID symbol);

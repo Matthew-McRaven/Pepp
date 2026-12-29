@@ -117,8 +117,8 @@ std::optional<ParseError> file_scope_storage_error(const DeclarationSpecifiers &
 // Returns an error for 'thread_local' in a block without 'static' or 'extern' (C23 6.7.1p3), or nullopt.
 std::optional<ParseError> thread_local_scope_error(const DeclarationSpecifiers &specifiers,
                                                    const ScopedSymbolTable &symbols);
-// Returns an error at the 'constexpr' for an object of function type, or at object_site for a volatile or restrict
-// element or member (C23 6.7.1p5), or nullopt.
+// Returns an error at the 'constexpr' for a function type, or at the object for a variably modified type or a volatile
+// or restrict element or member (C23 6.7.1p5), otherwise nullopt.
 std::optional<ParseError> constexpr_type_error(const DeclarationSpecifiers &specifiers, QualifiedType type,
                                                SourceSite object_site);
 // Returns an error at the type specifier if a 'constexpr' declaration declares a tag, since an underspecified
@@ -147,12 +147,14 @@ std::optional<Keyword> specifier_keyword_at(const Token &token, const CompileCon
 std::optional<QualifiedType> typedef_type_at(const Token &token, const ScopedSymbolTable &symbols);
 // Returns true if the token is an undiagnosed specifier keyword or typedef name, or starts a GNU attribute.
 bool starts_specifier(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols);
-// <declaration-specifiers> ::= (<gnu-attributes> <declaration-specifier>)+ <gnu-attributes> (C23 6.7)
+// <declaration-specifiers> ::=
+//     (<gnu-attributes> <declaration-specifier>)+ <gnu-attributes> [<attribute-specifier-sequence>] (C23 6.7)
 // Resolve the leading declaration specifiers, rejecting unsupported or conflicting combinations and an invalid _BitInt
 // width.
 DeclarationSpecifiers parse_declaration_specifiers(ParserState &parser);
 
-// <specifier-qualifier-list> ::= (<gnu-attributes> <type-specifier-qualifier>)+ <gnu-attributes> (C23 6.7.2.1)
+// <specifier-qualifier-list> ::=
+//     (<gnu-attributes> <type-specifier-qualifier>)+ <gnu-attributes> [<attribute-specifier-sequence>] (C23 6.7.2.1)
 // Return the leading specifiers as parse_declaration_specifiers does, but reject storage-class and function
 // specifiers, and 'enum' <identifier> <enum-type-specifier> without an enumerator list.
 DeclarationSpecifiers parse_specifier_qualifier_list(ParserState &parser);

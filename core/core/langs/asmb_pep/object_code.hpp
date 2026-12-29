@@ -68,7 +68,7 @@ to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> 
                std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                const pepp::core::symbol::LeafTable &symtab);
 
-// The listing line program is written only if `listing` is non-null.
+// Writes one listing line program per listing.
 asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                        const asmb::IRMemoryAddressTable<Address> &addrs,
                        const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,

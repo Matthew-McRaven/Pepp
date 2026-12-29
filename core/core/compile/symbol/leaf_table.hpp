@@ -32,11 +32,7 @@ class Entry;
  * Language, Yangsun Lee 2017, http://dx.doi.org/10.14257/ijdta.2017.10.7.03
  */
 
-// This version returns to a branch-and-leaf design.
-// For languages without scope, a single symbol table is the correct implementation pattern.
-// For languages with scope, use ScopedMap (ds/scoped_map.hpp).
-// Symbols that have been marked as deleted will have their entries remain in the table, but with a DeletedValue
-// assigned.
+// The symbols of one assembly, indexed by name. A language with nested scopes needs a ScopedMap (ds/scoped_map.hpp).
 class LeafTable : public std::enable_shared_from_this<LeafTable> {
 public:
   using entry_ptr_t = std::shared_ptr<symbol::Entry>;

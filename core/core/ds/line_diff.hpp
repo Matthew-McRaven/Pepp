@@ -40,7 +40,7 @@ struct DiffOpcode {
 
 // The shortest edit script between the lines of two texts, found by the greedy forward search of:
 // E. W. Myers, "An O(ND) Difference Algorithm and Its Variations", Algorithmica 1 (1986), section 3.
-// The search takes O((N+M)D), where D is the number of deleted lines and N/M are input sizes.  It needs O(D^2) memory.
+// The search takes O((N+M)D) time and O(D^2) memory for N and M input lines and D deleted or inserted lines.
 // For large texts with many differences, replace the search with the linear-space refinement of the paper's section 4,
 // as implemented in gnulib's diffseq.h and 3rd-party/zstd/contrib/match_finders/zstd_edist.c. The texts must outlive
 // the diff.

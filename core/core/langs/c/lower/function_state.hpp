@@ -58,7 +58,7 @@ struct FunctionState {
   std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> slots;
   // The address of the size_t slot of each evaluated size expression.
   std::unordered_map<const Expression *, tac::Ref> size_slots;
-  // The number of allocs at the front of the entry block, where promote looks for them.
+  // The number of allocs at the front of the entry block.
   u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.
   std::unordered_map<IdentID, tac::Block *, bts::handle_hash<IdentID>> labels;

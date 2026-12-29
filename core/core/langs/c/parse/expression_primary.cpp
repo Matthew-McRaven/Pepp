@@ -175,9 +175,9 @@ Expression library_function_reference(const Token &token, const BuiltinFunction 
   return reference_to(type, ValueCategory::FunctionDesignator, token, name, function);
 }
 
-// Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
-// undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
-// (C23 6.2.1p7).
+// Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects a
+// typedef name (C23 6.5.1p1), an underspecified identifier inside its own initializer (C23 6.2.1p7), and an undeclared
+// identifier other than the "__builtin_" name of a library function.
 Expression identifier_reference(const Token &token, ParserState &parser) {
   const auto *identifier = parser.symbols.lookup(token.ident_id());
   const auto *builtin = identifier ? nullptr : find_builtin_function(token.text);

@@ -22,22 +22,9 @@
 #include "core/arch/pepx/asmb/pep_dialect.hpp"
 #include "core/langs/asmb/parser.hpp"
 
-/*
- * N= { <argument>, <directive>, <expr_arg>, <expression>, <instruction>, <line>, <statement> }
- * T= { HEX, DECICMAL, COMMA, EMPTY, IDENTIFIER, SYMBOL, DOT, PLUS, MINUS}
- * P= the productions
- *   1. <argument> -> <integer> | IDENTIFIER | STRING | CHAR
- *   2  <expr_arg> -> <integer> | IDENTIFIER
- *      <integer> -> HEX | DECIMAL | (PLUS | MINUS) DECIMAL
- *   3. <expression> -> <expr_arg> (PLUS | MINUS) expr_arg
- *   4. <instruction> -> IDENTIFIER [(<expression> | <argument>) [COMMA IDENTIFIER]]
- *   5. <directive> -> DOT <argument>
- *   6. <macro> - > MACRO <argument> (COMMA ARGUMENT)*
- *   7. <line> -> (<directive> | <instruction> | <macro>) [COMMENT]
- *   8. <statement> -> [SYMBOL] [COMMENT | <line>] EMPTY
- * S= <statement>
- */
 namespace pepp::tc::asmb_pep {
+// Reads the instructions and directives of a Pep dialect. asmb::Parser reads the statement around them.
+// <instruction> ::= <identifier> [<expression> [, <addressing-mode>]]
 struct Parser : asmb::Parser {
   Parser(asmb::Context &ctx, support::SeekableData &&data, const pep::Dialect &dialect = pep::pep10::dialect(),
          support::SourceFileID file = {});

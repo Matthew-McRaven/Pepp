@@ -58,8 +58,8 @@ const Expression &evaluated_operand(const ConditionalExpression &conditional,
                                     const ArithmeticValue &condition) noexcept;
 
 // Returns the initializer of a named constant or compound literal declared 'constexpr' (C23 6.6p6), or of a member
-// access of one (C23 6.6p7). Returns NotConstant for any other expression, and for a union member that the initializer
-// does not set (C23 6.6p16). Parentheses around the expression are allowed.
+// access of one (C23 6.6p7). Looks through parentheses and the implicit conversion reading a structure or union.
+// Returns NotConstant for any other expression, and for a union member that the initializer does not set (C23 6.6p16).
 std::expected<const Initializer *, ConstantError> named_constant_initializer(const Expression &expression);
 
 // Returns true if the expression is 'nullptr', an integer constant expression with the value 0, or such an expression

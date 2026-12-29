@@ -119,7 +119,7 @@ StackSlot create_slot(FunctionState &state, bts::StringID name, const ObjectLayo
   const u32 padding = alignment - memory_alignment;
   tac::Ins alloc = state.builder.new_alloc(pointer, layout.size + padding, memory_alignment, name);
   alloc.set_location(state.builder.current_location());
-  // promote looks for allocs at the front of the entry block.
+  // promote visits only the allocs of the entry block.
   auto &ins = state.entry->ins;
   ins.insert(ins.begin() + state.allocations, alloc);
   ++state.allocations;

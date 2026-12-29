@@ -72,8 +72,9 @@ struct InitializerList;
 
 // An expression converted to the initialized object's type, or a list (C23 6.7.10p1). A braced scalar is only its
 // expression. For an array, the expression is a string literal with the initialized type (C23 6.7.10p15, p16). Its
-// bytes may hold a terminating null past the bound. For an automatic structure or union, the expression has a type
-// compatible with the initialized type (C23 6.7.10p14).
+// bytes may hold a terminating null past the bound. For a structure or union, the expression has a type compatible with
+// the initialized type (C23 6.7.10p14), and is a constant expression if the object is static or 'constexpr' (C23
+// 6.7.10p5).
 using Initializer = std::variant<Expression, InitializerList>;
 
 // An identifier primary expression that designates an object or function (C23 6.5.1).

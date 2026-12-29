@@ -65,8 +65,7 @@ public:
   using Expander = std::function<std::span<Token>(std::span<const Token>)>;
   Substitution(CompileContext &ctx, Expander expand);
 
-  // Returns the replacement list with arguments substituted. Must be passed a macro's whole replacement list or a
-  // __VA_OPT__ operand. Errors cite the expansion directly, since none of its tokens exist yet to supply it.
+  // Returns the replacement list with arguments substituted. Callers must pass the macro's whole replacement list.
   SubstitutedList run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args, ExpansionID expansion);
 
 private:

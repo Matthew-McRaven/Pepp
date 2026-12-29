@@ -46,8 +46,6 @@ struct MachineIR {
   MachineIR(const MachineIR &) = delete;
   MachineIR &operator=(const MachineIR &) = delete;
 
-  // Searches the linked list of attributes for one of the given type.
-  // Must override if you inline an attribute into future IR lines.
   virtual AAttribute *attribute(int type);
 
   // Searches the linked list of attributes for one of the given type.

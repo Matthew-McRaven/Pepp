@@ -138,8 +138,8 @@ std::optional<int> place_of(std::string_view significand) {
   else return std::nullopt;
 }
 
-// Returns true if the digits denote a value of at least one. For an out-of-range conversion, that means overflow
-// rather than underflow.
+// Returns true if the digits denote a value of at least one, so an out-of-range conversion overflowed. Hexadecimal
+// digits also give true for some values from 1/8 up to one (e.g., 0x1p-1), none of them out of range.
 bool is_at_least_one(const Parts &parts) {
   const auto place = place_of(std::string_view(parts.digits).substr(0, parts.digits.find_first_of("eEpP")));
   if (!place) return false;

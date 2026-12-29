@@ -87,7 +87,8 @@ struct Declarator {
   std::optional<Token> name = {};
   // The first chunk is nearest to the name, so apply the last one to the base type first.
   std::vector<DeclaratorChunk> chunks;
-  // The attributes after the name, which appertain to the declared entity (C23 6.7.6p5).
+  // The attributes after the name and any GNU attributes before it, which appertain to the declared entity (C23
+  // 6.7.6p5).
   AttributeSpecifiers attributes = {};
 };
 

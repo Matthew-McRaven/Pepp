@@ -58,7 +58,8 @@ struct ParameterList {
 // <parameter-type-list> ::= <parameter-list> [',' '...'] | '...' (C23 6.7.6)
 // <parameter-list> ::= <parameter-declaration> (',' <parameter-declaration>)* (C23 6.7.6)
 // <parameter-declaration> ::=
-//     <declaration-specifiers> (<declarator> | [<abstract-declarator>]) <gnu-attributes> (C23 6.7.6)
+//     [<attribute-specifier-sequence>] <declaration-specifiers> (<declarator> | [<abstract-declarator>])
+//     <gnu-attributes> (C23 6.7.6)
 // Consume an optional <parameter-type-list> and its ')', and return the parameter list. The caller must have consumed
 // the '('.
 ParameterList parse_parameter_type_list(ParserState &parser);

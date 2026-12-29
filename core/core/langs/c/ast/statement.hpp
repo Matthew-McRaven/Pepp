@@ -119,7 +119,8 @@ using Label = std::variant<CaseLabel, DefaultLabel, IdentID>;
 // A labeled statement (C23 6.8.1p1).
 struct LabeledStatement {
   Label label;
-  // Owned by the long arena. Null, meaning a null statement, where a declaration or '}' follows (C23 6.8.2p2).
+  // Owned by the long arena. Null, meaning a null statement, if a declaration, a '}' or the attributes of the next
+  // block item follow the label (C23 6.8.2p2).
   const Statement *substatement;
 };
 
@@ -141,7 +142,7 @@ using StatementNode =
                  BreakStatement, ContinueStatement>;
 
 struct Statement {
-  // The first token.
+  // The first token after any attributes.
   SourceSite site;
   StatementNode node;
 };

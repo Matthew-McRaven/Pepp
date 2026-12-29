@@ -303,7 +303,8 @@ bool has_qualified_element_or_member(QualifiedType type, QualifierTest test) noe
 // Returns true for a structure ending in a flexible array member, and for a union containing such a structure,
 // directly or through nested unions (C23 6.7.2.1p3).
 bool has_flexible_array_member(TypeRef type) noexcept;
-// Returns the direct member with the name, searching into anonymous members, or null if there is none.
+// Returns the direct member with the name, the direct anonymous member containing it at any depth, or null if neither
+// exists.
 const Member *find_member(const RecordType &record, IdentID name) noexcept;
 // Returns the position of the member in the record's members().
 u64 member_index(const RecordType &record, const Member &member) noexcept;

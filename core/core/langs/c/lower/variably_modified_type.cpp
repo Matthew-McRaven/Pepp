@@ -68,7 +68,7 @@ tac::Ref lower_type_size(FunctionState &state, TypeRef type) {
   const tac::Ref element_size = lower_type_size(state, array.element.type);
   if (tac::integer_constant(state.fn, element_size) == 1) return count;
   const auto cls = tac::integer_class(state.layout(), state.layout().size_type).value();
-  // Put a constant operand second, as canonicalize_constants() does.
+  // Put a constant operand second, as global value numbering does.
   if (array.count) return state.builder.append_instruction(tac::Opcode::Mul, cls, {element_size, count});
   else return state.builder.append_instruction(tac::Opcode::Mul, cls, {count, element_size});
 }

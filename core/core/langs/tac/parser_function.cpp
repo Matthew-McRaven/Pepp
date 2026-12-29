@@ -360,7 +360,7 @@ support::SourceLocation Parser::parse_source_location() {
 
 u32 Parser::parse_line_or_column() {
   const Token &next = _cursor.peek();
-  // An Int stores a negative value in two's complement, which exceeds Location::MAX.
+  // An IntegerConstant stores a negative value in two's complement, which exceeds Location::MAX.
   if (next.category != TokenCategory::IntegerConstant || next.value == 0 || next.value > support::Location::MAX)
     throw missing(NullaryError::LineColumn_Expected);
   return static_cast<u32>(_cursor.advance().value);

@@ -36,7 +36,7 @@ pepp::link::LinkContext pepp::link::do_link(LinkOptions &&options) {
   ret.script = std::move(script);
   for (const auto &input : inputs) ret.input_names.push_back(input_file_name(input.source));
   if (ret.diagnostics.count(Severity::Fatal) > 0) return ret;
-  // TODO: the options other than inputs and entry are ignored until their passes exist.
+  // TODO: apply section_start, emulation, exclude_libs and retain_symbols, which have no effect yet.
   /*
    * Construct PackedInputElfGroup
    */

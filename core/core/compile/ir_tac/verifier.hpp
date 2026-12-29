@@ -109,8 +109,8 @@ struct FieldSite {
   u32 index = 0;
 };
 
-// What breaks a rule. A Block stands for its parameters. std::monostate stands for a function, signature, section or
-// symbol.
+// What breaks a rule. A Block stands for itself or its parameters, depending on the code. std::monostate stands for a
+// function, signature, section or symbol.
 using VerifierErrorSubject = std::variant<std::monostate, const Block *, ProgramPoint, DataItemSite, FieldSite>;
 
 // Where a Module or one of its definitions breaks a rule.

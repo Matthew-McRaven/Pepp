@@ -54,7 +54,7 @@ enum class TokenFlag : u8 {
 };
 consteval void is_bitflags(TokenFlag);
 
-// The base class for arena-allocated tokens. It is POD so that it is trivially destructible.
+// The base class for arena-allocated tokens. A derived token must be trivially destructible (see BufferToken).
 struct TokenHeader {
   TokenCategory category = TokenCategory::Invalid;
   u8 flags = 0;

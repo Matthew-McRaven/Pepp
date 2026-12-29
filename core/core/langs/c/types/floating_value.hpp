@@ -36,8 +36,8 @@ using ArithmeticValue = std::variant<IntegerValue, FloatingValue>;
 bool is_nonzero(const ArithmeticValue &value) noexcept;
 
 // Convert the value to another arithmetic type (C23 6.3.1.2 to 6.3.1.5), rounding a floating result to nearest (C23
-// F.8.2p1). Return Overflow if a floating value is infinite or NaN, or its integral part is outside the range of an
-// integer target other than _Bool (C23 6.3.1.4p1, F.4p1).
+// F.8.2p1). For an integer target other than _Bool, return Overflow if a floating value is infinite or NaN, or if its
+// integral part is out of range (C23 6.3.1.4p1, F.4p1).
 std::expected<ArithmeticValue, IntegerError> convert_arithmetic(ArithmeticValue value, TypeRef target) noexcept;
 
 // Apply a unary operator to an operand already converted as `unary_operand_types` chooses (C23 6.5.3.3). Callers must
