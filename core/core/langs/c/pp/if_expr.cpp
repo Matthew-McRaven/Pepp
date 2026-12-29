@@ -41,7 +41,7 @@
 #include <algorithm>
 #include <utility>
 #include "core/langs/c/lex/constant_integer.hpp"
-#include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/lex/token_operator.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 #include "core/math/bitmanip/mask.hpp"
