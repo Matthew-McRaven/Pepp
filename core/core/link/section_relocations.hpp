@@ -40,7 +40,7 @@ template <ElfBits B, ElfEndian E>
 std::optional<u64> relocation_target_address(const LinkView<B, E> &link, const bts::PackedSymbolReader<B, E> &symtab,
                                              bts::ElfFileID file, u32 index) {
   if (index == 0) return 0;
-  const auto id = link.inputs.find(file, index);
+  const auto id = link.input_symbols.find(file, index);
 
   // Contains no local definitions
   if (const auto at = input_symbol_definition(link, file, symtab.get_symbol(index)); !id)
@@ -58,7 +58,7 @@ template <ElfBits B, ElfEndian E>
 std::optional<InputSymbolID> undefined_reference(const LinkView<B, E> &link,
                                                  const bts::PackedSymbolReader<B, E> &symtab, bts::ElfFileID file,
                                                  u32 index) {
-  if (const auto id = link.inputs.find(file, index); index == 0) return std::nullopt;
+  if (const auto id = link.input_symbols.find(file, index); index == 0) return std::nullopt;
   else if (!id || link.symbols.symbol(link.symbols.of(*id)).owner) return std::nullopt;
   else if (symtab.get_symbol(index).st_bind() == bts::SymbolBinding::STB_WEAK) return std::nullopt;
   else return id;

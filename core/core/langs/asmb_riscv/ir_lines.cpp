@@ -28,7 +28,7 @@ const pepp::tc::AAttribute *pepp::tc::asmb_riscv::IntegerInstruction::attribute(
 
 int pepp::tc::asmb_riscv::IntegerInstruction::type() const { return TYPE; }
 
-std::optional<u64> pepp::tc::asmb_riscv::IntegerInstruction::object_size(u64) const { return far ? 8 : 4; }
+std::optional<u64> pepp::tc::asmb_riscv::IntegerInstruction::object_code_size(u64) const { return far ? 8 : 4; }
 
 pepp::tc::asmb_riscv::SymbolDirective::SymbolDirective(Which which, Argument arg) : which(which), argument(arg) {}
 

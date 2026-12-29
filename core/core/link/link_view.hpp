@@ -39,8 +39,8 @@ struct OutputSymbolDefinition {
 template <ElfBits B, ElfEndian E> struct LinkView {
   const bts::PackedInputElfGroup<B, E> &group;
   // Indexed by file ID.
-  std::span<const Liveness> files;
-  const InputSymbols &inputs;
+  std::span<const Liveness> liveness;
+  const InputSymbols &input_symbols;
   const ResolvedSymbols &symbols;
   const SectionPlacements &placements;
   // Indexed by OutputSectionID. Index 0 is null. Creating the output sets each shndx, so the descriptions cannot be

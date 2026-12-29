@@ -31,7 +31,7 @@ struct TestLine : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::FirstUser);
   explicit TestLine(u8 opcode, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0) : opcode(opcode), rd(rd), rs1(rs1), rs2(rs2) {}
   int type() const override { return TYPE; }
-  std::optional<u64> object_size(u64) const override { return size; }
+  std::optional<u64> object_code_size(u64) const override { return size; }
   u8 opcode, rd, rs1, rs2;
   // Register masks, then a size in bytes.
   u8 read = 0, written = 0, size = 0;

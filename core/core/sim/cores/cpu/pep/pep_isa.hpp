@@ -145,7 +145,7 @@ private:
   // Override this value once our id is known.
   Operation _op_data = Operation(Operation::Type::Standard, Operation::Kind::data, Device::ID{0});
 
-  void handle(pep::Operation opcode);
+  void handle(pep::Operation op);
   const ClockSource *_clk = nullptr;
 };
 

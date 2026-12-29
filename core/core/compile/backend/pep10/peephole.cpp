@@ -112,7 +112,7 @@ std::vector<std::vector<u8>> branch_sequences() {
   std::vector<std::vector<u8>> ret;
   for (std::size_t opcode = 0; opcode < pep::pep10::opcode_plane.size(); ++opcode) {
     const pep::Operation operation = pep::pep10::opcode_plane[opcode];
-    if (operation.addr_mode == pep::AddrMode::I && is_branch(asmb_pep::control_flow_of(operation.opcode)))
+    if (operation.addr_mode == pep::AddrMode::I && is_branch(asmb_pep::control_flow_of(operation.behavior)))
       ret.push_back({static_cast<u8>(opcode)});
   }
   return ret;

@@ -39,9 +39,9 @@ struct LinkContext {
   std::vector<std::string> input_names;
   // Concatenated contents of parsed input linker scripts in input order.
   tc::ldscript::Script script;
-  InputSymbols inputs;
+  InputSymbols input_symbols;
   // Indexed by file ID. Index 0 is unused.
-  std::vector<Liveness> files;
+  std::vector<Liveness> liveness;
   ResolvedSymbols symbols;
   // Indexed by SymbolID. Empty until resolved_symbol_definitions runs after layout.
   std::vector<OutputSymbolDefinition> definitions;

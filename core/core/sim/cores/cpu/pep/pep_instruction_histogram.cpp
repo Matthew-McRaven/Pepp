@@ -37,6 +37,6 @@ void PepInstructionHistogram::add(const tvm::TraceBuffer::CursorRange &range) {
     const u8 is = _replay.read_is();
     _window.push(is);
     _histogram.add(_window.newest_first());
-    if (pep::is_control_transfer((*_isa.opcodes)[is].opcode)) _window.clear();
+    if (pep::is_control_transfer((*_isa.opcodes)[is].behavior)) _window.clear();
   }
 }

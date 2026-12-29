@@ -10,7 +10,7 @@ const pepp::tc::AAttribute *pepp::tc::AlignDirective::attribute(int type) const 
   else return MachineIR::attribute(type);
 }
 
-std::optional<u64> pepp::tc::AlignDirective::object_size(u64 base_address) const {
+std::optional<u64> pepp::tc::AlignDirective::object_code_size(u64 base_address) const {
   u64 value = argument.immediate_value();
   u64 align;
   switch (which) {
@@ -29,7 +29,7 @@ const pepp::tc::AAttribute *pepp::tc::LiteralDirective::attribute(int type) cons
 
 pepp::tc::LiteralDirective::LiteralDirective(Which kind, Argument arg) : which(kind), argument(arg) {}
 
-std::optional<u64> pepp::tc::LiteralDirective::object_size(u64) const {
+std::optional<u64> pepp::tc::LiteralDirective::object_code_size(u64) const {
   switch (which) {
   case Which::ASCII: return serialized_size(argument.operand);
   case Which::Byte1: return 1;
@@ -50,7 +50,7 @@ const pepp::tc::AAttribute *pepp::tc::BlockDirective::attribute(int type) const 
 
 pepp::tc::BlockDirective::BlockDirective(Argument arg) : argument(arg) {}
 
-std::optional<u64> pepp::tc::BlockDirective::object_size(u64) const { return argument.immediate_value(); }
+std::optional<u64> pepp::tc::BlockDirective::object_code_size(u64) const { return argument.immediate_value(); }
 
 int pepp::tc::BlockDirective::type() const { return TYPE; }
 

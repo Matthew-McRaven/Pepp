@@ -68,8 +68,8 @@ template <ElfBits B, ElfEndian E> InputSummary summarize_inputs(const LinkView<B
   for (u32 it = 1; it < link.symbols.size(); ++it) {
     const auto owner = link.symbols.symbol(SymbolID(it)).owner;
     if (const auto definition = link.definitions[it]; !owner || !definition || definition.absolute) continue;
-    const auto at = link.inputs.handle_of(owner);
-    const bts::PackedSymbolReader<B, E> symtab(link.group.file(at.file), link.inputs.symtab_of(at.file));
+    const auto at = link.input_symbols.handle_of(owner);
+    const bts::PackedSymbolReader<B, E> symtab(link.group.file(at.file), link.input_symbols.symtab_of(at.file));
     ret.defined_in[it] = selection.position({at.file, symtab.get_symbol(at.index).st_shndx});
   }
   return ret;

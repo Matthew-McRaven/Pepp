@@ -126,7 +126,8 @@ inline std::unique_ptr<asmb::Context> select_code(const tac::Function &fn, const
   CHECK(fixture.ctx->lines().empty());
   selector.select_function(assignment.registers);
   u32 code_size = 0;
-  for (const MachineIR *line : fixture.ctx->lines()) code_size += static_cast<u32>(line->object_size(0).value_or(0));
+  for (const MachineIR *line : fixture.ctx->lines())
+    code_size += static_cast<u32>(line->object_code_size(0).value_or(0));
   CHECK(dry_run_size == code_size);
   check_cfa_offsets(fixture.ctx->lines());
   backend::pep10::append_slot_equates(fn, module, frame, fixture.labels, fixture.streamer);

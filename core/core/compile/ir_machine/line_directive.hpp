@@ -15,7 +15,7 @@ struct AlignDirective : public MachineIR {
   enum class Which { ByteCount, Pow2 } which;
   explicit AlignDirective(Which kind, Argument arg);
   const AAttribute *attribute(int type) const override;
-  std::optional<u64> object_size(u64 base_address) const override;
+  std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
   Argument argument;
 };
@@ -26,7 +26,7 @@ struct LiteralDirective : public MachineIR { // ASCII, byte, word
   enum class Which { ASCII, Byte1, Byte2, Byte4, Address2 } which;
   LiteralDirective(Which kind, Argument arg);
   const AAttribute *attribute(int type) const override;
-  std::optional<u64> object_size(u64 base_address) const override;
+  std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
   Argument argument;
 };
@@ -35,7 +35,7 @@ struct BlockDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::BlockDirective);
   explicit BlockDirective(Argument arg);
   const AAttribute *attribute(int type) const override;
-  std::optional<u64> object_size(u64 base_address) const override;
+  std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
   Argument argument;
 };
@@ -105,7 +105,7 @@ struct LocDirective : public MachineIR {
   std::optional<u32> column;
 };
 
-// The size of a symbol (e.g., `.SIZE f, .-f`). Has no object_size(), so that a label targets the next line.
+// The size of a symbol (e.g., `.SIZE f, .-f`). Has no object_code_size(), so that a label targets the next line.
 struct SizeDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::SizeDirective);
   SizeDirective(core::symbol::Entry *symbol, Argument size);

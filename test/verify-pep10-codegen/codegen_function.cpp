@@ -46,7 +46,7 @@ define @f(%n: i16) -> i16 {
   u32 cost = 0, labels = 0;
   for (const MachineIR *line : ctx.lines()) {
     if (line->type() == SymbolLine::TYPE) ++labels;
-    cost += static_cast<u32>(line->object_size(0).value_or(0)) * (labels == 2 ? 10 : 1);
+    cost += static_cast<u32>(line->object_code_size(0).value_or(0)) * (labels == 2 ? 10 : 1);
   }
   CHECK(assignment.cost == static_cast<float>(cost));
   CHECK(assignment.optimal);

@@ -46,7 +46,7 @@ pepp::link::LinkContext pepp::link::do_link(LinkOptions &&options) {
   // Without an ELF, every input is empty or bad. Choose an arbitrary input type to avoid a null group.
   if (detected) ret.group = std::move(*detected);
   else ret.group = std::make_unique<bts::PackedInputElfGroup<bts::ElfBits::b32, bts::ElfEndian::le>>();
-  if (!populate_group(ret.diagnostics, ret.group, std::move(inputs), ret.files)) return ret;
+  if (!populate_group(ret.diagnostics, ret.group, std::move(inputs), ret.liveness)) return ret;
   else if (!detected) {
     ret.diagnostics.add({Severity::Fatal, LinkCode::NoInputs});
     return ret;

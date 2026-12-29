@@ -223,7 +223,7 @@ std::string PepISA3CPU::stringize_next_instruction() const {
   // Very slow linear-scan over instruction set. Since stringiz-ing is already slow, we are ignoring the consequences
   const auto *row = pep::row_of(_isa->instructions, is);
   const auto &op = _opcodes[is];
-  if (!row || op.opcode == B::INVALID || op.opcode == B::UNIMPL)
+  if (!row || op.behavior == B::INVALID || op.behavior == B::UNIMPL)
     return fmt::format("{:04X}  {:02X}      <illegal>", pc, is);
 
   if (row->low_bits == pep::LowBitSpecifiers::None) return fmt::format("{:04X}  {:02X}      {}", pc, is, row->mnemonic);
@@ -264,16 +264,16 @@ u8 PepISA3CPU::read_packed_csr() const { return _csrs->read_packed(); }
 
 void PepISA3CPU::write_packed_csr(u8 value) { _csrs->write_packed(value); }
 
-void PepISA3CPU::handle(Op opcode) {
+void PepISA3CPU::handle(Op op) {
   using BC = BranchCondition;
   using enum pep::SharedOpBehavior;
-  const auto operand_addr = [&] { return decode_op_addr(this, opcode.addr_mode); };
-  const auto operand_value_word = [&] { return decode_op_value_word(this, opcode.addr_mode); };
-  const auto operand_value_byte = [&] { return decode_op_value_byte(this, opcode.addr_mode); };
+  const auto operand_addr = [&] { return decode_op_addr(this, op.addr_mode); };
+  const auto operand_value_word = [&] { return decode_op_value_word(this, op.addr_mode); };
+  const auto operand_value_byte = [&] { return decode_op_value_byte(this, op.addr_mode); };
   // One switch over the whole behavior enum rather than two, which is significantly faster than a monadic/dyadic split.
   // However, we can't preload operand anymore, so we need a small lambda to defer reading it until we've figured out if
   // the insruction is dyadic or not.
-  switch (opcode.opcode) {
+  switch (op.behavior) {
   case UNIMPL: return unimpl_handler(this);
   case STOP: return handle_stop(this);
   case RET: return handle_ret(this);
@@ -284,42 +284,42 @@ void PepISA3CPU::handle(Op opcode) {
   case MOVSPA: return handle_movspa(this);
   case MOVASP: return handle_movasp(this);
   case HW_NOP: return handle_nop(this);
-  case NEG: return handle_negr(this, opcode.target);
-  case ASL: return handle_aslr(this, opcode.target);
-  case ASR: return handle_asrr(this, opcode.target);
-  case NOT: return handle_notr(this, opcode.target);
-  case ROL: return handle_rolr(this, opcode.target);
-  case ROR: return handle_rorr(this, opcode.target);
+  case NEG: return handle_negr(this, op.target);
+  case ASL: return handle_aslr(this, op.target);
+  case ASR: return handle_asrr(this, op.target);
+  case NOT: return handle_notr(this, op.target);
+  case ROL: return handle_rolr(this, op.target);
+  case ROR: return handle_rorr(this, op.target);
   case SCALL: return handle_scall(this);
   // A nonunary first reads OS. PC then points to first byte of subsequent instruction.
   case NONUNARY_TRAP: operand_value_word(); [[fallthrough]];
   case UNARY_TRAP: return handle_trap(this);
-  case BR: return handle_unconditional_branch(this, opcode, operand_value_word());
-  case BRLE: return handle_branch(this, opcode, BC::LE, operand_value_word());
-  case BRLT: return handle_branch(this, opcode, BC::LT, operand_value_word());
-  case BREQ: return handle_branch(this, opcode, BC::EQ, operand_value_word());
-  case BRNE: return handle_branch(this, opcode, BC::NE, operand_value_word());
-  case BRGE: return handle_branch(this, opcode, BC::GE, operand_value_word());
-  case BRGT: return handle_branch(this, opcode, BC::GT, operand_value_word());
-  case BRV: return handle_branch(this, opcode, BC::V, operand_value_word());
-  case BRC: return handle_branch(this, opcode, BC::C, operand_value_word());
-  case CALL: return handle_call(this, opcode, operand_value_word());
-  case ADDSP: return handle_addsp(this, opcode, operand_value_word());
-  case SUBSP: return handle_subsp(this, opcode, operand_value_word());
-  case ADD: return handle_addr(this, opcode, operand_value_word());
-  case SUB: return handle_subr<false>(this, opcode, operand_value_word());
-  case SUB_PEP9: return handle_subr<true>(this, opcode, operand_value_word());
-  case AND: return handle_bitopr(this, opcode, Bitop::AND, operand_value_word());
-  case OR: return handle_bitopr(this, opcode, Bitop::OR, operand_value_word());
-  case XOR: return handle_bitopr(this, opcode, Bitop::XOR, operand_value_word());
-  case CPW: return handle_cpwr<false>(this, opcode, operand_value_word());
-  case CPW_PEP9: return handle_cpwr<true>(this, opcode, operand_value_word());
-  case CPB: return handle_cpbr(this, opcode, operand_value_byte());
-  case LDW: return handle_ldwr(this, opcode, operand_value_word());
-  case LDB: return handle_ldbr<false>(this, opcode, operand_value_byte());
-  case LDB_PEP9: return handle_ldbr<true>(this, opcode, operand_value_byte());
-  case STW: return handle_stwr(this, opcode, operand_addr());
-  case STB: return handle_stbr(this, opcode, operand_addr());
+  case BR: return handle_unconditional_branch(this, op, operand_value_word());
+  case BRLE: return handle_branch(this, op, BC::LE, operand_value_word());
+  case BRLT: return handle_branch(this, op, BC::LT, operand_value_word());
+  case BREQ: return handle_branch(this, op, BC::EQ, operand_value_word());
+  case BRNE: return handle_branch(this, op, BC::NE, operand_value_word());
+  case BRGE: return handle_branch(this, op, BC::GE, operand_value_word());
+  case BRGT: return handle_branch(this, op, BC::GT, operand_value_word());
+  case BRV: return handle_branch(this, op, BC::V, operand_value_word());
+  case BRC: return handle_branch(this, op, BC::C, operand_value_word());
+  case CALL: return handle_call(this, op, operand_value_word());
+  case ADDSP: return handle_addsp(this, op, operand_value_word());
+  case SUBSP: return handle_subsp(this, op, operand_value_word());
+  case ADD: return handle_addr(this, op, operand_value_word());
+  case SUB: return handle_subr<false>(this, op, operand_value_word());
+  case SUB_PEP9: return handle_subr<true>(this, op, operand_value_word());
+  case AND: return handle_bitopr(this, op, Bitop::AND, operand_value_word());
+  case OR: return handle_bitopr(this, op, Bitop::OR, operand_value_word());
+  case XOR: return handle_bitopr(this, op, Bitop::XOR, operand_value_word());
+  case CPW: return handle_cpwr<false>(this, op, operand_value_word());
+  case CPW_PEP9: return handle_cpwr<true>(this, op, operand_value_word());
+  case CPB: return handle_cpbr(this, op, operand_value_byte());
+  case LDW: return handle_ldwr(this, op, operand_value_word());
+  case LDB: return handle_ldbr<false>(this, op, operand_value_byte());
+  case LDB_PEP9: return handle_ldbr<true>(this, op, operand_value_byte());
+  case STW: return handle_stwr(this, op, operand_addr());
+  case STB: return handle_stbr(this, op, operand_addr());
   default: throw std::logic_error("Unknown opcode behavior");
   }
 }

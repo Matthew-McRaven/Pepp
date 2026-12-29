@@ -62,8 +62,8 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
   // to use the linker's resolved symbols instead.
   for (u32 id = 1; id <= link.group.size(); ++id) {
     const ElfFileID file(id);
-    const auto index = link.inputs.symtab_of(file);
-    if (index == 0 || link.files[id] != Liveness::Live) continue;
+    const auto index = link.input_symbols.symtab_of(file);
+    if (index == 0 || link.liveness[id] != Liveness::Live) continue;
     const PackedSymbolReader<B, E> symtab(link.group.file(file), index);
     const u32 first_global = std::min<u32>(link.group.file(file).section_headers[index].sh_info, symtab.symbol_count());
     for (const auto symbol : symtab | std::views::take(first_global) | std::views::drop(1)) {
@@ -80,8 +80,8 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
     const auto owner = link.symbols.symbol(id).owner;
     // Write a symbol that forwards to another (e.g., foo@V to foo) once, under the other's name.
     if (!owner || link.symbols.of(owner) != id) continue;
-    const auto at = link.inputs.handle_of(owner);
-    const PackedSymbolReader<B, E> symtab(link.group.file(at.file), link.inputs.symtab_of(at.file));
+    const auto at = link.input_symbols.handle_of(owner);
+    const PackedSymbolReader<B, E> symtab(link.group.file(at.file), link.input_symbols.symtab_of(at.file));
     auto symbol = symtab.get_symbol(at.index);
     symbol.set_visibility(static_cast<SymbolVisibility>(link.symbols.symbol(id).visibility));
     copy(symbol, link.symbols.name(id), link.definitions[it]);
