@@ -34,6 +34,8 @@ public:
   // Returns temporaries in increasing TmpID order. After a terminator, they are those of Liveness::live_out(), which
   // include the terminator's arguments.
   std::span<const tac::TmpID> live_after(tac::ProgramPoint point) const;
+  // Returns the temporaries of Liveness::live_in(), in increasing TmpID order.
+  std::span<const tac::TmpID> live_in(const tac::Block &block) const;
 
 private:
   // Indexed by Block::id. The position of the block's first instruction or terminator, counting instructions and
@@ -41,6 +43,8 @@ private:
   std::vector<u32> _first_positions;
   // Indexed by position.
   bts::VecGraph<tac::TmpID> _live_after;
+  // Indexed by Block::id.
+  bts::VecGraph<tac::TmpID> _live_in;
 };
 
 } // namespace pepp::tc::regalloc

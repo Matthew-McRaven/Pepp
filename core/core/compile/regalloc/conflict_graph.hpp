@@ -41,13 +41,12 @@ struct ConflictGraph {
   bts::UndirectedGraph graph;
 };
 
-// The graph's indices are positions in the list, and an edge joins two temporaries that cannot share storage. An
-// operand that dies at an instruction does not conflict with that instruction's result. Callers must pass each
-// temporary once, and a function in out-of-SSA form with its InstructionCFG and liveness.
+// Returns a graph of positions in the list, whose edges join temporaries that cannot share storage. Callers must pass
+// each temporary once.
 bts::UndirectedGraph build_tmp_conflict_graph(const tac::Function &fn, const InstructionCFG &cfg,
                                               const InstructionLiveness &liveness, std::span<const tac::TmpID> tmps);
 
-// Returns the positions of the temporaries each listed one is copied to or from, by decreasing total loop_weight().
+// Returns the positions copied to or from each temporary, block arguments included, by decreasing total loop_weight().
 std::vector<std::vector<u32>> find_copy_hints(const tac::Function &fn, const tac::LoopInfo &loops,
                                               std::span<const tac::TmpID> tmps);
 

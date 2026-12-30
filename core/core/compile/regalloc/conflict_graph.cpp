@@ -52,12 +52,6 @@ std::vector<std::optional<u32>> tmp_positions(const tac::Function &fn, std::span
   return ret;
 }
 
-// Adds an edge between every two of the variables.
-void add_clique(bts::UndirectedGraph &graph, std::span<const u32> variables) {
-  for (std::size_t i = 0; i < variables.size(); ++i)
-    for (const u32 other : variables.subspan(i + 1)) graph.add_edge(variables[i], other);
-}
-
 void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive, std::size_t variable_count) {
   // Indexed by vertex. The position of its first variable, counting the variables of all vertices in order.
   std::vector<u32> first_entries(cfg.graph.size());
@@ -95,24 +89,29 @@ void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive,
 bts::UndirectedGraph build_tmp_conflict_graph(const tac::Function &fn, const InstructionCFG &cfg,
                                               const InstructionLiveness &liveness, std::span<const tac::TmpID> tmps) {
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
-  // The listed temporaries holding a value at the current vertex, or on entry.
-  std::vector<u32> clique;
-  const auto add_tmp = [&](tac::TmpID tmp) {
-    if (const std::optional<u32> position = positions[tmp.value]) clique.push_back(*position);
+  bts::UndirectedGraph ret(tmps.size());
+  // Adds an edge between a temporary receiving a value and each temporary in a list.
+  const auto add_edges = [&](tac::TmpID written, std::span<const tac::TmpID> others) {
+    const std::optional<u32> position = positions[written.value];
+    if (!position) return;
+    for (const tac::TmpID other : others)
+      if (const std::optional<u32> to = positions[other.value]) ret.add_edge(*position, *to);
   };
 
-  bts::UndirectedGraph ret(tmps.size());
-  // Every parameter holds a value on entry without an instruction writing it, so add their edges before the walk.
-  if (const tac::Block *entry = fn.entry()) std::ranges::for_each(entry->params, add_tmp);
-  add_clique(ret, clique);
-
-  for (const tac::ProgramPoint point : cfg.points) {
-    clique.clear();
-    std::ranges::for_each(liveness.live_after(point), add_tmp);
-    // Add the result even if nothing reads it, since writing it still overwrites its storage.
-    if (const tac::Ins *ins = point.ins(); ins && ins->to.is_tmp()) add_tmp(ins->to.tmp_id());
-    add_clique(ret, clique);
+  // Of two temporaries live at one point, one is live where the other is written, so only writes need edges.
+  for (const tac::Block *block : fn.blocks) {
+    for (const tac::TmpID param : block->params) {
+      add_edges(param, block->params);
+      add_edges(param, liveness.live_in(*block));
+    }
   }
+  // Undefined values are never written, but live from the start of the function.
+  const std::span<const tac::TmpID> live_at_entry = liveness.live_in(*fn.entry());
+  for (const tac::TmpID tmp : live_at_entry) add_edges(tmp, live_at_entry);
+  // An unread result still overwrites its storage, so give every result its edges.
+  for (const tac::ProgramPoint point : cfg.points)
+    if (const tac::Ins *ins = point.ins(); ins && ins->to.is_tmp())
+      add_edges(ins->to.tmp_id(), liveness.live_after(point));
   return ret;
 }
 
@@ -121,15 +120,20 @@ std::vector<std::vector<u32>> find_copy_hints(const tac::Function &fn, const tac
   const std::vector<std::optional<u32>> positions = tmp_positions(fn, tmps);
   // Indexed by position. Maps the position of each temporary at the other end of a copy to the weight of those copies.
   std::vector<std::map<u32, float>> weights(tmps.size());
-  for (const tac::Block *block : fn.blocks)
-    for (const tac::Ins &ins : block->ins) {
-      if (ins.op.opcode != tac::Opcode::Copy || !ins.args[0].is_tmp()) continue;
-      const std::optional<u32> from = positions[ins.args[0].tmp_id().value], to = positions[ins.to.tmp_id().value];
-      if (!from || !to) continue;
-      const auto weight = static_cast<float>(loops.loop_weight(block));
+  for (const tac::Block *block : fn.blocks) {
+    const auto weight = static_cast<float>(loops.loop_weight(block));
+    const auto add_copy = [&](tac::Ref result, tac::Ref operand) {
+      if (!result.is_tmp() || !operand.is_tmp()) return;
+      const std::optional<u32> from = positions[operand.index], to = positions[result.index];
+      if (!from || !to || from == to) return;
       weights[*from][*to] += weight;
       weights[*to][*from] += weight;
-    }
+    };
+    for (const tac::Ins &ins : block->ins)
+      if (ins.op.opcode == tac::Opcode::Copy) add_copy(ins.to, ins.args[0]);
+    for (const auto &[successor, args] : block->terminator.successors)
+      for (std::size_t i = 0; i < args.size(); ++i) add_copy(tac::Ref::tmp(successor->params[i]), args[i]);
+  }
 
   std::vector<std::vector<u32>> ret(tmps.size());
   for (std::size_t i = 0; i < ret.size(); ++i) {
