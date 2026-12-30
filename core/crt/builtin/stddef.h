@@ -28,9 +28,10 @@
 typedef __PTRDIFF_TYPE__ ptrdiff_t;
 typedef __WCHAR_TYPE__ wchar_t;
 
-// On Pep/10 and RV32, no type is aligned more strictly than long long.
 #if __STDC_VERSION__ >= 201112L
-typedef long long max_align_t;
+typedef struct {
+  _Alignas(__BIGGEST_ALIGNMENT__) long long __max_align_ll;
+} max_align_t;
 #endif
 
 #define NULL ((void *)0)

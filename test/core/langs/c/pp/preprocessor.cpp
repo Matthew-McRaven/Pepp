@@ -116,9 +116,11 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CHECK(pp.is_defined("__riscv"));
     CHECK(pp.is_defined("__riscv_xlen"));
     CHECK(pp.is_defined("__STDC_NO_ATOMICS__"));
-    auto list = preprocess_string(pp, "rv.c", "__riscv __riscv_xlen __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__");
+    auto list = preprocess_string(pp, "rv.c",
+                                  "__riscv __riscv_xlen __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__"
+                                  " __BIGGEST_ALIGNMENT__");
     CHECK(!ctx.has_errors());
-    CHECK(token_texts(list) == std::vector<std::string>{"1", "32", "1234", "4", "4"});
+    CHECK(token_texts(list) == std::vector<std::string>{"1", "32", "1234", "4", "4", "16"});
   }
 
   SECTION("target macros follow the architecture, not the type sizes") {

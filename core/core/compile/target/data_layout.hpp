@@ -57,6 +57,7 @@ struct DataLayout {
   std::string_view name;
   Architecture arch;
   bits::Order byte_order;
+  // The alignment of max_align_t, in bytes. It may exceed the alignment of every scalar type (e.g., on RV32).
   u8 max_align;
   // The largest extended alignment accepted, in bytes. C23 6.2.8p4 leaves the set of alignments to the implementation.
   u32 max_extended_align;

@@ -48,10 +48,10 @@ TEST_CASE("C object layout derives size and alignment from the target",
     CHECK(layout_of(array_of({array_of(long_type, 2), {}}, 3)) ==
           ObjectLayout{6u * layout.long_t.size, layout.long_t.align});
 
-    // Round the byte width up to a power of two for alignment, cap it at the maximum alignment, then pad the size.
+    // A bit-precise integer is aligned no more strictly than long long, even if max_align is larger.
     CHECK(layout_of(builtins.get(BitIntType{3, false})) == ObjectLayout{1, 1});
-    CHECK(layout_of(builtins.get(BitIntType{24, true})) == ObjectLayout{4, std::min<u8>(4, layout.max_align)});
-    CHECK(layout_of(builtins.get(BitIntType{100, false})) == ObjectLayout{is_pep10 ? 14u : 16u, layout.max_align});
+    CHECK(layout_of(builtins.get(BitIntType{24, true})) == ObjectLayout{4, std::min<u8>(4, layout.llong_t.align)});
+    CHECK(layout_of(builtins.get(BitIntType{100, false})) == ObjectLayout{is_pep10 ? 14u : 16u, layout.llong_t.align});
 
     // An enumeration takes the layout of its underlying type. That type is the first of int, long and long long wide
     // enough for every value, unsigned if none is negative.

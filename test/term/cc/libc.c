@@ -44,7 +44,8 @@ static int check_allocation(void) {
   char *empty = malloc(0);
   long *zeros = calloc(2, sizeof *zeros);
   if (!odd || !empty || !zeros || odd == empty || (char *)zeros == empty) return 0;
-  if ((size_t)zeros % _Alignof(long) != 0 || zeros[0] != 0 || zeros[1] != 0) return 0;
+  if (((size_t)odd | (size_t)empty | (size_t)zeros) % __BIGGEST_ALIGNMENT__ != 0) return 0;
+  if (zeros[0] != 0 || zeros[1] != 0) return 0;
   free(odd);
   free(NULL);
   // The product passed to calloc wraps around to 0.

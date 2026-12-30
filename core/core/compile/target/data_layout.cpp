@@ -112,7 +112,7 @@ DataLayout rv32_data_layout() noexcept {
       .name = rv32_target,
       .arch = Architecture::RISCV,
       .byte_order = bits::Order::LittleEndian,
-      .max_align = 8,
+      .max_align = 16,
       // GCC's maximum for ELF targets.
       .max_extended_align = 1u << 28,
       .bool_t = {1, 1},
