@@ -63,6 +63,7 @@ static int check_allocation(void) {
   if (!odd || !empty || !zeros || odd == empty || (char *)zeros == empty) return 0;
   if (((size_t)odd | (size_t)empty | (size_t)zeros) % __BIGGEST_ALIGNMENT__ != 0) return 0;
   if (zeros[0] != 0 || zeros[1] != 0) return 0;
+  if (memalignment(odd) < __BIGGEST_ALIGNMENT__ || memalignment(odd + 1) != 1 || memalignment(NULL) != 0) return 0;
   free(odd);
   free(NULL);
   // The product passed to calloc wraps around to 0.
