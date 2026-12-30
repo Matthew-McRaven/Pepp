@@ -16,12 +16,14 @@
  */
 
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include "core/formats/entry_range.hpp"
 #include "core/formats/elf/packed_access_strings.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_fixup.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/math/bitmanip/strings.hpp"
 namespace pepp::bts {
 
 template <ElfBits B, ElfEndian E, bool Const>
@@ -270,10 +272,10 @@ PackedSymbolAccessor<B, E, Const>::get_symbol_name(const PackedElfSymbol<B, E> &
 
 template <ElfBits B, ElfEndian E, bool Const>
 u32 PackedSymbolAccessor<B, E, Const>::find_symbol(std::string_view name) const noexcept {
-  auto str_idx = strtab.find(name);
-  if (str_idx == 0 && !name.empty()) return 0;
+  // Compare text, since a table may hold several copies of a name (e.g., the ends of two longer names).
+  name = bits::until_nul(name);
   for (u32 it = 0; it < symbol_count(); ++it)
-    if (auto sym = get_symbol(it); sym.st_name == str_idx) return it;
+    if (std::ranges::equal(get_symbol_name(it), name)) return it;
   return 0;
 }
 
