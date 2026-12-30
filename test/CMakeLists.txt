@@ -1,22 +1,33 @@
 # Adds one test per .d file under the calling directory, run by run_dump_test.py. For
 # example, ar/read/list.d in test/binutils becomes binutils-ar/read/list.
+#   pepp_add_run_tests(PREFIX [DIRECTORY] [DISABLED] [EXTENSION .d] [RUNNER_ARGS ...])
+# Pass EXTENSION to add other files, whose tests keep the extension in their names. CTest lists DISABLED tests as not
+# run, without failing.
 function(pepp_add_run_tests prefix)
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "DISABLED" "EXTENSION" "RUNNER_ARGS")
   if(IOS OR EMSCRIPTEN OR NOT Python_FOUND OR NOT TARGET pepp-term)
     return()
   endif()
   set(_dir "${CMAKE_CURRENT_SOURCE_DIR}")
-  if(ARGC GREATER 1)
-    set(_dir "${ARGV1}")
+  if(ARG_UNPARSED_ARGUMENTS)
+    set(_dir "${ARG_UNPARSED_ARGUMENTS}")
   endif()
-  file(GLOB_RECURSE tests CONFIGURE_DEPENDS "${_dir}/*.d")
+  if(NOT ARG_EXTENSION)
+    set(ARG_EXTENSION .d)
+  endif()
+  file(GLOB_RECURSE tests CONFIGURE_DEPENDS "${_dir}/*${ARG_EXTENSION}")
   foreach(test IN LISTS tests)
     file(RELATIVE_PATH name "${CMAKE_CURRENT_SOURCE_DIR}" "${test}")
     string(REGEX REPLACE "\\.d$" "" name "${prefix}-${name}")
     add_test(NAME "${name}"
              COMMAND ${Python_EXECUTABLE} -I
-                     "${PROJECT_SOURCE_DIR}/test/run_dump_test.py" "${test}")
+                     "${PROJECT_SOURCE_DIR}/test/run_dump_test.py"
+                     ${ARG_RUNNER_ARGS} "${test}")
     set_tests_properties("${name}" PROPERTIES ENVIRONMENT
                                               "PEPP_TERM=$<TARGET_FILE:pepp-term>")
+    if(ARG_DISABLED)
+      set_tests_properties("${name}" PROPERTIES DISABLED TRUE)
+    endif()
   endforeach()
 endfunction()
 

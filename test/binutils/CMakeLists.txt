@@ -32,3 +32,11 @@ if(NOT IOS)
 endif()
 
 pepp_add_run_tests(binutils)
+
+find_program(QEMU_RISCV32 qemu-riscv32)
+if(NOT QEMU_RISCV32)
+  set(disable_qemu_tests DISABLED)
+endif()
+pepp_add_run_tests(
+  binutils EXTENSION .qemu ${disable_qemu_tests} RUNNER_ARGS --redirect
+  qemu-riscv32 "${PROJECT_SOURCE_DIR}/test/run_qemu.py")

@@ -1,0 +1,6 @@
+#name: QEMU rejects an instruction outside -march
+#run: as -march=rv32i -mabi=ilp32 -o mul.o mul.s
+#run: ld -o mul mul.o
+#run: not qemu-riscv32 -march=rv32i mul
+
+mul: killed by SIGILL
