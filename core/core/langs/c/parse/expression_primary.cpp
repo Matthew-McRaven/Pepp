@@ -184,6 +184,8 @@ Expression identifier_reference(const Token &token, ParserState &parser) {
   const auto *identifier = parser.symbols.lookup(token.ident_id());
   const auto *builtin = identifier ? nullptr : find_builtin_function(token.text);
   if (identifier) report_deprecated_use(parser, token, deprecated_attribute_of(*identifier));
+  if (identifier && parser.inline_function && linkage_of(*identifier) == Linkage::Internal)
+    parser.symbols.record_inline_static({parser.inline_function, token, token.ident_id()});
   if (builtin) return library_function_reference(token, *builtin, parser);
   else if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
   else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)

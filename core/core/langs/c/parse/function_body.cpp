@@ -63,11 +63,11 @@ void parse_function_body(ParserState &parser, Declaration &function, const Scope
   const ParseScope scope(parser.symbols);
   parser.symbols.declare(prototype_scope);
   LabelNames labels;
-  const FunctionScopeInfo info{.label_names = &labels,
-                               .inline_function = is_external_inline ? function.name : IdentID{}};
+  const FunctionScopeInfo info{.label_names = &labels};
   ParserState body_parser = parser;
   body_parser.function_type = type;
   body_parser.function_name = function.name;
+  if (is_external_inline) body_parser.inline_function = function.name;
   const DeprecatedEntityScope deprecated_scope(body_parser, entry.deprecated);
   function.body = parse_compound_statement(body_parser, info);
   report_invalid_gotos(parser.ctx, labels);

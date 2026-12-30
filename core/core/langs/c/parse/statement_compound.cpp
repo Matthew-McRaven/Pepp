@@ -92,8 +92,8 @@ Statement parse_block_item(ParserState &parser, const FunctionScopeInfo &functio
   }
   report_pending_fallthroughs(function, parser.ctx);
   const auto statement = parse_declaration_statement(parser, attributes);
-  if (function.inline_function)
-    record_inline_statics(parser.symbols, function.inline_function,
+  if (parser.inline_function)
+    record_inline_statics(parser.symbols, parser.inline_function,
                           std::get<DeclarationStatement>(statement.node).declarations);
   return statement;
 }

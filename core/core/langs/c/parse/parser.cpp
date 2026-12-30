@@ -114,10 +114,16 @@ void Parser::report_undefined_internal_functions() {
 }
 
 void Parser::report_inline_statics() {
-  for (const auto &[name, site] : _symbols.inline_statics()) {
+  // An inline definition is external in GNU C89, so it may use any identifier.
+  if (_ctx.options().std < LangStandard::C99) return;
+  for (const auto &[name, site, internal_name] : _symbols.inline_statics()) {
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
-    if (function && function->allows_inline_definition)
-      report_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
+    if (!function || !function->allows_inline_definition) continue;
+    else if (!internal_name) report_error(_ctx, {ParseErrorCode::StaticLocalInExternInline, site}, _tokens.peek());
+    else
+      report_diagnostic(_ctx, site, Severity::Warning,
+                        fmt::format("'{}' is static but used in inline function '{}' which is not static",
+                                    _ctx.idents().text(internal_name), _ctx.idents().text(name)));
   }
 }
 

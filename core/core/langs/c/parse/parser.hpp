@@ -44,8 +44,8 @@ public:
   // Warn of each function with internal linkage that is used in an expression and never defined (C23 6.9p3). Call once,
   // after next_declaration returns nullopt.
   void report_undefined_internal_functions();
-  // Report each modifiable static object in a definition that is still an inline definition at the end of the unit (C23
-  // 6.7.4p3), since a later declaration can make it external. Call once, after next_declaration returns nullopt.
+  // Report what C23 6.7.4p3 forbids in each definition that is still an inline definition at the end of the unit, since
+  // a later declaration can make it external. Call once, after next_declaration returns nullopt.
   void report_inline_statics();
   // Set is_inline_definition on each inline definition (C23 6.7.4p7). Call after next_declaration returns nullopt.
   void mark_inline_definitions(std::span<Declaration> declarations);

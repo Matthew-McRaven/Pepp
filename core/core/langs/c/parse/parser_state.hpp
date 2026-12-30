@@ -34,6 +34,8 @@ struct ParserState {
   const FunctionType *function_type = nullptr;
   // The name of the enclosing function definition, or falsey at file scope.
   IdentID function_name{};
+  // The name of the enclosing 'inline' function with external linkage, else falsey.
+  IdentID inline_function{};
   // The array designated by '__func__', or null before its first use. Owned by the long arena.
   const Expression *function_name_array = nullptr;
   // True within a deprecated entity, where deprecated names give no warning (C23 6.7.12.4p6).

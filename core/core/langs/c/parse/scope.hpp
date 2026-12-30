@@ -52,12 +52,14 @@ struct ScopeDeclarations {
   std::vector<std::pair<IdentID, TagDecl>> tags;
 };
 
-// A modifiable static object defined in an inline function with external linkage. The object violates C23 6.7.4p3 if
-// the function's definition is still an inline definition at the end of the unit (C23 6.7.4p7).
+// A modifiable static object defined, or an identifier with internal linkage used, in an inline function with external
+// linkage. C23 6.7.4p3 forbids both if the function still has an inline definition at the end of the unit.
 struct InlineStatic {
   IdentID function;
-  // Where the object's name is written.
+  // Where the name is written.
   SourceSite site;
+  // Falsey for an object defined in the function.
+  IdentID internal_name = {};
 };
 
 // An identifier with a variably modified type (C23 6.7.6p3). A jump may not enter its scope (C23 6.8.6.1p1, 6.8.4.2p2).
@@ -206,8 +208,6 @@ struct FunctionScopeInfo {
   SwitchInfo *innermost_switch = nullptr;
   // Shared by every copy of this struct. Never null.
   LabelNames *label_names = nullptr;
-  // The name of the enclosing 'inline' function with external linkage, else the default ID.
-  IdentID inline_function = {};
 };
 
 } // namespace pepp::tc::c
