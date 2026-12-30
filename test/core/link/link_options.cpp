@@ -16,6 +16,7 @@
  */
 
 #include "core/link/link_options.hpp"
+#include <algorithm>
 #include <catch.hpp>
 #include <filesystem>
 #include <fstream>
@@ -26,6 +27,23 @@
 #include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
 #include "core/link/script_inputs.hpp"
+
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
+#include <cerrno>
+#include <sys/mman.h>
+#define PEPP_TEST_MSYNC
+
+namespace {
+bool fail_msync = false;
+}
+
+// Replaces the C library's msync, so that a test can make it fail.
+extern "C" int msync(void *, size_t, int) {
+  if (!fail_msync) return 0;
+  errno = EIO;
+  return -1;
+}
+#endif
 
 namespace {
 using namespace link_test;
@@ -43,6 +61,13 @@ std::vector<std::string> messages_of(const LinkContext &context) {
   std::vector<std::string> ret;
   for (const auto &diagnostic : context.diagnostics) ret.push_back(describe(context, diagnostic));
   return ret;
+}
+
+// Returns true if a link left its temporary output in the current directory.
+bool has_temporary_output() {
+  namespace fs = std::filesystem;
+  return std::ranges::any_of(fs::directory_iterator(fs::current_path()),
+                             [](const fs::directory_entry &entry) { return entry.path().extension() == ".pld"; });
 }
 } // namespace
 
@@ -78,19 +103,31 @@ TEST_CASE("e2e linking", "[scope:core][scope:core.link][kind:unit][arch:*]") {
 }
 
 TEST_CASE("Existing files don't break the temporary+rewrite trick", "[scope:core][scope:core.link][kind:int][arch:*]") {
-  namespace fs = std::filesystem;
   write_bytes("link_output_a.o", bytes_of({{"main", true}}));
   LinkOptions options = options_of(path("link_output_a.o"));
   options.output = path("link_output_a.o");
   const auto result = do_link(std::move(options));
-  // The rename leaves no temporary output behind.
-  for (const auto &entry : fs::directory_iterator(fs::current_path()))
-    CHECK_FALSE(entry.path().extension() == ".pld");
+  CHECK_FALSE(has_temporary_output());
   CHECK(result.ok());
   REQUIRE(result.output);
   CHECK(PackedInputElfFile<ElfBits::b32, ElfEndian::le>(result.output).header.e_type ==
         bits::to_underlying(ElfFileType::ET_EXEC));
 }
+
+#ifdef PEPP_TEST_MSYNC
+TEST_CASE("A failed flush keeps the old output file", "[scope:core][scope:core.link][kind:int][arch:*][!throws]") {
+  write_bytes("link_flush_a.o", bytes_of({{"main", true}}));
+  write_text("link_flush.out", "old");
+  LinkOptions options = options_of(path("link_flush_a.o"));
+  options.output = path("link_flush.out");
+  fail_msync = true;
+  const auto result = do_link(std::move(options));
+  fail_msync = false;
+  CHECK(messages_of(result) == std::vector<std::string>{"link_flush.out: cannot write output file"});
+  CHECK(std::filesystem::file_size("link_flush.out") == 3);
+  CHECK_FALSE(has_temporary_output());
+}
+#endif
 
 TEST_CASE("linker scripts", "[scope:core][scope:core.link][kind:unit][arch:*]") {
   write_bytes("link_script_a.o", bytes_of({{"a", true}}));

@@ -115,7 +115,7 @@ inline bool copy_output(const bts::MappedFile &output, const std::filesystem::pa
 // Write an ET_EXEC with a section for each output section that has contents, in script order, a PT_LOAD for each run
 // of allocated sections, and a symbol table. The data of each output section is a mapping of temporary_output(path),
 // so members are copied once and relocated in place. If path is nullopt, the mapping is anonymous. Returns nullptr if
-// the output cannot be mapped.
+// the output cannot be written.
 template <ElfBits B, ElfEndian E>
 std::shared_ptr<bts::MappedFile>
 create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, tc::ldscript::Sections &sections,

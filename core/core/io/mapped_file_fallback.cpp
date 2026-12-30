@@ -107,6 +107,7 @@ void pepp::bts::BufferedFile::write_back(size_t offset, size_t length) const {
   std::fstream file(_path, std::ios::binary | std::ios::in | std::ios::out);
   if (!file) throw std::runtime_error("BufferedFile: cannot open " + _path);
   else if (!file.seekp(static_cast<std::streamoff>(offset)) ||
-           !file.write(reinterpret_cast<const char *>(_data.data() + offset), static_cast<std::streamsize>(length)))
+           !file.write(reinterpret_cast<const char *>(_data.data() + offset), static_cast<std::streamsize>(length)) ||
+           !file.flush())
     throw std::runtime_error("BufferedFile: cannot write " + _path);
 }
