@@ -66,7 +66,7 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
   // Reverse postorder visits a definition before its dominated uses.
   for (const Block *block : cfg.rpo)
     for (const Ins &ins : block->ins)
-      if (ins.to && is_integer(ins.cls) && lists.def_count(ins.to.tmp_id()) == 1) {
+      if (ins.to.is_tmp() && is_integer(ins.cls) && lists.def_count(ins.to.tmp_id()) == 1) {
         // find() returns only results computed from known bases, so try those first.
         std::optional<BaseOffset> value = evaluate(ins, known_operand);
         const bool known = value.has_value();

@@ -1,0 +1,65 @@
+; Addresses fold into loads and stores, and constants into immediates.
+target rv32
+declare @g(i32, i32, i32, i32, i32, i32, i32, i32, i32) -> i32
+@x = global <{ i32 1, i32 2 }>
+
+define @arguments(%a: i32, %b: i32, %c: i32, %d: i32, %e: i32, %f: i32, %g: i32, %h: i32, %i: i32, %j: i32) -> i32 {
+^entry:
+  %sum = add %a, %j : (i32, i32) -> i32
+  %r = call @g(%b, %a, 0, 5, %e, %f, @x, %h, %sum) : (i32, i32, i32, i32, i32, i32, i32, i32, i32) -> i32
+  %s = add %r, %i : (i32, i32) -> i32
+  ret %s
+}
+define @memory(%p: i32) -> i32 {
+^entry:
+  %array = alloc 40 {align = 4} : (i32) -> i32
+  %q = add %p, 4 : (i32, i32) -> i32
+  %element = add %array, 8 : (i32, i32) -> i32
+  %field = add @x, 4 : (i32, i32) -> i32
+  %l = load %q : (i32) -> i32
+  store.i8 %l, %element : (i32, i32) -> ()
+  store 7, %field : (i32, i32) -> ()
+  %k = load.s16 %element : (i32) -> i32
+  %n = load 1024 : (i32) -> i32
+  %far = add %p, 4096 : (i32, i32) -> i32
+  store 0, %far : (i32, i32) -> ()
+  %shared = add %p, 8 : (i32, i32) -> i32
+  store %shared, %shared : (i32, i32) -> ()
+  %t = add %k, %n : (i32, i32) -> i32
+  ret %t
+}
+define @arithmetic(%a: i32, %b: i32) -> i32 {
+^entry:
+  %1 = sub %a, 10 : (i32, i32) -> i32
+  %2 = sub 10, %1 : (i32, i32) -> i32
+  %3 = and 4095, %2 : (i32, i32) -> i32
+  %4 = neg %3 : (i32) -> i32
+  %5 = shl %4, 3 : (i32, i32) -> i32
+  %6 = sar %5, %b : (i32, i32) -> i32
+  %7 = ext.u8 %6 : (i32) -> i32
+  %8 = ext.s16 %7 : (i32) -> i32
+  %9 = xor %8, -1 : (i32, i32) -> i32
+  ret %9
+}
+define @comparisons(%a: i32, %b: i32) -> i32 {
+^entry:
+  %1 = cmp.eq %a, 0 : (i32, i32) -> i32
+  %2 = cmp.ne %1, %b : (i32, i32) -> i32
+  %3 = cmp.sgt %2, 5 : (i32, i32) -> i32
+  %4 = cmp.uge %3, 6 : (i32, i32) -> i32
+  %5 = cmp.sle %4, %b : (i32, i32) -> i32
+  ret %5
+}
+define @branches(%a: i32) -> i32 {
+^entry:
+  %local = alloc 4 {align = 4} : (i32) -> i32
+  %c = cmp.sgt %a, 5 : (i32, i32) -> i32
+  brif %c, ^then(%local), ^else
+^then(%p: i32):
+  %v = load %p : (i32) -> i32
+  brif %v, ^else, ^end
+^else:
+  jump ^end
+^end:
+  ret 3
+}
