@@ -738,9 +738,11 @@ void pepp::tc::asmb_riscv::copy_symbol_attributes(std::span<MachineIR *const> pr
   for (const auto *line : prog) {
     if (line->type() != EquateDirective::TYPE) continue;
     auto &entry = *line->typed_attribute<SymbolDeclaration>()->entry;
-    const auto &target = core::symbol::aliased_symbol(entry);
-    if (!entry.type) entry.type = target.type;
-    if (!entry.size) entry.size = target.size;
+    // A label directly before another is an alias of it, so the end of a chain may lack a type or size.
+    for (const auto *alias = as_alias(entry); alias; alias = as_alias(*alias->symbol_pointer)) {
+      if (!entry.type) entry.type = alias->symbol_pointer->type;
+      if (!entry.size) entry.size = alias->symbol_pointer->size;
+    }
   }
 }
 

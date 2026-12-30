@@ -297,9 +297,9 @@ TEST_CASE("RISCV ASM idents", "[scope:core][scope:core.langs][kind:unit][arch:rv
 TEST_CASE("RISCV ASM aliases", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
   using namespace pepp::tc;
   using enum pepp::bts::SymbolType;
-  // The chain of aliases crosses sections and precedes its target.
+  // The chain of aliases crosses sections and precedes its target. The label f is an alias of g.
   auto result = assemble<RISCVDriverOptions>("nop\n.set a, b + 4\n.set b, f + 4\n.set here, . + 8\nnop\n.data\n"
-                                             ".type f, @function\n.word 0\nf: .word 0\n.size f, 4\n");
+                                             ".type f, @function\n.word 0\nf:\ng: .word 0\n.size f, 4\n");
   REQUIRE(result.ok());
   auto symbols = symbols_of(result);
   CHECK(symbols["f"] == SymbolFields{4, 4, STT_FUNC, symbols["f"].section});

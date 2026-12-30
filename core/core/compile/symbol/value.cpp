@@ -190,8 +190,12 @@ pepp::core::symbol::Type pepp::core::symbol::AliasValue::type() const noexcept {
   return symbol_pointer->value->type();
 }
 
+const pepp::core::symbol::AliasValue *pepp::core::symbol::as_alias(const Entry &entry) noexcept {
+  return dynamic_cast<const AliasValue *>(entry.value.get());
+}
+
 const pepp::core::symbol::Entry &pepp::core::symbol::aliased_symbol(const Entry &entry) noexcept {
   const auto *ret = &entry;
-  while (const auto *alias = dynamic_cast<const AliasValue *>(ret->value.get())) ret = alias->symbol_pointer;
+  while (const auto *alias = as_alias(*ret)) ret = alias->symbol_pointer;
   return *ret;
 }
