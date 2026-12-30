@@ -99,6 +99,12 @@ bool term::write_output(const std::string &path, std::string_view text) {
   // A stream's destructor ignores a failed write, so flush here.
   if ((out << text).flush()) return true;
   std::cerr << "error: cannot write output file '" << path << "'\n";
+  if (path == "-") return false;
+  // Like GCC, delete a truncated output only if it is a regular file.
+  file.close();
+  std::error_code error;
+  const auto status = std::filesystem::symlink_status(path, error);
+  if (std::filesystem::is_regular_file(status)) std::filesystem::remove(path, error);
   return false;
 }
 

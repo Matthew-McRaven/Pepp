@@ -28,6 +28,7 @@ Valid options lines are as follows:
     #cmp: PRODUCED EXPECTED   After the commands, PRODUCED must equal EXPECTED byte for byte.
                               May repeat.
     #stream: STREAM           Match the expected outputs against only stdout or only stderr.
+    #fsize: BYTES             Fail each write past BYTES of a file. Needs a POSIX system.
     # <any non-: here>        Comments.
 - ARGS are split like a shell would, but there are no pipes, redirections, or substitutions.
 
@@ -56,17 +57,19 @@ import argparse
 import collections
 import dataclasses
 import difflib
+import functools
 import itertools
 import os
 import pathlib
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 
-SINGLE = {"name", "stream"}
+SINGLE = {"name", "stream", "fsize"}
 REPEATABLE = {"run", "cmp"}
 STREAMS = ("stdout", "stderr")
 OPTION_LINE = re.compile(r"#\s*(\w+):\s*(.*)")
@@ -96,6 +99,7 @@ class Test:
     commands: list[Command]
     comparisons: list[tuple[str, str]]
     streams: tuple[str, ...]
+    fsize: int | None
 
     @classmethod
     def parse(cls, path):
@@ -107,7 +111,8 @@ class Test:
         if not set(streams) <= set(STREAMS): raise TestError(f"unknown stream {options['stream']}")
         return cls(path=path, name=options.get("name", str(path)),
                    commands=[Command.parse(line) for line in options["run"]],
-                   comparisons=comparisons, streams=streams)
+                   comparisons=comparisons, streams=streams,
+                   fsize=int(options["fsize"]) if "fsize" in options else None)
 
 
 def read_options(path):
@@ -144,12 +149,24 @@ def sanitizer_environment():
     return environment
 
 
+def limit_file_size(size):
+    """Limits the size of each file written by this process."""
+    import resource
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+
+
 def execute(test, scratch, argv, verbose=False):
     """Runs the commands of test in scratch, returning their output lines. argv maps ARGS to a command."""
     output = []
+    environment, before_run = sanitizer_environment(), None
+    if test.fsize is not None:
+        before_run = functools.partial(limit_file_size, test.fsize)
+        # A coverage build reports a failed write of its profile, so discard the profile.
+        environment["LLVM_PROFILE_FILE"] = os.devnull
     for command in test.commands:
-        result = subprocess.run(argv(command.arguments), cwd=scratch, env=sanitizer_environment(),
-                                capture_output=True, text=True, timeout=60)
+        result = subprocess.run(argv(command.arguments), cwd=scratch, env=environment,
+                                capture_output=True, text=True, timeout=60, preexec_fn=before_run)
         if verbose:
             print(f"$ {shlex.join(argv(command.arguments))}  (exit {result.returncode})", flush=True)
             sys.stdout.write(result.stdout)
