@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/link/output_file.hpp"
+#include <array>
 #include <catch.hpp>
 #include <filesystem>
 #include <map>
@@ -34,6 +35,12 @@
 #include "core/langs/ldscript/parser.hpp"
 #include "core/link/diagnostics_describe.hpp"
 #include "core/link/linker_passes.hpp"
+
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace {
 using namespace link_test;
@@ -264,6 +271,33 @@ TEST_CASE("Script reads .BURN from the assembler", "[scope:core][scope:core.link
   const auto linked = reread<ElfBits::b32, ElfEndian::be>(*result.link);
   CHECK(u32(linked.section_headers[find_named_section(linked, "memvec")].sh_addr) == 0xFFFC);
 }
+
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
+TEST_CASE("Linker writes its output into a pipe", "[scope:core][scope:core.link][kind:int][arch:pep10]") {
+  using enum SectionTypes;
+  using enum SectionFlags;
+  namespace fs = std::filesystem;
+  const fs::path output = "link_pipe.out";
+  fs::remove(output);
+  REQUIRE(::mkfifo(output.c_str(), 0600) == 0);
+  // Opening a pipe for writing blocks until it has a reader.
+  const int reader = ::open(output.c_str(), O_RDONLY | O_NONBLOCK);
+  REQUIRE(reader >= 0);
+
+  LinkOptions options;
+  options.output = output;
+  options.inputs.push_back({LinkInput::Script{pepp::link::pep_user_script()}});
+  options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC, 0, 1, {1, 2, 3}}}, {})});
+  const auto result = do_link(std::move(options));
+  CHECK(result.ok());
+  std::array<u8, 4> magic{};
+  CHECK(::read(reader, magic.data(), magic.size()) == magic.size());
+  CHECK(pepp::bts::has_elf_magic(magic));
+  ::close(reader);
+  CHECK(fs::is_fifo(output));
+  fs::remove(output);
+}
+#endif
 
 // An undefined reference is an Error at its relocation, but the output and the listing are still produced.
 TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e][arch:pep10]") {

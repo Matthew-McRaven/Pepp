@@ -19,11 +19,13 @@
 #pragma once
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <system_error>
 #include <variant>
 #include <vector>
 #include <fmt/format.h>
@@ -35,6 +37,7 @@
 #include "core/link/link_view.hpp"
 #include "core/link/section_relocations.hpp"
 #include "core/link/symtab.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::link {
 
@@ -89,12 +92,24 @@ bool fits_output_class(Diagnostics &diagnostics, const tc::ldscript::Sections &s
   return ret;
 }
 
-// Returns path with a random suffix (e.g., a.out.3fa9c1.pld), so that concurrent links to one output write different
-// files.
-inline std::filesystem::path temporary_output(const std::filesystem::path &path) {
+// Returns the output's path with a random suffix (e.g., a.out.3fa9c1.pld), so that concurrent links write different
+// files. Returns nullopt for a device or pipe, since a rename would replace the device.
+inline std::optional<std::filesystem::path> temporary_output(const std::filesystem::path &path) {
+  std::error_code error;
+  if (std::filesystem::is_other(path, error)) return std::nullopt;
   auto ret = path;
   ret += fmt::format(".{:06x}.pld", std::random_device{}() & 0xFFFFFF);
   return ret;
+}
+
+// Writes the output into a device or pipe. Returns false if the write fails.
+inline bool copy_output(const bts::MappedFile &output, const std::filesystem::path &path) {
+  const auto image = output.slice(0, output.size());
+  const auto bytes = image->get();
+  std::ofstream file(path, std::ios::binary);
+  file << bits::as_string_view(bytes);
+  file.close();
+  return !file.fail();
 }
 
 // Write an ET_EXEC with a section for each output section that has contents, in script order, a PT_LOAD for each run

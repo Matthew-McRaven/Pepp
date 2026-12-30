@@ -52,7 +52,7 @@ struct LinkOptions {
   std::vector<LinkInput> inputs;
   // -L. Directories in search order for each input whose path is -l<namespec>.
   std::vector<std::filesystem::path> library_path;
-  // -o. The link writes temporary_output(output), then renames it to output.
+  // -o. Unless it is a device or pipe, the link writes temporary_output(output), then renames it.
   std::optional<std::filesystem::path> output;
   // -Map
   std::optional<std::filesystem::path> map;

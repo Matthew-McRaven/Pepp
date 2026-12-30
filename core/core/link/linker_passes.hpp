@@ -45,7 +45,7 @@ namespace pepp::link {
 LinkContext do_link(LinkOptions &&options);
 
 // Move the output from temporary to path and mark it executable if the link has no errors, or if keep_on_error and no
-// Fatal errors. Otherwise, delete it. An anonymous output (path is nullopt) stays as it is.
+// Fatal errors. Otherwise, delete it. If only temporary is nullopt, copy the anonymous output to path instead.
 void close_output(LinkContext &context, const std::optional<std::filesystem::path> &path,
                   const std::optional<std::filesystem::path> &temporary, bool keep_on_error);
 

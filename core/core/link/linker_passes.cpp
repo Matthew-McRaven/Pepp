@@ -60,10 +60,17 @@ void pepp::link::close_output(LinkContext &context, const std::optional<std::fil
   namespace fs = std::filesystem;
   static const auto out_perms = fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec;
   // The in-memory copy is the only copy of an anonymous output, so keep it even with errors.
-  if (!path || !temporary) return;
+  if (!path) return;
 
   const bool wrote_output = context.output != nullptr;
   const bool keep_output = context.ok() || (keep_on_error && context.diagnostics.count(Severity::Fatal) == 0);
+  const auto report_failed_write = [&] {
+    context.diagnostics.add({Severity::Fatal, LinkCode::CannotWriteOutput, ScriptMessage{path->string()}});
+  };
+  if (!temporary) {
+    if (wrote_output && keep_output && !copy_output(*context.output, *path)) report_failed_write();
+    return;
+  }
   // Must release the mapping before renaming+removing, since Windows fails for memory-mapped files.
   context.output.reset();
   std::error_code error;
@@ -74,6 +81,6 @@ void pepp::link::close_output(LinkContext &context, const std::optional<std::fil
     fs::permissions(*temporary, out_perms, fs::perm_options::add, error);
     fs::rename(*temporary, *path, error);
     if (!error) context.output = bts::MappedFile::open_readonly(path->string());
-    else context.diagnostics.add({Severity::Fatal, LinkCode::CannotWriteOutput, ScriptMessage{path->string()}});
+    else report_failed_write();
   } else fs::remove(*temporary, error);
 }

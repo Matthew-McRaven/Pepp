@@ -49,7 +49,7 @@ template <ElfBits B, ElfEndian E> struct LinkView {
   std::span<tc::ldscript::OutputSectionDescription *const> outputs;
   // Indexed by SymbolID. Set in resolved_symbol_definitions as a view over LinkContext::definitions.
   std::span<const OutputSymbolDefinition> definitions = {};
-  // The -o file, for messages. Empty if the output is an anonymous mapping.
+  // The -o file, for messages. Empty if there is none.
   std::string output_path = {};
 };
 } // namespace pepp::link
