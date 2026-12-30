@@ -378,6 +378,15 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
           std::vector<std::string>{"precedence", "wrap", "characters", "associativity", "short_circuit"});
   }
 
+  SECTION("signed overflow and a shift count out of range in an evaluated operation get a warning") {
+    const auto result = preprocess({{"/a.c", "#define MAX 0x7fffffffffffffff\n#define MIN (-MAX - 1)\n"
+                                             "#if MAX + 1 | MIN - 1 | MAX * 2 | -MIN | MIN / -1\n#endif\n"
+                                             "#if 1 << 63 | 1 << 64 | 1u >> 64\n#endif\n"
+                                             "#if (0 && MAX + 1) || (1 ? 0 : 1 << 64) || MIN % -1 || -1u + 1\n"
+                                             "#elif 1u << 63 == 0 || -1 << 1 == 0\n#endif\n"}});
+    CHECK(result.messages == std::vector(8, to_string(PPNullaryError::OverflowInIf)));
+  }
+
   SECTION("#if errors locate a missing operand at the directive's end and note a token's macro expansion") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);

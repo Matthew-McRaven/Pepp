@@ -59,6 +59,7 @@ enum class PPNullaryError : u8 {
   ExpectedColonInIf,
   ExpectedExpressionInIf,
   ExpectedRParenInIf,
+  OverflowInIf,
   DivisionByZeroInIf,
   ModuloByZeroInIf,
 };

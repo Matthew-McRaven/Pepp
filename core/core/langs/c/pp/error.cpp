@@ -53,6 +53,7 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedColonInIf: return "expected ':' in #if ternary expression";
   case PPNullaryError::ExpectedExpressionInIf: return "expected expression in #if";
   case PPNullaryError::ExpectedRParenInIf: return "expected ')' in #if expression";
+  case PPNullaryError::OverflowInIf: return "integer overflow in #if expression";
   case PPNullaryError::DivisionByZeroInIf: return "division by zero in #if expression";
   case PPNullaryError::ModuloByZeroInIf: return "modulo by zero in #if expression";
   }
