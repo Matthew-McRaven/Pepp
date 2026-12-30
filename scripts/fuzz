@@ -44,6 +44,8 @@ REPO = Path(__file__).resolve().parents[1]
 RESULTS = REPO / ".fuzz"
 BUILD = Path("/b")
 CORPORA = BUILD / "corpus"
+# Adds GCC's torture tests to those registered with CTest by default.
+TEST_PARTITIONS = ("corpus", "gcc.c-torture/execute", "gcc.c-torture/compile")
 IN_CONTAINER = "PEPP_FUZZ_IN_CONTAINER"
 DEFAULT_VOLUME = "pepp-fuzz-build"
 # Docker reads any other spelling as a host path or an option.
@@ -139,6 +141,7 @@ def binary_for(test):
 def build(args):
     configure = ["cmake", "-S", REPO, "-B", BUILD, "-G", "Ninja", "-DPEPP_ENABLE_FUZZING=ON"]
     configure += ["-DPEPP_FUZZING_MODE=ON", "-DCMAKE_BUILD_TYPE=RelWithDebInfo"]
+    configure += [f"-DPEPP_TEST_PARTITIONS={';'.join(TEST_PARTITIONS)}"]
     compile_command = ["cmake", "--build", BUILD]
     if args.targets:
         compile_command += ["--target", *args.targets]

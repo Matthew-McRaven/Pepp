@@ -33,7 +33,8 @@ one skipped test per partition. CTest runs `corpus/compiler_rt` in any case. Set
 `PEPP_TEST_DIR` alone registers no torture test.
 
 To register a new directory of `Pepp-Test`, add it to `_partitions` in `CMakeLists.txt`, and update the submodule to a
-commit holding it.
+commit holding it. The fuzz container and the sanitizer job run the partitions listed in `scripts/fuzz` and
+`.github/workflows/build_sanitizers.yml`.
 
 CTest has one entry per torture test, for both targets and both levels. An entry of `execute` also runs its test on the
 simulator, except in Debug builds, and an entry of `compile` only compiles it. Of all the tests, only the torture
