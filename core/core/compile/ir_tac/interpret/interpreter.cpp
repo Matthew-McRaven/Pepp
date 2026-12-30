@@ -93,7 +93,7 @@ struct Callee {
 class Interpreter {
 public:
   Interpreter(std::span<const Module *const> modules, const RunLimits &limits)
-      : _modules(modules), _layout(modules.front()->layout), _limits(limits),
+      : _modules(modules), _layout(modules.front()->subtarget.layout), _limits(limits),
         _memory(_layout.byte_order, _layout.ptr_t.size), _pointer_mask(bits::mask(_layout.ptr_t.size)) {}
 
   // Allocate the globals and one address per function, then write the data items.
@@ -606,7 +606,7 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
     return std::unexpected(RunError{.code = RunErrorCode::NoEntry, .argument = std::string(entry)});
   const Function &fn = **found;
   const bool has_parameters = !fn.signature.params.empty();
-  if (has_parameters && !(entry == "main" && takes_argc_and_argv(fn.signature, module.layout)))
+  if (has_parameters && !(entry == "main" && takes_argc_and_argv(fn.signature, module.subtarget.layout)))
     return std::unexpected(RunError{.code = RunErrorCode::EntryHasParameters, .argument = std::string(entry)});
   else if (fn.signature.result.aggregate)
     return std::unexpected(
@@ -620,7 +620,7 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
     if (!created) return std::unexpected(created.error());
     args = *created;
   }
-  const auto cls = promoted_class(fn.signature.result.type, module.layout);
+  const auto cls = promoted_class(fn.signature.result.type, module.subtarget.layout);
   return interpreter.run(module, fn, args).transform([&](std::optional<u64> result) {
     RunResult ret{.value = std::nullopt, .steps = interpreter.steps()};
     if (result && cls) ret.value = sign_extend(*result, *cls);

@@ -24,6 +24,7 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/architectures.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/macro/macro_table.hpp"
@@ -54,6 +55,7 @@ struct RISCVDriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;
   std::shared_ptr<pepp::tc::MacroTable> macros = nullptr;
   asmb::DebugLineFiles debug_files;
+  riscv::Extensions extensions = riscv::Extensions::I;
 };
 struct Pep10DriverOptions {
   std::vector<std::pair<std::string, u32>> symdefs;

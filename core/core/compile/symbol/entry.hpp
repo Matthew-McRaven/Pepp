@@ -61,6 +61,8 @@ public:
   std::string_view name;
   // The value taken on by this symbol.
   std::shared_ptr<symbol::AbstractValue> value;
+  // Set by .type. Overrides the type of value.
+  std::optional<Type> type;
   // In bytes, set by .SIZE. Overrides the size of value.
   std::optional<u64> size;
   // TODO: to be removed. It is often set to a guessed section index frin before the section header table is finalized.

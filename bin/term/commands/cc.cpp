@@ -212,16 +212,16 @@ bool read_tac(tac::Module &module, support::SourceFileTable &sources, const std:
 }
 
 // Returns nullopt after printing an error. Also writes every syntax tree, IL and assembly file.
-std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
+std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Subtarget &subtarget,
                                          const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
   const bool is_tac = language_of(input_file) == InputLanguage::TAC;
-  CompileContext ctx(layout, compile_options);
+  CompileContext ctx(subtarget, compile_options);
   Preprocessor pp(ctx);
   tac::Module module;
   std::expected<void, PPError> opened;
   if (!is_tac) opened = term::open_source(ctx, pp, opts.preprocessor, input_file);
-  else if (!read_tac(module, ctx.sources(), input_file, opts.march)) return std::nullopt;
+  else if (!read_tac(module, ctx.sources(), input_file, opts.target.march)) return std::nullopt;
   const std::string source_name = term::display_name(input_file);
   driver_options.debug_files = {.source = source_name,
                                 .directory = term::current_directory(),
@@ -270,14 +270,14 @@ term::PreprocessorOptions assembly_preprocessor_options(term::PreprocessorOption
 }
 
 // Returns the text to assemble, after writing the make rule of a .S file. Returns nullopt after printing an error.
-std::optional<std::string> assembly_text(const CcTask::Options &opts, const DataLayout &layout,
+std::optional<std::string> assembly_text(const CcTask::Options &opts, const Subtarget &subtarget,
                                          const CompileOptions &compile_options, const std::string &file) {
   if (language_of(file) != InputLanguage::AssemblerWithCpp) {
     auto text = term::read_text(file);
     if (!text) std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
     return text;
   }
-  CompileContext ctx(layout, compile_options);
+  CompileContext ctx(subtarget, compile_options);
   Preprocessor pp(ctx);
   auto text = term::preprocess_source(ctx, pp, assembly_preprocessor_options(opts.preprocessor), file);
   if (text && !write_compile_dependencies(opts, ctx, pp, file)) return std::nullopt;
@@ -285,9 +285,9 @@ std::optional<std::string> assembly_text(const CcTask::Options &opts, const Data
 }
 
 // Assembles a file and prints its messages. Returns nullopt if the assembler never runs.
-std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const DataLayout &layout,
+std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const Subtarget &subtarget,
                                           const CompileOptions &compile_options, const std::string &file) {
-  auto text = assembly_text(opts, layout, compile_options, file);
+  auto text = assembly_text(opts, subtarget, compile_options, file);
   if (!text) return std::nullopt;
   // Assembly files may call the book's macros, which `as` also defines.
   auto macros = pep10_book_macros(term::pep10_book());
@@ -360,20 +360,20 @@ bool link_program(spdlog::logger &log, const CcTask::Options &opts, std::vector<
 CcTask::CcTask(Options opts) : _opts(std::move(opts)) {}
 
 int CcTask::run() try {
-  const auto layout = term::parse_march(_opts.march);
-  if (!layout) return 1;
+  const auto target = term::parse_target(_opts.target);
+  if (!target) return 1;
 
   const std::string version =
       fmt::format("{}.{}.{}", about::g_MAJOR_VERSION(), about::g_MINOR_VERSION(), about::g_PATCH_VERSION());
   std::string answer;
   if (_opts.dump_version) answer = version;
-  else if (_opts.dump_machine) answer = target_machine(*layout);
+  else if (_opts.dump_machine) answer = target_machine(target->layout);
   else if (_opts.print_version) answer = "cc (Pepp) " + version;
   if (!answer.empty()) {
     std::cout << answer << '\n';
     return 0;
   }
-  if (_opts.verbose) std::cerr << fmt::format("Target: {}\nPepp version {}\n", target_machine(*layout), version);
+  if (_opts.verbose) std::cerr << fmt::format("Target: {}\nPepp version {}\n", target_machine(target->layout), version);
   if (_opts.input_files.empty()) {
     if (_opts.verbose) return 0;
     std::cerr << "fatal error: no input files\ncompilation terminated.\n";
@@ -402,7 +402,7 @@ int CcTask::run() try {
   // --opt-bisect and --opt-disable can leave out a required pass. Fail before compiling any file.
   std::vector<Pass> passes;
   try {
-    passes = driver_options.needs_object ? tac::default_passes(level, *layout, driver_options.opt_bisect)
+    passes = driver_options.needs_object ? tac::default_passes(level, target->layout, driver_options.opt_bisect)
                                          : tac::build_module_optimization_pipeline(level, driver_options.opt_bisect);
     tac::check_pass_pipeline(passes);
   } catch (const std::invalid_argument &error) {
@@ -412,7 +412,7 @@ int CcTask::run() try {
   if (_opts.pipeline.print_pipeline) {
     term::print_pass_list(passes);
     return 0;
-  } else if (driver_options.needs_object && _opts.march != "pep10") {
+  } else if (driver_options.needs_object && _opts.target.march != "pep10") {
     std::cerr << "error: code generation supports only -march pep10\n";
     return 1;
   } else if (!check_single_outputs(_opts, step)) return 1;
@@ -449,12 +449,12 @@ int CcTask::run() try {
     const std::string output_file = output_name(_opts, file_step, file);
     if (file_step == LastStep::Preprocess) {
       const auto options = with_cpp ? assembly_preprocessor_options(_opts.preprocessor) : _opts.preprocessor;
-      ok = term::preprocess_file(*layout, *compile_options, options, file, output_file) && ok;
+      ok = term::preprocess_file(*target, *compile_options, options, file, output_file) && ok;
       continue;
     }
     auto result = language == InputLanguage::C || language == InputLanguage::TAC
-                      ? compile_file(_opts, *layout, *compile_options, driver_options, file, output_file)
-                      : assemble_file(_opts, *layout, *compile_options, file);
+                      ? compile_file(_opts, *target, *compile_options, driver_options, file, output_file)
+                      : assemble_file(_opts, *target, *compile_options, file);
     if (!result) {
       ok = false;
       continue;
@@ -523,9 +523,7 @@ void registerCc(CLI::App &app, task_factory_t &task, ::detail::SharedFlags &flag
                   "write IL at -O0 and run them with tac")
       ->option_text("<file>");
   cmd->add_option("--emit-asm", opts.asm_file, "Write assembly to the file ('-' for stdout)")->option_text("<file>");
-  cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
-      ->default_val("pep10")
-      ->option_text("<arch>");
+  term::add_target_options(*cmd, opts.target);
   term::add_preprocessor_options(*cmd, opts.preprocessor);
   cmd->add_option("--max-allocs-per-node", opts.max_assignments,
                   fmt::format("Limit the register assignments kept at each node of the tree decomposition (default: "

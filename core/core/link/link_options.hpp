@@ -62,6 +62,8 @@ struct LinkOptions {
   std::optional<std::string> entry;
   // --section-start=name=address, and -Ttext as .text.
   std::vector<std::pair<std::string, u64>> section_start;
+  // -z max-page-size. If 0, use bts::max_page_size() of the output's machine.
+  u64 max_page_size = 0;
   // -m. Set the class+byte-order before reading input files.
   std::optional<std::string> emulation;
   // Archive file names whose symbols are ineligible for resolution. ALL excludes every archive.
@@ -70,8 +72,8 @@ struct LinkOptions {
   std::optional<std::vector<std::string>> retain_symbols;
 };
 
-// TODO: Replace with the built-in Pep default script.
-tc::ldscript::Script default_pep_script();
+// TODO: add the built-in Pep script. Only RISC-V has a default script for a link without -T.
+tc::ldscript::Script default_script(bts::ElfMachineType machine);
 // The Pep/9 and Pep/10 script for user programs, which are placed from address 0. Names .text, .rodata, .data and
 // .bss in that order, since .text is writable and as an orphan would follow .rodata.
 tc::ldscript::Script pep_user_script();
@@ -79,4 +81,6 @@ tc::ldscript::Script pep_user_script();
 std::optional<std::vector<std::string>> read_symbol_list(const std::filesystem::path &path);
 // Parse `name=address`, where address is hexadecimal. Returns nullopt if it is malformed.
 std::optional<std::pair<std::string, u64>> parse_section_start(std::string_view arg);
+// Returns nullopt unless the text is 0 or a power of two.
+std::optional<u64> parse_max_page_size(std::string_view text);
 } // namespace pepp::link

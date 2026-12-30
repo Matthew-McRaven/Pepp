@@ -35,13 +35,14 @@ date and every change. A later edit of such a file must update the list and the 
 `int` within 16 bits and every `long` within 32, then copy its result from `make results` into `manifest.json`. The
 manifest points at the book figures in `data/books/cs5e` instead of copying them.
 
-`compiler_rt.c` compares each Pep/10 assembly routine in `core/crt/compiler-rt/pep10/` with its C version. `mutate`
-runs it, and CTest does so as `corpus/compiler_rt`. `mutate ROUTINE` also replaces each instruction of the routine by
-`NOP` in turn, and lists the surviving mutants, i.e., the replacements with which every result still matches. Run it
-after changing a routine or the values that test it. `mutate --help` explains the output. For a new routine, add to
-`compiler_rt.c` the `#define` and `#undef` that rename its C version, an include of the C file, and the values and
-comparison that test it. Add a new check function to the `checks` array in `main`. `compiler_rt.c` is not in
-`manifest.json`, since `count` would add its counters to the means.
+`compiler_rt.c` compares each Pep/10 assembly routine in `core/crt/compiler-rt/pep10/` with its C version. `mutate` runs
+it for Pep/10 and again for RV32, where it compares the C versions with `tacemu`'s operators. CTest runs `mutate` as
+`corpus/compiler_rt`. `mutate ROUTINE` also replaces each instruction of the routine by `NOP` in turn, and lists the
+surviving mutants, i.e., the replacements with which every result still matches. Run it after changing a routine or the
+values that test it. `mutate --help` explains the output. For a new routine, add to `compiler_rt.c` the `#define` and
+`#undef` that rename its C version, an include of the C file, and the values and comparison that test it. Add a new
+check function to the `checks` array in `main`. `compiler_rt.c` is not in `manifest.json`, since `count` would add its
+counters to the means.
 
 `verify-dwarf` links each program with `cc -g`, and checks its debug information with `llvm-dwarfdump --verify` and GNU
 `readelf --debug-dump=info`. It also compares the size of each function with its `DW_AT_high_pc`, and the location of

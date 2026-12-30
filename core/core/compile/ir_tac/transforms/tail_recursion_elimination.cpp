@@ -187,14 +187,15 @@ void accumulate_returns(Function &fn, Opcode opcode, Ref accumulator) {
 } // namespace
 
 void tail_recursion_elimination(Function &fn, const Module &module, PassContext &context) {
-  const auto [blocks, accumulator_opcode] = find_recursive_call_blocks(fn, module.layout);
+  const auto [blocks, accumulator_opcode] = find_recursive_call_blocks(fn, module.subtarget.layout);
   if (!blocks.empty()) {
     Block *entry = fn.entry();
     Block *header = insert_header(fn);
     Ref accumulator;
     if (accumulator_opcode != Opcode::Nop) {
       Builder builder(fn);
-      accumulator = builder.append_block_param(header, *promoted_class(fn.signature.result.type, module.layout));
+      accumulator =
+          builder.append_block_param(header, *promoted_class(fn.signature.result.type, module.subtarget.layout));
       builder.append_argument(entry, 0, fn.get_con(Con{*opcode_info(accumulator_opcode).identity}));
     }
     // insert_header() moved any recursive call in the entry block into the header.

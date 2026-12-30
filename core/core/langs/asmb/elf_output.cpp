@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <stdexcept>
 #include "core/compile/symbol/entry.hpp"
@@ -44,10 +45,11 @@ SymbolBinding binding_of(const pepp::core::symbol::Entry &entry) {
 }
 
 SymbolType type_of(const pepp::core::symbol::Entry &entry) {
-  if (!entry.value) return SymbolType::STT_NOTYPE;
-  switch (entry.value->type()) {
+  if (!entry.type && !entry.value) return SymbolType::STT_NOTYPE;
+  switch (entry.type ? *entry.type : entry.value->type()) {
   case pepp::core::symbol::Type::Code: return SymbolType::STT_FUNC;
   case pepp::core::symbol::Type::Object: [[fallthrough]];
+  case pepp::core::symbol::Type::Common: [[fallthrough]];
   case pepp::core::symbol::Type::Constant: return SymbolType::STT_OBJECT;
   case pepp::core::symbol::Type::Section: return SymbolType::STT_SECTION;
   default: return SymbolType::STT_NOTYPE;
@@ -67,6 +69,8 @@ u64 size_of(const pepp::core::symbol::Entry &entry) {
 u16 shndx_of(const pepp::core::symbol::Entry &entry) {
   if (entry.is_undefined()) return bits::to_underlying(SectionIndices::SHN_UNDEF);
   else if (entry.is_constant()) return bits::to_underlying(SectionIndices::SHN_ABS);
+  else if (entry.value && entry.value->type() == pepp::core::symbol::Type::Common)
+    return bits::to_underlying(SectionIndices::SHN_COMMON);
   return entry.section_index;
 }
 
@@ -105,10 +109,29 @@ preserved_symbols(const pepp::tc::asmb::ProgramObjectCodeResult &object_code, El
   return ret;
 }
 
+template <ElfBits B, ElfEndian E>
+void add_file_symbols(
+    PackedSymbolWriter<B, E> &writer,
+    const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog) {
+  for (const auto *line : prog | std::views::values | std::views::join) {
+    if (line->type() != pepp::tc::FileDirective::TYPE) continue;
+    const auto *file = static_cast<const pepp::tc::FileDirective *>(line);
+    if (file->number) continue;
+    PackedElfSymbol<B, E> symbol;
+    symbol.st_shndx = bits::to_underlying(SectionIndices::SHN_ABS);
+    symbol.set_type(SymbolType::STT_FILE);
+    symbol.set_bind(SymbolBinding::STB_LOCAL);
+    writer.add_symbol(std::move(symbol), std::get<pepp::tc::asmb::String>(file->name.operand).bytes);
+  }
+}
+
 // Must be written after all sections which define symbols to avoid having to update st_shndx values later.
 template <ElfBits B, ElfEndian E>
-WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core::symbol::LeafTable &table,
-                             const std::set<const pepp::core::symbol::Entry *> &preserved) {
+WrittenSymbols
+write_symbols(PackedGrowableElfFile<B, E> &elf,
+              const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+              const pepp::core::symbol::LeafTable &table,
+              const std::set<const pepp::core::symbol::Entry *> &preserved) {
   using namespace pepp::core::symbol;
   using Symbol = PackedElfSymbol<B, E>;
   std::vector<LeafTable::entry_ptr_t> symbols;
@@ -131,6 +154,8 @@ WrittenSymbols write_symbols(PackedGrowableElfFile<B, E> &elf, const pepp::core:
   elf.section_headers[symtab].sh_addralign = sizeof(word<B>);
   PackedSymbolWriter<B, E> writer(elf, symtab);
   WrittenSymbols ret{.symtab = symtab, .index = {}, .section = std::vector<u32>(elf.section_headers.size(), 0)};
+  // The gABI requires a file's STT_FILE symbol to precede its other local symbols.
+  add_file_symbols(writer, prog);
   // Create a STT_SECTION symbol for each allocatable section, and for the reserved DWARF sections so that their
   // relocations have a target.
   for (u16 index = 1; index < elf.section_headers.size(); ++index) {
@@ -215,12 +240,13 @@ build(ElfMachineType machine,
     if (index != desc.section_index) throw std::logic_error("Mismatch in pre-computed section index");
 
     auto &shdr = elf->section_headers[index];
-    // Every section from the AST is bits in memory, so all of them are allocated.
-    auto flags = bits::to_underlying(SectionFlags::SHF_ALLOC);
+    auto flags = desc.flags.alloc ? bits::to_underlying(SectionFlags::SHF_ALLOC) : 0;
     if (desc.flags.x) flags |= bits::to_underlying(SectionFlags::SHF_EXECINSTR);
     if (desc.flags.w) flags |= bits::to_underlying(SectionFlags::SHF_WRITE);
     shdr.sh_flags = flags;
-    shdr.sh_addralign = desc.alignment;
+    // The linker can place another object's code before this section, so require the alignment of an instruction.
+    shdr.sh_addralign =
+        desc.flags.x ? std::max<u32>(desc.alignment, min_instruction_alignment(machine)) : desc.alignment;
     // Layout sizes sections from their data, which NOBITS has none of.
     if (desc.flags.z) shdr.sh_size = desc.byte_count;
     // Shares the assembler's object code rather than copying it.
@@ -235,7 +261,7 @@ build(ElfMachineType machine,
     for (const auto *name : pepp::tc::asmb::debugSections) reserve(name);
     if (files.cie) reserve(pepp::tc::asmb::debugFrameSection);
   }
-  const auto written = write_symbols(*elf, symbols, preserved_symbols(object_code, machine));
+  const auto written = write_symbols(*elf, prog, symbols, preserved_symbols(object_code, machine));
   write_relocations(*elf, prog, object_code, written, machine);
   return ret;
 }

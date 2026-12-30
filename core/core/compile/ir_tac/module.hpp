@@ -23,7 +23,7 @@
 #include "core/compile/ir_tac/function.hpp"
 #include "core/compile/ir_tac/signature.hpp"
 #include "core/compile/ir_tac/tac_form.hpp"
-#include "core/compile/target/data_layout.hpp"
+#include "core/compile/target/subtarget.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 
@@ -40,8 +40,7 @@ struct Declaration {
 struct Module {
   bts::ObjectArena arena;
   bts::HashedStringPool names{arena};
-  // Sets the class of a pointer.
-  DataLayout layout = pep10_data_layout();
+  Subtarget subtarget{.layout = pep10_data_layout()};
   // The parser, C lowering and run_passes() set this form.
   TACForm form = TACForm::NonSSA;
   // Indexed by TypeID. Index 0 is unused. Each entry follows the types used by its fields.

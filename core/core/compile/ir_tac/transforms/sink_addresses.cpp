@@ -18,7 +18,6 @@
 #include "core/compile/ir_tac/transforms/sink_addresses.hpp"
 #include <optional>
 #include <vector>
-#include "core/arch/target_transform_info.hpp"
 #include "core/compile/ir_tac/analysis/base_offsets.hpp"
 #include "core/compile/ir_tac/analysis/cfg.hpp"
 #include "core/compile/ir_tac/analysis/loop_info.hpp"
@@ -26,6 +25,7 @@
 #include "core/compile/ir_tac/builder.hpp"
 #include "core/compile/ir_tac/memory_access.hpp"
 #include "core/compile/ir_tac/module.hpp"
+#include "core/compile/target/target_transform_info.hpp"
 
 namespace pepp::tc::tac {
 namespace {
@@ -80,7 +80,7 @@ std::vector<std::optional<IndexedAddress>> find_sunk_addresses(const Function &f
 
 void sink_addresses(Function &fn, const Module &module, PassContext &) {
   const std::vector<std::optional<IndexedAddress>> sunk =
-      find_sunk_addresses(fn, find_target_transform_info(module.layout.arch));
+      find_sunk_addresses(fn, find_target_transform_info(module.subtarget));
   Builder builder(fn);
   rewrite_instructions(fn, builder, [&](Ins &ins) {
     if (ins.to && sunk[ins.to.index]) return;

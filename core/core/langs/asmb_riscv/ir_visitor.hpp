@@ -38,6 +38,11 @@ struct MacroInstantiation;
 
 namespace pepp::tc::asmb_riscv {
 struct IntegerInstruction;
+struct SymbolDirective;
+struct OptionDirective;
+struct AttributeDirective;
+struct IdentDirective;
+struct CommonDirective;
 struct IRVisitor {
   virtual void visit(const EmptyLine *) = 0;
   virtual void visit(const SymbolLine *) = 0;
@@ -53,6 +58,11 @@ struct IRVisitor {
   virtual void visit(const FileDirective *) = 0;
   virtual void visit(const LocDirective *) = 0;
   virtual void visit(const SizeDirective *) = 0;
+  virtual void visit(const SymbolDirective *) = 0;
+  virtual void visit(const OptionDirective *) = 0;
+  virtual void visit(const AttributeDirective *) = 0;
+  virtual void visit(const IdentDirective *) = 0;
+  virtual void visit(const CommonDirective *) = 0;
   virtual void visit(const InlineMacroDefinition *) = 0;
   virtual void visit(const MacroInstantiation *) = 0;
   void accept(const MachineIR *line);

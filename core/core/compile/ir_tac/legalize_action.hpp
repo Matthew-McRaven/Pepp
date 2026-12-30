@@ -14,28 +14,29 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
 
-#include <array>
-#include "core/architectures.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc {
+struct Subtarget;
+}
 
-// A target's costs, counted in instructions.
-struct TargetTransformInfo {
-  // Computing the address of an array element from its base and index.
-  float element_address_cost = 0;
-  // Adding a constant to an address.
-  float constant_offset_cost = 0;
-  // Loading the index register of an indexed addressing mode.
-  float index_load_cost = 0;
-  // Indexed by operand size in bytes. The most adds and subs worth placing instead of a mul.
-  std::array<u8, 9> max_mul_adds = {};
+namespace pepp::tc::tac {
+
+struct Function;
+struct Ins;
+
+enum class LegalizeAction : u8 {
+  // The backend selects instructions for the operation.
+  Legal,
+  // Rewrite as operations of a narrower class.
+  Expand,
+  // Call a compiler-rt function.
+  LibCall,
 };
 
-// Returns zeros, meaning unknown costs, for a non-Pep architecture.
-TargetTransformInfo find_target_transform_info(Architecture arch);
+// Returns the action for an instruction, or Legal if the target's table has no row for it.
+LegalizeAction operation_action(const Subtarget &subtarget, const Function &fn, const Ins &ins);
 
-} // namespace pepp::tc
+} // namespace pepp::tc::tac

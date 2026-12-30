@@ -42,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/macro.hpp"
@@ -164,12 +165,17 @@ void define_integer_type_macros(CompileContext &ctx, MacroTable &macros) {
   }
 }
 
+// GCC's default -mtune defines __riscv_misaligned_slow. See: https://github.com/riscv-non-isa/riscv-c-api-doc
+constexpr std::string_view riscv_macros[] = {"__riscv", "__riscv_arch_test", "__riscv_cmodel_medlow",
+                                             "__riscv_float_abi_soft", "__riscv_misaligned_slow"};
+
 } // namespace
 
 void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   const auto define = [&](std::string_view name, std::string_view body) {
     define_object_like_macro(ctx, macros, name, body);
   };
+  using namespace bits;
   const auto &layout = ctx.layout();
   define("__STDC__", "1");
   define("__STDC_HOSTED__", "0");
@@ -216,8 +222,11 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   switch (layout.arch) {
   case Architecture::PEP10: define("__pep10__", "1"); break;
   case Architecture::RISCV:
-    define("__riscv", "1");
     define("__riscv_xlen", fmt::to_string(layout.ptr_t.size * 8));
+    for (const auto name : riscv_macros) define(name, "1");
+    for (const auto &info : riscv::supported_extensions())
+      if (any(ctx.subtarget().extensions & info.extension))
+        define(fmt::format("__riscv_{}", info.name), fmt::to_string(info.major * 1'000'000 + info.minor * 1'000));
     break;
   default: break;
   }

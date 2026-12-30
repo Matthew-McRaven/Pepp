@@ -22,7 +22,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/target/data_layout.hpp"
+#include "core/compile/target/subtarget.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/options.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
@@ -106,7 +106,7 @@ std::optional<std::string> preprocess_source(pepp::tc::c::CompileContext &ctx, p
                                              const PreprocessorOptions &options, const std::string &input_file);
 // Preprocesses a source into the output file ('-' for stdout), or writes only the rule of -M there. Returns false after
 // printing an error.
-bool preprocess_file(const pepp::tc::DataLayout &layout, const pepp::tc::c::CompileOptions &compile_options,
+bool preprocess_file(const pepp::tc::Subtarget &subtarget, const pepp::tc::c::CompileOptions &compile_options,
                      const PreprocessorOptions &options, const std::string &input_file, const std::string &output_file);
 
 } // namespace term

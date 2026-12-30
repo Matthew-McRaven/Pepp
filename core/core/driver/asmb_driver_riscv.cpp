@@ -47,12 +47,15 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
                                    formatting.listing_options.list_macro_definitions};
   const auto expanded = asmb::flatten_macros(ctx, program, comments);
   auto flattened = asmb::flatten_functions(expanded);
-  auto split = asmb_riscv::split_to_sections(result.diagnostics, flattened);
+  // Leave the flattened lines unchanged, since the listing shows them.
+  const auto allocated = asmb_riscv::allocate_commons(result.diagnostics, ctx, flattened);
+  auto split = asmb_riscv::split_to_sections(result.diagnostics, allocated);
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
 
   auto addresses = asmb_riscv::assign_addresses(result.diagnostics, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   asmb::assign_symbol_sizes(result.diagnostics, flattened, *ctx.symbol_table());
+  asmb_riscv::copy_symbol_attributes(flattened);
   auto object_code = asmb_riscv::to_object_code(result.diagnostics, addresses, split.grouped_ir, *ctx.symbol_table());
   if (result.diagnostics.count(Severity::Fatal) > 0) return result;
   const auto format = [](const MachineIR &line) { return asmb_riscv::format_source(&line); };
@@ -70,6 +73,8 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), files,
                                     asmb::defined_macros(program), listings));
+  asmb_riscv::write_idents(*result.unchecked_elf(), flattened);
+  asmb_riscv::write_attributes(*result.unchecked_elf(), flattened, options.extensions);
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }

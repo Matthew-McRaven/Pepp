@@ -28,6 +28,8 @@ using pepp::link::SymbolID;
 
 // Match the tiers as described by mold (get_rank in input-files.cc). Gaps are preserved so I can add the missing tiers
 // in the future.
+// A weak definition beats a common symbol, where the gABI, GNU ld and lld choose the common one. Code using a larger
+// common symbol then writes past the weak object.
 enum class Tier : u64 {
   Strong = 1,
   Weak = 2,

@@ -19,13 +19,20 @@
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
+#include <map>
+#include <memory>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/symbol/entry.hpp"
+#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
@@ -35,6 +42,88 @@
 #include "core/math/bitmanip/copy.hpp"
 #include "ir_visitor.hpp"
 #include "spdlog/spdlog.h"
+
+namespace {
+struct SpecialSection {
+  std::string_view name;
+  pepp::tc::SectionFlags::Flags flags;
+};
+// See "Special Sections" in the System V gABI.
+constexpr auto special_sections = std::to_array<SpecialSection>({
+    {".bss", {.r = true, .w = true, .z = true}},
+    {".data", {.r = true, .w = true}},
+    {".fini", {.r = true, .x = true}},
+    {".fini_array", {.r = true, .w = true}},
+    {".init", {.r = true, .x = true}},
+    {".init_array", {.r = true, .w = true}},
+    {".preinit_array", {.r = true, .w = true}},
+    {".rodata", {.r = true}},
+    {".text", {.r = true, .x = true}},
+});
+} // namespace
+
+std::optional<pepp::tc::SectionFlags> pepp::tc::asmb_riscv::special_section_flags(std::string_view name) {
+  // Drop the suffix starting at a second dot (e.g., .data.x becomes .data).
+  const auto base = name.substr(0, name.find('.', 1));
+  const auto it = std::ranges::find(special_sections, base, &SpecialSection::name);
+  return it == special_sections.end() ? std::nullopt : std::optional<SectionFlags>(it->flags);
+}
+
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(DiagnosticTable &diag, asmb::Context &ctx,
+                                                                          std::span<MachineIR *const> prog) {
+  using E = asmb::ObjectCodeError;
+  using core::symbol::Binding;
+  std::set<const core::symbol::Entry *> locals;
+  std::vector<MachineIR *> allocated;
+  const auto append = [&](MachineIR *line, const support::SourceLocation &location) {
+    line->location = location;
+    allocated.push_back(line);
+  };
+  for (const auto *line : prog) {
+    if (const auto *directive = dynamic_cast<const SymbolDirective *>(line);
+        directive && directive->which == SymbolDirective::Which::Local)
+      locals.insert(asmb::lone_symbol(directive->argument.operand));
+    const auto *common = dynamic_cast<const CommonDirective *>(line);
+    if (!common) continue;
+    auto &symbol = *common->symbol;
+    if (locals.contains(&symbol)) {
+      const Argument alignment{asmb::Immediate{common->alignment, 4}}, size{asmb::Immediate{common->size, 4}};
+      append(ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment), line->location);
+      auto *block = ctx.make_line<BlockDirective>(size);
+      block->insert<SymbolDeclaration>(ctx.arena(), &symbol);
+      append(block, line->location);
+    } else if (!symbol.is_singly_defined())
+      diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_MultiplyDefined, symbol.name),
+                       Severity::Fatal);
+    else if (symbol.binding == Binding::Weak)
+      diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_WeakCommon, symbol.name), Severity::Fatal);
+    else {
+      symbol.binding = Binding::Global;
+      symbol.value = std::make_shared<core::symbol::CommonValue>(common->size, common->alignment);
+    }
+  }
+  std::vector<MachineIR *> ret(prog.begin(), prog.end());
+  if (allocated.empty()) return ret;
+  ret.push_back(ctx.make_line<SectionDirective>(Identifier(".bss"), *special_section_flags(".bss")));
+  ret.insert(ret.end(), allocated.begin(), allocated.end());
+  return ret;
+}
+
+namespace {
+// Gives each alias the section of its target.
+void assign_alias_sections(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::MachineIR *const> prog) {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  for (const auto *line : prog) {
+    if (line->type() != pepp::tc::EquateDirective::TYPE) continue;
+    auto &entry = *line->typed_attribute<pepp::tc::SymbolDeclaration>()->entry;
+    const auto &target = pepp::core::symbol::aliased_symbol(entry);
+    if (target.is_undefined())
+      diag.add_message(line->location, E::to_string(E::UnaryError::Equate_UndefinedSymbol, target.name),
+                       pepp::tc::Severity::Fatal);
+    entry.section_index = target.section_index;
+  }
+}
+} // namespace
 
 pepp::tc::asmb_riscv::SectionAnalysisResults
 pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
@@ -87,7 +176,8 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
         if (existing_sec->first.flags != flags) {
           const auto message =
               asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Section_FlagsChanged, name);
-          diag.add_message(line->location, message, Severity::Fatal);
+          // As in GNU as, only warn for a special section.
+          diag.add_message(line->location, message, special_section_flags(name) ? Severity::Warning : Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
         // pass.
@@ -97,8 +187,7 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
     }
     case AlignDirective::TYPE: {
       auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->first.alignment =
-          std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
+      active->first.alignment = std::max(active->first.alignment, static_cast<u32>(as_align->alignment()));
       break;
     }
     // A .ORG's padding is never listed.
@@ -125,24 +214,51 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
   // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
   if (!pending.empty()) open_section(initial_section);
   suppress_zeroed_object_code(ret.grouped_ir);
+  if (diag.count(Severity::Fatal) == 0) assign_alias_sections(diag, prog);
   return ret;
 }
 
 namespace {
-// Mark each conditional branch far whose symbol is undefined or in another section, since its distance is unknown
-// until link time. The linker reports a near branch which cannot reach its symbol.
-void mark_far_branches(
+using pepp::tc::asmb_riscv::IntegerInstruction;
+
+// Returns the target of a conditional branch to a symbol which is not a constant, otherwise nullopt.
+std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::MachineIR &line,
+                                                          const pepp::core::symbol::LeafTable &symtab) {
+  if (line.type() != IntegerInstruction::TYPE) return std::nullopt;
+  const auto &branch = static_cast<const IntegerInstruction &>(line);
+  if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) return std::nullopt;
+  const auto target = pepp::tc::asmb::symbol_offset(branch.imm, symtab);
+  return target && target->symbol->is_constant() ? std::nullopt : target;
+}
+
+// Mark as far each branch to an undefined symbol or another section, since only the linker knows its distance.
+void mark_unresolved_branches(
     std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
     const pepp::core::symbol::LeafTable &symtab) {
   for (auto &[desc, ir] : prog)
-    for (auto &line : ir) {
-      if (line->type() != pepp::tc::asmb_riscv::IntegerInstruction::TYPE) continue;
-      auto &branch = static_cast<pepp::tc::asmb_riscv::IntegerInstruction &>(*line);
-      if (branch.mnemonic.mn.type() != riscv::MnemonicDescriptor::Type::B) continue;
-      const auto target = pepp::tc::asmb::symbol_offset(branch.imm, symtab);
-      if (!target || target->symbol->is_constant()) continue;
-      branch.far = target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
+    for (auto *line : ir)
+      if (const auto target = branch_target(*line, symtab); target)
+        static_cast<IntegerInstruction &>(*line).far =
+            target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
+}
+
+// Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
+bool mark_out_of_range_branches(
+    std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
+    const pepp::tc::asmb::IRMemoryAddressTable<pepp::tc::asmb_riscv::Address> &addresses,
+    const pepp::core::symbol::LeafTable &symtab) {
+  bool marked = false;
+  for (auto &[desc, ir] : prog)
+    for (auto *line : ir) {
+      const auto target = branch_target(*line, symtab);
+      if (!target) continue;
+      auto &branch = static_cast<IntegerInstruction &>(*line);
+      const i64 symbol = target->symbol->value->value()();
+      const i64 offset = symbol + target->addend - addresses.at(line).address;
+      if (branch.far || branch.mnemonic.mn.imm_fits(static_cast<i32>(offset))) continue;
+      branch.far = marked = true;
     }
+  return marked;
 }
 } // namespace
 
@@ -154,8 +270,16 @@ pepp::tc::asmb_riscv::assign_addresses(DiagnosticTable &diag,
     auto isCode = dynamic_cast<const IntegerInstruction *>(&*line);
     return isCode ? pepp::core::symbol::Type::Code : pepp::core::symbol::Type::Object;
   };
-  mark_far_branches(prog, symtab);
-  return asmb::assign_addresses<Address>(diag, prog, f);
+  mark_unresolved_branches(prog, symtab);
+  asmb::IRMemoryAddressTable<Address> ret;
+  DiagnosticTable address_diag;
+  // A far branch is longer, so marking one can push the target of another out of range.
+  do {
+    address_diag = {};
+    ret = asmb::assign_addresses<Address>(address_diag, prog, f);
+  } while (mark_out_of_range_branches(prog, ret, symtab));
+  diag.merge(std::move(address_diag));
+  return ret;
 }
 
 namespace pepp::tc::asmb_riscv {
@@ -164,14 +288,14 @@ struct ObjectVisitor : public IRVisitor {
   const asmb::IRMemoryAddressTable<Address> &ir_to_address;
   // Mapping of addresses->this section's IR
   const asmb::LinesByAddress &lines_by_address;
-  // The ELF index of the section being written.
-  const u16 section_index;
+  const asmb::SectionDescriptor &section;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::LeafTable &symtab;
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &, u16,
-                bits::span<u8>, std::vector<asmb::Relocation> &, const pepp::core::symbol::LeafTable &);
+  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
+                const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
+                const pepp::core::symbol::LeafTable &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -203,16 +327,22 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const FileDirective *) override;
   void visit(const LocDirective *) override;
   void visit(const SizeDirective *) override;
+  void visit(const SymbolDirective *) override;
+  void visit(const OptionDirective *) override;
+  void visit(const AttributeDirective *) override;
+  void visit(const IdentDirective *) override;
+  void visit(const CommonDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
 
 pepp::tc::asmb_riscv::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                    const asmb::IRMemoryAddressTable<Address> &ir_to_address,
-                                                   const asmb::LinesByAddress &lines_by_address, u16 section_index,
-                                                   bits::span<u8> out_bytes, std::vector<asmb::Relocation> &relocs,
+                                                   const asmb::LinesByAddress &lines_by_address,
+                                                   const asmb::SectionDescriptor &section, bits::span<u8> out_bytes,
+                                                   std::vector<asmb::Relocation> &relocs,
                                                    const pepp::core::symbol::LeafTable &symtab)
-    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section_index(section_index),
+    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section(section),
       out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const EmptyLine *) {
@@ -363,7 +493,7 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
   const auto type = static_cast<RV>(fixups.front().type);
   const auto &target = fixups.front().target;
   const auto known = [&](const asmb::SymbolOffset &symbol) {
-    return !symbol.symbol->is_undefined() && symbol.symbol->section_index == section_index;
+    return !symbol.symbol->is_undefined() && symbol.symbol->section_index == section.section_index;
   };
   const auto distance = [&](const asmb::SymbolOffset &symbol, u32 from) {
     return static_cast<u32>(symbol.symbol->value->value()() + symbol.addend - from);
@@ -428,7 +558,7 @@ void pepp::tc::asmb_riscv::ObjectVisitor::emit_far_branch(const IntegerInstructi
   // Flipping funct3's low bit inverts every branch condition (e.g., beq to bne).
   const u32 skip = line->mnemonic.mn.encode(riscv::Values{.rs1 = line->rs1, .rs2 = line->rs2, .imm = 8}).bits();
   const u32 inverted_branch = skip ^ (1u << 12);
-  // mark_far_branches only marks a branch to a symbol, so the jal always has a relocation.
+  // assign_addresses only marks a branch to a symbol, so the jal always has a relocation.
   const auto target = symbol_offset(line->imm, symtab);
   if (!target) throw std::logic_error("Far branch has no symbolic target");
   const auto first = relocations.size();
@@ -444,9 +574,13 @@ void pepp::tc::asmb_riscv::ObjectVisitor::emit_far_branch(const IntegerInstructi
 }
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const AlignDirective *line) {
-  auto addr_info = ir_to_address.at(line);
-  std::ranges::fill(out_bytes.first(addr_info.size), 0);
-  out_bytes = out_bytes.subspan(addr_info.size);
+  const auto bytes = out_bytes.first(ir_to_address.at(line).size);
+  std::ranges::fill(bytes, 0);
+  // Execution can reach the padding of code, so end it with nops after zeros for any remainder.
+  if (section.flags.x)
+    for (auto nops = bytes.subspan(bytes.size() % 4); !nops.empty(); nops = nops.subspan(4))
+      bits::memcpy_endian(nops.first(4), bits::Order::LittleEndian, riscv::NOP.encode(riscv::Values{}).bits());
+  out_bytes = out_bytes.subspan(bytes.size());
 }
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const LiteralDirective *line) {
@@ -500,6 +634,26 @@ void pepp::tc::asmb_riscv::ObjectVisitor::visit(const LocDirective *) {
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const SizeDirective *) {
   // Does not generate object code
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const SymbolDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const OptionDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const AttributeDirective *) {
+  // write_attributes() collects these lines.
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const IdentDirective *) {
+  // write_idents() collects these lines.
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const CommonDirective *) {
+  // allocate_commons() appends the lines holding the space of a local symbol.
 }
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const InlineMacroDefinition *) {
@@ -560,4 +714,52 @@ pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
   ret.source_lines = write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, symbols, listings, files,
                                       macros);
   return ret;
+}
+
+void pepp::tc::asmb_riscv::write_attributes(asmb::ElfResult &result, std::span<MachineIR *const> prog,
+                                            riscv::Extensions extensions) {
+  using bts::RISCVAttributeTag;
+  std::map<u64, bts::RISCVAttributeValue> attributes;
+  for (const auto *line : prog) {
+    const auto *directive = dynamic_cast<const AttributeDirective *>(line);
+    if (!directive) continue;
+    else if (directive->tag == bits::to_underlying(RISCVAttributeTag::Arch))
+      extensions = riscv::parse_isa_string(std::get<asmb::String>(directive->value).bytes).value();
+    else if (const auto *text = std::get_if<asmb::String>(&directive->value))
+      attributes.insert_or_assign(directive->tag, std::string(text->bytes));
+    else attributes.insert_or_assign(directive->tag, std::get<asmb::Immediate>(directive->value).value);
+  }
+  attributes.emplace(bits::to_underlying(RISCVAttributeTag::Arch), riscv::normalized_isa_string(extensions));
+  std::visit([&](auto &elf) { bts::add_riscv_attributes(*elf, attributes); }, result.elf);
+}
+
+void pepp::tc::asmb_riscv::copy_symbol_attributes(std::span<MachineIR *const> prog) {
+  for (const auto *line : prog) {
+    if (line->type() != EquateDirective::TYPE) continue;
+    auto &entry = *line->typed_attribute<SymbolDeclaration>()->entry;
+    const auto &target = core::symbol::aliased_symbol(entry);
+    if (!entry.type) entry.type = target.type;
+    if (!entry.size) entry.size = target.size;
+  }
+}
+
+void pepp::tc::asmb_riscv::write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog) {
+  using namespace bts;
+  std::vector<std::string_view> idents;
+  for (const auto *line : prog)
+    if (const auto *directive = dynamic_cast<const IdentDirective *>(line)) idents.push_back(directive->text.bytes);
+  if (idents.empty()) return;
+  const auto add_section = [&](auto &elf) {
+    const auto index = add_named_section(*elf, ".comment", SectionTypes::SHT_PROGBITS);
+    auto &header = elf->section_headers[index];
+    header.sh_flags =
+        bits::to_underlying(bts::SectionFlags::SHF_MERGE) | bits::to_underlying(bts::SectionFlags::SHF_STRINGS);
+    header.sh_entsize = 1;
+    header.sh_addralign = 1;
+    auto &data = *elf->section_data[index];
+    // Start .comment with an empty string, as GNU as does.
+    data.append_cstr("");
+    for (const auto ident : idents) data.append_cstr(ident);
+  };
+  std::visit(add_section, result.elf);
 }

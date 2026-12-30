@@ -17,13 +17,26 @@
 
 #pragma once
 
-#include "core/arch/target_transform_info.hpp"
+#include <array>
+#include "core/integers.h"
 
-namespace pep {
-inline constexpr pepp::tc::TargetTransformInfo target_transform_info{
-    .element_address_cost = 4,
-    .constant_offset_cost = 3,
-    .index_load_cost = 1,
-    .max_mul_adds = {0, 0, 3, 0, 1},
+namespace pepp::tc {
+
+struct Subtarget;
+
+// A target's costs, counted in instructions.
+struct TargetTransformInfo {
+  // Computing the address of an array element from its base and index.
+  float element_address_cost = 0;
+  // Adding a constant to an address.
+  float constant_offset_cost = 0;
+  // Loading the index register of an indexed addressing mode.
+  float index_load_cost = 0;
+  // Indexed by operand size in bytes. The most adds and subs worth placing instead of a mul.
+  std::array<u8, 9> max_mul_adds = {};
 };
-} // namespace pep
+
+// Each unknown cost is 0 (e.g., the address costs of RISC-V).
+TargetTransformInfo find_target_transform_info(const Subtarget &subtarget);
+
+} // namespace pepp::tc

@@ -35,6 +35,8 @@ private:
   // Always treats a name containing @ as a macro.
   MachineIR *parse_instruction(DiagnosticTable &) override;
   MachineIR *parse_directive(OptionalSymbol symbol) override;
+  // Parse `.SECTION "NAME", "FLAGS"`.
+  MachineIR *parse_section(OptionalSymbol symbol);
 
   const pep::Dialect *_dialect;
 };

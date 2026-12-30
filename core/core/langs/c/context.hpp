@@ -21,7 +21,7 @@
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
-#include "core/compile/target/data_layout.hpp"
+#include "core/compile/target/subtarget.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
@@ -37,15 +37,18 @@ class BuiltinTypes;
 struct Token;
 class TypeTable;
 
-// One compilation run. Call reset() to reuse the layout, options and virtual files for the next.
+// One compilation run. Call reset() to reuse the subtarget, options and virtual files for the next.
 class CompileContext {
 public:
+  explicit CompileContext(Subtarget subtarget, CompileOptions options = {});
+  // Uses the base instruction set of the layout's architecture.
   explicit CompileContext(DataLayout layout, CompileOptions options = {});
   CompileContext(const CompileContext &) = delete;
   CompileContext &operator=(const CompileContext &) = delete;
   CompileContext(CompileContext &&) = delete;
   CompileContext &operator=(CompileContext &&) = delete;
 
+  const Subtarget &subtarget() const noexcept;
   const DataLayout &layout() const noexcept;
   // Return the run's canonical types, valid until reset().
   BuiltinTypes &builtin_types();
@@ -81,8 +84,8 @@ public:
   // Return a nonzero ID, unique until reset().
   EntityID next_entity_id() noexcept;
 
-  // Discard per-run allocations, sources, diagnostics, and counters while keeping layout, options, and virtual files.
-  // A preprocessor must be rebuilt afterward, because its macros and interned names are gone.
+  // Discard per-run allocations, sources, diagnostics, and counters while keeping the subtarget, options, and virtual
+  // files. A preprocessor must be rebuilt afterward, because its macros and interned names are gone.
   void reset();
   // Discard the short arena. Every pointer into it dangles afterward.
   void reset_short();
@@ -90,7 +93,7 @@ public:
 private:
   void seed_identifiers();
 
-  DataLayout _layout;
+  Subtarget _subtarget;
   CompileOptions _options;
   bts::ObjectArena _long_arena;
   // Allocated in _long_arena on first reference.

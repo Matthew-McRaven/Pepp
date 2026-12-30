@@ -27,6 +27,5 @@ TEST_CASE("Data layout lookup by target name", "[scope:core][scope:core.compile]
   REQUIRE(rv32_layout.has_value());
   CHECK(data_layout_name(*pep10_layout) == "pep10");
   CHECK(data_layout_name(*rv32_layout) == "rv32");
-  CHECK(find_data_layout("rv32imc").has_value());
-  CHECK_FALSE(find_data_layout("rv32e").has_value());
+  CHECK_FALSE(find_data_layout("rv32im").has_value());
 }

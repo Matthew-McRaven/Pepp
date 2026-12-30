@@ -162,7 +162,8 @@ std::vector<ld::OutputSectionDescription *> pepp::link::output_sections(tc::ldsc
 std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlacements &placements,
                                           const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
                                           const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
-                                          tc::ldscript::Sections &sections, std::span<const u64> seed) {
+                                          u64 max_page_size, tc::ldscript::Sections &sections,
+                                          std::span<const u64> seed) {
   const auto outputs = output_sections(sections);
   const auto members = placements.members();
   const auto find_section = [&outputs](std::string_view name) {
@@ -177,7 +178,11 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
     const u64 size = finished.at(id.value) ? output->size : id.value < seed.size() ? seed[id.value] : 0;
     return OutputMemory{output->placed, output->vma, size};
   };
-  ScriptContext context{.find_section = find_section, .memory_of = memory_of, .absolute_symbol = absolute_symbol};
+  ScriptContext context{.find_section = find_section,
+                        .memory_of = memory_of,
+                        .absolute_symbol = absolute_symbol,
+                        .max_page_size = max_page_size,
+                        .sizeof_headers = sections.sizeof_headers};
   for (auto &command : sections.commands) {
     if (const auto *assignment = std::get_if<ld::Assignment>(&command))
       apply_assignment(diagnostics, context, *assignment);
@@ -196,10 +201,10 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
 void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &placements,
                                   const std::function<SectionExtent(InputElfSectionHandle)> &extent_of,
                                   const std::function<std::optional<u64>(std::string_view)> &absolute_symbol,
-                                  tc::ldscript::Sections &sections) {
+                                  u64 max_page_size, tc::ldscript::Sections &sections) {
   // The first pass starts with 0-valued sizes. Its diagnostics (other than forward references) are ignored.
   Diagnostics first;
-  auto previous = lay_out_pass(first, placements, extent_of, absolute_symbol, sections, {});
+  auto previous = lay_out_pass(first, placements, extent_of, absolute_symbol, max_page_size, sections, {});
   copy_diagnostics(first, diagnostics, [](const Diagnostic &diagnostic) {
     return diagnostic.code == DiagnosticCode{LinkCode::ForwardReference};
   });
@@ -208,7 +213,7 @@ void pepp::link::lay_out_sections(Diagnostics &diagnostics, SectionPlacements &p
   Diagnostics latest;
   std::vector<u64> current;
   for (std::size_t pass = 0; pass < previous.size(); ++pass) {
-    current = lay_out_pass(latest, placements, extent_of, absolute_symbol, sections, previous);
+    current = lay_out_pass(latest, placements, extent_of, absolute_symbol, max_page_size, sections, previous);
     // If sizes converged, stop iterating
     if (current == previous) break;
     latest.clear(), std::swap(previous, current);

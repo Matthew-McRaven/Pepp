@@ -16,8 +16,11 @@
  */
 
 #pragma once
+#include <map>
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 #include "core/langs/asmb/parser.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
@@ -62,5 +65,31 @@ private:
   // A name may be both an instruction and a macro (e.g., lw). Reports the instruction's error if neither fits.
   MachineIR *parse_instruction(DiagnosticTable &) override;
   MachineIR *parse_directive(OptionalSymbol symbol) override;
+  // Parse `.section NAME [, FLAGS [, TYPE [, ENTRY_SIZE]]]`.
+  MachineIR *parse_section(OptionalSymbol symbol);
+  struct AttributeTag {
+    // The name as written, or the tag in decimal.
+    std::string_view name;
+    u64 tag;
+  };
+  // Accepts a name or an integer.
+  AttributeTag parse_attribute_tag();
+  // Parse `.attribute TAG, VALUE`.
+  MachineIR *parse_attribute(OptionalSymbol symbol);
+  // Parse `.comm NAME, SIZE[, ALIGNMENT]`.
+  MachineIR *parse_common(OptionalSymbol symbol);
+  // Parse `.equ NAME, VALUE`, or `.equ VALUE` after a symbol declaration.
+  MachineIR *parse_equate(OptionalSymbol symbol);
+  // Parse `.ident "TEXT"`.
+  MachineIR *parse_ident(OptionalSymbol symbol);
+  // Parse `.option NAME`.
+  MachineIR *parse_option(OptionalSymbol symbol);
+  // Parse `.type NAME, TYPE`.
+  MachineIR *parse_type(OptionalSymbol symbol);
+  // Return a line selecting a section by its name alone.
+  SectionDirective *select_section(std::string_view name);
+
+  // The first flags given to each section.
+  std::map<std::string, SectionFlags, std::less<>> _section_flags;
 };
 } // namespace pepp::tc::asmb_riscv

@@ -124,8 +124,8 @@ int AsTask::run() {
   return 0;
 }
 
-std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const RISCVOptions &) {
-  return pepp::tc::RISCVDriverOptions{.symdefs = _opts.symdefs};
+std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const RISCVOptions &arch) {
+  return pepp::tc::RISCVDriverOptions{.symdefs = _opts.symdefs, .extensions = arch.extensions};
 }
 
 std::expected<pepp::tc::DriverOptions, std::string> AsTask::prepare(const PEP10Options &arch) {

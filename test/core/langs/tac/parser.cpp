@@ -129,7 +129,7 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   CHECK_FALSE(to_string(unit.module, unit.sources, {.debug_info = false}).contains("loc"));
 
   // The printer omits the target if the layout has no target name.
-  unit.module.layout.name = {};
+  unit.module.subtarget.layout.name = {};
   CHECK(to_string(unit.module, unit.sources).starts_with("declare @puts"));
 
   // Data definitions, with explicit padding and a forward reference to @s.

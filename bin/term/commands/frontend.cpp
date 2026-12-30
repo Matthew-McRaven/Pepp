@@ -17,6 +17,7 @@
 #include "frontend.hpp"
 #include <algorithm>
 #include <filesystem>
+#include <fmt/format.h>
 #include <fstream>
 #include <iostream>
 #include <ranges>
@@ -29,10 +30,55 @@
 
 using namespace pepp::tc;
 
-std::optional<pepp::tc::DataLayout> term::parse_march(std::string_view march) {
-  auto ret = pepp::tc::find_data_layout(march);
-  if (!ret) std::cerr << "error: unsupported target architecture '" << march << "' (expected rv32 or pep10)\n";
-  return ret;
+void term::add_target_options(CLI::App &command, TargetOptions &options) {
+  // Like GCC, use the last of repeated options.
+  command.add_option("-march", options.march, "Target architecture and its extensions (pep10, rv32 or rv32i)")
+      ->capture_default_str()
+      ->option_text("<arch>")
+      ->take_last();
+  add_mabi_option(command, options.mabi);
+}
+
+void term::add_mabi_option(CLI::App &command, std::string &mabi) {
+  command.add_option("-mabi", mabi, "Calling convention of a RISC-V target (ilp32)")->option_text("<abi>")->take_last();
+}
+
+std::expected<riscv::Extensions, std::string> term::parse_riscv_march(std::string_view march) {
+  // TODO: include M once the compiler, assembler and simulator support it.
+  if (march == "rv32") return riscv::Extensions::I;
+  return riscv::parse_isa_string(march).transform_error([march](const riscv::IsaStringError &error) {
+    return fmt::format("'-march={}': {}", march, riscv::to_string(error));
+  });
+}
+
+std::expected<void, std::string> term::check_mabi(pepp::Architecture arch, std::string_view mabi) {
+  if (mabi.empty()) return {};
+  else if (arch != pepp::Architecture::RISCV)
+    return std::unexpected(fmt::format("unrecognized command-line option '-mabi={}'", mabi));
+  else if (mabi != "ilp32")
+    return std::unexpected(fmt::format("unrecognized argument in option '-mabi={}'\n"
+                                       "note: valid arguments to '-mabi=' are: ilp32",
+                                       mabi));
+  return {};
+}
+
+namespace {
+std::expected<Subtarget, std::string> parse_march(std::string_view march) {
+  if (march.starts_with("rv"))
+    return term::parse_riscv_march(march).transform(
+        [](riscv::Extensions extensions) { return Subtarget{.layout = rv32_data_layout(), .extensions = extensions}; });
+  else if (const auto layout = find_data_layout(march)) return Subtarget{.layout = *layout};
+  return std::unexpected(fmt::format("unsupported target architecture '{}' (expected pep10, rv32 or rv32i)", march));
+}
+} // namespace
+
+std::optional<Subtarget> term::parse_target(const TargetOptions &options) {
+  const auto target = parse_march(options.march).and_then([&](const Subtarget &target) {
+    return check_mabi(target.layout.arch, options.mabi).transform([&] { return target; });
+  });
+  if (target) return *target;
+  std::cerr << fmt::format("error: {}\n", target.error());
+  return std::nullopt;
 }
 
 bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std::string_view input_file,
@@ -42,11 +88,11 @@ bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std
     std::cerr << "error: cannot open input file '" << input_file << "'\n";
     return false;
   }
-  std::optional<DataLayout> march_layout;
+  std::optional<Subtarget> march_target;
   if (!march.empty()) {
-    march_layout = parse_march(march);
-    if (!march_layout) return false;
-    module.layout = *march_layout;
+    march_target = parse_target({.march = std::string(march)});
+    if (!march_target) return false;
+    module.subtarget = *march_target;
   }
 
   DiagnosticTable diagnostics;
@@ -55,9 +101,9 @@ bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std
   print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return false;
   // parse() overwrites the -march layout with the file's target, so a different layout name means the two disagree.
-  if (march_layout && data_layout_name(module.layout) != data_layout_name(*march_layout)) {
-    std::cerr << "error: -march " << march << " disagrees with the file's target " << data_layout_name(module.layout)
-              << '\n';
+  if (march_target && data_layout_name(module.subtarget.layout) != data_layout_name(march_target->layout)) {
+    std::cerr << "error: -march " << march << " disagrees with the file's target "
+              << data_layout_name(module.subtarget.layout) << '\n';
     return false;
   }
   return true;

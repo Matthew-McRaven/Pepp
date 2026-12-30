@@ -20,7 +20,7 @@ namespace pepp::tc::tac {
 
 struct Module;
 
-// Replaces integer mul, div, rem and non-constant shifts with calls to compiler-rt functions, like LLVM's makeLibCall.
+// Replaces each operation whose action is LibCall with a call to a compiler-rt function, like LLVM's makeLibCall.
 // Declares each function called.
 void expand_libcalls(Module &module);
 

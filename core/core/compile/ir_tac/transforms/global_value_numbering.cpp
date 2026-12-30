@@ -358,7 +358,7 @@ void global_value_numbering(Function &fn, const Module &module, PassContext &con
   const ControlFlowGraph cfg(fn);
   const DominatorTree dominators(fn, cfg);
   const KnownWidths widths(fn, cfg);
-  ValueNumbering numbering{fn, module.layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
+  ValueNumbering numbering{fn, module.subtarget.layout, dominators, widths, std::vector<Ref>(fn.tmps.size())};
   // Reverse postorder visits each definition before its uses.
   for (Block *block : cfg.rpo) {
     if (block != fn.entry()) replace_params(numbering, cfg, *block);

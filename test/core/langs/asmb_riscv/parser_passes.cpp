@@ -157,7 +157,7 @@ TEST_CASE("RISCV ASM parser directives",
 
   SECTION(".BALIGN") {
     CHECK(parse_line<AlignDirective, Parser>(ctx, ".BALIGN 1"));
-    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .BALIGN 3"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .BALIGN 4"));
   }
 
   SECTION(".P2ALIGN") {
@@ -174,6 +174,7 @@ TEST_CASE("RISCV ASM parser directives",
     CHECK(parse_line<BlockDirective, Parser>(ctx, ".BLOCK 7"));
     CHECK(parse_line<BlockDirective, Parser>(ctx, ".ZERO 7"));
     CHECK(parse_line<BlockDirective, Parser>(ctx, ".skip 7"));
+    CHECK(parse_line<BlockDirective, Parser>(ctx, ".space 7"));
   }
 
   SECTION(".EQUATE") {
@@ -222,6 +223,24 @@ TEST_CASE("RISCV ASM parser directives",
       CHECK(r0->flags.x == false);
       CHECK(r0->flags.z == false);
     }
+  }
+
+  SECTION(".section") {
+    const auto flags_of = [&](const char *source) {
+      CAPTURE(source);
+      const auto flags = parse_line<SectionDirective, Parser>(ctx, source)->flags;
+      return (flags.alloc ? "a" : "") + flags.to_string();
+    };
+    CHECK(flags_of(".section .rodata.str1.4,\"aMS\",@progbits,1") == "ar");
+    CHECK(flags_of(".section \"foo-bar.x\" , \"aw\", %nobits # comment") == "arwz");
+    CHECK(flags_of(".section .bss.x, \"aw\"") == "arwz");
+    CHECK(flags_of(".section .text.hot") == "arx");
+    CHECK(flags_of(".section .comment") == "");
+    CHECK(flags_of(".section .note.GNU-stack,\"\",@progbits") == "");
+    CHECK(parse_line<SectionDirective, Parser>(ctx, ".section foo-bar.x")->name.value == "foo-bar.x");
+    // A name alone selects the section with its first flags.
+    const auto lines = parse<Parser>(ctx, ".section .mine, \"aw\"\n.section .mine");
+    CHECK(dynamic_cast<SectionDirective *>(lines[1])->flags == dynamic_cast<SectionDirective *>(lines[0])->flags);
   }
 
   SECTION(".WORD") { CHECK(parse_line<LiteralDirective, Parser>(ctx, ".WORD 0xFEEDBEEF")); }
@@ -284,13 +303,49 @@ TEST_CASE("RISCV ASM parser directive errors",
   using namespace pepp::tc;
   pepp::tc::asmb::Context ctx;
   SECTION("Expression constraints for assembler directives") {
-    // Equates cannot reference labels.
-    CHECK(parse_errors<Parser>(ctx, "l: .WORD 0\nb: .EQUATE l + 1") ==
-          std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Argument_SymbolicEquate)});
+    // An equate accepts a constant, or a symbol plus a constant.
+    CHECK(parse_errors<Parser>(ctx, "l: .WORD 0\n.set b, 2 * l\n.set c d\n.set 5, l\n.set e, f\n.set f, e + 1") ==
+          std::vector<std::string>{"2: " + to_string(asmb::NullaryError::Argument_SymbolicEquate),
+                                   "3: " + to_string(asmb::NullaryError::Token_MissingComma),
+                                   "4: " + to_string(asmb::NullaryError::Argument_ExpectedIdentifier),
+                                   "6: " + to_string(asmb::UnaryError::Equate_DefinitionLoop, "f")});
   }
   SECTION(".ERROR only triggers in taken branches") {
     CHECK(parse_errors<Parser>(ctx, ".if 0\n.error \"skipped\"\n.endif\n.if 0x10000\n.error \"user text\"\n.endif") ==
           std::vector<std::string>{"5: user text"});
+  }
+  SECTION("Alignments must be powers of two up to 2^31") {
+    CHECK(parse_errors<Parser>(ctx, ".balign 0\n.balign 3\n.p2align 31\n.p2align 32") ==
+          std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Alignment_NotPowerOfTwo),
+                                   "4: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge)});
+  }
+  SECTION(".section") {
+    CHECK(parse_errors<Parser>(ctx, ".section\n.section .a, \"aG\", @progbits\n.section .a, \"a\", @foo") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Section_MissingName),
+                                   "2: " + asmb::to_string(asmb::UnaryError::Section_UnknownFlag, "\"aG\""),
+                                   "3: " + asmb::to_string(asmb::UnaryError::Section_UnknownType, "@foo")});
+  }
+  SECTION(".option") {
+    CHECK(parse_errors<Parser>(ctx, ".option push\n.option rvc\n.option arch, +m\n.option pop") ==
+          std::vector<std::string>{"2: " + asmb::to_string(asmb::UnaryError::Option_Unsupported, "rvc"),
+                                   "3: " + asmb::to_string(asmb::UnaryError::Option_Unsupported, "arch, +m")});
+  }
+  SECTION(".attribute") {
+    CHECK(parse_errors<Parser>(ctx, ".attribute foo, 1\n.attribute arch \"rv32i\"\n.attribute arch, 1\n"
+                                    ".attribute stack_align, \"16\"\n.attribute arch, \"rv32i9p0\"\n"
+                                    ".attribute Tag_RISCV_stack_align, 16\n.attribute 41, \"text\"") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Attribute_UnknownName, "foo"),
+                                   "2: " + asmb::to_string(asmb::NullaryError::Token_MissingComma),
+                                   "3: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedString),
+                                   "4: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedInteger),
+                                   "5: " + asmb::to_string(asmb::UnaryError::Attribute_InvalidArch,
+                                                           "unsupported version number 9.0 for extension 'i'")});
+  }
+  SECTION(".type") {
+    CHECK(parse_errors<Parser>(ctx, ".type f\n.type f, @bogus\n.type f, @object, 1") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingComma),
+                                   "2: " + asmb::to_string(asmb::UnaryError::Symbol_UnknownType, "@bogus"),
+                                   "3: " + asmb::to_string(asmb::UnaryError::Symbol_UnknownType, "")});
   }
   SECTION(".ENDM requires a .MACRO") {
     CHECK(parse_errors<Parser>(ctx, ".endm") ==

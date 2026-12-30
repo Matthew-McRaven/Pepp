@@ -39,7 +39,7 @@ ObjectLayout result_layout(const tac::Module &module, tac::TypeID type, tac::Tmp
   // Code finds the memory by the temporary's BaseOffsets entry, which requires a single definition.
   if (use_defs.def_count(result) != 1)
     throw std::logic_error("compute_frame_layout: a call result has more than one definition");
-  else if (layout.align > module.layout.max_align)
+  else if (layout.align > module.subtarget.layout.max_align)
     throw std::logic_error("compute_frame_layout: a call result is aligned above max_align");
   else return layout;
 }
@@ -48,7 +48,7 @@ ObjectLayout result_layout(const tac::Module &module, tac::TypeID type, tac::Tmp
 FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regalloc::RegisterAssignment &assignment) {
   const tac::Function &fn = info.fn;
   const tac::Module &module = info.module;
-  const u32 max_align = module.layout.max_align;
+  const u32 max_align = module.subtarget.layout.max_align;
   FrameLayout ret{std::vector<std::optional<u32>>(fn.tmps.size())};
   const auto place = [&](u32 tmp, u32 size, u32 align) {
     ret.size = bits::align_up(ret.size, align);
@@ -100,7 +100,7 @@ u64 sum_alloc_sizes(const tac::Function &fn, const tac::Module &module) {
   u64 ret = 0;
   for (const tac::Block *block : fn.blocks)
     for (const tac::Ins &ins : block->ins)
-      if (ins.op.opcode == tac::Opcode::Alloc) ret += alloc_size(fn, ins, module.layout.max_align);
+      if (ins.op.opcode == tac::Opcode::Alloc) ret += alloc_size(fn, ins, module.subtarget.layout.max_align);
   return ret;
 }
 

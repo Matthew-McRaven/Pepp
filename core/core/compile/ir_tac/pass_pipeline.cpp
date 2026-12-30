@@ -37,7 +37,8 @@ std::vector<Pass> legalization_passes(const DataLayout &target) {
   // Reduce strength first, since a shift or mask needs no call to compiler-rt.
   case Architecture::PEP8: [[fallthrough]];
   case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return {Pass::StrengthReduction, Pass::ExpandLibcalls};
+  case Architecture::PEP10: [[fallthrough]];
+  case Architecture::RISCV: return {Pass::StrengthReduction, Pass::ExpandLibcalls};
   default: return {};
   }
 }

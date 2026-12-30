@@ -22,11 +22,11 @@
 CppTask::CppTask(Options opts) : _opts(std::move(opts)) {}
 
 int CppTask::run() {
-  const auto layout = term::parse_march(_opts.march);
-  if (!layout) return 1;
+  const auto target = term::parse_target(_opts.target);
+  if (!target) return 1;
   const auto compile_options = _opts.preprocessor.compile_options();
   if (!compile_options) return 1;
-  return term::preprocess_file(*layout, *compile_options, _opts.preprocessor, _opts.input_file, _opts.output_file) ? 0
+  return term::preprocess_file(*target, *compile_options, _opts.preprocessor, _opts.input_file, _opts.output_file) ? 0
                                                                                                                    : 1;
 }
 
@@ -39,9 +39,7 @@ void registerCpp(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags
   cmd->add_option("-o,--output", opts.output_file, "Output file name ('-' for stdout)")
       ->default_val("-")
       ->option_text("<file>");
-  cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10)")
-      ->default_val("pep10")
-      ->option_text("<arch>");
+  term::add_target_options(*cmd, opts.target);
   term::add_preprocessor_options(*cmd, opts.preprocessor);
 
   cmd->callback([&]() {

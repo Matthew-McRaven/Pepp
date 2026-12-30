@@ -14,19 +14,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#pragma once
 
-#include "core/arch/target_transform_info.hpp"
-#include "core/arch/pepx/isa/pep_target_transform_info.hpp"
+#include "core/arch/riscv/isa/rv_extensions.hpp"
+#include "core/compile/target/data_layout.hpp"
 
 namespace pepp::tc {
 
-TargetTransformInfo find_target_transform_info(Architecture arch) {
-  switch (arch) {
-  case Architecture::PEP8: [[fallthrough]];
-  case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return pep::target_transform_info;
-  default: return {};
-  }
-}
+// The target of one compilation.
+struct Subtarget {
+  DataLayout layout;
+  // The Pep targets ignore the extensions.
+  riscv::Extensions extensions = riscv::Extensions::I;
+};
 
 } // namespace pepp::tc

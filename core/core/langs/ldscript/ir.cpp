@@ -21,6 +21,7 @@
 #include <iterator>
 #include <ranges>
 #include <utility>
+#include "core/langs/expr/traversal.hpp"
 #include "core/langs/ldscript/lexer.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -177,6 +178,24 @@ std::optional<std::string> pepp::tc::ldscript::entry_symbol(const Script &script
   std::optional<std::string> ret;
   for (const auto &command : script.commands)
     if (const auto *entry = std::get_if<Entry>(&command)) ret = entry->symbol;
+  return ret;
+}
+
+bool pepp::tc::ldscript::uses_sizeof_headers(const Sections &sections) {
+  bool ret = false;
+  const auto search = [&ret](const expr::Tree &tree) {
+    expr::for_each_node<expr::Identifier>(tree, [&](const auto &it) { ret |= it.name == "SIZEOF_HEADERS"; });
+  };
+  const auto search_assignment = [&search](const auto &command) {
+    if (const auto *assignment = std::get_if<Assignment>(&command)) search(assignment->value);
+  };
+  for (const auto &command : sections.commands) {
+    search_assignment(command);
+    if (const auto *output = std::get_if<OutputSectionDescription>(&command)) {
+      if (output->address) search(*output->address);
+      std::ranges::for_each(output->commands, search_assignment);
+    }
+  }
   return ret;
 }
 

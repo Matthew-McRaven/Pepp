@@ -213,10 +213,10 @@ std::optional<std::string> preprocess_source(CompileContext &ctx, Preprocessor &
   return writer.finish();
 }
 
-bool preprocess_file(const DataLayout &layout, const CompileOptions &compile_options,
+bool preprocess_file(const Subtarget &subtarget, const CompileOptions &compile_options,
                      const PreprocessorOptions &options, const std::string &input_file,
                      const std::string &output_file) {
-  CompileContext ctx(layout, compile_options);
+  CompileContext ctx(subtarget, compile_options);
   Preprocessor pp(ctx);
   const auto text = preprocess_source(ctx, pp, options, input_file);
   if (!text) return false;

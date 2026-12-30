@@ -52,6 +52,8 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::AddressingMode_Invalid: return "invalid addressing mode";
   case NullaryError::AddressingMode_Missing: return "expected addressing mode";
   case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
+  case NullaryError::Alignment_NotPowerOfTwo: return "alignment must be a power of two";
+  case NullaryError::Alignment_TooLarge: return "alignment must be at most 2^31";
   case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
   case NullaryError::Operand_ExpectedRD: return "expected register rd";
   case NullaryError::Operand_ExpectedRS1: return "expected register rs1";
@@ -59,6 +61,7 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Operand_ExpectedIdentNumeric: return "expected identifier or numeric operand";
   case NullaryError::Operand_ExpectedImm: return "expected immediate operand";
   case NullaryError::Operand_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
+  case NullaryError::Section_MissingName: return "expected a section name";
   case NullaryError::Token_MissingComma: return "expected ','";
   }
   PEPP_UNREACHABLE();
@@ -68,13 +71,20 @@ std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Token_Invalid: return fmt::format("unrecognized token: {}", arg);
   case UnaryError::Directive_Invalid: return fmt::format("invalid directive \"{}\"", arg);
+  case UnaryError::Equate_DefinitionLoop: return fmt::format("symbol definition loop encountered at {}", arg);
   case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
   case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\"", arg);
   case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\"", arg);
   case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\"", arg);
   case UnaryError::AddressingMode_InvalidForMnemonic:
     return fmt::format("invalid addressing mode \"{}\" for this instruction", arg);
+  case UnaryError::Attribute_InvalidArch: [[fallthrough]];
   case UnaryError::Directive_UserError: return std::string{arg};
+  case UnaryError::Attribute_UnknownName: return fmt::format("unrecognized attribute name: {}", arg);
+  case UnaryError::Option_Unsupported: return fmt::format("unsupported .option directive: {}", arg);
+  case UnaryError::Section_UnknownFlag: return fmt::format("unrecognized .section flag: {}", arg);
+  case UnaryError::Section_UnknownType: return fmt::format("unrecognized section type: {}", arg);
+  case UnaryError::Symbol_UnknownType: return fmt::format("unrecognized symbol type: {}", arg);
   }
   PEPP_UNREACHABLE();
 }

@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 #include "core/formats/elf/packed_input_group.hpp"
+#include "core/link/common_symbols.hpp"
 #include "core/link/diagnostics.hpp"
 #include "core/link/entry.hpp"
 #include "core/link/file_name.hpp"
@@ -33,6 +34,7 @@
 #include "core/link/link_view.hpp"
 #include "core/link/map_file.hpp"
 #include "core/link/output_file.hpp"
+#include "core/link/riscv_file_info.hpp"
 #include "core/link/section_layout.hpp"
 #include "core/link/section_placements.hpp"
 #include "core/link/symbol_definitions.hpp"
@@ -52,7 +54,7 @@ void close_output(LinkContext &context, const std::optional<std::filesystem::pat
 // The steps of do_link that run once the inputs are in a group.
 // TODO: still missing many steps.
 template <bts::ElfBits B, bts::ElfEndian E>
-void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &group, const LinkOptions &options) {
+void link_group(LinkContext &context, bts::PackedInputElfGroup<B, E> &group, const LinkOptions &options) {
   auto &diagnostics = context.diagnostics;
   auto &input_symbols = context.input_symbols;
   auto &liveness = context.liveness;
@@ -75,6 +77,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
   // TODO: Merge COMDAT groups.
   // The second pass leaves out the archive members excluded by the first pass, so their conflicts are not errors.
   context.symbols = resolve_symbols(diagnostics, input_symbols, liveness);
+  replace_common_symbols(diagnostics, group, input_symbols, context.symbols);
 
   /*
    * Inspect special sections
@@ -90,7 +93,6 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // TODO: the great bit-copya
     return;
   } else {
-    // TODO: create .bss sections for commons
     // TODO: compute import / export flags for each symbol
     // TODO: create synthetic sections for the output, synthetic symbols
     // TODO: validate no undefined symbols (if shlib), multiple definitions
@@ -114,8 +116,10 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     const auto absolute_symbol = [&](std::string_view name) {
       return absolute_symbol_value(group, input_symbols, context.symbols, liveness, name);
     };
-    lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol);
-    const auto machine = static_cast<bts::ElfMachineType>(u16(group.file(bts::ElfFileID(1)).header.e_machine));
+    const auto machine = machine_of(group);
+    const u64 max_page_size = options.max_page_size != 0 ? options.max_page_size : bts::max_page_size(machine);
+    if (tc::ldscript::uses_sizeof_headers(sections)) sections.sizeof_headers = reserved_header_size;
+    lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol, max_page_size);
     check_section_addresses(diagnostics, sections, bts::address_bits(machine, B));
     // TODO: linker-generated section contents
     // TODO: emit relocations, symtab, strtab, shstrtab, etc
@@ -129,11 +133,16 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     const auto outputs = output_sections(sections);
     LinkView<B, E> link{group, liveness, input_symbols, context.symbols, *context.placements, outputs};
     link.definitions = (context.definitions = resolved_symbol_definitions(link));
+    if (machine == bts::ElfMachineType::EM_RISCV) {
+      const auto infos = riscv_file_infos(group, liveness);
+      link.e_flags = merge_e_flags(diagnostics, infos);
+      link.riscv_attributes = merge_riscv_attributes(diagnostics, infos);
+    } else link.e_flags = group.file(bts::ElfFileID(1)).header.e_flags;
     context.summary = std::make_unique<InputSummary>(summarize_inputs(link));
     if (options.output) link.output_path = options.output->string();
     const auto entry = entry_address(diagnostics, link, context.script, options.entry, sections);
     const auto temporary = options.output ? std::optional(temporary_output(*options.output)) : std::nullopt;
-    context.output = create_executable_output(diagnostics, link, sections, entry, temporary);
+    context.output = create_executable_output(diagnostics, link, sections, entry, max_page_size, temporary);
     if (options.map) write_link_map(context, *options.map);
     close_output(context, options.output, temporary, options.noinhibit_exec);
   }

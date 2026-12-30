@@ -64,6 +64,10 @@ enum class LinkCode : u8 {
   AddressOverflow,
   // Two allocated output sections share an address. The subject is an OverlappingSections.
   SectionOverlap,
+  // The output cannot satisfy the ABI or ISA string of a file. The subject is a ScriptMessage.
+  IncompatibleABI,
+  // The output omits an attribute of a file. The subject is a ScriptMessage.
+  IgnoredAttribute,
 };
 
 // Errors during symbol resolution.
@@ -80,6 +84,8 @@ enum class SymbolCode : u8 {
   MultipleDefinition,
   // A symbol is defined as TLS in one file and not in another.
   TlsMismatch,
+  // A common symbol is thread-local. The subject is an InputElfSymbolHandle.
+  TlsCommon,
   // A relocation referenced an undefined symbol.
   Undefined,
 };

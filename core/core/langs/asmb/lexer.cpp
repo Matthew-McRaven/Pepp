@@ -64,6 +64,37 @@ std::size_t macro_argument_length(std::string_view rest) noexcept {
   while (len < rest.size() && (bits::is_ascii_ident(rest[len]) || rest[len] == '.')) ++len;
   return len;
 }
+
+// Consumes the blanks starting the text.
+void skip_blanks(std::string_view &text) noexcept {
+  while (!text.empty() && (text[0] == ' ' || text[0] == '\t')) text.remove_prefix(1);
+}
+
+struct LineMarker {
+  u64 line;
+  std::string_view file; // Without its quotes.
+  std::size_t length;
+};
+// Returns the line marker starting the text, or nullopt if there is none.
+std::optional<LineMarker> read_line_marker(std::string_view text) noexcept {
+  if (!text.starts_with('#')) return std::nullopt;
+  auto rest = text.substr(1);
+  const auto consume = [&rest](std::size_t length) {
+    const auto ret = rest.substr(0, length);
+    rest.remove_prefix(length);
+    skip_blanks(rest);
+    return ret;
+  };
+  skip_blanks(rest);
+  if (rest.empty() || !bits::is_ascii_digit(rest[0])) return std::nullopt;
+  const u64 line = bits::saturating_u64(consume(bits::c_integer_length(rest)), 10);
+  const auto file = consume(lex::string_constant_length(rest));
+  if (file.empty()) return std::nullopt;
+  // The assembler ignores the flags after the name.
+  while (!rest.empty() && bits::is_ascii_digit(rest[0])) consume(bits::c_integer_length(rest));
+  if (!rest.empty() && rest[0] != '\n' && rest[0] != '\r') return std::nullopt;
+  return LineMarker{line, file.substr(1, file.size() - 2), text.size() - rest.size()};
+}
 } // namespace
 
 bool is_symbol_name(std::string_view text) noexcept {
@@ -118,6 +149,11 @@ Token Lexer::lex_token() {
     ret = token(lex::TokenCategory::IntegerConstant, bits::c_integer_length(rest));
     ret.value = bits::saturating_u64(ret.text, 10);
     ret.set_subcategory(bits::Radix::Decimal);
+  } else if (const auto marker = start.column == 0 ? read_line_marker(rest) : std::nullopt; marker) {
+    // Must precede comments, which start with # in RISC-V programs.
+    ret = token(lex::category_of(Category::LineMarker), marker->length);
+    ret.text = marker->file;
+    ret.value = marker->line;
   } else if (rest.starts_with(_opts.line_comment_leader)) {
     const auto newline = rest.find('\n');
     ret = token(lex::TokenCategory::Comment, newline == rest.npos ? rest.size() : newline,
@@ -137,21 +173,16 @@ bool match_line_end(Cursor &cursor) {
 
 bool match_line_marker(Cursor &cursor, Context &ctx) {
   Cursor::Checkpoint cp(cursor);
-  const auto hash = match(cursor, lex::TokenCategory::Invalid);
-  if (!hash || hash->text != "#" || hash->location.span.lower().column != 0) return cp.rollback(), false;
-  const auto number = match(cursor, lex::TokenCategory::IntegerConstant);
-  if (!number) return cp.rollback(), false;
-  const auto name = match(cursor, lex::TokenCategory::StringLiteral);
-  if (!name) return cp.rollback(), false;
-  while (match(cursor, lex::TokenCategory::IntegerConstant)) {
-  }
-  if (!match_line_end(cursor)) return cp.rollback(), false;
+  const auto marker = match(cursor, Category::LineMarker);
+  if (!marker) return false;
+  match_line_end(cursor);
   // A macro expansion has no file to renumber.
-  if (!hash->location.file) return true;
-  const auto presumed_name = string_operand(ctx.arena(), name->text).bytes;
+  if (!marker->location.file) return true;
+  const auto presumed_name = string_operand(ctx.arena(), marker->text).bytes;
   const auto presumed_file = ctx.sources().find_or_add(std::string(presumed_name));
-  const u32 next_line = hash->location.physical_line() + 1;
-  ctx.line_directives().add(hash->location.file, next_line, static_cast<i64>(number->value) - next_line, presumed_file);
+  const u32 next_line = marker->location.physical_line() + 1;
+  ctx.line_directives().add(marker->location.file, next_line, static_cast<i64>(marker->value) - next_line,
+                            presumed_file);
   return true;
 }
 

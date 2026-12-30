@@ -48,7 +48,7 @@ struct FunctionState {
     builder.switch_to_block(entry);
   }
 
-  const DataLayout &layout() const { return module_state.module.layout; }
+  const DataLayout &layout() const { return module_state.module.subtarget.layout; }
 
   ModuleState &module_state;
   tac::Function &fn;

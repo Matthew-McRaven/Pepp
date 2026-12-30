@@ -114,7 +114,7 @@ void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::In
 void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point) {
   const tac::CallSite &call = tac::call_site(vrm.info().fn, ins);
   const std::span<const tac::AbiParam> params = call.signature.params;
-  const DataLayout &layout = vrm.info().module.layout;
+  const DataLayout &layout = vrm.info().module.subtarget.layout;
   const ValueLocation callee = vrm.location_of(ins.args[0]);
   if (callee.slot_address) unsupported("a call to a stack address");
   const bool is_indirect = callee.mode != pep::AddrMode::I;
@@ -228,8 +228,8 @@ void append_return_value(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::
   const tac::Signature &signature = vrm.info().fn.signature;
   if (signature.result.aggregate) return append_result_copy(vrm, builder, value);
 
-  const u32 size = tac::promoted_size(signature.result.type, vrm.info().module.layout);
-  if (returns_in_memory(signature, vrm.info().module.layout)) {
+  const u32 size = tac::promoted_size(signature.result.type, vrm.info().module.subtarget.layout);
+  if (returns_in_memory(signature, vrm.info().module.subtarget.layout)) {
     // No mode addresses memory through A, so hold the hidden pointer in X.
     builder.append_instruction(LDW, register_x, vrm.hidden_pointer_location());
     append_word_stores(vrm, builder, value, size, memory_location({register_x}), register_a);

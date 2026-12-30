@@ -41,13 +41,13 @@ tac::TypeID get_or_create_record_type(ModuleState &state, const RecordType &reco
     throw std::logic_error("get_or_create_record_type: the record's size is zero or exceeds u32");
   tac::Module &module = state.module;
   // Only arguments and results use an IL record type, and a frame aligns their memory to at most max_align.
-  layout.align = std::min<u32>(layout.align, module.layout.max_align);
+  layout.align = std::min<u32>(layout.align, module.subtarget.layout.max_align);
   const tac::Field bytes[] = {{tac::DataType{tac::Encoding::Bits, 8}, static_cast<u32>(layout.size)}};
   const tac::AggregateType type{.name = unique_type_name(state, record),
                                 .fields = module.arena.copy_array<tac::Field>(bytes),
                                 .declared_alignment = layout.align,
                                 .layout = layout};
-  if (tac::object_layout(type, module.types, module.layout) != layout)
+  if (tac::object_layout(type, module.types, module.subtarget.layout) != layout)
     throw std::logic_error("get_or_create_record_type: the IL layout differs from the C layout");
   const tac::TypeID id{static_cast<u32>(module.types.size())};
   module.types.push_back(type);

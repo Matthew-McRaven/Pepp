@@ -1,4 +1,5 @@
 #include "core/compile/ir_machine/line_directive.hpp"
+#include <algorithm>
 #include <fmt/format.h>
 #include "core/compile/symbol/entry.hpp"
 #include "core/macros.hpp"
@@ -10,13 +11,17 @@ const pepp::tc::AAttribute *pepp::tc::AlignDirective::attribute(int type) const 
   else return MachineIR::attribute(type);
 }
 
-std::optional<u64> pepp::tc::AlignDirective::object_code_size(u64 base_address) const {
-  u64 value = argument.immediate_value();
-  u64 align;
+u64 pepp::tc::AlignDirective::alignment() const {
+  const u64 value = argument.immediate_value();
   switch (which) {
-  case Which::ByteCount: align = value; break;
-  case Which::Pow2: align = 1 << value; break;
+  case Which::ByteCount: return std::max<u64>(value, 1);
+  case Which::Pow2: return u64{1} << value;
   }
+  PEPP_UNREACHABLE();
+}
+
+std::optional<u64> pepp::tc::AlignDirective::object_code_size(u64 base_address) const {
+  const u64 align = alignment();
   return (align - (base_address % align)) % align;
 }
 
@@ -95,7 +100,11 @@ const pepp::tc::AAttribute *pepp::tc::ConditionalDirective::attribute(int type) 
   else return MachineIR::attribute(type);
 }
 
-pepp::tc::FileDirective::FileDirective(u32 number, Argument name) : number(number), name(name) {}
+pepp::tc::FileDirective::FileDirective(std::optional<u32> number, Argument name) : number(number), name(name) {}
+
+std::string pepp::tc::FileDirective::operands() const {
+  return number ? fmt::format("{} {}", *number, name.string()) : name.string();
+}
 
 const pepp::tc::AAttribute *pepp::tc::FileDirective::attribute(int type) const {
   if (type == Argument::TYPE) return &name;

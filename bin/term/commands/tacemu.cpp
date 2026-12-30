@@ -34,13 +34,13 @@ int TACEmuTask::run() {
   // A deque keeps each module's address stable as it grows.
   std::deque<tac::Module> extra_modules;
   std::vector<const tac::Module *> modules{&module};
-  const auto main_target = data_layout_name(module.layout);
+  const auto main_target = data_layout_name(module.subtarget.layout);
   for (const auto &file : _opts.extra_modules) {
     tac::Module &extra = extra_modules.emplace_back();
-    // A file without a target takes the input file's layout.
-    extra.layout = module.layout;
+    // A file lacking a target line takes the input file's target.
+    extra.subtarget = module.subtarget;
     if (!term::parse_tac(extra, sources, file, _opts.march)) return 1;
-    else if (const auto target = data_layout_name(extra.layout); target != main_target) {
+    else if (const auto target = data_layout_name(extra.subtarget.layout); target != main_target) {
       std::cerr << file << ": error: targets " << target << ", but " << _opts.input_file << " targets " << main_target
                 << '\n';
       return 1;
@@ -64,7 +64,8 @@ void registerTACEmu(CLI::App &app, task_factory_t &task, detail::SharedFlags &fl
   cmd->allow_non_standard_option_names();
 
   cmd->add_option("file", opts.input_file, "IL source file")->required();
-  cmd->add_option("-march", opts.march, "Target architecture (rv32 or pep10). Must match a target declared by the file")
+  cmd->add_option("-march", opts.march,
+                  "Target architecture (pep10, rv32 or rv32i). Must match a target declared by the file")
       ->option_text("<arch>");
   cmd->add_option("--entry", opts.entry, "The function to run")->capture_default_str()->type_name("<name>");
   cmd->add_option("--extra-module", opts.extra_modules, "Another IL file to load and link with the first. Repeatable")

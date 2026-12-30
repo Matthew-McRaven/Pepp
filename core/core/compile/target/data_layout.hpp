@@ -94,8 +94,7 @@ struct DataLayout {
 DataLayout pep10_data_layout() noexcept;
 DataLayout rv32_data_layout() noexcept;
 
-// Returns the layout for a target name (e.g., pep10), or nullopt if there is none. Accepts any suffix after rv32
-// (e.g., rv32imc) except one starting with e, since RV32E uses the ILP32E ABI.
+// Returns the layout for a target name (e.g., pep10), or nullopt if there is none.
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept;
 // Returns the target name (e.g., pep10), or an empty string if the layout has none.
 std::string_view data_layout_name(const DataLayout &layout) noexcept;

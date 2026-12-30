@@ -63,7 +63,7 @@ void declare_undefined_functions(ModuleState &module_state) {
 } // namespace
 
 void lower_to_tac(CompileContext &ctx, const TranslationUnit &unit, tac::Module &module, DebugInfo *debug_info) {
-  module.layout = ctx.layout();
+  module.subtarget = ctx.subtarget();
   module.form = tac::TACForm::SSA;
   ModuleState module_state(ctx, module, debug_info);
   for (const std::span<const Declaration> declarations : {unit.declarations, unit.tentative_definitions}) {

@@ -1,6 +1,6 @@
 # GCC records the expected files of these descriptors. include.d and pragma.d hold their expected output, since GCC
 # prints a blank line where a directive or _Pragma yields no token.
-TESTS := builtin.d conditional.d integer_types.d paste.d rescan.d variadic.d clang/clang.d
+TESTS := builtin.d conditional.d integer_types.d paste.d rescan.d riscv.d variadic.d clang/clang.d
 export GCC ?= riscv64-elf-gcc
 PYTHON ?= python3
 

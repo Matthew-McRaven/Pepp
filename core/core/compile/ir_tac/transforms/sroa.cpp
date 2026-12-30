@@ -332,7 +332,7 @@ u32 rewrite(Builder &builder, Function &fn, const DataLayout &layout, Candidates
 } // namespace
 
 void sroa(Function &fn, const Module &module, PassContext &context) {
-  const auto &layout = module.layout;
+  const auto &layout = module.subtarget.layout;
   const ControlFlowGraph cfg(fn);
   const BaseOffsets offsets(fn, cfg, UseDefLists(fn));
   const AliasAnalysis aliases(fn, offsets, layout);

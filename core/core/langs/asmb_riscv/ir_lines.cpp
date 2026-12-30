@@ -39,6 +39,24 @@ const pepp::tc::AAttribute *pepp::tc::asmb_riscv::SymbolDirective::attribute(int
 
 int pepp::tc::asmb_riscv::SymbolDirective::type() const { return TYPE; }
 
+pepp::tc::asmb_riscv::OptionDirective::OptionDirective(std::string_view option) : option(option) {}
+
+int pepp::tc::asmb_riscv::OptionDirective::type() const { return TYPE; }
+
+pepp::tc::asmb_riscv::AttributeDirective::AttributeDirective(std::string_view name, u64 tag, asmb::Operand value)
+    : name(name), tag(tag), value(value) {}
+
+int pepp::tc::asmb_riscv::AttributeDirective::type() const { return TYPE; }
+
+pepp::tc::asmb_riscv::IdentDirective::IdentDirective(asmb::String text) : text(text) {}
+
+int pepp::tc::asmb_riscv::IdentDirective::type() const { return TYPE; }
+
+pepp::tc::asmb_riscv::CommonDirective::CommonDirective(core::symbol::Entry *symbol, u32 size, u32 alignment)
+    : symbol(symbol), size(size), alignment(alignment) {}
+
+int pepp::tc::asmb_riscv::CommonDirective::type() const { return TYPE; }
+
 pepp::tc::asmb_riscv::IntegerInstruction *pepp::tc::asmb_riscv::make_instruction(asmb::Context &ctx,
                                                                                  std::string_view name,
                                                                                  const riscv::MnemonicDescriptor &desc,

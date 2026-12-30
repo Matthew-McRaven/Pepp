@@ -166,8 +166,7 @@ pepp::tc::asmb_pep::split_to_sections(DiagnosticTable &diag, std::vector<Machine
     }
     case AlignDirective::TYPE: {
       auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->first.alignment =
-          std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
+      active->first.alignment = std::max(active->first.alignment, static_cast<u32>(as_align->alignment()));
       break;
     }
     case AnnotateDirective::TYPE: {
@@ -252,9 +251,10 @@ struct ObjectVisitor : public IRVisitor {
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::LeafTable &symtab;
-  // Lines by address and the section index are unused, since every Pep relocation is absolute.
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &, u16,
-                bits::span<u8>, std::vector<asmb::Relocation> &, const pepp::core::symbol::LeafTable &);
+  // Lines by address and the section are unused, since every Pep relocation is absolute.
+  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
+                const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
+                const pepp::core::symbol::LeafTable &);
   // Record a relocation for the argument at offset into the section. False if it can't be relocated.
   bool relocate(const MachineIR &line, const asmb::Operand &arg, u16 offset);
   void visit(const EmptyLine *) override;
@@ -278,8 +278,8 @@ struct ObjectVisitor : public IRVisitor {
 
 pepp::tc::asmb_pep::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                  const asmb::IRMemoryAddressTable<Address> &ir_to_address,
-                                                 const asmb::LinesByAddress &, u16, bits::span<u8> out_bytes,
-                                                 std::vector<asmb::Relocation> &relocs,
+                                                 const asmb::LinesByAddress &, const asmb::SectionDescriptor &,
+                                                 bits::span<u8> out_bytes, std::vector<asmb::Relocation> &relocs,
                                                  const pepp::core::symbol::LeafTable &symtab)
     : diag(diag), ir_to_address(ir_to_address), out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 

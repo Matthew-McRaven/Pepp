@@ -23,20 +23,24 @@
 
 namespace pepp::tc::c {
 
-CompileContext::CompileContext(DataLayout layout, CompileOptions options)
-    : _layout(layout), _options(std::move(options)) {
+CompileContext::CompileContext(Subtarget subtarget, CompileOptions options)
+    : _subtarget(subtarget), _options(std::move(options)) {
   seed_identifiers();
 }
 
-const DataLayout &CompileContext::layout() const noexcept { return _layout; }
+CompileContext::CompileContext(DataLayout layout, CompileOptions options)
+    : CompileContext(Subtarget{.layout = layout}, std::move(options)) {}
+
+const Subtarget &CompileContext::subtarget() const noexcept { return _subtarget; }
+const DataLayout &CompileContext::layout() const noexcept { return _subtarget.layout; }
 
 BuiltinTypes &CompileContext::builtin_types() {
-  if (!_builtin_types) _builtin_types = _long_arena.make<BuiltinTypes>(_layout, _long_arena);
+  if (!_builtin_types) _builtin_types = _long_arena.make<BuiltinTypes>(_subtarget.layout, _long_arena);
   return *_builtin_types;
 }
 
 TypeTable &CompileContext::types() {
-  if (!_types) _types = _long_arena.make<TypeTable>(_layout, _options, _long_arena);
+  if (!_types) _types = _long_arena.make<TypeTable>(_subtarget.layout, _options, _long_arena);
   return *_types;
 }
 

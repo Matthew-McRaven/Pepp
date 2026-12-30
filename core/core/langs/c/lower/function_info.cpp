@@ -26,7 +26,7 @@ namespace {
 // Returns the signature type of a record, which crosses a call as the address of its bytes.
 tac::AbiParam classify_record(ModuleState &state, const RecordType &record, tac::ArgumentPurpose purpose,
                               SourceSite site) {
-  return tac::AbiParam{.type = tac::pointer_type(state.module.layout),
+  return tac::AbiParam{.type = tac::pointer_type(state.module.subtarget.layout),
                        .purpose = purpose,
                        .aggregate = get_or_create_record_type(state, record, site)};
 }
@@ -35,7 +35,7 @@ tac::AbiParam classify_record(ModuleState &state, const RecordType &record, tac:
 tac::AbiParam classify_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (const auto *record = get_as<RecordType>(type))
     return classify_record(state, *record, tac::ArgumentPurpose::StructArgument, site);
-  const auto access = object_access(type, state.module.layout);
+  const auto access = object_access(type, state.module.subtarget.layout);
   if (!access) throw LowerError{LowerErrorCode::FunctionTypeWithoutValueClass, site};
   return tac::AbiParam{abi_type(*access)};
 }

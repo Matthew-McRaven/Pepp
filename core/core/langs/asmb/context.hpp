@@ -44,7 +44,7 @@ namespace pepp::tc::asmb {
 struct SectionDescriptor {
   std::string name;
   SectionFlags flags;
-  u16 alignment = 1;
+  u32 alignment = 1;
   // The section's size. A Z section writes none of these bytes to the ELF file.
   u32 byte_count = 0;
   // ELF section index of the first output section, after the null entry and .shstrtab.

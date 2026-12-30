@@ -339,6 +339,43 @@ TEST_CASE("Link errors keep the output", "[scope:core][scope:core.link][kind:e2e
   CHECK(result.listing(0).has_value());
 }
 
+TEST_CASE("SIZEOF_HEADERS maps the file's headers", "[scope:core][scope:core.link][kind:int][arch:*][!throws]") {
+  using namespace bits;
+  using enum SectionFlags;
+  using enum SectionTypes;
+  const auto link_at = [](std::string_view address) {
+    pepp::tc::DiagnosticTable diag;
+    auto script = pepp::tc::ldscript::parse(
+        diag, fmt::format("SECTIONS {{ .text {} : {{ *(.text) }} .data 0x8000 : {{ *(.data) }} }}", address));
+    REQUIRE(diag.count() == 0);
+    LinkOptions options;
+    options.max_page_size = 0x1000;
+    options.inputs.push_back({LinkInput::Script{std::move(script)}});
+    options.inputs.push_back({object_with({{".text", SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, 1, {1, 2, 3}},
+                                           {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {4}}},
+                                          {})});
+    return do_link(std::move(options));
+  };
+  auto result = link_at("0x2000 + SIZEOF_HEADERS");
+  CHECK(result.diagnostics.count(Severity::Error) == 0);
+  const auto elf = reread<ElfBits::b32, ElfEndian::le>(result);
+  REQUIRE(elf.program_headers.size() == 2);
+  const auto &first = elf.program_headers[0];
+  CHECK(first.p_offset == 0);
+  CHECK(first.p_vaddr == 0x2000);
+  CHECK(first.p_filesz == reserved_header_size + 3);
+  CHECK(elf.section_headers[find_named_section(elf, ".text")].sh_addr == 0x2000 + reserved_header_size);
+  // Linux computes AT_PHDR from the PT_LOAD containing file offset e_phoff, so that segment must map the whole table.
+  CHECK(elf.header.e_phoff + elf.header.e_phnum * elf.header.e_phentsize <= first.p_filesz);
+  const auto text = section_bytes(elf, ".text");
+  CHECK(std::vector<u8>(text.begin(), text.end()) == std::vector<u8>{1, 2, 3});
+
+  const auto low = link_at("SIZEOF_HEADERS - 1");
+  CHECK(entries_of(low.diagnostics) ==
+        std::vector<Diagnostic>{
+            {Severity::Fatal, LinkCode::BadLayout, ScriptMessage{{}, {}, "not enough room for program headers"}}});
+}
+
 // Both .data and .bss overlap .text; .top is beyond a 16-bit address space.
 TEST_CASE("Section address checks", "[scope:core][scope:core.link][kind:int][arch:pep10]") {
   using namespace bits;

@@ -118,6 +118,11 @@ struct SourceVisitor : public IRVisitor {
   void visit(const FileDirective *) override;
   void visit(const LocDirective *) override;
   void visit(const SizeDirective *) override;
+  void visit(const SymbolDirective *) override;
+  void visit(const OptionDirective *) override;
+  void visit(const AttributeDirective *) override;
+  void visit(const IdentDirective *) override;
+  void visit(const CommonDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -167,7 +172,9 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const EquateDirective *line) {
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const SectionDirective *line) {
-  const auto args = fmt::format("\"{}\", \"{}\"", line->name.value, line->flags.to_string());
+  const auto &flags = line->flags;
+  const auto args = fmt::format("\"{}\", \"{}{}{}\", {}", line->name.value, flags.alloc ? "a" : "", flags.w ? "w" : "",
+                                flags.x ? "x" : "", flags.z ? "@nobits" : "@progbits");
   text = format_as_columns("", ".section", args, ::comment_of(line));
 }
 
@@ -197,7 +204,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const InlineMacroDefinition *lin
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const FileDirective *line) {
-  text = format_as_columns("", ".file", fmt::format("{} {}", line->number, line->name.string()), ::comment_of(line));
+  text = format_as_columns("", ".file", line->operands(), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const LocDirective *line) {
@@ -206,6 +213,39 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const LocDirective *line) {
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const SizeDirective *line) {
   text = format_as_columns("", ".size", line->operands(), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const SymbolDirective *line) {
+  using enum SymbolDirective::Which;
+  std::string directive, type;
+  switch (line->which) {
+  case Global: directive = ".globl"; break;
+  case Hidden: directive = ".hidden"; break;
+  case Local: directive = ".local"; break;
+  case Weak: directive = ".weak"; break;
+  case Function: directive = ".type", type = ", @function"; break;
+  case Object: directive = ".type", type = ", @object"; break;
+  case NoType: directive = ".type", type = ", @notype"; break;
+  }
+  text = format_as_columns("", directive, line->argument.string() + type, ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const OptionDirective *line) {
+  text = format_as_columns("", ".option", std::string(line->option), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const AttributeDirective *line) {
+  text = format_as_columns("", ".attribute", fmt::format("{}, {}", line->name, asmb::to_string(line->value)),
+                           ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const IdentDirective *line) {
+  text = format_as_columns("", ".ident", asmb::to_string(line->text), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const CommonDirective *line) {
+  text = format_as_columns("", ".comm", fmt::format("{}, {}, {}", line->symbol->name, line->size, line->alignment),
+                           ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const MacroInstantiation *line) {

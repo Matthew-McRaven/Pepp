@@ -1,0 +1,9 @@
+riscv: 1
+arch_test: 1
+cmodel_medlow: 1
+float_abi_soft: 1
+misaligned_slow: 1
+xlen: 32
+i: 2001000
+m: __riscv_m
+mul: __riscv_mul

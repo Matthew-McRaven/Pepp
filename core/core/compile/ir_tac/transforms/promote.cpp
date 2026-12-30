@@ -103,7 +103,7 @@ void promote(Function &fn, const Module &module, PassContext &context) {
   for (Ins &ins : entry->ins) {
     if (ins.op.opcode != Opcode::Alloc) continue;
     const TmpID slot = ins.to.tmp_id();
-    const auto info = analyze_slot(lists, module.layout, slot);
+    const auto info = analyze_slot(lists, module.subtarget.layout, slot);
     if (!info) {
       if (context.keeps_remarks()) context.remark(fn, info.error(), {std::string(names.tmp(slot))}, ins.location());
     } else {

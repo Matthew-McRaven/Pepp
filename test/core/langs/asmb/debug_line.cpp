@@ -105,6 +105,9 @@ TEST_CASE("Line tables of an assembly file", "[scope:core][scope:core.langs][kin
   CHECK(format_tables(assemble("ASLA\n")) == std::vector<std::string>{"0: 1:1"});
   const char *marked = "# 7 \"a.S\"\nASLA\n";
   CHECK(format_tables(assemble(marked)) == std::vector<std::string>{"0: 2:7", "0: 1:2"});
+  // A # not followed by a number and a name starts a comment in a RISC-V program.
+  CHECK(format_tables(assemble<RISCVDriverOptions>("# 7 \"a.S\" 2\nnop\n# 3\nnop\n")) ==
+        std::vector<std::string>{"0: 2:7, 4: 2:9", "0: 1:2, 4: 1:4"});
   const Pep10DriverOptions preprocessed{.debug_files = {.origin = asmb::AssemblyOrigin::Preprocessor}};
   CHECK(format_tables(assemble_pep10(preprocessed, {}, marked)) == std::vector<std::string>{"0: 2:7"});
 }

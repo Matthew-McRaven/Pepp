@@ -151,7 +151,7 @@ std::string tmp_type(const Printer &printer, Ref ref) {
 std::optional<ValueClass> operand_value_class(const Printer &printer, const Ins &ins, Ref ref,
                                               OperandConstraint constraint) {
   if (ref.kind != RefKind::Tmp)
-    return operand_class(constraint, ins.cls, printer.module.layout, ins.op.unchecked_type());
+    return operand_class(constraint, ins.cls, printer.module.subtarget.layout, ins.op.unchecked_type());
   return printer.fn.is_valid(ref) ? std::optional{printer.fn.tmps[ref.index].cls} : std::nullopt;
 }
 
@@ -421,7 +421,8 @@ std::string to_string(const Function &fn, const Module &module, const support::S
 std::string module_preamble(const Module &module) {
   std::vector<std::string> items;
   std::string header;
-  if (const auto target = data_layout_name(module.layout); !target.empty()) header = fmt::format("target {}\n", target);
+  if (const auto target = data_layout_name(module.subtarget.layout); !target.empty())
+    header = fmt::format("target {}\n", target);
   if (module.form != TACForm::NonSSA) header += fmt::format("form {}\n", to_string(module.form));
   if (!header.empty()) items.push_back(std::move(header));
   std::string types;

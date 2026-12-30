@@ -27,9 +27,11 @@ struct ObjectCodeError {
   enum class UnaryError {
     Argument_ValueDoesNotFit,   // The argument is the constraint, e.g. "signed 12 bits".
     Argument_AddressDoesNotFit, // A relocatable symbol is address-sized whatever its current value.
+    Equate_UndefinedSymbol,     // The argument is the name of the undefined symbol.
     Expression_Invalid,
     Section_FlagsChanged, // The argument is the section's name.
     Symbol_MultiplyDefined,
+    Symbol_WeakCommon,
     Port_LocalLabel,      // The argument is the port's name.
     Size_UndefinedSymbol, // The argument is the symbol's name.
     Size_NotConstant,     // The argument is the symbol's name.

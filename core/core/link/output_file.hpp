@@ -117,17 +117,16 @@ inline bool copy_output(const bts::MappedFile &output, const std::filesystem::pa
 // so members are copied once and relocated in place. If path is nullopt, the mapping is anonymous. Returns nullptr if
 // the output cannot be mapped.
 template <ElfBits B, ElfEndian E>
-std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link,
-                                                          tc::ldscript::Sections &sections, u64 entry,
-                                                          const std::optional<std::filesystem::path> &path) {
+std::shared_ptr<bts::MappedFile>
+create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, tc::ldscript::Sections &sections,
+                         u64 entry, u64 max_page_size, const std::optional<std::filesystem::path> &path) {
   using namespace bts;
   using enum SectionTypes;
   if (!fits_output_class<B>(diagnostics, sections, entry)) return nullptr;
-  // The first file decided the group's machine, so it decides the output's too.
   const auto &first = link.group.file(ElfFileID(1)).header;
-  auto elf = std::make_unique<PackedGrowableElfFile<B, E>>(
-      ElfFileType::ET_EXEC, static_cast<ElfMachineType>(u16(first.e_machine)), first.ei_osabi());
-  elf->header.e_flags = first.e_flags;
+  auto elf =
+      std::make_unique<PackedGrowableElfFile<B, E>>(ElfFileType::ET_EXEC, machine_of(link.group), first.ei_osabi());
+  elf->header.e_flags = link.e_flags;
   elf->header.e_entry = static_cast<word<B>>(entry);
   ensure_section_header_table(*elf);
 
@@ -156,13 +155,15 @@ std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnosti
   // Compute the minimum set of segments to cover allocated sections.
   std::vector<SegmentLayoutConstraint> segments;
   const auto to = static_cast<u16>(elf->section_headers.size());
-  for (const auto &[flags, constraint] : group_load_segments(*elf, from, to)) {
+  for (const auto &[flags, constraint] : group_load_segments(*elf, from, to, max_page_size)) {
     elf->add_segment(SegmentType::PT_LOAD, flags);
     segments.push_back(constraint);
   }
+  if (!segments.empty()) segments.front().sizeof_headers = sections.sizeof_headers;
 
   // linker-synthesized sections, such as string tables and symbol tables have non-null data need updated sh_size.
   write_symtab(*elf, link);
+  if (!link.riscv_attributes.empty()) add_riscv_attributes(*elf, link.riscv_attributes);
   update_section_sizes(*elf);
   const ScriptMessage at{link.output_path};
   u64 size = 0;

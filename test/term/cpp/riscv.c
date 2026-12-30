@@ -1,0 +1,9 @@
+riscv: __riscv
+arch_test: __riscv_arch_test
+cmodel_medlow: __riscv_cmodel_medlow
+float_abi_soft: __riscv_float_abi_soft
+misaligned_slow: __riscv_misaligned_slow
+xlen: __riscv_xlen
+i: __riscv_i
+m: __riscv_m
+mul: __riscv_mul

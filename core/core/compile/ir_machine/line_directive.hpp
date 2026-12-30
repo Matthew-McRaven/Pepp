@@ -14,6 +14,8 @@ struct AlignDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::AlignDirective);
   enum class Which { ByteCount, Pow2 } which;
   explicit AlignDirective(Which kind, Argument arg);
+  // In bytes. Returns 1 for an argument of 0, as in GNU as.
+  u64 alignment() const;
   const AAttribute *attribute(int type) const override;
   std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
@@ -80,14 +82,16 @@ struct ConditionalDirective : public MachineIR {
   Argument argument;
 };
 
-// A source file's number, as used by later .loc directives.
+// A source file. Later .loc directives select it by number, and a file without one gets an STT_FILE symbol.
 struct FileDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::FileDirective);
   // The name must be a string.
-  FileDirective(u32 number, Argument name);
+  FileDirective(std::optional<u32> number, Argument name);
+  // Returns the operands separated by spaces.
+  std::string operands() const;
   const AAttribute *attribute(int type) const override;
   int type() const override;
-  u32 number;
+  std::optional<u32> number;
   Argument name;
 };
 

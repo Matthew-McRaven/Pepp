@@ -121,6 +121,19 @@ public:
   void set_value(bits::MaskedBits value) noexcept;
 };
 
+// The size and alignment of a common symbol, in bytes.
+class CommonValue : public AbstractValue {
+public:
+  explicit CommonValue(u32 size, u32 alignment) noexcept;
+  u32 size() const noexcept override;
+  // Returns the alignment, which is the st_value of a symbol in SHN_COMMON.
+  bits::MaskedBits value() const noexcept override;
+  symbol::Type type() const noexcept override;
+
+private:
+  u32 _size, _alignment;
+};
+
 // A value that has an address, such as a global allocation or a line of code.
 // Effective address is base+offset. Most symbols of this type participate in relocation.
 // Base address is immutable after creation.
@@ -171,16 +184,11 @@ private:
   symbol::Type _type = Type::Empty;
 };
 
-/*!
- * \brief Represent a value that take on the value of another symbol within the current symbol table
- *
- * This value cannot be relocated, since it acts like a numeric constant rather
- * than a location.
- */
+//! The value of another symbol in the same symbol table plus a constant.
 class AliasValue : public AbstractValue {
 public:
   explicit AliasValue(u16 ptr_size) noexcept;
-  explicit AliasValue(u16 ptr_size, const symbol::Entry *ptr) noexcept;
+  explicit AliasValue(u16 ptr_size, const symbol::Entry *ptr, i64 addend = 0) noexcept;
   AliasValue(const AliasValue &other) noexcept;
   AliasValue(AliasValue &&other) noexcept;
   AliasValue &operator=(AliasValue other) noexcept;
@@ -188,6 +196,7 @@ public:
     using std::swap;
     // swap((Abstract &)first, (Abstract &)second); // Add if data in base class
     swap(first.symbol_pointer, second.symbol_pointer);
+    swap(first.addend, second.addend);
     swap(first._ptr_size, second._ptr_size);
   }
   ~AliasValue() noexcept override = default;
@@ -197,8 +206,12 @@ public:
   symbol::Type type() const noexcept override;
 
   const Entry *symbol_pointer = nullptr;
+  i64 addend = 0;
 
 private:
   u16 _ptr_size;
 };
+
+// Returns the symbol ending a chain of aliases.
+const Entry &aliased_symbol(const Entry &entry) noexcept;
 }; // namespace pepp::core::symbol
