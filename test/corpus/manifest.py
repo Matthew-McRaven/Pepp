@@ -33,8 +33,6 @@ FIGURES_MANIFEST = HERE / "manifest.json"
 class Program:
     name: str
     source: pathlib.Path
-    # main's result, or None for a program with only io fixtures.
-    result: int | None
     # Why harnesses skip the program, or None.
     skip: str | None
     # True for a program written independently of the compiler's passes.
@@ -45,8 +43,8 @@ def read_manifest(path):
     """Returns the manifest's programs. Paths in the manifest are relative to its directory."""
     data = json.loads(path.read_text())
     if data["version"] != 1: sys.exit(f"corpus: {path}: unsupported version {data['version']}")
-    return [Program(name=entry["name"], source=path.parent / entry["source"], result=entry.get("result"),
-                    skip=entry.get("skip"), benchmark=entry.get("benchmark", False)) for entry in data["programs"]]
+    return [Program(name=entry["name"], source=path.parent / entry["source"], skip=entry.get("skip"),
+                    benchmark=entry.get("benchmark", False)) for entry in data["programs"]]
 
 
 def read_manifests():

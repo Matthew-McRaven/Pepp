@@ -294,7 +294,7 @@ def run_target(tests, target, out, arguments):
 
 
 def run_torture(arguments):
-    tests = [Program(name=file.stem, source=file, result=0, skip=None, benchmark=False) for file in arguments.files]
+    tests = [Program(name=file.stem, source=file, skip=None, benchmark=False) for file in arguments.files]
     with tempfile.TemporaryDirectory() as scratch:
         verdicts = set().union(*[run_target(tests, target, pathlib.Path(scratch, target), arguments)
                                  for target in arguments.targets or TARGETS])

@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Compile and run each program, and compare main's result with the manifest's.
+"""Compile and run each program, and check that main returns 0.
 
   python3 test/corpus check                          check every program at -O0 and -O1
   python3 test/corpus check matrix -O 0              check one program at one level
@@ -45,8 +45,8 @@ only there points to a bug in the assembler or the linker, or in the code genera
 each executable to ./corpus. Without --libraries, --emu builds the OS, compiler-rt and the C library from the source
 tree, so a change to their sources needs no new pepp-term. With it, run build-libraries again after such a change.
 
---qemu links each program for rv32i Linux, and needs qemu-riscv32 on the PATH. A process returns only the low 8 bits of
-main's result. If cc does not implement a construct for rv32i, check prints a note and the program passes.
+--qemu links each program for rv32i Linux, and needs qemu-riscv32 on the PATH. If cc does not implement a construct for
+rv32i, check prints a note and the program passes.
 
 The exit code is 0 if every program that runs passes.
 """
@@ -103,8 +103,7 @@ def emulated_result(elf, arguments, quiet):
 
 def interpret_program(program, level, out, arguments, limits=(), quiet=True):
     """Compiles the program at the level into the output directory and interprets the IL. If --emu is given, also writes
-    the object file. The limits go to cc. If quiet, captures stderr. Returns the failure, or None if main returns the
-    expected result."""
+    the object file. The limits go to cc. If quiet, captures stderr. Returns the failure, or None if main returns 0."""
     il = out / f"{program.name}.O{level}.pept"
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     outputs = ["--emit-tac", il, *(["-c", "-o", il.with_suffix(".o")] if arguments.emu else [])]
@@ -115,13 +114,12 @@ def interpret_program(program, level, out, arguments, limits=(), quiet=True):
         returned = main_result(il, arguments)
     except CommandFailed as error:
         return str(error)
-    if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
-    return None
+    return None if returned == "0" else f"returned {returned or 'nothing'}, expected 0"
 
 
 def simulate_program(program, level, out, arguments, quiet=True):
     """Links the object file written by interpret_program and runs it on the simulator. Returns the failure, or None if
-    main returns the expected result."""
+    main returns 0."""
     elf = out / f"{program.name}.O{level}.elf"
     obj = elf.with_suffix(".o")
     try:
@@ -132,7 +130,7 @@ def simulate_program(program, level, out, arguments, quiet=True):
         returned = emulated_result(elf, arguments, quiet)
     except CommandFailed as error:
         return str(error)
-    return None if returned == str(program.result) else f"emu returned {returned}, expected {program.result}"
+    return None if returned == "0" else f"emu returned {returned}, expected 0"
 
 
 def run_rv32i_program(program, level, out, arguments, limits=(), quiet=True):
@@ -144,8 +142,7 @@ def run_rv32i_program(program, level, out, arguments, limits=(), quiet=True):
         returned = run_under_qemu(elf)
     except CommandFailed as error:
         return str(error)
-    expected = program.result % 256
-    return None if returned == expected else f"qemu returned {returned}, expected {expected}"
+    return f"qemu returned {returned}, expected 0" if returned else None
 
 
 def check_program(program, level, out, arguments, limit=None):
@@ -194,8 +191,7 @@ def check_programs(programs, out, arguments):
     """Checks each program that can run, and returns 1 if any fails."""
     failures = 0
     for program in programs:
-        if program.skip and program.name not in arguments.programs: print(f"SKIP: {program.name}: {program.skip}")
-        elif program.result is None: print(f"SKIP: {program.name}: check cannot run io fixtures yet")
+        if program.skip: print(f"SKIP: {program.name}: {program.skip}")
         else: failures += check_levels(program, out, arguments)
     return 1 if failures else 0
 
@@ -217,7 +213,8 @@ def add_level_options(parser):
 
 
 def add_parser(commands, common):
-    parser = commands.add_parser("check", parents=[common], help="compile and run programs, and compare each result",
+    parser = commands.add_parser("check", parents=[common],
+                                 help="compile and run programs, and check that each returns 0",
                                  description=__doc__, epilog=common.epilog,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     add_level_options(parser)

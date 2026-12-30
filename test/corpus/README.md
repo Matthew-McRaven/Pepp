@@ -4,10 +4,10 @@ The tools in this directory measure and test the compiler with the C programs of
 `test/3rd/pepp-test`. To check it out, run `git submodule update --init test/3rd/pepp-test`. To use another checkout,
 set the environment variable `PEPP_TEST_DIR`, or for CTest the CMake option. The file `corpus/manifest.json` of
 `Pepp-Test` lists the programs, and `manifest.json` in this directory lists the book figures in `data/books/cs5e`. An
-entry of a figure gives its `io` fixture directories instead of a `result`, and the reason why the tools `skip` it. Run
-each subcommand below as `python3 test/corpus SUBCOMMAND` from the repository's root.
+entry of a figure gives its `io` fixture directories, and the reason why the tools `skip` it. Run each subcommand below
+as `python3 test/corpus SUBCOMMAND` from the repository's root.
 
-`list` prints the programs, and `check` compiles each one, runs it in `tacemu` and compares the result of `main`. With
+`list` prints the programs, and `check` compiles each one, runs it in `tacemu` and checks that `main` returns 0. With
 `--emu`, it also runs the program on the Pep/10 simulator, and with `--qemu`, for rv32i under QEMU. `count` prints the
 IL counters after each pass. It also runs the final IL in `tacemu` and reports the number of executed instructions and
 jumps as `steps`. With `--emu`, it adds the size of the Pep/10 code as `text_bytes`, the number of Pep/10 instructions
