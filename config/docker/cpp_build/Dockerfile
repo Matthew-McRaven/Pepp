@@ -173,6 +173,7 @@ FROM base-gcc AS output-fuzz
 ARG LLVM_VERSION="20"
 RUN apt update && apt install --no-install-recommends -y \
     ca-certificates clang-$LLVM_VERSION lld-$LLVM_VERSION llvm-$LLVM_VERSION libclang-rt-$LLVM_VERSION-dev \
+    qemu-user \
     && ln -s /usr/bin/clang++-$LLVM_VERSION /usr/bin/clang++ \
     && ln -s /usr/bin/clang-$LLVM_VERSION /usr/bin/clang \
     && rm -rf /var/lib/apt/lists/*
