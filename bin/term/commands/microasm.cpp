@@ -18,7 +18,6 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <spdlog/spdlog.h>
 #include <system_error>
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/parser.hpp"
@@ -58,13 +57,9 @@ int MicroAsmTask::run() {
     std::filesystem::path errFName = errOut ? std::filesystem::path(*errOut)
                                             : std::filesystem::path(this->in).replace_extension(".err.txt");
     std::ofstream errF(errFName, std::ios::trunc);
-    if (errF) {
-      for (auto const &[line, message] : errors) errF << line << ": " << bits::trimmed_view(message) << "\n";
-    } else {
-      std::cerr << "Failed to open error log for writing: " << errFName.string() << std::endl;
-      for (auto const &[line, message] : errors) SPDLOG_WARN("{}: {}", line, bits::trimmed_view(message));
-    }
-
+    if (!errF) std::cerr << "Failed to open error log for writing: " << errFName.string() << std::endl;
+    std::ostream &out = errF ? static_cast<std::ostream &>(errF) : std::cerr;
+    for (auto const &[line, message] : errors) out << line << ": " << bits::trimmed_view(message) << "\n";
     return 6;
   }
 
