@@ -138,11 +138,12 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
 // Define a macro from the text after #define (e.g., F(x) x ## L), giving its tokens the location.
 std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition,
                                           support::SourceLocation location);
-// Anchor a missing-name error at the directive's hash.
+// Remove the macro named after #undef. Warn if the implementation reserves it. Report a missing name at the site.
 std::expected<void, PPError> read_macro_undefinition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor,
-                                                     const Token &hash);
-// Remove any macro with the name. Warns at the site if the implementation reserves the macro.
-void undefine_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, SourceSite site);
+                                                     SourceSite site);
+// Undefine a macro from the text after #undef, giving the text's tokens the location.
+std::expected<void, PPError> undefine_macro(CompileContext &ctx, MacroTable &macros, std::string_view text,
+                                            support::SourceLocation location);
 
 // Store the replacement tokens and their text in the long arena.
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body);

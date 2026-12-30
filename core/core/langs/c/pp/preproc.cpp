@@ -117,7 +117,10 @@ void Preprocessor::define(std::string_view spec) {
   if (!ok) report_error(_ctx, ok.error());
 }
 
-void Preprocessor::undef(std::string_view name) { undefine_macro(_ctx, _macros, name, command_line_location(_ctx)); }
+void Preprocessor::undef(std::string_view text) {
+  if (const auto ok = undefine_macro(_ctx, _macros, text, command_line_location(_ctx)); !ok)
+    report_error(_ctx, ok.error());
+}
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 

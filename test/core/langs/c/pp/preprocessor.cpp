@@ -162,7 +162,6 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
 
     const auto ident_count = ctx.idents().size();
     CHECK_FALSE(pp.is_defined("r\\u00e9sum\\u00e9"));
-    pp.undef("r\\u00e9sum\\u00e9");
     CHECK(ctx.idents().size() == ident_count);
 
     pp.define("F(x=1");

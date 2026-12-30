@@ -66,7 +66,8 @@ public:
 
   // Define a macro from a -D argument (e.g., N=2 or F(x)=x), or report an error. Without a '=', it expands to 1.
   void define(std::string_view spec);
-  void undef(std::string_view name);
+  // Undefine a macro from a -U argument, or report an error.
+  void undef(std::string_view text);
   bool is_defined(std::string_view name) const;
 
   // Preprocess each header (e.g., from -include), then the file. Every call must pass the same headers.

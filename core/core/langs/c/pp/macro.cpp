@@ -62,6 +62,13 @@ struct MacroParams {
   IdentID va_args_id;
 };
 
+// Returns the tokens of a command-line option's text, each at the given location.
+std::vector<Token> lex_command_line(CompileContext &ctx, std::string_view text, support::SourceLocation location) {
+  auto tokens = lex_text(ctx, text, ctx.long_arena());
+  for (Token &token : tokens) token.location = location;
+  return tokens;
+}
+
 // Returns an arena copy of a replacement list without its leading white space (C23 6.10.4p7).
 std::span<const Token> copy_replacement_list(bts::ObjectArena &arena, std::span<const Token> tokens) {
   const auto copy = arena.copy_array(tokens);
@@ -239,24 +246,27 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
 
 std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition,
                                           support::SourceLocation location) {
-  auto tokens = lex_text(ctx, definition, ctx.long_arena());
-  for (Token &token : tokens) token.location = location;
+  auto tokens = lex_command_line(ctx, definition, location);
   SpanCursor cursor(tokens, location);
   return read_macro_definition(ctx, macros, cursor);
 }
 
 std::expected<void, PPError> read_macro_undefinition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor,
-                                                     const Token &hash) {
-  auto name = read_macro_name(cursor, {hash, PPNullaryError::ExpectedMacroNameAfterUndef});
+                                                     SourceSite site) {
+  auto name = read_macro_name(cursor, {site, PPNullaryError::ExpectedMacroNameAfterUndef});
   if (!name) return std::unexpected(name.error());
-  undefine_macro(ctx, macros, (*name)->text, **name);
+  const auto text = (*name)->text;
+  if (const Macro *macro = macros.find(**name); macro && is_reserved(*macro, text))
+    report_error(ctx, {**name, PPUnaryError::UndefiningMacro, text}, Severity::Warning);
+  macros.undef(text);
   return {};
 }
 
-void undefine_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, SourceSite site) {
-  if (const Macro *macro = macros.find(name); macro && is_reserved(*macro, name))
-    report_error(ctx, {site, PPUnaryError::UndefiningMacro, name}, Severity::Warning);
-  macros.undef(name);
+std::expected<void, PPError> undefine_macro(CompileContext &ctx, MacroTable &macros, std::string_view text,
+                                            support::SourceLocation location) {
+  auto tokens = lex_command_line(ctx, text, location);
+  SpanCursor cursor(tokens, location);
+  return read_macro_undefinition(ctx, macros, cursor, location);
 }
 
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {
