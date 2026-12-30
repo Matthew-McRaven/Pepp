@@ -257,7 +257,7 @@ The behavior of the following programs stays undefined, and may change with the 
   On RV32, the access stops the program with a segmentation fault.
 * **Lifetime** — An access to an object after its block or function ended (6.2.4).
 * **`const` objects** — A write to a `const` object through a cast.
-  If the object has static storage duration and is not an array, the write stops the program (6.7.3).
+  If the object has static storage duration, the write stops the program (6.7.3).
 * **Missing `return`** — The use of the result of a function that ended without a `return` (6.9.1).
   `cc` warns about such a function.
 * **`_Noreturn`** — A return from a function declared with `_Noreturn` or `noreturn`, for which `cc` gives no warning (6.7.4).

@@ -10,6 +10,9 @@
 @over = global <\{ i8 5 \}> \{align = 64, thread_local\}
 @\.compoundliteral = internal global <\{ i32 6 \}> \{align = 4096\}
 @literal = global <\{ i32 @\.compoundliteral \}> \{align = 4\}
+@rows = constant <\{ i8 1, i8 2 \}>
+@\.compoundliteral\.1 = internal constant <\{ i8 4 \}>
+@element = global <\{ i32 @\.compoundliteral\.1 \}> \{align = 4\}
 @before = global <\{ i32 8 \}> \{align = 8\}
 @after = global <\{ i32 9 \}> \{align = 8\}
 @t = global <\{ \[4 x i8\] zeroinitializer \}> \{align = 4\}

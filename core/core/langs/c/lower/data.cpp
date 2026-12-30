@@ -259,6 +259,9 @@ tac::StorageDuration data_duration(StorageDuration duration) {
   return duration == StorageDuration::Thread ? tac::StorageDuration::Thread : tac::StorageDuration::Static;
 }
 
+// An array's qualifiers are on its element type (C23 6.2.5p31).
+bool is_const_object(QualifiedType type) { return strip_array_types(type).qualifiers.is_const; }
+
 // Appends a definition of the declared object under the symbol and linkage.
 void define_object(ModuleState &state, const Declaration &declaration, bts::StringID symbol, tac::Linkage linkage) {
   const auto definition_items =
@@ -267,7 +270,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
   state.module.data.push_back({.name = symbol,
                                .linkage = linkage,
                                .duration = data_duration(declaration.duration),
-                               .constant = declaration.type.qualifiers.is_const,
+                               .constant = is_const_object(declaration.type),
                                .alignment = std::max(definition_items.layout.align, declaration.alignment),
                                .items = definition_items.items});
 }
@@ -316,7 +319,7 @@ bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, c
   module.data.push_back({.name = symbol,
                          .linkage = tac::Linkage::Internal,
                          .duration = data_duration(literal.duration),
-                         .constant = expression.type.qualifiers.is_const,
+                         .constant = is_const_object(expression.type),
                          .alignment = std::max(definition_items.layout.align, literal.alignment),
                          .items = definition_items.items});
   module_state.symbols.emplace(literal.entity, symbol);
