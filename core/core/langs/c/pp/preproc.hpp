@@ -101,6 +101,8 @@ private:
 
   // Returns the token replacing a built-in macro and its operand.
   Token *expand_builtin(BuiltinMacro builtin, Token *tok);
+  // Returns the parenthesized operand after a built-in macro's name, with macros expanded (C23 6.10.1p13).
+  std::span<Token> expand_operand(const Token &name);
   Token *has_include(Token *name, std::span<Token> call, bool is_next);
   Token *has_embed(Token *name, std::span<Token> call);
   // Returns the value of a has_embed expression from the tokens between its parentheses.

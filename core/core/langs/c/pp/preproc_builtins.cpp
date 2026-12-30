@@ -102,16 +102,21 @@ bool has_gnu_attribute(const Token &name) {
   return std::ranges::contains(attributes, strip_underscores(name.text));
 }
 
-// Returns the value of a __has_c_attribute expression, given its tokens from the name through the ')'.
-u32 has_c_attribute(std::span<const Token> call) {
-  // A 'gnu' '::' <identifier> operand makes six tokens, with 'gnu' at index 2.
-  if (call.size() == 6 && strip_underscores(call[2].text) == "gnu" && call[3].is_punct(Punct::Colon2))
-    return has_gnu_attribute(call[4]);
-  const auto attribute = call.size() == 4 ? find_standard_attribute(call[2].text) : std::nullopt;
+// Returns the value of a __has_c_attribute expression, given its operand in parentheses.
+u32 has_c_attribute(std::span<const Token> operand) {
+  // A 'gnu' '::' <identifier> operand makes five tokens, with 'gnu' at index 1.
+  if (operand.size() == 5 && strip_underscores(operand[1].text) == "gnu" && operand[2].is_punct(Punct::Colon2))
+    return has_gnu_attribute(operand[3]);
+  const auto attribute = operand.size() == 3 ? find_standard_attribute(operand[1].text) : std::nullopt;
   return attribute ? standard_attributes[static_cast<std::size_t>(*attribute)].date : 0;
 }
 
 } // namespace
+
+std::span<Token> Preprocessor::expand_operand(const Token &name) {
+  const auto call = collect_operand(_sources, name);
+  return expand_tokens(std::span(call).subspan(1));
+}
 
 Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
   switch (builtin) {
@@ -126,16 +131,16 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
     return has_embed(tok, call);
   }
   case BuiltinMacro::HasBuiltin: {
-    const auto call = collect_operand(_sources, *tok);
-    // A one-token operand makes four tokens, with the operand at index 2.
-    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_builtin(call[2], _ctx));
+    const auto operand = expand_operand(*tok);
+    // A one-token operand makes three tokens, with the operand at index 1.
+    return make_synthetic_int(_ctx.short_arena(), *tok, operand.size() == 3 && has_builtin(operand[1], _ctx));
   }
   case BuiltinMacro::HasAttribute: {
-    const auto call = collect_operand(_sources, *tok);
-    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_gnu_attribute(call[2]));
+    const auto operand = expand_operand(*tok);
+    return make_synthetic_int(_ctx.short_arena(), *tok, operand.size() == 3 && has_gnu_attribute(operand[1]));
   }
   case BuiltinMacro::HasStdAttribute:
-    return make_synthetic_int(_ctx.short_arena(), *tok, has_c_attribute(collect_operand(_sources, *tok)));
+    return make_synthetic_int(_ctx.short_arena(), *tok, has_c_attribute(expand_operand(*tok)));
   default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
   }
 }

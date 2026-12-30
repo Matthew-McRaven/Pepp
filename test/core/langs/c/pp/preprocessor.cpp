@@ -911,6 +911,11 @@ TEST_CASE("C Preprocessor __has_attribute, __has_c_attribute and __has_builtin l
           "__has_c_attribute(__gnu__::warn_unused_result) __has_c_attribute(clang::deprecated)\n") ==
       std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1", "202003", "202202", "0", "x", "1", "1", "1",
                                "0", "1", "0"});
+  // The operand undergoes macro replacement (C23 6.10.1p13).
+  CHECK(pp_tokens("#define NODISCARD nodiscard\n#define GNU gnu\n#define noinline unknown\n#define ABS "
+                  "__builtin_abs\n"
+                  "__has_c_attribute(NODISCARD) __has_c_attribute(GNU::noreturn) __has_attribute(noinline) "
+                  "__has_builtin(ABS)\n") == std::vector<std::string>{"202003", "1", "0", "1"});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",
