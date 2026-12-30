@@ -185,12 +185,12 @@ const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &
                                   const DeclarationSpecifiers &specifiers, QualifiedType type,
                                   DefinitionKind definition, CompileContext &ctx) {
   const Token &name = *declarator.name;
-  // The noreturn attribute has the meaning of '_Noreturn' (C23 6.7.12.6).
-  const bool is_noreturn = specifiers.function_specifiers.noreturn_site ||
-                           specifiers.attributes.contains(StandardAttribute::Noreturn) ||
-                           declarator.attributes.contains(StandardAttribute::Noreturn);
   auto entity_attributes = specifiers.attributes.entity;
   entity_attributes.merge(declarator.attributes.entity);
+  // The noreturn attribute has the meaning of '_Noreturn' (C23 6.7.12.6).
+  const bool is_noreturn = specifiers.function_specifiers.noreturn_site || entity_attributes.is_noreturn ||
+                           specifiers.attributes.contains(StandardAttribute::Noreturn) ||
+                           declarator.attributes.contains(StandardAttribute::Noreturn);
   const auto linkage = declaration_linkage(specifiers, type, name, symbols);
   const auto identifier = identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, is_noreturn,
                                         entity_attributes, symbols);
@@ -361,7 +361,7 @@ Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpec
 }
 
 // <declarator> <gnu-attributes> (C23 6.7)
-// Returns the declarator with any deprecated and warn_unused_result attributes after it.
+// Returns the declarator with any deprecated, noreturn and warn_unused_result attributes after it.
 Declarator parse_attributed_declarator(ParserState &parser) {
   auto declarator = parse_declarator(parser, DeclaratorName::Required);
   declarator.attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);

@@ -34,11 +34,14 @@ struct EntityAttribute {
 struct EntityAttributes {
   EntityAttribute deprecated;
   EntityAttribute nodiscard;
+  // Set for __attribute__((noreturn)), not for [[noreturn]].
+  bool is_noreturn = false;
 
   // Keep an attribute already set, since the first marked declaration marks the entity (C23 6.7.12.2p3, 6.7.12.4p5).
   void merge(const EntityAttributes &other) noexcept {
     if (!deprecated) deprecated = other.deprecated;
     if (!nodiscard) nodiscard = other.nodiscard;
+    is_noreturn |= other.is_noreturn;
   }
   // Prefer the attributes of the argument over those already set. Callers must pass attributes written earlier.
   void merge_earlier(const EntityAttributes &earlier) noexcept {

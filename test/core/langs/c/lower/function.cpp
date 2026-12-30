@@ -38,6 +38,7 @@ TEST_CASE("C lowering warns when control reaches the end of a non-void function"
       "int f(void) { if (f) return 1; }",
       "_Noreturn void quit(void); int f(int x) { if (x) return 1; (*quit)(); }",
       "int f(void) { [[noreturn]] void quit(void); do quit(); while (0); }",
+      "void quit(void) __attribute__((__noreturn__)); int f(void) { quit(); }",
       "int f(void) { __builtin_abort(); }",
   };
   CompileContext ctx(pep10_data_layout());
