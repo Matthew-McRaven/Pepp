@@ -37,7 +37,8 @@ jobs:
           -D PEPP_FUZZING_MODE=OFF
           -D BUILD_SHARED_LIBS=OFF
           -D CMAKE_EXE_LINKER_FLAGS=-no-pie
-          -D "PEPP_TEST_PARTITIONS=corpus;gcc.c-torture/execute;gcc.c-torture/compile"
+          -D PEPP_TEST_GCC_TORTURE_EXECUTE=ON
+          -D PEPP_TEST_GCC_TORTURE_COMPILE=ON
       - name: Run build
         id: build
         run: cmake --build build -j6

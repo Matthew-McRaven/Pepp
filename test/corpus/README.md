@@ -30,20 +30,23 @@ with status 0. A file's DejaGnu directives can skip the test on a target, or mar
 expected. Any link error counts as the expected failure, even one about another symbol. `torture --help` explains the
 directives and the output. `torture` runs one test after another.
 
-The CMake option `PEPP_TEST_PARTITIONS` selects the corpus and torture tests registered with CTest. By default, it holds
-only `corpus`, which registers no torture test. To add GCC's torture tests, configure with this option:
+Each CMake option below registers the tests in one directory of `Pepp-Test` with CTest:
 
-```
--D "PEPP_TEST_PARTITIONS=corpus;gcc.c-torture/execute;gcc.c-torture/compile"
-```
+| Option | Directory | Default |
+|---|---|---|
+| `PEPP_TEST_CORPUS` | `corpus` | `ON` |
+| `PEPP_TEST_GCC_TORTURE_EXECUTE` | `gcc.c-torture/execute` | `OFF` |
+| `PEPP_TEST_GCC_TORTURE_COMPILE` | `gcc.c-torture/compile` | `OFF` |
+
+To add GCC's torture tests, configure with `-D PEPP_TEST_GCC_TORTURE_EXECUTE=ON -D PEPP_TEST_GCC_TORTURE_COMPILE=ON`.
 
 CMake finds the tests in the submodule `test/3rd/pepp-test`, or in the checkout given by `PEPP_TEST_DIR`. If the
-submodule is not checked out, CTest reports one skipped test per partition. CTest runs `corpus/compiler_rt` in any case.
-Setting `PEPP_TEST_DIR` alone registers no torture test.
+submodule is not checked out, CTest reports one skipped test per enabled option. CTest runs `corpus/compiler_rt` in any
+case. Setting `PEPP_TEST_DIR` alone registers no torture test.
 
-To register a new directory of `Pepp-Test`, add it to `_partitions` in `CMakeLists.txt`, and update the submodule to a
-commit holding it. The fuzz container and the sanitizer job run the partitions listed in `scripts/fuzz` and
-`.github/workflows/build_sanitizers.yml`.
+To register a new directory of `Pepp-Test`, add an option and its directory to `_options` and `_directories` in
+`CMakeLists.txt`, and update the submodule to a commit holding the directory. The fuzz container and the sanitizer job
+turn on the options listed in `scripts/fuzz` and `.github/workflows/build_sanitizers.yml`.
 
 CTest has one entry per torture test, for both targets and both levels. An entry of `execute` also runs its test on the
 simulator, except in Debug builds, and under QEMU if CMake finds `qemu-riscv32`. An entry of `compile` only compiles
