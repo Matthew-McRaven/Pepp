@@ -449,6 +449,8 @@ static void add_rv32i_psueodo_instructions(riscv::MnemonicSet &mn_set) {
   add({"snez", SNEZ});
   add({"sltz", SLTZ});
   add({"sgtz", SGTZ});
+  add({"sgt", SGT});
+  add({"sgtu", SGTU});
   add({"beqz", BEQZ});
   add({"bnez", BNEZ});
   add({"blez", BLEZ});

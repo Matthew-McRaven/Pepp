@@ -569,6 +569,11 @@ d: .word 0)";
     const auto jal = bits::to_underlying(R_RISCV_JAL), branch = bits::to_underlying(R_RISCV_BRANCH);
     CHECK(offsets == std::vector<std::pair<u32, u32>>{{4, jal}, {12, jal}, {8200, branch}, {8208, jal}});
   }
+  SECTION("Load immediate") {
+    const auto load = assemble("li x1, 0xFFFFFFFF"), add = assemble("addi x1, x0, -1");
+    REQUIRE((load.diag.count() == 0 && add.diag.count() == 0));
+    CHECK((load.code.section_slices.at(0).size() == 4 && word(load, 0) == word(add, 0)));
+  }
   SECTION("Calls in an object file") {
     // The R_RISCV_CALL_PLT covers both the auipc and the jalr.
     const auto object = assemble("tail f\nf: nop");

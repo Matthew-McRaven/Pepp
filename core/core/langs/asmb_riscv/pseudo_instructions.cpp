@@ -103,7 +103,7 @@ MacroDefinition li() {
 .ELSEIF %bitwidth(\imm) > 32
 .ERROR "li requires a value which fits in 32 bits"
 .ELSEIF (((\imm) + 0x800) & 0xFFFFF000) == 0
-addi \rd, x0, \imm
+addi \rd, x0, %lo(\imm)
 .ELSEIF ((\imm) & 0xFFF) == 0
 lui \rd, %hi(\imm)
 .ELSE
