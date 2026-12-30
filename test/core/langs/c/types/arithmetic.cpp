@@ -281,6 +281,19 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     CHECK(conditional(function_pointer, function_pointer) == function_pointer);
     CHECK(conditional(pointer, long_pointer).error() == ConditionalError::Operands);
     CHECK(conditional(void_pointer, function_pointer).error() == ConditionalError::Operands);
+    // An array has the qualifiers of its element.
+    const auto pointer_to_array = [&](TypeQualifiers qualifiers) {
+      return TypeRef{ctx.types().pointer_to({*ctx.types().array_of({int_type, qualifiers}, 3), {}})};
+    };
+    const auto array_pointer = pointer_to_array({}), const_array_pointer = pointer_to_array({.is_const = true});
+    CHECK(can_assign(const_array_pointer, array_pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(array_pointer, const_array_pointer, ctx.types(), builtins));
+    CHECK_FALSE(can_assign(void_pointer, const_array_pointer, ctx.types(), builtins));
+    CHECK(conditional(array_pointer, const_array_pointer) == const_array_pointer);
+    CHECK(conditional(void_pointer, const_array_pointer) == const_void_pointer);
+    check_operands(Subtract, array_pointer, const_array_pointer, array_pointer, const_array_pointer,
+                   builtins.ptrdiff_type());
+    check_operands(Equal, array_pointer, const_array_pointer, array_pointer, const_array_pointer, int_type);
     // Assignment and '?:' accept two operands of one record, but not of two records.
     const auto record = TypeRef{ctx.types().make_record(StructOrUnion::Struct, {})};
     const auto other_record = TypeRef{ctx.types().make_record(StructOrUnion::Struct, {})};
