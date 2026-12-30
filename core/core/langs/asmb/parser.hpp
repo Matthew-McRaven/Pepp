@@ -113,6 +113,8 @@ protected:
   u32 parse_integer_constant();
   // The view is valid until the cursor releases the string's token.
   std::string_view parse_string_argument();
+  // Like string_operand(), with the numeric escapes of the lexer options.
+  String decode_string(std::string_view text);
   // Returns the value of an argument, or throws the given error if a symbol in it is not yet a constant.
   u64 constant_value(const Operand &arg, NullaryError not_constant);
   // Returns an error at the matched tokens.

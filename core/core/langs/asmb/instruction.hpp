@@ -28,6 +28,7 @@
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/order.hpp"
+#include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/span.hpp"
 
 namespace pepp::core::symbol {
@@ -109,8 +110,8 @@ template <std::integral I> I value_as(const Operand &operand, const core::symbol
                   sizeof(I));
   return ret;
 }
-// Returns the operand as source text. A register prints as its number, since the target defines register names.
-std::string to_string(const Operand &operand);
+// Returns the operand as source text, with a register as its number. The escape syntax applies only to strings.
+std::string to_string(const Operand &operand, bits::NumericEscapes numeric = bits::NumericEscapes::TwoHexDigits);
 // Returns the operand's value. An expression looks up its identifiers in the symbol table.
 std::expected<expr::Value, expr::EvaluationError> evaluate(const Operand &operand,
                                                            const core::symbol::LeafTable &symtab);

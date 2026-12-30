@@ -88,7 +88,7 @@ struct FileDirective : public MachineIR {
   // The name must be a string.
   FileDirective(std::optional<u32> number, Argument name);
   // Returns the operands separated by spaces.
-  std::string operands() const;
+  std::string operands(bits::NumericEscapes numeric = bits::NumericEscapes::TwoHexDigits) const;
   const AAttribute *attribute(int type) const override;
   int type() const override;
   std::optional<u32> number;

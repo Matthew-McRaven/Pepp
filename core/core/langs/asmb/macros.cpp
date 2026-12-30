@@ -64,7 +64,7 @@ pepp::tc::asmb::MacroCapture::capture(Cursor &cursor, Lexer &lexer, Context &ctx
     if (!input_remains(cursor, lexer))
       return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, name});
     // Apply a marker now, since it also renumbers the lines after the definition.
-    if (match_line_marker(cursor, ctx)) continue;
+    if (match_line_marker(cursor, lexer, ctx)) continue;
     const auto &token = cursor.advance();
     const auto location = token.location.span;
     if (token.is_category(Category::Directive)) {

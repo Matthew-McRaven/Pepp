@@ -14,6 +14,7 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/math/bitmanip/strings.hpp"
+#include <array>
 #include <catch.hpp>
 #include <string>
 #include <string_view>
@@ -36,6 +37,31 @@ TEST_CASE("Escaped character bit ops", "[scope:core][scope:core.math][kind:unit]
     CHECK(!bits::escaped_to_byte(R"(\)"));    // Truncated escape.
     CHECK(!bits::escaped_to_byte(R"(\x4)"));  // Too few hex digits.
     CHECK(!bits::escaped_to_byte(R"(\x+1)")); // Not hex digits.
+  }
+}
+
+TEST_CASE("GNU as escape sequences", "[scope:core][scope:core.math][kind:unit][arch:*]") {
+  struct Case {
+    std::string_view text;
+    std::size_t length;
+    u8 value;
+  };
+  // Checked against GNU as 2.45.1.
+  const std::array cases{Case{R"(\\1)", 2, '\\'},   Case{R"(\"1)", 2, '"'}, Case{R"(\n1)", 2, '\n'},
+                         Case{R"(\v1)", 2, 0x0B},   Case{R"(\1)", 2, 1},    Case{R"(\12)", 3, 0x0A},
+                         Case{R"(\1012)", 4, 'A'},  Case{R"(\0001)", 4, 0}, Case{R"(\377)", 4, 0xFF},
+                         Case{R"(\0a)", 2, 0},      Case{R"(\x4)", 3, 4},   Case{R"(\x4142)", 6, 'B'},
+                         Case{R"(\X1ffg)", 5, 0xFF}};
+  for (const auto &[text, length, value] : cases) {
+    INFO(text);
+    CHECK(bits::escape_length(text, bits::NumericEscapes::Gas) == length);
+    CHECK(bits::gas_escape_value(text.substr(0, length)) == value);
+  }
+  // GNU as silently accepts all of these, and LLVM accepts only the first three.
+  for (const auto *text :
+       {R"(\08)", R"(\18)", R"(\778)", R"(\8)", R"(\400)", R"(\777)", R"(\x)", R"(\xg)", R"(\a)", R"(\q)"}) {
+    INFO(text);
+    CHECK(bits::escape_length(text, bits::NumericEscapes::Gas) == 0);
   }
 }
 

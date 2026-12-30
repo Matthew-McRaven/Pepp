@@ -89,6 +89,7 @@ static const auto CASES = std::to_array<Case>({
     {".option norelax", "         .option norelax"},                    // option directive
     {".attribute 4, 16", "         .attribute 4, 16"},                  // attribute directive
     {".size foo, 4", "         .size   foo, 4"},                        // size directive
+    {R"(.ascii "\0001\x41ff\n\v")", R"(         .ascii  "\0001\377\n\013")"},
     {".section .rodata.str1.4,\"aMS\",@progbits,1", "         .section \".rodata.str1.4\", \"a\", @progbits"},
     {".bss", "         .section \".bss\", \"aw\", @nobits"},
 });

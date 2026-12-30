@@ -296,7 +296,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
-    const Argument arg{asmb::string_operand(_ctx.arena(), text)};
+    const Argument arg{decode_string(text)};
     return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
   }
   case D::BLOCK: return parse_block();
@@ -475,7 +475,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(OptionalSymbo
   else if (tag % 2 == 0)
     return _ctx.make_line<AttributeDirective>(name, tag, asmb::Immediate{parse_integer_constant(), 4});
 
-  const auto value = asmb::string_operand(_ctx.arena(), parse_string_argument());
+  const auto value = decode_string(parse_string_argument());
   if (tag == bits::to_underlying(bts::RISCVAttributeTag::Arch)) {
     if (const auto extensions = riscv::parse_isa_string(value.bytes); !extensions)
       throw error(UnaryError::Attribute_InvalidArch, riscv::to_string(extensions.error()));
@@ -526,7 +526,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(OptionalSymbol s
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(OptionalSymbol symbol) {
-  const auto text = asmb::string_operand(_ctx.arena(), parse_string_argument());
+  const auto text = decode_string(parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<IdentDirective>(text);
 }
