@@ -52,6 +52,8 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::AddressingMode_Invalid: return "invalid addressing mode";
   case NullaryError::AddressingMode_Missing: return "expected addressing mode";
   case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
+  case NullaryError::Alignment_NotPowerOfTwo: return "alignment must be a power of two";
+  case NullaryError::Alignment_TooLarge: return "alignment must be at most 2^31";
   case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
   case NullaryError::Operand_ExpectedRD: return "expected register rd";
   case NullaryError::Operand_ExpectedRS1: return "expected register rs1";

@@ -60,6 +60,8 @@ enum class NullaryError : u8 {
   AddressingMode_Missing,
   SymbolDeclaration_TooLong,
   // RISC-V only
+  Alignment_NotPowerOfTwo,
+  Alignment_TooLarge,
   Argument_Exceeded4Bytes,
   Operand_ExpectedRD,
   Operand_ExpectedRS1,

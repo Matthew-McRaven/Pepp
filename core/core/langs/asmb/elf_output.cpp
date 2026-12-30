@@ -220,7 +220,9 @@ build(ElfMachineType machine,
     if (desc.flags.x) flags |= bits::to_underlying(SectionFlags::SHF_EXECINSTR);
     if (desc.flags.w) flags |= bits::to_underlying(SectionFlags::SHF_WRITE);
     shdr.sh_flags = flags;
-    shdr.sh_addralign = desc.alignment;
+    // The linker can place another object's code before this section, so require the alignment of an instruction.
+    shdr.sh_addralign =
+        desc.flags.x ? std::max<u32>(desc.alignment, min_instruction_alignment(machine)) : desc.alignment;
     // Layout sizes sections from their data, which NOBITS has none of.
     if (desc.flags.z) shdr.sh_size = desc.byte_count;
     // Shares the assembler's object code rather than copying it.

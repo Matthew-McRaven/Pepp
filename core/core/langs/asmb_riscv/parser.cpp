@@ -17,6 +17,7 @@
 
 #include "core/langs/asmb_riscv/parser.hpp"
 #include <array>
+#include <bit>
 #include <expected>
 #include <utility>
 #include "core/arch/riscv/asmb/rv_directives.hpp"
@@ -28,6 +29,7 @@
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
+#include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -236,6 +238,11 @@ pepp::tc::asmb_riscv::Parser::match_alternative(const riscv::Mnemonic &entry, st
   return make_instruction(_ctx, entry.name, entry.mn, values);
 }
 
+namespace {
+// The largest exponent accepted by GNU as.
+constexpr u64 max_alignment_exponent = 31;
+} // namespace
+
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbol symbol) {
   auto &cursor = active_cursor();
   auto dot = match(cursor, asmb::Category::Directive);
@@ -246,12 +253,16 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
 
   using D = riscv::Directive;
   switch (*directive) {
-  case D::P2ALIGN: [[fallthrough]];
+  case D::P2ALIGN: {
+    const Argument exponent{parse_numeric_argument()};
+    if (exponent.immediate_value() > max_alignment_exponent) throw error(NullaryError::Alignment_TooLarge);
+    return _ctx.make_line<AlignDirective>(AlignDirective::Which::Pow2, exponent);
+  }
   case D::BALIGN: {
-    auto arg = parse_numeric_argument();
-    AlignDirective::Which w =
-        (*directive == D::P2ALIGN) ? AlignDirective::Which::Pow2 : AlignDirective::Which::ByteCount;
-    return _ctx.make_line<AlignDirective>(w, Argument{arg});
+    const Argument alignment{parse_numeric_argument()};
+    const u64 bytes = alignment.immediate_value();
+    if (bytes != 0 && !std::has_single_bit(bytes)) throw error(NullaryError::Alignment_NotPowerOfTwo);
+    return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment);
   }
   case D::GLOBAL: [[fallthrough]];
   case D::HIDDEN: [[fallthrough]];
@@ -314,11 +325,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::FILE: return parse_file(symbol);
   case D::LOC: return parse_loc(symbol);
   case D::SIZE: return parse_size(symbol);
-  case D::TEXT: {
-    static const std::string name = ".text";
-    SectionFlags flags({.r = true, .x = true});
-    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
-  }
+  case D::TEXT: return _ctx.make_line<SectionDirective>(Identifier(text_section.name), text_section.flags);
   case D::BSS: {
     static const std::string name = ".bss";
     SectionFlags flags({.r = true, .w = true, .z = true});

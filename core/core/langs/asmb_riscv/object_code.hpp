@@ -39,6 +39,7 @@ class DiagnosticTable;
 } // namespace pepp::tc
 
 namespace pepp::tc::asmb_riscv {
+inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = SectionFlags({.r = true, .x = true})};
 
 struct SectionAnalysisResults {
   std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
@@ -47,7 +48,7 @@ struct SectionAnalysisResults {
 // Groups the lines by section, keeping program order in each. The result shares the input's lines, so the addresses
 // assigned to it also locate the lines of the caller's program (e.g., for a listing).
 SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
-                                         asmb::SectionDescriptor initial_section = asmb::default_descriptor);
+                                         asmb::SectionDescriptor initial_section = text_section);
 
 // Lay out sections using assign_addresses.
 asmb::IRMemoryAddressTable<Address>

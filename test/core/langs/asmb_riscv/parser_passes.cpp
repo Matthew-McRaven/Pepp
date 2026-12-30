@@ -157,7 +157,7 @@ TEST_CASE("RISCV ASM parser directives",
 
   SECTION(".BALIGN") {
     CHECK(parse_line<AlignDirective, Parser>(ctx, ".BALIGN 1"));
-    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .BALIGN 3"));
+    CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .BALIGN 4"));
   }
 
   SECTION(".P2ALIGN") {
@@ -291,6 +291,11 @@ TEST_CASE("RISCV ASM parser directive errors",
   SECTION(".ERROR only triggers in taken branches") {
     CHECK(parse_errors<Parser>(ctx, ".if 0\n.error \"skipped\"\n.endif\n.if 0x10000\n.error \"user text\"\n.endif") ==
           std::vector<std::string>{"5: user text"});
+  }
+  SECTION("Alignments must be powers of two up to 2^31") {
+    CHECK(parse_errors<Parser>(ctx, ".balign 0\n.balign 3\n.p2align 31\n.p2align 32") ==
+          std::vector<std::string>{"2: " + asmb::to_string(asmb::NullaryError::Alignment_NotPowerOfTwo),
+                                   "4: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge)});
   }
   SECTION(".ENDM requires a .MACRO") {
     CHECK(parse_errors<Parser>(ctx, ".endm") ==

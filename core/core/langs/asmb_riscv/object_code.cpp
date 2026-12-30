@@ -97,8 +97,7 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
     }
     case AlignDirective::TYPE: {
       auto *as_align = static_cast<pepp::tc::AlignDirective *>(line);
-      active->first.alignment =
-          std::max(active->first.alignment, static_cast<u16>(as_align->argument.immediate_value()));
+      active->first.alignment = std::max(active->first.alignment, static_cast<u32>(as_align->alignment()));
       break;
     }
     // A .ORG's padding is never listed.
@@ -164,14 +163,14 @@ struct ObjectVisitor : public IRVisitor {
   const asmb::IRMemoryAddressTable<Address> &ir_to_address;
   // Mapping of addresses->this section's IR
   const asmb::LinesByAddress &lines_by_address;
-  // The ELF index of the section being written.
-  const u16 section_index;
+  const asmb::SectionDescriptor &section;
   // On each call, out_bytes will be shortened by the size of the visited line;
   bits::span<u8> out_bytes;
   std::vector<asmb::Relocation> &relocations;
   const pepp::core::symbol::LeafTable &symtab;
-  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &, u16,
-                bits::span<u8>, std::vector<asmb::Relocation> &, const pepp::core::symbol::LeafTable &);
+  ObjectVisitor(DiagnosticTable &, const asmb::IRMemoryAddressTable<Address> &, const asmb::LinesByAddress &,
+                const asmb::SectionDescriptor &, bits::span<u8>, std::vector<asmb::Relocation> &,
+                const pepp::core::symbol::LeafTable &);
   // Integer instructions can delegate to a shared implementation.
   void emit_line(const IntegerInstruction *line);
   // The value to encode for a line's operand at address, recording the relocation it needs (if any). nullopt if the
@@ -209,10 +208,11 @@ struct ObjectVisitor : public IRVisitor {
 
 pepp::tc::asmb_riscv::ObjectVisitor::ObjectVisitor(DiagnosticTable &diag,
                                                    const asmb::IRMemoryAddressTable<Address> &ir_to_address,
-                                                   const asmb::LinesByAddress &lines_by_address, u16 section_index,
-                                                   bits::span<u8> out_bytes, std::vector<asmb::Relocation> &relocs,
+                                                   const asmb::LinesByAddress &lines_by_address,
+                                                   const asmb::SectionDescriptor &section, bits::span<u8> out_bytes,
+                                                   std::vector<asmb::Relocation> &relocs,
                                                    const pepp::core::symbol::LeafTable &symtab)
-    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section_index(section_index),
+    : diag(diag), ir_to_address(ir_to_address), lines_by_address(lines_by_address), section(section),
       out_bytes(out_bytes), relocations(relocs), symtab(symtab) {}
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const EmptyLine *) {
@@ -363,7 +363,7 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
   const auto type = static_cast<RV>(fixups.front().type);
   const auto &target = fixups.front().target;
   const auto known = [&](const asmb::SymbolOffset &symbol) {
-    return !symbol.symbol->is_undefined() && symbol.symbol->section_index == section_index;
+    return !symbol.symbol->is_undefined() && symbol.symbol->section_index == section.section_index;
   };
   const auto distance = [&](const asmb::SymbolOffset &symbol, u32 from) {
     return static_cast<u32>(symbol.symbol->value->value()() + symbol.addend - from);
@@ -444,9 +444,13 @@ void pepp::tc::asmb_riscv::ObjectVisitor::emit_far_branch(const IntegerInstructi
 }
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const AlignDirective *line) {
-  auto addr_info = ir_to_address.at(line);
-  std::ranges::fill(out_bytes.first(addr_info.size), 0);
-  out_bytes = out_bytes.subspan(addr_info.size);
+  const auto bytes = out_bytes.first(ir_to_address.at(line).size);
+  std::ranges::fill(bytes, 0);
+  // Execution can reach the padding of code, so end it with nops after zeros for any remainder.
+  if (section.flags.x)
+    for (auto nops = bytes.subspan(bytes.size() % 4); !nops.empty(); nops = nops.subspan(4))
+      bits::memcpy_endian(nops.first(4), bits::Order::LittleEndian, riscv::NOP.encode(riscv::Values{}).bits());
+  out_bytes = out_bytes.subspan(bytes.size());
 }
 
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const LiteralDirective *line) {

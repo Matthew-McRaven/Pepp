@@ -75,6 +75,8 @@ TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][
     REQUIRE(elf.load(in));
     REQUIRE(elf.sections[".text"] != nullptr);
     CHECK(elf.sections[".text"]->get_size() == 4);
+    CHECK(elf.sections[".text"]->get_flags() == (ELFIO::SHF_ALLOC | ELFIO::SHF_EXECINSTR));
+    CHECK(elf.sections[".text"]->get_addr_align() == 4);
     // Per samples directory, bytes should be little-endian b3 00 31 00
     auto text_section = elf.sections[".text"];
     auto data = text_section->get_data();
@@ -220,6 +222,24 @@ TEST_CASE("RISCV ASM object code symbol-only lines",
   // Symbol-only lines occupy no space.
   CHECK(bytes_of(result, ".text").size() == 16);
   CHECK(bytes_of(result, ".data").size() == 4);
+}
+
+TEST_CASE("RISCV ASM section alignment", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  using namespace pepp::tc;
+  auto result = assemble<RISCVDriverOptions>("nop\n.p2align 4\nnop\n.data\n.balign 0\n.byte 1\n.balign 8\n.byte 2\n");
+  std::vector<u8> nops;
+  for (int it = 0; it < 5; it++) nops.insert(nops.end(), {0x13, 0, 0, 0});
+  CHECK(bytes_of(result, ".text") == nops);
+  CHECK(bytes_of(result, ".data") == std::vector<u8>{1, 0, 0, 0, 0, 0, 0, 0, 2});
+  std::visit(
+      [](const auto &elf) {
+        const auto alignment = [&](const char *name) -> u64 {
+          return elf->section_headers[pepp::bts::find_named_section(*elf, name)].sh_addralign;
+        };
+        CHECK(alignment(".text") == 16);
+        CHECK(alignment(".data") == 8);
+      },
+      result.elf()->elf);
 }
 
 TEST_CASE("RISCV ASM object code relocations",
