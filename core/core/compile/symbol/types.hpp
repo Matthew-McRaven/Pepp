@@ -55,6 +55,8 @@ enum class Type : u8 {
   /*! The associated symbol has been marked for deletion.
    * Does not map to any ELF symbol type, as this symbol no longer exists.*/
   Deleted,
+  /*! Data which the linker merges by name across files. Maps to ELF's STT_OBJECT in section SHN_COMMON.*/
+  Common,
   /*! This symbol is an alias for another symbol.*/
   Alias,
   /*! The address of a line whose expressions use the location counter (`.`).

@@ -171,8 +171,8 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
       case (int)Type::SizeDirective:
         assign_location_counter(*line, 0, sizeof(sec_desc.byte_count), sec_desc.byte_count);
         continue;
-      // The parser values an equate's symbol, which must not be clobbered with an address below.
-      case (int)Type::EquateDirective: continue;
+      // The parser sets an equate's value, so assign only its location counter.
+      case (int)Type::EquateDirective: assign_location_counter(*line, 0, sizeof(addr_t), base_address); continue;
       default: break;
       }
 

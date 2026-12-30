@@ -27,6 +27,8 @@ enum class Category : u8 {
   Directive = static_cast<u8>(lex::TokenCategory::FirstUser),
   SymbolDeclaration,
   MacroArgument,
+  // Written by the preprocessor (e.g., # 7 "a.c" 1). Its text is the escaped file name, and its value the line.
+  LineMarker,
 };
 
 // A token of assembly text. The text of a directive, symbol declaration, macro argument, comment, character, or string

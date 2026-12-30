@@ -39,7 +39,13 @@ class DiagnosticTable;
 } // namespace pepp::tc
 
 namespace pepp::tc::asmb_riscv {
-inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = SectionFlags({.r = true, .x = true})};
+// Returns the default flags of a gABI special section (e.g., .data or .data.x), or nullopt for any other name.
+std::optional<SectionFlags> special_section_flags(std::string_view name);
+
+inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = *special_section_flags(".text")};
+
+// Returns the lines plus .bss space for the .comm symbols made .local, and sets the values of the others.
+std::vector<MachineIR *> allocate_commons(DiagnosticTable &diag, asmb::Context &ctx, std::span<MachineIR *const> prog);
 
 struct SectionAnalysisResults {
   std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
@@ -70,5 +76,9 @@ asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vecto
                        const asmb::DebugLineFiles &files = {},
                        const std::vector<const InlineMacroDefinition *> &macros = {},
                        bits::span<const asmb::Listing> listings = {});
+// Copies the type and size of the target to each .equ alias, unless .type or .size gave them.
+void copy_symbol_attributes(std::span<MachineIR *const> prog);
+// Writes the .ident strings, if any, to .comment.
+void write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog);
 
 } // namespace pepp::tc::asmb_riscv

@@ -26,7 +26,7 @@
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
 
 namespace pepp::tc::asmb_riscv {
-enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser) };
+enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), Option, Ident, Common };
 
 struct IntegerInstruction : public MachineIR {
   static constexpr int TYPE = static_cast<int>(IRType::Instruction);
@@ -58,7 +58,8 @@ IntegerInstruction *make_instruction(asmb::Context &ctx, std::string_view name, 
 
 struct SymbolDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(MachineIR::Type::SymbolDirective);
-  enum class Which { Global, Local, Weak, Hidden } which;
+  // Function, Object and NoType are the arguments of .type.
+  enum class Which { Global, Local, Weak, Hidden, Function, Object, NoType } which;
   // Arg must always be an identifier
   SymbolDirective(Which which, Argument arg);
   const AAttribute *attribute(int type) const override;
@@ -66,6 +67,35 @@ struct SymbolDirective : public MachineIR {
   Argument argument;
 };
 
+struct OptionDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::Option);
+  // The text must outlive the line.
+  explicit OptionDirective(std::string_view option);
+  int type() const override;
+  std::string_view option;
+};
+
+// A string placed in the .comment section.
+struct IdentDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::Ident);
+  explicit IdentDirective(asmb::String text);
+  int type() const override;
+  asmb::String text;
+};
+
+// The definition of a common symbol (e.g., `.comm x, 4, 4`). After a .local, it allocates the symbol in .bss.
+struct CommonDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::Common);
+  CommonDirective(core::symbol::Entry *symbol, u32 size, u32 alignment);
+  int type() const override;
+  core::symbol::Entry *symbol;
+  // In bytes.
+  u32 size, alignment;
+};
+
 static_assert(std::is_trivially_destructible_v<IntegerInstruction>);
 static_assert(std::is_trivially_destructible_v<SymbolDirective>);
+static_assert(std::is_trivially_destructible_v<OptionDirective>);
+static_assert(std::is_trivially_destructible_v<IdentDirective>);
+static_assert(std::is_trivially_destructible_v<CommonDirective>);
 } // namespace pepp::tc::asmb_riscv

@@ -210,7 +210,7 @@ void pepp::tc::asmb_pep::SourceVisitor::visit(const ConditionalDirective *line) 
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const FileDirective *line) {
-  text = format_as_columns("", ".FILE", fmt::format("{} {}", line->number, line->name.string()), ::comment_of(line));
+  text = format_as_columns("", ".FILE", line->operands(), ::comment_of(line));
 }
 
 void pepp::tc::asmb_pep::SourceVisitor::visit(const LocDirective *line) {

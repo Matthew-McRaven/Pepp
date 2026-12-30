@@ -98,6 +98,16 @@ pepp::core::symbol::Type pepp::core::symbol::ConstantValue::type() const noexcep
 
 void pepp::core::symbol::ConstantValue::set_value(bits::MaskedBits value) noexcept { this->_value = value; }
 
+pepp::core::symbol::CommonValue::CommonValue(u32 size, u32 alignment) noexcept : _size(size), _alignment(alignment) {}
+
+u32 pepp::core::symbol::CommonValue::size() const noexcept { return _size; }
+
+bits::MaskedBits pepp::core::symbol::CommonValue::value() const noexcept {
+  return {.byteCount = sizeof(_alignment), .bitPattern = _alignment, .mask = bits::mask(sizeof(_alignment))};
+}
+
+pepp::core::symbol::Type pepp::core::symbol::CommonValue::type() const noexcept { return Type::Common; }
+
 pepp::core::symbol::LocationValue::LocationValue() {}
 
 pepp::core::symbol::LocationValue::LocationValue(u16 pointed_size, u16 pointer_size, u64 base, u64 offset,
@@ -146,11 +156,11 @@ u64 pepp::core::symbol::LocationValue::effective_address() const noexcept { retu
 
 pepp::core::symbol::AliasValue::AliasValue(u16 ptrSize) noexcept : _ptr_size(ptrSize) {}
 
-pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, const Entry *ptr) noexcept
-    : _ptr_size(ptr_size), symbol_pointer(ptr) {}
+pepp::core::symbol::AliasValue::AliasValue(u16 ptr_size, const Entry *ptr, i64 addend) noexcept
+    : _ptr_size(ptr_size), symbol_pointer(ptr), addend(addend) {}
 
 pepp::core::symbol::AliasValue::AliasValue(const AliasValue &other) noexcept
-    : _ptr_size(other._ptr_size), symbol_pointer(other.symbol_pointer) {}
+    : _ptr_size(other._ptr_size), symbol_pointer(other.symbol_pointer), addend(other.addend) {}
 
 pepp::core::symbol::AliasValue::AliasValue(AliasValue &&other) noexcept { swap(*this, other); }
 
@@ -169,11 +179,19 @@ bits::MaskedBits pepp::core::symbol::AliasValue::value() const noexcept {
   // Prefer to "forward" to the pointed-to value when possible.
   if (symbol_pointer == nullptr || symbol_pointer->value == nullptr)
     return {.byteCount = 0, .bitPattern = 0, .mask = 0};
-  return symbol_pointer->value->value();
+  auto ret = symbol_pointer->value->value();
+  ret.bitPattern += static_cast<u64>(addend);
+  return ret;
 }
 
 pepp::core::symbol::Type pepp::core::symbol::AliasValue::type() const noexcept {
   // Prefer to "forward" to the pointed-to value when possible.
   if (symbol_pointer == nullptr || symbol_pointer->value == nullptr) return Type::Alias;
   return symbol_pointer->value->type();
+}
+
+const pepp::core::symbol::Entry &pepp::core::symbol::aliased_symbol(const Entry &entry) noexcept {
+  const auto *ret = &entry;
+  while (const auto *alias = dynamic_cast<const AliasValue *>(ret->value.get())) ret = alias->symbol_pointer;
+  return *ret;
 }

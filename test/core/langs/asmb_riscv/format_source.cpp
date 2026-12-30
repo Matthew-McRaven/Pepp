@@ -47,7 +47,7 @@ struct Case {
   const char *expected;
 };
 
-static const std::array<Case, 32> CASES{{
+static const auto CASES = std::to_array<Case>({
     {"add x1, x2, x3", "         add     x1, x2, x3"},                  // R: rd, rs1, rs2
     {"addi x1, x2, -12", "         addi    x1, x2, -12"},               // I_ALU, negative decimal
     {"slli x1, x2, 5", "         slli    x1, x2, 5"},                   // I_Shift: shamt
@@ -78,9 +78,18 @@ static const std::array<Case, 32> CASES{{
     {".word 5", "         .word   5"},                                  // literal directive
     {".byte 1", "         .byte   1"},                                  // literal directive
     {"bar: .equ 5", "bar:     .equ    5"},                              // equate directive
+    {".set bar, foo + 4", "bar:     .equ    foo + 4"},                  // equate directive in the form of GNU as
     {".file 1 \"a.c\"", "         .file   1 \"a.c\""},                  // file directive
+    {".file \"a.c\"", "         .file   \"a.c\""},                      // file directive without a number
+    {".ident \"text\"", "         .ident  \"text\""},                   // ident directive
+    {".comm foo, 24", "         .comm   foo, 24, 16"},                  // common directive
+    {".globl foo", "         .globl  foo"},                             // symbol directive
+    {".type foo, %function", "         .type   foo, @function"},        // type directive
+    {".option norelax", "         .option norelax"},                    // option directive
     {".size foo, 4", "         .size   foo, 4"},                        // size directive
-}};
+    {".section .rodata.str1.4,\"aMS\",@progbits,1", "         .section \".rodata.str1.4\", \"a\", @progbits"},
+    {".bss", "         .section \".bss\", \"aw\", @nobits"},
+});
 } // namespace
 
 TEST_CASE("RISCV ASM source formatting",

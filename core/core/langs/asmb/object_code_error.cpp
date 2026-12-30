@@ -33,7 +33,9 @@ std::string pepp::tc::asmb::ObjectCodeError::to_string(UnaryError err, std::stri
   case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
   case UnaryError::Section_FlagsChanged: return fmt::format("modifying flags for existing section {}", arg);
   case UnaryError::Symbol_MultiplyDefined: return fmt::format("multiply defined symbol {}", arg);
+  case UnaryError::Symbol_WeakCommon: return fmt::format("symbol {} cannot be both weak and common", arg);
   case UnaryError::Port_LocalLabel: return fmt::format("port {} cannot be a local label", arg);
+  case UnaryError::Equate_UndefinedSymbol: return fmt::format("cannot equate to undefined symbol {}", arg);
   case UnaryError::Size_UndefinedSymbol: return fmt::format("cannot set the size of undefined symbol {}", arg);
   case UnaryError::Size_NotConstant: return fmt::format("the size of {} is not constant", arg);
   }

@@ -180,11 +180,20 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, O
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
   if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol->get());
 
-  if (_location_counter) { // If the line declared a symbol, alias the location counter to it.
-    if (symbol) _location_counter->value = std::make_shared<core::symbol::AliasValue>(address_size(), symbol->get());
+  if (_location_counter) {
+    // Alias the location counter to a declared symbol, except an equate's, which may have another address.
+    if (symbol && ret->type() != EquateDirective::TYPE)
+      _location_counter->value = std::make_shared<core::symbol::AliasValue>(address_size(), symbol->get());
     ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter.get());
   }
   return ret;
+}
+
+std::vector<std::string> pepp::tc::asmb::Parser::split_remaining_arguments() {
+  auto &cursor = active_cursor();
+  Cursor::Checkpoint arguments(cursor);
+  skip_to_line_end(cursor, true);
+  return split_arguments(cursor.matched_after(arguments.token_index()), active_lexer());
 }
 
 pepp::tc::asmb::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
@@ -277,23 +286,6 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(OptionalSymbol symbol) {
   return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::ORG, Argument{arg});
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_section(OptionalSymbol symbol) {
-  auto &cursor = active_cursor();
-  if (auto maybeSecName = match(cursor, lex::TokenCategory::StringLiteral); !maybeSecName)
-    throw error(NullaryError::Section_StringName);
-  else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
-  else if (auto maybeFlags = match(cursor, lex::TokenCategory::StringLiteral); !maybeFlags)
-    throw error(NullaryError::Section_StringFlags);
-  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else {
-    auto flags = bits::to_lower(maybeFlags->text);
-    using bits::contains;
-    bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
-    return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
-                                            SectionFlags({.r = r, .w = w, .x = x, .z = z}));
-  }
-}
-
 u32 pepp::tc::asmb::Parser::parse_integer_constant() {
   const auto number = match(active_cursor(), lex::TokenCategory::IntegerConstant);
   if (!number) throw error(NullaryError::Argument_ExpectedInteger);
@@ -302,11 +294,12 @@ u32 pepp::tc::asmb::Parser::parse_integer_constant() {
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
-  const u32 number = parse_integer_constant();
+  std::optional<u32> number;
+  if (active_cursor().peek().category == lex::TokenCategory::IntegerConstant) number = parse_integer_constant();
   if (number == 0) throw error(NullaryError::File_NumberZero);
   const auto name = string_operand(_ctx.arena(), parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  else if (!_ctx.loc_directives().add_file(number, _ctx.sources().find_or_add(std::string(name.bytes))))
+  else if (number && !_ctx.loc_directives().add_file(*number, _ctx.sources().find_or_add(std::string(name.bytes))))
     throw error(NullaryError::File_NumberReassigned);
   return _ctx.make_line<FileDirective>(number, Argument{name});
 }
@@ -392,10 +385,7 @@ pepp::tc::MachineIR *
 pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,
                                                   std::string_view written_name,
                                                   const std::optional<ParserError> &operand_error) {
-  auto &cursor = active_cursor();
-  Cursor::Checkpoint arguments(cursor);
-  skip_to_line_end(cursor, true);
-  const auto args = split_arguments(cursor.matched_after(arguments.token_index()), active_lexer());
+  const auto args = split_remaining_arguments();
   // A name may have one definition per number of parameters.
   const auto definition = _macros->find(macro, args.size());
   if (!definition && operand_error) throw *operand_error;

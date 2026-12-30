@@ -16,9 +16,11 @@
  */
 
 #include "core/langs/asmb_riscv/parser.hpp"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <expected>
+#include <fmt/ranges.h>
 #include <utility>
 #include "core/arch/riscv/asmb/rv_directives.hpp"
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
@@ -298,21 +300,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::BYTE: return parse_literal(LiteralDirective::Which::Byte1);
   case D::HALF: return parse_literal(LiteralDirective::Which::Byte2);
   case D::WORD: return parse_literal(LiteralDirective::Which::Byte4);
-  case D::EQUATE: {
-    auto arg = parse_argument();
-    if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
-    else if (minimum_size(arg, *_symtab) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
-    else if (!symbol) throw error(NullaryError::SymbolDeclaration_Required);
-    // Equates are assigned values as they are parsed. s:.EQUATE y creates an alias which may be a forward reference.
-    // s: .EQUATE x+y requires that x and y be previously defined constants.
-    if (const auto *reference = std::get_if<asmb::SymbolReference>(&arg)) {
-      (*symbol)->value = std::make_shared<pepp::core::symbol::AliasValue>(4, reference->target.symbol);
-    } else {
-      const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
-      (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 4);
-    }
-    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol->get()}, Argument{arg});
-  }
+  case D::EQUATE: return parse_equate(symbol);
   case D::IF: return parse_if(symbol);
   case D::ELSEIF: return parse_elseif(symbol);
   case D::ELSE: return parse_else(symbol);
@@ -325,24 +313,172 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::FILE: return parse_file(symbol);
   case D::LOC: return parse_loc(symbol);
   case D::SIZE: return parse_size(symbol);
-  case D::TEXT: return _ctx.make_line<SectionDirective>(Identifier(text_section.name), text_section.flags);
-  case D::BSS: {
-    static const std::string name = ".bss";
-    SectionFlags flags({.r = true, .w = true, .z = true});
-    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
-  }
-  case D::RODATA: {
-    static const std::string name = ".rodata";
-    SectionFlags flags({.r = true});
-    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
-  }
-  case D::DATA: {
-    static const std::string name = ".data";
-    SectionFlags flags({.r = true, .w = true});
-    return _ctx.make_line<SectionDirective>(Identifier(name), flags);
-  }
+  case D::TEXT: return select_section(".text");
+  case D::OPTION: return parse_option(symbol);
+  case D::IDENT: return parse_ident(symbol);
+  case D::COMM: return parse_common(symbol);
+  case D::TYPE: return parse_type(symbol);
+  case D::BSS: return select_section(".bss");
+  case D::RODATA: return select_section(".rodata");
+  case D::DATA: return select_section(".data");
   }
   throw std::logic_error("parse_directive: unhandled directive");
+}
+
+namespace {
+// Returns the text without any enclosing quotes.
+std::string_view unquoted(std::string_view text) {
+  const bool quoted = text.size() >= 2 && text.front() == '"' && text.back() == '"';
+  return quoted ? text.substr(1, text.size() - 2) : text;
+}
+
+// Returns nullopt for an unknown letter. Also accepts r and z, which GNU as lacks.
+std::optional<pepp::tc::SectionFlags::Flags> read_section_flags(std::string_view letters) {
+  pepp::tc::SectionFlags::Flags ret{.alloc = false};
+  for (const char letter : letters) {
+    switch (letter) {
+    case 'a': [[fallthrough]];
+    case 'r': ret.r = ret.alloc = true; break;
+    case 'w': ret.w = true; break;
+    case 'x': ret.x = true; break;
+    case 'z': ret.z = true; break;
+    // A linker may merge the entries of the section, but need not.
+    case 'M': [[fallthrough]];
+    case 'S': break;
+    default: return std::nullopt;
+    }
+  }
+  return ret;
+}
+
+// Returns the name in a section or symbol type, written as @name, %name or "name".
+std::string_view read_type_name(std::string_view type) {
+  if (type.starts_with('@') || type.starts_with('%')) return type.substr(1);
+  return unquoted(type);
+}
+
+// Returns true for @nobits, false for @progbits, and nullopt for any other type.
+std::optional<bool> read_nobits(std::string_view type) {
+  type = read_type_name(type);
+  if (type == "nobits") return true;
+  return type == "progbits" ? std::optional(false) : std::nullopt;
+}
+} // namespace
+
+pepp::tc::SectionDirective *pepp::tc::asmb_riscv::Parser::select_section(std::string_view name) {
+  // As in GNU as, a section with an ordinary name has no flags by default.
+  const auto flags = special_section_flags(name).value_or(SectionFlags({.alloc = false}));
+  const auto section = _section_flags.try_emplace(std::string(name), flags).first;
+  return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), section->second);
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(OptionalSymbol symbol) {
+  const auto arguments = split_remaining_arguments();
+  const auto name = arguments.empty() ? std::string_view{} : unquoted(arguments[0]);
+  if (name.empty()) throw error(NullaryError::Section_MissingName);
+  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else if (arguments.size() == 1) return select_section(name);
+
+  auto flags = read_section_flags(unquoted(arguments[1]));
+  if (!flags) throw error(UnaryError::Section_UnknownFlag, arguments[1]);
+  if (arguments.size() > 2) {
+    const auto nobits = read_nobits(arguments[2]);
+    if (!nobits) throw error(UnaryError::Section_UnknownType, arguments[2]);
+    flags->z = *nobits;
+  } else if (const auto special = special_section_flags(name); special) flags->z |= special->z;
+  _section_flags.try_emplace(std::string(name), *flags);
+  return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), *flags);
+}
+
+namespace {
+struct TypeArgument {
+  std::string_view name;
+  pepp::tc::asmb_riscv::SymbolDirective::Which which;
+  pepp::core::symbol::Type type;
+};
+constexpr auto symbol_types = std::to_array<TypeArgument>({
+    {"function", pepp::tc::asmb_riscv::SymbolDirective::Which::Function, pepp::core::symbol::Type::Code},
+    {"object", pepp::tc::asmb_riscv::SymbolDirective::Which::Object, pepp::core::symbol::Type::Object},
+    {"notype", pepp::tc::asmb_riscv::SymbolDirective::Which::NoType, pepp::core::symbol::Type::Empty},
+    {"STT_FUNC", pepp::tc::asmb_riscv::SymbolDirective::Which::Function, pepp::core::symbol::Type::Code},
+    {"STT_OBJECT", pepp::tc::asmb_riscv::SymbolDirective::Which::Object, pepp::core::symbol::Type::Object},
+    {"STT_NOTYPE", pepp::tc::asmb_riscv::SymbolDirective::Which::NoType, pepp::core::symbol::Type::Empty},
+});
+} // namespace
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(OptionalSymbol symbol) {
+  const auto name = parse_identifier_argument();
+  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  const auto arguments = split_remaining_arguments();
+  const auto written = arguments.size() == 1 ? std::string_view(arguments[0]) : std::string_view{};
+  const auto it = std::ranges::find(symbol_types, read_type_name(written), &TypeArgument::name);
+  if (it == symbol_types.end()) throw error(UnaryError::Symbol_UnknownType, written);
+  entry_of(name)->type = it->type;
+  return _ctx.make_line<SymbolDirective>(it->which, Argument{name});
+}
+
+namespace {
+// Options which cannot change the output, since the assembler writes no compressed, PIC or relaxable code.
+constexpr auto accepted_options =
+    std::to_array<std::string_view>({"nopic", "norelax", "norvc", "pop", "push", "relax"});
+} // namespace
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_option(OptionalSymbol symbol) {
+  const auto arguments = split_remaining_arguments();
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  const auto option = fmt::format("{}", fmt::join(arguments, ", "));
+  const auto it = std::ranges::find(accepted_options, option);
+  if (it == accepted_options.end()) throw error(UnaryError::Option_Unsupported, option);
+  return _ctx.make_line<OptionDirective>(*it);
+}
+
+namespace {
+// Returns GNU as's default alignment for a common symbol.
+u32 default_common_alignment(u32 size) {
+  static constexpr u32 maximum = 16;
+  return size >= maximum ? maximum : std::bit_ceil(size);
+}
+} // namespace
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common(OptionalSymbol symbol) {
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  const auto name = parse_identifier_argument();
+  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  const u32 size = parse_integer_constant();
+  const bool aligned = match_punct(active_cursor(), lex::Punct::Comma) != nullptr;
+  const u32 alignment = aligned ? parse_integer_constant() : default_common_alignment(size);
+  if (alignment != 0 && !std::has_single_bit(alignment)) throw error(NullaryError::Alignment_NotPowerOfTwo);
+  const auto entry = _symtab->define(entry_of(name)->name);
+  return _ctx.make_line<CommonDirective>(entry.get(), size, std::max(alignment, 1u));
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(OptionalSymbol symbol) {
+  using namespace pepp::core::symbol;
+  if (!symbol) {
+    symbol = _symtab->define(entry_of(parse_identifier_argument())->name);
+    if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  }
+  auto &entry = **symbol;
+  const auto arg = parse_argument();
+  if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
+  else if (minimum_size(arg, *_symtab) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
+
+  std::shared_ptr<AbstractValue> value;
+  // A symbol may be a forward reference, but any other argument must be constant.
+  if (const auto target = asmb::symbol_offset(arg, *_symtab); !target)
+    value = std::make_shared<ConstantValue>(constant_value(arg, NullaryError::Argument_SymbolicEquate), 4);
+  else if (&aliased_symbol(*target->symbol) == &entry) throw error(UnaryError::Equate_DefinitionLoop, entry.name);
+  else value = std::make_shared<AliasValue>(4, target->symbol, target->addend);
+  // A redefinition could close a loop of aliases, so leave it for split_to_sections() to reject.
+  if (entry.is_singly_defined()) entry.value = value;
+  return _ctx.make_line<EquateDirective>(SymbolDeclaration{&entry}, Argument{arg});
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(OptionalSymbol symbol) {
+  const auto text = asmb::string_operand(_ctx.arena(), parse_string_argument());
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  return _ctx.make_line<IdentDirective>(text);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticTable &diag) {

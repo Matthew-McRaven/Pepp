@@ -19,12 +19,16 @@
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
+#include <memory>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/symbol/entry.hpp"
+#include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums.hpp"
 #include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/object_code.hpp"
@@ -35,6 +39,88 @@
 #include "core/math/bitmanip/copy.hpp"
 #include "ir_visitor.hpp"
 #include "spdlog/spdlog.h"
+
+namespace {
+struct SpecialSection {
+  std::string_view name;
+  pepp::tc::SectionFlags::Flags flags;
+};
+// See "Special Sections" in the System V gABI.
+constexpr auto special_sections = std::to_array<SpecialSection>({
+    {".bss", {.r = true, .w = true, .z = true}},
+    {".data", {.r = true, .w = true}},
+    {".fini", {.r = true, .x = true}},
+    {".fini_array", {.r = true, .w = true}},
+    {".init", {.r = true, .x = true}},
+    {".init_array", {.r = true, .w = true}},
+    {".preinit_array", {.r = true, .w = true}},
+    {".rodata", {.r = true}},
+    {".text", {.r = true, .x = true}},
+});
+} // namespace
+
+std::optional<pepp::tc::SectionFlags> pepp::tc::asmb_riscv::special_section_flags(std::string_view name) {
+  // Drop the suffix starting at a second dot (e.g., .data.x becomes .data).
+  const auto base = name.substr(0, name.find('.', 1));
+  const auto it = std::ranges::find(special_sections, base, &SpecialSection::name);
+  return it == special_sections.end() ? std::nullopt : std::optional<SectionFlags>(it->flags);
+}
+
+std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(DiagnosticTable &diag, asmb::Context &ctx,
+                                                                          std::span<MachineIR *const> prog) {
+  using E = asmb::ObjectCodeError;
+  using core::symbol::Binding;
+  std::set<const core::symbol::Entry *> locals;
+  std::vector<MachineIR *> allocated;
+  const auto append = [&](MachineIR *line, const support::SourceLocation &location) {
+    line->location = location;
+    allocated.push_back(line);
+  };
+  for (const auto *line : prog) {
+    if (const auto *directive = dynamic_cast<const SymbolDirective *>(line);
+        directive && directive->which == SymbolDirective::Which::Local)
+      locals.insert(asmb::lone_symbol(directive->argument.operand));
+    const auto *common = dynamic_cast<const CommonDirective *>(line);
+    if (!common) continue;
+    auto &symbol = *common->symbol;
+    if (locals.contains(&symbol)) {
+      const Argument alignment{asmb::Immediate{common->alignment, 4}}, size{asmb::Immediate{common->size, 4}};
+      append(ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, alignment), line->location);
+      auto *block = ctx.make_line<BlockDirective>(size);
+      block->insert<SymbolDeclaration>(ctx.arena(), &symbol);
+      append(block, line->location);
+    } else if (!symbol.is_singly_defined())
+      diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_MultiplyDefined, symbol.name),
+                       Severity::Fatal);
+    else if (symbol.binding == Binding::Weak)
+      diag.add_message(line->location, E::to_string(E::UnaryError::Symbol_WeakCommon, symbol.name), Severity::Fatal);
+    else {
+      symbol.binding = Binding::Global;
+      symbol.value = std::make_shared<core::symbol::CommonValue>(common->size, common->alignment);
+    }
+  }
+  std::vector<MachineIR *> ret(prog.begin(), prog.end());
+  if (allocated.empty()) return ret;
+  ret.push_back(ctx.make_line<SectionDirective>(Identifier(".bss"), *special_section_flags(".bss")));
+  ret.insert(ret.end(), allocated.begin(), allocated.end());
+  return ret;
+}
+
+namespace {
+// Gives each alias the section of its target.
+void assign_alias_sections(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::MachineIR *const> prog) {
+  using E = pepp::tc::asmb::ObjectCodeError;
+  for (const auto *line : prog) {
+    if (line->type() != pepp::tc::EquateDirective::TYPE) continue;
+    auto &entry = *line->typed_attribute<pepp::tc::SymbolDeclaration>()->entry;
+    const auto &target = pepp::core::symbol::aliased_symbol(entry);
+    if (target.is_undefined())
+      diag.add_message(line->location, E::to_string(E::UnaryError::Equate_UndefinedSymbol, target.name),
+                       pepp::tc::Severity::Fatal);
+    entry.section_index = target.section_index;
+  }
+}
+} // namespace
 
 pepp::tc::asmb_riscv::SectionAnalysisResults
 pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
@@ -87,7 +173,8 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
         if (existing_sec->first.flags != flags) {
           const auto message =
               asmb::ObjectCodeError::to_string(asmb::ObjectCodeError::UnaryError::Section_FlagsChanged, name);
-          diag.add_message(line->location, message, Severity::Fatal);
+          // As in GNU as, only warn for a special section.
+          diag.add_message(line->location, message, special_section_flags(name) ? Severity::Warning : Severity::Fatal);
         }
         // Always continue processing the current section to maximimize the number of errors that can be reported in one
         // pass.
@@ -124,6 +211,7 @@ pepp::tc::asmb_riscv::split_to_sections(DiagnosticTable &diag, std::span<Machine
   // Whole file was comments, but still create a section to hold our pending lines for the sake of formatting.
   if (!pending.empty()) open_section(initial_section);
   suppress_zeroed_object_code(ret.grouped_ir);
+  if (diag.count(Severity::Fatal) == 0) assign_alias_sections(diag, prog);
   return ret;
 }
 
@@ -236,6 +324,10 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const FileDirective *) override;
   void visit(const LocDirective *) override;
   void visit(const SizeDirective *) override;
+  void visit(const SymbolDirective *) override;
+  void visit(const OptionDirective *) override;
+  void visit(const IdentDirective *) override;
+  void visit(const CommonDirective *) override;
   void visit(const InlineMacroDefinition *) override;
   void visit(const MacroInstantiation *) override;
 };
@@ -540,6 +632,22 @@ void pepp::tc::asmb_riscv::ObjectVisitor::visit(const SizeDirective *) {
   // Does not generate object code
 }
 
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const SymbolDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const OptionDirective *) {
+  // Does not generate object code
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const IdentDirective *) {
+  // write_idents() collects these lines.
+}
+
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const CommonDirective *) {
+  // allocate_commons() appends the lines holding the space of a local symbol.
+}
+
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const InlineMacroDefinition *) {
   // Does not generate object code
 }
@@ -598,4 +706,35 @@ pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
   ret.source_lines = write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, symbols, listings, files,
                                       macros);
   return ret;
+}
+
+void pepp::tc::asmb_riscv::copy_symbol_attributes(std::span<MachineIR *const> prog) {
+  for (const auto *line : prog) {
+    if (line->type() != EquateDirective::TYPE) continue;
+    auto &entry = *line->typed_attribute<SymbolDeclaration>()->entry;
+    const auto &target = core::symbol::aliased_symbol(entry);
+    if (!entry.type) entry.type = target.type;
+    if (!entry.size) entry.size = target.size;
+  }
+}
+
+void pepp::tc::asmb_riscv::write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog) {
+  using namespace bts;
+  std::vector<std::string_view> idents;
+  for (const auto *line : prog)
+    if (const auto *directive = dynamic_cast<const IdentDirective *>(line)) idents.push_back(directive->text.bytes);
+  if (idents.empty()) return;
+  const auto add_section = [&](auto &elf) {
+    const auto index = add_named_section(*elf, ".comment", SectionTypes::SHT_PROGBITS);
+    auto &header = elf->section_headers[index];
+    header.sh_flags =
+        bits::to_underlying(bts::SectionFlags::SHF_MERGE) | bits::to_underlying(bts::SectionFlags::SHF_STRINGS);
+    header.sh_entsize = 1;
+    header.sh_addralign = 1;
+    auto &data = *elf->section_data[index];
+    // Start .comment with an empty string, as GNU as does.
+    data.append_cstr("");
+    for (const auto ident : idents) data.append_cstr(ident);
+  };
+  std::visit(add_section, result.elf);
 }

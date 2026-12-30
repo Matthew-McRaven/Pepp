@@ -69,6 +69,7 @@ enum class NullaryError : u8 {
   Operand_ExpectedIdentNumeric,
   Operand_ExpectedImm,
   Operand_ExpectedFenceOrdering,
+  Section_MissingName,
 };
 enum class UnaryError : u8 {
   Token_Invalid,
@@ -81,6 +82,11 @@ enum class UnaryError : u8 {
   AddressingMode_InvalidForMnemonic,
   // RISC-V only
   Directive_UserError, // Argument is the whole message.
+  Equate_DefinitionLoop,
+  Option_Unsupported,
+  Section_UnknownFlag,
+  Section_UnknownType,
+  Symbol_UnknownType,
 };
 using ParserErrorCode = std::variant<NullaryError, UnaryError>;
 

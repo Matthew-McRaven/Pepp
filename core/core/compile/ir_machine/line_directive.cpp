@@ -100,7 +100,11 @@ const pepp::tc::AAttribute *pepp::tc::ConditionalDirective::attribute(int type) 
   else return MachineIR::attribute(type);
 }
 
-pepp::tc::FileDirective::FileDirective(u32 number, Argument name) : number(number), name(name) {}
+pepp::tc::FileDirective::FileDirective(std::optional<u32> number, Argument name) : number(number), name(name) {}
+
+std::string pepp::tc::FileDirective::operands() const {
+  return number ? fmt::format("{} {}", *number, name.string()) : name.string();
+}
 
 const pepp::tc::AAttribute *pepp::tc::FileDirective::attribute(int type) const {
   if (type == Argument::TYPE) return &name;

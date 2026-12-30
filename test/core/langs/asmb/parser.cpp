@@ -82,12 +82,12 @@ TEST_CASE("Assembler directives",
     const auto *file = parse_line<FileDirective, Parser>(ctx, ".FILE 1 \"a\\\\b.c\"");
     CHECK(file->number == 1);
     CHECK(file->name.string() == "\"a\\\\b.c\"");
+    CHECK(!parse_line<FileDirective, Parser>(ctx, ".FILE \"a.c\"")->number);
     const auto *loc = parse_line<LocDirective, Parser>(ctx, ".LOC 1 22 5");
     CHECK(loc->operands() == "1 22 5");
 
     const auto [source, message] = GENERATE(
         table<const char *, std::string>({{".FILE 0 \"a.c\"", to_string(NullaryError::File_NumberZero)},
-                                          {".FILE \"a.c\"", to_string(NullaryError::Argument_ExpectedInteger)},
                                           {".FILE 1 \"other.c\"", to_string(NullaryError::File_NumberReassigned)},
                                           {".LOC 1", to_string(NullaryError::Argument_ExpectedInteger)},
                                           {".LOC 1 4294967296", to_string(NullaryError::Argument_Exceeded4Bytes)},

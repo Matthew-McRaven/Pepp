@@ -36,12 +36,34 @@
 #include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "elfio/elfio.hpp"
 
 namespace {
 using asmb_test::assemble;
 using asmb_test::bytes_of;
 using asmb_test::data;
+
+struct SymbolFields {
+  u64 value = 0, size = 0;
+  pepp::bts::SymbolType type = pepp::bts::SymbolType::STT_NOTYPE;
+  u16 section = 0;
+  bool operator==(const SymbolFields &) const = default;
+};
+// Maps the name of each named symbol to its fields.
+std::map<std::string, SymbolFields> symbols_of(pepp::tc::DriverResult &result) {
+  std::map<std::string, SymbolFields> ret;
+  std::visit(
+      [&]<pepp::bts::ElfBits B, pepp::bts::ElfEndian E>(
+          const std::unique_ptr<pepp::bts::PackedGrowableElfFile<B, E>> &elf) {
+        const pepp::bts::PackedSymbolReader<B, E> symbols(*elf, pepp::bts::find_named_section(*elf, ".symtab"));
+        for (const auto &symbol : symbols)
+          if (const auto name = bits::until_nul(symbols.get_symbol_name(symbol)); !name.empty())
+            ret.emplace(name, SymbolFields{symbol.st_value, symbol.st_size, symbol.st_type(), symbol.st_shndx});
+      },
+      result.elf()->elf);
+  return ret;
+}
 } // namespace
 
 TEST_CASE("RISCV ASM object code", "[scope:core][scope:core.langs][level:asmb3][level:asmb5][kind:unit][arch:rv]") {
@@ -240,6 +262,93 @@ TEST_CASE("RISCV ASM section alignment", "[scope:core][scope:core.langs][kind:un
         CHECK(alignment(".data") == 8);
       },
       result.elf()->elf);
+}
+
+TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  using namespace pepp::tc;
+  using enum asmb::ObjectCodeError::UnaryError;
+  // Changing the flags of a special section only warns.
+  auto result = assemble<RISCVDriverOptions>("nop\n.section .text, \"awx\"\nnop\n.section .comment\n.byte 1\n");
+  REQUIRE(asmb_test::diagnostics_in(result.diagnostics) ==
+          std::vector<std::string>{"2: " + asmb::ObjectCodeError::to_string(Section_FlagsChanged, ".text")});
+  CHECK(result.diagnostics.count(Severity::Error) == 0);
+  std::visit(
+      [](const auto &elf) {
+        using enum pepp::bts::SectionFlags;
+        const auto flags = [&](const char *name) -> u64 {
+          return elf->section_headers[pepp::bts::find_named_section(*elf, name)].sh_flags;
+        };
+        CHECK(flags(".text") == (bits::to_underlying(SHF_ALLOC) | bits::to_underlying(SHF_EXECINSTR)));
+        CHECK(flags(".comment") == 0);
+      },
+      result.elf()->elf);
+  const auto changed = assemble<RISCVDriverOptions>(".section .a, \"a\"\n.word 1\n.section .a, \"aw\"\n");
+  CHECK(changed.diagnostics.count(Severity::Fatal) == 1);
+}
+
+TEST_CASE("RISCV ASM idents", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  auto result = assemble<pepp::tc::RISCVDriverOptions>("nop\n.ident \"a\"\n.ident \"b\"\nnop\n");
+  REQUIRE(result.ok());
+  CHECK(bytes_of(result, ".comment") == std::vector<u8>{0, 'a', 0, 'b', 0});
+  CHECK(bytes_of(result, ".text").size() == 8);
+}
+
+TEST_CASE("RISCV ASM aliases", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  using namespace pepp::tc;
+  using enum pepp::bts::SymbolType;
+  // The chain of aliases crosses sections and precedes its target.
+  auto result = assemble<RISCVDriverOptions>("nop\n.set a, b + 4\n.set b, f + 4\n.set here, . + 8\nnop\n.data\n"
+                                             ".type f, @function\n.word 0\nf: .word 0\n.size f, 4\n");
+  REQUIRE(result.ok());
+  auto symbols = symbols_of(result);
+  CHECK(symbols["f"] == SymbolFields{4, 4, STT_FUNC, symbols["f"].section});
+  CHECK(symbols["a"] == SymbolFields{12, 4, STT_FUNC, symbols["f"].section});
+  CHECK(symbols["here"].value == 12);
+  CHECK(symbols["here"].section != symbols["f"].section);
+
+  const auto undefined = assemble<RISCVDriverOptions>(".set a, b\n.word a\n");
+  using enum asmb::ObjectCodeError::UnaryError;
+  CHECK(asmb_test::diagnostics_in(undefined.diagnostics) ==
+        std::vector<std::string>{"1: " + asmb::ObjectCodeError::to_string(Equate_UndefinedSymbol, "b")});
+}
+
+TEST_CASE("RISCV ASM common symbols", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  using namespace pepp::tc;
+  using enum pepp::bts::SymbolType;
+  using enum asmb::ObjectCodeError::UnaryError;
+  // Only x is local, and it follows the other contents of .bss.
+  auto result = assemble<RISCVDriverOptions>(".local x\n.comm x, 8, 4\n.comm y, 12, 4\nlw a0, %lo(y)(a0)\n"
+                                             ".bss\n.zero 1\n");
+  REQUIRE(result.ok());
+  auto symbols = symbols_of(result);
+  const auto section_of = [&](const char *name) -> u16 {
+    return std::visit([&](const auto &elf) { return pepp::bts::find_named_section(*elf, name); }, result.elf()->elf);
+  };
+  CHECK(symbols["x"] == SymbolFields{4, 8, STT_OBJECT, section_of(".bss")});
+  CHECK(symbols["y"] == SymbolFields{4, 12, STT_OBJECT, bits::to_underlying(pepp::bts::SectionIndices::SHN_COMMON)});
+
+  const auto invalid = assemble<RISCVDriverOptions>("x: nop\n.comm x, 4\n.weak y\n.comm y, 4\n");
+  using E = asmb::ObjectCodeError;
+  CHECK(asmb_test::diagnostics_in(invalid.diagnostics) ==
+        std::vector<std::string>{"1: " + E::to_string(Symbol_MultiplyDefined, "x"),
+                                 "2: " + E::to_string(Symbol_MultiplyDefined, "x"),
+                                 "4: " + E::to_string(Symbol_WeakCommon, "y")});
+}
+
+TEST_CASE("RISCV ASM symbol types", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  using namespace pepp::tc;
+  using enum pepp::bts::SymbolType;
+  // Without .type, the first line after a label decides the label's type.
+  auto result =
+      assemble<RISCVDriverOptions>(".file \"a.c\"\n.type f, @function\nf: .word 0\n.type d, \"object\"\nd: nop\n"
+                                   ".type n, STT_NOTYPE\nn: nop\ng: nop\n.type u, %function\n");
+  REQUIRE(result.diagnostics.count() == 0);
+  std::map<std::string, pepp::bts::SymbolType> types;
+  for (const auto &[name, symbol] : symbols_of(result)) types.emplace(name, symbol.type);
+  CHECK(
+      types ==
+      std::map<std::string, pepp::bts::SymbolType>{
+          {"a.c", STT_FILE}, {"f", STT_FUNC}, {"d", STT_OBJECT}, {"n", STT_NOTYPE}, {"g", STT_FUNC}, {"u", STT_FUNC}});
 }
 
 TEST_CASE("RISCV ASM object code relocations",

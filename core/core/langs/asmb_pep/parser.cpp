@@ -246,3 +246,20 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Cont
       macro_comments ? std::optional(asmb::MacroComments{format_as_columns, ';', ",", definitions}) : std::nullopt;
   return asmb::flatten_macros(ctx, program, comments);
 }
+
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(OptionalSymbol symbol) {
+  auto &cursor = active_cursor();
+  if (auto maybeSecName = match(cursor, lex::TokenCategory::StringLiteral); !maybeSecName)
+    throw error(NullaryError::Section_StringName);
+  else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
+  else if (auto maybeFlags = match(cursor, lex::TokenCategory::StringLiteral); !maybeFlags)
+    throw error(NullaryError::Section_StringFlags);
+  else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else {
+    auto flags = bits::to_lower(maybeFlags->text);
+    using bits::contains;
+    bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
+    return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
+                                            SectionFlags({.r = r, .w = w, .x = x, .z = z}));
+  }
+}

@@ -80,7 +80,6 @@ protected:
   MachineIR *parse_literal(LiteralDirective::Which width);
   MachineIR *parse_block();
   MachineIR *parse_org(OptionalSymbol symbol);
-  MachineIR *parse_section(OptionalSymbol symbol);
   MachineIR *parse_if(OptionalSymbol symbol);
   MachineIR *parse_elseif(OptionalSymbol symbol);
   MachineIR *parse_else(OptionalSymbol symbol);
@@ -96,6 +95,8 @@ protected:
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
                                        const std::optional<ParserError> &operand_error);
+  // Consumes the line up to any comment, and returns its comma-separated arguments.
+  std::vector<std::string> split_remaining_arguments();
   // Returns nullptr without consuming anything if no expression starts here.
   ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
@@ -108,6 +109,8 @@ protected:
   Operand parse_identifier_argument();
   // The argument must come from parse_identifier_argument().
   std::shared_ptr<core::symbol::Entry> entry_of(const Operand &identifier);
+  // Returns an integer constant. No separator ends it, so an expression could consume the next argument.
+  u32 parse_integer_constant();
   // The view is valid until the cursor releases the string's token.
   std::string_view parse_string_argument();
   // Returns the value of an argument, or throws the given error if a symbol in it is not yet a constant.
@@ -133,8 +136,6 @@ private:
   MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
-  // Returns an integer constant. No separator ends it, so an expression could consume the next operand.
-  u32 parse_integer_constant();
   // Accepts a number, symbol, character or expression.
   Operand parse_literal_argument();
   // Returns true for a nonzero condition. Evaluate conditions while parsing, since they choose which lines to parse.
