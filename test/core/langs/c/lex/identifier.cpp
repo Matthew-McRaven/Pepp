@@ -27,6 +27,7 @@ TEST_CASE("C identifier scanning", "[scope:core][scope:core.langs][scope:core.la
     std::size_t length;
     bool valid = true;
     bool has_ucn = false;
+    std::string_view invalid_ucn = {};
   };
   constexpr Case cases[] = {
       {"", 0},
@@ -42,13 +43,16 @@ TEST_CASE("C identifier scanning", "[scope:core][scope:core.langs][scope:core.la
       {"\xCE\xB1x!", 3},
       {"x\xCE\xB1!", 3},
       {"x\\uD800y!", 8, false, true},
+      {"x\\u0041\\u0024!", 13, false, true, "\\u0041"},
+      {"\\u0300x!", 7, false, true},
   };
-  for (const auto &[text, length, valid, has_ucn] : cases) {
+  for (const auto &[text, length, valid, has_ucn, invalid_ucn] : cases) {
     CAPTURE(text);
     const auto ident = scan_identifier(text);
     CHECK(ident.length == length);
     CHECK(ident.valid == valid);
     CHECK(ident.has_ucn == has_ucn);
+    CHECK(ident.invalid_ucn == invalid_ucn);
   }
 }
 

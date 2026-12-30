@@ -54,6 +54,8 @@ struct ScannedIdentifier {
   std::size_t length;
   bool has_ucn;
   bool valid;
+  // The first UCN of a character forbidden in identifiers, or empty.
+  std::string_view invalid_ucn = {};
 };
 
 // Return zero length for no match. Include disallowed code points in an invalid identifier's length.

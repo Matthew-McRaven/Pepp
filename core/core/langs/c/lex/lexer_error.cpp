@@ -40,6 +40,7 @@
 
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/escape.hpp"
+#include "core/langs/c/lex/identifier.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -61,12 +62,19 @@ std::string printable_escape(std::string_view literal) {
   else return fmt::format("\\{:03o}", static_cast<u8>(escape.back()));
 }
 
+// Returns the error's message, with any forbidden UCN as in GCC.
+std::string invalid_identifier_message(std::string_view identifier) {
+  const auto ucn = scan_identifier(identifier).invalid_ucn;
+  if (ucn.empty()) return "invalid character in identifier";
+  else return fmt::format("universal character {} is not valid in an identifier", ucn);
+}
+
 } // namespace
 
 std::string to_string(LexError error, std::string_view text) {
   switch (error) {
   case LexError::StrayCharacter: return fmt::format("stray '{}' in program", char_or_octal_escape(text.front()));
-  case LexError::InvalidIdentifier: return "invalid character in identifier";
+  case LexError::InvalidIdentifier: return invalid_identifier_message(text);
   case LexError::UnterminatedString: return "unterminated string literal";
   case LexError::InvalidString: return "invalid escape or character in string literal";
   case LexError::EmptyChar: return "empty character constant";

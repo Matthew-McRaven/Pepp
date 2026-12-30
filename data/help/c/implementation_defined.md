@@ -34,7 +34,7 @@ The following violations get a warning, as in GCC:
 
 The following violations get no diagnostic:
 
-* A universal character name for a character below U+00A0 other than `$`, `@`, and `` ` ``, such as `\u0041` (6.4.3).
+* A universal character name for a character below U+00A0 other than `$`, `@`, and `` ` ``, in a string literal or a character constant, such as `'\u0041'`, or in an identifier that preprocessing removes, stringizes, or leaves in a `#pragma` (6.4.3).
 * `__has_include`, `__has_embed`, or `__has_c_attribute` outside a preprocessing directive (6.10.1).
 * A file without any declaration (6.9).
 
@@ -58,7 +58,7 @@ The following violations get no diagnostic:
 
 * **Characters** — An identifier starts with `_`, `$`, or a character with the Unicode property `XID_Start` (6.4.2.1).
   It continues with `$` or characters with the property `XID_Continue`.
-  A character may be written in UTF-8 or as a universal character name.
+  A character may be written in UTF-8 or, from U+00A0 on, as a universal character name (6.4.3).
 * **Normalization** — `cc` does not check that identifiers are in Normalization Form C.
   Two spellings of `é`, as one character and as `e` with a combining accent, are different identifiers.
 * **Length** — Every character of an identifier is significant (5.2.4.1).

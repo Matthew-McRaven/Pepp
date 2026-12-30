@@ -44,20 +44,30 @@
 #include "core/langs/c/lex/escape.hpp"
 
 namespace pepp::tc::c {
+namespace {
+// Returns true if the character may continue an identifier. C23 6.4.3p2 forbids a UCN for a character below U+00A0.
+bool is_ident_continue(const ExtendedChar &ext) noexcept {
+  return ext.code_point && bts::is_xid_continue(*ext.code_point) && (!ext.is_ucn || *ext.code_point >= 0xA0);
+}
+} // namespace
+
 ScannedIdentifier scan_identifier(std::string_view text) noexcept {
   if (text.empty() || bits::is_ascii_digit(text.front())) return {0, false, true};
   std::size_t length = 0;
   bool has_ucn = false, valid = true;
+  std::string_view invalid_ucn;
   while (length < text.size()) {
     if (is_ident_char(text[length])) ++length;
     else if (const auto ext = read_extended_char(text.substr(length))) {
       // Accept any normalization form, although C23 6.4.2.1p3 requires Form C.
-      const auto is_allowed = length == 0 ? bts::is_xid_start : bts::is_xid_continue;
-      if (!ext->code_point || !is_allowed(*ext->code_point)) valid = false;
+      const bool is_allowed = is_ident_continue(*ext);
+      if (!is_allowed && ext->is_ucn && ext->code_point && invalid_ucn.empty())
+        invalid_ucn = text.substr(length, ext->length);
+      if (!is_allowed || (length == 0 && !bts::is_xid_start(*ext->code_point))) valid = false;
       has_ucn |= ext->is_ucn, length += ext->length;
     } else break;
   }
-  return {length, has_ucn, valid};
+  return {length, has_ucn, valid, invalid_ucn};
 }
 
 std::string expand_ucns(std::string_view text) {

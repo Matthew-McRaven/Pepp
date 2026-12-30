@@ -396,7 +396,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                                   "#endif\n"
                                   "#warning don't\n"
                                   "#error stop now\n"
-                                  "'\\x' \x01\n");
+                                  "'\\x' \x01 a\\u0041\n");
     REQUIRE(ctx.diagnostics().count() == 2);
     auto directive = ctx.diagnostics().begin();
     CHECK(directive->first.span.lower() == support::Location(3, 0));
@@ -409,7 +409,8 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
 
     for (const auto &tok : list) report_if_invalid(tok, ctx);
     CHECK(messages_of(ctx) == std::vector<std::string>{"don't", "stop now", to_string(LexError::InvalidChar, "'\\x'"),
-                                                       "stray '\\1' in program"});
+                                                       "stray '\\1' in program",
+                                                       "universal character \\u0041 is not valid in an identifier"});
   }
 
   SECTION("defined produced by macro expansion is evaluated") {
