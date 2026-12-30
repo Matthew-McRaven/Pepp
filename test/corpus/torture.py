@@ -74,13 +74,12 @@ MISSING_EFFECTIVE_TARGETS = {
 # Skips the function that cc's backend, or tacemu for an undefined symbol, prints before a message.
 ERROR = re.compile(r"^(?:.*?: error: (?:in function '[^']*': |@\S+ \^\S+: (?=@))?|(?=internal compiler error: ))(.*)",
                    re.M)
-STANDARD_FLAG = re.compile(r"\bdg-(?:additional-)?options\s.*?(-std=\w+)")
-# Matches only a requirement without a selector. torture ignores one limited by a selector (e.g., { target x86 }).
-REQUIRED_TARGET = re.compile(r"\bdg-require-effective-target\s+(\w+)\s*\}")
-DO_SELECTOR = re.compile(r"\bdg-do\s+\S+\s+\{\s*target\s+(.*?)(?:\*/|$)", re.M)
-# Captures the selector of a dg-error directive, or "". The selector follows two strings, the message and a comment.
-EXPECTED_ERROR = re.compile(r'\bdg-error\s+"[^"]*"(?:\s+"[^"]*"\s+\{\s*target\s+(.*?)(?:\*/|$))?', re.M)
-STACK_SIZE = re.compile(r"\bdg-add-options\s+stack_size\b")
+STANDARD_FLAG = re.compile(r"-std=\w+")
+# The text of a Tcl list with braces nested up to three deep.
+TCL_LIST = r'(?:"[^"]*"|[^{}"])*'
+for _ in range(3): TCL_LIST = rf'(?:"[^"]*"|[^{{}}"]|\{{{TCL_LIST}\}})*'
+TCL_WORD = re.compile(rf'"([^"]*)"|\{{({TCL_LIST})\}}|([^\s{{}}"]+)')
+DIRECTIVE = re.compile(rf"\{{\s*(dg-{TCL_LIST})\}}")
 # Must not exceed the size of malloc's heap, since 960521-1 allocates STACK_SIZE bytes.
 STACK_SIZE_FLAG = "-DSTACK_SIZE=1024"
 
@@ -97,48 +96,63 @@ def verdict_of(failure):
     return "UNSUPPORTED" if "cc exited with 1\n" in failure and ": error: " in failure else "FAIL"
 
 
+def tcl_words(text):
+    """Returns the words of a Tcl list without their quotes or braces."""
+    return [match[match.lastindex] for match in TCL_WORD.finditer(text)]
+
+
 @functools.cache
-def read_source(path):
+def directives(source):
+    """Returns the words of each DejaGnu directive in a file."""
     # Some tests contain bytes that are not UTF-8.
-    return path.read_text(errors="replace")
+    return [tcl_words(match[1]) for match in DIRECTIVE.finditer(source.read_text(errors="replace"))]
 
 
-def selector_words(selector):
-    """Returns the words of a selector without its braces."""
-    return re.findall(r"[^\s{}]+", selector)
-
-
-def selects_target(words, target):
+def selects_target(selector, target):
     """Returns true if the target has a listed property, or lacks the one after a leading !. Exits on && or other !."""
-    if words[0] == "!" and len(words) == 2: return not selects_target(words[1:], target)
-    if "&&" in words or "!" in words: sys.exit(f"corpus: torture does not support the selector {' '.join(words)}")
+    words = tcl_words(selector)
     # Only a target triplet has a hyphen (e.g., powerpc-*-*), and torture matches no triplet against rv32 or pep10.
-    return any("-" not in word and word not in MISSING_EFFECTIVE_TARGETS[target] for word in words if word != "||")
+    if words == [selector]: return "-" not in selector and selector not in MISSING_EFFECTIVE_TARGETS[target]
+    if words[0] == "!" and len(words) == 2: return not selects_target(words[1], target)
+    if "&&" in words or "!" in words: sys.exit(f"corpus: torture does not support the selector {selector}")
+    return any(selects_target(word, target) for word in words if word != "||")
+
+
+def target_selector(argument):
+    """Returns the selector of a directive's { target SELECTOR } argument, or None."""
+    keyword, *selector = argument.split(maxsplit=1)
+    return selector[0].strip() if keyword == "target" else None
 
 
 def skip_reason(test, target, listed_reasons):
     """Returns why torture skips the test on the target, or None."""
-    text = read_source(test.source)
-    for name in REQUIRED_TARGET.findall(text):
-        if name in MISSING_EFFECTIVE_TARGETS[target]: return f"requires {name}"
-    if selector := DO_SELECTOR.search(text):
-        words = selector_words(selector[1])
-        if not selects_target(words, target): return f"dg-do selects {' '.join(words)}"
+    for directive in directives(test.source):
+        match directive:
+            # torture ignores a requirement limited by a selector (e.g., { target x86 }).
+            case ["dg-require-effective-target", name] if name in MISSING_EFFECTIVE_TARGETS[target]:
+                return f"requires {name}"
+            case ["dg-do", _, argument] if selector := target_selector(argument):
+                if not selects_target(selector, target): return f"dg-do selects {selector}"
     return listed_reasons.get(f"{test.source.resolve().parent.name}/{test.name}")
 
 
 def expects_error(test, target):
     """Returns true if a dg-error directive of the test applies to the target."""
-    return any(not selector or selects_target(selector_words(selector), target)
-               for selector in EXPECTED_ERROR.findall(read_source(test.source)))
+    for directive in directives(test.source):
+        match directive:
+            case ["dg-error", _] | ["dg-error", _, _]: return True
+            case ["dg-error", _, _, argument, *_] if selector := target_selector(argument):
+                if selects_target(selector, target): return True
+    return False
 
 
 def test_flags(test):
     """Returns the flags of cc requested by the test's dg- directives."""
-    text = read_source(test.source)
-    match = STANDARD_FLAG.search(text)
-    flags = [match[1]] if match else []
-    if STACK_SIZE.search(text): flags.append(STACK_SIZE_FLAG)
+    flags = []
+    for directive in directives(test.source):
+        match directive:
+            case ["dg-options" | "dg-additional-options", options, *_]: flags += STANDARD_FLAG.findall(options)[:1]
+            case ["dg-add-options", "stack_size"]: flags.append(STACK_SIZE_FLAG)
     return flags
 
 
