@@ -122,7 +122,7 @@ std::string pepp::bts::to_string(SectionTypes value, ElfMachineType machine) {
   }
   // Recognized processor-specific section types.
   const auto raw = bits::to_underlying(value);
-  if (machine == ElfMachineType::EM_RISCV && value == SHT_ARM_ATTRIBUTES) return "RISCV_ATTRIBUTES";
+  if (machine == ElfMachineType::EM_RISCV && value == SHT_RISCV_ATTRIBUTES) return "RISCV_ATTRIBUTES";
   if (machine == ElfMachineType::EM_ARM) {
     if (value == SHT_ARM_EXIDX) return "ARM_EXIDX";
     if (value == SHT_ARM_PREEMPTMAP) return "ARM_PREEMPTMAP";

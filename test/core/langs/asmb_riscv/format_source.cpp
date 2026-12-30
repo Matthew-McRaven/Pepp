@@ -86,6 +86,7 @@ static const auto CASES = std::to_array<Case>({
     {".globl foo", "         .globl  foo"},                             // symbol directive
     {".type foo, %function", "         .type   foo, @function"},        // type directive
     {".option norelax", "         .option norelax"},                    // option directive
+    {".attribute 4, 16", "         .attribute 4, 16"},                  // attribute directive
     {".size foo, 4", "         .size   foo, 4"},                        // size directive
     {".section .rodata.str1.4,\"aMS\",@progbits,1", "         .section \".rodata.str1.4\", \"a\", @progbits"},
     {".bss", "         .section \".bss\", \"aw\", @nobits"},

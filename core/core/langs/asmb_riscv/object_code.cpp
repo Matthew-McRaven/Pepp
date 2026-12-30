@@ -19,17 +19,20 @@
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
+#include <map>
 #include <memory>
 #include <set>
 #include <span>
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/enums.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/debug_info.hpp"
 #include "core/langs/asmb/object_code.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
@@ -326,6 +329,7 @@ struct ObjectVisitor : public IRVisitor {
   void visit(const SizeDirective *) override;
   void visit(const SymbolDirective *) override;
   void visit(const OptionDirective *) override;
+  void visit(const AttributeDirective *) override;
   void visit(const IdentDirective *) override;
   void visit(const CommonDirective *) override;
   void visit(const InlineMacroDefinition *) override;
@@ -640,6 +644,10 @@ void pepp::tc::asmb_riscv::ObjectVisitor::visit(const OptionDirective *) {
   // Does not generate object code
 }
 
+void pepp::tc::asmb_riscv::ObjectVisitor::visit(const AttributeDirective *) {
+  // write_attributes() collects these lines.
+}
+
 void pepp::tc::asmb_riscv::ObjectVisitor::visit(const IdentDirective *) {
   // write_idents() collects these lines.
 }
@@ -706,6 +714,23 @@ pepp::tc::asmb::ElfResult pepp::tc::asmb_riscv::to_elf(
   ret.source_lines = write_debug_info(ret.elf, 4, r_riscv_32, r_riscv_32, prog, addrs, symbols, listings, files,
                                       macros);
   return ret;
+}
+
+void pepp::tc::asmb_riscv::write_attributes(asmb::ElfResult &result, std::span<MachineIR *const> prog,
+                                            riscv::Extensions extensions) {
+  using bts::RISCVAttributeTag;
+  std::map<u64, bts::RISCVAttributeValue> attributes;
+  for (const auto *line : prog) {
+    const auto *directive = dynamic_cast<const AttributeDirective *>(line);
+    if (!directive) continue;
+    else if (directive->tag == bits::to_underlying(RISCVAttributeTag::Arch))
+      extensions = riscv::parse_isa_string(std::get<asmb::String>(directive->value).bytes).value();
+    else if (const auto *text = std::get_if<asmb::String>(&directive->value))
+      attributes.insert_or_assign(directive->tag, std::string(text->bytes));
+    else attributes.insert_or_assign(directive->tag, std::get<asmb::Immediate>(directive->value).value);
+  }
+  attributes.emplace(bits::to_underlying(RISCVAttributeTag::Arch), riscv::normalized_isa_string(extensions));
+  std::visit([&](auto &elf) { bts::add_riscv_attributes(*elf, attributes); }, result.elf);
 }
 
 void pepp::tc::asmb_riscv::copy_symbol_attributes(std::span<MachineIR *const> prog) {

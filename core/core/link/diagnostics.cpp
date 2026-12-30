@@ -36,6 +36,8 @@ std::string_view to_string(LinkCode code) {
   case LinkCode::BadLayout: return "cannot lay out the output's segments";
   case LinkCode::AddressOverflow: return "address does not fit in the output's ELF class";
   case LinkCode::SectionOverlap: return "sections overlap";
+  case LinkCode::IncompatibleABI: return "incompatible ABI";
+  case LinkCode::IgnoredAttribute: return "attribute ignored";
   }
   return "unknown error";
 }

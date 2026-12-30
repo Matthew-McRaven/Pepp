@@ -74,6 +74,7 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
   result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), files,
                                     asmb::defined_macros(program), listings));
   asmb_riscv::write_idents(*result.unchecked_elf(), flattened);
+  asmb_riscv::write_attributes(*result.unchecked_elf(), flattened, options.extensions);
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
 }

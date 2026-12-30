@@ -19,6 +19,10 @@
 #include <algorithm>
 #include <array>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
+#include <optional>
+#include <ranges>
+#include <tuple>
 #include <utility>
 #include "core/math/bitmanip/strings.hpp"
 
@@ -51,6 +55,36 @@ std::string_view read_version(std::string_view &text) {
   return start.substr(0, start.size() - text.size());
 }
 
+// Consumes the rv32 before the base, or returns the error.
+std::expected<void, IsaStringError> read_xlen(std::string_view &text) {
+  static constexpr std::string_view prefix = "rv32";
+  if (text.starts_with("rv64")) return std::unexpected(IsaStringError{UnsupportedXlen});
+  else if (!text.starts_with(prefix)) return std::unexpected(IsaStringError{MissingPrefix});
+  text.remove_prefix(prefix.size());
+  return {};
+}
+
+// Returns nullopt without a name and a version. The major version is the digits before the last 'p' (e.g., zve32f1p0).
+std::optional<ExtensionVersion> read_versioned_extension(std::string_view text) {
+  const auto point = text.rfind('p');
+  if (point == std::string_view::npos) return std::nullopt;
+  const auto before = text.substr(0, point);
+  const auto name = before.substr(0, before.find_last_not_of("0123456789") + 1);
+  const auto major = from_chars_exact<u32>(before.substr(name.size()));
+  const auto minor = from_chars_exact<u32>(text.substr(point + 1));
+  if (name.empty() || !major || !minor) return std::nullopt;
+  return ExtensionVersion{std::string(name), *major, *minor};
+}
+
+// Returns the sort key for canonical order (ISA manual, Volume I, "ISA Extension Naming Conventions").
+std::tuple<std::size_t, std::size_t, std::string_view> canonical_order(const ExtensionVersion &extension) {
+  static constexpr std::string_view letters = "iemafdqlcbkjtpvnh", prefixes = "zsx";
+  const std::string_view name = extension.name;
+  if (name.size() == 1) return {0, letters.find(name.front()), name};
+  const std::size_t category = name.front() == 'z' ? letters.find(name[1]) : 0;
+  return {1 + prefixes.find(name.front()), category, name};
+}
+
 bool is_supported_version(const ExtensionInfo &info, std::string_view version) {
   return version.empty() || version == fmt::format("{}p{}", info.major, info.minor) ||
          (info.minor == 0 && version == fmt::to_string(info.major));
@@ -66,6 +100,7 @@ std::string to_string(const IsaStringError &error) {
   case UnsupportedXlen: return "ABI requires '-march=rv32'";
   case MissingBase: return "first ISA subset must be 'e', 'i' or 'g'";
   case MisplacedBase: return "i, e or g must be the first extension";
+  case MissingVersion: return fmt::format("extension '{}' lacks a version", name);
   case UnsupportedVersion: {
     auto version = error.version;
     std::ranges::replace(version, 'p', '.');
@@ -84,11 +119,9 @@ std::string to_string(const IsaStringError &error) {
 }
 
 std::expected<Extensions, IsaStringError> parse_isa_string(std::string_view text) {
-  static constexpr std::string_view prefix = "rv32", bases = "eig";
-  if (text.starts_with("rv64")) return std::unexpected(IsaStringError{UnsupportedXlen});
-  else if (!text.starts_with(prefix)) return std::unexpected(IsaStringError{MissingPrefix});
-  text.remove_prefix(prefix.size());
-  if (text.empty() || !bases.contains(text.front())) return std::unexpected(IsaStringError{MissingBase});
+  static constexpr std::string_view bases = "eig";
+  if (const auto xlen = read_xlen(text); !xlen) return std::unexpected(xlen.error());
+  else if (text.empty() || !bases.contains(text.front())) return std::unexpected(IsaStringError{MissingBase});
 
   auto listed = Extensions::None;
   while (!text.empty()) {
@@ -105,6 +138,41 @@ std::expected<Extensions, IsaStringError> parse_isa_string(std::string_view text
     listed |= info->extension;
   }
   return listed;
+}
+
+std::expected<std::vector<ExtensionVersion>, IsaStringError> parse_normalized_isa_string(std::string_view text) {
+  if (const auto xlen = read_xlen(text); !xlen) return std::unexpected(xlen.error());
+  std::vector<ExtensionVersion> ret;
+  for (const auto part : text | std::views::split('_')) {
+    const std::string_view item(part.begin(), part.end());
+    auto extension = read_versioned_extension(item);
+    if (!extension) return std::unexpected(IsaStringError{MissingVersion, std::string(item)});
+    ret.push_back(std::move(*extension));
+  }
+  return ret;
+}
+
+std::string normalized_isa_string(std::vector<ExtensionVersion> extensions) {
+  std::ranges::sort(extensions, {}, canonical_order);
+  const auto item = [](const ExtensionVersion &extension) {
+    return fmt::format("{}{}p{}", extension.name, extension.major, extension.minor);
+  };
+  return fmt::format("rv32{}", fmt::join(extensions | std::views::transform(item), "_"));
+}
+
+std::string normalized_isa_string(Extensions extensions) {
+  std::vector<ExtensionVersion> listed;
+  for (const auto &info : extension_table)
+    if (any(extensions & info.extension)) listed.push_back({std::string(info.name), info.major, info.minor});
+  return normalized_isa_string(std::move(listed));
+}
+
+void merge_extensions(std::vector<ExtensionVersion> &into, std::span<const ExtensionVersion> extensions) {
+  for (const auto &extension : extensions) {
+    const auto it = std::ranges::find(into, extension.name, &ExtensionVersion::name);
+    if (it == into.end()) into.push_back(extension);
+    else if (std::pair(it->major, it->minor) < std::pair(extension.major, extension.minor)) *it = extension;
+  }
 }
 
 } // namespace riscv

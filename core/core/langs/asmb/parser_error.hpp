@@ -81,6 +81,8 @@ enum class UnaryError : u8 {
   Mnemonic_Invalid,
   AddressingMode_InvalidForMnemonic,
   // RISC-V only
+  Attribute_InvalidArch, // Argument is the whole message.
+  Attribute_UnknownName,
   Directive_UserError, // Argument is the whole message.
   Equate_DefinitionLoop,
   Option_Unsupported,

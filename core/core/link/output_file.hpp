@@ -126,7 +126,7 @@ create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, t
   const auto &first = link.group.file(ElfFileID(1)).header;
   auto elf =
       std::make_unique<PackedGrowableElfFile<B, E>>(ElfFileType::ET_EXEC, machine_of(link.group), first.ei_osabi());
-  elf->header.e_flags = first.e_flags;
+  elf->header.e_flags = link.e_flags;
   elf->header.e_entry = static_cast<word<B>>(entry);
   ensure_section_header_table(*elf);
 
@@ -163,6 +163,7 @@ create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, t
 
   // linker-synthesized sections, such as string tables and symbol tables have non-null data need updated sh_size.
   write_symtab(*elf, link);
+  if (!link.riscv_attributes.empty()) add_riscv_attributes(*elf, link.riscv_attributes);
   update_section_sizes(*elf);
   const ScriptMessage at{link.output_path};
   u64 size = 0;

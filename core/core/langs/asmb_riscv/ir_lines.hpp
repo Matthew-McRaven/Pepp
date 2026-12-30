@@ -26,7 +26,13 @@
 #include "core/langs/asmb_riscv/ir_attributes.hpp"
 
 namespace pepp::tc::asmb_riscv {
-enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), Option, Ident, Common };
+enum class IRType : int {
+  Instruction = static_cast<int>(MachineIR::Type::FirstUser),
+  Option,
+  Attribute,
+  Ident,
+  Common
+};
 
 struct IntegerInstruction : public MachineIR {
   static constexpr int TYPE = static_cast<int>(IRType::Instruction);
@@ -75,6 +81,17 @@ struct OptionDirective : public MachineIR {
   std::string_view option;
 };
 
+struct AttributeDirective : public MachineIR {
+  static constexpr int TYPE = static_cast<int>(IRType::Attribute);
+  // The name must outlive the line. An odd tag needs a string, and an even one an immediate.
+  AttributeDirective(std::string_view name, u64 tag, asmb::Operand value);
+  int type() const override;
+  // The name as written, or the tag in decimal.
+  std::string_view name;
+  u64 tag;
+  asmb::Operand value;
+};
+
 // A string placed in the .comment section.
 struct IdentDirective : public MachineIR {
   static constexpr int TYPE = static_cast<int>(IRType::Ident);
@@ -96,6 +113,7 @@ struct CommonDirective : public MachineIR {
 static_assert(std::is_trivially_destructible_v<IntegerInstruction>);
 static_assert(std::is_trivially_destructible_v<SymbolDirective>);
 static_assert(std::is_trivially_destructible_v<OptionDirective>);
+static_assert(std::is_trivially_destructible_v<AttributeDirective>);
 static_assert(std::is_trivially_destructible_v<IdentDirective>);
 static_assert(std::is_trivially_destructible_v<CommonDirective>);
 } // namespace pepp::tc::asmb_riscv

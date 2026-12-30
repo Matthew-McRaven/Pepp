@@ -47,3 +47,21 @@ TEST_CASE("RISC-V ISA strings", "[scope:core][scope:core.arch][kind:unit][arch:r
     CHECK(riscv::to_string(extensions.error()) == message);
   }
 }
+
+TEST_CASE("RISC-V ISA strings in object files", "[scope:core][scope:core.arch][kind:unit][arch:rv]") {
+  // A name can have digits before its last letter (e.g., zve32x).
+  auto extensions = riscv::parse_normalized_isa_string("rv32i2p0_xfoo1p0_zba1p0_zicsr2p0_c2p0_m2p0_zve32x1p0");
+  REQUIRE(extensions.has_value());
+  const auto newer = riscv::parse_normalized_isa_string("rv32i2p1_m2p0_zmmul1p0");
+  REQUIRE(newer.has_value());
+  riscv::merge_extensions(*extensions, *newer);
+  CHECK(riscv::normalized_isa_string(*extensions) == "rv32i2p1_m2p0_c2p0_zicsr2p0_zmmul1p0_zba1p0_zve32x1p0_xfoo1p0");
+  CHECK(riscv::normalized_isa_string(riscv::Extensions::I) == "rv32i2p1");
+
+  for (const std::string_view text : {"rv32i", "rv32i2", "rv32i2p1_m", "rv32i2p1_"}) {
+    CAPTURE(text);
+    const auto unversioned = riscv::parse_normalized_isa_string(text);
+    REQUIRE_FALSE(unversioned.has_value());
+    CHECK(unversioned.error().code == riscv::IsaStringErrorCode::MissingVersion);
+  }
+}

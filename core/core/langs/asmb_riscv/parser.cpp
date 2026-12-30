@@ -21,14 +21,17 @@
 #include <bit>
 #include <expected>
 #include <fmt/ranges.h>
+#include <optional>
 #include <utility>
 #include "core/arch/riscv/asmb/rv_directives.hpp"
+#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/arch/riscv/isa/rv_instruction_list.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/asmb_riscv/object_code.hpp"
@@ -315,6 +318,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::SIZE: return parse_size(symbol);
   case D::TEXT: return select_section(".text");
   case D::OPTION: return parse_option(symbol);
+  case D::ATTRIBUTE: return parse_attribute(symbol);
   case D::IDENT: return parse_ident(symbol);
   case D::COMM: return parse_common(symbol);
   case D::TYPE: return parse_type(symbol);
@@ -431,6 +435,52 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_option(OptionalSymbol s
   const auto it = std::ranges::find(accepted_options, option);
   if (it == accepted_options.end()) throw error(UnaryError::Option_Unsupported, option);
   return _ctx.make_line<OptionDirective>(*it);
+}
+
+namespace {
+// The attribute names of GNU as, each with or without the prefix.
+constexpr std::string_view attribute_prefix = "Tag_RISCV_";
+constexpr auto attribute_names = std::to_array<std::pair<std::string_view, pepp::bts::RISCVAttributeTag>>({
+    {"arch", pepp::bts::RISCVAttributeTag::Arch},
+    {"priv_spec", pepp::bts::RISCVAttributeTag::PrivSpec},
+    {"priv_spec_minor", pepp::bts::RISCVAttributeTag::PrivSpecMinor},
+    {"priv_spec_revision", pepp::bts::RISCVAttributeTag::PrivSpecRevision},
+    {"stack_align", pepp::bts::RISCVAttributeTag::StackAlign},
+    {"unaligned_access", pepp::bts::RISCVAttributeTag::UnalignedAccess},
+});
+
+// Returns nullopt for an unknown name.
+std::optional<u64> attribute_tag(std::string_view name) {
+  if (name.starts_with(attribute_prefix)) name.remove_prefix(attribute_prefix.size());
+  const auto it =
+      std::ranges::find(attribute_names, name, &std::pair<std::string_view, pepp::bts::RISCVAttributeTag>::first);
+  return it == attribute_names.end() ? std::nullopt : std::optional(bits::to_underlying(it->second));
+}
+} // namespace
+
+pepp::tc::asmb_riscv::Parser::AttributeTag pepp::tc::asmb_riscv::Parser::parse_attribute_tag() {
+  if (const auto word = match(active_cursor(), lex::TokenCategory::Identifier); word) {
+    const auto tag = attribute_tag(word->text);
+    if (!tag) throw error(UnaryError::Attribute_UnknownName, word->text);
+    return {_ctx.arena().copy_text(word->text), *tag};
+  }
+  const u64 tag = parse_integer_constant();
+  return {_ctx.arena().copy_text(std::to_string(tag)), tag};
+}
+
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(OptionalSymbol symbol) {
+  if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  const auto [name, tag] = parse_attribute_tag();
+  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  else if (tag % 2 == 0)
+    return _ctx.make_line<AttributeDirective>(name, tag, asmb::Immediate{parse_integer_constant(), 4});
+
+  const auto value = asmb::string_operand(_ctx.arena(), parse_string_argument());
+  if (tag == bits::to_underlying(bts::RISCVAttributeTag::Arch)) {
+    if (const auto extensions = riscv::parse_isa_string(value.bytes); !extensions)
+      throw error(UnaryError::Attribute_InvalidArch, riscv::to_string(extensions.error()));
+  }
+  return _ctx.make_line<AttributeDirective>(name, tag, value);
 }
 
 namespace {

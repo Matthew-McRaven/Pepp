@@ -21,6 +21,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "core/integers.h"
 #include "core/math/bitmanip/enums.hpp"
 
@@ -52,6 +53,8 @@ enum class IsaStringErrorCode : u8 {
   MisplacedBase,
   UnsupportedExtension,
   UnsupportedVersion,
+  // Only parse_normalized_isa_string() requires a version.
+  MissingVersion,
 };
 
 struct IsaStringError {
@@ -65,5 +68,19 @@ std::string to_string(const IsaStringError &error);
 
 // Returns the extensions listed in an ISA string (e.g., rv32i2p1).
 std::expected<Extensions, IsaStringError> parse_isa_string(std::string_view text);
+
+// An extension listed by an object file. Other tools can list extensions unsupported by Pepp.
+struct ExtensionVersion {
+  std::string name;
+  u32 major = 0, minor = 0;
+  bool operator==(const ExtensionVersion &) const = default;
+};
+// Parses the ISA string of an object file, where each extension has a version (e.g., rv32i2p1_m2p0). Accepts any name.
+std::expected<std::vector<ExtensionVersion>, IsaStringError> parse_normalized_isa_string(std::string_view text);
+// Returns the ISA string of an object file, with the extensions in canonical order.
+std::string normalized_isa_string(std::vector<ExtensionVersion> extensions);
+std::string normalized_isa_string(Extensions extensions);
+// Appends each new extension to the list, and raises the version of each older one.
+void merge_extensions(std::vector<ExtensionVersion> &into, std::span<const ExtensionVersion> extensions);
 
 } // namespace riscv

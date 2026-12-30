@@ -67,6 +67,15 @@ private:
   MachineIR *parse_directive(OptionalSymbol symbol) override;
   // Parse `.section NAME [, FLAGS [, TYPE [, ENTRY_SIZE]]]`.
   MachineIR *parse_section(OptionalSymbol symbol);
+  struct AttributeTag {
+    // The name as written, or the tag in decimal.
+    std::string_view name;
+    u64 tag;
+  };
+  // Accepts a name or an integer.
+  AttributeTag parse_attribute_tag();
+  // Parse `.attribute TAG, VALUE`.
+  MachineIR *parse_attribute(OptionalSymbol symbol);
   // Parse `.comm NAME, SIZE[, ALIGNMENT]`.
   MachineIR *parse_common(OptionalSymbol symbol);
   // Parse `.equ NAME, VALUE`, or `.equ VALUE` after a symbol declaration.

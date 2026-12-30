@@ -28,6 +28,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/driver/executable.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/debug_line.hpp"
 #include "core/langs/asmb/debug_macro.hpp"
 #include "core/langs/asmb/listing.hpp"
@@ -333,6 +334,26 @@ TEST_CASE("RISCV ASM common symbols", "[scope:core][scope:core.langs][kind:unit]
         std::vector<std::string>{"1: " + E::to_string(Symbol_MultiplyDefined, "x"),
                                  "2: " + E::to_string(Symbol_MultiplyDefined, "x"),
                                  "4: " + E::to_string(Symbol_WeakCommon, "y")});
+}
+
+TEST_CASE("RISCV ASM attributes", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  using namespace pepp::bts;
+  using namespace pepp::tc;
+  using enum RISCVAttributeTag;
+  using Attributes = std::map<u64, RISCVAttributeValue>;
+  // A later value for a tag replaces an earlier one.
+  const std::pair<std::string, Attributes> cases[] = {
+      {"nop\n", {{bits::to_underlying(Arch), "rv32i2p1"}}},
+      {".attribute arch, \"rv32i\"\n.attribute stack_align, 4\n.attribute 4, 16\n.attribute 41, \"text\"\n",
+       {{bits::to_underlying(Arch), "rv32i2p1"}, {bits::to_underlying(StackAlign), u64{16}}, {41, "text"}}}};
+  for (const auto &[source, expected] : cases) {
+    CAPTURE(source);
+    auto result = assemble<RISCVDriverOptions>(source);
+    REQUIRE(result.ok());
+    const auto attributes = read_riscv_attributes(bytes_of(result, ".riscv.attributes"));
+    REQUIRE(attributes.has_value());
+    CHECK(*attributes == expected);
+  }
 }
 
 TEST_CASE("RISCV ASM symbol types", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {

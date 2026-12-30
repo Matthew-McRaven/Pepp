@@ -120,6 +120,7 @@ struct SourceVisitor : public IRVisitor {
   void visit(const SizeDirective *) override;
   void visit(const SymbolDirective *) override;
   void visit(const OptionDirective *) override;
+  void visit(const AttributeDirective *) override;
   void visit(const IdentDirective *) override;
   void visit(const CommonDirective *) override;
   void visit(const InlineMacroDefinition *) override;
@@ -231,6 +232,11 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const SymbolDirective *line) {
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const OptionDirective *line) {
   text = format_as_columns("", ".option", std::string(line->option), ::comment_of(line));
+}
+
+void pepp::tc::asmb_riscv::SourceVisitor::visit(const AttributeDirective *line) {
+  text = format_as_columns("", ".attribute", fmt::format("{}, {}", line->name, asmb::to_string(line->value)),
+                           ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const IdentDirective *line) {

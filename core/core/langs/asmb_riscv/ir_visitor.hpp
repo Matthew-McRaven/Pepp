@@ -40,6 +40,7 @@ namespace pepp::tc::asmb_riscv {
 struct IntegerInstruction;
 struct SymbolDirective;
 struct OptionDirective;
+struct AttributeDirective;
 struct IdentDirective;
 struct CommonDirective;
 struct IRVisitor {
@@ -59,6 +60,7 @@ struct IRVisitor {
   virtual void visit(const SizeDirective *) = 0;
   virtual void visit(const SymbolDirective *) = 0;
   virtual void visit(const OptionDirective *) = 0;
+  virtual void visit(const AttributeDirective *) = 0;
   virtual void visit(const IdentDirective *) = 0;
   virtual void visit(const CommonDirective *) = 0;
   virtual void visit(const InlineMacroDefinition *) = 0;

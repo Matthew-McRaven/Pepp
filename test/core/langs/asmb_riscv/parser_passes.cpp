@@ -330,6 +330,17 @@ TEST_CASE("RISCV ASM parser directive errors",
           std::vector<std::string>{"2: " + asmb::to_string(asmb::UnaryError::Option_Unsupported, "rvc"),
                                    "3: " + asmb::to_string(asmb::UnaryError::Option_Unsupported, "arch, +m")});
   }
+  SECTION(".attribute") {
+    CHECK(parse_errors<Parser>(ctx, ".attribute foo, 1\n.attribute arch \"rv32i\"\n.attribute arch, 1\n"
+                                    ".attribute stack_align, \"16\"\n.attribute arch, \"rv32i9p0\"\n"
+                                    ".attribute Tag_RISCV_stack_align, 16\n.attribute 41, \"text\"") ==
+          std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Attribute_UnknownName, "foo"),
+                                   "2: " + asmb::to_string(asmb::NullaryError::Token_MissingComma),
+                                   "3: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedString),
+                                   "4: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedInteger),
+                                   "5: " + asmb::to_string(asmb::UnaryError::Attribute_InvalidArch,
+                                                           "unsupported version number 9.0 for extension 'i'")});
+  }
   SECTION(".type") {
     CHECK(parse_errors<Parser>(ctx, ".type f\n.type f, @bogus\n.type f, @object, 1") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingComma),

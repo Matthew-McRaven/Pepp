@@ -33,6 +33,7 @@
 #include "core/link/link_view.hpp"
 #include "core/link/map_file.hpp"
 #include "core/link/output_file.hpp"
+#include "core/link/riscv_file_info.hpp"
 #include "core/link/section_layout.hpp"
 #include "core/link/section_placements.hpp"
 #include "core/link/symbol_definitions.hpp"
@@ -131,6 +132,11 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     const auto outputs = output_sections(sections);
     LinkView<B, E> link{group, liveness, input_symbols, context.symbols, *context.placements, outputs};
     link.definitions = (context.definitions = resolved_symbol_definitions(link));
+    if (machine == bts::ElfMachineType::EM_RISCV) {
+      const auto infos = riscv_file_infos(group, liveness);
+      link.e_flags = merge_e_flags(diagnostics, infos);
+      link.riscv_attributes = merge_riscv_attributes(diagnostics, infos);
+    } else link.e_flags = group.file(bts::ElfFileID(1)).header.e_flags;
     context.summary = std::make_unique<InputSummary>(summarize_inputs(link));
     if (options.output) link.output_path = options.output->string();
     const auto entry = entry_address(diagnostics, link, context.script, options.entry, sections);

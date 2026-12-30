@@ -123,8 +123,10 @@ OrphanAttributes orphan_attributes(u64 flags, bts::SectionTypes type);
 template <ElfBits B, ElfEndian E>
 bts::PackedSectionSelection placeable_sections(const bts::PackedInputElfGroup<B, E> &group,
                                                std::span<const Liveness> files) {
+  const bool is_riscv = machine_of(group) == bts::ElfMachineType::EM_RISCV;
   auto f = [&](const bts::InputElfSectionRef<B, E> &ref) {
     using enum bts::SectionTypes;
+    if (is_riscv && ref.header.sh_type == bits::to_underlying(SHT_RISCV_ATTRIBUTES)) return false;
     switch (static_cast<bts::SectionTypes>(u32(ref.header.sh_type))) {
     case SHT_NULL: [[fallthrough]];
     case SHT_SYMTAB: [[fallthrough]];

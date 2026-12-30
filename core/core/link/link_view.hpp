@@ -17,10 +17,12 @@
 
 
 #pragma once
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
 #include "core/formats/elf/packed_input_group.hpp"
+#include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/ldscript/ir.hpp"
 #include "core/link/section_placements.hpp"
 #include "core/link/symbol_resolution.hpp"
@@ -51,5 +53,8 @@ template <ElfBits B, ElfEndian E> struct LinkView {
   std::span<const OutputSymbolDefinition> definitions = {};
   // The -o file, for messages. Empty if there is none.
   std::string output_path = {};
+  u32 e_flags = 0;
+  // Indexed by tag. If empty, the output omits .riscv.attributes.
+  std::map<u64, bts::RISCVAttributeValue> riscv_attributes = {};
 };
 } // namespace pepp::link

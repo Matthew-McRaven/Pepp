@@ -297,6 +297,20 @@ enum class ElfMachineType : u16 {
   EM_S12Z = 0x4DEF,              // Freescale S12Z
 };
 
+// Bits of e_flags, from the RISC-V ELF psABI.
+enum class RISCVFlags : u32 {
+  EF_RISCV_RVC = 0x1,
+  EF_RISCV_FLOAT_ABI_SOFT = 0x0,
+  EF_RISCV_FLOAT_ABI_SINGLE = 0x2,
+  EF_RISCV_FLOAT_ABI_DOUBLE = 0x4,
+  EF_RISCV_FLOAT_ABI_QUAD = 0x6,
+  // The mask of the float ABI.
+  EF_RISCV_FLOAT_ABI = 0x6,
+  EF_RISCV_RVE = 0x8,
+  EF_RISCV_TSO = 0x10,
+};
+consteval void is_bitflags(RISCVFlags);
+
 // The effective number of bits in a machine's address. Usually the width of the ELF class, but 16 for Pep.
 constexpr u8 address_bits(ElfMachineType machine, ElfBits bits) {
   switch (machine) {

@@ -43,6 +43,11 @@ pepp::tc::asmb_riscv::OptionDirective::OptionDirective(std::string_view option) 
 
 int pepp::tc::asmb_riscv::OptionDirective::type() const { return TYPE; }
 
+pepp::tc::asmb_riscv::AttributeDirective::AttributeDirective(std::string_view name, u64 tag, asmb::Operand value)
+    : name(name), tag(tag), value(value) {}
+
+int pepp::tc::asmb_riscv::AttributeDirective::type() const { return TYPE; }
+
 pepp::tc::asmb_riscv::IdentDirective::IdentDirective(asmb::String text) : text(text) {}
 
 int pepp::tc::asmb_riscv::IdentDirective::type() const { return TYPE; }

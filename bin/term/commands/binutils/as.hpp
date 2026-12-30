@@ -45,7 +45,9 @@ public:
     // Symbols defined with --symdef, in command-line order.
     std::vector<std::pair<std::string, u32>> symdefs;
   };
-  struct RISCVOptions {};
+  struct RISCVOptions {
+    riscv::Extensions extensions;
+  };
   struct PEP10Options {
     bool default_macros = true;
     // ELF files whose .debug_macro definitions are inserted, in command-line order. A later file's definitions shadow
@@ -133,8 +135,9 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     // Handle -march
     using PA = pepp::Architecture;
     if (march_text.starts_with("rv")) {
-      if (const auto extensions = term::parse_riscv_march(march_text); !extensions)
-        throw CLI::ValidationError("error: " + extensions.error());
+      const auto extensions = term::parse_riscv_march(march_text);
+      if (!extensions) throw CLI::ValidationError("error: " + extensions.error());
+      rv_opts.extensions = *extensions;
       opts.arch = PA::RISCV;
     } else if (march_text.rfind("pep10", 0) == 0) opts.arch = PA::PEP10;
     else if (march_text.rfind("pep9", 0) == 0) opts.arch = PA::PEP9;
