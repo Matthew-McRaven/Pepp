@@ -19,6 +19,7 @@
 #include <array>
 #include <fmt/format.h>
 #include <map>
+#include <optional>
 #include <ranges>
 #include <string_view>
 #include <utility>
@@ -71,20 +72,40 @@ void merge_arch(Diagnostics &diagnostics, const RISCVFileInfo &file, std::string
   else report_incompatible(diagnostics, file, riscv::to_string(extensions.error()));
 }
 
+// Merges two unequal values by the RISC-V ELF psABI, or returns nullopt if they are incompatible.
+std::optional<u64> merge_values(RISCVAttributeTag tag, u64 a, u64 b) {
+  const u64 low = std::min(a, b), high = std::max(a, b);
+  constexpr u64 a6c = 1, a6s = 2, a7 = 3;
+  switch (tag) {
+  case RISCVAttributeTag::UnalignedAccess: return high;
+  case RISCVAttributeTag::AtomicABI:
+    if (low == 0 || (low == a6s && high == a7)) return high;
+    return low == a6c && high == a6s ? std::optional(a6c) : std::nullopt;
+  // Unlike the psABI, accept 0 with usage 3 or higher, since a missing tag also means 0.
+  case RISCVAttributeTag::X3RegUsage: return low == 0 ? std::optional(high) : std::nullopt;
+  default: return std::nullopt;
+  }
+}
+
+std::string incompatible_message(RISCVAttributeTag tag, u64 value, u64 output) {
+  switch (tag) {
+  case RISCVAttributeTag::StackAlign:
+    return fmt::format("uses a {}-byte stack alignment but the output uses {} bytes", value, output);
+  case RISCVAttributeTag::AtomicABI:
+    return fmt::format("uses atomic ABI {} but the output uses atomic ABI {}", value, output);
+  case RISCVAttributeTag::X3RegUsage:
+    return fmt::format("uses x3 for purpose {} but the output uses it for purpose {}", value, output);
+  default: return "uses a different version of the privileged specification";
+  }
+}
+
 void merge_integer_attribute(Diagnostics &diagnostics, const RISCVFileInfo &file, u64 tag, u64 value,
                              MergedAttributes &merged) {
   auto &output = std::get<u64>(merged.values.try_emplace(tag, value).first->second);
-  switch (static_cast<RISCVAttributeTag>(tag)) {
-  case RISCVAttributeTag::StackAlign:
-    if (output != value)
-      report_incompatible(diagnostics, file,
-                          fmt::format("uses a {}-byte stack alignment but the output uses {} bytes", value, output));
-    break;
-  case RISCVAttributeTag::UnalignedAccess: output |= value; break;
-  // If the files disagree, set 0, which the writer omits.
-  default:
-    if (output != value) output = 0;
-  }
+  if (output == value) return;
+  const auto attribute = static_cast<RISCVAttributeTag>(tag);
+  if (const auto result = merge_values(attribute, output, value)) output = *result;
+  else report_incompatible(diagnostics, file, incompatible_message(attribute, value, output));
 }
 } // namespace
 
