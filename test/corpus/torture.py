@@ -71,10 +71,10 @@ import tempfile
 import typing
 
 from check import CHECKED_LEVELS, add_level_options, check_each_pass, interpret_program, simulate_program
+from libraries import TARGETS, add_libraries, set_libraries
 from manifest import Program
-from term import HERE, CommandFailed, add_pepp_term, build_libc, build_runtime, run_pepp
+from term import HERE, CommandFailed, add_pepp_term, run_pepp
 
-TARGETS = ["rv32", "pep10"]
 # The output of cc -dumpmachine, with the vendor inserted by GNU's config.sub.
 TRIPLETS = {"rv32": "riscv32-unknown-elf", "pep10": "pep10-unknown-elf"}
 HEADER = HERE / "torture.h"
@@ -266,11 +266,10 @@ def run_target(tests, target, out, pool, arguments):
     """Runs the tests for one target, and returns the number of runs with each verdict."""
     arguments = argparse.Namespace(**vars(arguments))
     arguments.target = target
-    arguments.extra_modules = build_libc(out, arguments, "-march", target)
     include_flags = [] if arguments.compile else ["-include", HEADER]
     arguments.cc_args = ["-march", target, "-w", *include_flags, *arguments.cc_args]
     arguments.emu = arguments.emu and target == "pep10" and not arguments.compile
-    if arguments.emu: arguments.runtime = build_runtime(out, arguments)
+    set_libraries(out, target, arguments)
     verdicts, errors = collections.Counter(), collections.Counter()
     for test, results in zip(tests, pool.map(lambda test: run_test(test, out, arguments), tests)):
         for run, result in results.items():
@@ -296,6 +295,7 @@ def add_parser(commands):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="+", type=pathlib.Path, metavar="FILE", help="tests to run")
     add_pepp_term(parser)
+    add_libraries(parser)
     parser.add_argument("-march", dest="targets", choices=TARGETS, action="append",
                         help="repeatable target (default: rv32 and pep10)")
     add_level_options(parser)

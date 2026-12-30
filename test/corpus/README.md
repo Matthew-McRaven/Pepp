@@ -18,6 +18,9 @@ found in only one file, it prints a single line instead. `pass-summary` reads on
 regressions. `python3 test/corpus check --help` and `count --help` show how to select programs, pass flags to `cc` and
 keep the IL and assembly.
 
+`build-libraries` writes the OS and the libraries used by `check` and `torture` to a directory. With `--libraries DIR`,
+both use the files in DIR instead of building them on each run.
+
 `torture` compiles C files (e.g., GCC's torture tests) for `rv32` and Pep/10, and runs them. A test passes if it exits
 with status 0. A file's DejaGnu directives can skip the test on a target, or mark a failure to compile or link it as
 expected. `torture --help` explains the directives and the output.

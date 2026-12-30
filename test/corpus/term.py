@@ -36,6 +36,7 @@ USER_SCRIPT = """SECTIONS {
 """
 # Defines _exit and charOut for tacemu, since their only other definitions are in Pep/10 assembly.
 EXIT_MODULE = HERE / "_exit.pept"
+LIBC_SOURCES = sorted((CRT / "libc").glob("*.c"))
 LEVELS = [0, 1, 2]
 
 
@@ -63,16 +64,19 @@ def run_pepp(pepp_term, arguments, quiet=False):
     return ran
 
 
+def libc_modules(out):
+    """Returns the paths of _exit.pept and of the C library's IL files under a directory's libc/."""
+    return [EXIT_MODULE, *(out / "libc" / f"{source.stem}.pept" for source in LIBC_SOURCES)]
+
+
 def build_libc(out, arguments, *flags):
-    """Returns _exit.pept and the C library compiled to IL under a directory's libc/. Exits if cc fails."""
-    libc = out / "libc"
-    libc.mkdir(parents=True, exist_ok=True)
-    modules = [EXIT_MODULE]
-    for source in sorted((CRT / "libc").glob("*.c")):
-        modules.append(libc / f"{source.stem}.pept")
+    """Compiles the C library to IL under a directory's libc/, and returns libc_modules. Exits if cc fails."""
+    (out / "libc").mkdir(parents=True, exist_ok=True)
+    modules = libc_modules(out)
+    for source, module in zip(LIBC_SOURCES, modules[1:]):
         # cc builds its library archive at -O2 without the user's flags.
         try:
-            run_pepp(arguments.pepp_term, ["cc", "-O2", *flags, "--emit-tac", modules[-1], source], quiet=True)
+            run_pepp(arguments.pepp_term, ["cc", "-O2", *flags, "--emit-tac", module, source], quiet=True)
         except CommandFailed as error:
             sys.exit(f"corpus: {error}")
     return modules
@@ -85,7 +89,7 @@ def build_library(archive, sources, arguments):
     members = [objects / f"{source.stem}.o" for source in sources]
     for source, member in zip(sources, members):
         run_pepp(arguments.pepp_term, ["cc", "-O2", "-c", "-o", member, source], quiet=True)
-    # ar adds to an existing archive, and check --keep leaves one behind.
+    # ar adds to an existing archive, and check --keep and build-libraries leave one behind.
     archive.unlink(missing_ok=True)
     run_pepp(arguments.pepp_term, ["ar", "rcs", archive, *members], quiet=True)
 
@@ -104,7 +108,7 @@ def build_runtime(out, arguments):
         run_pepp(arguments.pepp_term, ["ld", "-T", OS / "os.ld", "-o", runtime / "os.elf", runtime / "os.o"],
                  quiet=True)
         run_pepp(arguments.pepp_term, ["cc", "-c", "-o", runtime / "crt1.o", CRT / "pep10" / "crt1.pep"], quiet=True)
-        build_library(runtime / "libc.a", sorted((CRT / "libc").glob("*.c")), arguments)
+        build_library(runtime / "libc.a", LIBC_SOURCES, arguments)
         build_library(runtime / "libgcc.a", [source for _, source in sorted(routines.items())], arguments)
     except CommandFailed as error:
         sys.exit(f"corpus: {error}")

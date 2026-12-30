@@ -19,6 +19,7 @@
   python3 test/corpus list                            print each program, and why any is skipped
   python3 test/corpus check matrix -O 0               check one program at one level
   python3 test/corpus verify-dwarf matrix             check the debug information written by cc -g
+  python3 test/corpus build-libraries DIR             build the OS and libraries used by check and torture
   python3 test/corpus count -O 1 --emu                print the programs' counters
   python3 test/corpus compare before.json after.json  print the counters that differ between two saved files
   python3 test/corpus pass-summary counts.json        print how each pass changes the counters
@@ -34,6 +35,7 @@ import sys
 import check
 import compare
 import count
+import libraries
 import manifest
 import mutate
 import pass_summary
@@ -42,10 +44,10 @@ import torture
 import verify_dwarf
 
 CHECK_AND_COUNT_HELP = """\
-Arguments after -- go to cc. Don't pass -c, -S or -o, since check and count choose cc's outputs. Both compile
-core/crt/libc to IL once per run, at -O2 and without the flags after --, and link it with each program's IL. check and
-count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz build's.
-check and count run a skipped program only if it is named.
+Arguments after -- go to cc. Don't pass -c, -S or -o, since check and count choose cc's outputs. Both link each
+program's IL with core/crt/libc, compiled to IL at -O2 without the flags after --. Each run compiles the library
+once, unless check gets --libraries. check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In
+`scripts/fuzz shell`, PATH holds the fuzz build's. check and count run a skipped program only if it is named.
 """
 
 
@@ -62,6 +64,7 @@ def main(argv):
     check.add_parser(commands, common)
     verify_dwarf.add_parser(commands)
     count.add_parser(commands, common)
+    libraries.add_parser(commands)
     compare.add_parser(commands)
     pass_summary.add_parser(commands)
     mutate.add_parser(commands)
