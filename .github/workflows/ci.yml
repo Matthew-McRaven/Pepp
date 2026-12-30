@@ -128,7 +128,7 @@ jobs:
     name: Sanitizers (ASan + UBSan)
     uses: $/.github/workflows/build_sanitizers.yml
     with:
-      image: ghcr.io/matthew-mcraven/pepp/clang-fuzz:v0.18.4
+      image: ghcr.io/matthew-mcraven/pepp/clang-fuzz:v0.18.5
 
   build_python_wheels:
     name: Build pypepp wheels ${{ matrix.name }}
