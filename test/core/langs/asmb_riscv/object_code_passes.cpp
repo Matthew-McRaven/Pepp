@@ -482,24 +482,24 @@ data: .word 0)");
   }
   SECTION("Symbol differences") {
     // Labels in one section still need relocations as. Eventual linker relaxation can move them.
-    const char *source = R"(a: nop
+    const char *source = R"(.La: nop
 b: nop
-.word b - a
+.word b - .La
 .word d - b + 8
 .word ext - .
 .word b + 4 - .
-.half ext - a
+.half ext - .La
 .byte d - ext
-.byte b - a
+.byte b - .La
 .data
 d: .word 0)";
-    const auto object = assemble(source);
+    auto object = assemble(source);
     REQUIRE(object.diag.count() == 0);
     const std::vector<std::tuple<u32, pepp::bts::RelocationsRISCV, std::string, i64>> expected{
-        {8, R_RISCV_ADD32, "b", 0},    {8, R_RISCV_SUB32, "a", 0},       {12, R_RISCV_ADD32, "d", 8},
+        {8, R_RISCV_ADD32, "b", 0},    {8, R_RISCV_SUB32, ".La", 0},     {12, R_RISCV_ADD32, "d", 8},
         {12, R_RISCV_SUB32, "b", 0},   {16, R_RISCV_32_PCREL, "ext", 0}, {20, R_RISCV_32_PCREL, "b", 4},
-        {24, R_RISCV_ADD16, "ext", 0}, {24, R_RISCV_SUB16, "a", 0},      {26, R_RISCV_ADD8, "d", 0},
-        {26, R_RISCV_SUB8, "ext", 0},  {27, R_RISCV_ADD8, "b", 0},       {27, R_RISCV_SUB8, "a", 0},
+        {24, R_RISCV_ADD16, "ext", 0}, {24, R_RISCV_SUB16, ".La", 0},    {26, R_RISCV_ADD8, "d", 0},
+        {26, R_RISCV_SUB8, "ext", 0},  {27, R_RISCV_ADD8, "b", 0},       {27, R_RISCV_SUB8, ".La", 0},
     };
     const auto &relocations = object.code.relocations.at(0);
     REQUIRE(relocations.size() == expected.size());
@@ -516,6 +516,11 @@ d: .word 0)";
     std::vector<u8> fields(20, 0);
     fields[12] = 0xF4, fields[13] = fields[14] = fields[15] = 0xFF;
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
+    // GNU ld adds the addend of an R_RISCV_SUB32, so the relocation keeps its label.
+    auto elf =
+        asmb_riscv::to_elf(object.split.grouped_ir, object.addresses, object.code, *object.context->symbol_table());
+    const auto bytes = elf_bytes(elf);
+    CHECK(!std::ranges::search(bytes, std::string_view(".La")).empty());
   }
   SECTION("Far branches") {
     // A target in another section or undefined is at an unknown distance, so the branch becomes the inverted branch
