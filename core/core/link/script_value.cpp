@@ -106,15 +106,22 @@ struct ExpresionEvalutionVisitor {
     if (const auto section = section_argument(call); !section) return std::unexpected(section.error());
     else return ScriptValue{Number, *section ? context.memory_of(*section).size : 0};
   }
-  // The first argument of a call must be an identifier. Return the associated output section or a falsy ID if not
-  // present.
+  std::expected<ScriptValue, expr::EvaluationError> call_constant(const expr::Call &call) const {
+    const auto name = symbol_argument(call);
+    if (!name) return std::unexpected(name.error());
+    else if (*name == "MAXPAGESIZE") return ScriptValue{Number, context.max_page_size};
+    return std::unexpected(expr::EvaluationError(id, expr::UnaryError::Constant_Unknown, *name));
+  }
+  // Returns the output section identified by the first argument, or a falsey ID if the script has no such section.
   std::expected<pepp::link::OutputSectionID, expr::EvaluationError> section_argument(const expr::Call &call) const {
+    return symbol_argument(call).transform(context.find_section);
+  }
+  // Returns the first argument, which must be an identifier.
+  std::expected<std::string_view, expr::EvaluationError> symbol_argument(const expr::Call &call) const {
     const auto argument = call.arguments.front();
-    const auto *identifier = std::get_if<expr::Identifier>(&tree[argument]);
-    if (!identifier)
-      return std::unexpected(
-          expr::EvaluationError(argument, expr::UnaryError::Function_ExpectedSymbol, call.function->name));
-    return context.find_section(identifier->name);
+    if (const auto *identifier = std::get_if<expr::Identifier>(&tree[argument])) return identifier->name;
+    return std::unexpected(
+        expr::EvaluationError(argument, expr::UnaryError::Function_ExpectedSymbol, call.function->name));
   }
 };
 
@@ -124,6 +131,7 @@ using CallHandler =
 const std::unordered_map<std::string_view, CallHandler> call_handlers{
     {"ADDR", &ExpresionEvalutionVisitor::call_addr},
     {"ALIGN", &ExpresionEvalutionVisitor::call_align},
+    {"CONSTANT", &ExpresionEvalutionVisitor::call_constant},
     {"SIZEOF", &ExpresionEvalutionVisitor::call_sizeof},
 };
 

@@ -103,12 +103,11 @@ struct LoadSegment {
 // group_load_segments will combine adjacent sections within this distance into a single PT_LOAD, assuming the flags are
 // compatible. Chosen to be 1/2 a typical page size (4KiB).
 inline constexpr u64 DEFAULT_MAX_PTLOAD_GAP = 2048;
-// Organize contiguous sections (by sh_ndx) into PT_LOAD'able segments by forming "runs" of sections with compatible
-// flags. Gaps between sections, up to max_gap, are inserted into the file to minimize the number of segments.
-// Unallocated sections end a run, as do changes in flags, a decreasing sh_addr, a gap larger than max_gap, or file data
-// after a NOBITS section.
+// Returns a PT_LOAD for each run of allocated sections (by sh_ndx) with matching flags. A decreasing sh_addr, a gap
+// larger than max_gap, or file data after a NOBITS section ends a run. If sections share a page, they share a segment
+// with the union of their flags, since Linux sets permissions by page. The page size must be a power of two.
 template <ElfBits B, ElfEndian E>
-std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 from, u16 to,
+std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 from, u16 to, u64 max_page_size = 1,
                                              u64 max_gap = DEFAULT_MAX_PTLOAD_GAP);
 // Set the sh_size of each section to its data's size. NOBITS sections and sections with null data are unmodified.
 template <ElfBits B, ElfEndian E> void update_section_sizes(PackedElf<B, E> &);
@@ -264,9 +263,11 @@ template <ElfBits B, ElfEndian E> u16 find_named_section(const PackedElf<B, E> &
 }
 
 template <ElfBits B, ElfEndian E>
-std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 from, u16 to, u64 max_gap) {
+std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 from, u16 to, u64 max_page_size,
+                                             u64 max_gap) {
+  using namespace bits;
   std::vector<LoadSegment> ret;
-  // The segment being grown, if any. Addresses must ascend, and a gap wider than max_gap starts a new segment.
+  // The segment being grown, if any.
   struct Run {
     u64 end;
     bool has_nobits;
@@ -293,9 +294,11 @@ std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 fro
     const bool occupies_memory = extent > 0;
     // File data after a NOBITS would sit past p_filesz. A trailing NOBITS is fine.
     const bool blocked = run && run->has_nobits && !nobits && occupies_memory;
-    // We can extend the run if: matching flags, a gap of at most max_gap, and no intervening NOBITS.
     const u64 start = run ? bits::align_up(run->end, align) : 0;
-    if (run && ret.back().flags == flags && !blocked && address >= start && address - start <= max_gap) {
+    const bool shares_page = run && address / max_page_size == (run->end - 1) / max_page_size;
+    const bool adjacent = run && ret.back().flags == flags && address - start <= max_gap;
+    if (run && !blocked && address >= start && (shares_page || adjacent)) {
+      if (occupies_memory) ret.back().flags |= flags;
       auto &constraint = ret.back().constraint;
       constraint.to_sec = index;
       constraint.alignment = std::max(constraint.alignment, align);
@@ -303,7 +306,7 @@ std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 fro
       run->has_nobits |= nobits;
     } else if (occupies_memory) {
       SegmentLayoutConstraint constraint;
-      constraint.alignment = align;
+      constraint.alignment = std::max(align, max_page_size);
       constraint.from_sec = constraint.to_sec = index;
       constraint.update_sec_addrs = false; // The sections already carry their addresses.
       ret.push_back({flags, constraint});

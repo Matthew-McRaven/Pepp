@@ -16,12 +16,14 @@
  */
 
 #include "core/link/link_options.hpp"
+#include <bit>
 #include <charconv>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 pepp::tc::ldscript::Script pepp::link::default_pep_script() { return {}; }
 
@@ -54,4 +56,10 @@ std::optional<std::pair<std::string, u64>> pepp::link::parse_section_start(std::
   if (const auto [ptr, ec] = std::from_chars(address.data(), end, value, 16); ec != std::errc{} || ptr != end)
     return std::nullopt;
   return std::pair{std::string(arg.substr(0, eq)), value};
+}
+
+std::optional<u64> pepp::link::parse_max_page_size(std::string_view text) {
+  const auto integer = bits::ld_integer(text);
+  if (!integer || (integer->value != 0 && !std::has_single_bit(integer->value))) return std::nullopt;
+  return integer->value;
 }

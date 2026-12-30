@@ -286,31 +286,36 @@ TEST_CASE("section layout with SIZEOF and ADDR", "[scope:core][scope:core.link][
   (void)group.add(to_input_elf(os)).value();
 
   // Place sections downward from memvec, which ends at the absolute symbol .BURN. SIZEOF reads a section's own size and
-  // that of a missing section as 0. ADDR cannot read a later-placed section
+  // that of a missing section as 0. ADDR cannot read a later-placed section.
   auto [sections, placements] = placed_by(group, R"(SECTIONS {
   memvec .BURN + 1 - SIZEOF(memvec) : { *(memvec) }
   text ADDR(memvec) - SIZEOF(text) : { *(text) }
   stack ADDR(text) - SIZEOF(stack) - SIZEOF(missing) : { *(stack) }
   early ADDR(late) : { *(none) }
   late : { *(none) }
+  page CONSTANT(MAXPAGESIZE) : { *(none) }
+  unknown CONSTANT(PAGE) : { *(none) }
 })");
   Diagnostics diagnostics;
   const auto absolute_symbol = [](std::string_view name) -> std::optional<u64> {
     if (name == ".BURN") return 0xFFFF;
     return std::nullopt;
   };
-  lay_out_sections(diagnostics, group, placements, sections, absolute_symbol);
+  lay_out_sections(diagnostics, group, placements, sections, absolute_symbol, 0x1000);
   using Memory = std::tuple<u64, u64>;
   const auto outputs = output_sections(sections);
   const auto memory_of = [&](u32 id) { return Memory{outputs.at(id)->vma, outputs.at(id)->size}; };
   CHECK(memory_of(1) == Memory{0xFFFB, 5});
   CHECK(memory_of(2) == Memory{0xFFEF, 12});
   CHECK(memory_of(3) == Memory{0xFFDF, 16});
+  CHECK(memory_of(6) == Memory{0x1000, 0});
   const auto entries = link_test::entries_of(diagnostics);
-  REQUIRE(entries.size() == 1);
+  REQUIRE(entries.size() == 2);
   CHECK(entries[0].code == DiagnosticCode{LinkCode::ForwardReference});
   CHECK(std::get<ScriptMessage>(entries[0].subject).message ==
         to_string(pepp::tc::expr::UnaryError::Symbol_InvalidForwardReference, "late"));
+  CHECK(std::get<ScriptMessage>(entries[1].subject).message ==
+        to_string(pepp::tc::expr::UnaryError::Constant_Unknown, "PAGE"));
 }
 
 TEST_CASE("SIZEOF converges across layout passes", "[scope:core][scope:core.link][kind:unit][arch:*]") {

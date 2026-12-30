@@ -39,7 +39,7 @@ enum class NullaryError : u8 {
   Evaluation_ShiftOutOfRange,
   Evaluation_UnknownOperator,
 };
-// The argument names the offending symbol or function.
+// The argument is the name of a symbol, function or constant.
 enum class UnaryError : u8 {
   Function_Unknown,
   Function_NotConstExpr,
@@ -48,6 +48,7 @@ enum class UnaryError : u8 {
   Function_Unavailable,
   Symbol_NoValue,
   Symbol_InvalidForwardReference,
+  Constant_Unknown,
 };
 using ErrorCode = std::variant<NullaryError, UnaryError>;
 

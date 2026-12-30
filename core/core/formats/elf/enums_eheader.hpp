@@ -307,6 +307,9 @@ constexpr u8 address_bits(ElfMachineType machine, ElfBits bits) {
   }
 }
 
+// Returns GNU ld's default for -z max-page-size on RISC-V, and 1 for other machines.
+constexpr u64 max_page_size(ElfMachineType machine) { return machine == ElfMachineType::EM_RISCV ? 0x1000 : 1; }
+
 enum class ElfVersion : u8 { EV_NONE = 0, EV_CURRENT = 1 };
 
 enum class ElfIdentifierIndices {

@@ -114,8 +114,9 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     const auto absolute_symbol = [&](std::string_view name) {
       return absolute_symbol_value(group, input_symbols, context.symbols, liveness, name);
     };
-    lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol);
     const auto machine = static_cast<bts::ElfMachineType>(u16(group.file(bts::ElfFileID(1)).header.e_machine));
+    const u64 max_page_size = options.max_page_size != 0 ? options.max_page_size : bts::max_page_size(machine);
+    lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol, max_page_size);
     check_section_addresses(diagnostics, sections, bts::address_bits(machine, B));
     // TODO: linker-generated section contents
     // TODO: emit relocations, symtab, strtab, shstrtab, etc
@@ -133,7 +134,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     if (options.output) link.output_path = options.output->string();
     const auto entry = entry_address(diagnostics, link, context.script, options.entry, sections);
     const auto temporary = options.output ? std::optional(temporary_output(*options.output)) : std::nullopt;
-    context.output = create_executable_output(diagnostics, link, sections, entry, temporary);
+    context.output = create_executable_output(diagnostics, link, sections, entry, max_page_size, temporary);
     if (options.map) write_link_map(context, *options.map);
     close_output(context, options.output, temporary, options.noinhibit_exec);
   }

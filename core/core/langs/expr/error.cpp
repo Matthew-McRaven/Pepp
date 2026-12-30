@@ -45,6 +45,7 @@ std::string pepp::tc::expr::to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Function_Unavailable: return fmt::format("{} is not available here", arg);
   case UnaryError::Symbol_NoValue: return fmt::format("symbol has no value: {}", arg);
   case UnaryError::Symbol_InvalidForwardReference: return fmt::format("invalid forward reference to {}", arg);
+  case UnaryError::Constant_Unknown: return fmt::format("unknown constant {}", arg);
   }
   PEPP_UNREACHABLE();
 }

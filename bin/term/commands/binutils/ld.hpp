@@ -19,7 +19,9 @@
 #pragma once
 #include <CLI11.hpp>
 #include <filesystem>
+#include <fmt/format.h>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "../../shared.hpp"
 #include "../../task.hpp"
@@ -56,6 +58,20 @@ void registerLd(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       "Set address of named section")
       ->option_text("SECTION=ADDRESS")
       // One argument per use, so that repeatable options do not consume the input files after them.
+      ->allow_extra_args(false);
+  ld->add_option_function<std::vector<std::string>>(
+        "-z",
+        [](const std::vector<std::string> &keywords) {
+          static constexpr std::string_view prefix = "max-page-size=";
+          for (const auto &keyword : keywords)
+            if (!keyword.starts_with(prefix)) fmt::print(stderr, "ld: warning: -z {} ignored\n", keyword);
+            else if (const auto value = keyword.substr(prefix.size());
+                     const auto size = pepp::link::parse_max_page_size(value))
+              options.max_page_size = *size;
+            else throw CLI::ValidationError("-z", fmt::format("invalid maximum page size `{}'", value));
+        },
+        "Set the maximum page size to SIZE, or to the target's default if SIZE is 0. Ignore other keywords")
+      ->option_text("max-page-size=SIZE")
       ->allow_extra_args(false);
   ld->add_option("--exclude-libs", options.exclude_libs, "Exclude libraries from automatic export")
       ->option_text("lib,lib,...")

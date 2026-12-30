@@ -117,9 +117,9 @@ inline bool copy_output(const bts::MappedFile &output, const std::filesystem::pa
 // so members are copied once and relocated in place. If path is nullopt, the mapping is anonymous. Returns nullptr if
 // the output cannot be mapped.
 template <ElfBits B, ElfEndian E>
-std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link,
-                                                          tc::ldscript::Sections &sections, u64 entry,
-                                                          const std::optional<std::filesystem::path> &path) {
+std::shared_ptr<bts::MappedFile>
+create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, tc::ldscript::Sections &sections,
+                         u64 entry, u64 max_page_size, const std::optional<std::filesystem::path> &path) {
   using namespace bts;
   using enum SectionTypes;
   if (!fits_output_class<B>(diagnostics, sections, entry)) return nullptr;
@@ -156,7 +156,7 @@ std::shared_ptr<bts::MappedFile> create_executable_output(Diagnostics &diagnosti
   // Compute the minimum set of segments to cover allocated sections.
   std::vector<SegmentLayoutConstraint> segments;
   const auto to = static_cast<u16>(elf->section_headers.size());
-  for (const auto &[flags, constraint] : group_load_segments(*elf, from, to)) {
+  for (const auto &[flags, constraint] : group_load_segments(*elf, from, to, max_page_size)) {
     elf->add_segment(SegmentType::PT_LOAD, flags);
     segments.push_back(constraint);
   }
