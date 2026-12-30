@@ -42,6 +42,7 @@ class DiagnosticTable;
 namespace pepp::tc::asmb_riscv {
 // Returns the default flags of a gABI special section (e.g., .data or .data.x), or nullopt for any other name.
 std::optional<SectionFlags> special_section_flags(std::string_view name);
+bool is_thread_local_section(std::string_view name);
 
 inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = *special_section_flags(".text")};
 
@@ -79,7 +80,7 @@ asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vecto
                        bits::span<const asmb::Listing> listings = {});
 // Adds .riscv.attributes from the .attribute lines. The extensions supply a missing arch attribute.
 void write_attributes(asmb::ElfResult &result, std::span<MachineIR *const> prog, riscv::Extensions extensions);
-// Copies the type and size of the target to each .equ alias, unless .type or .size gave them.
+// Gives each .equ alias lacking .type or .size the one from the nearest symbol along its chain.
 void copy_symbol_attributes(std::span<MachineIR *const> prog);
 // Writes the .ident strings, if any, to .comment.
 void write_idents(asmb::ElfResult &result, std::span<MachineIR *const> prog);

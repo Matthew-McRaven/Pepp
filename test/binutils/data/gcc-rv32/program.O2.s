@@ -8,17 +8,16 @@
 	.globl	scale
 	.type	scale, @function
 scale:
-	lui	a5,%hi(.LC0)
-	lw	a0,%lo(.LC0)(a5)
-	lw	a1,%lo(.LC0+4)(a5)
+	lla	a5,.LC0
+	lw	a0,0(a5)
+	lw	a1,4(a5)
 	ret
 	.size	scale, .-scale
 	.align	2
 	.weak	adjust
 	.type	adjust, @function
 adjust:
-	lui	a5,%hi(hits)
-	lw	a5,%lo(hits)(a5)
+	lw	a5,hits
 	add	a0,a0,a5
 	ret
 	.size	adjust, .-adjust
@@ -28,15 +27,13 @@ adjust:
 	.globl	record
 	.type	record, @function
 record:
-	lui	a4,%hi(hits)
-	lw	a5,%lo(hits)(a4)
+	lw	a5,hits
 	addi	a5,a5,1
-	sw	a5,%lo(hits)(a4)
+	sw	a5,hits,a4
 	bgt	a0,a1,.L8
 	andi	a4,a1,3
-	lui	a5,%hi(.LANCHOR0)
 	slli	a4,a4,2
-	addi	a5,a5,%lo(.LANCHOR0)
+	lla	a5,.LANCHOR0
 	add	a5,a5,a4
 	lw	a5,0(a5)
 	addi	sp,sp,-32
@@ -45,8 +42,7 @@ record:
 	sw	a5,12(sp)
 	call	adjust
 	lw	a5,12(sp)
-	lui	a4,%hi(shared)
-	lw	a4,%lo(shared)(a4)
+	lw	a4,shared
 	lw	ra,28(sp)
 	add	a0,a5,a0
 	add	a0,a0,a4
@@ -56,49 +52,54 @@ record:
 	tail	external
 	.size	record, .-record
 	.align	2
+	.globl	is_above
+	.type	is_above, @function
+is_above:
+	sgtu	a0,a0,a1
+	ret
+	.size	is_above, .-is_above
+	.align	2
 	.globl	select
 	.type	select, @function
 select:
 	li	a5,5
-	bgtu	a0,a5,.L10
-	lui	a5,%hi(.L12)
-	addi	a5,a5,%lo(.L12)
+	bgtu	a0,a5,.L11
+	lla	a4,.L13
 	slli	a0,a0,2
-	add	a0,a0,a5
+	add	a0,a0,a4
 	lw	a5,0(a0)
+	add	a5,a5,a4
 	jr	a5
 	.section	.rodata
 	.align	2
 	.align	2
-.L12:
-	.word	.L17
-	.word	.L16
-	.word	.L18
-	.word	.L14
-	.word	.L13
-	.word	.L11
+.L13:
+	.word	.L18-.L13
+	.word	.L17-.L13
+	.word	.L19-.L13
+	.word	.L15-.L13
+	.word	.L14-.L13
+	.word	.L12-.L13
 	.text
-.L18:
+.L19:
 	li	a0,77
 	ret
-.L17:
+.L18:
 	li	a0,5
 	ret
-.L16:
+.L17:
 	li	a0,9
 	tail	external
-.L14:
+.L15:
 	li	a0,1
 	tail	external
-.L13:
-	lui	a5,%hi(hits)
-	lw	a0,%lo(hits)(a5)
+.L14:
+	lw	a0,hits
+	ret
+.L12:
+	lbu	a0,buffer+5
 	ret
 .L11:
-	lui	a5,%hi(buffer+5)
-	lbu	a0,%lo(buffer+5)(a5)
-	ret
-.L10:
 	li	a0,0
 	ret
 	.size	select, .-select
@@ -109,7 +110,7 @@ select:
 	.string	"first"
 	.align	2
 .LC2:
-	.string	"second"
+	.string	"\0012\033[0m"
 	.globl	table
 	.globl	buffer
 	.comm	shared,4,4

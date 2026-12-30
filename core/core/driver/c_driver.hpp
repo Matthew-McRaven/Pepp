@@ -64,17 +64,18 @@ struct CDriverOptions {
 // directory needs a VirtualFS fallback which reads the disk.
 void add_default_include_paths(c::CompileContext &ctx, const std::string &resource_dir = {});
 
-// Generates a Pep/10 object from a module in out-of-SSA form, or returns the diagnostics of codegen_module() if they
-// have errors. The object has source lines only if the table holds the module's files.
+// Generates an object for the module's target, or returns the errors of codegen_module(). Rewrites a RISC-V module.
+// Callers must pass a Pep/10 module out of SSA form, and a RISC-V module in SSA form. The object has source lines only
+// if the table holds the module's files.
 std::expected<DriverResult, DiagnosticTable>
-codegen_to_object(const tac::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &,
+codegen_to_object(tac::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &,
                   const backend::CodeGenOptions &options = {}, const support::SourceFileTable &sources = {});
 
-// Runs the passes on a module in non-SSA or SSA form, then generates a Pep/10 object. Throws on unsupported input.
+// Runs the passes on a module in non-SSA or SSA form, then generates an object for its target.
 DriverResult compile_module(const support::SourceFileTable &sources, tac::Module &module,
                             const CDriverOptions &options);
 
-// Targets Pep/10 and throws on unsupported input. The result's context->sources() holds the files of the diagnostics.
+// Compiles for the target of the context. The result's context->sources() holds the files of the diagnostics.
 DriverResult compile(c::CompileContext &ctx, c::Preprocessor &pp, const std::expected<void, c::PPError> &opened,
                      const CDriverOptions &options);
 

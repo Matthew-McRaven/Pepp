@@ -1,0 +1,143 @@
+target rv32
+form machine_ssa
+
+!small = { i8, i8, i8 }
+!pair = { i32, i32 }
+!large = { i32, i32, i32, i32, i32, i32, i32, i32, i32 }
+
+declare @take(i32, i32 {byval = !small}, i32 {byval = !large}) -> !large
+declare @give(i32 {byval = !pair}) -> !pair
+declare @print(i32, ...) -> i32
+
+define @records(i32, i32 {byval = !small}, i32 {byval = !pair}) -> !pair {
+^entry:
+  %small = alloc 4 {align = 4} : (i32) -> i32
+  %pair = alloc 8 {align = 4} : (i32) -> i32
+  %large = alloc 36 {align = 4} : (i32) -> i32
+  %0 = alloc 4 {align = 4} : (i32) -> i32
+  %1 = alloc 36 {align = 4} : (i32) -> i32
+  %r = alloc 8 {align = 4} : (i32) -> i32
+  %2 = copy $a0 : (i32) -> i32
+  %3 = copy $a1 : (i32) -> i32
+  %4 = copy $a2 : (i32) -> i32
+  %5 = copy $a3 : (i32) -> i32
+  %p = copy %2 : (i32) -> i32
+  store %3, %small : (i32, i32) -> ()
+  store %4, %pair : (i32, i32) -> ()
+  %6 = add %pair, 4 : (i32, i32) -> i32
+  store %5, %6 : (i32, i32) -> ()
+  %7 = load.u8 %small : (i32) -> i32
+  store.i8 %7, %0 : (i32, i32) -> ()
+  %8 = add %small, 1 : (i32, i32) -> i32
+  %9 = load.u8 %8 : (i32) -> i32
+  %10 = add %0, 1 : (i32, i32) -> i32
+  store.i8 %9, %10 : (i32, i32) -> ()
+  %11 = add %small, 2 : (i32, i32) -> i32
+  %12 = load.u8 %11 : (i32) -> i32
+  %13 = add %0, 2 : (i32, i32) -> i32
+  store.i8 %12, %13 : (i32, i32) -> ()
+  %14 = load %0 : (i32) -> i32
+  $a0 = copy %1 : (i32) -> i32
+  $a1 = copy %p : (i32) -> i32
+  $a2 = copy 36 : (i32) -> i32
+  call @memcpy($a0, $a1, $a2) : (i32, i32, i32) -> ()
+  $a0 = copy %large : (i32) -> i32
+  $a1 = copy %p : (i32) -> i32
+  $a2 = copy %14 : (i32) -> i32
+  $a3 = copy %1 : (i32) -> i32
+  call @take($a0, $a1, $a2, $a3) : (i32, i32, i32, i32) -> ()
+  %15 = load %large : (i32) -> i32
+  store %15, %p : (i32, i32) -> ()
+  %16 = add %large, 4 : (i32, i32) -> i32
+  %17 = load %16 : (i32) -> i32
+  %18 = add %p, 4 : (i32, i32) -> i32
+  store %17, %18 : (i32, i32) -> ()
+  %19 = add %large, 8 : (i32, i32) -> i32
+  %20 = load %19 : (i32) -> i32
+  %21 = add %p, 8 : (i32, i32) -> i32
+  store %20, %21 : (i32, i32) -> ()
+  %22 = load %pair : (i32) -> i32
+  %23 = add %pair, 4 : (i32, i32) -> i32
+  %24 = load %23 : (i32) -> i32
+  $a0 = copy %22 : (i32) -> i32
+  $a1 = copy %24 : (i32) -> i32
+  call @give($a0, $a1) : (i32, i32) -> !pair
+  %25 = copy $a0 : (i32) -> i32
+  %26 = copy $a1 : (i32) -> i32
+  store %25, %r : (i32, i32) -> ()
+  %27 = add %r, 4 : (i32, i32) -> i32
+  store %26, %27 : (i32, i32) -> ()
+  %28 = load %r : (i32) -> i32
+  %29 = add %r, 4 : (i32, i32) -> i32
+  %30 = load %29 : (i32) -> i32
+  $a0 = copy %28 : (i32) -> i32
+  $a1 = copy %30 : (i32) -> i32
+  ret $a0, $a1
+}
+
+define @variadic(i32, i64, ...) -> i64 attributes {stack = [[20, 4, -20]]} {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %1 = copy $a1 : (i32) -> i32
+  %2 = copy $a2 : (i32) -> i32
+  %3 = copy $a3 : (i32) -> i32
+  %4 = copy $a4 : (i32) -> i32
+  %5 = copy $a5 : (i32) -> i32
+  %6 = copy $a6 : (i32) -> i32
+  %7 = copy $a7 : (i32) -> i32
+  store %3, $stack.0 : (i32, i32) -> ()
+  store %4, $stack.0+4 : (i32, i32) -> ()
+  store %5, $stack.0+8 : (i32, i32) -> ()
+  store %6, $stack.0+12 : (i32, i32) -> ()
+  store %7, $stack.0+16 : (i32, i32) -> ()
+  %list = copy %0 : (i32) -> i32
+  %8 = ext.u32 %1 : (i32) -> i64
+  %9 = ext.u32 %2 : (i32) -> i64
+  %10 = shl %9, 32 : (i64, i32) -> i64
+  %n = or %8, %10 : (i64, i64) -> i64
+  %11 = copy $stack.0 : (i32) -> i32
+  store %11, %list : (i32, i32) -> ()
+  %12 = shr %n, 32 : (i64, i32) -> i64
+  %13 = trunc %n : (i64) -> i32
+  %14 = trunc %12 : (i64) -> i32
+  $a0 = copy %list : (i32) -> i32
+  $a2 = copy %13 : (i32) -> i32
+  $a3 = copy %14 : (i32) -> i32
+  call @print($a0, $a2, $a3) : (i32, i32, i32) -> i32
+  %15 = copy $a0 : (i32) -> i32
+  %r = copy %15 : (i32) -> i32
+  %16 = shr %n, 32 : (i64, i32) -> i64
+  %17 = trunc %n : (i64) -> i32
+  %18 = trunc %16 : (i64) -> i32
+  $a0 = copy %17 : (i32) -> i32
+  $a1 = copy %18 : (i32) -> i32
+  ret $a0, $a1
+}
+
+define @copy(i32, i32) -> !large {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %1 = copy $a1 : (i32) -> i32
+  %2 = copy $a2 : (i32) -> i32
+  %p = copy %1 : (i32) -> i32
+  %q = copy %2 : (i32) -> i32
+  %3 = load.u16 %p : (i32) -> i32
+  store.i16 %3, %q : (i32, i32) -> ()
+  %4 = add %p, 2 : (i32, i32) -> i32
+  %5 = load.u16 %4 : (i32) -> i32
+  %6 = add %q, 2 : (i32, i32) -> i32
+  store.i16 %5, %6 : (i32, i32) -> ()
+  %7 = add %p, 4 : (i32, i32) -> i32
+  %8 = load.u16 %7 : (i32) -> i32
+  %9 = add %q, 4 : (i32, i32) -> i32
+  store.i16 %8, %9 : (i32, i32) -> ()
+  %10 = add %p, 6 : (i32, i32) -> i32
+  %11 = load.u8 %10 : (i32) -> i32
+  %12 = add %q, 6 : (i32, i32) -> i32
+  store.i8 %11, %12 : (i32, i32) -> ()
+  $a0 = copy %0 : (i32) -> i32
+  $a1 = copy %p : (i32) -> i32
+  $a2 = copy 36 : (i32) -> i32
+  call @memcpy($a0, $a1, $a2) : (i32, i32, i32) -> ()
+  ret
+}

@@ -33,7 +33,7 @@ table:
 	.string	"first"
 	.align	2
 .LC1:
-	.string	"second"
+	.string	"\0012\033[0m"
 	.section	.sdata,"aw"
 	.align	2
 	.type	names, @object
@@ -142,6 +142,26 @@ record:
 	jr	ra
 	.size	record, .-record
 	.align	2
+	.globl	is_above
+	.type	is_above, @function
+is_above:
+	addi	sp,sp,-32
+	sw	ra,28(sp)
+	sw	s0,24(sp)
+	addi	s0,sp,32
+	sw	a0,-20(s0)
+	sw	a1,-24(s0)
+	lw	a4,-20(s0)
+	lw	a5,-24(s0)
+	sgtu	a5,a4,a5
+	andi	a5,a5,0xff
+	mv	a0,a5
+	lw	ra,28(sp)
+	lw	s0,24(sp)
+	addi	sp,sp,32
+	jr	ra
+	.size	is_above, .-is_above
+	.align	2
 	.globl	select
 	.type	select, @function
 select:
@@ -152,64 +172,64 @@ select:
 	sw	a0,-20(s0)
 	lw	a4,-20(s0)
 	li	a5,5
-	beq	a4,a5,.L9
-	lw	a4,-20(s0)
-	li	a5,5
-	bgt	a4,a5,.L10
-	lw	a4,-20(s0)
-	li	a5,4
 	beq	a4,a5,.L11
 	lw	a4,-20(s0)
+	li	a5,5
+	bgt	a4,a5,.L12
+	lw	a4,-20(s0)
 	li	a5,4
-	bgt	a4,a5,.L10
-	lw	a4,-20(s0)
-	li	a5,3
-	beq	a4,a5,.L12
-	lw	a4,-20(s0)
-	li	a5,3
-	bgt	a4,a5,.L10
-	lw	a4,-20(s0)
-	li	a5,2
 	beq	a4,a5,.L13
 	lw	a4,-20(s0)
+	li	a5,4
+	bgt	a4,a5,.L12
+	lw	a4,-20(s0)
+	li	a5,3
+	beq	a4,a5,.L14
+	lw	a4,-20(s0)
+	li	a5,3
+	bgt	a4,a5,.L12
+	lw	a4,-20(s0)
 	li	a5,2
-	bgt	a4,a5,.L10
+	beq	a4,a5,.L15
+	lw	a4,-20(s0)
+	li	a5,2
+	bgt	a4,a5,.L12
 	lw	a5,-20(s0)
-	beq	a5,zero,.L14
+	beq	a5,zero,.L16
 	lw	a4,-20(s0)
 	li	a5,1
-	beq	a4,a5,.L15
-	j	.L10
-.L14:
+	beq	a4,a5,.L17
+	j	.L12
+.L16:
 	li	a5,5
-	j	.L16
-.L15:
+	j	.L18
+.L17:
 	li	a0,9
 	call	external
 	mv	a5,a0
-	j	.L16
-.L13:
+	j	.L18
+.L15:
 	li	a5,77
-	j	.L16
-.L12:
+	j	.L18
+.L14:
 	li	a0,1
 	call	external
 	mv	a5,a0
-	j	.L16
-.L11:
+	j	.L18
+.L13:
 	lui	a5,%hi(hits)
 	lw	a5,%lo(hits)(a5)
-	j	.L16
-.L9:
+	j	.L18
+.L11:
 	lui	a5,%hi(buffer)
 	addi	a4,a5,%lo(buffer)
 	lw	a5,-20(s0)
 	add	a5,a4,a5
 	lbu	a5,0(a5)
-	j	.L16
-.L10:
+	j	.L18
+.L12:
 	li	a5,0
-.L16:
+.L18:
 	mv	a0,a5
 	lw	ra,28(sp)
 	lw	s0,24(sp)

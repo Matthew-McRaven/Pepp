@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 #include "core/compile/ir_tac/aggregate_type.hpp"
@@ -49,6 +50,13 @@ struct Module {
   std::vector<DataDefinition> data;
   std::vector<std::unique_ptr<Function>> functions;
 };
+
+// Returns the size and alignment of an argument or result after promotion. The module must define its aggregate type.
+inline ObjectLayout argument_layout(const AbiParam &param, const Module &module) {
+  if (param.aggregate) return module.types[param.aggregate.value].layout;
+  const u32 size = promoted_size(param.type, module.subtarget.layout);
+  return {size, std::min<u32>(size, module.subtarget.layout.max_align)};
+}
 
 inline u64 item_size(const DataItem &item, const Module &module) {
   if (const auto *value = std::get_if<DataValue>(&item)) return value->type.bits / 8;

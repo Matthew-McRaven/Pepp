@@ -23,6 +23,7 @@
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/token.hpp"
 #include "core/langs/expr/parser.hpp"
+#include "core/math/bitmanip/radix.hpp"
 
 namespace pepp::tc::asmb {
 class Context;
@@ -31,12 +32,15 @@ class Context;
 struct LexerOptions {
   bool allow_parens = false; // Lex ( and ) as punctuation rather than invalid tokens.
   std::string line_comment_leader = ";";
+  // Applies to strings. Character constants always use TwoHexDigits.
+  bits::NumericEscapes numeric_escapes = bits::NumericEscapes::TwoHexDigits;
 };
 
 class Lexer : public lex::LexerWithArena<Token> {
 public:
   explicit Lexer(support::SeekableData &&data, LexerOptions options = LexerOptions{}, support::SourceFileID file = {});
 
+  const LexerOptions &options() const noexcept { return _opts; }
   // Returns the next token, valid until release_tokens() frees it.
   Token *next_token();
 
@@ -54,7 +58,7 @@ bool is_symbol_name(std::string_view text) noexcept;
 // Consume a newline or the end of input, and return false without consuming anything if neither is next.
 bool match_line_end(Cursor &cursor);
 // Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or consume nothing and return false.
-bool match_line_marker(Cursor &cursor, Context &ctx);
+bool match_line_marker(Cursor &cursor, const Lexer &lexer, Context &ctx);
 // Consume tokens up to the end of the line, or optionally up to a comment.
 void skip_to_line_end(Cursor &cursor, bool before_comment);
 // True if the cursor holds unread tokens or the lexer holds unread text.

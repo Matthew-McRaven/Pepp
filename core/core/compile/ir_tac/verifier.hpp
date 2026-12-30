@@ -88,8 +88,12 @@ enum class VerifierErrorCode : u8 {
   Definition_Duplicate,
   Value_Undefined,
   Use_NotDominated,
-  // Only verify_form() reports this code. A brif may have a comparison only in out-of-SSA form.
+  // Only verify_form() reports the next three codes.
   Comparison_Unexpected,
+  // A function outside the machine forms has a register, stack slot or memory operand.
+  MachineOperand_Unexpected,
+  // Form no_vregs has a temporary or a block parameter. Argument is the temporary's name without its sigil.
+  Temporary_Unexpected,
   // Only verify_out_of_ssa() reports this code. The argument is the parameter's name without its sigil.
   Parameter_Unexpected,
   // Only verify_out_of_ssa() reports this code, for a non-static alloc.
@@ -103,11 +107,13 @@ enum class VerifierErrorCode : u8 {
 struct DataItemSite {
   // An index into DataDefinition::items.
   u32 index = 0;
+  bool operator==(const DataItemSite &) const = default;
 };
 
 struct FieldSite {
   // An index into AggregateType::fields.
   u32 index = 0;
+  bool operator==(const FieldSite &) const = default;
 };
 
 // What breaks a rule. A Block stands for itself or its parameters, depending on the code. std::monostate stands for a

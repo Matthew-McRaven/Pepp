@@ -91,8 +91,8 @@ enum class Opcode : u8 {
   Blit,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,
-  // Stores the first unnamed argument's address at the operand. The others follow in order. Each starts at a multiple
-  // of its alignment, and its size is rounded up to a multiple of a pointer's.
+  // Stores the first unnamed argument's address at the operand. The others follow, each aligned and padded to a
+  // multiple of a pointer's size. An address replaces each argument passing DataLayout::passes_by_reference().
   Vastart,
   // Calls the first operand. The second is a call site. For a callee returning an aggregate, the result points to the
   // aggregate.

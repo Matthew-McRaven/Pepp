@@ -9,19 +9,18 @@
 #include "core/langs/asmb/debug_macro.hpp"
 
 namespace {
-// Writes each line followed by a newline to `path`, or to `default_out` when path == "-".
-void write_lines(const std::string &path, const std::vector<std::string> &lines,
-                  std::ostream &default_out = std::cout) {
-  if (path == "-") {
-    for (const auto &line : lines) default_out << line << "\n";
-    return;
-  }
-  std::ofstream out(path, std::ios::binary);
-  if (!out.is_open()) {
-    std::cerr << "Error: Could not open output file: " << path << "\n";
-    return;
-  }
-  for (const auto &line : lines) out << line << "\n";
+// Like term::write_output(), but for a list of lines.
+bool write_lines(const std::string &path, const std::vector<std::string> &lines) {
+  std::string text;
+  for (const auto &line : lines) text += line + "\n";
+  return term::write_output(path, text);
+}
+
+// Like write_lines(), but writes to stderr for '-'.
+bool write_errors(const std::string &path, const std::vector<std::string> &lines) {
+  if (path != "-") return write_lines(path, lines);
+  for (const auto &line : lines) std::cerr << line << "\n";
+  return true;
 }
 } // namespace
 
@@ -35,7 +34,7 @@ int AsTask::run() {
   }
   auto prepared = std::visit([this](const auto &arch_opts) { return prepare(arch_opts); }, _arch_opts);
   if (!prepared) {
-    write_lines(_opts.file_errs, {"Error: " + prepared.error()}, std::cerr);
+    write_errors(_opts.file_errs, {"Error: " + prepared.error()});
     return 1;
   }
   auto &options = *prepared;
@@ -84,14 +83,15 @@ int AsTask::run() {
   }
 
   auto result = pepp::tc::assemble(options, formatting, std::move(source_contents));
-  if (result.formatted_source) write_lines(_opts.file_fmt_source, *result.formatted_source);
+  // After a failed write, continue so that the diagnostics are still written.
+  bool written = !result.formatted_source || write_lines(_opts.file_fmt_source, *result.formatted_source);
   if (result.listings.contains(pepp::tc::asmb::ListingKind::Assembler)) {
     const auto listing = result.listing();
     if (!listing) {
-      write_lines(_opts.file_errs, {"Could not list the program: " + listing.error()}, std::cerr);
+      write_errors(_opts.file_errs, {"Could not list the program: " + listing.error()});
       return 1;
     }
-    write_lines(_opts.file_listing, *listing);
+    written &= write_lines(_opts.file_listing, *listing);
   }
   if (result.diagnostics.count() > 0) {
     // Write diagnostics either to the designated error file, which is cerr by default.
@@ -106,18 +106,18 @@ int AsTask::run() {
       diag_lines.push_back((diag.severity == Severity::Warning ? "Warning: " : "Error: ") + diag.message);
       for (const auto &note : diag.notes) diag_lines.push_back("Note: " + note.message);
     }
-    write_lines(_opts.file_errs, diag_lines, std::cerr);
+    written &= write_errors(_opts.file_errs, diag_lines);
   }
-  if (!result.ok()) return 1;
+  if (!result.ok() || !written) return 1;
 
   std::ofstream out(_opts.file_elf, std::ios::binary);
   if (!out) {
-    write_lines(_opts.file_errs, {"Could not open " + _opts.file_elf + " for writing"}, std::cerr);
+    write_errors(_opts.file_errs, {"Could not open " + _opts.file_elf + " for writing"});
     return 1;
   }
   pepp::tc::asmb::write_elf(*result.elf(), out);
   if (!out.flush()) {
-    write_lines(_opts.file_errs, {"Could not write " + _opts.file_elf}, std::cerr);
+    write_errors(_opts.file_errs, {"Could not write " + _opts.file_elf});
     return 1;
   }
 

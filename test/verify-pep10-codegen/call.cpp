@@ -110,7 +110,7 @@ define @f(%a: i16, %p: i16, %q: i16, ...) -> i16 {
 define @main() -> i16 {
 ^start:
   %list = alloc 2 {align = 2} : (i16) -> i16
-  %r = call @f(-16657, %list, @ap, 1000, 200, 30) : (i16, i16, i16, i16, i16, i16, ...) -> i16
+  %r = call @f(-16657, %list, @ap, 1000, 200, 30) : (i16, i16, i16, ..., i16, i16, i16) -> i16
   ret %r
 }
 )";

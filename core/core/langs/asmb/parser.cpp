@@ -107,7 +107,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   {
     // Close the checkpoint before the skip loop so the buffer can release tokens.
     Cursor::Checkpoint cp(cursor);
-    if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, _ctx)) {
+    if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, lexer, _ctx)) {
       auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
       return line;
@@ -155,7 +155,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
   while (_conditionals.skipping() && input_remains(cursor, lexer) &&
          !_conditionals.resumes_at(cursor.peek(), start_depth)) {
-    if (!match_line_marker(cursor, _ctx)) cursor.advance();
+    if (!match_line_marker(cursor, lexer, _ctx)) cursor.advance();
     cursor.release();
   }
 
@@ -212,11 +212,15 @@ pepp::tc::asmb::Operand pepp::tc::asmb::Parser::lower(const expr::Parsed &expres
   return *operand;
 }
 
+pepp::tc::asmb::String pepp::tc::asmb::Parser::decode_string(std::string_view text) {
+  return string_operand(_ctx.arena(), text, _options.lexer.numeric_escapes);
+}
+
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_argument() {
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
   if (const auto expression = parse_expression(); expression) return lower(*expression);
   else if (const auto string = match(active_cursor(), lex::TokenCategory::StringLiteral); string)
-    return string_operand(_ctx.arena(), string->text);
+    return decode_string(string->text);
   return {};
 }
 
@@ -268,7 +272,7 @@ pepp::tc::asmb::ParserError pepp::tc::asmb::Parser::error(const expr::Error &err
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_ascii() {
-  const Argument arg{string_operand(_ctx.arena(), parse_string_argument())};
+  const Argument arg{decode_string(parse_string_argument())};
   return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
 }
 
@@ -297,7 +301,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
   std::optional<u32> number;
   if (active_cursor().peek().category == lex::TokenCategory::IntegerConstant) number = parse_integer_constant();
   if (number == 0) throw error(NullaryError::File_NumberZero);
-  const auto name = string_operand(_ctx.arena(), parse_string_argument());
+  const auto name = decode_string(parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (number && !_ctx.loc_directives().add_file(*number, _ctx.sources().find_or_add(std::string(name.bytes))))
     throw error(NullaryError::File_NumberReassigned);

@@ -25,7 +25,7 @@
 #if __STDC_VERSION__ >= 202311L
 _Static_assert(sizeof(nullptr_t) == sizeof(char *), "nullptr_t");
 #endif
-static_assert(alignof(max_align_t) >= alignof(char), "max_align_t");
+static_assert(alignof(max_align_t) >= alignof(long long), "max_align_t");
 
 struct pair {
   char first[3], second;

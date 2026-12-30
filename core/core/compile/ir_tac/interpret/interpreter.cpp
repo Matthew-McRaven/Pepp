@@ -138,8 +138,6 @@ private:
   std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
   // Copies the aggregate into new bytes, and returns where the copy starts.
   std::expected<u64, RunError> copy_aggregate(const Frame &frame, TypeID type, u64 source);
-  // The module must define the type of a byval argument.
-  ObjectLayout argument_layout(const AbiParam &param, const Module &module) const;
   // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
@@ -361,18 +359,30 @@ std::expected<void, RunError> Interpreter::copy_unnamed_arguments(const Frame &c
   Frame &callee = _frames.back();
   const u32 slot_size = _layout.ptr_t.size;
   const auto memory_error = [&](RunErrorCode code) { return fail(code, callee); };
+  // Allocate the copies first, since the arguments must be consecutive.
+  std::vector<u64> addresses(args.size());
+  for (std::size_t i = callee.fn.signature.params.size(); i < args.size(); ++i)
+    if (const AbiParam &param = site.signature.params[i];
+        _layout.passes_by_reference(argument_layout(param, caller.module))) {
+      const auto copy = copy_aggregate(caller, param.aggregate, args[i]);
+      if (!copy) return std::unexpected(copy.error());
+      addresses[i] = *copy;
+    }
   const auto start = _memory.allocate(0, slot_size).transform_error(memory_error);
   if (!start) return std::unexpected(start.error());
   callee.unnamed_arguments = *start;
   for (std::size_t i = callee.fn.signature.params.size(); i < args.size(); ++i) {
-    const ObjectLayout argument = argument_layout(site.signature.params[i], caller.module);
+    const bool by_reference = addresses[i] != 0;
+    const ObjectLayout argument =
+        by_reference ? ObjectLayout{slot_size, slot_size} : argument_layout(site.signature.params[i], caller.module);
     // Consecutive allocations leave only alignment padding between them, as vastart requires.
     const auto address = _memory.allocate(bits::align_up(argument.size, slot_size), std::max(argument.align, slot_size))
                              .transform_error(memory_error);
     if (!address) return std::unexpected(address.error());
-    const auto copied = site.signature.params[i].is_byval()
-                            ? _memory.copy(args[i], *address, argument.size)
-                            : _memory.write(*address, static_cast<u8>(argument.size), args[i]);
+    const auto copied =
+        site.signature.params[i].is_byval() && !by_reference
+            ? _memory.copy(args[i], *address, argument.size)
+            : _memory.write(*address, static_cast<u8>(argument.size), by_reference ? addresses[i] : args[i]);
     if (!copied) return std::unexpected(memory_error(copied.error()));
   }
   return {};
@@ -415,12 +425,6 @@ std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, Typ
   return _memory.copy(source, *destination, frame.module.types[type.value].layout.size)
       .transform([&] { return *destination; })
       .transform_error([&](RunErrorCode code) { return fail(code, frame); });
-}
-
-ObjectLayout Interpreter::argument_layout(const AbiParam &param, const Module &module) const {
-  if (param.is_byval()) return module.types[param.aggregate.value].layout;
-  const u32 size = promoted_size(param.type, _layout);
-  return {size, std::min<u32>(size, _layout.max_align)};
 }
 
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {
@@ -604,6 +608,11 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
       std::ranges::find_if(module.functions, [&](const auto &fn) { return module.names.text(fn->name) == entry; });
   if (found == module.functions.end())
     return std::unexpected(RunError{.code = RunErrorCode::NoEntry, .argument = std::string(entry)});
+  const auto machine_module =
+      std::ranges::find_if(modules, [](const Module *used) { return is_machine_form(used->form); });
+  if (machine_module != modules.end())
+    return std::unexpected(RunError{.code = RunErrorCode::Unsupported,
+                                    .argument = fmt::format("form {}", to_string((*machine_module)->form))});
   const Function &fn = **found;
   const bool has_parameters = !fn.signature.params.empty();
   if (has_parameters && !(entry == "main" && takes_argc_and_argv(fn.signature, module.subtarget.layout)))

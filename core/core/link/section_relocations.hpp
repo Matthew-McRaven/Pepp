@@ -105,10 +105,9 @@ void apply_relocations(Diagnostics &diagnostics, const LinkView<B, E> &link, Inp
       continue;
     }
     std::variant<ResolvedRelocation, PairedRelocation> relocation = rel;
-    // Check if rel is the second member of a paired relocation. If so, update the relocation in-place.
     const auto maybe_paired_key = paired_key(machine, address, rel);
     const auto pair = maybe_paired_key ? find_relocation(reader, it, *maybe_paired_key) : reader.end();
-    // The first member already reported its undefined symbol.
+    // The other relocation reports its own undefined symbol.
     if (pair != reader.end() && undefined(*pair)) continue;
     if (pair != reader.end()) relocation = PairedRelocation{rel, resolve(*pair)};
     if (const auto code = apply_relocation<B, E>(machine, address, bytes, relocation))

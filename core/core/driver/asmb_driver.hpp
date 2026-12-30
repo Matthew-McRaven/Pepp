@@ -99,6 +99,9 @@ DriverResult assemble(const DriverOptions &options, const FormattingOptions &, s
 
 // Per-architecture entry points, for callers that already know the target.
 DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingOptions &, std::string source);
+// Assembles the lines held by the context.
+DriverResult assemble_riscv(const asmb::DebugLineFiles &debug_files, riscv::Extensions extensions,
+                            const FormattingOptions &, std::unique_ptr<asmb::Context> context);
 DriverResult assemble_pep10(const Pep10DriverOptions &options, const FormattingOptions &, std::string source);
 // Assembles the lines held by the context. The result takes ownership of it.
 DriverResult assemble_pep10(const asmb::DebugLineFiles &debug_files, const FormattingOptions &,

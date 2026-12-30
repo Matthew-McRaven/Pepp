@@ -64,7 +64,8 @@ std::expected<Operand, expr::Error> lower(bts::ObjectArena &arena, const expr::P
                                           core::symbol::LeafTable &symtab, expr::Type default_type, u8 size);
 
 // Decode the escape sequences of a string token into bytes in the arena. Throws std::logic_error for an invalid escape.
-String string_operand(bts::ObjectArena &arena, std::string_view text);
+String string_operand(bts::ObjectArena &arena, std::string_view text,
+                      bits::NumericEscapes numeric = bits::NumericEscapes::TwoHexDigits);
 
 // True if the operand is an immediate written in decimal or hexadecimal.
 inline bool is_integer(const Operand &operand) {

@@ -16,10 +16,10 @@
  */
 
 #if defined(_WIN32)
-#include <spdlog/spdlog.h>
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include "core/io/mapped_file.hpp"
 #define NOMINMAX
@@ -104,7 +104,6 @@ std::shared_ptr<Win32MappedFile> Win32MappedFile::open_anonymous(size_t size) {
   const size_t length = std::max<size_t>(size, 1);
   void *base = ::VirtualAlloc(nullptr, length, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
   if (!base) {
-    spdlog::warn("Failed to VirtualAlloc {} bytes with {}", length, ::GetLastError());
     return nullptr;
   }
   auto ret = std::make_shared<Win32MappedFile>(private_ctor_tag{}, "", false);
@@ -127,7 +126,6 @@ bool Win32MappedFile::open(bool truncate, std::optional<u64> size) {
                           : ::CreateFileA(_path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
                                           truncate ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE) {
-    spdlog::warn("Failed to CreateFileA file '{}' with {}", _path, ::GetLastError());
     return false;
   }
   bool ok = true;
@@ -136,19 +134,16 @@ bool Win32MappedFile::open(bool truncate, std::optional<u64> size) {
     LARGE_INTEGER end{};
     end.QuadPart = static_cast<LONGLONG>(*size);
     if (!::SetFilePointerEx(file, end, nullptr, FILE_BEGIN) || !::SetEndOfFile(file)) {
-      spdlog::warn("Failed to resize file '{}' with {}", _path, ::GetLastError());
       ok = false;
     }
   }
   if (ok && !::GetFileSizeEx(file, &length)) {
-    spdlog::warn("Failed to size file '{}' with {}", _path, ::GetLastError());
     ok = false;
   } else if (ok && (_length = static_cast<size_t>(length.QuadPart)) != 0) {
     // A zero maximum size to CreateFileMappingA means the file's current size.
     HANDLE map = ::CreateFileMappingA(file, nullptr, _readonly ? PAGE_READONLY : PAGE_READWRITE, 0, 0, nullptr);
     if (map) _base = static_cast<u8 *>(::MapViewOfFile(map, _readonly ? FILE_MAP_READ : FILE_MAP_WRITE, 0, 0, 0));
     if (!_base) {
-      spdlog::warn("Failed to map file '{}' with {}", _path, ::GetLastError());
       ok = false;
     }
     // Close both handles, since the view keeps the mapping and the file open.
@@ -162,7 +157,7 @@ void Win32MappedFile::Win32Slice::flush() {
   const auto data = view();
   if (_file->_readonly || _file->_path.empty() || data.empty()) return;
   else if (!::FlushViewOfFile(data.data(), data.size()))
-    spdlog::warn("Failed to FlushViewOfFile file '{}' with {}", _file->_path, ::GetLastError());
+    throw std::runtime_error("MappedFile: cannot write " + _file->_path);
 }
 } // namespace
 

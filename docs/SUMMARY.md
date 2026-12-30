@@ -30,6 +30,7 @@
   * [replace-custom-serialization](dev/readme/replace-custom-serialization.md)
   * [Replace two-byte bus, MIPS in CS6E](dev/readme/revamp-ch12.md)
   * [Add instruction to set SP](dev/readme/swapspa.md)
+* [RISC-V Assembler and Linker](dev/riscv-toolchain.md)
 * [Status Reports](dev/reports/README.md)
   * [20240709](dev/reports/20240709.md)
 * [High-Level Component Diagram](https://github.com/Matthew-McRaven/Pepp/blob/main/docs/components.mmd)

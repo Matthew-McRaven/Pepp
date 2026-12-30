@@ -17,7 +17,6 @@
 
 #if (defined(__unix__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
 #include <fcntl.h>
-#include <spdlog/spdlog.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -25,6 +24,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include "core/io/mapped_file.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -104,10 +104,7 @@ std::shared_ptr<PosixMappedFile> PosixMappedFile::open_anonymous(size_t size) {
   // mmap does not accept a length of 0.
   const size_t length = std::max<size_t>(size, 1);
   void *base = ::mmap(nullptr, length, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-  if (base == MAP_FAILED) {
-    spdlog::warn("Failed to mmap {} bytes with errno {}", length, errno);
-    return nullptr;
-  }
+  if (base == MAP_FAILED) return nullptr;
   auto ret = std::make_shared<PosixMappedFile>(private_ctor_tag{}, "", false);
   ret->_base = static_cast<u8 *>(base), ret->_length = size;
   return ret;
@@ -125,25 +122,16 @@ std::shared_ptr<const MappedFile::Slice> PosixMappedFile::slice(size_t off, size
 bool PosixMappedFile::open(bool truncate, std::optional<u64> size) {
   const int fd = _readonly ? ::open(_path.c_str(), O_RDONLY)
                            : ::open(_path.c_str(), O_RDWR | O_CREAT | (truncate ? O_TRUNC : 0), 0644);
-  if (fd < 0) {
-    spdlog::warn("Failed to open file '{}' with errno {}", _path, errno);
-    return false;
-  }
+  if (fd < 0) return false;
   bool ok = true;
   struct stat st{};
-  if (size && ::ftruncate(fd, static_cast<off_t>(*size)) != 0) {
-    spdlog::warn("Failed to resize file '{}' with errno {}", _path, errno);
-    ok = false;
-  } else if (::fstat(fd, &st) != 0) {
-    spdlog::warn("Failed to stat file '{}' with errno {}", _path, errno);
-    ok = false;
-  } else if (_length = static_cast<size_t>(st.st_size); _length != 0) {
+  if (size && ::ftruncate(fd, static_cast<off_t>(*size)) != 0) ok = false;
+  else if (::fstat(fd, &st) != 0) ok = false;
+  else if (_length = static_cast<size_t>(st.st_size); _length != 0) {
     const int protect = _readonly ? PROT_READ : PROT_READ | PROT_WRITE;
     void *base = ::mmap(nullptr, _length, protect, _readonly ? MAP_PRIVATE : MAP_SHARED, fd, 0);
-    if (base == MAP_FAILED) {
-      spdlog::warn("Failed to mmap file '{}' with errno {}", _path, errno);
-      ok = false;
-    } else _base = static_cast<u8 *>(base);
+    if (base == MAP_FAILED) ok = false;
+    else _base = static_cast<u8 *>(base);
   }
   // Close the descriptor, since the mapping keeps the file open.
   ::close(fd);
@@ -159,7 +147,7 @@ void PosixMappedFile::PosixSlice::flush() {
   const auto begin = bits::align_down(reinterpret_cast<std::uintptr_t>(data.data()), page);
   const auto end = reinterpret_cast<std::uintptr_t>(data.data() + data.size());
   if (::msync(reinterpret_cast<void *>(begin), end - begin, MS_SYNC) != 0)
-    spdlog::warn("Failed to msync file '{}' with errno {}", _file->_path, errno);
+    throw std::runtime_error("MappedFile: cannot write " + _file->_path);
 }
 } // namespace
 

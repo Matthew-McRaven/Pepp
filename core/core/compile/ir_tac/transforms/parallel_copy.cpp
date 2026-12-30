@@ -17,6 +17,8 @@
 
 #include "core/compile/ir_tac/transforms/parallel_copy.hpp"
 #include <algorithm>
+#include "core/compile/ir_tac/analysis/cfg.hpp"
+#include "core/compile/ir_tac/builder.hpp"
 
 namespace pepp::tc::tac {
 namespace {
@@ -31,19 +33,35 @@ std::vector<Ins> collect_copies(const Function &fn, std::span<const TmpID> param
   return ret;
 }
 
-// Redirects the pending reads of the temporary to the scratch temporary.
-Ins copy_to_scratch(Function &fn, std::span<Ins> pending, Ref tmp) {
-  const ValueClass cls = fn.tmps[tmp.index].cls;
-  const Ref scratch = fn.new_tmp(cls);
+// Redirects the pending reads of an operand to a scratch, and returns the copy filling the scratch.
+Ins copy_to_scratch(std::span<Ins> pending, Ref operand, ValueClass cls, Ref scratch) {
   for (Ins &copy : pending)
-    if (copy.args[0] == tmp) copy.args[0] = scratch;
-  return {Opcode::Copy, cls, scratch, {tmp}};
+    if (copy.args[0] == operand) copy.args[0] = scratch;
+  return {Opcode::Copy, cls, scratch, {operand}};
+}
+
+// Inserts copies on an edge, given count_incoming_edges() of the function before any insertion.
+void insert_edge_copies(Function &fn, Block &pred, BlockCall &successor, std::span<const u32> incoming,
+                        std::span<const Ins> copies) {
+  if (copies.empty()) return;
+  // A copy ahead of a switch could overwrite the switched value, even if the switch has one successor.
+  if (pred.terminator.op == TerminatorOp::Jump) pred.ins.insert(pred.ins.end(), copies.begin(), copies.end());
+  else if (incoming[successor.block->id] == 1)
+    successor.block->ins.insert(successor.block->ins.begin(), copies.begin(), copies.end());
+  else {
+    Builder builder(fn);
+    Block *split = fn.new_block(successor.block->name);
+    builder.switch_to_block(split);
+    builder.set_current_location(pred.terminator.location);
+    for (const Ins &copy : copies) builder.append_instruction(copy);
+    builder.set_jump(successor.block);
+    successor.block = split;
+  }
 }
 
 } // namespace
 
-std::vector<Ins> sequence_copies(Function &fn, std::span<const TmpID> params, std::span<const Ref> args) {
-  std::vector<Ins> pending = collect_copies(fn, params, args);
+std::vector<Ins> sequence_copies(std::vector<Ins> pending, const std::function<Ref(ValueClass)> &scratch_for) {
   std::vector<Ins> ret;
   const auto is_blocked = [&](const Ins &copy) {
     return std::ranges::contains(pending, copy.to, [](const Ins &other) { return other.args[0]; });
@@ -55,10 +73,31 @@ std::vector<Ins> sequence_copies(Function &fn, std::span<const TmpID> params, st
       pending.erase(ready);
     } else {
       // Every pending copy is on a cycle, so break one.
-      ret.push_back(copy_to_scratch(fn, pending, pending.front().to));
+      const Ins blocked = pending.front();
+      ret.push_back(copy_to_scratch(pending, blocked.to, blocked.cls, scratch_for(blocked.cls)));
     }
   }
   return ret;
+}
+
+std::vector<Ins> sequence_copies(Function &fn, std::span<const TmpID> params, std::span<const Ref> args) {
+  return sequence_copies(collect_copies(fn, params, args), [&](ValueClass cls) { return fn.new_tmp(cls); });
+}
+
+void replace_block_params(Function &fn,
+                          const std::function<std::vector<Ins>(const Block &pred, const BlockCall &)> &copies_for) {
+  if (fn.blocks.empty()) return;
+  const std::vector<u32> incoming = count_incoming_edges(fn);
+  // Iterate over a copy, since adding a block invalidates iterators into fn.blocks.
+  const std::vector<Block *> blocks = fn.blocks;
+  for (Block *block : blocks)
+    for (BlockCall &successor : block->terminator.successors) {
+      insert_edge_copies(fn, *block, successor, incoming, copies_for(*block, successor));
+      successor.args.clear();
+    }
+  // Clear parameters only after inserting every copy, since each incoming edge needs its successor's parameters.
+  for (Block *block : blocks)
+    if (block != fn.entry()) block->params.clear();
 }
 
 } // namespace pepp::tc::tac

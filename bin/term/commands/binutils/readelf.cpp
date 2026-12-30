@@ -22,7 +22,6 @@
 #include <fmt/format.h>
 #include <iostream>
 #include <optional>
-#include <spdlog/spdlog.h>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -51,7 +50,7 @@ int ReadElfTask::run() {
   const auto source = pepp::bts::MappedFileSource::open(_opts.elffile);
   const auto file = source ? pepp::bts::try_open_input_elf(source) : std::nullopt;
   if (!file) {
-    SPDLOG_WARN("Failed to open elf file: {}", _opts.elffile);
+    std::cerr << "Failed to open elf file: " << _opts.elffile << std::endl;
     return 1;
   }
   // Keep printing after an error, but exit non-0.

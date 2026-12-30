@@ -20,9 +20,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// The memory-mapped output port, which the OS exports.
-extern volatile unsigned char charOut;
-
 // Returns 1 if each function handles its boundary inputs (e.g., truncation, padding and the null character).
 static int check_strings(void) {
   char copy[6] = "?????";
@@ -47,7 +44,8 @@ static int check_allocation(void) {
   char *empty = malloc(0);
   long *zeros = calloc(2, sizeof *zeros);
   if (!odd || !empty || !zeros || odd == empty || (char *)zeros == empty) return 0;
-  if ((size_t)zeros % _Alignof(long) != 0 || zeros[0] != 0 || zeros[1] != 0) return 0;
+  if (((size_t)odd | (size_t)empty | (size_t)zeros) % __BIGGEST_ALIGNMENT__ != 0) return 0;
+  if (zeros[0] != 0 || zeros[1] != 0) return 0;
   free(odd);
   free(NULL);
   // The product passed to calloc wraps around to 0.
@@ -67,15 +65,17 @@ static int check_formats(void) {
 int main(int argc, char *argv[]) {
   char number[4];
   size_t length;
-  if (argc != 1 || argv[0][0] != '\0' || argv[1]) return 2;
+  if (argc != 1 || argv[1]) return 2;
+#ifndef __riscv
+  if (argv[0][0] != '\0') return 2;
+#endif
   memcpy(number, "65x", sizeof number);
   length = strlen(number);
-  charOut = (unsigned char)atoi(number);
-  charOut = (unsigned char)('0' + length);
-  charOut = isdigit(number[0]) && !isdigit(number[2]) ? 'y' : 'n';
-  charOut = check_strings() ? 'y' : 'n';
-  charOut = check_allocation() ? 'y' : 'n';
-  charOut = check_formats() ? 'y' : 'n';
+  printf("%c%d", atoi(number), (int)length);
+  printf("%c", isdigit(number[0]) && !isdigit(number[2]) ? 'y' : 'n');
+  printf("%c", check_strings() ? 'y' : 'n');
+  printf("%c", check_allocation() ? 'y' : 'n');
+  printf("%c", check_formats() ? 'y' : 'n');
   if (__builtin_printf(" %s", "out") != 4 || fprintf(stderr, " %d", 7) != 2) return 1;
   puts("");
   return 0;

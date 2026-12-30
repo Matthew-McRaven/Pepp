@@ -1,0 +1,44 @@
+; Each 64-bit integer becomes two words, and a word known to be zero needs no instruction.
+target rv32
+form machine_ssa
+define @arithmetic(i32) attributes {stack = [[8, 8]]} {
+^entry:
+  %p = copy $a0 : (i32) -> i32
+  %a = load %p : (i32) -> i64
+  %b = load.s16 %p : (i32) -> i64
+  %1 = add %a, %b : (i64, i64) -> i64
+  %2 = sub %1, 4294967296 : (i64, i64) -> i64
+  %3 = neg %2 : (i64) -> i64
+  %4 = xor %3, -1 : (i64, i64) -> i64
+  store %4, $stack.0 : (i64, i32) -> ()
+  ret
+}
+define @shifts(i32) {
+^entry:
+  %p = copy $a0 : (i32) -> i32
+  %a = load.u32 %p : (i32) -> i64
+  %1 = shl %a, 32 : (i64, i32) -> i64
+  %2 = sar %1, 40 : (i64, i32) -> i64
+  %3 = shr %2, 3 : (i64, i32) -> i64
+  %4 = shl %3, 0 : (i64, i32) -> i64
+  %5 = trunc.i64 %4 : (i64) -> i32
+  store %5, %p : (i32, i32) -> ()
+  ret
+}
+define @comparisons(i32) {
+^entry:
+  %p = copy $a0 : (i32) -> i32
+  %a = load %p : (i32) -> i64
+  %b = load %p : (i32) -> i64
+  jump ^loop(%a, 1)
+^loop(%x: i64, %n: i32):
+  %1 = cmp.sge %x, %b : (i64, i64) -> i64
+  %2 = cmp.ugt %1, 0 : (i64, i64) -> i32
+  brif %2, ^next, ^done
+^next:
+  brif %x, ^loop(%1, %2), ^done
+^done:
+  brif 4294967296, ^exit, ^done
+^exit:
+  ret
+}

@@ -16,6 +16,7 @@
  */
 
 #include "core/compile/target/data_layout.hpp"
+#include <limits>
 #include <utility>
 #include "core/math/bitmanip/mask.hpp"
 
@@ -95,6 +96,7 @@ DataLayout pep10_data_layout() noexcept {
       .double_t = {8, 2},
       .ldouble_t = {8, 2},
       .ptr_t = {2, 2},
+      .max_by_value_size = std::numeric_limits<u32>::max(),
       .size_type = IntKind::UInt,
       .ptrdiff_type = IntKind::Int,
       .intmax_type = IntKind::LLong,
@@ -110,7 +112,7 @@ DataLayout rv32_data_layout() noexcept {
       .name = rv32_target,
       .arch = Architecture::RISCV,
       .byte_order = bits::Order::LittleEndian,
-      .max_align = 8,
+      .max_align = 16,
       // GCC's maximum for ELF targets.
       .max_extended_align = 1u << 28,
       .bool_t = {1, 1},
@@ -123,6 +125,8 @@ DataLayout rv32_data_layout() noexcept {
       .double_t = {8, 8},
       .ldouble_t = {8, 8},
       .ptr_t = {4, 4},
+      // Two registers.
+      .max_by_value_size = 8,
       .size_type = IntKind::UInt,
       .ptrdiff_type = IntKind::Int,
       .intmax_type = IntKind::LLong,

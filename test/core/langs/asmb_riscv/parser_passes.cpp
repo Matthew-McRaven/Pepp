@@ -70,6 +70,12 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(!is_empty(as_s->imm));
     CHECK(value_as<u32>(as_s->imm, *ctx.symbol_table()) == 0xfeed);
   }
+  SECTION("An omitted offset is 0: lw x1, (x3)") {
+    const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "lw x1, (x3)");
+    CHECK(as_i->mnemonic.mn == riscv::LW);
+    CHECK(as_i->rs1 == 3);
+    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
+  }
   SECTION("B Type: BEQ x5, x7, 15") {
     const auto *as_b = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
@@ -140,7 +146,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   SECTION("Unknown mnemonics and missing operands") {
     CHECK(parse_errors<Parser>(ctx, "foo x1\nadd x1") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Token_Invalid, "Identifier(foo)"),
-                                   "2: " + asmb::to_string(asmb::NullaryError::Operand_ExpectedRS1)});
+                                   "2: add: " + asmb::to_string(asmb::NullaryError::Operand_ExpectedRS1)});
   }
 }
 
@@ -320,10 +326,12 @@ TEST_CASE("RISCV ASM parser directive errors",
                                    "4: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge)});
   }
   SECTION(".section") {
-    CHECK(parse_errors<Parser>(ctx, ".section\n.section .a, \"aG\", @progbits\n.section .a, \"a\", @foo") ==
+    CHECK(parse_errors<Parser>(
+              ctx, ".section\n.section .a, \"aG\", @progbits\n.section .a, \"a\", @foo\n.section .tdata.x") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Section_MissingName),
                                    "2: " + asmb::to_string(asmb::UnaryError::Section_UnknownFlag, "\"aG\""),
-                                   "3: " + asmb::to_string(asmb::UnaryError::Section_UnknownType, "@foo")});
+                                   "3: " + asmb::to_string(asmb::UnaryError::Section_UnknownType, "@foo"),
+                                   "4: " + asmb::to_string(asmb::UnaryError::Section_ThreadLocal, ".tdata.x")});
   }
   SECTION(".option") {
     CHECK(parse_errors<Parser>(ctx, ".option push\n.option rvc\n.option arch, +m\n.option pop") ==
@@ -537,7 +545,7 @@ TEST_CASE("RISCV ASM pseudo-instruction errors",
   SECTION("Global loads/stores") {
     // Only when we have a limited number of arguments do we choose the macro expansion.
     CHECK(parse_errors<Parser>(ctx, "sw x5, 0(x6), x7") ==
-          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
+          std::vector<std::string>{"1: sw: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
   }
   SECTION("Load immediate") {
     for (const auto &[source, message] :

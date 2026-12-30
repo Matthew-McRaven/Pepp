@@ -31,8 +31,17 @@ enum class TACForm {
   // A temporary may have several definitions. Only the entry block has parameters and allocs, and each alloc has a
   // non-negative constant size.
   OutOfSSA,
+  // SSA form of machine IL. A register may have several definitions, and the entry block has no parameters.
+  MachineSSA,
+  // A machine form without temporaries or block parameters.
+  NoVRegs,
   Count,
 };
+
+// Returns true for a form allowing registers, stack slots and memory operands.
+constexpr bool is_machine_form(TACForm form) noexcept {
+  return form == TACForm::MachineSSA || form == TACForm::NoVRegs;
+}
 
 std::string_view to_string(TACForm form) noexcept;
 std::optional<TACForm> find_tac_form(std::string_view name) noexcept;

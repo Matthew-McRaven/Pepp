@@ -1,0 +1,5 @@
+#name: QEMU runs a program using 64-bit constants
+#run: cc -march=rv32i -O0 -o long_long long_long.c
+#run: qemu-riscv32 -march=rv32i long_long
+#run: cc -march=rv32i -O1 -o long_long long_long.c
+#run: qemu-riscv32 -march=rv32i long_long

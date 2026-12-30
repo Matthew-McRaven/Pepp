@@ -284,25 +284,30 @@ std::optional<std::string> assembly_text(const CcTask::Options &opts, const Subt
   return text;
 }
 
+// Returns nullopt after printing an error.
+std::optional<DriverOptions> assembler_options(const Subtarget &subtarget, const asmb::DebugLineFiles &debug_files) {
+  if (subtarget.layout.arch == pepp::Architecture::RISCV)
+    return RISCVDriverOptions{.debug_files = debug_files, .extensions = subtarget.extensions};
+  // Assembly files may call the book's macros, which `as` also defines.
+  auto macros = pep10_book_macros(term::pep10_book());
+  if (macros) return Pep10DriverOptions{.macros = std::move(*macros), .debug_files = debug_files};
+  std::cerr << "error: " << macros.error() << '\n';
+  return std::nullopt;
+}
+
 // Assembles a file and prints its messages. Returns nullopt if the assembler never runs.
 std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const Subtarget &subtarget,
                                           const CompileOptions &compile_options, const std::string &file) {
   auto text = assembly_text(opts, subtarget, compile_options, file);
   if (!text) return std::nullopt;
-  // Assembly files may call the book's macros, which `as` also defines.
-  auto macros = pep10_book_macros(term::pep10_book());
-  if (!macros) {
-    std::cerr << "error: " << macros.error() << '\n';
-    return std::nullopt;
-  }
   const bool preprocessed = language_of(file) == InputLanguage::AssemblerWithCpp;
-  const Pep10DriverOptions options{
-      .macros = std::move(*macros),
-      .debug_files = {.source = file,
-                      .directory = term::current_directory(),
-                      .origin = preprocessed ? asmb::AssemblyOrigin::Preprocessor : asmb::AssemblyOrigin::File,
-                      .debug_info = opts.debug_info}};
-  auto result = assemble_pep10(options, {}, std::move(*text));
+  const auto options = assembler_options(
+      subtarget, {.source = file,
+                  .directory = term::current_directory(),
+                  .origin = preprocessed ? asmb::AssemblyOrigin::Preprocessor : asmb::AssemblyOrigin::File,
+                  .debug_info = opts.debug_info});
+  if (!options) return std::nullopt;
+  auto result = assemble(*options, {}, std::move(*text));
   const auto presumed_location = [&result](const support::SourceLocation &where) {
     return result.context->line_directives().presumed_location(where.file, where.physical_line());
   };
@@ -320,8 +325,8 @@ std::unique_ptr<pepp::bts::FilesystemProvider> open_resource_dir(spdlog::logger 
 }
 
 // Returns false after logging an error.
-bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts, StandardLibraries libraries,
-                            std::vector<pepp::link::LinkInput> &inputs) {
+bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts, const Subtarget &subtarget,
+                            StandardLibraries libraries, std::vector<pepp::link::LinkInput> &inputs) {
   std::unique_ptr<pepp::bts::FilesystemProvider> external;
   const std::string &resource_dir = opts.preprocessor.resource_dir;
   if (!resource_dir.empty()) {
@@ -333,7 +338,7 @@ bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts, St
     os = term::link_os(log, term::pep10_book(), OSKind::Full, std::nullopt);
     if (!os.executable) return false;
   }
-  auto result = pepp::tc::add_standard_libraries(std::move(inputs), os, external.get(), libraries);
+  auto result = pepp::tc::add_standard_libraries(std::move(inputs), subtarget, os, external.get(), libraries);
   if (!result) {
     const std::string prefix = resource_dir.empty() ? "" : resource_dir + ": ";
     log.error("{}{}", prefix, result.error());
@@ -344,11 +349,13 @@ bool add_standard_libraries(spdlog::logger &log, const CcTask::Options &opts, St
 }
 
 // Links the inputs into a program at the path. Logs the linker's messages and returns false if the link has an error.
-bool link_program(spdlog::logger &log, const CcTask::Options &opts, std::vector<pepp::link::LinkInput> inputs,
-                  const std::string &path) {
+bool link_program(spdlog::logger &log, const CcTask::Options &opts, const Subtarget &subtarget,
+                  std::vector<pepp::link::LinkInput> inputs, const std::string &path) {
   using Script = pepp::link::LinkInput::Script;
-  inputs.push_back({opts.linker_script.empty() ? Script{pepp::link::pep_user_script()}
-                                               : Script{std::filesystem::path(opts.linker_script)}});
+  // Without -T, a RISC-V link uses the linker's default script.
+  if (!opts.linker_script.empty()) inputs.push_back({Script{std::filesystem::path(opts.linker_script)}});
+  else if (subtarget.layout.arch == pepp::Architecture::PEP10)
+    inputs.push_back({Script{pepp::link::pep_user_script()}});
   const auto context =
       pepp::link::do_link({.inputs = std::move(inputs), .library_path = opts.library_path, .output = path});
   term::log_link_diagnostics(log, context);
@@ -412,18 +419,16 @@ int CcTask::run() try {
   if (_opts.pipeline.print_pipeline) {
     term::print_pass_list(passes);
     return 0;
-  } else if (driver_options.needs_object && _opts.target.march != "pep10") {
-    std::cerr << "error: code generation supports only -march pep10\n";
-    return 1;
   } else if (!check_single_outputs(_opts, step)) return 1;
 
   // Like GCC, process the remaining files after one fails, but do not link.
   bool ok = true;
   std::vector<pepp::link::LinkInput> inputs;
   const bool default_libraries = !_opts.no_standard_libraries && !_opts.no_default_libraries;
+  const bool is_pep10 = target->layout.arch == pepp::Architecture::PEP10;
   StandardLibraries libraries{.libc = default_libraries,
                               .compiler_rt = default_libraries,
-                              .os_symbols = default_libraries,
+                              .os_symbols = default_libraries && is_pep10,
                               .start_files = !_opts.no_standard_libraries && !_opts.no_start_files,
                               .debug_info = _opts.debug_info};
   for (const auto &file : _opts.input_files) {
@@ -472,8 +477,8 @@ int CcTask::run() try {
   else if (step != LastStep::Link) return 0;
 
   auto logger = term::stderr_logger("cc");
-  if (!add_standard_libraries(logger, _opts, libraries, inputs)) return 1;
-  return link_program(logger, _opts, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
+  if (!add_standard_libraries(logger, _opts, *target, libraries, inputs)) return 1;
+  return link_program(logger, _opts, *target, std::move(inputs), output_name(_opts, step, "")) ? 0 : 1;
 } catch (const std::logic_error &error) {
   std::cerr << fmt::format("internal compiler error: {}\n", error.what());
   return 4; // GCC's ICE_EXIT_CODE.

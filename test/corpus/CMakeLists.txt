@@ -14,53 +14,33 @@ add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURREN
 set_tests_properties(corpus/compiler_rt PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 # Debug builds are too slow to simulate every program in CI. Must join with a
 # semicolon, or debug builds pass an empty argument.
-set(_emu "$<$<NOT:$<CONFIG:Debug>>:;--emu>")
+set(_emulators "$<$<NOT:$<CONFIG:Debug>>:;--emu>")
+if(QEMU_RISCV32)
+  string(APPEND _emulators ";--qemu")
+endif()
+
+# Sets a variable to the C files in a directory of Pepp-Test.
+function(glob_tests result directory)
+  file(GLOB _files CONFIGURE_DEPENDS "${_checkout}/${directory}/*.c")
+  if(NOT _files)
+    message(FATAL_ERROR "${_checkout}/${directory} has no tests. ${_update_checkout}")
+  endif()
+  set(${result}
+      "${_files}"
+      PARENT_SCOPE)
+endfunction()
 
 function(add_corpus_tests)
-  # Pepp's own manifest lists only book figures, and skips them all.
-  set(_manifest "${_checkout}/corpus/manifest.json")
-  if(NOT EXISTS "${_manifest}")
-    message(FATAL_ERROR "${_manifest} is missing. ${_update_checkout}")
-  endif()
-  set_property(
-    DIRECTORY
-    APPEND
-    PROPERTY CMAKE_CONFIGURE_DEPENDS "${_manifest}")
-  file(READ "${_manifest}" _json)
-  string(JSON _count LENGTH "${_json}" programs)
-  math(EXPR _last "${_count} - 1")
-  # Leave out the programs skipped by the manifest.
-  foreach(_index RANGE ${_last})
-    string(
-      JSON
-      _name
-      GET
-      "${_json}"
-      programs
-      ${_index}
-      name)
-    string(
-      JSON
-      _skip
-      ERROR_VARIABLE
-      _no_skip
-      GET
-      "${_json}"
-      programs
-      ${_index}
-      skip)
-    if(_no_skip)
-      add_test(
-        NAME "corpus/${_name}"
-        COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check
-                --libraries "${_libraries}"
-                "${_name}${_emu}"
-        COMMAND_EXPAND_LISTS)
-      set_tests_properties(
-        "corpus/${_name}"
-        PROPERTIES ENVIRONMENT "${_environment}"
-                   FIXTURES_REQUIRED corpus-libraries)
-    endif()
+  glob_tests(_programs corpus/programs)
+  glob_tests(_benchmarks corpus/benchmarks)
+  foreach(_file IN LISTS _programs _benchmarks)
+    get_filename_component(_name "${_file}" NAME_WLE)
+    add_test(
+      NAME "corpus/${_name}"
+      COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check --libraries "${_libraries}"
+              "${_name}${_emulators}"
+      COMMAND_EXPAND_LISTS)
+    set_tests_properties("corpus/${_name}" PROPERTIES ENVIRONMENT "${_environment}" FIXTURES_REQUIRED corpus-libraries)
   endforeach()
   # Checks -O2 on one of the few programs that it compiles differently from -O1.
   add_test(NAME corpus/g723_enc_O2 COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check -O 2 g723_enc
@@ -87,14 +67,11 @@ function(add_corpus_tests)
 endfunction()
 
 function(add_torture_tests directory)
-  file(GLOB _files CONFIGURE_DEPENDS "${_checkout}/${directory}/*.c")
-  if(NOT _files)
-    message(FATAL_ERROR "${_checkout}/${directory} has no tests. ${_update_checkout}")
-  endif()
+  glob_tests(_files "${directory}")
   if(directory MATCHES "compile$")
     set(_command "torture;-c")
   else()
-    set(_command "torture${_emu}")
+    set(_command "torture${_emulators}")
   endif()
   foreach(_file IN LISTS _files)
     get_filename_component(_name "${_file}" NAME_WLE)

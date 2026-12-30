@@ -56,7 +56,7 @@ Con literal_con(const Token &tok, std::optional<ValueClass> cls) {
   const bool is_float = tok.is_category(Category::Float);
   if (cls == ValueClass::F32) return Con{float_value<float>(tok)};
   else if (cls == ValueClass::F64 || (is_float && !cls)) return Con{float_value<double>(tok)};
-  else if (is_float) throw ParserError(UnaryError::Constant_Class, tok.location, tok.text);
+  else if (is_float) throw ParserError(UnaryError::Operand_Class, tok.location, tok.text);
   return Con{static_cast<i64>(tok.value)};
 }
 

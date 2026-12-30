@@ -27,8 +27,10 @@
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/ir_tac/builder.hpp"
 #include "core/compile/ir_tac/verifier.hpp"
+#include "core/compile/target/register_info.hpp"
 #include "core/langs/tac/parser_detail.hpp"
 #include "core/math/bitmanip/enums.hpp"
+#include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::tac::detail {
 
@@ -91,7 +93,7 @@ std::optional<Operation> make_operation(Opcode opcode, std::optional<std::string
     return Operation::alloc(attributes.alignment.value_or(1));
   } else if (info.format == OperationFormat::Size) {
     if (suffix) return std::nullopt;
-    return Operation::blit(attributes.size.value_or(0));
+    return Operation::blit(attributes.size.value_or(0), attributes.alignment.value_or(1));
   }
   const std::optional<DataType> type = suffix ? find_data_type(*suffix) : unsuffixed_type(opcode, first);
   if (!type || !accepts_type({opcode, *type})) return std::nullopt;
@@ -100,6 +102,10 @@ std::optional<Operation> make_operation(Opcode opcode, std::optional<std::string
 }
 // Ignores the suffix (e.g., returns cmp for cmp.slt).
 std::optional<Opcode> find_opcode_name(std::string_view text) { return find_opcode(text.substr(0, text.find('.'))); }
+
+bool is_literal(const Token &tok) {
+  return tok.category == TokenCategory::IntegerConstant || tok.is_category(Category::Float);
+}
 } // namespace
 
 std::unique_ptr<Function> Parser::parse_function() {
@@ -137,23 +143,47 @@ std::vector<Parameter> Parser::parse_signature(Function &fn) {
   std::vector<Parameter> ret;
   std::vector<AbiParam> params;
   const bool variadic = parse_param_list([&] {
+    if (is_machine_form(_module.form)) return params.push_back(parse_abi_param());
     const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
     expect_punct(Punct::Colon);
-    const AbiParam param = parse_abi_param();
-    ret.push_back({name, *promoted_class(param.type, _module.subtarget.layout)});
-    params.push_back(param);
+    params.push_back(parse_abi_param());
+    ret.push_back({name, *promoted_class(params.back().type, _module.subtarget.layout)});
   });
   const AbiParam result = parse_signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
   if (match_keyword(Keyword::Attributes)) {
     const auto location = _cursor.peek().location;
     parse_dictionary_attribute([&](AttributeKey key) {
-      if (key != AttributeKey::NoInline) return parse_section_attribute(key, fn.section);
-      fn.is_noinline = true;
+      if (key == AttributeKey::NoInline) fn.is_noinline = true;
+      else if (key == AttributeKey::Stack) parse_stack_slots(fn);
+      else return parse_section_attribute(key, fn.section);
       return true;
     });
     check_section(fn.section, location);
   }
+  return ret;
+}
+
+void Parser::parse_stack_slots(Function &fn) {
+  expect_punct(Punct::LBrack);
+  parse_comma_list([&] { fn.new_stack_slot(parse_stack_slot()); });
+  expect_punct(Punct::RBrack);
+}
+
+template <std::integral T> T Parser::parse_slot_bytes() {
+  const Token &next = _cursor.peek();
+  if (next.category != TokenCategory::IntegerConstant || !std::in_range<T>(static_cast<i64>(next.value)))
+    throw missing(NullaryError::SlotBytes_Expected);
+  return static_cast<T>(_cursor.advance().value);
+}
+
+StackSlot Parser::parse_stack_slot() {
+  expect_punct(Punct::LBrack);
+  StackSlot ret{.size = parse_slot_bytes<u32>()};
+  expect_punct(Punct::Comma);
+  ret.alignment = parse_alignment();
+  if (match_punct(Punct::Comma)) ret.entry_offset = parse_slot_bytes<i32>();
+  expect_punct(Punct::RBrack);
   return ret;
 }
 
@@ -195,7 +225,7 @@ void Parser::parse_block_body(Body &body, Block *block, const support::SourceLoc
 
 void Parser::parse_instruction(Body &body) {
   std::optional<Token> result;
-  if (_cursor.peek().is_category(Category::ValueId)) {
+  if (at_value()) {
     result = _cursor.advance();
     expect_punct(Punct::Eq);
   }
@@ -292,17 +322,17 @@ std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const
   std::array<Ref, 2> args;
   for (std::size_t i = 0; i < arity; ++i) {
     const Token &tok = operands[i].token;
-    if (tok.is_category(Category::ValueId)) args[i] = typed_entry(body, tok, classes[i]).target;
+    if (tok.is_category(Category::ValueId)) typed_entry(body, tok, classes[i]);
     else if (classes[i] != operand_class(constraints[i], cls, _module.subtarget.layout, operation->unchecked_type()))
-      throw ParserError(UnaryError::Constant_Class, tok.location, tok.text);
-    else args[i] = operand_ref(body, operands[i], classes[i]);
+      throw ParserError(UnaryError::Operand_Class, tok.location, tok.text);
+    args[i] = operand_ref(body, operands[i], classes[i]);
   }
   return {*operation, args};
 }
 
 void Parser::append_instruction(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
                                 std::array<Ref, 2> args, const support::SourceLocation &location) {
-  const Ref to = result ? define_value(body, *result, cls) : Ref{};
+  const Ref to = result ? define_result(body, *result, cls) : Ref{};
   body.builder.set_current_location(location);
   body.builder.append_instruction({operation, cls, to, args});
 }
@@ -312,11 +342,11 @@ Attributes Parser::parse_instruction_attributes(Opcode opcode) {
   Attributes ret;
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
   parse_dictionary_attribute([&](AttributeKey key) {
-    if (key == AttributeKey::Align && opcode_info(opcode).format == OperationFormat::Alignment)
+    const OperationFormat format = opcode_info(opcode).format;
+    if (key == AttributeKey::Align && (format == OperationFormat::Alignment || format == OperationFormat::Size))
       ret.alignment = parse_alignment();
-    else if (key == AttributeKey::Size && opcode_info(opcode).format == OperationFormat::Size) ret.size = parse_size();
-    else if (key == AttributeKey::Volatile && opcode_info(opcode).format == OperationFormat::Memory)
-      ret.memory_flags |= MemFlags::Volatile;
+    else if (key == AttributeKey::Size && format == OperationFormat::Size) ret.size = parse_size();
+    else if (key == AttributeKey::Volatile && format == OperationFormat::Memory) ret.memory_flags |= MemFlags::Volatile;
     else if (key == AttributeKey::Loc) ret.location = parse_source_location();
     else return false;
     return true;
@@ -378,12 +408,21 @@ std::optional<ValueClass> Parser::parse_result_class() {
 
 Signature Parser::parse_function_type() {
   std::vector<AbiParam> params;
-  const bool variadic = parse_param_list([&] { params.push_back(parse_abi_param()); });
+  std::optional<std::size_t> named;
+  expect_punct(Punct::LParen);
+  if (!match_punct(Punct::RParen)) {
+    parse_comma_list([&] {
+      if (!named && match_punct(Punct::Dot3)) named = params.size();
+      else params.push_back(parse_abi_param());
+    });
+    expect_punct(Punct::RParen);
+  }
   expect_punct(Punct::Arrow);
   AbiParam result;
   if (!match_punct(Punct::LParen)) result = parse_result_type();
   else expect_punct(Punct::RParen);
-  return {_module.arena.copy_array<AbiParam>(params), result, variadic};
+  const auto unnamed = static_cast<u32>(params.size() - named.value_or(params.size()));
+  return {_module.arena.copy_array<AbiParam>(params), result, named.has_value(), unnamed};
 }
 
 void Parser::parse_terminator(Body &body, Block *block) {
@@ -405,6 +444,8 @@ void Parser::parse_terminator(Body &body, Block *block) {
     // Only an attribute dictionary, the closing brace or a block can follow a ret without an operand.
     terminator.arg =
         operand_ref(body, parse_operand(), promoted_class(body.fn.signature.result.type, _module.subtarget.layout));
+    if (is_machine_form(_module.form) && match_punct(Punct::Comma))
+      terminator.rhs = operand_ref(body, parse_operand(), std::nullopt);
   }
   for (std::size_t i = 0; i < info.successor_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);
@@ -441,15 +482,28 @@ void Parser::parse_successor(Body &body, Block *from, std::size_t successor_inde
 Operand Parser::parse_operand() {
   if (!at_operand()) throw missing(NullaryError::Operand_Expected);
   Operand ret{_cursor.advance()};
-  if (ret.token.is_category(Category::SymbolRefId)) ret.offset = parse_offset();
+  if (!is_literal(ret.token) && !ret.token.is_keyword(Keyword::Undef)) ret.offset = parse_offset();
   return ret;
 }
 
 Ref Parser::operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls) {
   const Token &tok = operand.token;
-  if (tok.is_category(Category::ValueId)) return value_entry(body, tok).target;
+  if (tok.is_category(Category::ValueId))
+    return body.fn.new_memory_operand(value_entry(body, tok).target, operand.offset);
+  else if (tok.is_category(Category::DollarId))
+    return body.fn.new_memory_operand(dollar_ref(body.fn, tok), operand.offset);
   else if (tok.is_keyword(Keyword::Undef)) return undef;
   return body.fn.get_con(operand_con(operand, cls));
+}
+
+Ref Parser::dollar_ref(const Function &fn, const Token &tok) {
+  constexpr std::string_view slot_prefix = "stack.";
+  if (tok.text.starts_with(slot_prefix)) {
+    const auto index = bits::from_chars_exact<u32>(tok.text.substr(slot_prefix.size()));
+    if (index && *index < fn.slots.size() - 1) return Ref::slot(SlotID{*index + 1});
+  } else if (const auto number = find_register(_module.subtarget.layout.arch, tok.text))
+    return Ref::reg(RegID{*number});
+  throw ParserError(UnaryError::DollarId_Unknown, tok.location, tok.text);
 }
 
 Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
@@ -530,6 +584,10 @@ Ref Parser::define_value(Body &body, const Token &name, ValueClass cls) {
   return entry.target;
 }
 
+Ref Parser::define_result(Body &body, const Token &name, ValueClass cls) {
+  return name.is_category(Category::ValueId) ? define_value(body, name, cls) : dollar_ref(body.fn, name);
+}
+
 Block *Parser::define_block(Body &body, const Token &label) {
   auto &block = block_entry(body, label);
   if (block.defined) throw ParserError(UnaryError::Block_Redefined, label.location, label.text);
@@ -540,18 +598,19 @@ Block *Parser::define_block(Body &body, const Token &label) {
 bool Parser::at_instruction() {
   const Token &next = _cursor.peek();
   if (is_bare_id(next)) return !find_terminator_op(next.text) && !starts_item(next);
-  return next.is_category(Category::ValueId);
+  return at_value();
 }
 
 bool Parser::at_operand() {
   const Token &next = _cursor.peek();
-  return at_literal() || next.is_category(Category::ValueId) || next.is_category(Category::SymbolRefId) ||
-         next.is_keyword(Keyword::Undef);
+  return at_literal() || at_value() || next.is_category(Category::SymbolRefId) || next.is_keyword(Keyword::Undef);
 }
 
-bool Parser::at_literal() {
+bool Parser::at_literal() { return is_literal(_cursor.peek()); }
+
+bool Parser::at_value() {
   const Token &next = _cursor.peek();
-  return next.category == TokenCategory::IntegerConstant || next.is_category(Category::Float);
+  return next.is_category(Category::ValueId) || next.is_category(Category::DollarId);
 }
 
 } // namespace pepp::tc::tac::detail

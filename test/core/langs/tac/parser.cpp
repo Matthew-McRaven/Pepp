@@ -18,8 +18,10 @@
 #include <bit>
 #include <catch/catch.hpp>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
+#include "core/compile/ir_tac/tac_counters.hpp"
 #include "core/compile/ir_tac/verifier.hpp"
 #include "core/langs/tac/parser_error.hpp"
 #include "core/langs/tac/printer.hpp"
@@ -99,7 +101,7 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %1 = trunc %0 : (f64) -> f32
   store -3, @a+2 : (i16, i16) -> ()
   blit %x, @a {size = 12} : (i16, i16) -> ()
-  %r = call @"g-1"(%c, 2) : (s8, i16, ...) -> i16
+  %r = call @"g-1"(%c, 2) : (s8, ..., i16) -> i16
   call %r() : () -> ()
   call @""() : () -> s16
   nop : () -> ()
@@ -175,6 +177,40 @@ define @give(%q: i16 {byval = !pair}) -> !pair {
   REQUIRE(passed.diag.count() == 0);
   CHECK(to_string(passed.module, passed.sources) == by_value);
   CHECK(passed.module.functions.at(0)->signature.result.type == DataType{Encoding::Bits, 16});
+}
+
+TEST_CASE("IL parser reads the machine forms", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
+  const std::string_view text = R"(target rv32
+form machine_ssa
+
+define @f(i32, i32) -> i32 attributes {stack = [[8, 4], [1, 1]]} {
+^start:
+  %p = copy $a0 : (i32) -> i32
+  %x = load %p-4 : (i32) -> i32
+  store %x, $stack.0+4 : (i32, i32) -> ()
+  store.i8 $zero, $stack.1 : (i32, i32) -> ()
+  store $a1, $sp+2048 : (i32, i32) -> ()
+  $a0 = copy $stack.0 : (i32) -> i32
+  call @f($a0, $a1) : (i32, i32) -> i32
+  brif cmp.slt %x, $zero : (i32, i32), ^loop(%x), ^done
+
+^loop(%i: i32):
+  brif %i, ^loop(%i), ^done
+
+^done:
+  ret $a0
+}
+)";
+  const Parsed machine(text);
+  REQUIRE(machine.diag.count() == 0);
+  CHECK(to_string(machine.module, machine.sources) == text);
+  // %p, %x and %i, but no register.
+  CHECK(count_tac(*machine.module.functions[0], machine.module)[std::to_underlying(TACCounter::Tmps)] == 3);
+
+  // The printer writes the ABI name of a register given by its architectural name.
+  const Parsed renamed("target rv32\nform no_vregs\ndefine @f() {\n^a:\n  $x10 = copy $x8 : (i32) -> i32\n  ret\n}\n");
+  REQUIRE(renamed.diag.count() == 0);
+  CHECK(to_string(renamed.module, renamed.sources).contains("  $a0 = copy $s0 :"));
 }
 
 TEST_CASE("IL parser resumes after errors", "[scope:core][scope:core.langs][kind:unit][arch:*][!throws]") {
@@ -256,7 +292,7 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  %x = add 1 : (i16) -> i16\n}", to_string(VerifierErrorCode::Operand_Count, "add"), 2, 7},
       {"define @f() {\n^a:\n  %x = add 1, 2 : (i16) -> i16\n}", nullary(NullaryError::Type_Count), 2, 7},
       {"define @f() {\n^a:\n  add 1, 2 : (i16, i16) -> i16\n}", nullary(NullaryError::Result_Mismatch), 2, 27},
-      {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Constant_Class, "2"), 2, 14},
+      {"define @f() {\n^a:\n  %x = add 1, 2 : (i16, i32) -> i16\n}", unary(UnaryError::Operand_Class, "2"), 2, 14},
       {"define @f() {\n^a:\n  %x = alloc 8 : (i16) -> i16\n}", nullary(NullaryError::Alignment_Expected), 2, 7},
       {"define @f() {\n^a:\n  blit 1, 2 : (i16, i16) -> ()\n}", nullary(NullaryError::Size_Expected), 2, 2},
       {"define @f() {\n^a:\n  %x = add 1, 2 {volatile} : (i16, i16) -> i16\n}",
@@ -265,8 +301,8 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
        nullary(NullaryError::LineColumn_Expected), 2, 29},
       {"define @f() {\n^a:\n  %y = copy %x : (i32) -> i32\n  %x = copy 1 : (i16) -> i16\n}",
        to_string(VerifierErrorCode::Class_Mismatch, "x"), 3, 2},
-      {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Constant_Class, "1.5"), 2, 11},
-      {"define @f() {\n^a:\n  call -0.0() : () -> ()\n}", unary(UnaryError::Constant_Class, "-0.0"), 2, 7},
+      {"define @f() {\n^a:\n  %x = add 1.5, 2 : (i16, i16) -> i16\n}", unary(UnaryError::Operand_Class, "1.5"), 2, 11},
+      {"define @f() {\n^a:\n  call -0.0() : () -> ()\n}", unary(UnaryError::Operand_Class, "-0.0"), 2, 7},
       {"define @f() {\n^a:\ntarget rv32", nullary(NullaryError::Terminator_Expected), 2, 0},
       {"target z80", unary(UnaryError::Target_Unknown, "z80"), 0, 7},
       {"declare @f()\ntarget rv32", nullary(NullaryError::Target_Misplaced), 1, 0},
@@ -274,6 +310,14 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"declare @f()\ndefine @f() {\n^a:\n  ret\n}", to_string(VerifierErrorCode::Symbol_Redefined, "f"), 1, 7},
       {"declare @f()\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
       {"form ssa\nform ssa", nullary(NullaryError::Form_Misplaced), 1, 0},
+      {"define @f() {\n^a:\n  $a0 = copy 1 : (i16) -> i16\n  ret\n}", unary(UnaryError::DollarId_Unknown, "a0"), 2, 2},
+      {"target rv32\nform no_vregs\ndefine @f() {\n^a:\n  $a0 = copy $stack.0 : (i32) -> i32\n  ret\n}",
+       unary(UnaryError::DollarId_Unknown, "stack.0"), 4, 13},
+      {"define @f() attributes {stack = [[-1, 1]]}", nullary(NullaryError::SlotBytes_Expected), 0, 34},
+      {"target rv32\ndefine @f() {\n^a:\n  %x = load $sp+4 : (i32) -> i32\n  ret\n}",
+       to_string(VerifierErrorCode::MachineOperand_Unexpected), 3, 2},
+      {"target rv32\nform no_vregs\ndefine @f() {\n^a:\n  %x = copy 1 : (i32) -> i32\n  ret\n}",
+       to_string(VerifierErrorCode::Temporary_Unexpected, "x"), 4, 2},
       {"form non_ssa", unary(UnaryError::Form_Unknown, "non_ssa"), 0, 5},
       // The parser reports each verifier error at its label, instruction, terminator or data item.
       {"form non_strict_ssa\ndefine @f() {\n^a:\n"

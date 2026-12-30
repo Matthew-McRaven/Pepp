@@ -16,14 +16,26 @@
  */
 #pragma once
 
+#include <span>
+#include <vector>
+#include "core/compile/ir_tac/function.hpp"
 #include "core/compile/ir_tac/module.hpp"
 #include "core/langs/asmb/streamer.hpp"
+#include "core/langs/asmb_riscv/ir_lines.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend::riscv {
 
-// Appends the module's data definitions in order, with a .SECTION line before the first and before each change of
-// section. Omits available_externally definitions. Callers must pass a streamer on a context given to define_symbols().
-// Throws std::runtime_error for thread storage, a non-default section, or a run of more than 0xFFFF zero bytes.
-void append_data(const tac::Module &module, asmb::StreamerBase &streamer);
+// The table of code addresses for one switch.
+struct JumpTable {
+  core::symbol::Entry *label;
+  std::vector<core::symbol::Entry *> targets;
+};
 
-} // namespace pepp::tc::backend::pep10
+// Appends the function's label and code, and returns its jump tables. Must follow lower_frame() and define_symbols().
+std::vector<JumpTable> append_function(const tac::Function &fn, const tac::Module &module,
+                                       asmb::Streamer<asmb_riscv::Instruction> &streamer);
+
+// Appends the tables to .rodata, then switches back to .text.
+void append_jump_tables(asmb::StreamerBase &streamer, std::span<const JumpTable> tables);
+
+} // namespace pepp::tc::backend::riscv

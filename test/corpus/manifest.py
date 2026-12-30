@@ -14,8 +14,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Reads the manifests of the corpus, and implements `list`."""
+"""Finds the programs of the corpus, and implements `list`."""
 
+import collections
 import dataclasses
 import json
 import os
@@ -25,7 +26,7 @@ import sys
 from term import HERE
 
 SUBMODULE = HERE.parent / "3rd" / "pepp-test"
-CORPUS_MANIFEST = pathlib.Path(os.environ.get("PEPP_TEST_DIR") or SUBMODULE).resolve() / "corpus" / "manifest.json"
+CORPUS = pathlib.Path(os.environ.get("PEPP_TEST_DIR") or SUBMODULE).resolve() / "corpus"
 FIGURES_MANIFEST = HERE / "manifest.json"
 
 
@@ -33,8 +34,6 @@ FIGURES_MANIFEST = HERE / "manifest.json"
 class Program:
     name: str
     source: pathlib.Path
-    # main's result, or None for a program with only io fixtures.
-    result: int | None
     # Why harnesses skip the program, or None.
     skip: str | None
     # True for a program written independently of the compiler's passes.
@@ -45,17 +44,28 @@ def read_manifest(path):
     """Returns the manifest's programs. Paths in the manifest are relative to its directory."""
     data = json.loads(path.read_text())
     if data["version"] != 1: sys.exit(f"corpus: {path}: unsupported version {data['version']}")
-    return [Program(name=entry["name"], source=path.parent / entry["source"], result=entry.get("result"),
-                    skip=entry.get("skip"), benchmark=entry.get("benchmark", False)) for entry in data["programs"]]
+    return [Program(name=entry["name"], source=path.parent / entry["source"], skip=entry.get("skip"),
+                    benchmark=False) for entry in data["programs"]]
 
 
-def read_manifests():
-    """Returns the programs of Pepp-Test, then the book figures. Exits if Pepp-Test is not checked out."""
-    if not CORPUS_MANIFEST.is_file():
-        print(f"corpus: {CORPUS_MANIFEST} is missing. Run git submodule update --init test/3rd/pepp-test, or update "
-              "the checkout in PEPP_TEST_DIR.", file=sys.stderr)
+def list_directory(directory, benchmark):
+    """Returns the programs in a directory of Pepp-Test. Exits if it has none."""
+    sources = sorted(directory.glob("*.c"))
+    if not sources:
+        print(f"corpus: {directory} has no programs. Run git submodule update --init test/3rd/pepp-test, or update the "
+              "checkout in PEPP_TEST_DIR.", file=sys.stderr)
         sys.exit(2)
-    return [*read_manifest(CORPUS_MANIFEST), *read_manifest(FIGURES_MANIFEST)]
+    return [Program(name=source.stem, source=source, skip=None, benchmark=benchmark) for source in sources]
+
+
+def read_programs():
+    """Returns the programs of Pepp-Test, then the book figures. Exits if two have the same name."""
+    programs = [*list_directory(CORPUS / "programs", benchmark=False),
+                *list_directory(CORPUS / "benchmarks", benchmark=True), *read_manifest(FIGURES_MANIFEST)]
+    names = collections.Counter(program.name for program in programs)
+    if repeated := [name for name, count in names.items() if count > 1]:
+        sys.exit(f"corpus: duplicate program names: {', '.join(repeated)}")
+    return programs
 
 
 def benchmark_names(programs):
@@ -64,14 +74,14 @@ def benchmark_names(programs):
 
 def find_programs(names):
     """Returns the named programs, or every program if no name is given. Exits on an unknown name."""
-    programs = read_manifests()
+    programs = read_programs()
     if unknown := set(names) - {program.name for program in programs}:
-        sys.exit(f"corpus: not in a manifest: {', '.join(sorted(unknown))}")
+        sys.exit(f"corpus: no such program: {', '.join(sorted(unknown))}")
     return [program for program in programs if not names or program.name in names]
 
 
 def run_list(arguments):
-    for program in read_manifests():
+    for program in read_programs():
         print(f"{program.name}: skipped, {program.skip}" if program.skip else program.name)
     return 0
 

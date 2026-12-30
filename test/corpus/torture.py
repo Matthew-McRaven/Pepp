@@ -20,12 +20,13 @@
   python3 test/corpus torture pr34154.c -march pep10 -O 1 --each-pass
                                                      report the first optional pass that makes a test fail
   python3 test/corpus torture DIRECTORY/*.c --emu    also run the Pep/10 programs on the simulator
+  python3 test/corpus torture DIRECTORY/*.c --qemu   also run the rv32 programs under QEMU
   python3 test/corpus torture -c DIRECTORY/*.c       compile each test, but run none (e.g., gcc.c-torture/compile)
   python3 test/corpus torture pr34154.c -- --verify-each
                                                      pass the flags after -- to cc
 
-torture prints a verdict for each run of a test: one per target and level and, with --emu, one more on the simulator. If
-a test fails in tacemu, torture does not run it on the simulator at that level.
+torture prints a verdict for each run of a test: one per target and level, and one more on each emulator given by
+--emu or --qemu. If a test fails in tacemu, torture does not run it on the emulator at that level.
   PASS         the test exited with status 0
   FAIL         any other result, such as an internal compiler error, followed by the command's output
   UNSUPPORTED  cc rejected the test with a diagnostic, whose first error follows
@@ -40,14 +41,15 @@ option list, it accepts only -O<level>.
   { dg-do ACTION { target SELECTOR } }           skip the test unless the selector matches
   { dg-skip-if REASON { SELECTOR } [{ -O0 }] }   skip the test if the selector and the level match
   { dg-xfail-if REASON { SELECTOR } [{ -O0 }] }  expect a rejection if the selector and the level match
-A selector lists target triplets (e.g., pep10-*-*) and effective-target keywords. Only the runs added by --emu match the
-keyword `simulator`.
+A selector lists target triplets (e.g., pep10-*-*) and effective-target keywords. A run matches the selector if it
+matches any of these or, for a list joined by &&, all of them. Only the runs added by --emu and --qemu match the keyword
+`simulator`.
 
 With -c, a test with a dg-error directive for the target passes only if cc rejects it with a diagnostic. torture ignores
 the expected message and line.
 
-With -c, torture assembles each Pep/10 test and writes the IL of each rv32 test, since rv32 has no backend. It ignores
---emu and --each-pass.
+With -c, torture writes an object file for each test, using rv32i for the rv32 tests. It ignores --emu, --qemu
+and --each-pass.
 
 cc compiles each test with the -std flag of its dg-options or dg-additional-options. A test with
 dg-add-options stack_size also gets a definition of STACK_SIZE.
@@ -68,15 +70,18 @@ import sys
 import tempfile
 import typing
 
-from check import CHECKED_LEVELS, add_level_options, check_each_pass, interpret_program, simulate_program
+from check import (CHECKED_LEVELS, add_level_options, check_each_pass, interpret_program, run_rv32i_program,
+                   simulate_program)
 from libraries import TARGETS, add_libraries, set_libraries
 from manifest import Program
 from term import HERE, CommandFailed, add_pepp_term, run_pepp
 
 # The output of cc -dumpmachine, with the vendor inserted by GNU's config.sub.
 TRIPLETS = {"rv32": "riscv32-unknown-elf", "pep10": "pep10-unknown-elf"}
+EMULATOR_FLAGS = {"rv32": " --qemu", "pep10": " --emu"}
 HEADER = HERE / "torture.h"
-# The keywords of GCC's lib/target-supports.exp that do not match each target. Only the runs of --emu match simulator.
+# The keywords of GCC's lib/target-supports.exp that do not match each target. Only runs of --emu and --qemu match
+# simulator.
 MISSING_EFFECTIVE_TARGETS = {
     "rv32": {"freestanding", "int128", "llp64", "lp64", "simulator"},
     "pep10": {"freestanding", "int128", "int32", "int32plus", "llp64", "lp64", "ptr32plus", "simulator", "size20plus",
@@ -86,8 +91,8 @@ KNOWN_EFFECTIVE_TARGETS = set().union(*MISSING_EFFECTIVE_TARGETS.values())
 UNEXPECTED = {"FAIL", "UNSUPPORTED", "XPASS"}
 SKIPPED_EXIT = 77
 # Skips the function that cc's backend, or tacemu for an undefined symbol, prints before a message.
-ERROR = re.compile(r"^(?:.*?: error: (?:in function '[^']*': |@\S+ \^\S+: (?=@))?|(?=internal compiler error: ))(.*)",
-                   re.M)
+ERROR = re.compile(r"^(?:(?:.*?: )?error: (?:in function '[^']*': |@\S+ \^\S+: (?=@))?|(?=internal compiler error: ))"
+                   r"(.*)", re.M)
 STANDARD_FLAG = re.compile(r"-std=\w+")
 # The text of a Tcl list with braces nested up to three deep.
 TCL_LIST = r'(?:"[^"]*"|[^{}"])*'
@@ -110,7 +115,7 @@ class Run(typing.NamedTuple):
     simulator: bool
 
     def __str__(self):
-        return f"-march {self.target} -O{self.level}{' --emu' if self.simulator else ''}"
+        return f"-march {self.target} -O{self.level}{EMULATOR_FLAGS[self.target] if self.simulator else ''}"
 
     def missing_effective_targets(self):
         return MISSING_EFFECTIVE_TARGETS[self.target] - ({"simulator"} if self.simulator else set())
@@ -129,8 +134,9 @@ def is_rejection(failure):
 
 
 def is_link_error(failure):
-    """Returns true if ld reported an error, or tacemu reported a function without a definition."""
-    return bool(re.search(r"\bld exited with 1\n(.*\n)*?ld: |has no definition$", failure, re.M))
+    """Returns true if ld reported an error, or if cc or tacemu reported a function without a definition."""
+    pattern = r"\bld exited with 1\n(.*\n)*?ld: |^error: .*: undefined reference to `|has no definition$"
+    return bool(re.search(pattern, failure, re.M))
 
 
 def tcl_words(text):
@@ -146,13 +152,14 @@ def directives(source):
 
 
 def selects_run(selector, run):
-    """Returns true if the run matches the selector. Exits on &&, on ! except as the first word, and on a keyword absent
-    from MISSING_EFFECTIVE_TARGETS."""
+    """Returns true if the run matches the selector. Exits on a selector that torture does not support."""
     words = tcl_words(selector)
     if words == [selector]:
         if "-" in selector: return fnmatch.fnmatchcase(TRIPLETS[run.target], selector)
         elif selector in KNOWN_EFFECTIVE_TARGETS: return selector not in run.missing_effective_targets()
     elif words[0] == "!" and len(words) == 2: return not selects_run(words[1], run)
+    elif len(words) % 2 == 1 and words[1::2] == ["&&"] * (len(words) // 2):
+        return all(selects_run(word, run) for word in words[::2])
     elif "&&" not in words and "!" not in words: return any(selects_run(word, run) for word in words if word != "||")
     sys.exit(f"corpus: torture does not support the selector {selector}")
 
@@ -211,11 +218,12 @@ def test_flags(test):
 
 def compile_test(test, level, out, arguments):
     """Compiles the test at the level into the output directory. Returns the failure, or None."""
-    output = out / f"{test.name}.O{level}"
-    output_flags = ["-c", "-o", f"{output}.o"] if arguments.target == "pep10" else ["--emit-tac", f"{output}.pept"]
+    # cc has no backend for rv32, only for rv32i.
+    march = "rv32i" if arguments.target == "rv32" else arguments.target
+    flags = [f"-O{level}", *arguments.cc_args, "-march", march, "-c", "-o", out / f"{test.name}.O{level}.o"]
     failure = None
     try:
-        run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *arguments.cc_args, *output_flags, test.source], quiet=True)
+        run_pepp(arguments.pepp_term, ["cc", *flags, test.source], quiet=True)
     except CommandFailed as error:
         failure = str(error)
     if not expects_error(test, Run(arguments.target, level, simulator=False)): return failure
@@ -226,8 +234,9 @@ def compile_test(test, level, out, arguments):
 def steps(arguments):
     """Returns the checks to run per level, each paired with a flag set for the simulator."""
     if arguments.compile: return [(compile_test, False)]
-    elif arguments.each_pass: return [(check_each_pass, arguments.emu)]
-    return [(interpret_program, False), *([(simulate_program, True)] if arguments.emu else [])]
+    elif arguments.each_pass: return [(check_each_pass, arguments.emu or arguments.qemu)]
+    emulators = [(simulate_program, arguments.emu), (run_rv32i_program, arguments.qemu)]
+    return [(interpret_program, False), *(step for step in emulators if step[1])]
 
 
 def result_of(failure, expected):
@@ -271,6 +280,7 @@ def run_target(tests, target, out, arguments):
     include_flags = [] if arguments.compile else ["-include", HEADER]
     arguments.cc_args = ["-march", target, "-w", *include_flags, *arguments.cc_args]
     arguments.emu = arguments.emu and target == "pep10" and not arguments.compile
+    arguments.qemu = arguments.qemu and target == "rv32" and not arguments.compile
     set_libraries(out, target, arguments)
     verdicts, errors = collections.Counter(), collections.Counter()
     for test in tests:
@@ -284,7 +294,7 @@ def run_target(tests, target, out, arguments):
 
 
 def run_torture(arguments):
-    tests = [Program(name=file.stem, source=file, result=0, skip=None, benchmark=False) for file in arguments.files]
+    tests = [Program(name=file.stem, source=file, skip=None, benchmark=False) for file in arguments.files]
     with tempfile.TemporaryDirectory() as scratch:
         verdicts = set().union(*[run_target(tests, target, pathlib.Path(scratch, target), arguments)
                                  for target in arguments.targets or TARGETS])

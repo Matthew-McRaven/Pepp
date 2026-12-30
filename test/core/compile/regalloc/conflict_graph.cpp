@@ -132,3 +132,38 @@ define @f() {
                                               split_module, sources);
   CHECK_THROWS_AS(build_conflicts(split), std::logic_error);
 }
+
+TEST_CASE("Conflict graph of block parameters", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+  using namespace pepp::tc;
+  using tac::TmpID;
+  // %a, %x, %y and %n are TmpIDs 1 to 4. The parameters conflict with each other and with %a, live through the loop.
+  tac::Module module;
+  support::SourceFileTable sources;
+  const tac::Function &fn = parse_function(R"(target rv32
+form machine_ssa
+define @f(i32) {
+^start:
+  %a = copy $a0 : (i32) -> i32
+  jump ^loop(1, 2)
+
+^loop(%x: i32, %y: i32):
+  %n = add %x, %y : (i32, i32) -> i32
+  $a0 = copy %n : (i32) -> i32
+  brif %a, ^loop(%n, 3), ^done
+
+^done:
+  ret
+}
+)",
+                                           module, sources);
+  const tac::ControlFlowGraph flow(fn);
+  const std::vector<TmpID> tmps{TmpID{1}, TmpID{2}, TmpID{3}, TmpID{4}};
+  const auto graph = regalloc::build_tmp_conflict_graph(
+      fn, regalloc::build_instruction_cfg(fn), regalloc::InstructionLiveness(fn, tac::Liveness(fn, flow)), tmps);
+  const std::vector<std::vector<u32>> neighbors{{1, 2, 3}, {0, 2}, {0, 1}, {0}};
+  for (u32 position = 0; position < neighbors.size(); ++position)
+    CHECK(std::ranges::equal(graph.neighbors(position), neighbors[position]));
+  // The back edge copies %n to %x.
+  const auto hints = regalloc::find_copy_hints(fn, tac::LoopInfo(fn, flow), tmps);
+  CHECK(hints == std::vector<std::vector<u32>>{{}, {3}, {}, {1}});
+}

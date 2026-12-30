@@ -32,3 +32,4 @@ if(NOT IOS)
 endif()
 
 pepp_add_run_tests(binutils)
+pepp_add_qemu_tests(binutils)

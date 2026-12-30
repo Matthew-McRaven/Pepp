@@ -76,15 +76,35 @@ TEST_CASE("Merge RISC-V attributes", "[scope:core][scope:core.link][kind:unit][a
       file("d.o", {{arch, "rv64i2p1"}}),
       {"e.o", 0, malformed}};
   Diagnostics diagnostics;
-  // The files disagree on priv_spec, so the merge sets 0, which the writer omits.
   CHECK(merge_riscv_attributes(diagnostics, files) ==
         Attributes{
-            {arch, "rv32i2p1_m2p0_zmmul1p0"}, {stack_align, u64{16}}, {priv_spec, u64{0}}, {unaligned_access, u64{1}}});
+            {arch, "rv32i2p1_m2p0_zmmul1p0"}, {stack_align, u64{16}}, {priv_spec, u64{1}}, {unaligned_access, u64{1}}});
   CHECK(messages_in(diagnostics) == std::vector<std::pair<std::string, std::string>>{
+                                        {"b.o", "uses a different version of the privileged specification"},
                                         {"c.o", "uses a 4-byte stack alignment but the output uses 16 bytes"},
                                         {"c.o", "unknown RISCV ABI object attribute 40"},
                                         {"d.o", "ABI requires '-march=rv32'"},
                                         {"e.o", "ignoring .riscv.attributes: unknown attributes version"}});
-  CHECK(diagnostics.count(Severity::Error) == 2);
+  CHECK(diagnostics.count(Severity::Error) == 3);
   CHECK(merge_riscv_attributes(diagnostics, std::vector<RISCVFileInfo>{{"none.o"}}).empty());
+
+  // An output of nullopt means the two files are incompatible.
+  struct Case {
+    RISCVAttributeTag tag;
+    u64 first, second;
+    std::optional<u64> output;
+  };
+  const Case cases[] = {{AtomicABI, 0, 3, 3}, {AtomicABI, 1, 2, 1},  {AtomicABI, 1, 3, {}},
+                        {AtomicABI, 2, 3, 3}, {X3RegUsage, 0, 3, 3}, {X3RegUsage, 1, 2, {}}};
+  for (const auto &[tag, first, second, output] : cases) {
+    CAPTURE(to_underlying(tag), first, second);
+    for (const auto &[a, b] : {std::pair{first, second}, std::pair{second, first}}) {
+      Diagnostics errors;
+      const std::vector<RISCVFileInfo> pair{file("a.o", {{to_underlying(tag), a}}),
+                                            file("b.o", {{to_underlying(tag), b}})};
+      const auto merged = merge_riscv_attributes(errors, pair);
+      CHECK(errors.count(Severity::Error) == (output ? 0 : 1));
+      if (output) CHECK(merged == Attributes{{to_underlying(tag), *output}});
+    }
+  }
 }

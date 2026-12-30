@@ -59,12 +59,13 @@ using enum pepp::tc::expr::Signedness;
 }
 
 // Returns the bytes as source text, escaping each backslash, each unprintable byte, and each delimiting quote.
-std::string escaped(std::string_view bytes, char delimiter) {
+std::string escaped(std::string_view bytes, char delimiter, bits::NumericEscapes numeric) {
   std::string out;
   for (auto byte : bytes) {
-    // byte_to_escaped() prints quotes raw, so escape the delimiting quote first.
+    // byte_to_escaped() and byte_to_gas_escaped() print quotes raw, so escape the delimiting quote first.
     if (byte == delimiter) out += '\\';
-    bits::byte_to_escaped(byte, std::back_inserter(out));
+    if (numeric == bits::NumericEscapes::Gas) bits::byte_to_gas_escaped(byte, std::back_inserter(out));
+    else bits::byte_to_escaped(byte, std::back_inserter(out));
   }
   return out;
 }
@@ -120,8 +121,8 @@ u32 pepp::tc::asmb::serialize(const Operand &operand, const core::symbol::LeafTa
   return std::visit(f, operand);
 }
 
-std::string pepp::tc::asmb::to_string(const Operand &operand) {
-  const auto f = [](const auto &n) -> std::string {
+std::string pepp::tc::asmb::to_string(const Operand &operand, bits::NumericEscapes numeric) {
+  const auto f = [numeric](const auto &n) -> std::string {
     using T = std::decay_t<decltype(n)>;
     if constexpr (std::is_same_v<T, std::monostate>) return std::string{};
     else if constexpr (std::is_same_v<T, Register>) return fmt::format("{}", n.number);
@@ -130,13 +131,13 @@ std::string pepp::tc::asmb::to_string(const Operand &operand) {
       else if (n.radix == Radix::UnsignedDecimal) return fmt::format("{:d}", n.value);
       else if (n.radix == Radix::Hexadecimal) return fmt::format("0x{:0{}X}", n.value, 2 * n.size);
       const auto character = static_cast<char>(n.value);
-      return fmt::format("'{}'", escaped(std::string_view(&character, 1), '\''));
+      return fmt::format("'{}'", escaped(std::string_view(&character, 1), '\'', bits::NumericEscapes::TwoHexDigits));
     } else if constexpr (std::is_same_v<T, SymbolReference>) {
       const auto &[symbol, addend] = n.target;
       if (addend == 0) return std::string(symbol->name);
       return fmt::format("{}{:+d}", symbol->name, addend);
     } else if constexpr (std::is_same_v<T, Expression>) return expr::to_infix(*n.tree);
-    else return fmt::format("\"{}\"", escaped(n.bytes, '"'));
+    else return fmt::format("\"{}\"", escaped(n.bytes, '"', numeric));
   };
   return std::visit(f, operand);
 }

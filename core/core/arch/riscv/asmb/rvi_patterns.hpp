@@ -125,6 +125,10 @@ static const auto SNEZ = MnemonicDescriptor::R(RV32I_OP, 0b011, 0b000'0000).with
 static const auto SLTZ = MnemonicDescriptor::R(RV32I_OP, 0b010, 0b000'0000).with_operand(_RD, _RS1).with_rs2(0);
 // set if > 0: sgtz rd, rs -> slt rd, x0, rs
 static const auto SGTZ = MnemonicDescriptor::R(RV32I_OP, 0b010, 0b000'0000).with_operand(_RD, _RS2).with_rs1(0);
+// set if >: sgt rd, rs1, rs2 -> slt rd, rs2, rs1
+static const auto SGT = MnemonicDescriptor::R(RV32I_OP, 0b010, 0b000'0000).with_operand(_RD, _RS2, _RS1);
+// set if > unsigned: sgtu rd, rs1, rs2 -> sltu rd, rs2, rs1
+static const auto SGTU = MnemonicDescriptor::R(RV32I_OP, 0b011, 0b000'0000).with_operand(_RD, _RS2, _RS1);
 // branch if equal to 0: beqz rs, offset -> beq rs, x0, offset
 static const auto BEQZ = MnemonicDescriptor::B(RV32I_BRANCH, 0b000).with_operand(_RS1, _IMM).with_rs2(0);
 // branch if not equal to 0: bnez rs, offset -> bne rs, x0, offset

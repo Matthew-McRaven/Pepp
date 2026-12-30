@@ -18,6 +18,6 @@ define @scalars\(%n: i16, \.\.\.\) -> i64 \{
   store %6, %copy : \(i16, i16\) -> \(\)
   %7 = load %5 : \(i16\) -> i64
 #...
-  %1 = call @record\(%t, %0, @\.str\) : \(i16 \{byval = !struct\.triple\}, i16, i16, \.\.\.\) -> i16
-  %2 = call @scalars\(1, 2\) : \(i16, i64, \.\.\.\) -> i64
+  %1 = call @record\(%t, %0, @\.str\) : \(\.\.\., i16 \{byval = !struct\.triple\}, i16, i16\) -> i16
+  %2 = call @scalars\(1, 2\) : \(i16, \.\.\., i64\) -> i64
 #...

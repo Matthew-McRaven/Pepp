@@ -48,6 +48,7 @@ std::string pepp::tc::asmb_riscv::format_as_columns(const std::string &col0, con
 namespace {
 using namespace pepp::tc;
 using pepp::tc::asmb_riscv::IntegerInstruction;
+constexpr auto numeric_escapes = bits::NumericEscapes::Gas;
 
 // RISC-V comments run to end of line after '#', per the lexer's line_comment_leader.
 std::string comment_of(const MachineIR *line) {
@@ -159,7 +160,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const LiteralDirective *line) {
   case Which::Byte4: dot = ".word"; break;
   case Which::Address2: throw std::logic_error("Invalid LiteralDirective kind");
   }
-  text = format_as_columns(::symbol_of(line), dot, line->argument.string(), ::comment_of(line));
+  text = format_as_columns(::symbol_of(line), dot, line->argument.string(numeric_escapes), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const BlockDirective *line) {
@@ -204,7 +205,7 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const InlineMacroDefinition *lin
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const FileDirective *line) {
-  text = format_as_columns("", ".file", line->operands(), ::comment_of(line));
+  text = format_as_columns("", ".file", line->operands(numeric_escapes), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const LocDirective *line) {
@@ -235,12 +236,13 @@ void pepp::tc::asmb_riscv::SourceVisitor::visit(const OptionDirective *line) {
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const AttributeDirective *line) {
-  text = format_as_columns("", ".attribute", fmt::format("{}, {}", line->name, asmb::to_string(line->value)),
+  text = format_as_columns("", ".attribute",
+                           fmt::format("{}, {}", line->name, asmb::to_string(line->value, numeric_escapes)),
                            ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const IdentDirective *line) {
-  text = format_as_columns("", ".ident", asmb::to_string(line->text), ::comment_of(line));
+  text = format_as_columns("", ".ident", asmb::to_string(line->text, numeric_escapes), ::comment_of(line));
 }
 
 void pepp::tc::asmb_riscv::SourceVisitor::visit(const CommonDirective *line) {

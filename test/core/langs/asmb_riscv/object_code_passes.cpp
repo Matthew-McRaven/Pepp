@@ -269,7 +269,8 @@ TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][
   using namespace pepp::tc;
   using enum asmb::ObjectCodeError::UnaryError;
   // Changing the flags of a special section only warns.
-  auto result = assemble<RISCVDriverOptions>("nop\n.section .text, \"awx\"\nnop\n.section .comment\n.byte 1\n");
+  auto result = assemble<RISCVDriverOptions>("nop\n.section .text, \"awx\"\nnop\n.section .comment\n.byte 1\n"
+                                             ".section .rodata1\n.byte 1\n.section .data1\n.byte 1\n");
   REQUIRE(asmb_test::diagnostics_in(result.diagnostics) ==
           std::vector<std::string>{"2: " + asmb::ObjectCodeError::to_string(Section_FlagsChanged, ".text")});
   CHECK(result.diagnostics.count(Severity::Error) == 0);
@@ -281,6 +282,8 @@ TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][
         };
         CHECK(flags(".text") == (bits::to_underlying(SHF_ALLOC) | bits::to_underlying(SHF_EXECINSTR)));
         CHECK(flags(".comment") == 0);
+        CHECK(flags(".rodata1") == bits::to_underlying(SHF_ALLOC));
+        CHECK(flags(".data1") == (bits::to_underlying(SHF_ALLOC) | bits::to_underlying(SHF_WRITE)));
       },
       result.elf()->elf);
   const auto changed = assemble<RISCVDriverOptions>(".section .a, \"a\"\n.word 1\n.section .a, \"aw\"\n");
@@ -297,9 +300,9 @@ TEST_CASE("RISCV ASM idents", "[scope:core][scope:core.langs][kind:unit][arch:rv
 TEST_CASE("RISCV ASM aliases", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
   using namespace pepp::tc;
   using enum pepp::bts::SymbolType;
-  // The chain of aliases crosses sections and precedes its target.
+  // The chain of aliases crosses sections and precedes its target. The label f is an alias of g.
   auto result = assemble<RISCVDriverOptions>("nop\n.set a, b + 4\n.set b, f + 4\n.set here, . + 8\nnop\n.data\n"
-                                             ".type f, @function\n.word 0\nf: .word 0\n.size f, 4\n");
+                                             ".type f, @function\n.word 0\nf:\ng: .word 0\n.size f, 4\n");
   REQUIRE(result.ok());
   auto symbols = symbols_of(result);
   CHECK(symbols["f"] == SymbolFields{4, 4, STT_FUNC, symbols["f"].section});
@@ -410,7 +413,7 @@ addi x1, x1, %lo(data + 8)
 sw x1, %lo(data)(x2)
 .Lhi: auipc x1, %pcrel_hi(data)
 addi x1, x1, %pcrel_lo(.Lhi)
-sw x1, %pcrel_lo(.Lhi)(x2)
+sw x1, %pcrel_lo(.Lhi+4)(x2)
 .word ext
 lui x1, %hi(k)
 .Lunused: nop
@@ -426,10 +429,14 @@ data: .word 0)");
     };
     // A constant (k) generates no relocations
     const std::vector<Expected> expected{
-        {0, R_RISCV_BRANCH, ".Lhi", 0},      {4, R_RISCV_JAL, "ext", 4},
-        {8, R_RISCV_HI20, "data", 0},        {12, R_RISCV_LO12_I, "data", 8},
-        {16, R_RISCV_LO12_S, "data", 0},     {20, R_RISCV_PCREL_HI20, "data", 0},
-        {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0}, {28, R_RISCV_PCREL_LO12_S, ".Lhi", 0},
+        {0, R_RISCV_BRANCH, ".Lhi", 0},
+        {4, R_RISCV_JAL, "ext", 4},
+        {8, R_RISCV_HI20, "data", 0},
+        {12, R_RISCV_LO12_I, "data", 8},
+        {16, R_RISCV_LO12_S, "data", 0},
+        {20, R_RISCV_PCREL_HI20, "data", 0},
+        {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0},
+        {28, R_RISCV_PCREL_LO12_S, ".Lhi", 4},
         {32, R_RISCV_32, "ext", 0},
     };
     const auto &relocations = result.code.relocations.at(0);
@@ -446,7 +453,7 @@ data: .word 0)");
     CHECK((word(result, 0) >> 25 == 0 && ((word(result, 0) >> 7) & 0x1F) == 20));     // B-type, .Lhi is 20 ahead
     CHECK(word(result, 20) >> 12 == 2);                                               // U-type imm
     CHECK(word(result, 24) >> 20 == 0x800);                                           // I-type imm[11:0]
-    CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 0)); // S-type imm[11:5], imm[4:0]
+    CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 4)); // S-type imm[11:5], imm[4:0]
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
     auto written =
@@ -482,24 +489,24 @@ data: .word 0)");
   }
   SECTION("Symbol differences") {
     // Labels in one section still need relocations as. Eventual linker relaxation can move them.
-    const char *source = R"(a: nop
+    const char *source = R"(.La: nop
 b: nop
-.word b - a
+.word b - .La
 .word d - b + 8
 .word ext - .
 .word b + 4 - .
-.half ext - a
+.half ext - .La
 .byte d - ext
-.byte b - a
+.byte b - .La
 .data
 d: .word 0)";
-    const auto object = assemble(source);
+    auto object = assemble(source);
     REQUIRE(object.diag.count() == 0);
     const std::vector<std::tuple<u32, pepp::bts::RelocationsRISCV, std::string, i64>> expected{
-        {8, R_RISCV_ADD32, "b", 0},    {8, R_RISCV_SUB32, "a", 0},       {12, R_RISCV_ADD32, "d", 8},
+        {8, R_RISCV_ADD32, "b", 0},    {8, R_RISCV_SUB32, ".La", 0},     {12, R_RISCV_ADD32, "d", 8},
         {12, R_RISCV_SUB32, "b", 0},   {16, R_RISCV_32_PCREL, "ext", 0}, {20, R_RISCV_32_PCREL, "b", 4},
-        {24, R_RISCV_ADD16, "ext", 0}, {24, R_RISCV_SUB16, "a", 0},      {26, R_RISCV_ADD8, "d", 0},
-        {26, R_RISCV_SUB8, "ext", 0},  {27, R_RISCV_ADD8, "b", 0},       {27, R_RISCV_SUB8, "a", 0},
+        {24, R_RISCV_ADD16, "ext", 0}, {24, R_RISCV_SUB16, ".La", 0},    {26, R_RISCV_ADD8, "d", 0},
+        {26, R_RISCV_SUB8, "ext", 0},  {27, R_RISCV_ADD8, "b", 0},       {27, R_RISCV_SUB8, ".La", 0},
     };
     const auto &relocations = object.code.relocations.at(0);
     REQUIRE(relocations.size() == expected.size());
@@ -516,6 +523,11 @@ d: .word 0)";
     std::vector<u8> fields(20, 0);
     fields[12] = 0xF4, fields[13] = fields[14] = fields[15] = 0xFF;
     CHECK(std::ranges::equal(object.code.section_slices.at(0).get(8, 20), fields));
+    // GNU ld adds the addend of an R_RISCV_SUB32, so the relocation keeps its label.
+    auto elf =
+        asmb_riscv::to_elf(object.split.grouped_ir, object.addresses, object.code, *object.context->symbol_table());
+    const auto bytes = elf_bytes(elf);
+    CHECK(!std::ranges::search(bytes, std::string_view(".La")).empty());
   }
   SECTION("Far branches") {
     // A target in another section or undefined is at an unknown distance, so the branch becomes the inverted branch
@@ -541,6 +553,14 @@ d: .word 0)";
       CHECK(relocations[it].target.symbol->name == symbol);
     }
   }
+  SECTION("Branches to a weak symbol") {
+    // The linker may override n with a definition out of range.
+    const auto object = assemble(".weak n\nbeq x1, x2, n\nn: nop");
+    REQUIRE(object.diag.count() == 0);
+    const auto &relocations = object.code.relocations.at(0);
+    REQUIRE(relocations.size() == 1);
+    CHECK((relocations[0].section_offset == 4 && relocations[0].type == bits::to_underlying(R_RISCV_JAL)));
+  }
   SECTION("Branches beyond 4 KiB in one section") {
     // The branch to m is in range until the branch after it becomes far. A branch reaches 4096 bytes back.
     const auto object = assemble("beq x1, x2, m\nbeq x1, x2, n\n.skip 4084\nm: nop\nq: .skip 4096\n"
@@ -555,6 +575,11 @@ d: .word 0)";
       offsets.emplace_back(relocation.section_offset, relocation.type);
     const auto jal = bits::to_underlying(R_RISCV_JAL), branch = bits::to_underlying(R_RISCV_BRANCH);
     CHECK(offsets == std::vector<std::pair<u32, u32>>{{4, jal}, {12, jal}, {8200, branch}, {8208, jal}});
+  }
+  SECTION("Load immediate") {
+    const auto load = assemble("li x1, 0xFFFFFFFF"), add = assemble("addi x1, x0, -1");
+    REQUIRE((load.diag.count() == 0 && add.diag.count() == 0));
+    CHECK((load.code.section_slices.at(0).size() == 4 && word(load, 0) == word(add, 0)));
   }
   SECTION("Calls in an object file") {
     // The R_RISCV_CALL_PLT covers both the auipc and the jalr.

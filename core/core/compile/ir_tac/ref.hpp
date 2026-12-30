@@ -28,6 +28,12 @@ enum class RefKind : u8 {
   Con,
   // A call site in the function.
   Call,
+  // A physical register of the target.
+  Reg,
+  // The address of a stack slot of the function.
+  Slot,
+  // A memory operand of the function.
+  Mem,
 };
 
 // The index of a function's temporary. Zero is null.
@@ -36,6 +42,12 @@ using TmpID = bts::OpaqueHandle<struct TmpTag, u32>;
 using ConID = bts::OpaqueHandle<struct ConTag, u32>;
 // The index of a call site in a function.
 using CallID = bts::OpaqueHandle<struct CallTag, u32>;
+// The number of a physical register in the target's instruction set. Zero is a register, not null.
+using RegID = bts::OpaqueHandle<struct RegTag, u32>;
+// The index of a function's stack slot. Zero is null.
+using SlotID = bts::OpaqueHandle<struct SlotTag, u32>;
+// The index of a memory operand in a function. Zero is null.
+using MemID = bts::OpaqueHandle<struct MemTag, u32>;
 // The index of an aggregate type in a module. Zero is null.
 using TypeID = bts::OpaqueHandle<struct TypeTag, u32>;
 
@@ -52,12 +64,17 @@ struct Ref {
   static constexpr Ref tmp(TmpID id) noexcept { return Ref{RefKind::Tmp, id.value}; }
   static constexpr Ref con(ConID id) noexcept { return Ref{RefKind::Con, id.value}; }
   static constexpr Ref call(CallID id) noexcept { return Ref{RefKind::Call, id.value}; }
+  static constexpr Ref reg(RegID id) noexcept { return Ref{RefKind::Reg, id.value}; }
+  static constexpr Ref slot(SlotID id) noexcept { return Ref{RefKind::Slot, id.value}; }
+  static constexpr Ref mem(MemID id) noexcept { return Ref{RefKind::Mem, id.value}; }
   // Must only be called on a Tmp ref.
   constexpr TmpID tmp_id() const noexcept { return TmpID{index}; }
   // Must only be called on a Con ref.
   constexpr ConID con_id() const noexcept { return ConID{index}; }
   // Must only be called on a Call ref.
   constexpr CallID call_id() const noexcept { return CallID{index}; }
+  // Must only be called on a Reg ref.
+  constexpr RegID reg_id() const noexcept { return RegID{index}; }
 };
 
 // Con index 0 is reserved for undef, and index 1 for zero.

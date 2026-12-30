@@ -205,6 +205,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   define("__BYTE_ORDER__", layout.byte_order == bits::Order::BigEndian ? "4321" : "1234");
 
   define("__CHAR_BIT__", "8");
+  define("__BIGGEST_ALIGNMENT__", fmt::to_string(layout.max_align));
   define("__SIZEOF_SHORT__", fmt::to_string(layout.short_t.size));
   define("__SIZEOF_INT__", fmt::to_string(layout.int_t.size));
   define("__SIZEOF_LONG__", fmt::to_string(layout.long_t.size));

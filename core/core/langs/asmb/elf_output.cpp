@@ -89,14 +89,20 @@ struct WrittenSymbols {
   std::vector<u32> section; // Section symbol index in symtab for each section header index or 0 if non-existent.
 };
 
-// True if a relocation type must not be re-written as section-relative offset.
-// An R_RISCV_PCREL_LO12's symbol must be its auipc's label, because linkers find the paired R_RISCV_PCREL_HI20 at the
-// label's address.
+// Returns true if a relocation must keep its symbol rather than become a section symbol plus an offset.
 bool no_rewrite_relative(ElfMachineType machine, u32 type) {
-  using RV = RelocationsRISCV;
-  const auto riscv = static_cast<RV>(type);
-  return machine == ElfMachineType::EM_RISCV &&
-         (riscv == RV::R_RISCV_PCREL_LO12_I || riscv == RV::R_RISCV_PCREL_LO12_S);
+  if (machine != ElfMachineType::EM_RISCV) return false;
+  using enum RelocationsRISCV;
+  switch (static_cast<RelocationsRISCV>(type)) {
+  // Linkers find the paired R_RISCV_PCREL_HI20 at the address of this symbol.
+  case R_RISCV_PCREL_LO12_I: [[fallthrough]];
+  case R_RISCV_PCREL_LO12_S: return true;
+  // GNU ld adds the addend of these relocations instead of subtracting it.
+  case R_RISCV_SUB8: [[fallthrough]];
+  case R_RISCV_SUB16: [[fallthrough]];
+  case R_RISCV_SUB32: return true;
+  default: return false;
+  }
 }
 
 // Symbols that must not be replaced with section-relative relocation entries.

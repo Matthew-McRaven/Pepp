@@ -24,4 +24,7 @@ namespace pepp::tc::tac {
 // PHIElimination, and moves integer comparisons into brifs. Adds blocks on edges where needed, and removes nops.
 void destruct_ssa(Function &fn);
 
+// Moves an integer cmp into its block's brif if the brif is the only use of the result.
+void move_comparisons(Function &fn);
+
 } // namespace pepp::tc::tac

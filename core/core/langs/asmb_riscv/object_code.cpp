@@ -26,6 +26,7 @@
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
@@ -52,21 +53,29 @@ struct SpecialSection {
 constexpr auto special_sections = std::to_array<SpecialSection>({
     {".bss", {.r = true, .w = true, .z = true}},
     {".data", {.r = true, .w = true}},
+    {".data1", {.r = true, .w = true}},
     {".fini", {.r = true, .x = true}},
     {".fini_array", {.r = true, .w = true}},
     {".init", {.r = true, .x = true}},
     {".init_array", {.r = true, .w = true}},
     {".preinit_array", {.r = true, .w = true}},
     {".rodata", {.r = true}},
+    {".rodata1", {.r = true}},
     {".text", {.r = true, .x = true}},
 });
+
+// Returns the name without the suffix starting at a second dot (e.g., .data for .data.x).
+std::string_view without_suffix(std::string_view name) { return name.substr(0, name.find('.', 1)); }
 } // namespace
 
 std::optional<pepp::tc::SectionFlags> pepp::tc::asmb_riscv::special_section_flags(std::string_view name) {
-  // Drop the suffix starting at a second dot (e.g., .data.x becomes .data).
-  const auto base = name.substr(0, name.find('.', 1));
-  const auto it = std::ranges::find(special_sections, base, &SpecialSection::name);
+  const auto it = std::ranges::find(special_sections, without_suffix(name), &SpecialSection::name);
   return it == special_sections.end() ? std::nullopt : std::optional<SectionFlags>(it->flags);
+}
+
+bool pepp::tc::asmb_riscv::is_thread_local_section(std::string_view name) {
+  const auto base = without_suffix(name);
+  return base == ".tdata" || base == ".tbss";
 }
 
 std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(DiagnosticTable &diag, asmb::Context &ctx,
@@ -231,15 +240,16 @@ std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::Machin
   return target && target->symbol->is_constant() ? std::nullopt : target;
 }
 
-// Mark as far each branch to an undefined symbol or another section, since only the linker knows its distance.
+// Mark as far each branch whose distance only the linker knows, since it may override a weak definition.
 void mark_unresolved_branches(
     std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
     const pepp::core::symbol::LeafTable &symtab) {
   for (auto &[desc, ir] : prog)
     for (auto *line : ir)
       if (const auto target = branch_target(*line, symtab); target)
-        static_cast<IntegerInstruction &>(*line).far =
-            target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
+        static_cast<IntegerInstruction &>(*line).far = target->symbol->is_undefined() ||
+                                                       target->symbol->binding == pepp::core::symbol::Binding::Weak ||
+                                                       target->symbol->section_index != desc.section_index;
 }
 
 // Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.
@@ -401,11 +411,12 @@ constexpr auto fixup_rules = std::to_array<FixupRule>({
     {IRFormat::U, {call_of_constant_plus_symbol, "%call_plt"}, RV::R_RISCV_CALL_PLT},
     {IRFormat::I, {call_of_symbol, "%lo"}, RV::R_RISCV_LO12_I},
     {IRFormat::I, {call_of_constant_plus_symbol, "%lo"}, RV::R_RISCV_LO12_I},
-    // %pcrel symbol is the address of the initial auipc containing %pcrel_hi.
     {IRFormat::I, {call_of_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_I},
+    {IRFormat::I, {call_of_constant_plus_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_I},
     {IRFormat::S, {call_of_symbol, "%lo"}, RV::R_RISCV_LO12_S},
     {IRFormat::S, {call_of_constant_plus_symbol, "%lo"}, RV::R_RISCV_LO12_S},
     {IRFormat::S, {call_of_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_S},
+    {IRFormat::S, {call_of_constant_plus_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_S},
     // Only a word may hold an address, while any data may hold a difference.
     {IRFormat::Word, symbol_pattern, RV::R_RISCV_32},
     {IRFormat::Word, constant_plus_symbol_pattern, RV::R_RISCV_32},
@@ -499,10 +510,10 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
     return static_cast<u32>(symbol.symbol->value->value()() + symbol.addend - from);
   };
   switch (type) {
-  // The linker computes a %pcrel_lo from its auipc's %pcrel_hi, so the symbol must be such an auipc.
+  // The symbol must address the auipc holding the %pcrel_hi, since the linker adds the constant to its value.
   case R_RISCV_PCREL_LO12_I: [[fallthrough]];
   case R_RISCV_PCREL_LO12_S: {
-    const auto auipc = target.symbol->is_undefined() ? 0 : target.symbol->value->value()() + target.addend;
+    const auto auipc = target.symbol->is_undefined() ? 0 : target.symbol->value->value()();
     const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
     if (!hi) {
       const auto message =
@@ -510,11 +521,10 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
       diag.add_message(line.location, message, Severity::Error);
       return std::nullopt;
     }
-    return known(*hi) ? distance(*hi, auipc) & 0xFFF : 0;
+    return known(*hi) ? (distance(*hi, auipc) + target.addend) & 0xFFF : 0;
   }
-  // An auipc holds the upper 20 bits, rounded up when the lower 12 bits will sign-extend negative.
   case R_RISCV_CALL_PLT: [[fallthrough]];
-  case R_RISCV_PCREL_HI20: return known(target) ? ((distance(target, address) + 0x800) >> 12) & 0xF'FFFF : 0;
+  case R_RISCV_PCREL_HI20: return known(target) ? riscv::hi20(distance(target, address)) : 0;
   case R_RISCV_BRANCH: [[fallthrough]];
   case R_RISCV_JAL: [[fallthrough]];
   case R_RISCV_32_PCREL: return known(target) ? distance(target, address) : 0;
@@ -737,9 +747,11 @@ void pepp::tc::asmb_riscv::copy_symbol_attributes(std::span<MachineIR *const> pr
   for (const auto *line : prog) {
     if (line->type() != EquateDirective::TYPE) continue;
     auto &entry = *line->typed_attribute<SymbolDeclaration>()->entry;
-    const auto &target = core::symbol::aliased_symbol(entry);
-    if (!entry.type) entry.type = target.type;
-    if (!entry.size) entry.size = target.size;
+    // A label directly before another is an alias of it, so the end of a chain may lack a type or size.
+    for (const auto *alias = as_alias(entry); alias; alias = as_alias(*alias->symbol_pointer)) {
+      if (!entry.type) entry.type = alias->symbol_pointer->type;
+      if (!entry.size) entry.size = alias->symbol_pointer->size;
+    }
   }
 }
 

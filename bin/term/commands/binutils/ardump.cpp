@@ -27,7 +27,7 @@ namespace {
 using namespace pepp::bts;
 
 void report(const ArchiveError &error) {
-  std::cout << fmt::format("error at 0x{:x}: {}\n", error.offset, ArchiveError::to_string(error.code));
+  std::cerr << fmt::format("error at 0x{:x}: {}\n", error.offset, ArchiveError::to_string(error.code));
 }
 } // namespace
 
@@ -45,6 +45,8 @@ int ArDumpTask::run() {
   // Walk the members first, so symbols can name the member they point to.
   std::vector<PackedArMember> members;
   std::optional<ArchiveError> error;
+  // Keep printing after an error, but exit non-0.
+  bool ok = true;
   for (const auto &member : archive->members()) {
     if (!member) {
       error = member.error();
@@ -63,6 +65,7 @@ int ArDumpTask::run() {
     for (const auto &symbol : archive->symbols()) {
       if (!symbol) {
         report(symbol.error());
+        ok = false;
         break;
       }
       std::cout << fmt::format("  {:>8x} {:>8x}  {:<24} {}\n", symbol->entry_offset, symbol->header_offset,
@@ -96,7 +99,7 @@ int ArDumpTask::run() {
 
   if (error) {
     report(*error);
-    return 1;
+    ok = false;
   }
-  return 0;
+  return ok ? 0 : 1;
 }

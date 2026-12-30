@@ -5,6 +5,7 @@
 #include <span>
 #include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/arch/riscv/isa/rv_instruction.hpp"
+#include "core/arch/riscv/isa/rv_instruction_list.hpp"
 #include "core/arch/riscv/isa/rvi.hpp"
 #include "core/integers.h"
 #include "flat/flat_multiset.hpp"
@@ -142,6 +143,9 @@ struct MnemonicNameCompare {
 // Errors while parsing a mnemonic will be reported against the last match.
 using MnemonicSet = fc::vector_multiset<Mnemonic, MnemonicNameCompare>;
 extern const MnemonicSet string_to_mnemonic;
+
+// Returns the mnemonic taking every operand of the operation (e.g., `jal rd, offset`, not `jal offset`).
+const Mnemonic &find_mnemonic(RvOp op);
 
 template <> InstructionR MnemonicDescriptor::encode<InstructionR>(Values) const;
 template <> InstructionI MnemonicDescriptor::encode<InstructionI>(Values) const;

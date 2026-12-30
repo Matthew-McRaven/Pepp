@@ -212,6 +212,8 @@ private:
   u16 _ptr_size;
 };
 
+// Returns null unless the symbol is an alias.
+const AliasValue *as_alias(const Entry &entry) noexcept;
 // Returns the symbol ending a chain of aliases.
 const Entry &aliased_symbol(const Entry &entry) noexcept;
 }; // namespace pepp::core::symbol

@@ -72,12 +72,17 @@ std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lo
   return Expression{.tree = arena.make<expr::Tree>(tree), .default_type = default_type, .size = size};
 }
 
-pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, std::string_view text) {
+pepp::tc::asmb::String pepp::tc::asmb::string_operand(bts::ObjectArena &arena, std::string_view text,
+                                                      bits::NumericEscapes numeric) {
   std::string bytes;
-  for (auto it = text.begin(); it != text.end();) {
-    u8 byte = 0;
-    if (!bits::characters_to_byte(it, text.end(), byte)) throw std::logic_error("Invalid escape sequence in string");
-    bytes.push_back(static_cast<char>(byte));
+  while (!text.empty()) {
+    const auto length = text[0] == '\\' ? bits::escape_length(text, numeric) : 1;
+    const auto element = text.substr(0, length);
+    const auto byte = length > 1 && numeric == bits::NumericEscapes::Gas ? bits::gas_escape_value(element)
+                                                                         : bits::escaped_to_byte(element);
+    if (!byte) throw std::logic_error("Invalid escape sequence in string");
+    bytes.push_back(static_cast<char>(*byte));
+    text.remove_prefix(length);
   }
   return String{arena.copy_text(bytes)};
 }

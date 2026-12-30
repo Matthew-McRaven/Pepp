@@ -49,7 +49,8 @@ CHECK_AND_COUNT_HELP = """\
 Arguments after -- go to cc. Don't pass -c, -S or -o, since check and count choose cc's outputs. Both link each
 program's IL with core/crt/libc, compiled to IL at -O2 without the flags after --. Each run compiles the library
 once, unless check gets --libraries. check and count run the pepp-term given by --pepp-term, PEPP_TERM or PATH. In
-`scripts/fuzz shell`, PATH holds the fuzz build's. check and count run a skipped program only if it is named.
+`scripts/fuzz shell`, PATH holds the fuzz build's. count runs a skipped program only if it is named, and check never
+does.
 """
 
 

@@ -58,7 +58,9 @@ FunctionInfo arrange_free_function_type(ModuleState &state, const FunctionType &
 FunctionInfo arrange_free_function_call(ModuleState &state, const FunctionType &type,
                                         std::span<const Expression *const> arguments, SourceSite site) {
   FunctionInfo info = arrange_free_function_type(state, type, site);
-  for (const Expression *argument : arguments.subspan(info.params.size()))
+  const auto unnamed = arguments.subspan(info.params.size());
+  info.unnamed_params = static_cast<u32>(unnamed.size());
+  for (const Expression *argument : unnamed)
     info.params.push_back(classify_argument_type(state, argument->type.type, argument->site));
   return info;
 }

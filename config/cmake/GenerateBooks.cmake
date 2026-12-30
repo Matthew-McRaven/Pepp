@@ -138,5 +138,6 @@ pepp_embed_archive(
   "${PROJECT_SOURCE_DIR}/core/crt/compiler-rt"
   "${PROJECT_SOURCE_DIR}/core/crt/libc"
   "${PROJECT_SOURCE_DIR}/core/crt/pep10"
+  "${PROJECT_SOURCE_DIR}/core/crt/riscv"
   DEPENDS
   ${_pepp_crt_files})

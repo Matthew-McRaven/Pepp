@@ -61,8 +61,8 @@ TEST_CASE("C lowering reaches a member at its offset in the record",
     // The last statements of copy discard an array, two records and a void call. Each only has to lower and verify.
     const std::string copy = function_text(module, 3);
     const auto blit = [&](std::string_view source, std::string_view destination) {
-      return fmt::format("blit {0}, %{1} {{size = {2}}} : (i{3}, i{3}) -> ()", source, destination, 2 * int_size,
-                         int_bits);
+      return fmt::format("blit {0}, %{1} {{size = {2}, align = {4}}} : (i{3}, i{3}) -> ()", source, destination,
+                         2 * int_size, int_bits, layout.int_spec(IntKind::Int).align);
     };
     CHECK(copy.contains(blit("%0", "a")));
     CHECK(copy.contains(blit("%a", "c")));

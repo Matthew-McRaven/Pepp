@@ -18,7 +18,7 @@ group "fuzz" {
 
 
 variable "VERSION" {
-  default = "v0.18.3"
+  default = "v0.18.5"
 }
 
 target "gcc-riscv" {

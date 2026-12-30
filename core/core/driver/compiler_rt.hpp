@@ -25,31 +25,31 @@
 
 namespace pepp::tc {
 struct LinkedOS;
+struct Subtarget;
 
-// Returns the archive of Pep/10 objects built from compiler-rt, in a directory laid out like core/crt. An assembly file
-// in compiler-rt/pep10 replaces the C file with the same stem.
-std::expected<bts::PackedInputArchive, std::string> build_pep10_compiler_rt(const bts::FilesystemProvider &files,
-                                                                            bool debug_info = false);
-// Like build_pep10_compiler_rt, for libc.
-std::expected<bts::PackedInputArchive, std::string> build_pep10_libc(const bts::FilesystemProvider &files,
-                                                                     bool debug_info = false);
+// Builds compiler-rt from files laid out like core/crt. For Pep/10, a .pep file replaces the C file with its stem.
+std::expected<bts::PackedInputArchive, std::string> build_compiler_rt(const bts::FilesystemProvider &files,
+                                                                      const Subtarget &target, bool debug_info = false);
+// Like build_compiler_rt, for libc.
+std::expected<bts::PackedInputArchive, std::string> build_libc(const bts::FilesystemProvider &files,
+                                                               const Subtarget &target, bool debug_info = false);
 // Each returns an archive of compiled-in sources without debugging information, built on the first call. Throws
 // std::logic_error on a source error.
 const bts::PackedInputArchive &pep10_compiler_rt();
 const bts::PackedInputArchive &pep10_libc();
-// Returns crt1.o, assembled from pep10/crt1.pep in a runtime laid out like core/crt. Its _start calls main.
-std::expected<link::LinkInput, std::string> build_pep10_crt1(const bts::FilesystemProvider &files,
-                                                             bool debug_info = false);
+// Returns crt1.o, assembled from the target's crt1 in files laid out like core/crt. Its _start calls main.
+std::expected<link::LinkInput, std::string> build_crt1(const bts::FilesystemProvider &files, const Subtarget &target,
+                                                       bool debug_info = false);
 // The parts of the runtime added by add_standard_libraries, and how to build them. The startup file is crt1.o.
 struct StandardLibraries {
   bool libc = false, compiler_rt = false, os_symbols = false, start_files = false;
   // If true, build the libraries and crt1.o with debugging information.
   bool debug_info = false;
 };
-// Returns the link inputs with the selected parts of the runtime added. A null file provider selects the compiled-in
-// runtime. Adding the OS's symbols requires an ok() executable.
+// Returns the link inputs with the selected parts of the runtime added. A null file provider selects the
+// compiled-in runtime. Adding the OS's symbols requires an ok() executable.
 std::expected<std::vector<link::LinkInput>, std::string>
-add_standard_libraries(std::vector<link::LinkInput> inputs, const LinkedOS &os, const bts::FilesystemProvider *files,
-                       StandardLibraries libraries);
+add_standard_libraries(std::vector<link::LinkInput> inputs, const Subtarget &target, const LinkedOS &os,
+                       const bts::FilesystemProvider *files, StandardLibraries libraries);
 
 } // namespace pepp::tc

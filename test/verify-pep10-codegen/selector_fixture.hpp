@@ -39,9 +39,9 @@
 #include "core/compile/backend/pep10/peephole.hpp"
 #include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
-#include "core/compile/backend/pep10/static_data.hpp"
-#include "core/compile/backend/pep10/symbols.hpp"
 #include "core/compile/backend/pep10/target.hpp"
+#include "core/compile/backend/static_data.hpp"
+#include "core/compile/backend/symbols.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
 #include "core/compile/ir_machine/machine_cfg.hpp"
 #include "core/compile/ir_tac/interpret/interpreter.hpp"
@@ -61,7 +61,7 @@ inline regalloc::RegisterAssignment in_memory(const tac::Function &fn) {
 // The selection state of one function.
 struct SelectorFixture {
   SelectorFixture(const tac::Function &fn, const tac::Module &module) : info(lowering_info(fn, module, true)) {
-    backend::pep10::define_symbols(*ctx, module);
+    backend::define_symbols(*ctx, module);
     labels = backend::pep10::create_slot_labels(backend::pep10::compute_frame_layout(info, in_memory(fn)), *ctx);
   }
 
@@ -138,7 +138,7 @@ inline std::unique_ptr<asmb::Context> select_code(const tac::Function &fn, const
 inline void check_code(std::string_view assembly, std::unique_ptr<asmb::Context> code, const tac::Module &module,
                        i64 expected) {
   asmb::Streamer<asmb_pep::Instruction> streamer{*code};
-  backend::pep10::append_data(module, streamer);
+  backend::append_data(module, streamer);
   INFO(context_source(*code));
   CHECK(run_main(assembly, assemble_pep10(asmb::DebugLineFiles{}, {}, std::move(code))).a ==
         static_cast<u16>(expected));
@@ -176,7 +176,7 @@ inline void check_main(std::string_view il) {
 inline std::unique_ptr<asmb::Context> compile_function(const tac::Function &fn, const tac::Module &module) {
   auto ctx = std::make_unique<asmb::Context>();
   asmb::Streamer<asmb_pep::Instruction> streamer{*ctx};
-  backend::pep10::define_symbols(*ctx, module);
+  backend::define_symbols(*ctx, module);
   backend::pep10::codegen_function(fn, module, streamer);
   return ctx;
 }

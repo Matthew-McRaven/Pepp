@@ -24,7 +24,7 @@ namespace pepp::tc::regalloc {
 InstructionLiveness::InstructionLiveness(const tac::Function &fn, const tac::Liveness &liveness)
     : _first_positions(fn.blocks.size()) {
   u32 position_count = 0;
-  std::vector<std::pair<u32, tac::TmpID>> edges;
+  std::vector<std::pair<u32, tac::TmpID>> edges, entry_edges;
   for (const tac::Block *block : fn.blocks) {
     _first_positions[block->id] = position_count;
     const auto terminator_index = static_cast<u32>(block->ins.size());
@@ -42,18 +42,25 @@ InstructionLiveness::InstructionLiveness(const tac::Function &fn, const tac::Liv
       const tac::Ins &ins = block->ins[index];
       record(index);
       // Reset the result before setting the operands, since an instruction may read the temporary it writes.
-      if (ins.to) live.reset(ins.to.index);
+      if (ins.to.is_tmp()) live.reset(ins.to.index);
       tac::for_each_operand(fn, ins, [&](tac::Ref arg) {
         if (arg.is_tmp()) live.set(arg.index);
       });
     }
+    for (const std::size_t tmp : liveness.live_in(block).set_bits())
+      entry_edges.emplace_back(block->id, tac::TmpID{static_cast<u32>(tmp)});
     position_count += terminator_index + 1;
   }
   _live_after = bts::VecGraph<tac::TmpID>(position_count, edges);
+  _live_in = bts::VecGraph<tac::TmpID>(static_cast<u32>(fn.blocks.size()), entry_edges);
 }
 
 std::span<const tac::TmpID> InstructionLiveness::live_after(tac::ProgramPoint point) const {
   return _live_after.successors(_first_positions.at(point.block->id) + point.index);
+}
+
+std::span<const tac::TmpID> InstructionLiveness::live_in(const tac::Block &block) const {
+  return _live_in.successors(block.id);
 }
 
 } // namespace pepp::tc::regalloc

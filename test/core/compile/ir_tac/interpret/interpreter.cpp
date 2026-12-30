@@ -257,7 +257,7 @@ define @main() -> i16 {
   %in = alloc 4 {align = 2} : (i16) -> i16
   %in_second = add %in, 2 : (i16, i16) -> i16
   store 4, %in_second : (i16, i16) -> ()
-  %r = call @unnamed(1, 3, %in) : (i16, i32, i16 {byval = !pair}, ...) -> i16
+  %r = call @unnamed(1, 3, %in) : (i16, ..., i32, i16 {byval = !pair}) -> i16
   ret %r
 }
 )",

@@ -45,7 +45,7 @@ std::vector<std::string> tmp_names(const Function &fn, const Module &module) {
     if (!block) continue;
     for (const TmpID param : block->params) add(param);
     for (const Ins &ins : block->ins)
-      if (ins.to) add(ins.to.tmp_id());
+      if (ins.to.is_tmp()) add(ins.to.tmp_id());
   }
   for (u32 id = 1; id < fn.tmps.size(); ++id) add(TmpID{id});
   return ret;

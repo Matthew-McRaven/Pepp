@@ -33,6 +33,7 @@
 #include "core/compile/symbol/value.hpp"
 #include "core/formats/elf/riscv_attributes.hpp"
 #include "core/langs/asmb/expression_operand.hpp"
+#include "core/langs/asmb_riscv/expression_options.hpp"
 #include "core/langs/asmb_riscv/lexer.hpp"
 #include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
@@ -44,81 +45,10 @@ namespace expr = pepp::tc::expr;
 using pepp::tc::asmb::NullaryError;
 using pepp::tc::asmb::ParserError;
 using pepp::tc::asmb::UnaryError;
-
-using Category = expr::Function::Category;
-constexpr std::array value_parameter{expr::Function::Parameter::Value};
-constexpr std::array symbol_parameter{expr::Function::Parameter::Symbol};
-constexpr std::array value_if_constant_parameter{expr::Function::Parameter::ValueIfConstant};
-
-// The upper 20 bits shifted into the lower 20 bits. Must add +0x800.
-// e.g., 0x12345FFF. Without addition, lo=0xFFF, hi=x012345000
-// lo is sign extend to 0xFFFF'FFFF, so a lui/addi pair would compute 12344FFF
-// So we need to round hi up when lo is negative (bit 11 / 0x800)is set.
-std::expected<expr::Value, expr::NullaryError> hi20(std::span<const expr::Argument> arguments, expr::Type) {
-  const auto x = std::get<expr::Value>(arguments[0]);
-  return expr::Value{(((x.bits & 0xFFFF'FFFF) + 0x800) >> 12) & 0xF'FFFF, {32, expr::Signedness::Unsigned}};
-}
-expr::Type hi_type(std::span<const expr::Type>, expr::Type) { return {32, expr::Signedness::Unsigned}; }
-
-// Sign-extended lower 12 bits.
-std::expected<expr::Value, expr::NullaryError> lo12(std::span<const expr::Argument> arguments, expr::Type) {
-  const auto x = std::get<expr::Value>(arguments[0]);
-  // branch-free sign extension of 12-bit quantity to 32-bits.
-  const auto sign_extended = (((x.bits & 0xFFF) ^ 0x800) - 0x800);
-  return expr::Value{sign_extended & 0xFFFF'FFFF, {32, expr::Signedness::Signed}};
-}
-expr::Type lo_type(std::span<const expr::Type>, expr::Type) { return {32, expr::Signedness::Signed}; }
-
-// 1 if the symbol has been defined before this point, else 0.
-std::expected<expr::Value, expr::NullaryError> defined(std::span<const expr::Argument> arguments,
-                                                       expr::Type default_type) {
-  const auto &symbol = std::get<expr::EvaluatedSymbol>(arguments[0]);
-  const bool is_defined = symbol.state != pepp::core::symbol::DefinitionState::Undefined;
-  return expr::Value{is_defined, {default_type.bits, expr::Signedness::Signed}};
-}
-
-// 1 if the expression is constant right now, else 0.
-std::expected<expr::Value, expr::NullaryError> constant(std::span<const expr::Argument> arguments,
-                                                        expr::Type default_type) {
-  const bool is_constant = std::get<std::optional<expr::Value>>(arguments[0]).has_value();
-  return expr::Value{is_constant, {default_type.bits, expr::Signedness::Signed}};
-}
-
-// Bits needed to hold the value, counting a sign bit only if it is negative. e.g., 0xFFFFFFFF and -0x80000000 need 32.
-std::expected<expr::Value, expr::NullaryError> bitwidth(std::span<const expr::Argument> arguments,
-                                                        expr::Type default_type) {
-  const auto x = std::get<expr::Value>(arguments[0]);
-  const bool negative = x.type.sign == expr::Signedness::Signed && x.as_signed() < 0;
-  const u64 width = negative ? bits::signed_bitcount(x.as_signed()) : bits::unsigned_bitcount(x.bits);
-  return expr::Value{width, {default_type.bits, expr::Signedness::Signed}};
-}
-expr::Type bitwidth_type(std::span<const expr::Type>, expr::Type default_type) {
-  return {default_type.bits, expr::Signedness::Signed};
-}
-
-const std::array<expr::Function, 8> functions{{
-    // Relocation modifiers
-    {"%hi", Category::ConstExpr, value_parameter, hi20, hi_type},
-    {"%lo", Category::ConstExpr, value_parameter, lo12, lo_type},
-    {"%pcrel_hi", Category::NonConstExpr, value_parameter, nullptr, hi_type},
-    {"%pcrel_lo", Category::NonConstExpr, value_parameter, nullptr, lo_type},
-    {"%call_plt", Category::NonConstExpr, value_parameter, nullptr, hi_type},
-    // Constant-evaluated functions needed to implement pseudo-instructions as macros.
-    {"%defined", Category::ConstEval, symbol_parameter, defined, nullptr},
-    {"%constant", Category::ConstEval, value_if_constant_parameter, constant, nullptr},
-    {"%bitwidth", Category::ConstExpr, value_parameter, bitwidth, bitwidth_type},
-}};
-
-// `.` is the location counter, .L<name> a local label, and %name a relocation modifier.
-const expr::Options options{.default_type = {32, expr::Signedness::Signed},
-                            .identifiers = expr::Options::Identifiers::Gas,
-                            .percent_identifiers = true,
-                            .functions = functions};
-
 } // namespace
 
 pepp::tc::asmb_riscv::Parser::Parser(asmb::Context &ctx, support::SeekableData &&data, support::SourceFileID file)
-    : asmb::Parser(ctx, std::move(data), {.lexer = lexer_options(), .expressions = options}, file) {
+    : asmb::Parser(ctx, std::move(data), {.lexer = lexer_options(), .expressions = expression_options()}, file) {
   insert_pseudo_instructions(*_macros);
 }
 
@@ -180,8 +110,7 @@ std::optional<u8> fence_ordering_of(const pepp::tc::expr::Tree &tree) {
   return std::nullopt;
 }
 
-// Why the written operands do not fit a pattern, or nullopt if they do. Nothing is lowered, so trying a pattern has no
-// effect on the symbol table.
+// Why the operands do not fit a pattern, or nullopt if they do. Lowers nothing, so the symbol table is unchanged.
 std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
                                      std::span<const pepp::tc::asmb_riscv::Operand> ops) {
   using OT = riscv::Operand::Type;
@@ -203,6 +132,13 @@ std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
   if (next != ops.size()) return NullaryError::Token_MissingNewline;
   return std::nullopt;
 }
+
+// Returns the expression `0`.
+std::shared_ptr<const expr::Parsed> make_zero() {
+  expr::Parsed ret{.locations = {{}}};
+  ret.tree.add(expr::Integer{});
+  return std::make_shared<const expr::Parsed>(std::move(ret));
+}
 } // namespace
 
 std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_operands() {
@@ -211,9 +147,11 @@ std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_o
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
   // previous one without a comma, as (x3) does in 0(x3).
   while (true) {
-    if (auto expression = parse_expression(); expression)
+    if (auto expression = parse_expression(); expression) {
+      // An omitted offset is zero (e.g., `lw a0, (a1)`).
+      if (comma && register_of(expression->tree, true)) ret.push_back({make_zero(), std::exchange(comma, false)});
       ret.push_back({std::move(expression), std::exchange(comma, false)});
-    else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
+    } else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
     else break;
   }
   if (comma) throw error(NullaryError::Operand_ExpectedIdentNumeric);
@@ -296,7 +234,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::ASCII: return parse_ascii();
   case D::ASCIZ: {
     const auto text = std::string{parse_string_argument()} + '\0';
-    const Argument arg{asmb::string_operand(_ctx.arena(), text)};
+    const Argument arg{decode_string(text)};
     return _ctx.make_line<LiteralDirective>(LiteralDirective::Which::ASCII, arg);
   }
   case D::BLOCK: return parse_block();
@@ -381,6 +319,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(OptionalSymbol 
   const auto name = arguments.empty() ? std::string_view{} : unquoted(arguments[0]);
   if (name.empty()) throw error(NullaryError::Section_MissingName);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else if (is_thread_local_section(name)) throw error(UnaryError::Section_ThreadLocal, name);
   else if (arguments.size() == 1) return select_section(name);
 
   auto flags = read_section_flags(unquoted(arguments[1]));
@@ -475,7 +414,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(OptionalSymbo
   else if (tag % 2 == 0)
     return _ctx.make_line<AttributeDirective>(name, tag, asmb::Immediate{parse_integer_constant(), 4});
 
-  const auto value = asmb::string_operand(_ctx.arena(), parse_string_argument());
+  const auto value = decode_string(parse_string_argument());
   if (tag == bits::to_underlying(bts::RISCVAttributeTag::Arch)) {
     if (const auto extensions = riscv::parse_isa_string(value.bytes); !extensions)
       throw error(UnaryError::Attribute_InvalidArch, riscv::to_string(extensions.error()));
@@ -526,7 +465,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(OptionalSymbol s
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(OptionalSymbol symbol) {
-  const auto text = asmb::string_operand(_ctx.arena(), parse_string_argument());
+  const auto text = decode_string(parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<IdentDirective>(text);
 }
@@ -562,7 +501,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticT
     }
     // A pattern fit but could not be built, so report the name as an unrecognized token.
     if (fit) return cp.rollback(), nullptr;
-    mismatch_error = error(*problem);
+    mismatch_error = error(UnaryError::Operand_Mismatch, fmt::format("{}: {}", text, asmb::to_string(*problem)));
     // If the mnemonic is not also a macro name, this is an unambiguous failure.
     if (!is_macro) throw *mismatch_error;
   }

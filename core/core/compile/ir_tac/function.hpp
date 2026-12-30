@@ -26,6 +26,7 @@
 #include "core/compile/ir_tac/linkage.hpp"
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/compile/ir_tac/signature.hpp"
+#include "core/compile/ir_tac/stack_frame.hpp"
 #include "core/compile/ir_tac/tmp.hpp"
 #include "core/compile/source/debug_location.hpp"
 #include "core/compile/source/source_table.hpp"
@@ -51,6 +52,10 @@ struct Function {
   std::vector<Con> cons{Con{}, Con{i64{0}}};
   // Indexed by CallID. Index 0 is unused.
   std::vector<CallSite> calls{CallSite{}};
+  // Indexed by SlotID. Index 0 is unused.
+  std::vector<StackSlot> slots{StackSlot{}};
+  // Indexed by MemID. Index 0 is unused.
+  std::vector<MemoryOperand> mems{MemoryOperand{}};
   // Indexed by SourceLocationID. Entry 0 means no location.
   std::vector<support::DebugLocation> locations{support::DebugLocation{}};
   // The first location recorded (e.g., a parameter's), if any.
@@ -65,16 +70,22 @@ struct Function {
   Ref get_con(const Con &con);
   // Copies the arguments and parameter types into the arena. The returned Ref is a Call's second operand.
   Ref new_call_site(const CallSite &site);
+  Ref new_stack_slot(const StackSlot &slot);
+  // Returns the base itself for offset 0. The base must not be a symbol address, which holds its own offset.
+  Ref new_memory_operand(Ref base, i64 offset);
   // Returns the ID of the location, appending to locations only if no entry equals it.
   SourceLocationID get_location(const support::DebugLocation &location);
 
   Block *entry() const noexcept { return blocks.empty() ? nullptr : blocks.front(); }
-  // Returns true if the Ref indexes an entry of the table for its kind, excluding the unused entry 0 of tmps and calls.
+  // Returns true for a register or a table index in range. Entry 0 is out of range, except in cons.
   bool is_valid(Ref ref) const noexcept {
     switch (ref.kind) {
     case RefKind::Tmp: return ref.index != 0 && ref.index < tmps.size();
     case RefKind::Con: return ref.index < cons.size();
     case RefKind::Call: return ref.index != 0 && ref.index < calls.size();
+    case RefKind::Reg: return true;
+    case RefKind::Slot: return ref.index != 0 && ref.index < slots.size();
+    case RefKind::Mem: return ref.index != 0 && ref.index < mems.size();
     }
     return false;
   }
@@ -93,7 +104,7 @@ inline void renumber_blocks(Function &fn) {
   for (u32 id = 0; id < fn.blocks.size(); ++id) fn.blocks[id]->id = id;
 }
 
-// Returns the class of a temporary, or I64 for a constant, which has no class and keeps all 64 bits.
+// Returns the class of a temporary, or I64, which keeps all 64 bits of a constant, for an operand without a class.
 inline ValueClass class_of(const Function &fn, Ref ref) {
   return ref.is_tmp() ? fn.tmps[ref.index].cls : ValueClass::I64;
 }
@@ -109,6 +120,9 @@ inline std::optional<i64> integer_constant(const Function &fn, Ref ref) {
 inline const SymbolAddress *symbol_address(const Function &fn, Ref ref) {
   return ref.kind == RefKind::Con ? std::get_if<SymbolAddress>(&fn.cons[ref.index].value) : nullptr;
 }
+
+// Returns the base of a memory operand, and any other operand unchanged.
+inline Ref base_of(const Function &fn, Ref ref) { return ref.kind == RefKind::Mem ? fn.mems[ref.index].base : ref; }
 
 // Callers must pass a call. Changing Function::calls invalidates the reference.
 inline const CallSite &call_site(const Function &fn, const Ins &ins) { return fn.calls[ins.args[1].index]; }

@@ -1,12 +1,12 @@
 // Lowering rounds the address of an object with an extended alignment, since no alloc is aligned above max_align.
 struct wide {
-  _Alignas(16) char bytes[2];
+  _Alignas(32) char bytes[2];
 };
 struct wide make(void);
 
 // Only 'a' needs rounding, which precedes the first store.
 int local(void) {
-  _Alignas(16) int a = 1;
+  _Alignas(32) int a = 1;
   int b = 2;
   return a + b;
 }

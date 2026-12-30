@@ -22,6 +22,14 @@ namespace bits {
 // The base in which an integer is written.
 enum class Radix : u8 { Binary, Octal, Decimal, Hexadecimal };
 
+// The syntax of numeric escape sequences in a string (e.g., \x41).
+enum class NumericEscapes : u8 {
+  // \xHH takes exactly two digits. \0 is the only octal escape, even before a digit.
+  TwoHexDigits,
+  // As in GNU as, \x keeps the low byte of all following hex digits, and an octal escape has 1 to 3 digits.
+  Gas,
+};
+
 // Returns the numeric base of radix (e.g., 16 for Hexadecimal).
 constexpr int base_of(Radix radix) noexcept {
   switch (radix) {

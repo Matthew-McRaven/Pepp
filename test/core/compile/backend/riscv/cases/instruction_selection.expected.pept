@@ -1,0 +1,146 @@
+target rv32
+form machine_ssa
+
+declare @g(i32, i32, i32, i32, i32, i32, i32, i32, i32) -> i32
+
+@x = global <{ i32 1, i32 2 }>
+
+define @arguments(i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> i32 attributes {stack = [[4, 4, 0], [4, 4, 4]]} {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %1 = copy $a1 : (i32) -> i32
+  %2 = copy $a4 : (i32) -> i32
+  %3 = copy $a5 : (i32) -> i32
+  %4 = copy $a7 : (i32) -> i32
+  %5 = load $stack.0 : (i32) -> i32
+  %6 = load $stack.1 : (i32) -> i32
+  %a = copy %0 : (i32) -> i32
+  %b = copy %1 : (i32) -> i32
+  %e = copy %2 : (i32) -> i32
+  %f = copy %3 : (i32) -> i32
+  %h = copy %4 : (i32) -> i32
+  %i = copy %5 : (i32) -> i32
+  %j = copy %6 : (i32) -> i32
+  %sum = add %a, %j : (i32, i32) -> i32
+  store %sum, $sp : (i32, i32) -> ()
+  $a0 = copy %b : (i32) -> i32
+  $a1 = copy %a : (i32) -> i32
+  $a2 = copy 0 : (i32) -> i32
+  $a3 = copy 5 : (i32) -> i32
+  $a4 = copy %e : (i32) -> i32
+  $a5 = copy %f : (i32) -> i32
+  $a6 = copy @x : (i32) -> i32
+  $a7 = copy %h : (i32) -> i32
+  call @g($a0, $a1, $a2, $a3, $a4, $a5, $a6, $a7) : (i32, i32, i32, i32, i32, i32, i32, i32) -> i32
+  %7 = copy $a0 : (i32) -> i32
+  %r = copy %7 : (i32) -> i32
+  %s = add %r, %i : (i32, i32) -> i32
+  $a0 = copy %s : (i32) -> i32
+  ret $a0
+}
+
+define @memory(i32) -> i32 attributes {stack = [[40, 4]]} {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %p = copy %0 : (i32) -> i32
+  %l = load %0+4 : (i32) -> i32
+  store.i8 %l, $stack.0+8 : (i32, i32) -> ()
+  %1 = copy 7 : (i32) -> i32
+  store %1, @x+4 : (i32, i32) -> ()
+  %k = load.s16 $stack.0+8 : (i32) -> i32
+  %n = load $zero+1024 : (i32) -> i32
+  %2 = copy 4096 : (i32) -> i32
+  %far = add %p, %2 : (i32, i32) -> i32
+  store $zero, %far : (i32, i32) -> ()
+  %shared = add %p, 8 : (i32, i32) -> i32
+  store %shared, %shared : (i32, i32) -> ()
+  %t = add %k, %n : (i32, i32) -> i32
+  $a0 = copy %t : (i32) -> i32
+  ret $a0
+}
+
+define @arithmetic(i32, i32) -> i32 {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %1 = copy $a1 : (i32) -> i32
+  %a = copy %0 : (i32) -> i32
+  %b = copy %1 : (i32) -> i32
+  %1.1 = add %a, -10 : (i32, i32) -> i32
+  %2 = copy 10 : (i32) -> i32
+  %2.1 = sub %2, %1.1 : (i32, i32) -> i32
+  %3 = copy 4095 : (i32) -> i32
+  %3.1 = and %2.1, %3 : (i32, i32) -> i32
+  %4 = sub $zero, %3.1 : (i32, i32) -> i32
+  %5 = shl %4, 3 : (i32, i32) -> i32
+  %6 = sar %5, %b : (i32, i32) -> i32
+  %7 = and %6, 255 : (i32, i32) -> i32
+  %8 = shl %7, 16 : (i32, i32) -> i32
+  %8.1 = sar %8, 16 : (i32, i32) -> i32
+  %9 = xor %8.1, -1 : (i32, i32) -> i32
+  $a0 = copy %9 : (i32) -> i32
+  ret $a0
+}
+
+define @comparisons(i32, i32) -> i32 {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %1 = copy $a1 : (i32) -> i32
+  %a = copy %0 : (i32) -> i32
+  %b = copy %1 : (i32) -> i32
+  %1.1 = cmp.ult %a, 1 : (i32, i32) -> i32
+  %2 = xor %1.1, %b : (i32, i32) -> i32
+  %2.1 = cmp.ult $zero, %2 : (i32, i32) -> i32
+  %3 = copy 5 : (i32) -> i32
+  %3.1 = cmp.slt %3, %2.1 : (i32, i32) -> i32
+  %4 = cmp.ult %3.1, 6 : (i32, i32) -> i32
+  %4.1 = xor %4, 1 : (i32, i32) -> i32
+  %5 = cmp.slt %b, %4.1 : (i32, i32) -> i32
+  %5.1 = xor %5, 1 : (i32, i32) -> i32
+  $a0 = copy %5.1 : (i32) -> i32
+  ret $a0
+}
+
+define @jump_table(i32) -> i32 {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %a = copy %0 : (i32) -> i32
+  %1 = add %a, 1 : (i32, i32) -> i32
+  %2 = copy 4 : (i32) -> i32
+  brif cmp.ult %1, %2 : (i32, i32), ^bb0, ^default
+
+^one:
+  $a0 = copy 1 : (i32) -> i32
+  ret $a0
+
+^two:
+  $a0 = copy 2 : (i32) -> i32
+  ret $a0
+
+^default:
+  $a0 = copy 0 : (i32) -> i32
+  ret $a0
+
+^bb0:
+  %3 = shl %1, 2 : (i32, i32) -> i32
+  switch %3, ^default, [0: ^one, 4: ^two, 12: ^one]
+}
+
+define @branches(i32) -> i32 attributes {stack = [[4, 4]]} {
+^entry:
+  %0 = copy $a0 : (i32) -> i32
+  %a = copy %0 : (i32) -> i32
+  %1 = copy $stack.0 : (i32) -> i32
+  %2 = copy 5 : (i32) -> i32
+  brif cmp.slt %2, %a : (i32, i32), ^then(%1), ^else
+
+^then(%p: i32):
+  %v = load %p : (i32) -> i32
+  brif cmp.ne %v, $zero : (i32, i32), ^else, ^end
+
+^else:
+  jump ^end
+
+^end:
+  $a0 = copy 3 : (i32) -> i32
+  ret $a0
+}

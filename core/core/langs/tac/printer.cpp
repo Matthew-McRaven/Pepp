@@ -27,6 +27,7 @@
 #include <vector>
 #include "core/compile/ir_tac/names.hpp"
 #include "core/compile/ir_tac/tac_form.hpp"
+#include "core/compile/target/register_info.hpp"
 #include "core/langs/tac/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
@@ -104,12 +105,24 @@ std::string ref_list(const Printer &printer, std::span<const Ref> refs) {
   return fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
 }
 
+// Returns text such as $a0.
+std::string register_text(const Printer &printer, RegID reg) {
+  const auto name = register_name(printer.module.subtarget.layout.arch, reg.value);
+  return name.empty() ? unknown_value : fmt::format("${}", name);
+}
+
 std::string to_string(const Printer &printer, Ref ref) {
   if (!printer.fn.is_valid(ref)) return unknown_value;
   switch (ref.kind) {
   case RefKind::Tmp: return "%" + printer.tmp_names[ref.index];
   case RefKind::Con: return to_string(printer.fn.cons[ref.index], printer.module);
   case RefKind::Call: return ref_list(printer, printer.fn.calls[ref.index].args);
+  case RefKind::Reg: return register_text(printer, ref.reg_id());
+  case RefKind::Slot: return fmt::format("$stack.{}", ref.index - 1);
+  case RefKind::Mem: {
+    const auto &[base, offset] = printer.fn.mems[ref.index];
+    return base.kind == RefKind::Mem ? unknown_value : fmt::format("{}{:+}", to_string(printer, base), offset);
+  }
   }
   return {};
 }
@@ -135,7 +148,10 @@ std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
   if (const auto format = opcode_info(ins.op.opcode).format; format == OperationFormat::Alignment)
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
-  else if (format == OperationFormat::Size) entries.push_back(fmt::format("size = {}", ins.op.size()));
+  else if (format == OperationFormat::Size) {
+    entries.push_back(fmt::format("size = {}", ins.op.size()));
+    if (ins.op.alignment() > 1) entries.push_back(fmt::format("align = {}", ins.op.alignment()));
+  }
   if (is_volatile(ins.op)) entries.push_back("volatile");
   if (auto location = location_entry(printer, ins.location()); !location.empty())
     entries.push_back(std::move(location));
@@ -204,9 +220,10 @@ std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
   return ret;
 }
 
-// Returns the parameters or their types in parentheses, with '...' last for a variadic signature.
-std::string param_list(std::vector<std::string> params, bool variadic) {
-  if (variadic) params.emplace_back("...");
+// Returns parameters or their types in parentheses, with '...' before the unnamed arguments of a variadic call.
+std::string param_list(std::vector<std::string> params, const Signature &signature) {
+  if (signature.variadic)
+    params.emplace(params.end() - std::min<std::size_t>(signature.unnamed_params, params.size()), "...");
   return fmt::format("({})", fmt::join(params, ", "));
 }
 
@@ -216,18 +233,17 @@ std::string trailing_type(const Printer &printer, const Ins &ins) {
   const auto &info = opcode_info(ins.op.opcode);
   std::vector<std::string> operands;
   std::string result = to_string(ins.cls);
-  bool variadic = false;
+  Signature signature;
   if (info.second_operand == OperandConstraint::CallSite) {
     const Ref site = ins.args[1];
     if (site.kind != RefKind::Call || !printer.fn.is_valid(site)) operands = {unknown_value};
     else {
-      const Signature &signature = printer.fn.calls[site.index].signature;
+      signature = printer.fn.calls[site.index].signature;
       operands = param_types(signature, printer.module);
-      variadic = signature.variadic;
       result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
     }
   } else operands = operand_types(printer, ins);
-  return fmt::format(" : {} -> {}", param_list(std::move(operands), variadic), result);
+  return fmt::format(" : {} -> {}", param_list(std::move(operands), signature), result);
 }
 
 std::string operand_list(std::span<const std::string> operands) {
@@ -335,7 +351,7 @@ std::string declare_line(const Declaration &declaration, const Module &module) {
   const Signature &signature = declaration.signature;
   auto params = param_types(signature, module);
   const auto name = global_name(module.names.text(declaration.name));
-  return fmt::format("declare {}{}{}\n", name, param_list(std::move(params), signature.variadic),
+  return fmt::format("declare {}{}{}\n", name, param_list(std::move(params), signature),
                      result_arrow(signature.result, module));
 }
 
@@ -384,9 +400,10 @@ std::string data_line(const DataDefinition &data, const Module &module) {
                      attributes);
 }
 
-std::string define_line(const Printer &printer) {
+// Returns text such as %x: s8 for each parameter.
+std::vector<std::string> named_params(const Printer &printer) {
   const Function &fn = printer.fn;
-  std::vector<std::string> params;
+  std::vector<std::string> ret;
   const Block *entry = fn.entry();
   const std::size_t block_param_count = entry ? entry->params.size() : 0;
   const std::size_t signature_param_count = fn.signature.params.size();
@@ -395,18 +412,34 @@ std::string define_line(const Printer &printer) {
     const std::string param_name = i < block_param_count ? to_string(printer, Ref::tmp(entry->params[i])) : null_value;
     const std::string param_type =
         i < signature_param_count ? to_string(fn.signature.params[i], printer.module) : null_type;
-    params.push_back(typed_param(param_name, param_type));
+    ret.push_back(typed_param(param_name, param_type));
   }
+  return ret;
+}
 
+// Returns text such as [[8, 4], [4, 4, 0]].
+std::string stack_slot_list(std::span<const StackSlot> slots) {
+  const auto text = [](const StackSlot &slot) {
+    const auto offset = slot.entry_offset ? fmt::format(", {}", *slot.entry_offset) : std::string{};
+    return fmt::format("[{}, {}{}]", slot.size, slot.alignment, offset);
+  };
+  return fmt::format("[{}]", fmt::join(slots | std::views::drop(1) | std::views::transform(text), ", "));
+}
+
+std::string define_line(const Printer &printer) {
+  const Function &fn = printer.fn;
+  auto params =
+      is_machine_form(printer.module.form) ? param_types(fn.signature, printer.module) : named_params(printer);
   std::vector<std::string> entries;
   if (fn.is_noinline) entries.emplace_back("noinline");
   section_entries(entries, fn.section, printer.module);
+  if (fn.slots.size() > 1) entries.push_back(fmt::format("stack = {}", stack_slot_list(fn.slots)));
   const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
 
   const auto name = global_name(printer.module.names.text(fn.name));
   return fmt::format("define {}{}{}{}{} {{\n", linkage_prefix(fn.linkage), name,
-                     param_list(std::move(params), fn.signature.variadic),
-                     result_arrow(fn.signature.result, printer.module), function_attributes);
+                     param_list(std::move(params), fn.signature), result_arrow(fn.signature.result, printer.module),
+                     function_attributes);
 }
 } // namespace
 

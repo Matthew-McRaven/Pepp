@@ -62,14 +62,22 @@ bool accepts_use(const Function &fn, Ref ref, std::optional<ValueClass> cls) {
   return ref.kind != RefKind::Tmp || (ref && fn.tmps[ref.index].cls == cls);
 }
 
-// Returns true if a brif can test the operand. Undef and symbol addresses count as integers.
+// Returns true if a brif can test the operand, i.e., it is neither a float temporary nor a float constant.
 bool is_integer_value(const Function &fn, Ref ref) {
   if (ref.kind == RefKind::Tmp) return is_integer(fn.tmps[ref.index].cls);
-  return ref.kind == RefKind::Con && !float_bits(fn.cons[ref.index]);
+  return ref.kind != RefKind::Con || !float_bits(fn.cons[ref.index]);
 }
 
-// Returns true for a temporary or constant passing Function::is_valid().
-bool is_value(const Function &fn, Ref ref) { return ref.kind != RefKind::Call && fn.is_valid(ref); }
+// Returns true for a temporary, constant, register or stack slot passing Function::is_valid().
+bool is_value(const Function &fn, Ref ref) {
+  return ref.kind != RefKind::Call && ref.kind != RefKind::Mem && fn.is_valid(ref);
+}
+
+// Returns true for a value, or for a memory operand whose base is a value other than a constant.
+bool is_value_or_address(const Function &fn, Ref ref) {
+  const Ref base = fn.is_valid(ref) ? base_of(fn, ref) : ref;
+  return is_value(fn, base) && (base == ref || base.kind != RefKind::Con);
+}
 
 // Returns true if every Ref passes is_value().
 bool all_values(const Function &fn, std::span<const Ref> refs) {
@@ -81,15 +89,14 @@ bool is_call_site(const Function &fn, Ref ref) {
   return ref.kind == RefKind::Call && fn.is_valid(ref) && all_values(fn, fn.calls[ref.index].args);
 }
 
-// Returns true if the result is null or a valid temporary, and each non-null operand is a call site or a value, as its
-// constraint requires.
+// Returns true if the result and each non-null operand are valid Refs of a kind allowed in that position.
 bool has_valid_refs(const Function &fn, const Ins &ins) {
-  if (ins.to && (ins.to.kind != RefKind::Tmp || !fn.is_valid(ins.to))) return false;
+  if (ins.to && ((ins.to.kind != RefKind::Tmp && ins.to.kind != RefKind::Reg) || !fn.is_valid(ins.to))) return false;
   const auto constraints = opcode_info(ins.op.opcode).operand_constraints();
   for (std::size_t i = 0; i < ins.args.size(); ++i) {
     const Ref arg = ins.args[i];
     const bool wants_site = constraints[i] == OperandConstraint::CallSite;
-    if (arg && !(wants_site ? is_call_site(fn, arg) : is_value(fn, arg))) return false;
+    if (arg && !(wants_site ? is_call_site(fn, arg) : is_value_or_address(fn, arg))) return false;
   }
   return true;
 }
@@ -101,15 +108,15 @@ bool has_valid_refs(const Function &fn, const Terminator &terminator) {
                              [&](const BlockCall &successor) { return all_values(fn, successor.args); });
 }
 
-// Rejects a non-empty field unused by the op, rhs without a comparison, and the wrong number of successors.
-bool has_only_used_fields(const Terminator &terminator) {
+// Rejects a non-empty field unused by the op, and the wrong number of successors.
+bool has_only_used_fields(const Terminator &terminator, bool is_machine) {
   const TerminatorInfo &info = terminator_info(terminator.op);
   const bool uses_arg = terminator.op == TerminatorOp::Ret || terminator.op == TerminatorOp::Brif || info.has_cases;
   const std::size_t cases = info.has_cases ? terminator.case_values.size() : 0;
   return (uses_arg || !terminator.arg) && terminator.successors.size() == info.successor_count + cases &&
          (info.has_cases || terminator.case_values.empty()) &&
          (terminator.op == TerminatorOp::Brif || !terminator.has_comparison()) &&
-         (terminator.has_comparison() || !terminator.rhs);
+         (terminator.has_comparison() || (is_machine && terminator.op == TerminatorOp::Ret) || !terminator.rhs);
 }
 
 // Returns true if the value is in the signed or unsigned range of the class.
@@ -163,8 +170,8 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
     else if (arg) {
       const auto cls = operand_class(constraints[i], ins.cls, module.subtarget.layout, ins.op.unchecked_type());
       if (!cls) return report(VerifierErrorCode::Operation_Invalid, info.name);
-      else if (!accepts_use(fn, arg, cls))
-        report(VerifierErrorCode::Operand_Mismatch, names.tmp(arg.tmp_id()));
+      else if (const Ref base = base_of(fn, arg); !accepts_use(fn, base, cls))
+        report(VerifierErrorCode::Operand_Mismatch, names.tmp(base.tmp_id()));
     }
   }
 }
@@ -177,7 +184,7 @@ void verify_ins(const Function &fn, const Module &module, NameState &names, cons
       (info.result_count == ResultCount::ZeroResults && ins.to) ||
       (info.result_count == ResultCount::OneResult && !ins.to))
     return report(VerifierErrorCode::Result_Count, info.name);
-  else if (ins.to && fn.tmps[ins.to.index].cls != ins.cls)
+  else if (ins.to.is_tmp() && fn.tmps[ins.to.index].cls != ins.cls)
     report(VerifierErrorCode::Class_Mismatch, names.tmp(ins.to.tmp_id()));
   verify_operands(fn, module, names, ins, report);
 }
@@ -247,6 +254,52 @@ std::vector<VerifierError> definition_errors(const Function &fn, NameState &name
   return ret;
 }
 
+// Returns true for an operand allowed only in the machine forms.
+bool is_machine_operand(Ref ref) {
+  return ref.kind == RefKind::Reg || ref.kind == RefKind::Slot || ref.kind == RefKind::Mem;
+}
+
+// Calls f on each ProgramPoint and each Ref used or defined there. Visits both a memory operand and its base.
+template <typename F> void for_each_ref(const Function &fn, F &&f) {
+  for (const Block *block : fn.blocks) {
+    const auto terminator_index = static_cast<u32>(block->ins.size());
+    for (u32 i = 0; i < terminator_index; ++i) {
+      const Ins &ins = block->ins[i];
+      const auto visit = [&](Ref ref) { f(ProgramPoint{block, i}, ref); };
+      visit(ins.to);
+      for (const Ref arg : ins.args)
+        if (arg.kind == RefKind::Mem) visit(arg);
+      for_each_operand(fn, ins, visit);
+    }
+    for_each_use(block->terminator, [&](Ref ref) { f(ProgramPoint{block, terminator_index}, ref); });
+  }
+}
+
+// Returns an error for each instruction and terminator using a register, stack slot or memory operand.
+std::vector<VerifierError> machine_operand_errors(const Function &fn) {
+  std::vector<VerifierError> ret;
+  for_each_ref(fn, [&](ProgramPoint point, Ref ref) {
+    if (!is_machine_operand(ref) || (!ret.empty() && ret.back().subject == VerifierErrorSubject{point})) return;
+    ret.push_back({VerifierErrorCode::MachineOperand_Unexpected, point});
+  });
+  return ret;
+}
+
+// Returns an error for each block parameter and each occurrence of a temporary.
+std::vector<VerifierError> temporary_errors(const Function &fn, NameState &names) {
+  std::vector<VerifierError> ret;
+  const auto report = [&](VerifierErrorSubject subject, TmpID tmp) {
+    ret.push_back(
+        {.code = VerifierErrorCode::Temporary_Unexpected, .subject = subject, .argument = std::string(names.tmp(tmp))});
+  };
+  for (const Block *block : fn.blocks)
+    for (const TmpID param : block->params) report(block, param);
+  for_each_ref(fn, [&](ProgramPoint point, Ref ref) {
+    if (ref.is_tmp()) report(point, ref.tmp_id());
+  });
+  return ret;
+}
+
 VerifierError section_error(const Section &section, const Module &module) {
   return {.code = VerifierErrorCode::Section_Invalid, .argument = std::string(module.names.text(section.flags))};
 }
@@ -281,6 +334,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       ret.push_back({.code = VerifierErrorCode::BlockID_Invalid, .subject = fn.blocks[i]});
   // Return early, since later checks require non-null, correctly numbered blocks.
   if (!ret.empty()) return ret;
+  const bool is_machine = is_machine_form(module.form);
   NameState names(fn, module);
   verify_signature(fn.signature, module, [&](VerifierErrorCode code, std::string_view argument) {
     ret.push_back({.code = code, .argument = std::string(argument)});
@@ -297,7 +351,8 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       else if (std::exchange(param_blocks[param.value], block) == block)
         report(VerifierErrorCode::Parameter_Duplicate, std::nullopt, names.tmp(param));
     if (block == fn.entry()) {
-      const auto params = fn.signature.params;
+      // In the machine forms, the entry block copies the arguments from registers.
+      const auto params = is_machine ? std::span<AbiParam>{} : fn.signature.params;
       if (block->params.size() != params.size())
         report(VerifierErrorCode::Parameter_Count, std::nullopt, names.block(block));
       else
@@ -324,7 +379,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       report(VerifierErrorCode::Terminator_Expected, terminator_index, names.block(block));
     const bool valid_terminator = has_valid_refs(fn, terminator);
     if (!valid_terminator) report(VerifierErrorCode::Value_Invalid, terminator_index);
-    else if (terminator.op == TerminatorOp::Ret &&
+    else if (terminator.op == TerminatorOp::Ret && !is_machine &&
              static_cast<bool>(terminator.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, terminator_index);
     else if (terminator.op == TerminatorOp::Ret && terminator.arg &&
@@ -333,7 +388,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (terminator.op == TerminatorOp::Brif && !terminator.has_comparison() &&
              !(terminator.arg && is_integer_value(fn, terminator.arg)))
       report(VerifierErrorCode::Condition_Mismatch, terminator_index);
-    else if (!has_only_used_fields(terminator))
+    else if (!has_only_used_fields(terminator, is_machine))
       report(VerifierErrorCode::Operand_Count, terminator_index, terminator_info(terminator.op).name);
     else if (terminator.has_comparison()) {
       const auto report_terminator = [&](VerifierErrorCode code, std::string_view argument = {}) {
@@ -446,10 +501,16 @@ std::vector<VerifierError> verify_out_of_ssa(const Function &fn, const Module &m
 }
 
 std::vector<VerifierError> verify_form(const Function &fn, const Module &module) {
-  if (module.form == TACForm::OutOfSSA) return verify_out_of_ssa(fn, module);
+  NameState names(fn, module);
   std::vector<VerifierError> ret;
-  if (module.form == TACForm::SSA) ret = verify_ssa(fn, module);
+  if (module.form == TACForm::OutOfSSA) ret = verify_out_of_ssa(fn, module);
+  else if (module.form == TACForm::NoVRegs) ret = temporary_errors(fn, names);
   else if (module.form == TACForm::NonStrictSSA) ret = verify_definitions(fn, module);
+  else if (module.form == TACForm::SSA || module.form == TACForm::MachineSSA) ret = verify_ssa(fn, module);
+  if (is_machine_form(module.form)) return ret;
+  const auto machine_operands = machine_operand_errors(fn);
+  ret.insert(ret.end(), machine_operands.begin(), machine_operands.end());
+  if (module.form == TACForm::OutOfSSA) return ret;
   for (const Block *block : fn.blocks)
     if (block->terminator.has_comparison())
       ret.push_back({VerifierErrorCode::Comparison_Unexpected, subject_at(block, static_cast<u32>(block->ins.size()))});
@@ -526,7 +587,12 @@ std::string to_string(VerifierErrorCode code, std::string_view argument) {
   case VerifierErrorCode::Value_Undefined: return fmt::format("temporary %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
     return fmt::format("the definition of %{} does not dominate a use", argument);
-  case VerifierErrorCode::Comparison_Unexpected: return "a comparison in a brif requires out-of-SSA form";
+  case VerifierErrorCode::Comparison_Unexpected:
+    return "a comparison in a brif requires out-of-SSA form or a machine form";
+  case VerifierErrorCode::MachineOperand_Unexpected:
+    return "a register, stack slot or memory operand requires a machine form";
+  case VerifierErrorCode::Temporary_Unexpected:
+    return fmt::format("temporary %{} is not allowed in form no_vregs", argument);
   case VerifierErrorCode::Parameter_Unexpected:
     return fmt::format("parameter %{} is outside the entry block", argument);
   case VerifierErrorCode::Alloc_Dynamic:

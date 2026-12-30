@@ -45,14 +45,19 @@ tac::Ref lower_va_arg(FunctionState &state, const Expression &expression, const 
   const auto argument = object_layout(type, state.layout());
   if (!argument) throw unimplemented(expression);
   lower_variably_modified_type(state, type, fetch.typeof_operand);
-  const u32 slot_size = state.layout().ptr_t.size;
+  const PrimitiveSpec pointer = state.layout().ptr_t;
+  const bool by_reference = state.layout().passes_by_reference(*argument);
+  const ObjectLayout passed = by_reference ? ObjectLayout{pointer.size, pointer.align} : *argument;
 
   const LValue list = lower_lvalue(state, *fetch.list);
   const tac::Ref next = append_load(state, list);
   // Step through the arguments as Vastart lays them out.
-  const u32 alignment = std::min<u32>(argument->align, state.layout().max_align);
-  const tac::Ref address = alignment > slot_size ? append_align_up(state, next, alignment) : next;
-  append_store(state, append_offset_address(state, address, bits::align_up(argument->size, slot_size)), list);
+  const u32 alignment = std::min<u32>(passed.align, state.layout().max_align);
+  const tac::Ref slot = alignment > pointer.size ? append_align_up(state, next, alignment) : next;
+  append_store(state, append_offset_address(state, slot, bits::align_up(passed.size, pointer.size)), list);
+  const auto pointer_class = tac::pointer_class(state.layout()).value();
+  const tac::Ref address =
+      by_reference ? state.builder.append_instruction(tac::Opcode::Load, pointer_class, {slot}) : slot;
   if (is_record(type)) return address;
 
   const auto access = object_access(type, state.layout());

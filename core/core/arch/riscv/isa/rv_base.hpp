@@ -212,6 +212,11 @@ inline constexpr std::array<std::string_view, 32> ABINAMES{
 // Alternate spelling of x8 accepted during parsing.
 inline constexpr std::string_view FRAME_POINTER_ALIAS = "fp";
 
+// Returns the upper 20 bits for a lui or auipc, rounded up if lo12() of the value is negative.
+constexpr u32 hi20(i64 value) noexcept { return static_cast<u32>((static_cast<u64>(value) + 0x800) >> 12) & 0xF'FFFF; }
+// Returns the lower 12 bits, sign-extended as an I-type or S-type instruction does.
+constexpr i32 lo12(i64 value) noexcept { return static_cast<i32>((value & 0xFFF) ^ 0x800) - 0x800; }
+
 constexpr XReg xreg(uint8_t reg) noexcept { return static_cast<XReg>(reg & 0x1F); }
 constexpr ABIReg abireg(uint8_t reg) noexcept { return static_cast<ABIReg>(reg & 0x1F); }
 // RISC-V register fields are five bits wide.

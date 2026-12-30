@@ -102,8 +102,8 @@ const pepp::tc::AAttribute *pepp::tc::ConditionalDirective::attribute(int type) 
 
 pepp::tc::FileDirective::FileDirective(std::optional<u32> number, Argument name) : number(number), name(name) {}
 
-std::string pepp::tc::FileDirective::operands() const {
-  return number ? fmt::format("{} {}", *number, name.string()) : name.string();
+std::string pepp::tc::FileDirective::operands(bits::NumericEscapes numeric) const {
+  return number ? fmt::format("{} {}", *number, name.string(numeric)) : name.string(numeric);
 }
 
 const pepp::tc::AAttribute *pepp::tc::FileDirective::attribute(int type) const {

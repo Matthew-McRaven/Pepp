@@ -42,6 +42,9 @@ value-id        ::= `%` suffix-id
 caret-id        ::= `^` suffix-id
 type-alias      ::= `!` suffix-id
 symbol-ref-id   ::= `@` ((letter | digit | id-punct)+ | string-literal)
+// A dollar-id `$stack.N` is the function's stack slot N, counting from 0. Every other dollar-id is a register, given by
+// its ABI or architectural name (e.g., `$a0` or `$x10`).
+dollar-id       ::= `$` (letter | digit | id-punct)+
 decimal-literal ::= digit+
 integer-literal ::= `-`? decimal-literal
 exponent        ::= `e` (`+` | `-`) decimal-literal
@@ -55,17 +58,21 @@ escape          ::= `\` ([nrt"\\] | `x` hex-byte | `u` hex-byte hex-byte | `U` h
 // Below, each quoted word is a keyword, except a data type (e.g., i8), `call` and the terminators (e.g., ret). A
 // bare-id may be a keyword.
 
-// Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once.
-// Give form `ssa`, `non_strict_ssa` or `out_of_ssa`, or omit the line for non-SSA IL. In both SSA forms, each used
-// temporary has one definition. In `ssa` form, that definition dominates every use. In `out_of_ssa` form and
-// non-SSA IL, a temporary may have several. In `out_of_ssa` form, only the entry block has parameters and `alloc`s, and
-// each `alloc` has a non-negative constant size.
+// Module and function. Give target a name accepted by find_data_layout(). Declare or define each symbol once. Give form
+// `ssa`, `non_strict_ssa`, `out_of_ssa`, `machine_ssa` or `no_vregs`, or omit the line for non-SSA IL. In `ssa`,
+// `non_strict_ssa` and `machine_ssa` form, each used temporary has one definition. In `ssa` and `machine_ssa` form,
+// that definition dominates every use. In `out_of_ssa` form and non-SSA IL, a temporary may have several. In
+// `out_of_ssa` form, only the entry block has parameters and `alloc`s, and each `alloc` has a non-negative constant
+// size. Form `no_vregs` has no temporaries and no block parameters.
+//
+// `machine_ssa` and `no_vregs` are the machine forms, and only they accept a dollar-id or an offset after a value-id.
+// A function in a machine form receives its arguments in registers, so its `define` line lists types without names.
 module          ::= target? form? (type-def | declare | data-def | function)*
 target          ::= `target` bare-id
 form            ::= `form` bare-id
 declare         ::= `declare` symbol-ref-id `(` type-list? `)` (`->` result-type)?
 type-list       ::= abi-param (`,` abi-param)* (`,` `...`)? | `...`
-function        ::= `define` linkage? symbol-ref-id `(` param-list? `)` (`->` result-type)?
+function        ::= `define` linkage? symbol-ref-id `(` (param-list | type-list)? `)` (`->` result-type)?
                     (`attributes` dictionary-attribute)? `{` entry-block block* `}`
 linkage         ::= `internal` | `common` | `available_externally`
 param-list      ::= param (`,` param)* (`,` `...`)? | `...`
@@ -95,19 +102,22 @@ data-item       ::= data-type constant
                   | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
 
 // Attributes. section_flags takes only the letters r, w, x and z, and requires section in the same dictionary. An
-// `alloc` requires align, and a `blit` requires size.
+// `alloc` requires align, and a `blit` requires size. The align of a blit is 1 if omitted, and counts as 8 if larger.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id
                   | `[` attribute-value (`,` attribute-value)* `]`
 //   Key            Value                                                   Accepted by
-//   align          a power of two below 2^32                               type-def, data-def, alloc
+//   align          a power of two below 2^32                               type-def, data-def, alloc, blit
 //   byval          type-alias                                              abi-param
 //   loc            [string-literal, line, column], line and column from 1  every instruction and terminator
 //   noinline       none                                                    function
 //   section        string-literal                                          function, data-def
 //   section_flags  string-literal                                          function, data-def
-//   size           a positive integer below 2^24                           blit
+//   size           a positive integer below 2^22                           blit
+//   stack          [[size, align], ...], one entry for each stack slot     function
+//                  An entry [size, align, offset] has a fixed place, offset bytes
+//                  above the stack pointer on entry, or below it if negative.
 //   thread_local   none                                                    data-def
 //   volatile       none                                                    load, store
 // The text omits the scope of a `loc`, so a function read from text has no DW_TAG_lexical_block.
@@ -119,33 +129,39 @@ block-label     ::= caret-id block-arg-list? `:`
 block-arg-list  ::= `(` value-id `:` value-class (`,` value-id `:` value-class)* `)`
 
 // Instructions
-instruction     ::= (value-id `=`)? operation operand-list? dictionary-attribute? `:` trailing-type
-                  | (value-id `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
+instruction     ::= (result `=`)? operation operand-list? dictionary-attribute? `:` trailing-type
+                  | (result `=`)? `call` operand `(` operand-list? `)` dictionary-attribute? `:` function-type
+// A dollar-id here must be a register.
+result          ::= value-id | dollar-id
 // An operation lexes as one bare-id. An op-name is any OpcodeInfo::name except `call`, and a predicate is any result of
 // predicate_name(). A missing i or f data-type equals the class of the first operand (e.g., a `store` of an i32 writes
 // 4 bytes). An operation must accept its instruction's class and data type (accepts_type(), accepts_class(),
 // operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
 // a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
 // operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may
-// discard a result. The function-type of a `call` has one abi-param for each argument, unnamed ones included. End
-// its type-list with `...` if and only if the callee is variadic.
+// discard a result. The function-type of a `call` has one abi-param for each argument, unnamed ones included.
+// `...` follows the abi-params of the named arguments if and only if the callee is variadic.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
-operand         ::= value-id | constant
-// A `+` or `-` directly after a symbol starts its offset.
-constant        ::= symbol-ref-id ((`+` | `-`) decimal-literal)? | integer-literal | float-literal | `undef`
+// A `+` or `-` directly after a name starts its offset. A register, a stack slot, or a name with an offset has the
+// class returned by operand_class(). Add an offset to a value-id or dollar-id only in an instruction operand other than
+// a call argument.
+offset          ::= (`+` | `-`) decimal-literal
+operand         ::= (value-id | dollar-id) offset? | constant
+constant        ::= symbol-ref-id offset? | integer-literal | float-literal | `undef`
 trailing-type   ::= `(` (value-class (`,` value-class)*)? `)` `->` (value-class | `(` `)`)
-function-type   ::= `(` type-list? `)` `->` (result-type | `(` `)`)
+function-type   ::= `(` (type-list (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
 // Terminators. The entry block is never a successor. A successor has one operand for each parameter of its block, and a
 // ret has one if and only if the function has a result. A temporary in either place has the class of the parameter or
 // result it fills. A brif condition is an operand of an integer class, a constant other than a float, or, in
-// `out_of_ssa` form, a comparison. A comparison is a `cmp` without a result and follows every other rule of a `cmp`
-// instruction. A switch value is a temporary of an integer class, and its case values are distinct and fit that class
-// as a signed or unsigned integer. The first successor of a switch is its default.
+// `out_of_ssa` form and the machine forms, a comparison. A comparison is a `cmp` without a result and follows every
+// other rule of a `cmp` instruction. A switch value is a temporary of an integer class, and its case values are
+// distinct and fit that class as a signed or unsigned integer. The first successor of a switch is its default.
+// A ret in a machine form instead lists the registers holding the result, if any.
 terminator      ::= terminator-body dictionary-attribute?
-terminator-body ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
-                  | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
+terminator-body ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` (operand (`,` operand)?)?
+                  | `trap` | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
 condition       ::= operand | operation operand-list `:` `(` value-class (`,` value-class)* `)`
 switch-case     ::= integer-literal `:` successor
 successor       ::= caret-id (`(` operand-list `)`)?

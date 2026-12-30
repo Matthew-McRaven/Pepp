@@ -22,9 +22,9 @@ namespace pepp::tc::lex {
 namespace {
 
 // Returns the length of the element starting the text, or 0 if it is empty, a bare quote, or malformed.
-std::size_t element_length(std::string_view text, char quote) noexcept {
+std::size_t element_length(std::string_view text, char quote, bits::NumericEscapes numeric) noexcept {
   if (text.empty() || text[0] == quote) return 0;
-  return text[0] == '\\' ? bits::escape_length(text) : 1;
+  return text[0] == '\\' ? bits::escape_length(text, numeric) : 1;
 }
 
 } // namespace
@@ -32,16 +32,16 @@ std::size_t element_length(std::string_view text, char quote) noexcept {
 std::size_t char_constant_length(std::string_view text) noexcept {
   // A character constant cannot span lines, unlike a string constant.
   if (text.size() < 3 || text[0] != '\'' || text[1] == '\n' || text[1] == '\r') return 0;
-  const auto element = element_length(text.substr(1), '\'');
+  const auto element = element_length(text.substr(1), '\'', bits::NumericEscapes::TwoHexDigits);
   return element && element + 1 < text.size() && text[element + 1] == '\'' ? element + 2 : 0;
 }
 
-std::size_t string_constant_length(std::string_view text) noexcept {
+std::size_t string_constant_length(std::string_view text, bits::NumericEscapes numeric) noexcept {
   if (text.empty() || text[0] != '"') return 0;
   std::size_t len = 1;
   while (len < text.size()) {
     if (text[len] == '"') return len + 1;
-    const auto element = element_length(text.substr(len), '"');
+    const auto element = element_length(text.substr(len), '"', numeric);
     if (!element) return 0;
     len += element;
   }

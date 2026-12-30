@@ -37,7 +37,7 @@ std::expected<ObjectLayout, LayoutError> layout_of(const BuiltinType &type, cons
 // C23 6.2.6.1p2 leaves the layout of a _BitInt implementation-defined. We follow Clang's default target rule.
 std::expected<ObjectLayout, LayoutError> layout_of(const BitIntType &type, const DataLayout &layout) noexcept {
   const u64 bytes = bits::ceil_div(type.width, 8);
-  const auto align = static_cast<u8>(std::clamp<u64>(std::bit_ceil(bytes), 1, layout.max_align));
+  const auto align = static_cast<u8>(std::clamp<u64>(std::bit_ceil(bytes), 1, layout.llong_t.align));
   return ObjectLayout{bits::round_up(bytes, align), align};
 }
 

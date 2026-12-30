@@ -25,12 +25,12 @@
 typedef typeof(sizeof 0) size_t;
 
 enum { HEAP_SIZE = 1024 };
-static_assert(HEAP_SIZE % alignof(long long) == 0);
-static alignas(long long) unsigned char heap[HEAP_SIZE];
+static_assert(HEAP_SIZE % __BIGGEST_ALIGNMENT__ == 0);
+static alignas(__BIGGEST_ALIGNMENT__) unsigned char heap[HEAP_SIZE];
 static size_t used;
 
 void *malloc(size_t size) {
-  const size_t alignment = alignof(long long);
+  const size_t alignment = __BIGGEST_ALIGNMENT__;
   // A block of size 0 needs an address of its own (C23 7.24.3p1).
   if (size == 0) size = 1;
   if (size > HEAP_SIZE - used) return (void *)0;

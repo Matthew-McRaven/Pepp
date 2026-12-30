@@ -24,14 +24,14 @@
 
 namespace pepp::tc::tac {
 
-// Visits operands left to right, null Refs included, and a call site's arguments instead of its Ref. Each Call Ref must
-// pass Function::is_valid(). With a non-const instruction, the callback may replace the operands, call arguments
-// included.
-template <typename Instruction, typename F> void for_each_operand(const Function &fn, Instruction &ins, F &&f) {
+// Calls f on each operand from left to right, null Refs included. Visits a call site's arguments and a memory operand's
+// base instead of their Ref, which must be valid.
+template <typename Fn, typename Instruction, typename F> void for_each_operand(Fn &fn, Instruction &ins, F &&f) {
   for (auto &arg : ins.args) {
     if (arg.kind == RefKind::Call)
       // Declared like the operand, so it is const for a const instruction.
       for (decltype(arg) passed : fn.calls[arg.index].args) f(passed);
+    else if (arg.kind == RefKind::Mem) f(fn.mems[arg.index].base);
     else f(arg);
   }
 }
@@ -50,7 +50,7 @@ template <typename T, typename F> void for_each_use(T &terminator, F &&f) {
 }
 
 // Call f on each use in the block, and on the null operands of its instructions.
-template <typename BasicBlock, typename F> void for_each_use(const Function &fn, BasicBlock &block, F &&f) {
+template <typename Fn, typename BasicBlock, typename F> void for_each_use(Fn &fn, BasicBlock &block, F &&f) {
   for (auto &ins : block.ins) for_each_operand(fn, ins, f);
   for_each_use(block.terminator, f);
 }

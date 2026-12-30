@@ -16,15 +16,15 @@
  */
 #pragma once
 
-#include <fmt/format.h>
-#include <stdexcept>
-#include <string_view>
+#include "core/compile/diagnostic/diagnostic_table.hpp"
+#include "core/compile/ir_tac/module.hpp"
+#include "core/langs/asmb/streamer.hpp"
+#include "core/langs/asmb_riscv/ir_lines.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend::riscv {
 
-// Throws std::runtime_error, which codegen_module() reports as an error in the user's program.
-[[noreturn]] inline void unsupported(std::string_view what) {
-  throw std::runtime_error(fmt::format("{} is not supported", what));
-}
+// Appends RV32I lines for the module, rewriting its functions. Callers must pass legalized SSA form.
+void codegen_module(DiagnosticTable &diagnostics, tac::Module &module,
+                    asmb::Streamer<asmb_riscv::Instruction> &streamer);
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend::riscv

@@ -17,11 +17,14 @@
 #include "core/link/relocations.hpp"
 #include <bit>
 #include <expected>
+#include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/arch/riscv/isa/rvi.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/enums.hpp"
+#include "core/math/bitmanip/leb128.hpp"
 #include "core/math/bitmanip/log2.hpp"
+#include "core/math/bitmanip/mask.hpp"
 
 namespace {
 using pepp::link::PairedRelocation;
@@ -55,12 +58,22 @@ std::optional<u8> pep_relocation_size(u32 type) {
 std::optional<u8> riscv_relocation_size(RV type) {
   using enum RV;
   switch (type) {
-  case R_RISCV_NONE: return 0;
+  case R_RISCV_NONE: [[fallthrough]];
+  // This linker does not relax code, so R_RISCV_RELAX changes no bytes.
+  case R_RISCV_RELAX: return 0;
+  // A ULEB128 integer is at least 1 byte long.
+  case R_RISCV_SET_ULEB128: [[fallthrough]];
+  case R_RISCV_SUB_ULEB128: return 1;
+  case R_RISCV_SET6: [[fallthrough]];
+  case R_RISCV_SUB6: [[fallthrough]];
+  case R_RISCV_SET8: [[fallthrough]];
   case R_RISCV_ADD8: [[fallthrough]];
   case R_RISCV_SUB8: return 1;
+  case R_RISCV_SET16: [[fallthrough]];
   case R_RISCV_ADD16: [[fallthrough]];
   case R_RISCV_SUB16: return 2;
   case R_RISCV_32: [[fallthrough]];
+  case R_RISCV_SET32: [[fallthrough]];
   case R_RISCV_ADD32: [[fallthrough]];
   case R_RISCV_SUB32: [[fallthrough]];
   case R_RISCV_32_PCREL: [[fallthrough]];
@@ -99,13 +112,28 @@ template <class Format, class Update> void patch(std::span<u8> field, Update upd
   update(insn);
   bits::memcpy_endian(field, bits::Order::LittleEndian, std::bit_cast<u32>(insn));
 }
-// Rounds up when bit 11 is set, because the paired lower 12 bits sign-extend.
-constexpr u32 high20(i64 value) { return static_cast<u32>((value + 0x800) >> 12); }
 
 // Add delta to the integer in field, wrapping on overflow.
 void add_to(std::span<u8> field, bits::Order order, u64 delta) {
   const auto v = bits::memcpy_endian<u64>(field, order) + delta;
   bits::memcpy_endian(field, order, v);
+}
+
+// The high 2 bits may hold an opcode (e.g., DW_CFA_advance_loc in DWARF 5 Table 7.29).
+void set_low_6_bits(u8 &byte, u64 value) {
+  constexpr u64 mask = bits::mask_bits(6);
+  byte = static_cast<u8>((byte & ~mask) | (value & mask));
+}
+
+// Keeps the length of the ULEB128 integer starting the bytes, padding a shorter value.
+Result overwrite_uleb128(std::span<u8> bytes, u64 value) {
+  unsigned length = 0;
+  const char *error = nullptr;
+  bits::decodeULEB128(bytes.data(), &length, bytes.data() + bytes.size(), &error);
+  if (error) return RelocationCode::BadOffset;
+  else if (bits::getULEB128Size(value) > length) return RelocationCode::Truncated;
+  bits::encodeULEB128(value, bytes.data(), length);
+  return std::nullopt;
 }
 
 // Returns an error if the integer value is not encodable as a branch instruction's immediate.
@@ -130,19 +158,32 @@ struct Apply {
     else return write_absolute(*field, order, absolute(rel));
   }
 
-  // Only an R_RISCV_PCREL_LO12_I or R_RISCV_PCREL_LO12_S has a pair, which is its auipc's R_RISCV_PCREL_HI20.
   Result operator()(const PairedRelocation &paired) const {
-    const auto field = relocated_field(paired.rel);
+    const auto &[rel, pair] = paired;
+    const auto field = relocated_field(rel);
     if (!field) return field.error();
-    else if (!paired.pair.symbol) return RelocationCode::NoSymbolAddress;
-    const auto low = static_cast<u32>(pc_relative(paired.pair));
-    if (static_cast<RV>(paired.rel.type) == RV::R_RISCV_PCREL_LO12_I)
-      patch<riscv::InstructionI>(*field, [low](auto &insn) { insn.imm = low; });
-    else patch<riscv::InstructionS>(*field, [low](auto &insn) { insn.set_imm(low); });
-    return std::nullopt;
+    else if (!pair.symbol) return RelocationCode::NoSymbolAddress;
+    switch (static_cast<RV>(rel.type)) {
+    // The field may be too short for an address, so both relocations write the difference.
+    case RV::R_RISCV_SET_ULEB128: return overwrite_uleb128(bytes.subspan(rel.offset), absolute(rel) - absolute(pair));
+    case RV::R_RISCV_SUB_ULEB128: return overwrite_uleb128(bytes.subspan(rel.offset), absolute(pair) - absolute(rel));
+    default: return apply_pcrel_lo12(*field, rel, pair);
+    }
   }
 
 private:
+  // Writes the low 12 bits of the offset split with an auipc's R_RISCV_PCREL_HI20.
+  Result apply_pcrel_lo12(std::span<u8> field, const ResolvedRelocation &rel, const ResolvedRelocation &pair) const {
+    const i64 relative = pc_relative(pair), sum = relative + rel.addend;
+    // GCC writes nonzero addends, against the psABI. As in GNU ld, reject an addend needing a different auipc.
+    if (riscv::hi20(sum) != riscv::hi20(relative)) return RelocationCode::Truncated;
+    const auto low = static_cast<u32>(sum);
+    if (static_cast<RV>(rel.type) == RV::R_RISCV_PCREL_LO12_I)
+      patch<riscv::InstructionI>(field, [low](auto &insn) { insn.imm = low; });
+    else patch<riscv::InstructionS>(field, [low](auto &insn) { insn.set_imm(low); });
+    return std::nullopt;
+  }
+
   // S + A - P. Must only be called when rel's symbol has an address.
   i64 pc_relative(const ResolvedRelocation &rel) const {
     return static_cast<i64>(absolute(rel) - (address + rel.offset));
@@ -152,6 +193,8 @@ private:
   std::expected<std::span<u8>, RelocationCode> relocated_field(const ResolvedRelocation &rel) const {
     const auto size = relocation_size(machine, rel.type);
     if (!rel.symbol) return std::unexpected(RelocationCode::NoSymbolAddress);
+    else if (machine == pepp::bts::ElfMachineType::EM_RISCV && static_cast<RV>(rel.type) == RV::R_RISCV_ALIGN)
+      return std::unexpected(RelocationCode::NeedsRelaxation);
     else if (!size) return std::unexpected(RelocationCode::UnsupportedType);
     else if (*size == 0) return std::span<u8>{};
     else if (rel.offset > bytes.size() || *size > bytes.size() - rel.offset)
@@ -185,7 +228,7 @@ private:
       return std::nullopt;
     case R_RISCV_HI20:
       if (const auto error = check_high(static_cast<i64>(sa))) return error;
-      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = high20(static_cast<i64>(sa)); });
+      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = riscv::hi20(static_cast<i64>(sa)); });
       return std::nullopt;
     case R_RISCV_LO12_I:
       patch<riscv::InstructionI>(field, [&](auto &insn) { insn.imm = static_cast<u32>(sa); });
@@ -195,7 +238,7 @@ private:
       return std::nullopt;
     case R_RISCV_PCREL_HI20:
       if (const auto error = check_high(relative)) return error;
-      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = high20(relative); });
+      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = riscv::hi20(relative); });
       return std::nullopt;
     // An auipc+jalr pair. A static link has no preemptible symbols, so the call targets the symbol itself.
     // TODO: dynamic executables and shared objects must route calls to preemptible symbols through a PLT entry. See
@@ -203,13 +246,18 @@ private:
     // lld/ELF/Relocations.cpp.
     case R_RISCV_CALL_PLT:
       if (const auto error = check_high(relative)) return error;
-      patch<riscv::InstructionU>(field.first(4), [&](auto &insn) { insn.imm = high20(relative); });
+      patch<riscv::InstructionU>(field.first(4), [&](auto &insn) { insn.imm = riscv::hi20(relative); });
       patch<riscv::InstructionI>(field.last(4), [&](auto &insn) { insn.imm = static_cast<u32>(relative); });
       return std::nullopt;
-    // A PCREL_LO12 with its R_RISCV_PCREL_HI20 is a PairedRelocation.
-    // Handled inline by operator()(const PairedRelocation&)
+    case R_RISCV_SET_ULEB128: [[fallthrough]];
+    case R_RISCV_SUB_ULEB128: [[fallthrough]];
     case R_RISCV_PCREL_LO12_I: [[fallthrough]];
     case R_RISCV_PCREL_LO12_S: return RelocationCode::Unpaired;
+    case R_RISCV_SET6: set_low_6_bits(field.front(), sa); return std::nullopt;
+    case R_RISCV_SUB6: set_low_6_bits(field.front(), field.front() - sa); return std::nullopt;
+    case R_RISCV_SET8: [[fallthrough]];
+    case R_RISCV_SET16: [[fallthrough]];
+    case R_RISCV_SET32: bits::memcpy_endian(field, order, sa); return std::nullopt;
     case R_RISCV_ADD8: [[fallthrough]];
     case R_RISCV_ADD16: [[fallthrough]];
     case R_RISCV_ADD32: [[fallthrough]];
@@ -231,13 +279,17 @@ private:
 std::optional<pepp::link::RelocationKey> pepp::link::paired_key(bts::ElfMachineType machine, u64 address,
                                                                 const ResolvedRelocation &rel) {
   using enum RV;
-  const auto type = static_cast<RV>(rel.type);
   if (machine != bts::ElfMachineType::EM_RISCV || !rel.symbol) return std::nullopt;
-  else if (type != R_RISCV_PCREL_LO12_I && type != R_RISCV_PCREL_LO12_S) return std::nullopt;
-  // S + A is the address of an auipc in this section, whose R_RISCV_PCREL_HI20 supplies the value.
-  const u64 sa = absolute(rel);
-  if (sa < address) return std::nullopt;
-  return RelocationKey{sa - address, bits::to_underlying(R_RISCV_PCREL_HI20)};
+  switch (static_cast<RV>(rel.type)) {
+  case R_RISCV_SET_ULEB128: return RelocationKey{rel.offset, bits::to_underlying(R_RISCV_SUB_ULEB128)};
+  case R_RISCV_SUB_ULEB128: return RelocationKey{rel.offset, bits::to_underlying(R_RISCV_SET_ULEB128)};
+  // S is the address of an auipc in this section, whose R_RISCV_PCREL_HI20 supplies the value.
+  case R_RISCV_PCREL_LO12_I: [[fallthrough]];
+  case R_RISCV_PCREL_LO12_S:
+    if (*rel.symbol < address) return std::nullopt;
+    return RelocationKey{*rel.symbol - address, bits::to_underlying(R_RISCV_PCREL_HI20)};
+  default: return std::nullopt;
+  }
 }
 
 std::optional<pepp::link::RelocationCode>
