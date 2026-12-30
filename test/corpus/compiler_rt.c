@@ -15,9 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Compares compiler-rt's Pep/10 assembly with its C versions. main returns 0 if all results match, and otherwise 1000
-// times the number of the first failing check plus the index of its first pair of operands with differing results, both
-// counted from 1. Run it with `python3 test/corpus mutate`, whose --help explains how to read the result.
+// Compares compiler-rt's C versions with its Pep/10 assembly, or on RV32 with tacemu's operators. main returns 0 if all
+// results match, and otherwise 1000 times the number of the first failing check plus the index of its first failing pair
+// of operands, both counted from 1. See `python3 test/corpus mutate --help`.
 
 // Rename the C versions, since a C definition under the original name replaces the assembly.
 #define __divhi3 c_divhi3
@@ -67,6 +67,18 @@
 #undef __ashlsi3
 #undef __ashrsi3
 #undef __muldi3
+
+#ifdef __riscv
+// tacemu stops at a division by zero or a shift count out of range.
+#define FIRST_DIVISOR 1
+#define FIRST_COUNT 0
+#define LAST_COUNT 31
+#else
+#define FIRST_DIVISOR 0
+#define FIRST_COUNT -1
+#define LAST_COUNT 34
+#endif
+
 const unsigned values[] = {0,      1,      2,      7,      10,     255,    256,    1000,
                            0x3FFF, 0x4000, 0x4001, 0x7FFF, 0x8000, 0x8001, 0xC003, 0xFFFF};
 const unsigned long long_values[] = {0,       7,         1000,       0x4000,     0x4001,     0xC003,
@@ -83,12 +95,12 @@ const unsigned long long long_long_values[] = {0,
                                                0xFEDCBA9876543211,
                                                0xFFFF0000FFFF0001,
                                                0xFFFFFFFFFFFFFFFF};
-// Returns the one-based index of the first pair whose assembly and C results differ, or 0.
+// Returns the one-based index of the first pair whose two results differ, or 0.
 int check(void) {
   const int count = sizeof values / sizeof *values;
   int index = 0;
   for (int i = 0; i < count; ++i)
-    for (int j = 0; j < count; ++j) {
+    for (int j = FIRST_DIVISOR; j < count; ++j) {
       const unsigned a = values[i], b = values[j];
       ++index;
       if (a / b != c_udivhi3(a, b) || a % b != c_umodhi3(a, b)) return index;
@@ -100,12 +112,12 @@ int check(void) {
     }
   return 0;
 }
-// Returns the one-based index of the first pair of long values whose assembly and C results differ, or 0.
+// Returns the one-based index of the first pair of long values whose two results differ, or 0.
 int check_long(void) {
   const int count = sizeof long_values / sizeof *long_values;
   int index = 0;
   for (int i = 0; i < count; ++i)
-    for (int j = 0; j < count; ++j) {
+    for (int j = FIRST_DIVISOR; j < count; ++j) {
       const unsigned long a = long_values[i], b = long_values[j];
       ++index;
       if (a / b != c_udivsi3(a, b) || a % b != c_umodsi3(a, b)) return index;
@@ -113,18 +125,18 @@ int check_long(void) {
     }
   return 0;
 }
-// Returns the one-based index of the first pair of value and count whose assembly and C results differ, or 0.
+// Returns the one-based index of the first pair of value and count whose two results differ, or 0.
 int check_shift(void) {
   int index = 0;
   for (int i = 0; i < sizeof shift_values / sizeof *shift_values; ++i)
-    for (int count = -1; count <= 34; ++count) {
+    for (int count = FIRST_COUNT; count <= LAST_COUNT; ++count) {
       const long a = shift_values[i];
       ++index;
       if (a << count != c_ashlsi3(a, count) || a >> count != c_ashrsi3(a, count)) return index;
     }
   return 0;
 }
-// Returns the one-based index of the first pair of long long values whose assembly and C products differ, or 0.
+// Returns the one-based index of the first pair of long long values whose two products differ, or 0.
 int check_long_long(void) {
   const int count = sizeof long_long_values / sizeof *long_long_values;
   int index = 0;

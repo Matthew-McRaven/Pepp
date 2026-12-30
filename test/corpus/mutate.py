@@ -16,7 +16,7 @@
 
 """Mutation-test compiler-rt's Pep/10 assembly.
 
-  python3 test/corpus mutate                    run compiler_rt.c with the unaltered routines
+  python3 test/corpus mutate                    run compiler_rt.c with the unaltered routines, then on RV32
   python3 test/corpus mutate muldi3             also run it once for each instruction of muldi3.pep, with that
                                                 instruction replaced by NOP, and list the mutants that survive
   python3 test/corpus mutate udivmodsi4 divsi3  mutate several routines
@@ -34,11 +34,12 @@ survives points to a missing test value, an instruction that never changes a res
 or code that only test/core/driver/compiler_rt.cpp tests (e.g., the mask in mulsi3.pep, since C cannot set the byte it
 masks). Read the code to tell which. Each survivor is listed as the file, the line number and the replaced instruction.
 
-The unaltered routines run first, since a test that always fails would kill every mutant. mutate runs the pepp-term
-given by --pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz build's. The routines come from
-core/crt in this repository, so a changed routine needs no rebuild.
+The unaltered routines run first, since a test that always fails would kill every mutant. compiler_rt.c then runs again
+for RV32, where int has 32 bits, and compares the C versions with tacemu's operators. mutate runs the pepp-term given by
+--pepp-term, PEPP_TERM or PATH. In `scripts/fuzz shell`, PATH holds the fuzz build's. The routines come from core/crt in
+this repository, so a changed routine needs no rebuild.
 
-Exits with 0 if the unaltered routines pass, even if mutants survive, and with 1 if they fail.
+Exits with 1 if the unaltered routines or the C versions fail, and otherwise with 0, even if mutants survive.
 """
 
 import argparse
@@ -53,7 +54,7 @@ from term import CRT, HERE, CommandFailed, add_pepp_term, run_executable, run_pe
 
 ROUTINES = pathlib.Path("compiler-rt", "pep10")
 TEST = HERE / "compiler_rt.c"
-# The unaltered program takes about 1.2 million steps.
+# The unaltered program takes about 1 million steps.
 MAX_STEPS = 2_000_000
 INSTRUCTION = re.compile(r"(\S+:)?\s*[A-Z]+\b.*")
 
@@ -69,6 +70,19 @@ def run_test(arguments, crt):
             return str(error)
     # The OS prints main's result unless it is 0.
     return ran.stdout.strip() or None
+
+
+def run_rv32_test(arguments):
+    """Returns None if the C versions match tacemu's operators on RV32, or else the error."""
+    with tempfile.TemporaryDirectory() as scratch:
+        il = pathlib.Path(scratch, "test.pept")
+        try:
+            run_pepp(arguments.pepp_term, ["cc", "-march=rv32", "-O1", "--emit-tac", il, TEST], quiet=True)
+            ran = run_pepp(arguments.pepp_term, ["tacemu", il], quiet=True)
+        except CommandFailed as error:
+            return str(error)
+    result = ran.stdout.strip()
+    return None if result == "0" else result
 
 
 def survives(arguments, routine, index):
@@ -98,6 +112,10 @@ def run_mutate(arguments):
         print(f"FAIL: unaltered routines\n{failure}")
         return 1
     print("PASS: unaltered routines")
+    if failure := run_rv32_test(arguments):
+        print(f"FAIL: C versions on RV32\n{failure}")
+        return 1
+    print("PASS: C versions on RV32")
     with concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
         for routine in arguments.routines: mutate_routine(pool, arguments, routine)
     return 0
