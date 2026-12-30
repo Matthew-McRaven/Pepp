@@ -26,6 +26,7 @@
 #include <spdlog/sinks/stdout_sinks.h>
 #include <spdlog/spdlog.h>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include "./shared.hpp"
 #include "./task.hpp"
@@ -59,6 +60,56 @@
 #include "commands/rvemu.hpp"
 #include "commands/throughput.hpp"
 #endif
+
+namespace {
+struct Subcommand {
+  std::string_view name;
+  void (*add_to)(CLI::App &, task_factory_t &, detail::SharedFlags &);
+};
+
+// In the order of --help, which omits each subcommand in the group "".
+constexpr Subcommand subcommands[] = {
+    {"license", registerLicense},
+    {"about", registerAbout},
+    {"ls", registerList},
+    {"get", registerGet},
+    {"asm", registerAsm},
+    {"cc", registerCc},
+    {"cpp", registerCpp},
+    {"tac", registerTAC},
+    {"tacemu", registerTACEmu},
+    {"microasm", registerMicroAsm},
+    // binutils-like programs
+    {"addr2line", registerAddr2Line},
+    {"ar", registerAr},
+    {"ardump", registerArDump},
+    {"as", registerAs},
+    {"ld", registerLd},
+    {"readelf", registerReadelf},
+    {"emu", registerEmu},
+    {"books", registerDumpBooks},
+    {"tex", registerDumpTex},
+    {"cfg", registerInteractive},
+#ifdef PEPP_BUILD_GUI
+    {"ls-qrc", registerListQRC},
+    {"get-qrc", registerGetQRC},
+    {"ls-imgfmt", registerListImageFormats},
+    {"run", registerRun},
+    {"microrun", registerMicroRun},
+    // qemu-like programs
+    {"rvemu", register_rvemu},
+    {"mit", registerThroughput},
+#endif
+};
+
+// Registers only a subcommand in the table, since registering all takes up to a quarter of a sanitizer build's start.
+void register_subcommands(std::string_view name, CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {
+  const auto found = std::ranges::find(subcommands, name, &Subcommand::name);
+  if (found != std::ranges::end(subcommands)) found->add_to(app, task, flags);
+  else
+    for (const auto &subcommand : subcommands) subcommand.add_to(app, task, flags);
+}
+} // namespace
 
 int main(int argc, char **argv) {
   // Set up some useful loggers
@@ -95,48 +146,11 @@ int main(int argc, char **argv) {
                 ->check(CLI::Bound(4, 6));
   task_factory_t task = nullptr;
 
-  registerLicense(app, task, shared_flags);
-  registerAbout(app, task, shared_flags);
-
-  registerList(app, task, shared_flags);
-  registerGet(app, task, shared_flags);
-
-  registerAsm(app, task, shared_flags);
-  registerCc(app, task, shared_flags);
-  registerCpp(app, task, shared_flags);
-  registerTAC(app, task, shared_flags);
-  registerTACEmu(app, task, shared_flags);
-  registerMicroAsm(app, task, shared_flags);
-  // binutils-like programs
-  registerAddr2Line(app, task, shared_flags);
-  registerAr(app, task, shared_flags);
-  registerArDump(app, task, shared_flags);
-  registerAs(app, task, shared_flags);
-  registerLd(app, task, shared_flags);
-  registerReadelf(app, task, shared_flags);
-  registerEmu(app, task, shared_flags);
-
-  // Hidden commands
-  registerDumpBooks(app, task, shared_flags);
-  registerDumpTex(app, task, shared_flags);
-  registerInteractive(app, task, shared_flags);
-
-#ifdef PEPP_BUILD_GUI
-  registerListQRC(app, task, shared_flags);
-  registerGetQRC(app, task, shared_flags);
-  registerListImageFormats(app, task, shared_flags);
-  registerRun(app, task, shared_flags);
-  registerMicroRun(app, task, shared_flags);
-  // qemu-like programs
-  register_rvemu(app, task, shared_flags);
-  // Hidden commands
-  registerThroughput(app, task, shared_flags);
-#endif
-
   auto modified_args = std::vector<const char *>();
   for (int it = 0; it < argc; ++it) modified_args.push_back(argv[it]);
   // If being called via symlink, use the symlink name as the command name
   if (!is_pepp_term) modified_args.insert(modified_args.cbegin() + 1, name_as_stdstr.c_str());
+  register_subcommands(modified_args.size() > 1 ? modified_args[1] : "", app, task, shared_flags);
   dash_ar_keys(modified_args);
   term::replace_gcc_options(modified_args);
 
