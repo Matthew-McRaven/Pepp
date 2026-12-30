@@ -31,6 +31,17 @@ function(pepp_add_run_tests prefix)
   endforeach()
 endfunction()
 
+# Adds one test per .qemu file under the calling directory, disabled if QEMU is missing.
+find_program(QEMU_RISCV32 qemu-riscv32)
+set(QEMU_RUNNER_ARGS --redirect qemu-riscv32 "${PROJECT_SOURCE_DIR}/test/run_qemu.py")
+function(pepp_add_qemu_tests prefix)
+  if(NOT QEMU_RISCV32)
+    set(disabled DISABLED)
+  endif()
+  pepp_add_run_tests(
+    "${prefix}" EXTENSION .qemu ${disabled} RUNNER_ARGS ${QEMU_RUNNER_ARGS})
+endfunction()
+
 add_subdirectory(core)
 add_subdirectory(binutils)
 add_subdirectory(term)

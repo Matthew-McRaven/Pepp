@@ -38,7 +38,7 @@ void codegen_function(tac::Function &fn, const tac::Module &module, asmb::Stream
   lower_frame(fn);
   const auto first = streamer.context().lines().size();
   append_function(fn, module, streamer);
-  // TODO: record the offset of each object from the canonical frame address once this back end writes .debug_frame.
+  // TODO: once we write .debug_frame, record the offset of each DW_AT_location (DWARF 5 Section 4.1 item 4).
   const std::vector<std::optional<i32>> object_offsets(source_tmp_count);
   auto *function = streamer.context().make_function(first);
   function->object_offsets = streamer.context().arena().copy_array<std::optional<i32>>(object_offsets);

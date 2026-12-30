@@ -3,6 +3,14 @@ pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cc")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cli")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cpp")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/tac")
+pepp_add_qemu_tests(term)
+find_program(RISCV_AS NAMES riscv64-unknown-elf-as riscv64-elf-as)
+if(NOT QEMU_RISCV32 OR NOT RISCV_AS)
+  set(disable_gnu_as_tests DISABLED)
+endif()
+pepp_add_run_tests(
+  term EXTENSION .gnu-as ${disable_gnu_as_tests} RUNNER_ARGS
+  --redirect riscv-as "${RISCV_AS}" ${QEMU_RUNNER_ARGS})
 # Every write to /dev/full fails. macOS and Windows lack this device.
 if(EXISTS "/dev/full")
   pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/dev-full")

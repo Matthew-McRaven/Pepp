@@ -74,19 +74,19 @@ main:    SUBSP   10,i
   SECTION("Assembly replaces C") {
     const auto files = tar_files({{"compiler-rt/value.c", "int value(void) { return 1; }\n"},
                                   {"compiler-rt/pep10/value.pep", ".EXPORT value\nvalue: LDWA 2,i\nRET\n"}});
-    const auto archive = tc::build_pep10_compiler_rt(*files);
+    const auto archive = tc::build_compiler_rt(*files, {.layout = tc::pep10_data_layout()});
     REQUIRE(archive);
     CHECK(run_main("main: CALL value\nRET\n", *archive).a == 2);
   }
 
   SECTION("Errors") {
-    CHECK(!tc::build_pep10_compiler_rt(TarFilesystemProvider(nullptr)));
+    CHECK(!tc::build_compiler_rt(TarFilesystemProvider(nullptr), {.layout = tc::pep10_data_layout()}));
 
     const auto caller_files = tar_files(
         {{"compiler-rt/udivhi3.c", "unsigned __udivmodhi4(unsigned num, unsigned den, int modwanted);\n"
                                    "unsigned __udivhi3(unsigned a, unsigned b) { return __udivmodhi4(a, b, 0); }\n"},
          {"compiler-rt/pep10/udivmodhi4.pep", ".EXPORT __udivmodhi4\n__udivmodhi4: RET\n"}});
-    const auto rejected = tc::build_pep10_compiler_rt(*caller_files);
+    const auto rejected = tc::build_compiler_rt(*caller_files, {.layout = tc::pep10_data_layout()});
     REQUIRE(!rejected);
     CHECK(rejected.error() == "compiler-rt/udivhi3.c: C cannot call the assembly version of __udivmodhi4");
   }
@@ -94,7 +94,7 @@ main:    SUBSP   10,i
 
 TEST_CASE("Pep/10 compiler-rt compile errors", "[scope:core][scope:core.driver][kind:int][arch:pep10][!throws]") {
   const auto files = tar_files({{"compiler-rt/value.c", "\nint value(void) { return x; }\n"}});
-  const auto undeclared = tc::build_pep10_compiler_rt(*files);
+  const auto undeclared = tc::build_compiler_rt(*files, {.layout = tc::pep10_data_layout()});
   REQUIRE(!undeclared);
   CHECK(undeclared.error().starts_with("compiler-rt/value.c:2:26: error: "));
 }

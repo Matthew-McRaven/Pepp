@@ -1,0 +1,5 @@
+#name: QEMU runs the output of cc -S assembled by GNU as
+#run: cc -march=rv32i -O2 -S -o main.s main_riscv.c
+#run: riscv-as -march=rv32i -mabi=ilp32 -mno-relax -o main.o main.s
+#run: cc -march=rv32i -o main main.o
+#run: qemu-riscv32 -march=rv32i main argument
