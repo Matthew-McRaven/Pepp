@@ -21,14 +21,12 @@
 ; see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
 ; <https://www.gnu.org/licenses/>.
 
-;A count of 32 or more leaves only copies of the sign bit, and a negative count shifts nothing.
+;The count must be from 0 to 31 (C23 6.5.7p3).
          .EXPORT __ashrsi3
 __ashrsi3:LDWA 4,s
          LDWX    6,s
          CPWX    8,i
          BRGE    .Lbytes
-         CPWX    0,i
-         BRLT    .Lby0
 ;Shifts by the count modulo 8. A holds the low word and 2,s the high word, since the jump through .Ltable needs X.
 .Lbits:  ANDX    7,i
          ASLX
@@ -46,11 +44,7 @@ __ashrsi3:LDWA 4,s
          LDWA    4,s
          LDWX    6,s
          BR      .Lbits
-.Lword:  CPWX    32,i
-         BRLT    .Lshort
-         LDWX    31,i
-         STWX    6,s
-.Lshort: LDWA    2,s
+.Lword:  LDWA    2,s
          BRLT    .Lneg16
          LDWX    0,i
          BR      .Lmove16

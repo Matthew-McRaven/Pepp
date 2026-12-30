@@ -69,14 +69,10 @@
 #undef __muldi3
 
 #ifdef __riscv
-// tacemu stops at a division by zero or a shift count out of range.
+// tacemu stops at a division by zero.
 #define FIRST_DIVISOR 1
-#define FIRST_COUNT 0
-#define LAST_COUNT 31
 #else
 #define FIRST_DIVISOR 0
-#define FIRST_COUNT -1
-#define LAST_COUNT 34
 #endif
 
 const unsigned values[] = {0,      1,      2,      7,      10,     255,    256,    1000,
@@ -129,7 +125,7 @@ int check_long(void) {
 int check_shift(void) {
   int index = 0;
   for (int i = 0; i < sizeof shift_values / sizeof *shift_values; ++i)
-    for (int count = FIRST_COUNT; count <= LAST_COUNT; ++count) {
+    for (int count = 0; count < 32; ++count) {
       const long a = shift_values[i];
       ++index;
       if (a << count != c_ashlsi3(a, count) || a >> count != c_ashrsi3(a, count)) return index;

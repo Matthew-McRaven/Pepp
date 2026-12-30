@@ -21,14 +21,12 @@
 ; see the files LICENSE and COPYING.RUNTIME respectively.  If not, see
 ; <https://www.gnu.org/licenses/>.
 
-;A count of 32 or more returns 0, and a negative count shifts nothing.
+;The count must be from 0 to 31 (C23 6.5.7p3).
          .EXPORT __ashlsi3
 __ashlsi3:LDWA 4,s
          LDWX    6,s
          CPWX    8,i
          BRGE    .Lbytes
-         CPWX    0,i
-         BRLT    .Lby0
 ;Shifts by the count modulo 8. A holds the low word and 2,s the high word, since the jump through .Ltable needs X.
 .Lbits:  ANDX    7,i
          ASLX
@@ -40,17 +38,12 @@ __ashlsi3:LDWA 4,s
          STWA    2,s
          LDWA    5,s
          BR      .Lbits
-.Lword:  CPWX    32,i
-         BRGE    .Lzero
-         CPWX    24,i
+.Lword:  CPWX    24,i
          BRLT    .Lhigh
          LDWA    5,s
 .Lhigh:  STWA    2,s
          LDWA    0,i
          BR      .Lbits
-.Lzero:  LDWX    0,i
-         LDWA    0,i
-         RET
 .Lstep7: ASLA
          ROLX
 .Lstep6: ASLA

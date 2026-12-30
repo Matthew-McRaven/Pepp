@@ -25,8 +25,7 @@ A mutant is the runtime with one instruction replaced by NOP. compiler_rt.c comp
 and its main returns 0 if all results match. Otherwise main returns 1000 times the number of the first failing check in
 its checks array, plus the index of the first pair of operands in that check with differing results, both counted from
 1. For example, "Main failed with return value 2005" means that the fifth pair of check_long, the second check, failed.
-Each check varies its second operand fastest, and check_shift starts that operand, the count, at -1. The value does not
-identify the routine, so read that check's comparisons.
+Each check varies its second operand fastest. The value does not identify the routine, so read that check's comparisons.
 
 A mutant is killed if compiler_rt.c does not build with it, main returns a value other than 0, or the program does not
 halt within MAX_STEPS steps. Raise MAX_STEPS if new test values make the unaltered program exceed it. A mutant that
