@@ -30,6 +30,7 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::IncludeDepthExceeded: return "maximum #include nesting depth exceeded";
   case PPNullaryError::ExpectedMacroName: return "expected macro name";
   case PPNullaryError::ExpectedMacroNameAfterUndef: return "expected macro name in #undef";
+  case PPNullaryError::DefinedAsMacroName: return "'defined' cannot be used as a macro name";
   case PPNullaryError::ExpectedMacroNameAfterIfdef: return "expected macro name in #ifdef/#ifndef";
   case PPNullaryError::ExpectedMacroNameAfterElifdef: return "expected macro name in #elifdef/#elifndef";
   case PPNullaryError::ExpectedMacroNameAfterDefined: return "expected macro name after 'defined'";

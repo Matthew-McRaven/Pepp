@@ -672,10 +672,11 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     const auto list = preprocess_string(pp, "line.c",
                                         "#define BAD 2147483648\n# 20 \"mapped.c\" 1\n"
                                         "#line\n#line BAD\n__LINE__ __FILE__\n"
-                                        "#\n#unknown\n#undef\n#define F(x) x\n#line 40 F(1\n__LINE__\n");
+                                        "#\n#unknown\n#undef\n#undef defined\n#define defined 1\n"
+                                        "#define F(x) x\n#line 40 F(1\n__LINE__\n");
     CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\"", "40"});
     const auto &diagnostics = ctx.diagnostics();
-    REQUIRE(diagnostics.count() == 5);
+    REQUIRE(diagnostics.count() == 7);
     auto diagnostic = diagnostics.begin();
     CHECK(diagnostic->second.message == to_string(PPNullaryError::InvalidLineNumber));
     CHECK(diagnostic->first.span.lower() == support::Location(0, 12));
@@ -686,6 +687,8 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK(diagnostic->first.span.lower() == support::Location(2, 0));
     CHECK((++diagnostic)->second.message == to_string(PPUnaryError::InvalidDirective, "unknown"));
     CHECK((++diagnostic)->second.message == to_string(PPNullaryError::ExpectedMacroNameAfterUndef));
+    CHECK((++diagnostic)->second.message == to_string(PPNullaryError::DefinedAsMacroName));
+    CHECK((++diagnostic)->second.message == to_string(PPNullaryError::DefinedAsMacroName));
     CHECK((++diagnostic)->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
   }
 

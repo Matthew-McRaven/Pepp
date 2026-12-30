@@ -36,6 +36,7 @@ enum class PPNullaryError : u8 {
   IncludeDepthExceeded,
   ExpectedMacroName,
   ExpectedMacroNameAfterUndef,
+  DefinedAsMacroName,
   ExpectedMacroNameAfterIfdef,
   ExpectedMacroNameAfterElifdef,
   ExpectedMacroNameAfterDefined,

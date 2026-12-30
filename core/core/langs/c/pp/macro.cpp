@@ -87,10 +87,14 @@ std::expected<void, PPError> check_macro_body(const Macro &macro) {
   return {};
 }
 
-// Returns the name token of the macro being defined.
-std::expected<const Token *, PPError> read_macro_name(SpanCursor &cursor) {
-  if (const Token *name = match(cursor, TokenCategory::Identifier)) return name;
-  return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedMacroName));
+// Returns the name token of a #define or #undef. Returns the given error if no identifier is next.
+std::expected<const Token *, PPError> read_macro_name(SpanCursor &cursor, const PPError &missing) {
+  const Token *name = match(cursor, TokenCategory::Identifier);
+  if (!name) return std::unexpected(missing);
+  // C23 6.10.9p2 forbids 'defined' as the name.
+  else if (name->is_ident(PPIdent::Defined))
+    return std::unexpected(PPError(name->location, PPNullaryError::DefinedAsMacroName));
+  return name;
 }
 
 // Returns the parameters after a macro's name. Only a parenthesis adjacent to the name starts a parameter list.
@@ -184,7 +188,7 @@ IdentID MacroTable::find_id(std::string_view name) const {
 }
 
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {
-  auto name = read_macro_name(cursor);
+  auto name = read_macro_name(cursor, {cursor.location(), PPNullaryError::ExpectedMacroName});
   if (!name) return std::unexpected(name.error());
   auto params = read_macro_params(cursor);
   if (!params) return std::unexpected(params.error());
@@ -206,9 +210,9 @@ std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macro
 }
 
 std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash) {
-  const Token *name = match(cursor, TokenCategory::Identifier);
-  if (!name) return std::unexpected(PPError(hash, PPNullaryError::ExpectedMacroNameAfterUndef));
-  macros.undef(*name);
+  auto name = read_macro_name(cursor, {hash, PPNullaryError::ExpectedMacroNameAfterUndef});
+  if (!name) return std::unexpected(name.error());
+  macros.undef(**name);
   return {};
 }
 
