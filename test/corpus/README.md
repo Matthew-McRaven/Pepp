@@ -19,8 +19,8 @@ regressions. `python3 test/corpus check --help` and `count --help` show how to s
 keep the IL and assembly.
 
 `torture` compiles C files (e.g., GCC's torture tests) for `rv32` and Pep/10, and runs them. A test passes if it exits
-with status 0. It skips a test on a target if the test's GCC directives exclude the target or `torture.json` gives a
-reason to skip it there. `torture --help` explains the output.
+with status 0. A file's DejaGnu directives can skip the test on a target, or mark a failure to compile or link it as
+expected. `torture --help` explains the directives and the output.
 
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report

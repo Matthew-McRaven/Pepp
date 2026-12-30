@@ -93,29 +93,42 @@ def emulated_result(elf, arguments, quiet):
     return main_failed[1] if main_failed else "0"
 
 
-def check_program(program, level, out, arguments, limit=None, quiet=False):
-    """Compiles the program at the level into the output directory and interprets the IL. If --emu is given, also
-    links the program and runs it on the simulator. If limit is set, runs only that many optional passes. If limit or
-    quiet is set, captures stderr. Returns the failure, or None if main returns the expected result."""
+def interpret_program(program, level, out, arguments, limits=(), quiet=True):
+    """Compiles the program at the level into the output directory and interprets the IL. The limits go to cc. If quiet,
+    captures stderr. Returns the failure, or None if main returns the expected result."""
     il = out / f"{program.name}.O{level}.pept"
-    asm = il.with_suffix(".pep")
-    quiet = quiet or limit is not None
-    limits = [] if limit is None else [f"--opt-bisect=0-{limit}"]
     flags = [f"-O{level}", *limits, *arguments.cc_args]
     try:
         run_pepp(arguments.pepp_term, ["cc", *flags, "--emit-tac", il, program.source], quiet)
         # cc writes neither output if one fails, so the assembly takes a second run.
-        if arguments.keep: write_assembly(program, level, asm, flags, arguments)
+        if arguments.keep: write_assembly(program, level, il.with_suffix(".pep"), flags, arguments)
         returned = main_result(il, arguments)
-        if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
-        if arguments.emu:
-            elf = il.with_suffix(".elf")
-            run_pepp(arguments.pepp_term, ["cc", *flags, "-o", elf, program.source], quiet)
-            returned = emulated_result(elf, arguments, quiet)
-            if returned != str(program.result): return f"emu returned {returned}, expected {program.result}"
     except CommandFailed as error:
         return str(error)
+    if returned != str(program.result): return f"returned {returned or 'nothing'}, expected {program.result}"
     return None
+
+
+def simulate_program(program, level, out, arguments, limits=(), quiet=True):
+    """Links the program and runs it on the simulator, with the parameters and result of interpret_program."""
+    elf = out / f"{program.name}.O{level}.elf"
+    try:
+        flags = [f"-O{level}", *limits, *arguments.cc_args]
+        run_pepp(arguments.pepp_term, ["cc", *flags, "-o", elf, program.source], quiet)
+        returned = emulated_result(elf, arguments, quiet)
+    except CommandFailed as error:
+        return str(error)
+    return None if returned == str(program.result) else f"emu returned {returned}, expected {program.result}"
+
+
+def check_program(program, level, out, arguments, limit=None):
+    """Interprets the program and, if --emu is given, simulates it. If limit is set, runs only that many optional passes
+    and captures stderr. Returns the first failure, or None."""
+    limits = [] if limit is None else [f"--opt-bisect=0-{limit}"]
+    options = {"limits": limits, "quiet": limit is not None}
+    failure = interpret_program(program, level, out, arguments, **options)
+    if failure or not arguments.emu: return failure
+    return simulate_program(program, level, out, arguments, **options)
 
 
 def check_each_pass(program, level, out, arguments):

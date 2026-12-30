@@ -24,14 +24,24 @@
   python3 test/corpus torture pr34154.c -- --verify-each
                                                      pass the flags after -- to cc
 
-For a failed test, torture prints FAIL and the command's output. If cc rejects the test, it prints UNSUPPORTED and the
-first error. An internal compiler error or a crash is a FAIL. For each target, torture ends by counting the tests by
-verdict and by first error.
+torture prints a verdict for each run of a test: one per target and level and, with --emu, one more on the simulator. If
+a test fails in tacemu, torture does not run it on the simulator at that level.
+  PASS         the test exited with status 0
+  FAIL         any other result, such as an internal compiler error, followed by the command's output
+  UNSUPPORTED  cc rejected the test with a diagnostic, whose first error follows
+  SKIP         a directive skips the run
+  XFAIL        cc or the link rejected the test, as a dg-xfail-if directive expects
+  XPASS        the test passed despite its dg-xfail-if directive
+For each target, torture ends by counting the runs by verdict, and the unexpected failures by first error.
 
-torture prints SKIP for each test that it does not run on a target, with the reason:
-  - dg-require-effective-target requires a property missing from the target (e.g., int32plus on Pep/10)
-  - the dg-do selector lists only other processors and properties missing from the target
-  - torture.json lists the test for the target, by directory and name (e.g., compile/pr37433)
+torture skips a test, or expects it to fail, by these DejaGnu directives, described in the GCC internals manual. In an
+option list, it accepts only -O<level>.
+  { dg-require-effective-target KEYWORD }        skip the test unless the target has the property (e.g., int32plus)
+  { dg-do ACTION { target SELECTOR } }           skip the test unless the selector matches
+  { dg-skip-if REASON { SELECTOR } [{ -O0 }] }   skip the test if the selector and the level match
+  { dg-xfail-if REASON { SELECTOR } [{ -O0 }] }  expect a rejection if the selector and the level match
+A selector lists target triplets (e.g., pep10-*-*) and effective-target keywords. Only the runs added by --emu match the
+keyword `simulator`.
 
 With -c, a test with a dg-error directive for the target passes only if cc rejects it with a diagnostic. torture ignores
 the expected message and line.
@@ -45,32 +55,37 @@ dg-add-options stack_size also gets a definition of STACK_SIZE.
 tacemu runs the programs of both targets. It reports a call of abort, or of exit with a status other than 0, as
 `@_exit ^failure: trap`, and a call of a function missing from core/crt/libc as `has no definition`.
 
-The exit code is 0 if every test passes or is skipped.
+The exit code is 1 if a run ends in FAIL, UNSUPPORTED or XPASS, 77 if every run is skipped, and otherwise 0.
 """
 
 import argparse
 import collections
 import concurrent.futures
+import fnmatch
 import functools
-import json
 import os
 import pathlib
 import re
 import sys
 import tempfile
+import typing
 
-from check import CHECKED_LEVELS, add_level_options, check_each_pass, check_program
+from check import CHECKED_LEVELS, add_level_options, check_each_pass, interpret_program, simulate_program
 from manifest import Program
 from term import HERE, CommandFailed, add_pepp_term, build_libc, run_pepp
 
 TARGETS = ["rv32", "pep10"]
+# The output of cc -dumpmachine, with the vendor inserted by GNU's config.sub.
+TRIPLETS = {"rv32": "riscv32-unknown-elf", "pep10": "pep10-unknown-elf"}
 HEADER = HERE / "torture.h"
-SKIP_LIST = HERE / "torture.json"
-# The effective targets of GCC's lib/target-supports.exp missing from each target. torture assumes it has the others.
+# The keywords of GCC's lib/target-supports.exp that do not match each target. Only the runs of --emu match simulator.
 MISSING_EFFECTIVE_TARGETS = {
-    "rv32": {"int128", "llp64", "lp64"},
-    "pep10": {"int128", "int32", "int32plus", "llp64", "lp64", "ptr32plus", "size20plus", "size32plus"},
+    "rv32": {"freestanding", "int128", "llp64", "lp64", "simulator"},
+    "pep10": {"freestanding", "int128", "int32", "int32plus", "llp64", "lp64", "ptr32plus", "simulator", "size20plus",
+              "size24plus", "size32plus"},
 }
+KNOWN_EFFECTIVE_TARGETS = set().union(*MISSING_EFFECTIVE_TARGETS.values())
+SKIPPED_EXIT = 77
 # Skips the function that cc's backend, or tacemu for an undefined symbol, prints before a message.
 ERROR = re.compile(r"^(?:.*?: error: (?:in function '[^']*': |@\S+ \^\S+: (?=@))?|(?=internal compiler error: ))(.*)",
                    re.M)
@@ -90,10 +105,33 @@ def first_error(failure):
     return match[1] if match else failure.partition("\n")[0]
 
 
-def verdict_of(failure):
-    if failure is None: return "PASS"
+class Run(typing.NamedTuple):
+    target: str
+    level: int
+    simulator: bool
+
+    def __str__(self):
+        return f"-march {self.target} -O{self.level}{' --emu' if self.simulator else ''}"
+
+    def missing_effective_targets(self):
+        return MISSING_EFFECTIVE_TARGETS[self.target] - ({"simulator"} if self.simulator else set())
+
+
+class Result(typing.NamedTuple):
+    verdict: str
+    # The reason given by a directive, or the output of a failed command.
+    detail: str = ""
+
+
+def is_rejection(failure):
+    """Returns true if cc rejected a test with a diagnostic."""
     # A sanitizer also exits with 1, so require a diagnostic from cc.
-    return "UNSUPPORTED" if "cc exited with 1\n" in failure and ": error: " in failure else "FAIL"
+    return "cc exited with 1\n" in failure and ": error: " in failure
+
+
+def is_link_error(failure):
+    """Returns true if ld, run by cc, reported an error, or tacemu reported a function without a definition."""
+    return bool(re.search(r"\bcc exited with 1\n(.*\n)*?error: |has no definition$", failure, re.M))
 
 
 def tcl_words(text):
@@ -108,14 +146,16 @@ def directives(source):
     return [tcl_words(match[1]) for match in DIRECTIVE.finditer(source.read_text(errors="replace"))]
 
 
-def selects_target(selector, target):
-    """Returns true if the target has a listed property, or lacks the one after a leading !. Exits on && or other !."""
+def selects_run(selector, run):
+    """Returns true if the run matches the selector. Exits on &&, on ! except as the first word, and on a keyword absent
+    from MISSING_EFFECTIVE_TARGETS."""
     words = tcl_words(selector)
-    # Only a target triplet has a hyphen (e.g., powerpc-*-*), and torture matches no triplet against rv32 or pep10.
-    if words == [selector]: return "-" not in selector and selector not in MISSING_EFFECTIVE_TARGETS[target]
-    if words[0] == "!" and len(words) == 2: return not selects_target(words[1], target)
-    if "&&" in words or "!" in words: sys.exit(f"corpus: torture does not support the selector {selector}")
-    return any(selects_target(word, target) for word in words if word != "||")
+    if words == [selector]:
+        if "-" in selector: return fnmatch.fnmatchcase(TRIPLETS[run.target], selector)
+        elif selector in KNOWN_EFFECTIVE_TARGETS: return selector not in run.missing_effective_targets()
+    elif words[0] == "!" and len(words) == 2: return not selects_run(words[1], run)
+    elif "&&" not in words and "!" not in words: return any(selects_run(word, run) for word in words if word != "||")
+    sys.exit(f"corpus: torture does not support the selector {selector}")
 
 
 def target_selector(argument):
@@ -124,25 +164,39 @@ def target_selector(argument):
     return selector[0].strip() if keyword == "target" else None
 
 
-def skip_reason(test, target, listed_reasons):
-    """Returns why torture skips the test on the target, or None."""
+def selects_level(options, run):
+    """Returns true if a directive's option list includes the level of the run, or is absent. Exits on a second list and
+    on an option other than -O<level>."""
+    levels = [level for option in options for level in tcl_words(option)]
+    if len(options) > 1 or not all(re.fullmatch(r"-O\d", level) for level in levels):
+        sys.exit(f"corpus: torture does not support the options {options}")
+    return not options or f"-O{run.level}" in levels
+
+
+def expected_result(test, run):
+    """Returns SKIP or XFAIL with the reason, or PASS."""
+    expected = Result("PASS")
     for directive in directives(test.source):
         match directive:
             # torture ignores a requirement limited by a selector (e.g., { target x86 }).
-            case ["dg-require-effective-target", name] if name in MISSING_EFFECTIVE_TARGETS[target]:
-                return f"requires {name}"
+            case ["dg-require-effective-target", name] if name in run.missing_effective_targets():
+                return Result("SKIP", f"requires {name}")
             case ["dg-do", _, argument] if selector := target_selector(argument):
-                if not selects_target(selector, target): return f"dg-do selects {selector}"
-    return listed_reasons.get(f"{test.source.resolve().parent.name}/{test.name}")
+                if not selects_run(selector, run): return Result("SKIP", f"dg-do selects {selector}")
+            case ["dg-skip-if", reason, selector, *options] if selects_run(selector, run):
+                if selects_level(options, run): return Result("SKIP", reason)
+            case ["dg-xfail-if", reason, selector, *options] if selects_run(selector, run):
+                if selects_level(options, run): expected = Result("XFAIL", reason)
+    return expected
 
 
-def expects_error(test, target):
-    """Returns true if a dg-error directive of the test applies to the target."""
+def expects_error(test, run):
+    """Returns true if a dg-error directive of the test applies to the run."""
     for directive in directives(test.source):
         match directive:
             case ["dg-error", _] | ["dg-error", _, _]: return True
             case ["dg-error", _, _, argument, *_] if selector := target_selector(argument):
-                if selects_target(selector, target): return True
+                if selects_run(selector, run): return True
     return False
 
 
@@ -165,66 +219,75 @@ def compile_test(test, level, out, arguments):
         run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *arguments.cc_args, *output_flags, test.source], quiet=True)
     except CommandFailed as error:
         failure = str(error)
-    if not expects_error(test, arguments.target): return failure
-    elif verdict_of(failure) == "UNSUPPORTED": return None
+    if not expects_error(test, Run(arguments.target, level, simulator=False)): return failure
+    elif failure and is_rejection(failure): return None
     return failure or "cc compiled a test with a dg-error directive"
 
 
+def steps(arguments):
+    """Returns the checks to run per level, each paired with a flag set for the simulator."""
+    if arguments.compile: return [(compile_test, False)]
+    elif arguments.each_pass: return [(check_each_pass, arguments.emu)]
+    return [(interpret_program, False), *([(simulate_program, True)] if arguments.emu else [])]
+
+
+def result_of(failure, expected):
+    """Returns the result of a run. dg-xfail-if excuses only a rejection by cc or a link error."""
+    if failure is None: return Result("XPASS", expected.detail) if expected.verdict == "XFAIL" else Result("PASS")
+    elif expected.verdict == "XFAIL" and (is_rejection(failure) or is_link_error(failure)): return expected
+    return Result("UNSUPPORTED" if is_rejection(failure) else "FAIL", failure)
+
+
 def run_test(test, out, arguments):
-    """Returns a dict from each level run to its failure, or None."""
-    if arguments.compile: check = compile_test
-    elif arguments.each_pass: check = check_each_pass
-    else: check = functools.partial(check_program, quiet=True)
+    """Returns a dict from each run of the test to its result."""
     # Tests run in parallel, so each needs its own flags.
     arguments = argparse.Namespace(**vars(arguments))
     arguments.cc_args = [*test_flags(test), *arguments.cc_args]
-    failures = {}
+    results = {}
     for level in arguments.levels or CHECKED_LEVELS:
-        failures[level] = check(test, level, out, arguments)
-        # A test must pass at every level, so one rejection settles its verdict.
-        if verdict_of(failures[level]) == "UNSUPPORTED": break
-    return failures
+        for check, simulator in steps(arguments):
+            run = Run(arguments.target, level, simulator)
+            results[run] = expected_result(test, run)
+            if results[run].verdict == "SKIP": continue
+            failure = check(test, level, out, arguments)
+            results[run] = result_of(failure, results[run])
+            if failure: break
+    return results
 
 
-def print_verdicts(test, target, failures):
-    """Prints a verdict per level, and returns the verdict of the whole test."""
-    verdicts = {level: verdict_of(failure) for level, failure in failures.items()}
-    for level, verdict in verdicts.items():
-        line = f"{verdict}: {test.name} -march {target} -O{level}"
-        if verdict == "UNSUPPORTED": print(f"{line}: {first_error(failures[level])}")
-        else: print(line, *[failures[level]] if failures[level] else [], sep="\n")
-    return next((verdict for verdict in ("UNSUPPORTED", "FAIL") if verdict in verdicts.values()), "PASS")
+def print_result(test, run, result):
+    line = f"{result.verdict}: {test.name} {run}"
+    if result.verdict == "UNSUPPORTED": print(f"{line}: {first_error(result.detail)}")
+    elif result.verdict == "FAIL": print(line, result.detail, sep="\n")
+    else: print(f"{line}: {result.detail}" if result.detail else line)
 
 
 def run_target(tests, target, out, pool, arguments):
-    """Runs the tests for one target, and returns whether every test passes or is skipped."""
+    """Runs the tests for one target, and returns the number of runs with each verdict."""
     arguments = argparse.Namespace(**vars(arguments))
     arguments.target = target
     arguments.extra_modules = build_libc(out, arguments, "-march", target)
     include_flags = [] if arguments.compile else ["-include", HEADER]
     arguments.cc_args = ["-march", target, "-w", *include_flags, *arguments.cc_args]
-    arguments.emu = arguments.emu and target == "pep10"
+    arguments.emu = arguments.emu and target == "pep10" and not arguments.compile
     verdicts, errors = collections.Counter(), collections.Counter()
-    listed_reasons = json.loads(SKIP_LIST.read_text())[target]
-    reasons = [skip_reason(test, target, listed_reasons) for test in tests]
-    for test, reason in zip(tests, reasons):
-        if reason: print(f"SKIP: {test.name} -march {target}: {reason}")
-    verdicts["SKIP"] = len(tests) - reasons.count(None)
-    tests = [test for test, reason in zip(tests, reasons) if not reason]
-    for test, failures in zip(tests, pool.map(lambda test: run_test(test, out, arguments), tests)):
-        verdicts[print_verdicts(test, target, failures)] += 1
-        errors.update({first_error(failure) for failure in failures.values() if failure})
+    for test, results in zip(tests, pool.map(lambda test: run_test(test, out, arguments), tests)):
+        for run, result in results.items():
+            print_result(test, run, result)
+            verdicts[result.verdict] += 1
+            if result.verdict in ("FAIL", "UNSUPPORTED"): errors[first_error(result.detail)] += 1
     print(f"{target}:", ", ".join(f"{count} {verdict}" for verdict, count in sorted(verdicts.items())))
     for error, count in errors.most_common(): print(f"{count:6} {error}")
-    return verdicts.total() == verdicts["PASS"] + verdicts["SKIP"]
+    return verdicts
 
 
 def run_torture(arguments):
     tests = [Program(name=file.stem, source=file, result=0, skip=None, benchmark=False) for file in arguments.files]
     with tempfile.TemporaryDirectory() as scratch, concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
-        passed = [run_target(tests, target, pathlib.Path(scratch, target), pool, arguments)
-                  for target in arguments.targets or TARGETS]
-    return 0 if all(passed) else 1
+        verdicts = set().union(*[run_target(tests, target, pathlib.Path(scratch, target), pool, arguments)
+                                 for target in arguments.targets or TARGETS])
+    if verdicts & {"FAIL", "UNSUPPORTED", "XPASS"}: return 1
+    return SKIPPED_EXIT if verdicts == {"SKIP"} else 0
 
 
 def add_parser(commands):
