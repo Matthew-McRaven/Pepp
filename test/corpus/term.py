@@ -24,6 +24,16 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 CRT = HERE.parents[1] / "core" / "crt"
+OS = HERE.parents[1] / "data" / "books" / "cs6e" / "os" / "full"
+# A copy of cc's default linker script, pep_user_script() in core/core/link/link_options.cpp.
+USER_SCRIPT = """SECTIONS {
+  . = 0;
+  .text : { *(.text) }
+  .rodata : { *(.rodata) }
+  .data : { *(.data) }
+  .bss : { *(.bss) }
+}
+"""
 # Defines _exit and charOut for tacemu, since their only other definitions are in Pep/10 assembly.
 EXIT_MODULE = HERE / "_exit.pept"
 LEVELS = [0, 1, 2]
@@ -39,7 +49,7 @@ def add_pepp_term(parser):
 
 
 def run_pepp(pepp_term, arguments, quiet=False):
-    """Returns the completed pepp-term run, or raises CommandFailed. If quiet, the failure's message includes stderr."""
+    """Returns the completed pepp-term run, or raises CommandFailed with its output. If quiet, captures stderr."""
     sys.stdout.flush()
     try:
         # A mutant can print bytes that are not UTF-8.
@@ -48,8 +58,8 @@ def run_pepp(pepp_term, arguments, quiet=False):
     except subprocess.TimeoutExpired:
         raise CommandFailed(f"{arguments[0]} timed out")
     if ran.returncode != 0:
-        detail = f"\n{ran.stderr.rstrip()}" if ran.stderr else ""
-        raise CommandFailed(f"{arguments[0]} exited with {ran.returncode}{detail}")
+        output = [text.rstrip() for text in (ran.stderr, ran.stdout) if text]
+        raise CommandFailed("\n".join([f"{arguments[0]} exited with {ran.returncode}", *output]))
     return ran
 
 
@@ -66,6 +76,46 @@ def build_libc(out, arguments, *flags):
         except CommandFailed as error:
             sys.exit(f"corpus: {error}")
     return modules
+
+
+def build_library(archive, sources, arguments):
+    """Compiles Pep/10 sources into an archive, as cc builds its libraries."""
+    objects = archive.with_suffix("")
+    objects.mkdir(exist_ok=True)
+    members = [objects / f"{source.stem}.o" for source in sources]
+    for source, member in zip(sources, members):
+        run_pepp(arguments.pepp_term, ["cc", "-O2", "-c", "-o", member, source], quiet=True)
+    # ar adds to an existing archive, and check --keep leaves one behind.
+    archive.unlink(missing_ok=True)
+    run_pepp(arguments.pepp_term, ["ar", "rcs", archive, *members], quiet=True)
+
+
+def build_runtime(out, arguments):
+    """Builds the OS and each file linked by cc into a Pep/10 program, and returns the directory holding them. Exits if
+    a command fails."""
+    runtime = out / "runtime"
+    runtime.mkdir(parents=True, exist_ok=True)
+    (runtime / "user.ld").write_text(USER_SCRIPT)
+    # A Pep/10 routine replaces the C file of the same name.
+    routines = {source.stem: source for directory in ("", "pep10")
+                for source in (CRT / "compiler-rt" / directory).iterdir() if source.suffix in (".c", ".pep")}
+    try:
+        run_pepp(arguments.pepp_term, ["cc", "-c", "-o", runtime / "os.o", OS / "os.pep"], quiet=True)
+        run_pepp(arguments.pepp_term, ["ld", "-T", OS / "os.ld", "-o", runtime / "os.elf", runtime / "os.o"],
+                 quiet=True)
+        run_pepp(arguments.pepp_term, ["cc", "-c", "-o", runtime / "crt1.o", CRT / "pep10" / "crt1.pep"], quiet=True)
+        build_library(runtime / "libc.a", sorted((CRT / "libc").glob("*.c")), arguments)
+        build_library(runtime / "libgcc.a", [source for _, source in sorted(routines.items())], arguments)
+    except CommandFailed as error:
+        sys.exit(f"corpus: {error}")
+    return runtime
+
+
+def link_program(elf, obj, arguments, quiet):
+    """Links a Pep/10 object with the files built by build_runtime, in the order used by cc."""
+    runtime = arguments.runtime
+    run_pepp(arguments.pepp_term, ["ld", "-T", runtime / "user.ld", "-o", elf, runtime / "crt1.o", obj,
+                                   runtime / "libgcc.a", runtime / "libc.a", "-R", runtime / "os.elf"], quiet)
 
 
 def run_il(il, arguments, *options, quiet):

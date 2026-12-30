@@ -72,7 +72,7 @@ import typing
 
 from check import CHECKED_LEVELS, add_level_options, check_each_pass, interpret_program, simulate_program
 from manifest import Program
-from term import HERE, CommandFailed, add_pepp_term, build_libc, run_pepp
+from term import HERE, CommandFailed, add_pepp_term, build_libc, build_runtime, run_pepp
 
 TARGETS = ["rv32", "pep10"]
 # The output of cc -dumpmachine, with the vendor inserted by GNU's config.sub.
@@ -130,8 +130,8 @@ def is_rejection(failure):
 
 
 def is_link_error(failure):
-    """Returns true if ld, run by cc, reported an error, or tacemu reported a function without a definition."""
-    return bool(re.search(r"\bcc exited with 1\n(.*\n)*?error: |has no definition$", failure, re.M))
+    """Returns true if ld reported an error, or tacemu reported a function without a definition."""
+    return bool(re.search(r"\bld exited with 1\n(.*\n)*?ld: |has no definition$", failure, re.M))
 
 
 def tcl_words(text):
@@ -270,6 +270,7 @@ def run_target(tests, target, out, pool, arguments):
     include_flags = [] if arguments.compile else ["-include", HEADER]
     arguments.cc_args = ["-march", target, "-w", *include_flags, *arguments.cc_args]
     arguments.emu = arguments.emu and target == "pep10" and not arguments.compile
+    if arguments.emu: arguments.runtime = build_runtime(out, arguments)
     verdicts, errors = collections.Counter(), collections.Counter()
     for test, results in zip(tests, pool.map(lambda test: run_test(test, out, arguments), tests)):
         for run, result in results.items():
