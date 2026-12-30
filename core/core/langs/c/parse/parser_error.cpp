@@ -119,9 +119,6 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::AlignasBitField: return "'alignas' cannot be applied to a bit-field";
   case ParseErrorCode::AlignasMismatch:
     return fmt::format("redeclaration of '{}' has a different alignment requirement", quoted_text);
-  case ParseErrorCode::AlignasMissingOnDefinition:
-    return fmt::format("'alignas' must be specified on the definition of '{}' if it is specified on any declaration",
-                       quoted_text);
   case ParseErrorCode::StarOutsidePrototype: return "'[*]' not allowed in other than function prototype scope";
   case ParseErrorCode::VariablyModifiedAtFileScope:
     return fmt::format("variably modified '{}' at file scope", quoted_text);

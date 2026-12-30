@@ -686,15 +686,11 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
                  "inline void count(void) { static int n; static const int one = 1; }\n"
                  "inline void late(void) { static int n; } extern void late(void);\n"
                  "static inline void own(void) { static int n; }\n"
-                 "_Alignas(8) int am; _Alignas(4) int am; _Alignas(8) extern int ao; int ao;\n"
-                 "int av = 1; _Alignas(8) extern int av; void r(void) { register _Alignas(8) int q; }\n"
-                 "_Alignas(8) int ax; int ax; _Alignas(8) int ay; int ay = 1;\n",
+                 "_Alignas(8) int am; _Alignas(4) int am; void r(void) { register _Alignas(8) int q; }\n",
                  to_string(Redefinition, "u"), to_string(Redefinition, "v"), to_string(UnknownStorageSize, "c"),
                  to_string(ConflictingLinkage, "y"), to_string(UnknownStorageSize, "s"),
                  to_string(ConflictingLinkage, "ce"), to_string(UndefinedInline, "never"), StaticLocalInExternInline,
-                 to_string(AlignasMismatch, "am"), to_string(AlignasMissingOnDefinition, "ao"),
-                 to_string(AlignasMissingOnDefinition, "av"), AlignasRegister,
-                 to_string(AlignasMissingOnDefinition, "ay"));
+                 to_string(AlignasMismatch, "am"), AlignasRegister);
 
   // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3). An address constant points only to an object
   // of static storage duration (C23 6.6p11).

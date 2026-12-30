@@ -82,8 +82,7 @@ std::vector<Declaration> Parser::tentative_definitions() {
                              .name_site = object->site,
                              .entity = object->entity,
                              .definition = DefinitionKind::Definition,
-                             .duration = object->duration,
-                             .alignment = object->alignment});
+                             .duration = object->duration});
     // declare_declarator already reported an incomplete type with internal linkage.
     else if (object->linkage != Linkage::Internal)
       report_error(_ctx, {ParseErrorCode::UnknownStorageSize, object->site, _ctx.idents().text(name)}, _tokens.peek());
@@ -118,13 +117,22 @@ void Parser::mark_inline_definitions(std::span<Declaration> declarations) {
   }
 }
 
+void Parser::align_objects(std::span<Declaration> declarations) {
+  for (Declaration &declaration : declarations) {
+    const auto *object = std::get_if<ObjectName>(_symbols.lookup_external_scope(declaration.name));
+    if (object) declaration.alignment = object->alignment;
+  }
+}
+
 TranslationUnit Parser::parse_translation_unit() {
   std::vector<Declaration> declarations;
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);
-  const auto implied = tentative_definitions();
+  auto implied = tentative_definitions();
   report_undefined_inline_functions();
   report_inline_statics();
   mark_inline_definitions(declarations);
+  align_objects(declarations);
+  align_objects(implied);
   return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations)),
           _ctx.long_arena().copy_array(std::span<const Declaration>(implied))};
 }

@@ -67,7 +67,7 @@ TranslationUnit
 |-Declaration <32:24> 'al' #35 'int' extern linkage=external duration=static align=8 declaration
 |-Declaration <33:17> 'al' #35 'int' linkage=external duration=static align=8 definition
 | `-IntegerConstant <33:22> 'int' 1
-|-Declaration <34:5> 'al' #35 'int' linkage=external duration=static tentative definition
+|-Declaration <34:5> 'al' #35 'int' linkage=external duration=static align=8 tentative definition
 |-tentative_definition: Declaration <2:24> 'w' #1 'int' linkage=internal duration=static align=8 definition
 |-tentative_definition: Declaration <13:5> 'e' #16 'int[1]' linkage=external duration=static definition
 |-tentative_definition: Declaration <15:5> 'b' #17 'int[3]' linkage=external duration=static definition

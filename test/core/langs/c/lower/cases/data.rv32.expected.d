@@ -10,7 +10,10 @@
 @over = global <\{ i8 5 \}> \{align = 64, thread_local\}
 @\.compoundliteral = internal global <\{ i32 6 \}> \{align = 4096\}
 @literal = global <\{ i32 @\.compoundliteral \}> \{align = 4\}
+@before = global <\{ i32 8 \}> \{align = 8\}
+@after = global <\{ i32 9 \}> \{align = 8\}
 @t = global <\{ \[4 x i8\] zeroinitializer \}> \{align = 4\}
+@none = global <\{ \[4 x i8\] zeroinitializer \}> \{align = 8\}
 define @greet\(\) -> i32 \{
 \^bb0:
   ret @\.str

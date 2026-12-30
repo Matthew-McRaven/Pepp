@@ -46,7 +46,9 @@ public:
   void report_inline_statics();
   // Set is_inline_definition on each inline definition (C23 6.7.4p7). Call after next_declaration returns nullopt.
   void mark_inline_definitions(std::span<Declaration> declarations);
-  // Return the remaining declarations and the tentative definitions. Calls the three functions above.
+  // Give each declaration its object's alignment. Call after next_declaration returns nullopt.
+  void align_objects(std::span<Declaration> declarations);
+  // Return the remaining declarations and the tentative definitions. Calls the functions above.
   TranslationUnit parse_translation_unit();
 
 private:

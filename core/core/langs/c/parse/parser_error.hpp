@@ -88,7 +88,6 @@ enum class ParseErrorCode {
   AlignasParameter,
   AlignasBitField,
   AlignasMismatch,
-  AlignasMissingOnDefinition,
   StaticWithoutBound,
   StarOutsidePrototype,
   VariablyModifiedAtFileScope,

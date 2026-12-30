@@ -62,17 +62,9 @@ std::expected<OrdinaryIdentifier, ParseErrorCode> redeclare(const OrdinaryIdenti
       return std::unexpected(ParseErrorCode::ThreadLocalFollowsNonThreadLocal);
     else if (object->duration != StorageDuration::Thread && earlier.duration == StorageDuration::Thread)
       return std::unexpected(ParseErrorCode::NonThreadLocalFollowsThreadLocal);
-    // Declarations with alignment specifiers must specify equivalent alignments (C23 6.7.5p8).
+    // Alignment specifiers must agree (C23 6.7.5p8). As in GCC, any declaration may omit one, even the definition.
     else if (object->alignment && earlier.alignment && object->alignment != earlier.alignment)
       return std::unexpected(ParseErrorCode::AlignasMismatch);
-    // A definition must specify any alignment that another declaration specifies (C23 6.7.5p8). Tentative definitions
-    // together define one object (C23 6.9.2p2), so a specifier on any of them counts.
-    else if ((!object->alignment && earlier.alignment &&
-              (object->definition == DefinitionKind::Definition ||
-               (object->definition == DefinitionKind::TentativeDefinition &&
-                earlier.definition == DefinitionKind::DeclarationOnly))) ||
-             (object->alignment && !earlier.alignment && earlier.definition == DefinitionKind::Definition))
-      return std::unexpected(ParseErrorCode::AlignasMissingOnDefinition);
     else if (earlier.definition == DefinitionKind::Definition && object->definition == DefinitionKind::Definition)
       return std::unexpected(ParseErrorCode::Redefinition);
     else

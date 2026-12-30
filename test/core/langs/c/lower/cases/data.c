@@ -11,3 +11,7 @@ const unsigned short *wide(void) { return u"ab"; }
 
 // Objects of thread and static storage duration keep their extended alignments.
 thread_local _Alignas(64) char over = 5; int *literal = &(_Alignas(4096) int){6};
+
+// An alignment specifier on any declaration aligns the definition.
+_Alignas(8) extern int before; int before = 8; int after = 9; _Alignas(8) extern int after;
+int none; _Alignas(8) extern int none;
