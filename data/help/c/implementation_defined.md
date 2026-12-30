@@ -12,16 +12,17 @@ A heading with a number such as J.3.1 follows that section of Annex J.
 `cc` is a **freestanding implementation**, so it provides only part of the standard library (4).
 The macro `__STDC_HOSTED__` is 0.
 
-`cc` has two targets:
+`cc` compiles to machine code for two targets, except for the features listed under Known Gaps:
 
-* **Pep/10** — `cc` compiles to machine code, except for the features listed under Known Gaps.
-* **RV32** — `cc` compiles only to its intermediate language, which `tacemu` interprets.
+* **Pep/10** — A program runs on the Pep/10 operating system.
+* **RV32** — A program uses the base instruction set RV32I of RISC-V, and runs on Linux.
 
 The default standard is C23 with GNU keywords (`-std=gnu23`).
 
 ## Translation (J.3.1)
 
 * **Diagnostics** — A diagnostic has the form `file:line:column: error: message`, with `warning` for a warning (5.1.1.3).
+  An error about a limit or a known gap may name only the file.
   A program that breaks a constraint or a syntax rule gets an error, except in the cases below.
 * **White space** — Each sequence of white-space characters other than new-line becomes one space (5.1.1.2).
 
@@ -44,15 +45,19 @@ The following violations get no diagnostic:
   LF, CR, and CR LF each end a line.
   `cc` ignores a byte-order mark at the start of a file.
 * **Startup** — On Pep/10, startup code calls `main` with an `argc` of 1 and an `argv[0]` that points to an empty string (5.1.2.1).
+  On RV32, Linux passes `argc` and `argv` to the program.
   `main` may have other parameters or another result type, which `cc` does not check.
 * **Termination** — The operating system receives the result of `main` or the argument of `exit`.
+  On RV32, Linux keeps only its low 8 bits, so a result of 256 gives status 0.
   `abort` ends the program with status 134, which is 128 plus the number of the signal `SIGABRT` on Linux.
   If the result type of `main` is `void`, the status is unspecified.
 * **Static storage** — Objects with static storage duration hold their initial values when the program is loaded (5.1.2).
-* **Interactive devices** — `stdout` and `stderr` write each character directly to the terminal, without a buffer (5.1.2.3).
+* **Interactive devices** — `stdout` and `stderr` write each character directly, without a buffer (5.1.2.3).
+  On Pep/10, both write to the terminal.
+  On RV32, they write to the standard output and standard error of Linux.
 * **Threads** — A program has one thread (5.1.2.4).
-  An object declared with `thread_local` therefore behaves like a `static` object.
-* **Signals and environment** — There are no signals, no `getenv`, and no `system`.
+* **Signals and environment** — There is no `<signal.h>`, no `getenv`, and no `system`.
+  On RV32, Linux may still stop a program with a signal, such as a segmentation fault.
 
 ## Identifiers (J.3.3)
 
@@ -108,7 +113,7 @@ Neither target can execute floating-point operations, as listed under Known Gaps
 * **Null pointer** — All bits of a null pointer are 0.
 * **Constant addresses** — A pointer converted from an integer constant may point to any object, including a local one whose address the program has stored or passed.
 * **Difference of pointers** — `ptrdiff_t` is `int` (6.5.6).
-  On Pep/10, the difference of two pointers into an array of more than 32,767 bytes may not fit, and is then undefined.
+  The difference of two pointers may not fit, and is then undefined, if the array has more than 32,767 bytes on Pep/10 or 2,147,483,647 on RV32.
 
 ## Hints (J.3.8)
 
@@ -131,9 +136,9 @@ Neither target can execute floating-point operations, as listed under Known Gaps
 ## Qualifiers (J.3.10)
 
 Each read or write of a `volatile` object is one access, which `cc` never removes, repeats, or merges with another (6.7.3).
-On Pep/10, an object wider than a register takes one instruction for each word, starting with the least significant word.
+An object wider than a register takes one instruction for each word, starting with the least significant word.
 
-* **Bit-fields** — Writing a `volatile` bit-field first reads the bytes that it shares with other bit-fields.
+* **Bit-fields** — Writing a `volatile` bit-field may first read, and then write back, bytes that hold neighboring members.
 * **Assignments** — `x = v = 1` does not read `v` after writing it (6.5.16).
 
 ## Preprocessing Directives (J.3.11)
@@ -155,7 +160,7 @@ On Pep/10, an object wider than a register takes one instruction for each word, 
 
 ## Library Functions (J.3.12)
 
-The library for Pep/10 has the following functions beyond those required of a freestanding implementation:
+The library has the following functions beyond those required of a freestanding implementation:
 
 | **Header** | **Functions** |
 |------------|---------------|
@@ -194,6 +199,7 @@ The following table gives the size and alignment of each type in bytes (6.2.6.1,
 
 On Pep/10, `int` is one word, and no type needs an alignment of more than a word.
 On RV32, the types are those of the RISC-V ABI, except that the ABI's `long double` has 16 bytes.
+The alignment of `max_align_t` is 2 on Pep/10, and 16 on RV32 to match the ABI.
 
 * **`size_t`** — `size_t` is `unsigned int` on both targets (7.21).
 * **`wchar_t`** — `wchar_t` is `long` on Pep/10 and `int` on RV32, so that it can hold every Unicode character.
@@ -214,15 +220,15 @@ A portable program does not depend on them.
 
 * **Calls** — `cc` evaluates the function first, then the arguments from left to right (6.5.2.2).
   It copies a structure argument only after evaluating every argument, so a later argument may still change the structure.
-* **Strings** — Equal string literals share one array (6.4.5).
-  Writing to a string literal on Pep/10 stops the program with a memory access error.
+* **Strings** — Equal string literals in one source file share one array (6.4.5).
+  Writing to a string literal stops the program, with a memory access error on Pep/10 and a segmentation fault on RV32.
 
 ## Undefined Behavior (J.2)
 
 `cc` defines the behavior of the following programs, although the standard does not:
 
 * **Signed overflow** — `+`, `-`, and `*` wrap around, so `-fwrapv` is always in effect at run time (6.5).
-* **Division by zero** — On Pep/10, the quotient is 0 and the remainder is the dividend (6.5.5).
+* **Division by zero** — The quotient is 0 and the remainder is the dividend (6.5.5).
 * **Division of the least value by -1** — The quotient is the least value, and the remainder is 0 (6.5.5).
 * **Pointers to different objects** — `<` and `-` work on the addresses (6.5.6, 6.5.8).
 * **Access through another type** — `cc` never assumes that pointers of different types, or `restrict` pointers, refer to different objects (6.5, 6.7.3.1).
@@ -248,9 +254,10 @@ The behavior of the following programs stays undefined, and may change with the 
 * **Uninitialized objects** — Two reads of an uninitialized object may give different values (6.7.10).
   `cc` does not warn about them.
 * **Null pointers** — On Pep/10, a null pointer points to the start of the program, and an access through it does not stop the program (6.5.3.2).
+  On RV32, the access stops the program with a segmentation fault.
 * **Lifetime** — An access to an object after its block or function ended (6.2.4).
 * **`const` objects** — A write to a `const` object through a cast.
-  On Pep/10, the write stops the program with a memory access error if the object has static storage duration (6.7.3).
+  If the object has static storage duration and is not an array, the write stops the program (6.7.3).
 * **Missing `return`** — The use of the result of a function that ended without a `return` (6.9.1).
   `cc` warns about such a function.
 * **`_Noreturn`** — A return from a function declared with `_Noreturn` or `noreturn`, for which `cc` gives no warning (6.7.4).
@@ -265,9 +272,13 @@ The behavior of the following programs stays undefined, and may change with the 
 * **`case` labels** — A statement may have at most 1,023 `case` labels directly before it.
 * **`_BitInt`** — A `_BitInt` has at most 64 bits (5.2.4.2.1).
 * **Objects** — An object may have at most 65,535 bytes on Pep/10 and 4,294,967,295 on RV32.
-* **Functions** — On Pep/10, the local variables of a function take at most 65,535 bytes.
+* **Functions** — The local variables of a function take at most 65,535 bytes on Pep/10, and less than 2 GiB on RV32.
+  On RV32, a function spills at most 1,024 bytes of values from registers to the stack.
+  A jump within a function reaches at most 1 MiB on RV32, so a larger function may not link.
+* **Calls** — On RV32, a call passes at most 1,024 bytes of arguments on the stack, after the first 32 bytes in registers.
+  This is enough for 263 arguments of type `int`.
 
-`cc` sets no limit on identifiers, members, parameters, or macros.
+`cc` sets no other limit on identifiers, members, parameters, or macros.
 
 ## Declined Features
 
@@ -319,6 +330,7 @@ The following extensions of GCC and forms of earlier standards are errors:
 
 * **Floating-point** — Floating-point parameters, results, initializers, and operations do not compile for either target.
 * **`_BitInt`** — A `_BitInt` that is narrower than `int`, or whose width is not that of an integer type, does not compile.
+* **`thread_local`** — An object declared with `thread_local` does not compile (6.7.1).
 * **`volatile` structures** — A `volatile` structure cannot be copied, passed, or returned (6.7.3).
   Its members work.
 * **Initializers** — A designator cannot change part of a structure that an earlier expression initialized (6.7.10).
