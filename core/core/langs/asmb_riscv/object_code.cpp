@@ -26,6 +26,7 @@
 #include <stdexcept>
 #include <variant>
 #include "core/arch/riscv/asmb/rvi_patterns.hpp"
+#include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_function.hpp"
@@ -513,9 +514,8 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
     }
     return known(*hi) ? distance(*hi, auipc) & 0xFFF : 0;
   }
-  // An auipc holds the upper 20 bits, rounded up when the lower 12 bits will sign-extend negative.
   case R_RISCV_CALL_PLT: [[fallthrough]];
-  case R_RISCV_PCREL_HI20: return known(target) ? ((distance(target, address) + 0x800) >> 12) & 0xF'FFFF : 0;
+  case R_RISCV_PCREL_HI20: return known(target) ? riscv::hi20(distance(target, address)) : 0;
   case R_RISCV_BRANCH: [[fallthrough]];
   case R_RISCV_JAL: [[fallthrough]];
   case R_RISCV_32_PCREL: return known(target) ? distance(target, address) : 0;

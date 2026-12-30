@@ -17,6 +17,7 @@
 #include "core/link/relocations.hpp"
 #include <bit>
 #include <expected>
+#include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/arch/riscv/isa/rvi.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/math/bitmanip/copy.hpp"
@@ -99,8 +100,6 @@ template <class Format, class Update> void patch(std::span<u8> field, Update upd
   update(insn);
   bits::memcpy_endian(field, bits::Order::LittleEndian, std::bit_cast<u32>(insn));
 }
-// Rounds up when bit 11 is set, because the paired lower 12 bits sign-extend.
-constexpr u32 high20(i64 value) { return static_cast<u32>((value + 0x800) >> 12); }
 
 // Add delta to the integer in field, wrapping on overflow.
 void add_to(std::span<u8> field, bits::Order order, u64 delta) {
@@ -185,7 +184,7 @@ private:
       return std::nullopt;
     case R_RISCV_HI20:
       if (const auto error = check_high(static_cast<i64>(sa))) return error;
-      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = high20(static_cast<i64>(sa)); });
+      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = riscv::hi20(static_cast<i64>(sa)); });
       return std::nullopt;
     case R_RISCV_LO12_I:
       patch<riscv::InstructionI>(field, [&](auto &insn) { insn.imm = static_cast<u32>(sa); });
@@ -195,7 +194,7 @@ private:
       return std::nullopt;
     case R_RISCV_PCREL_HI20:
       if (const auto error = check_high(relative)) return error;
-      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = high20(relative); });
+      patch<riscv::InstructionU>(field, [&](auto &insn) { insn.imm = riscv::hi20(relative); });
       return std::nullopt;
     // An auipc+jalr pair. A static link has no preemptible symbols, so the call targets the symbol itself.
     // TODO: dynamic executables and shared objects must route calls to preemptible symbols through a PLT entry. See
@@ -203,7 +202,7 @@ private:
     // lld/ELF/Relocations.cpp.
     case R_RISCV_CALL_PLT:
       if (const auto error = check_high(relative)) return error;
-      patch<riscv::InstructionU>(field.first(4), [&](auto &insn) { insn.imm = high20(relative); });
+      patch<riscv::InstructionU>(field.first(4), [&](auto &insn) { insn.imm = riscv::hi20(relative); });
       patch<riscv::InstructionI>(field.last(4), [&](auto &insn) { insn.imm = static_cast<u32>(relative); });
       return std::nullopt;
     // A PCREL_LO12 with its R_RISCV_PCREL_HI20 is a PairedRelocation.

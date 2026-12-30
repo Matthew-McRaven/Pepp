@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/ir.hpp"
@@ -34,22 +35,15 @@ constexpr std::array value_parameter{expr::Function::Parameter::Value};
 constexpr std::array symbol_parameter{expr::Function::Parameter::Symbol};
 constexpr std::array value_if_constant_parameter{expr::Function::Parameter::ValueIfConstant};
 
-// The upper 20 bits shifted into the lower 20 bits. Must add +0x800.
-// e.g., 0x12345FFF. Without addition, lo=0xFFF, hi=x012345000
-// lo is sign extend to 0xFFFF'FFFF, so a lui/addi pair would compute 12344FFF
-// So we need to round hi up when lo is negative (bit 11 / 0x800)is set.
 std::expected<expr::Value, expr::NullaryError> hi20(std::span<const expr::Argument> arguments, expr::Type) {
   const auto x = std::get<expr::Value>(arguments[0]);
-  return expr::Value{(((x.bits & 0xFFFF'FFFF) + 0x800) >> 12) & 0xF'FFFF, {32, expr::Signedness::Unsigned}};
+  return expr::Value{riscv::hi20(static_cast<i64>(x.bits)), {32, expr::Signedness::Unsigned}};
 }
 expr::Type hi_type(std::span<const expr::Type>, expr::Type) { return {32, expr::Signedness::Unsigned}; }
 
-// Sign-extended lower 12 bits.
 std::expected<expr::Value, expr::NullaryError> lo12(std::span<const expr::Argument> arguments, expr::Type) {
   const auto x = std::get<expr::Value>(arguments[0]);
-  // branch-free sign extension of 12-bit quantity to 32-bits.
-  const auto sign_extended = (((x.bits & 0xFFF) ^ 0x800) - 0x800);
-  return expr::Value{sign_extended & 0xFFFF'FFFF, {32, expr::Signedness::Signed}};
+  return expr::Value{static_cast<u32>(riscv::lo12(static_cast<i64>(x.bits))), {32, expr::Signedness::Signed}};
 }
 expr::Type lo_type(std::span<const expr::Type>, expr::Type) { return {32, expr::Signedness::Signed}; }
 
