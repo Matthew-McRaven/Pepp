@@ -8,26 +8,27 @@ entry of a figure gives its `io` fixture directories instead of a `result`, and 
 each subcommand below as `python3 test/corpus SUBCOMMAND` from the repository's root.
 
 `list` prints the programs, and `check` compiles each one, runs it in `tacemu` and compares the result of `main`. With
-`--emu`, it also runs the program on the Pep/10 simulator. `count` prints the IL counters after each pass. It also runs
-the final IL in `tacemu` and reports the number of executed instructions and jumps as `steps`. With `--emu`, it adds the
-size of the Pep/10 code as `text_bytes`, the number of Pep/10 instructions executed as `emu_steps`, and the maximum
-number of stack bytes used by the user program, without those of the OS, as `stack_usage`. It also counts the
-instructions in the program's code by addressing mode (e.g., `mode_sfx`). With `--each-pass`, it also measures these
-after each optional pass, and prints the harmonic mean of each pass's before / after ratios, except for the addressing
-modes. With `--codegen-passes`, it prints the counters after every pass run by `cc` for Pep/10, and omits `steps`.
-`compare` reads two files written by `count --save`. For each counter that changed, it prints the programs' counts and
-the harmonic means of their before / after ratios, one for the benchmarks and one for the other programs. For a counter
-found in only one file, it prints a single line instead. `pass-summary` reads one file written by `count --save` with
-`--each-pass` or `--without-each-pass`. For each pass, it prints the delta of the programs' total and the worst
-regressions. `python3 test/corpus check --help` and `count --help` show how to select programs, pass flags to `cc` and
-keep the IL and assembly.
+`--emu`, it also runs the program on the Pep/10 simulator, and with `--qemu`, for rv32i under QEMU. `count` prints the
+IL counters after each pass. It also runs the final IL in `tacemu` and reports the number of executed instructions and
+jumps as `steps`. With `--emu`, it adds the size of the Pep/10 code as `text_bytes`, the number of Pep/10 instructions
+executed as `emu_steps`, and the maximum number of stack bytes used by the user program, without those of the OS, as
+`stack_usage`. It also counts the instructions in the program's code by addressing mode (e.g., `mode_sfx`). With
+`--each-pass`, it also measures these after each optional pass, and prints the harmonic mean of each pass's before /
+after ratios, except for the addressing modes. With `--codegen-passes`, it prints the counters after every pass run by
+`cc` for Pep/10, and omits `steps`. `compare` reads two files written by `count --save`. For each counter that changed,
+it prints the programs' counts and the harmonic means of their before / after ratios, one for the benchmarks and one for
+the other programs. For a counter found in only one file, it prints a single line instead. `pass-summary` reads one file
+written by `count --save` with `--each-pass` or `--without-each-pass`. For each pass, it prints the delta of the
+programs' total and the worst regressions. `python3 test/corpus check --help` and `count --help` show how to select
+programs, pass flags to `cc` and keep the IL and assembly.
 
 `build-libraries` writes the OS and the libraries used by `check` and `torture` to a directory. With `--libraries DIR`,
 both use the files in DIR instead of building them on each run.
 
 `torture` compiles C files (e.g., GCC's torture tests) for `rv32` and Pep/10, and runs them. A test passes if it exits
 with status 0. A file's DejaGnu directives can skip the test on a target, or mark a failure to compile or link it as
-expected. `torture --help` explains the directives and the output. It runs one test after another.
+expected. Any link error counts as the expected failure, even one about another symbol. `torture --help` explains the
+directives and the output. `torture` runs one test after another.
 
 The CMake option `PEPP_TEST_PARTITIONS` selects the corpus and torture tests registered with CTest. By default, it holds
 only `corpus`, which registers no torture test. To add GCC's torture tests, configure with this option:
@@ -45,8 +46,8 @@ commit holding it. The fuzz container and the sanitizer job run the partitions l
 `.github/workflows/build_sanitizers.yml`.
 
 CTest has one entry per torture test, for both targets and both levels. An entry of `execute` also runs its test on the
-simulator, except in Debug builds, and an entry of `compile` only compiles it. Of all the tests, only the torture
-entries turn off AddressSanitizer's leak check.
+simulator, except in Debug builds, and under QEMU if CMake finds `qemu-riscv32`. An entry of `compile` only compiles
+it. Of all the tests, only the torture entries turn off AddressSanitizer's leak check.
 
 - `ctest -L gcc.c-torture -j16` runs every torture test, and `ctest -L gcc.c-torture/execute -j16` one directory.
 - `ctest -R 'execute/pr68532$' -V` runs one test and shows its verdicts.

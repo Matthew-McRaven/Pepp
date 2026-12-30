@@ -23,6 +23,7 @@
   python3 test/corpus check collatz --keep           also write each program's IL to ./corpus/NAME.O<level>.pept, and
                                                      its Pep/10 assembly to ./corpus/NAME.O<level>.pep
   python3 test/corpus check collatz --emu            also run each program on the Pep/10 simulator
+  python3 test/corpus check collatz --qemu           also run each program for rv32i under QEMU
   python3 test/corpus check --each-pass              add one optional pass at a time, and report the first that makes a
                                                      program fail
 
@@ -44,6 +45,9 @@ only there points to a bug in the assembler or the linker, or in the code genera
 each executable to ./corpus. Without --libraries, --emu builds the OS, compiler-rt and the C library from the source
 tree, so a change to their sources needs no new pepp-term. With it, run build-libraries again after such a change.
 
+--qemu links each program for rv32i Linux, and needs qemu-riscv32 on the PATH. A process returns only the low 8 bits of
+main's result. If cc does not implement a construct for rv32i, check prints a note and the program passes.
+
 The exit code is 0 if every program that runs passes.
 """
 
@@ -54,7 +58,7 @@ import tempfile
 
 from libraries import add_libraries, set_libraries
 from manifest import find_programs
-from term import LEVELS, CommandFailed, link_program, optional_passes, run_executable, run_il, run_pepp
+from term import LEVELS, CommandFailed, link_program, optional_passes, run_executable, run_il, run_pepp, run_under_qemu
 
 KEEP = pathlib.Path("corpus")
 # The levels check runs by default. -O2 differs from -O1 only in the register allocator's limit, so CTest runs it once.
@@ -63,6 +67,8 @@ CHECKED_LEVELS = [0, 1]
 EXIT_SUCCESS_MESSAGE = "@_exit ^success: trap"
 # The OS prints this message last, unless main returns 0.
 MAIN_FAILED = re.compile(r"Main failed with return value (-?\d+)$")
+# Printed by cc for a construct that it does not implement for the target.
+UNIMPLEMENTED = ": error: sorry, unimplemented: "
 # The OS prints one of these messages last when it stops a program. emu still exits with 0.
 OS_ERROR = re.compile(r"(?:Could not find system call|ERROR: Invalid (?:trap addressing mode|DECI input)).*$")
 
@@ -129,14 +135,31 @@ def simulate_program(program, level, out, arguments, quiet=True):
     return None if returned == str(program.result) else f"emu returned {returned}, expected {program.result}"
 
 
+def run_rv32i_program(program, level, out, arguments, limits=(), quiet=True):
+    """Links the program for rv32i and runs it under QEMU. Returns the failure, or None."""
+    elf = out / f"{program.name}.O{level}.rv32i.elf"
+    try:
+        run_pepp(arguments.pepp_term, ["cc", f"-O{level}", *limits, *arguments.cc_args, "-march", "rv32i", "-o", elf,
+                                       program.source], quiet)
+        returned = run_under_qemu(elf)
+    except CommandFailed as error:
+        return str(error)
+    expected = program.result % 256
+    return None if returned == expected else f"qemu returned {returned}, expected {expected}"
+
+
 def check_program(program, level, out, arguments, limit=None):
-    """Interprets the program and, if --emu is given, simulates it. If limit is set, runs only that many optional passes
-    and captures stderr. Returns the first failure, or None."""
+    """Interprets the program, then runs it on the emulators given by --emu and --qemu. If limit is set, runs only that
+    many optional passes and captures stderr. Returns the first failure, or None."""
     limits = [] if limit is None else [f"--opt-bisect=0-{limit}"]
     quiet = limit is not None
     failure = interpret_program(program, level, out, arguments, limits, quiet)
-    if failure or not arguments.emu: return failure
-    return simulate_program(program, level, out, arguments, quiet)
+    if not failure and arguments.emu: failure = simulate_program(program, level, out, arguments, quiet)
+    if failure or not arguments.qemu: return failure
+    failure = run_rv32i_program(program, level, out, arguments, limits)
+    if not failure or UNIMPLEMENTED not in failure: return failure
+    print(f"NOTE: {program.name} -O{level}: not run under QEMU: {failure}")
+    return None
 
 
 def check_each_pass(program, level, out, arguments):
@@ -190,6 +213,7 @@ def add_level_options(parser):
                         help="repeatable optimization level (default: 0 and 1)")
     parser.add_argument("--each-pass", action="store_true",
                         help="report the first optional pass that makes a program fail")
+    parser.add_argument("--qemu", action="store_true", help="also run each program for rv32i under QEMU")
 
 
 def add_parser(commands, common):

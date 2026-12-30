@@ -14,7 +14,10 @@ add_test(NAME corpus/compiler_rt COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURREN
 set_tests_properties(corpus/compiler_rt PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>")
 # Debug builds are too slow to simulate every program in CI. Must join with a
 # semicolon, or debug builds pass an empty argument.
-set(_emu "$<$<NOT:$<CONFIG:Debug>>:;--emu>")
+set(_emulators "$<$<NOT:$<CONFIG:Debug>>:;--emu>")
+if(QEMU_RISCV32)
+  string(APPEND _emulators ";--qemu")
+endif()
 
 function(add_corpus_tests)
   # Pepp's own manifest lists only book figures, and skips them all.
@@ -54,7 +57,7 @@ function(add_corpus_tests)
         NAME "corpus/${_name}"
         COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check
                 --libraries "${_libraries}"
-                "${_name}${_emu}"
+                "${_name}${_emulators}"
         COMMAND_EXPAND_LISTS)
       set_tests_properties(
         "corpus/${_name}"
@@ -94,7 +97,7 @@ function(add_torture_tests directory)
   if(directory MATCHES "compile$")
     set(_command "torture;-c")
   else()
-    set(_command "torture${_emu}")
+    set(_command "torture${_emulators}")
   endif()
   foreach(_file IN LISTS _files)
     get_filename_component(_name "${_file}" NAME_WLE)

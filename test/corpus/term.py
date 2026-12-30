@@ -24,6 +24,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 CRT = HERE.parents[1] / "core" / "crt"
+RUN_QEMU = HERE.parent / "run_qemu.py"
 OS = HERE.parents[1] / "data" / "books" / "cs6e" / "os" / "full"
 # A copy of cc's default linker script, pep_user_script() in core/core/link/link_options.cpp.
 USER_SCRIPT = """SECTIONS {
@@ -133,6 +134,17 @@ def run_executable(elf, arguments, *options, max_steps=30_000_000, quiet):
     """Returns the completed emu run of the executable under the OS. The options go to emu."""
     return run_pepp(arguments.pepp_term, ["emu", "--system", "pep10", "--max-steps", max_steps, *options, elf,
                                           "--mmo", "charOut=-"], quiet)
+
+
+def run_under_qemu(elf):
+    """Returns the exit status of an rv32i Linux executable. Raises CommandFailed on a timeout or output to stderr."""
+    try:
+        ran = subprocess.run([sys.executable, "-I", RUN_QEMU, "-march=rv32i", elf], capture_output=True, text=True,
+                             errors="replace", timeout=60)
+    except subprocess.TimeoutExpired:
+        raise CommandFailed("qemu timed out")
+    if ran.stderr: raise CommandFailed(f"qemu exited with {ran.returncode}\n{ran.stderr.rstrip()}")
+    return ran.returncode
 
 
 def pipeline_passes(program, flags, arguments):
