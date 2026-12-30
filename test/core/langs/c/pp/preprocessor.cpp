@@ -601,12 +601,11 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   SECTION("#line, invocation-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
     CompileContext ctx(rv32_data_layout());
     ctx.vfs().add_file("/sub.h", "#line 200 \"virt.h\"\n__FILE__ __BASE_FILE__ __LINE__ __INCLUDE_LEVEL__\n");
-    ctx.vfs().add_file("/top.c",
-                       "#define HERE __LINE__\n"
-                       "#define FILE __FILE__\n"
-                       "#line 100 \"virt.c\"\n"
-                       "HERE FILE __COUNTER__ __COUNTER__ __INCLUDE_LEVEL__\n"
-                       "#include \"sub.h\"\n#include \"sub.h\"\n");
+    ctx.vfs().add_file("/top.c", "#define HERE __LINE__\n"
+                                 "#define FILE __FILE__\n"
+                                 "#line 1'00 \"virt.c\"\n"
+                                 "HERE FILE __COUNTER__ __COUNTER__ __INCLUDE_LEVEL__\n"
+                                 "#include \"sub.h\"\n#include \"sub.h\"\n");
 
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/top.c");
