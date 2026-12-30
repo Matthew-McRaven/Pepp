@@ -45,7 +45,6 @@ class BlueprintPinModel : public QAbstractListModel {
   // Q_PROPERTY(QVariant blueprintTypes READ blueprintTypes NOTIFY blueprintChanged);
 
 public:
-
   enum Role {
     Name = Qt::DisplayRole,
     Id = Qt::UserRole + 1,
@@ -54,6 +53,7 @@ public:
     PinType,
     PinDirection,
     Selected,
+    HasPin,
   };
   Q_ENUM(Role)
 
@@ -74,24 +74,26 @@ public:
   // void setBlueprint(u32 blueprint);
 
   //  Custom functions
-  Q_INVOKABLE const QModelIndex currentIndex() const;
-  Q_INVOKABLE void setCurrentIndex(const QModelIndex v);
-  Q_INVOKABLE void setRows(int rows);
+  /*Q_INVOKABLE*/ const QModelIndex currentIndex() const;
+  /*Q_INVOKABLE*/ void setCurrentIndex(const QModelIndex v);
+  Q_INVOKABLE void setRows(const int rows);
 
   //  Pins are inserted and removed at specific location.
   //  Append is never correct. Use custom invokeables instead
   //  of model insert/remove functions, which allow append.
-  Q_INVOKABLE void insertRowAt(int row, const QString &value);
-  Q_INVOKABLE void removeRowAt(int row);
+  Q_INVOKABLE void toggleSelected(const int row);
+  Q_INVOKABLE void insertRowAt(const int row, const QString &value = "");
+  Q_INVOKABLE void removeRowAt(const int row);
+  // Q_INVOKABLE bool hasPin(const int row) const;
+
 signals:
   void currentIndexChanged();
-  // void blueprintChanged();
 
 private:
-  //  Index (Pepp type) to component.
-  //  Will likely move to component.hpp file once models are
-  //  synchronized.
-  std::unordered_map<uint16_t, Pin> _pins;
+  bool hasPin(const int row) const;
+  //  Index to schematic/pin. Files in schematic do not use QT types.
+  //  Number of pins is determine by _rows
+  std::unordered_map<int, Pin> _pins;
   QModelIndex _current{};
   int _rows = 12;
 };

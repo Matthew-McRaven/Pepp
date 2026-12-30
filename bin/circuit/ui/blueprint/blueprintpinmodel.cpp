@@ -1,7 +1,6 @@
 #include "BlueprintPinModel.hpp"
 #include <QImage>
 #include <QPixmap>
-// #include "schematic/blueprintlibrary.hpp"
 
 BlueprintPinModel::BlueprintPinModel(QObject *parent) : QAbstractListModel(parent) {}
 
@@ -9,7 +8,7 @@ int BlueprintPinModel::rowCount(const QModelIndex &parent) const { return _rows;
 
 QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
   const int row = index.row();
-  if (!index.isValid() || row >= _rows || _pins.empty()) return {};
+  if (!index.isValid() || row < 0 || row >= _rows) return {};
 
   // const int col = index.column();
 
@@ -23,8 +22,9 @@ QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
   case Role::Id: return pin.pinId().value;
   // case Role::GlobalId: return pin.globalPinId().local_pin_id.value;
   //  case Role::ParentId: return pin.;
-  case Role::PinType: pin.pinType();
-  case Role::PinDirection: pin.pinDirection();
+  // case Role::PinType: return pin.pinType();
+  // case Role::PinDirection: return pin.pinDirection();
+  case Role::HasPin: return _pins.contains(row);
   }
 
   //  property not found
@@ -35,14 +35,15 @@ QHash<int, QByteArray> BlueprintPinModel::roleNames() const {
   return {
       {Role::Name, "name"},         {Role::Id, "id"},           {Role::ParentId, "parentId"},
       {Role::GlobalId, "globalId"}, {Role::PinType, "pinType"}, {Role::PinDirection, "pinDirection"},
+      {Role::HasPin, "hasPin"},
   };
 }
 
 bool BlueprintPinModel::setData(const QModelIndex &index, const QVariant &value, int role) {
   if (!index.isValid()) return {};
 
-  const int row = index.row();
-  const int col = index.column();
+  // const int row = index.row();
+  // const int col = index.column();
 
   //  Set currently selected if value is true
   if (role == Role::Selected && value.toBool()) {
@@ -67,29 +68,47 @@ void BlueprintPinModel::setCurrentIndex(const QModelIndex v) {
     emit currentIndexChanged();
   }
 }
-void BlueprintPinModel::setRows(int rows) {
+void BlueprintPinModel::setRows(const int rows) {
   if (rows < 0) return;
 
-  _rows = static_cast<u16>(rows);
+  beginResetModel();
+  _rows = rows;
+  _pins.clear();
+  endResetModel();
 }
 
-void BlueprintPinModel::insertRowAt(int row, const QString &value) {
+void BlueprintPinModel::toggleSelected(const int row) {
+  if (_pins.contains(row)) {
+    //  If row exists, remove it
+    removeRowAt(row);
+  } else {
+    //  No row, add one
+    insertRowAt(row);
+  }
+}
+
+void BlueprintPinModel::insertRowAt(const int row, const QString &value) {
   if (row < 0 || row >= _rows) return;
 
-  //  Notify listeners to model of insert change
-  beginInsertRows(QModelIndex(), row, row);
-  _pins.try_emplace(static_cast<u16>(row), value.toStdString());
-  endInsertRows();
+  //  Create default name, value is missing.
+  const QString data = value.isEmpty() ? QString("Pin %1").arg(row) : value;
+
+  _pins.try_emplace(row, data.toStdString());
+
+  //  Notify listeners to model of removal change
+  const auto index = createIndex(row, 0);
+  emit dataChanged(index, index);
 }
 
 // --- Remove Row ---
-void BlueprintPinModel::removeRowAt(int row) {
+void BlueprintPinModel::removeRowAt(const int row) {
   if (!_pins.contains(row)) return;
 
-  //  Notify listeners to model of removal change
-  beginRemoveRows(QModelIndex(), row, row);
   _pins.erase(row);
-  endRemoveRows();
+
+  //  Notify listeners to model of removal change
+  const auto index = createIndex(row, 0);
+  emit dataChanged(index, index);
 }
 
 /*void BlueprintPinModel::setBlueprint(u32 blueprint) {

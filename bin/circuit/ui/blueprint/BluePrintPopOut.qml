@@ -68,34 +68,38 @@ Item {
         width: root.width / root.colGridWidth
         z: 10
         Repeater {
+            id: repeat
             anchors.fill: parent
             model: pinModel
 
-            MouseArea {
-                id: ma
+            Item {
+                id: wrap
                 required property int index
+                required property bool hasPin
 
                 height: root.height / (root.rowGridHeight * 4)
                 width: root.width / root.colGridWidth
-                onClicked: mouse => {
-                    console.log("clicked index:", index);
-                    const topHalf = mouse.y < height / 2;
-                    //console.log(topHalf ? "Top" : "Bottom");
+                MouseArea {
+                    id: ma
 
-                    //   If use clicks on bottom half, they are clicking lower cell.
-                    if (!topHalf)
-                        index = index + 1;
-                    console.log("adjusted index:", index);
-                /*if (test.color === "black")
-                        test.color = "red";
-                    else
-                        test.color = "black";*/
-                //pinModel.setCurrentIndex = index;
+                    anchors.fill: parent
+                    onClicked: mouse => {
+                        const topHalf = mouse.y < height / 2;
+                        //console.log("clicked index:", wrap.index);
+                        //console.log(topHalf ? "Top" : "Bottom");
+
+                        //   If use clicks on bottom half, they are clicking lower cell.
+                        //if (!topHalf)
+                        //    wrap.index = Math.min(wrap.index + 1, pinModel.rowCount() - 1);
+                        //console.log("adjusted index:", wrap.index);
+                        pinModel.toggleSelected(wrap.index);
+                    //console.log("Rows", pinModel.rowCount());
+                    }
                 }
                 Rectangle {
                     id: test
                     anchors.fill: parent
-                    color: ma.index % 2 ? "green" : "blue"
+                    color: wrap.hasPin ? "green" : "red"
                     opacity: .25
                 }
             }   //  Repeater
