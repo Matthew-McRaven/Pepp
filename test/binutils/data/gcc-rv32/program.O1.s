@@ -59,58 +59,65 @@ record:
 	j	.L3
 	.size	record, .-record
 	.align	2
+	.globl	is_above
+	.type	is_above, @function
+is_above:
+	sgtu	a0,a0,a1
+	ret
+	.size	is_above, .-is_above
+	.align	2
 	.globl	select
 	.type	select, @function
 select:
 	li	a5,5
-	bgtu	a0,a5,.L9
+	bgtu	a0,a5,.L10
 	addi	sp,sp,-16
 	sw	ra,12(sp)
 	slli	a0,a0,2
-	lui	a5,%hi(.L11)
-	addi	a5,a5,%lo(.L11)
+	lui	a5,%hi(.L12)
+	addi	a5,a5,%lo(.L12)
 	add	a0,a0,a5
 	lw	a5,0(a0)
 	jr	a5
 	.section	.rodata
 	.align	2
 	.align	2
-.L11:
-	.word	.L16
-	.word	.L15
+.L12:
 	.word	.L17
+	.word	.L16
+	.word	.L18
+	.word	.L14
 	.word	.L13
-	.word	.L12
-	.word	.L10
+	.word	.L11
 	.text
-.L16:
+.L17:
 	li	a0,5
-.L8:
+.L9:
 	lw	ra,12(sp)
 	addi	sp,sp,16
 	jr	ra
-.L15:
+.L16:
 	li	a0,9
 	call	external
-	j	.L8
-.L13:
+	j	.L9
+.L14:
 	li	a0,1
 	call	external
-	j	.L8
-.L12:
+	j	.L9
+.L13:
 	lui	a5,%hi(hits)
 	lw	a0,%lo(hits)(a5)
-	j	.L8
-.L10:
+	j	.L9
+.L11:
 	lui	a5,%hi(buffer+5)
 	lbu	a0,%lo(buffer+5)(a5)
-	j	.L8
-.L9:
+	j	.L9
+.L10:
 	li	a0,0
 	ret
-.L17:
+.L18:
 	li	a0,77
-	j	.L8
+	j	.L9
 	.size	select, .-select
 	.globl	names
 	.section	.rodata.str1.4,"aMS",@progbits,1
@@ -119,7 +126,7 @@ select:
 	.string	"first"
 	.align	2
 .LC2:
-	.string	"second"
+	.string	"\0012\033[0m"
 	.globl	table
 	.globl	buffer
 	.comm	shared,4,4

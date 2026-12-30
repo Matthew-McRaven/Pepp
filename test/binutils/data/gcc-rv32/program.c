@@ -5,7 +5,7 @@ static int history[8];
 int shared __attribute__((common));
 char buffer[4096];
 int table[4] = {1, 2, 3, 4};
-const char *names[] = {"first", "second"};
+const char *names[] = {"first", "\0012\033[0m"};
 static const double ratio = 1.5;
 double scale(void) { return ratio; }
 __attribute__((weak)) int adjust(int value) { return value + hits; }
@@ -16,6 +16,8 @@ int record(int value, int limit) {
   if (value > limit) return external(value);
   return table[limit & 3] + adjust(limit) + shared;
 }
+
+int is_above(unsigned value, unsigned limit) { return value > limit; }
 
 int select(int key) {
   switch (key) {

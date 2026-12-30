@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <algorithm>
+#include <array>
 #include <catch.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -96,7 +97,11 @@ std::vector<std::string> symbols_of(const Elf &elf) {
 std::string target_of(const Elf &elf, const Symbols &symbols, const PackedElfRelA<ElfBits::b32, ElfEndian::le> &rela) {
   const auto symbol = symbols.get_symbol(u32(rela.r_sym()));
   const i64 addend = i32(rela.r_addend);
-  if (symbol.is_undef() || symbol.is_common())
+  const auto type = static_cast<RelocationsRISCV>(rela.r_type());
+  const std::array sub_relocations{RelocationsRISCV::R_RISCV_SUB8, RelocationsRISCV::R_RISCV_SUB16,
+                                   RelocationsRISCV::R_RISCV_SUB32};
+  // GNU ld adds the addend of a SUB relocation instead of subtracting it, so compare its symbol and addend separately.
+  if (symbol.is_undef() || symbol.is_common() || std::ranges::contains(sub_relocations, type))
     return fmt::format("{}+{:#x}", bits::until_nul(symbols.get_symbol_name(symbol)), addend);
   return fmt::format("{}+{:#x}", section_name(elf, symbol.st_shndx), u32(symbol.st_value) + addend);
 }
@@ -114,7 +119,9 @@ std::vector<std::string> contents_of(const Elf &elf, const char *name) {
       // Only Pepp keeps relocations for branches within the section, whose fields are already correct.
       if (type == R_RISCV_BRANCH || type == R_RISCV_JAL) continue;
       const pepp::link::ResolvedRelocation zero{rela.r_offset, rela.r_type(), 0, 0};
-      CHECK(!pepp::link::apply_relocation<ElfBits::b32, ElfEndian::le>(ElfMachineType::EM_RISCV, 0, bytes, zero));
+      // Neither assembler stores an addend in a PCREL_LO12 field, and relocating one needs its PCREL_HI20.
+      if (type != R_RISCV_PCREL_LO12_I && type != R_RISCV_PCREL_LO12_S)
+        CHECK(!pepp::link::apply_relocation<ElfBits::b32, ElfEndian::le>(ElfMachineType::EM_RISCV, 0, bytes, zero));
       ret.push_back(fmt::format("{:#x} {} {}", u32(rela.r_offset),
                                 relocation_type_string(rela.r_type(), ElfMachineType::EM_RISCV),
                                 target_of(elf, symbols, rela)));

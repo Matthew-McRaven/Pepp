@@ -9,8 +9,10 @@ LEVELS := O0 O1 O2
 
 all: $(LEVELS:%=program.%.o)
 
+# medany makes GCC fill the jump table of select() with label differences.
+program.O2.s: MODEL := -mcmodel=medany
 program.%.s: program.c
-	$(CC) $(TARGET) -std=c23 -$* -S $< -o $@
+	$(CC) $(TARGET) $(MODEL) -std=c23 -$* -S $< -o $@
 
 # Pepp has no linker relaxation.
 program.%.o: program.%.s
