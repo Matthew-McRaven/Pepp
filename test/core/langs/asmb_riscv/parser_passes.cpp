@@ -146,7 +146,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   SECTION("Unknown mnemonics and missing operands") {
     CHECK(parse_errors<Parser>(ctx, "foo x1\nadd x1") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Token_Invalid, "Identifier(foo)"),
-                                   "2: " + asmb::to_string(asmb::NullaryError::Operand_ExpectedRS1)});
+                                   "2: add: " + asmb::to_string(asmb::NullaryError::Operand_ExpectedRS1)});
   }
 }
 
@@ -545,7 +545,7 @@ TEST_CASE("RISCV ASM pseudo-instruction errors",
   SECTION("Global loads/stores") {
     // Only when we have a limited number of arguments do we choose the macro expansion.
     CHECK(parse_errors<Parser>(ctx, "sw x5, 0(x6), x7") ==
-          std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
+          std::vector<std::string>{"1: sw: " + asmb::to_string(asmb::NullaryError::Token_MissingNewline)});
   }
   SECTION("Load immediate") {
     for (const auto &[source, message] :

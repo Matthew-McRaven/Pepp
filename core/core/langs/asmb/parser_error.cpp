@@ -79,6 +79,7 @@ std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   case UnaryError::AddressingMode_InvalidForMnemonic:
     return fmt::format("invalid addressing mode \"{}\" for this instruction", arg);
   case UnaryError::Attribute_InvalidArch: [[fallthrough]];
+  case UnaryError::Operand_Mismatch: [[fallthrough]];
   case UnaryError::Directive_UserError: return std::string{arg};
   case UnaryError::Attribute_UnknownName: return fmt::format("unrecognized attribute name: {}", arg);
   case UnaryError::Option_Unsupported: return fmt::format("unsupported .option directive: {}", arg);

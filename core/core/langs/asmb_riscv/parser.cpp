@@ -501,7 +501,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticT
     }
     // A pattern fit but could not be built, so report the name as an unrecognized token.
     if (fit) return cp.rollback(), nullptr;
-    mismatch_error = error(*problem);
+    mismatch_error = error(UnaryError::Operand_Mismatch, fmt::format("{}: {}", text, asmb::to_string(*problem)));
     // If the mnemonic is not also a macro name, this is an unambiguous failure.
     if (!is_macro) throw *mismatch_error;
   }
