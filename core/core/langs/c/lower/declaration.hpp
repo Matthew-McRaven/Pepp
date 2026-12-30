@@ -32,6 +32,9 @@ void lower_parameter_type(FunctionState &state, const Parameter &parameter);
 // Returns a new stack slot. Uses the stricter of the layout's alignment and the given one.
 StackSlot create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u32 alignment);
 
+// Returns the address of a new slot for an unnamed object, which the caller must fill.
+tac::Ref create_temporary(FunctionState &state, TypeRef type);
+
 // Returns a slot for the record of a parameter or rvalue. Copies an over-aligned record into a new slot, and otherwise
 // reuses its memory.
 StackSlot align_record(FunctionState &state, bts::StringID name, tac::Ref address, TypeRef type, SourceSite site);

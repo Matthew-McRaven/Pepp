@@ -511,14 +511,14 @@ tac::Ref lower_rvalue_member(FunctionState &state, const Expression &expression,
   return append_load(state, member);
 }
 
-// Returns the address of the assigned record, since a record has no scalar value. Lowers the right operand before the
-// left, as lower_assignment does for a scalar.
+// Returns the address of the assigned record, or of the source if reading the record again would be a volatile access.
+// Lowers the right operand before the left, as lower_assignment does for a scalar.
 tac::Ref lower_record_assignment(FunctionState &state, const AssignmentExpression &assignment) {
   const auto source = lower_record_value(state, *assignment.value);
   const auto destination = lower_lvalue_address(state, *assignment.target);
   const Expression &target = *assignment.target;
   append_aggregate_copy(state, source, destination, target.type, target.site);
-  return destination;
+  return target.type.qualifiers.is_volatile ? source : destination;
 }
 
 // Returns the target's value after an assignment (C23 6.5.16p3).
@@ -548,6 +548,27 @@ tac::Ref lower_comma(FunctionState &state, const CommaExpression &comma) {
   lower_any_expression(state, *comma.lhs);
   return lower_any_expression(state, *comma.rhs);
 }
+
+// Returns the layout of a record or array to copy. Throws LowerError if it has none or is too large.
+ObjectLayout copied_layout(const FunctionState &state, TypeRef type, SourceSite site) {
+  const auto layout = object_layout(type, state.layout());
+  if (!layout || layout->size > tac::Operation::max_size) throw LowerError{LowerErrorCode::AggregateCopySize, site};
+  return *layout;
+}
+
+// Copies a volatile object in units of its alignment but at most the size of int, padding included, since a union does
+// not record which member is in use. C23 6.7.3p8 lets us choose these accesses.
+void append_volatile_copy(FunctionState &state, tac::Ref source, tac::MemFlags source_flags, tac::Ref destination,
+                          tac::MemFlags destination_flags, const ObjectLayout &object) {
+  const auto unit = static_cast<u8>(std::min<u32>(object.align, state.layout().int_t.size));
+  const tac::DataType type = integer_data_type(false, static_cast<u8>(8 * unit));
+  const ObjectAccess access{tac::promoted_class(type, state.layout()).value(), {unit, unit}, type};
+  for (u64 offset = 0; offset < object.size; offset += unit) {
+    const LValue from{append_offset_address(state, source, offset), access, source_flags};
+    const LValue to{append_offset_address(state, destination, offset), access, destination_flags};
+    append_store(state, append_load(state, from), to);
+  }
+}
 } // namespace
 
 LowerError unimplemented(const Expression &expression) { return {LowerErrorCode::Expression, expression.site}; }
@@ -567,10 +588,9 @@ std::array<tac::Ins, 2> create_align_up(FunctionState &state, tac::Ref address, 
 
 void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref destination, QualifiedType type,
                            SourceSite site) {
-  if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregate, site};
-  const auto layout = object_layout(type.type, state.layout());
-  if (!layout || layout->size > tac::Operation::max_size) throw LowerError{LowerErrorCode::AggregateCopySize, site};
-  state.builder.append_blit(*layout, source, destination);
+  const ObjectLayout layout = copied_layout(state, type.type, site);
+  if (is_volatile_object(type)) append_volatile_copy(state, source, {}, destination, tac::MemFlags::Volatile, layout);
+  else state.builder.append_blit(layout, source, destination);
 }
 
 tac::Ref lower_expression(FunctionState &state, const Expression &expression) {
@@ -626,8 +646,13 @@ tac::Ref lower_record_value(FunctionState &state, const Expression &expression) 
   const auto *conversion = std::get_if<Conversion>(&value->node);
   if (conversion && conversion->kind == ConversionKind::Implicit) value = &ignore_parens(*conversion->operand);
   if (value->category == ValueCategory::LValue) {
-    if (value->type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileRecord, value->site};
-    return lower_lvalue_address(state, *value);
+    const tac::Ref address = lower_lvalue_address(state, *value);
+    if (!value->type.qualifiers.is_volatile) return address;
+    // Read a volatile record once, even if its value is used several times or not at all.
+    const ObjectLayout layout = copied_layout(state, value->type.type, value->site);
+    const tac::Ref temporary = create_temporary(state, value->type.type);
+    append_volatile_copy(state, address, tac::MemFlags::Volatile, temporary, {}, layout);
+    return temporary;
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
              std::holds_alternative<CommaExpression>(value->node) ||
              std::holds_alternative<ConditionalExpression>(value->node) ||

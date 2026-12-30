@@ -60,12 +60,17 @@ void lower_object_initializer(FunctionState &state, tac::Ref slot, QualifiedType
     append_store(state, value, {slot, *access, memory_flags(type.qualifiers)});
     return;
   } else if (expression && is_record(type.type)) return lower_record_initializer(state, *expression, slot, type);
-  else if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregateInitializer, site};
   const auto global = create_unnamed_global(state.module_state, type, initializer, site);
-  append_aggregate_copy(state, symbol_address(state, global.symbol), slot, type, site);
-  // Stores run after the blit, in an order C23 6.7.10p24 leaves indeterminate.
+  const tac::Ref image = symbol_address(state, global.symbol);
+  if (global.non_constant_elements.empty()) return append_aggregate_copy(state, image, slot, type, site);
+  // Write a volatile object once, after collecting its elements in a temporary.
+  const bool is_volatile = is_volatile_object(type);
+  const tac::Ref target = is_volatile ? create_temporary(state, type.type) : slot;
+  append_aggregate_copy(state, image, target, state.module_state.ctx.types().unqualified(type), site);
+  // Stores run after the copy, in an order C23 6.7.10p24 leaves indeterminate.
   for (const NonConstantElement &element : global.non_constant_elements)
-    store_non_constant_element(state, slot, element);
+    store_non_constant_element(state, target, element);
+  if (is_volatile) append_aggregate_copy(state, target, slot, type, site);
 }
 
 void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
@@ -130,6 +135,11 @@ StackSlot create_slot(FunctionState &state, bts::StringID name, const ObjectLayo
           state.fn.get_location(state.fn.locations[tac::Function::prologue_location.value].source));
   state.roundings.push_back(rounding);
   return {.address = rounding.back().to, .memory = alloc.to, .alignment = alignment};
+}
+
+tac::Ref create_temporary(FunctionState &state, TypeRef type) {
+  const bts::StringID name = state.module_state.module.names.intern("tmp");
+  return create_slot(state, name, complete_object_layout(type, state.layout()), 0).address;
 }
 
 StackSlot align_record(FunctionState &state, bts::StringID name, tac::Ref address, TypeRef type, SourceSite site) {

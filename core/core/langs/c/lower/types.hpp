@@ -47,6 +47,9 @@ tac::DataType integer_data_type(bool is_signed, u8 bits) noexcept;
 // IL as an access (C23 6.7.3p8).
 tac::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept;
 
+// Returns true for a volatile type and for an array of volatile elements (C23 6.2.5p31).
+bool is_volatile_object(QualifiedType type) noexcept;
+
 // The value class and memory layout of an access to a scalar object (C23 3.1).
 struct ObjectAccess {
   tac::ValueClass cls;

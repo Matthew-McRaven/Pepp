@@ -93,6 +93,8 @@ tac::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept {
   return qualifiers.is_volatile ? tac::MemFlags::Volatile : tac::MemFlags{};
 }
 
+bool is_volatile_object(QualifiedType type) noexcept { return strip_array_types(type).qualifiers.is_volatile; }
+
 std::optional<tac::DataType> sub_word_type(const ObjectAccess &access) noexcept {
   if (access.load.bits >= 8 * tac::size_of(access.cls)) return std::nullopt;
   return access.load;
