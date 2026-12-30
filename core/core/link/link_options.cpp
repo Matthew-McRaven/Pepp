@@ -44,7 +44,7 @@ pepp::tc::ldscript::Script pepp::link::default_script(bts::ElfMachineType machin
     .rodata : { *(.rodata .rodata.*) }
     . = ALIGN(CONSTANT(MAXPAGESIZE)) + (. & (CONSTANT(MAXPAGESIZE) - 1));
     .data : { *(.data .data.* .srodata .srodata.* .sdata .sdata.*) }
-    .bss : { *(.sbss .sbss.* .bss .bss.*) }
+    .bss : { *(.sbss .sbss.* .bss .bss.*) *(COMMON) }
   })");
 }
 

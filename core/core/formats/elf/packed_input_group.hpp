@@ -128,6 +128,8 @@ public:
   std::size_t size() const noexcept { return _files.size() - 1; }
   std::size_t archive_count() const noexcept { return _archives.size() - 1; }
   const File &file(ElfFileID id) const;
+  // Callers may add sections. Input bytes are read-only, so copy a section's data before writing to it.
+  File &file(ElfFileID id) { return const_cast<File &>(std::as_const(*this).file(id)); }
   const ElfProvenance &provenance(ElfFileID id) const;
   // Throws std::out_of_range if no archive has this ID.
   const PackedInputArchive &archive(ElfArchiveID id) const;

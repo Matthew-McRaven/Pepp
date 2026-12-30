@@ -54,6 +54,7 @@ std::string_view to_string(SymbolCode code) {
   case LocalOnlyType: return "non-local file or section symbol";
   case MultipleDefinition: return "multiple definition";
   case TlsMismatch: return "thread-local and non-thread-local symbols share a name";
+  case TlsCommon: return "thread-local common symbols are not supported";
   case Undefined: return "undefined symbol";
   }
   return "unknown error";

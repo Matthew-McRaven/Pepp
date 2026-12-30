@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 #include "core/formats/elf/packed_input_group.hpp"
+#include "core/link/common_symbols.hpp"
 #include "core/link/diagnostics.hpp"
 #include "core/link/entry.hpp"
 #include "core/link/file_name.hpp"
@@ -53,7 +54,7 @@ void close_output(LinkContext &context, const std::optional<std::filesystem::pat
 // The steps of do_link that run once the inputs are in a group.
 // TODO: still missing many steps.
 template <bts::ElfBits B, bts::ElfEndian E>
-void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &group, const LinkOptions &options) {
+void link_group(LinkContext &context, bts::PackedInputElfGroup<B, E> &group, const LinkOptions &options) {
   auto &diagnostics = context.diagnostics;
   auto &input_symbols = context.input_symbols;
   auto &liveness = context.liveness;
@@ -76,6 +77,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
   // TODO: Merge COMDAT groups.
   // The second pass leaves out the archive members excluded by the first pass, so their conflicts are not errors.
   context.symbols = resolve_symbols(diagnostics, input_symbols, liveness);
+  replace_common_symbols(diagnostics, group, input_symbols, context.symbols);
 
   /*
    * Inspect special sections
@@ -91,7 +93,6 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // TODO: the great bit-copya
     return;
   } else {
-    // TODO: create .bss sections for commons
     // TODO: compute import / export flags for each symbol
     // TODO: create synthetic sections for the output, synthetic symbols
     // TODO: validate no undefined symbols (if shlib), multiple definitions

@@ -84,6 +84,8 @@ enum class SymbolCode : u8 {
   MultipleDefinition,
   // A symbol is defined as TLS in one file and not in another.
   TlsMismatch,
+  // A common symbol is thread-local. The subject is an InputElfSymbolHandle.
+  TlsCommon,
   // A relocation referenced an undefined symbol.
   Undefined,
 };

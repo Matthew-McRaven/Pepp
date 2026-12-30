@@ -30,7 +30,7 @@ namespace pepp::link {
 
 // Write .symtab and .strtab with one section symbol per output section, then each live file's locals, then every
 // defined non-local.
-// TODO: write undefined weak and common symbols.
+// TODO: write undefined weak symbols.
 template <ElfBits B, ElfEndian E>
 void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &link) {
   using namespace bts;

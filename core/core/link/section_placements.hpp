@@ -227,7 +227,9 @@ SectionPlacements place_sections(const bts::PackedInputElfGroup<B, E> &group, st
   // Place the orphans in group order.
   for (const auto section : ret.sections().handles()) {
     if (ret.assignment_of(section)) continue;
-    const auto name = bts::section_name(group.file(section.file), section.index);
+    auto name = bts::section_name(group.file(section.file), section.index);
+    // Common symbols which the script does not place belong in .bss.
+    if (name == "COMMON") name = ".bss";
     // If an output section has the orphan's name, the orphan joins it.
     auto at = find_output_section(commands, name);
     if (at) merge_member(std::get<ld::OutputSectionDescription>(commands[*at]), group, section);
