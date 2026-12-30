@@ -138,8 +138,6 @@ private:
   std::expected<u64, RunError> allocate_aggregate(const Frame &frame, TypeID type);
   // Copies the aggregate into new bytes, and returns where the copy starts.
   std::expected<u64, RunError> copy_aggregate(const Frame &frame, TypeID type, u64 source);
-  // The module must define the type of a byval argument.
-  ObjectLayout argument_layout(const AbiParam &param, const Module &module) const;
   // Evaluates the operation replaced by a compiler-rt call, and fails for any other declared function.
   std::expected<void, RunError> call_runtime(Frame &frame, const Ins &ins, const Callee &callee,
                                              std::span<const u64> args);
@@ -415,12 +413,6 @@ std::expected<u64, RunError> Interpreter::copy_aggregate(const Frame &frame, Typ
   return _memory.copy(source, *destination, frame.module.types[type.value].layout.size)
       .transform([&] { return *destination; })
       .transform_error([&](RunErrorCode code) { return fail(code, frame); });
-}
-
-ObjectLayout Interpreter::argument_layout(const AbiParam &param, const Module &module) const {
-  if (param.is_byval()) return module.types[param.aggregate.value].layout;
-  const u32 size = promoted_size(param.type, _layout);
-  return {size, std::min<u32>(size, _layout.max_align)};
 }
 
 std::expected<void, RunError> Interpreter::execute(Frame &frame, const Ins &ins) {

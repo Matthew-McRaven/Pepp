@@ -50,8 +50,7 @@ ArgumentLocations locate_arguments(const tac::Signature &signature, const tac::M
   for (std::size_t i = 0; i < signature.params.size(); ++i) {
     const tac::AbiParam &param = signature.params[i];
     const bool by_value = param.is_byval();
-    const u32 size =
-        by_value ? module.types.at(param.aggregate.value).layout.size : tac::promoted_size(param.type, layout);
+    const auto size = static_cast<u32>(tac::argument_layout(param, module).size);
     if (i == 0 && !signature.variadic && !by_value && size <= word_bytes) ret.arguments.push_back({register_a});
     else {
       ret.arguments.push_back({{}, ret.stack_bytes});
