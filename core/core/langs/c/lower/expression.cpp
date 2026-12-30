@@ -303,8 +303,7 @@ LValue lower_bit_field_lvalue(FunctionState &state, const Expression &expression
                               tac::Ref record) {
   const auto object = object_access(expression.type.type, state.layout());
   if (!object) throw unimplemented(expression);
-  const auto &record_type = cast_as<RecordType>(access.operand->type.type);
-  const auto accesses = bit_field_accesses(record_type, *access.member, state.layout());
+  const auto accesses = bit_field_accesses(*access.member, state.layout());
   return LValue{.address = append_offset_address(state, record, accesses.front().storage_offset),
                 .access = *object,
                 .flags = memory_flags(expression.type.qualifiers),

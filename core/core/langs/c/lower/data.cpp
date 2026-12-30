@@ -182,7 +182,7 @@ void append_bits(DataItems &data, u64 start, u64 width, u64 value, const DataLay
 }
 
 // Appends a bit-field's initializer, given the offset of its record in the object.
-void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const RecordType &record, const Member &member,
+void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Member &member,
                       const Initializer &initializer, SourceSite site) {
   const DataLayout &layout = state.ctx.layout();
   const auto *expression = std::get_if<Expression>(&initializer);
@@ -194,7 +194,7 @@ void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Rec
     const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
     return append_bits(data, 8 * offset + data_bit_offset(member), *member.width, constant, layout);
   } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
-  const auto accesses = bit_field_accesses(record, member, layout);
+  const auto accesses = bit_field_accesses(member, layout);
   if (accesses.empty()) throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
   data.non_constant->push_back({offset + accesses.front().storage_offset, expression, member.type, accesses});
 }
@@ -205,7 +205,7 @@ void append_record(ModuleState &state, DataItems &data, u64 offset, const Record
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
-    if (member.width) append_bit_field(state, data, offset, record, member, element.value, element_site);
+    if (member.width) append_bit_field(state, data, offset, member, element.value, element_site);
     else append_object(state, data, offset + member.offset, member.type, element.value, element_site);
   }
 }

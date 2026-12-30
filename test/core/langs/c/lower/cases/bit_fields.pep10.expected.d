@@ -35,10 +35,15 @@ define @g\(\) -> i16 \{
 define @q\(%p: i16\) -> i64 \{
 #...
   %0 = load %p\.addr : .*
-  %1 = load %0 : \(i16\) -> i64
-  %2 = shl %1, 16 : .*
-  %3 = sar %2, 24 : .*
-  ret %3
+  %1 = add %0, 2 : .*
+  %2 = load %1 : \(i16\) -> i32
+  %3 = ext\.s32 %2 : .*
+  %4 = shl %3, 8 : .*
+  %5 = add %1, 4 : .*
+  %6 = load\.u8 %5 : .*
+  %7 = ext\.u16 %6 : .*
+  %8 = or %4, %7 : .*
+  ret %8
 \}
 define @r\(\) -> i16 \{
 #...
@@ -46,6 +51,14 @@ define @r\(\) -> i16 \{
   %\d+ = shr %\d+, 3 : .*
   %\d+ = and %\d+, 15 : .*
   ret %\d+
+\}
+define @load_own_bytes\(%p: i16\) -> i32 \{
+#...
+  %1 = load %0 \{volatile\} : .*
+#...
+  %6 = add %0, 2 : .*
+  %7 = load\.u8 %6 \{volatile\} : .*
+#...
 \}
 define @split\(%p: i16\) -> i64 \{
 #...

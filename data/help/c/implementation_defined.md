@@ -138,7 +138,11 @@ Neither target can execute floating-point operations, as listed under Known Gaps
 Each read or write of a `volatile` object is one access, which `cc` never removes, repeats, or merges with another (6.7.3).
 An object wider than a register takes one instruction for each word, starting with the least significant word.
 
-* **Bit-fields** — Writing a `volatile` bit-field may first read, and then write back, bytes that hold neighboring members.
+* **Bit-fields** — A read or write of a bit-field, `volatile` or not, accesses only the bytes that hold its bits.
+  Before a write, `cc` reads those bytes unless the bit-field fills them.
+  If the number of bytes is not a power of two, `cc` makes two accesses instead of one (e.g., of 2 bytes and 1 byte for 3 bytes).
+  On RV32, either access may be unaligned.
+  Declare a device register that accepts only whole-word accesses as a plain `unsigned` member.
 * **Assignments** — `x = v = 1` does not read `v` after writing it (6.5.16).
 
 ## Preprocessing Directives (J.3.11)

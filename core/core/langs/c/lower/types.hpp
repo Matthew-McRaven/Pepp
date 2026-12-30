@@ -81,9 +81,8 @@ struct BitFieldAccess {
   u16 width;
 };
 
-// Returns the accesses of a bit-field inside its record, or none if its type has no value class. Returns two if no
-// loadable power-of-two size fits (e.g., 20 bits in a 3-byte record).
-std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const Member &member,
-                                               const DataLayout &layout);
+// Returns one or two accesses to only the bytes holding a bit-field (C23 3.14), or none if its type has no value class.
+// An access may be unaligned.
+std::vector<BitFieldAccess> bit_field_accesses(const Member &member, const DataLayout &layout);
 
 } // namespace pepp::tc::c
