@@ -208,8 +208,8 @@ The alignment of `max_align_t` is 2 on Pep/10, and 16 on RV32 to match the ABI.
 * **`size_t`** — `size_t` is `unsigned int` on both targets (7.21).
 * **`wchar_t`** — `wchar_t` is `long` on Pep/10 and `int` on RV32, so that it can hold every Unicode character.
 * **Integers** — Both targets store integers in two's complement, Pep/10 in big-endian order and RV32 in little-endian order (6.2.6).
-* **`_BitInt`** — The alignment of `_BitInt(N)` is its number of bytes rounded up to a power of two, but at most 2 on Pep/10 and 8 on RV32.
-  Its size is a multiple of its alignment.
+* **`_BitInt`** — The size of `_BitInt(N)` is N/8 bytes, rounded up to a power of two.
+  Its alignment equals its size, but is at most 2 on Pep/10.
 * **Extended alignments** — `alignas` accepts an alignment up to 32,768 on Pep/10 and 268,435,456 on RV32, for every object (6.2.8).
 
 ## Locale (J.4)

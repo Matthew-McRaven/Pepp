@@ -29,7 +29,6 @@ enum class LowerErrorCode {
   SwitchCondition,
   Expression,
   ObjectWithoutValueClass,
-  ObjectWithoutDataType,
   AggregateCopySize,
   VolatileAggregate,
   VolatileRecord,

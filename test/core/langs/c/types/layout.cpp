@@ -48,10 +48,10 @@ TEST_CASE("C object layout derives size and alignment from the target",
     CHECK(layout_of(array_of({array_of(long_type, 2), {}}, 3)) ==
           ObjectLayout{6u * layout.long_t.size, layout.long_t.align});
 
-    // A bit-precise integer is aligned no more strictly than long long, even if max_align is larger.
+    // A bit-precise integer has a power-of-two size, and is aligned no more strictly than long long.
     CHECK(layout_of(builtins.get(BitIntType{3, false})) == ObjectLayout{1, 1});
     CHECK(layout_of(builtins.get(BitIntType{24, true})) == ObjectLayout{4, std::min<u8>(4, layout.llong_t.align)});
-    CHECK(layout_of(builtins.get(BitIntType{100, false})) == ObjectLayout{is_pep10 ? 14u : 16u, layout.llong_t.align});
+    CHECK(layout_of(builtins.get(BitIntType{33, false})) == ObjectLayout{8, layout.llong_t.align});
 
     // An enumeration takes the layout of its underlying type. That type is the first of int, long and long long wide
     // enough for every value, unsigned if none is negative.
@@ -117,6 +117,13 @@ TEST_CASE("C record layout places and pads members",
     REQUIRE(types.complete_record(*union_record, union_members));
     CHECK(union_record->members()[1].offset == 0u);
     CHECK(object_layout(union_record, layout) == ObjectLayout{4, layout.int_t.align});
+
+    auto *bit_int_record = types.make_record(StructOrUnion::Struct, {});
+    const Member bit_int_members[]{{{}, int_type}, {{}, {builtins.get(BitIntType{48, true}), {}}}, {{}, char_type}};
+    REQUIRE(types.complete_record(*bit_int_record, bit_int_members));
+    CHECK(bit_int_record->members()[1].offset == layout.llong_t.align);
+    CHECK(bit_int_record->members()[2].offset == layout.llong_t.align + 8u);
+    CHECK(object_layout(bit_int_record, layout) == ObjectLayout{2u * layout.llong_t.align + 8u, layout.llong_t.align});
 
     // A member of record type, as an anonymous member is, keeps its record's layout.
     auto *outer_record = types.make_record(StructOrUnion::Struct, {});

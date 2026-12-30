@@ -123,8 +123,7 @@ std::optional<tac::DataValue> integer_data_value(const Expression &expression, t
 // Returns the value of a scalar object, or nullopt if the expression is not constant.
 std::optional<tac::DataValue> scalar_value(ModuleState &state, const Expression &expression, TypeRef type, u64 size) {
   const tac::DataType data_type{tac::Encoding::Bits, static_cast<u8>(8 * size)};
-  if (!tac::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
-  else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
+  if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
   else return integer_data_value(expression, data_type, state.ctx.layout());
 }
 
