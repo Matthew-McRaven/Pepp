@@ -195,7 +195,8 @@ std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, c
   }
 
   if (macro.is_variadic()) {
-    const bool is_omitted = remaining.empty();
+    // As in GCC, F() for F(...) omits the variable arguments only in GNU modes.
+    const bool is_omitted = remaining.empty() && (!args.empty() || ctx.options().gnu_mode);
     if (!args.empty() && !is_omitted) remaining = remaining.subspan(1);
     args.push_back(
         {.ident_id = macro.va_args_id, .unexpanded = remaining, .is_va_args = true, .is_omitted = is_omitted});

@@ -198,6 +198,12 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});
     CHECK(pp_tokens("#define G(f, ...) p(f, ## __VA_ARGS__)\nG(1,) G(1)\n") ==
           std::vector<std::string>{"p", "(", "1", ",", ")", "p", "(", "1", ")"});
+    for (const bool gnu_mode : {false, true}) {
+      CAPTURE(gnu_mode);
+      const auto tokens =
+          pp_tokens("#define V(...) x, ## __VA_ARGS__\nV()\n", rv32_data_layout(), {.gnu_mode = gnu_mode});
+      CHECK(tokens == (gnu_mode ? std::vector<std::string>{"x"} : std::vector<std::string>{"x", ","}));
+    }
   }
 
   SECTION("expansion preserves which hashes can start directives") {
