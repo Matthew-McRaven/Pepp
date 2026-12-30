@@ -86,6 +86,14 @@ TEST_CASE("IL pass manager checks the full pipeline before recording runs",
   constexpr std::array on_out_of_ssa{Pass::SimplifyJumps, Pass::ExpandLibcalls};
   CHECK_THROWS_WITH(check_pass_pipeline(on_out_of_ssa, TACForm::OutOfSSA),
                     "run 2 (expand_libcalls): expected non_ssa or ssa, got out_of_ssa");
+
+  // Start after Pass::Input, which a pipeline cannot run.
+  for (auto pass = std::to_underlying(Pass::Input) + 1; pass < std::to_underlying(Pass::Count); ++pass) {
+    const std::array passes{static_cast<Pass>(pass)};
+    CAPTURE(to_string(passes[0]));
+    CHECK_THROWS_WITH(check_pass_pipeline(passes, TACForm::MachineSSA), Catch::Matchers::EndsWith(", got machine_ssa"));
+    CHECK_THROWS_WITH(check_pass_pipeline(passes, TACForm::NoVRegs), Catch::Matchers::EndsWith(", got no_vregs"));
+  }
 }
 
 TEST_CASE("IL pass pipeline accepts undef from Promote and ends in out-of-SSA form",
