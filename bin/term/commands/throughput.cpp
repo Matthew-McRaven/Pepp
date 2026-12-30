@@ -191,7 +191,7 @@ int ThroughputTask::run() {
 std::vector<u8> ThroughputTask::pep_program(TestProgram prog) const {
   // Infinite looping branch to 0.
   static constexpr std::array<u8, 3> SelfBranch{static_cast<u8>(isa::Pep10::Mnemonic::BR), 0x00, 0x00};
-  // Program that calculates fib(n/3) in A, truncated to 16 bits of
+  // Program that doubles A in each iteration, storing a copy in the first instruction's operand.
   // clang-format off
   static constexpr std::array<u8, 12> RMW{
       // Loop preamble

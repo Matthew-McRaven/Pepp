@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/lex/literal_digits.hpp"
+#include "core/langs/c/lex/constant_digits.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {

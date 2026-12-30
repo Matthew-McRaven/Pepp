@@ -51,17 +51,17 @@ DriverResult build_object(CSource &file) {
 
 bool ExecutableResult::ok() const { return link && link->ok() && link->output; }
 
-std::shared_ptr<const bts::AElfSource> ExecutableResult::executable() const {
+std::shared_ptr<const bts::AMemorySource> ExecutableResult::executable() const {
   if (!link || !link->output) return nullptr;
   return std::make_shared<bts::MappedFileSource>(link->output);
 }
 
 bts::AnyInputElf ExecutableResult::open() const { return bts::open_input_elf(executable()); }
 
-std::expected<std::vector<bts::LineRange>, std::string>
-ExecutableResult::linked_rows(std::size_t index, std::span<const bts::LineRange> rows) const {
+std::expected<std::vector<bts::LineRow>, std::string>
+ExecutableResult::linked_rows(std::size_t index, std::span<const bts::LineRow> rows) const {
   if (!executable()) return std::unexpected("the build did not link");
-  std::vector<bts::LineRange> ret(rows.begin(), rows.end());
+  std::vector<bts::LineRow> ret(rows.begin(), rows.end());
 
   // File IDs start at 1, and the sources' objects are the first inputs.
   const bts::ElfFileID file(static_cast<u32>(index + 1));
@@ -97,7 +97,7 @@ std::optional<std::pair<std::size_t, u32>> detail::link_source_line(ExecutableRe
   if (const auto file = site->section.file.value; file == 0 || file > result.assemblies.size()) return std::nullopt;
   else if (const auto *object = result.assemblies[file - 1].elf(); object == nullptr) return std::nullopt;
   else if (const auto row = std::ranges::find_if(object->source_lines,
-                                                 [&](const bts::LineRange &row) {
+                                                 [&](const bts::LineRow &row) {
                                                    return row.section == site->section.index &&
                                                           row.start <= site->offset && site->offset < row.end;
                                                  });

@@ -52,6 +52,8 @@ struct Function {
   std::vector<CallSite> calls{CallSite{}};
   // Indexed by SourceLocationID. Entry 0 means no location.
   std::vector<support::DebugLocation> locations{support::DebugLocation{}};
+  // The first location recorded (e.g., a parameter's), if any.
+  static constexpr SourceLocationID prologue_location{1};
   // The inverse of locations. Only get_location() may add to either.
   std::map<support::DebugLocation, SourceLocationID> location_ids{{support::DebugLocation{}, SourceLocationID{}}};
 

@@ -133,13 +133,13 @@ constexpr OpcodePlane make_opcode_plane(std::span<const InstructionDefinition> r
     if (row.base + opcode_count(row.low_bits) > plane.size()) throw std::out_of_range("Opcode exceeds 0xFF");
     for (u8 offset = 0; offset < opcode_count(row.low_bits); offset++) {
       auto &op = plane[row.base + offset];
-      if (op.opcode != SharedOpBehavior::INVALID) throw std::logic_error("Overlapping opcodes");
-      // Non-unary traps fetch the operand specifier as an immediate into OS. This advancs the PC by 2 automatically.
+      if (op.behavior != SharedOpBehavior::INVALID) throw std::logic_error("Overlapping opcodes");
+      // Nonunary traps fetch the operand specifier as an immediate into OS. This advances the PC by 2 automatically.
       auto mode = low_bit_mode(row.low_bits, offset);
       // Stores disallow immediate addressing. Keep the ,i variant INVALID.
       if (is_store(row.behavior) && mode == AddrMode::I) continue;
       if (is_trap(row.behavior)) mode = row.behavior == SharedOpBehavior::UNARY_TRAP ? AddrMode::Unary : AddrMode::I;
-      op = Operation{.opcode = row.behavior, .addr_mode = mode, .target = row.target};
+      op = Operation{.behavior = row.behavior, .addr_mode = mode, .target = row.target};
     }
   }
   return plane;

@@ -62,7 +62,7 @@ void write_range_lists(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree &tree,
 }
 } // namespace detail
 
-// Write a tree from detail::resolve_values() as a compile unit, adding the attributes of Section 3.1.1.
+// Write a tree from detail::resolve_values() as a compilation unit, adding the attributes of Section 3.1.1.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_tree_unit(DwarfOutput<B, E> &out, pepp::bts::DebugInfoTree tree, std::string_view name,
                      size_t line_unit_offset, size_t range_list_offset, const pepp::core::symbol::LeafTable &table) {

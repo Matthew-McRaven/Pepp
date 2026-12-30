@@ -28,6 +28,7 @@ An instruction operand may be any constant expression, or a non-constant express
 The `.EQUATE`, `.BLOCK`, and `.ALIGN` pseudo-ops require constant expressions.
 A `.EQUATE` defines a constant, so its value cannot depend on where the program is in memory.
 A `.BLOCK` or `.ALIGN` reserves bytes, so a non-constant argument would make its size vary with its own location in memory.
+The argument of `.ALIGN` must be a power of two from 1 to 32768.
 
 An instruction operand may use an equate defined on a later line.
 However, a `.EQUATE` may only use equates defined before it.

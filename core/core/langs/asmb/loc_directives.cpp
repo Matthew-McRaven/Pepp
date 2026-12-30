@@ -53,7 +53,7 @@ public:
     std::vector<MachineIR *> lines;
     for (auto *line : function.lines) {
       // Only a line with object code has a row in the line table.
-      if (line->object_size(0).value_or(0) != 0) append_loc(line->location, lines);
+      if (line->object_code_size(0).value_or(0) != 0) append_loc(line->location, lines);
       lines.push_back(line);
     }
     function.lines = _ctx.arena().copy_array(std::span<MachineIR *const>(lines));

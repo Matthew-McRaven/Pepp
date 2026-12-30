@@ -29,21 +29,20 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns the alignment required by a type operand (C23 6.7.5p6). Rejects a function or incomplete type.
-u8 operand_alignment(QualifiedType type, const DataLayout &layout, const Token &keyword) {
+u32 operand_alignment(QualifiedType type, const DataLayout &layout, const Token &keyword) {
   if (!is_complete_object(type.type)) throw error_at(ParseErrorCode::InvalidSizeOperand, keyword);
-  else return static_cast<u8>(type_alignment(type.type, layout));
+  else return type_alignment(type.type, layout);
 }
 
 // Returns the alignment given by a constant-expression operand, which must be 0 or a power of two up to the target's
-// maximum (C23 6.2.8p4, 6.7.5p3). A greater alignment is an extended one (C23 6.2.8p3), which we reject since nothing
-// yet realigns a stack.
-u8 operand_alignment(const Expression &expression, const DataLayout &layout, const Token &keyword) {
+// maximum (C23 6.2.8p4, 6.7.5p3).
+u32 operand_alignment(const Expression &expression, const DataLayout &layout, const Token &keyword) {
   const auto value = evaluate_integer_constant(expression);
   if (!value) throw to_parse_error(value.error());
   else if (is_negative(*value) || (value->bits != 0 && !std::has_single_bit(value->bits)))
     throw error_at(ParseErrorCode::AlignmentNotPowerOfTwo, keyword);
-  else if (value->bits > layout.max_align) throw error_at(ParseErrorCode::AlignmentTooLarge, keyword);
-  else return static_cast<u8>(value->bits);
+  else if (value->bits > layout.max_extended_align) throw error_at(ParseErrorCode::AlignmentTooLarge, keyword);
+  else return static_cast<u32>(value->bits);
 }
 
 } // namespace
@@ -56,8 +55,8 @@ AlignmentSpecifier parse_alignment_specifier(ParserState &parser, const Token &k
                               parse_parenthesized(parser, [&] { return parse_conditional_expression(parser); })};
 }
 
-u8 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout) {
-  u8 strictest = 0;
+u32 select_alignment(std::span<const AlignmentSpecifier> specifiers, const DataLayout &layout) {
+  u32 strictest = 0;
   for (const auto &specifier : specifiers) {
     const auto alignment = std::visit(
         [&](const auto &operand) { return operand_alignment(operand, layout, specifier.keyword); }, specifier.operand);

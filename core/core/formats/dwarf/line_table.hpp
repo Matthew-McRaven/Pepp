@@ -52,38 +52,38 @@ private:
 
 // A row of a line program with the addresses it covers, [start, end). If section is SHN_ABS, start and end are absolute
 // addresses. Otherwise they are the section's sh_addr plus an offset.
-struct LineRange {
+struct LineRow {
   u32 line = 0;
   u16 section = 0;
   u64 start = 0, end = 0;
   // Indexes the unit's file table.
   u32 file = 1;
-  bool operator==(const LineRange &) const = default;
+  bool operator==(const LineRow &) const = default;
 };
 
 // A searchable version of a line number program.
 class LineTable {
 public:
-  // ranges must be in program order.
-  explicit LineTable(std::vector<LineRange> ranges);
+  // Rows must be in program order.
+  explicit LineTable(std::vector<LineRow> rows);
 
   // In program order.
-  bits::span<const LineRange> ranges() const noexcept { return _ranges; }
-  // Returns the range containing containg the address, or null.
-  const LineRange *find_address(u16 section, u64 address) const;
-  // Return a view over LineRange which have the given line number.
+  bits::span<const LineRow> rows() const noexcept { return _rows; }
+  // Returns the row containing the address, or null.
+  const LineRow *find_address(u16 section, u64 address) const;
+  // Return a view of the rows with the given line number.
   auto find_line(u32 line) const {
-    const auto line_of = [this](size_t it) { return _ranges[it].line; };
+    const auto line_of = [this](size_t it) { return _rows[it].line; };
     const auto [first, last] = std::ranges::equal_range(_by_line, line, {}, line_of);
     return std::ranges::subrange(first, last) |
-           std::views::transform([this](size_t it) -> const LineRange & { return _ranges[it]; });
+           std::views::transform([this](size_t it) -> const LineRow & { return _rows[it]; });
   }
 
 private:
-  std::vector<LineRange> _ranges;
-  // Indices into _ranges, sorted by (section, start). Ties retain program order.
+  std::vector<LineRow> _rows;
+  // Indices into _rows, sorted by (section, start). Ties retain program order.
   std::vector<size_t> _by_address;
-  // Indices into _ranges, sorted by line. Ties retain program order.
+  // Indices into _rows, sorted by line. Ties retain program order.
   std::vector<size_t> _by_line;
 };
 
@@ -95,18 +95,18 @@ std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tabl
   const auto units = line.units();
   for (auto unit = units.begin(); unit != units.end(); ++unit) {
     if (!*unit) return std::unexpected(unit->error());
-    std::vector<LineRange> ranges;
-    const LineProgramRangeReader<E> rows(**unit);
-    for (auto it = rows.begin(); it != rows.end(); ++it) {
+    std::vector<LineRow> rows;
+    const LineProgramRangeReader<E> reader(**unit);
+    for (auto it = reader.begin(); it != reader.end(); ++it) {
       if (!*it) return std::unexpected(it->error());
-      ranges.push_back({.line = static_cast<u32>((*it)->line),
-                        .section = line.section_of(**unit, it.address_operand()),
-                        .start = (*it)->address,
-                        .end = it.end_address(),
-                        .file = static_cast<u32>((*it)->file)});
+      rows.push_back({.line = static_cast<u32>((*it)->line),
+                      .section = line.section_of(**unit, it.address_operand()),
+                      .start = (*it)->address,
+                      .end = it.end_address(),
+                      .file = static_cast<u32>((*it)->file)});
     }
     const auto &files = (*unit)->header.files;
-    ret.emplace(files.empty() ? std::string() : files.front().path, LineTable(std::move(ranges)));
+    ret.emplace(files.empty() ? std::string() : files.front().path, LineTable(std::move(rows)));
   }
   return ret;
 }
@@ -117,8 +117,8 @@ std::expected<std::multimap<std::string, LineTable>, std::string> read_line_tabl
   return read_line_tables(ElfLineSection(elf));
 }
 
-// Returns the DW_AT_name of every compile unit with code addresses. Per Section 2.17, those units have DW_AT_low_pc or
-// DW_AT_ranges.
+// Returns the DW_AT_name of every compilation unit with code addresses. Per Section 2.17, those units have DW_AT_low_pc
+// or DW_AT_ranges.
 template <ElfBits B, ElfEndian E>
 std::expected<std::set<std::string>, std::string> files_with_addresses(const PackedElf<B, E> &elf) {
   using enum AttributeNames;

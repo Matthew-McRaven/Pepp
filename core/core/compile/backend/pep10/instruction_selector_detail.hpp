@@ -99,7 +99,7 @@ void append_word_stores(const VirtRegMap &vrm, MachineIRBuilder &builder, tac::R
 // Callers must load the word below the given one into the register.
 void append_high_words(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins,
                        regalloc::RegisterID scratch, u32 first_word);
-// Passes must leave every blit whole, so that we can later also call a runtime helper from here.
+// Copies a record or array. Restores any register it overwrites that is still in use.
 void select_blit(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point);
 // An aggregate or 8-byte result goes to the memory of the call's temporary, or above the arguments if there is none.
 void select_call(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins, tac::ProgramPoint point);

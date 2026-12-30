@@ -93,6 +93,12 @@ TEST_CASE("Allocator String Pooling", "[kind:unit][arch:*][!throws][tc2][scope:c
     CHECK(handle_world_null > handle_world);
     CHECK(handle_world > handle_hi);
   }
+  SECTION("A substring shares the longest container") {
+    Pool p;
+    p.insert("1ab");
+    auto longest = p.insert("22ab2");
+    CHECK(p.byte_offset(p.insert("ab")) == p.byte_offset(longest) + 2);
+  }
   SECTION("Fallback to insertion order-sorting for strings of same length") {
     Pool p;
     // 'H' is lexicographically before 'h', so normally "Hi" would sort before "hi".
@@ -222,6 +228,12 @@ TEST_CASE("String pool null-terminated sharing", "[kind:unit][arch:*][tc2][scope
     CHECK(str->size() == 4);
     CHECK(str->back() == '\0');
     CHECK(str->substr(0, 3) == "Cln");
+  }
+  SECTION("A tail shares the longest container") {
+    Pool p;
+    p.insert_null_terminated("1ab");
+    auto longest = p.insert_null_terminated("222ab");
+    CHECK(p.byte_offset(p.insert_null_terminated("ab")) == p.byte_offset(longest) + 3);
   }
   SECTION("Avoid sharing in the middle of another container") {
     // "main" is a prefix of "mainCln", but cannot pool because of the missing terminator.

@@ -37,29 +37,29 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-#include "core/langs/c/lex/literal_int.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
 #include <algorithm>
 #include <bit>
 #include <optional>
 #include <span>
 #include <string>
-#include "core/langs/c/lex/literal_digits.hpp"
+#include "core/langs/c/lex/constant_digits.hpp"
 #include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/strings.hpp"
 
 namespace pepp::tc::c {
 
-std::string_view to_string(IntLiteralError error) noexcept {
+std::string_view to_string(IntegerConstantError error) noexcept {
   switch (error) {
-  case IntLiteralError::NotInteger: return "not an integer constant";
-  case IntLiteralError::InvalidDigits: return "invalid digits in integer constant";
-  case IntLiteralError::InvalidSuffix: return "invalid integer suffix";
-  case IntLiteralError::TooLarge: return "integer constant is too large";
+  case IntegerConstantError::NotInteger: return "not an integer constant";
+  case IntegerConstantError::InvalidDigits: return "invalid digits in integer constant";
+  case IntegerConstantError::InvalidSuffix: return "invalid integer suffix";
+  case IntegerConstantError::TooLarge: return "integer constant is too large";
   }
   return {};
 }
 
-bool IntLiteral::is_unsigned() const noexcept {
+bool IntegerConstantValue::is_unsigned() const noexcept {
   if (const auto *bit_int = std::get_if<BitIntType>(&type)) return bit_int->is_unsigned;
   return !DataLayout::is_signed(std::get<IntKind>(type));
 }
@@ -92,14 +92,14 @@ bool has_float_marker(std::string_view text, bits::Radix radix) noexcept {
 
 // Consume the digits and C23 separators at the front of the text, and return their value. Returns InvalidDigits if
 // there are no digits or a digit outside the radix follows, and TooLarge if the value needs more than 64 bits.
-std::expected<u64, IntLiteralError> read_value(std::string_view &text, bits::Radix radix, bool allow_separators) {
+std::expected<u64, IntegerConstantError> read_value(std::string_view &text, bits::Radix radix, bool allow_separators) {
   std::string digits;
   const auto count = append_digits(text, radix, allow_separators, digits);
   if (!count || *count == 0 || (!text.empty() && bits::is_ascii_digit(text.front())))
-    return std::unexpected(IntLiteralError::InvalidDigits);
+    return std::unexpected(IntegerConstantError::InvalidDigits);
   // Every digit lies in the radix, so the conversion fails only on overflow.
   if (const auto value = bits::from_chars_exact<u64>(digits, bits::base_of(radix))) return *value;
-  else return std::unexpected(IntLiteralError::TooLarge);
+  else return std::unexpected(IntegerConstantError::TooLarge);
 }
 
 struct IntSuffix {
@@ -130,16 +130,16 @@ std::optional<IntSuffix> read_suffix(std::string_view text) noexcept {
   return suffix;
 }
 
-// Returns a bit-precise literal of the narrowest width for the value, including a sign bit if signed. A signed _BitInt
+// Returns a bit-precise constant of the narrowest width for the value, including a sign bit if signed. A signed _BitInt
 // needs at least 2 bits. Returns TooLarge if the width exceeds max_bit_int_width (C23 5.2.4.2.1p1). No extended integer
 // type holds the value either, so the constant would have no type (C23 6.4.4.1p7), which C23 forbids (6.4.4p2).
-std::expected<IntLiteral, IntLiteralError> bit_precise_literal(u64 value, bool is_unsigned) noexcept {
+std::expected<IntegerConstantValue, IntegerConstantError> bit_precise_constant(u64 value, bool is_unsigned) noexcept {
   const auto magnitude = static_cast<u16>(std::bit_width(value));
   const u16 width = is_unsigned ? std::max<u16>(magnitude, 1) : std::max<u16>(magnitude + 1, 2);
   // The width meets the minimum for its signedness, so any error from make_bit_int is TooWide.
   const auto type = make_bit_int(width, is_unsigned);
-  if (!type) return std::unexpected(IntLiteralError::TooLarge);
-  else return IntLiteral{value, *type};
+  if (!type) return std::unexpected(IntegerConstantError::TooLarge);
+  else return IntegerConstantValue{value, *type};
 }
 
 // Candidate types in the order C23 6.4.4.1 tries them, with C89 also trying unsigned long for decimals.
@@ -161,9 +161,9 @@ std::span<const IntKind> candidate_kinds(const IntSuffix &suffix, bits::Radix ra
 
 } // namespace
 
-std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view text, const DataLayout &layout,
-                                                             const CompileOptions &options) {
-  using enum IntLiteralError;
+std::expected<IntegerConstantValue, IntegerConstantError>
+parse_integer_constant(std::string_view text, const DataLayout &layout, const CompileOptions &options) {
+  using enum IntegerConstantError;
   if (text.empty() || !bits::is_ascii_digit(text.front())) return std::unexpected(NotInteger);
   const bool allow_separators = options.std >= LangStandard::C23;
   const auto radix = read_radix_prefix(text, allow_separators);
@@ -173,10 +173,10 @@ std::expected<IntLiteral, IntLiteralError> parse_int_literal(std::string_view te
   if (!value) return std::unexpected(value.error());
   const auto suffix = read_suffix(text);
   if (!suffix) return std::unexpected(InvalidSuffix);
-  if (suffix->bit_precise) return bit_precise_literal(*value, suffix->is_unsigned);
+  if (suffix->bit_precise) return bit_precise_constant(*value, suffix->is_unsigned);
 
   for (const IntKind kind : candidate_kinds(*suffix, radix, options.std))
-    if (*value <= layout.max_value(kind)) return IntLiteral{*value, kind};
+    if (*value <= layout.max_value(kind)) return IntegerConstantValue{*value, kind};
   return std::unexpected(TooLarge);
 }
 

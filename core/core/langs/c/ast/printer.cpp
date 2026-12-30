@@ -143,7 +143,7 @@ std::string_view to_string(IncrementOp op) {
 }
 
 // Returns the alignment after a space, or nothing if no alignment specifier applies.
-std::string alignment_text(u8 alignment) { return alignment ? fmt::format(" align={}", alignment) : ""; }
+std::string alignment_text(u32 alignment) { return alignment ? fmt::format(" align={}", alignment) : ""; }
 
 class TreeBuilder {
 public:
@@ -165,7 +165,11 @@ private:
     std::vector<TextTree> children = {};
   };
 
-  std::string type_text(const QualifiedType &type) const { return fmt::format("'{}'", to_string(type, _ctx.idents())); }
+  // Returns the quoted name with any other canonical name after a ':' (e.g., "'u16':'unsigned short'").
+  std::string type_text(const QualifiedType &type) const {
+    const auto canonical = canonical_type_name(type, _ctx.idents());
+    return fmt::format("'{}'{}", to_string(type, _ctx.idents()), canonical ? fmt::format(":'{}'", *canonical) : "");
+  }
   std::string type_text(TypeRef type) const { return type_text(QualifiedType{type, {}}); }
   std::string name_text(IdentID name) const {
     return name ? fmt::format("'{}'", _ctx.idents().text(name)) : "(unnamed)";

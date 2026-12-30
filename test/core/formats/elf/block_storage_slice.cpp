@@ -20,7 +20,7 @@
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/formats/elf/packed_storage.hpp"
 
-TEST_CASE("BlockStorage can be sliced", "[scope:elf][kind:unit][arch:*][!throws]") {
+TEST_CASE("BlockStorage can be sliced", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using namespace pepp::bts;
   using Slice = BlockStorage::BlockStorageSlice;
 

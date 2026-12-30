@@ -137,7 +137,7 @@ public:
   // Maximum number of bytes occupied by a single location buffer entry.
   static constexpr u8 MAX_LOCATION_ENTRY_BYTES = 10;
   // Compute the offset element-wise of value-anchor, and encode each element using SLEB128. Returns the number of
-  // bytes written. Throws when out is shorter than MAX_LOCATION_ENTRY_BYTES.
+  // bytes written. Throws std::out_of_range when out is shorter than this entry.
   static u8 encode_location(bits::span<u8> out, tvm::ProgramLocation anchor, tvm::ProgramLocation value);
   // Inverse of encode_location. Given an anchor and a pair of SLEB128-encoding integers, recompute the original value.
   // The number of consumed bytes is written to size. If size is 0, there were insufficient bytes in the input buffer.
@@ -234,7 +234,7 @@ public:
   DpAnchor dp_anchor(Recording &rec) const;
   void set_dp_anchor(Recording &rec, pepp::bts::Buffer::Location at, u16 size, u16 stride);
 
-  // Sets the bit and notifies the device of the update via Traceable::on_trace_changed.
+  // Sets the bit and notifies the device of the update via Traceable::on_traced_changed.
   void trace(Device::ID device, bool enabled = true);
   bool traced(Device::ID device) const { return _traced[device.value]; }
 
@@ -247,7 +247,7 @@ public:
   void set_address_in_payload(Device::ID device, bool enabled) { _address_in_payload[device.value] = enabled; }
   bool address_in_payload(Device::ID device) const { return _address_in_payload[device.value]; }
 
-  // Address-space size at or below which System::bind_recorders will set_address_in_payload(true) for that device.
+  // Address-space size above which System::bind_recorders will set_address_in_payload(true) for that device.
   // Register banks, CSRs are small and have predictable access patterns. Main memory is usually big and less
   // predictable. This is an atbitrary threshold which tries to select the right behavior by default. Systems with
   // device-specific knowledge aree free to ignore this suggestion.
@@ -462,7 +462,7 @@ private:
     //
     // It doubles as the "this slot holds unacknowledged trace" flag begin() refuses to write over.
     std::size_t slot = NO_SLOT;
-    // Location buffer: array of Buffer::Locations, one per traced instruction.
+    // The location of each traced instruction. Each group starts with a whole one (see LOCATION_GROUP_STRIDE).
     pepp::bts::Buffer *locations = nullptr;
     // Code chain: subroutine bodies, which are prefix + body/CALL + postfix
     std::unique_ptr<pepp::bts::BufferChain> code;
@@ -520,7 +520,7 @@ private:
 
   // Append one entry to the newest group, opening a new group as necessary.
   void emit_location(Node &node, tvm::ProgramLocation program);
-  // True when the current group is full and no new groups can be allocated. Please advance to the next slot.
+  // True when the slot may lack room for the open entry and one more. Please advance to the next slot.
   bool slot_full(const Node &node) const;
   // Bytes still available for entries across this slot's remaining groups.
   static std::size_t room_left(const Node &node);

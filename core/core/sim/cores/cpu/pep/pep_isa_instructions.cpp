@@ -425,7 +425,7 @@ template void handle_cpwr<true>(PepISA3CPU *self, Op op, u16 op_val);
 void handle_cpbr(PepISA3CPU *self, Op op, u8 op_val) {
   const auto reg = op.target;
   const auto src = self->read_register(reg);
-  // The result is the decoded operand specifier plus A/X. mask down to a byte.
+  // The result is A/X minus the operand. mask down to a byte.
   u16 tmp = (src + ~op_val + 1) & 0xff;
   // Is negative if high order bit is 1.
   bool n = tmp & 0x80;

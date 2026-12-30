@@ -21,7 +21,7 @@
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/macros.hpp"
 
-std::optional<u64> pepp::tc::asmb_pep::InstructionLine::object_size(u64) const {
+std::optional<u64> pepp::tc::asmb_pep::InstructionLine::object_code_size(u64) const {
   return pep::size_in_bytes(*instruction.row);
 }
 

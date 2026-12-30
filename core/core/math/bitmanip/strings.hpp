@@ -158,11 +158,12 @@ struct SeparatorRule {
   u16 modulus;
 };
 
-// Separates every byte with a space.
+// Writes each byte as two uppercase hex digits, inserting separators at the appropriate times.
 size_t bytes_to_ascii_hex(span<char> out, span<const u8> in, bits::span<const SeparatorRule> separator);
 // Copy printable ASCII characters from in to out, inserting separators at the appropriate times.
 // Non-printable characters are replaced by a "." / full-stop.
 size_t bytes_to_printable_ascii(span<char> out, span<const u8> in, bits::span<const SeparatorRule> separator);
+// Returns one byte per pair of hex digits. Skips spaces, \t, \n and \r around pairs. Returns nullopt for other text.
 std::optional<std::vector<u8>> ascii_hex_to_byte(span<const char> in);
 
 inline void to_upper_inplace(std::string &s) {

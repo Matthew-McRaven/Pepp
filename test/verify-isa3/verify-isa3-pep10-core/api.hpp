@@ -52,8 +52,8 @@ static inline u16 csr(PepISA3CPU *cpu, pep::StatusBit csr) { return cpu->read_cs
 // What an opcode does in the CPU's ISA.
 static inline pep::SharedOpBehavior behavior(PepISA3CPU::ISA isa, u8 opcode) {
   switch (isa) {
-  case PepISA3CPU::ISA::Pep9: return pep::pep9::opcode_plane[opcode].opcode;
-  case PepISA3CPU::ISA::Pep10: return pep::pep10::opcode_plane[opcode].opcode;
+  case PepISA3CPU::ISA::Pep9: return pep::pep9::opcode_plane[opcode].behavior;
+  case PepISA3CPU::ISA::Pep10: return pep::pep10::opcode_plane[opcode].behavior;
   default: throw std::invalid_argument("No opcode plane for ISA");
   }
 }

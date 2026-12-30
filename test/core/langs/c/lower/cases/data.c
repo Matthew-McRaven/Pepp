@@ -8,3 +8,6 @@ char *str = "hi\0yo";
 
 // A char16_t unit takes two bytes in the target's byte order.
 const unsigned short *wide(void) { return u"ab"; }
+
+// Objects of thread and static storage duration keep their extended alignments.
+thread_local _Alignas(64) char over = 5; int *literal = &(_Alignas(4096) int){6};

@@ -157,7 +157,8 @@ pepp::link::combine(tc::expr::BinaryOp op, ScriptValue lhs, ScriptValue rhs, con
   // Comparisons and logical operators produce numbers.
   const bool number_result =
       op == expr::BinaryOp::LogicalAnd || op == expr::BinaryOp::LogicalOr || expr::is_comparison_op(op);
-  // Operations on offsets within a section, or on an offset and a number, remain offsets.
+  // Arithmetic on an offset and a number gives an offset. On two offsets within a section, it gives a number inside an
+  // output section description, and an absolute value elsewhere.
   if (lhs.kind == Relative && (rhs.kind == Number || (rhs.kind == Relative && rhs.section == lhs.section))) {
     if (const auto value = apply(lhs.value, rhs.value); !value) return std::unexpected(value.error());
     else if (number_result || rhs.kind == Relative) return ScriptValue{context.current ? Number : Absolute, *value};

@@ -43,7 +43,7 @@ bool track_brackets(const Token &token, std::vector<Punct> &closers) {
   }
 }
 
-// Returns the closer that a missing-closer error expected, or nullopt for any other error.
+// Returns the ')' or ']' that the error reported missing, or nullopt for other errors, including a missing '}'.
 std::optional<Punct> missing_closer(ParseErrorCode code) {
   for (const Punct closer : {Punct::RParen, Punct::RBrack})
     if (code == missing_punct_code(closer)) return closer;
@@ -93,7 +93,7 @@ struct RecoveryScan {
   bool has_initializer = false;
 
   // Returns true if the token starts the next declaration. Before a declarator, a qualifier or typedef name does not.
-  // Inside '(' or '[', returns false unless the token follows a ';'.
+  // Inside brackets, only a token after a ';' outside all braces does.
   bool starts_next(const Token &token, const CompileContext &ctx, const ScopedSymbolTable &symbols) const {
     const auto keyword = specifier_keyword_at(token, ctx);
     if (!closers.empty() && state != RecoveryState::AfterSemicolon) return false;

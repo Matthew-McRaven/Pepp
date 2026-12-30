@@ -301,7 +301,7 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
     CHECK(toks == std::vector<std::string>{"ok1", "ok2", "0"});
   }
 
-  SECTION("EOF reports an unclosed conditional once per main file") {
+  SECTION("EOF reports an unterminated conditional once per main file") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);
     const auto &diagnostics = ctx.diagnostics();

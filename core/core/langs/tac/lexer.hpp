@@ -55,7 +55,7 @@ enum class Keyword : u16 {
   Undef,
 };
 
-// The text omits any sigil and surrounding quotes. An Int stores its value in two's complement.
+// The text omits any sigil and surrounding quotes. An IntegerConstant stores its value in two's complement.
 struct Token : lex::TokenHeader {
   constexpr bool is_keyword(Keyword k) const noexcept {
     return is_category(Category::Keyword) && subcategory<Keyword>() == k;

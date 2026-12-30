@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/asmb_pep/parser.hpp"
+#include <bit>
 #include <optional>
 #include <utility>
 #include "core/compile/ir_machine/line_directive.hpp"
@@ -37,6 +38,8 @@ using pepp::tc::asmb::UnaryError;
 using pepp::tc::expr::Options;
 constexpr Options expression_options{.default_type = {16, pepp::tc::expr::Signedness::Unsigned},
                                      .identifiers = Options::Identifiers::Gas};
+// The largest power of two in a 16-bit address space.
+constexpr u64 maximum_alignment = 0x8000;
 } // namespace
 
 pepp::tc::asmb_pep::Parser::Parser(asmb::Context &ctx, support::SeekableData &&data, const pep::Dialect &dialect,
@@ -66,7 +69,7 @@ std::optional<ParserError> mismatch(const pep::Dialect &dialect, const pep::Mnem
     const bool present = it < ops.size();
     switch (operands[it]) {
     case OT::Value:
-      if (!present) return ParserError(NullaryError::Argument_Missing, location);
+      if (!present) return ParserError(NullaryError::Operand_Missing, location);
       break;
     case OT::AddressingMode: {
       if (!present) return ParserError(NullaryError::AddressingMode_Required, location);
@@ -162,8 +165,10 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
   switch (*directive) {
   case D::ALIGN: {
     auto arg = parse_numeric_argument();
-    const auto value = value_as<u16>(arg, *_symtab);
-    if (!(value == 1 || value == 2 || value == 4 || value == 8)) throw error(NullaryError::Argument_ExpectedPowerOfTwo);
+    // Read the full value, since a u16 would truncate 0x10002 to 2.
+    const auto value = value_as<u64>(arg, *_symtab);
+    if (!std::has_single_bit(value) || value > maximum_alignment)
+      throw error(NullaryError::Argument_ExpectedPowerOfTwo);
     return _ctx.make_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{arg});
   }
   case D::ASCII: return parse_ascii();
@@ -223,7 +228,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
   case D::BURN: {
     auto arg = parse_hex_argument();
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-    // Declare a local symbol which is not possible to write in source, assigning it the value of the BURN argument.
+    // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
     auto burn = _symtab->define(".BURN");
     burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);

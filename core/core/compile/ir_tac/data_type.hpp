@@ -49,7 +49,7 @@ std::optional<DataType> find_data_type(std::string_view text) noexcept;
 std::optional<ValueClass> value_class(DataType type) noexcept;
 // Returns the Bits or Float type as wide as the class, the inverse of value_class().
 DataType data_type_of(ValueClass cls) noexcept;
-// Returns the i data type as wide as a pointer.
+// Returns the signless integer type as wide as a pointer.
 DataType pointer_type(const DataLayout &layout);
 
 // Returns the class of a temporary holding a value of the type. An integer narrower than int takes int's class under

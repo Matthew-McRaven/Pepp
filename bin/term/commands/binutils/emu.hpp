@@ -76,7 +76,7 @@ private:
   // Execute the system until it halts or max_steps ticks have elapsed.
   // Non-0 return should terminate this process.
   int do_run(System &system);
-  // Print the registers and fields of --print-reg as well as copying memory-mapped output to the correct files.
+  // Print the registers and fields of --print-reg.
   int do_print(System &system);
 
   Options &_opts;
@@ -149,7 +149,7 @@ void registerEmu(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
       ->needs(trace_stats);
   pemu->add_option(
           "--max-steps", opts.max_steps,
-          "Stop with an error if the program has not halted after this many instructions. Use 0 to run forever it.")
+          "Stop with an error if the program has not halted after this many instructions. Use 0 to run it forever.")
       ->option_text("<ticks>");
   static std::vector<std::string> file_text;
   pemu->add_option("objects", file_text,

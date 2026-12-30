@@ -20,13 +20,13 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include "core/compile/ir_tac/ref.hpp"
 #include "core/compile/source/debug_location.hpp"
 #include "core/formats/dwarf/die_tree.hpp"
 #include "core/langs/c/ast/translation_unit.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/debug_info/types.hpp"
 #include "core/langs/c/entity_id.hpp"
+#include "core/langs/c/stack_slot.hpp"
 
 namespace pepp::tc::c {
 
@@ -50,7 +50,7 @@ public:
   // Returns the innermost open lexical block, or the function if none is open.
   support::DebugScopeID current_scope() const { return support::DebugScopeID{_scope_entry.value}; }
   // Gives a location to each parameter and local having a slot. Callers must append the locals first.
-  void append_slot_locations(const std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> &slots);
+  void append_slot_locations(const std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> &slots);
   // Appends a non-defining entry for an entity without one. Callers must append every definition first.
   void append_declaration(const Declaration &declaration);
 

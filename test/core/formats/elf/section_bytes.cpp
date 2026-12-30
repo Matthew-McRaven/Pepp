@@ -22,7 +22,7 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 
-TEST_CASE("Section bytes by offset and by address", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Section bytes by offset and by address", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   PackedGrowableElfLE32 elf(ElfFileType::ET_EXEC, ElfMachineType::EM_RISCV, ElfABI::ELFOSABI_NONE);
   ensure_section_header_table(elf);

@@ -473,66 +473,67 @@ std::vector<VerifierError> verify(const Module &module) {
 
 std::string to_string(VerifierErrorCode code, std::string_view argument) {
   switch (code) {
-  case VerifierErrorCode::Block_Invalid: return "A block is null, or a successor is not a block of the function";
-  case VerifierErrorCode::BlockID_Invalid: return "A block's number is not its position in the function";
-  case VerifierErrorCode::Block_Unreachable: return fmt::format("No path from the entry block reaches ^{}", argument);
-  case VerifierErrorCode::Value_Invalid: return "A value reference is invalid";
+  case VerifierErrorCode::Block_Invalid: return "a block is null, or a successor is not a block of the function";
+  case VerifierErrorCode::BlockID_Invalid: return "a block's number is not its position in the function";
+  case VerifierErrorCode::Block_Unreachable: return fmt::format("no path from the entry block reaches ^{}", argument);
+  case VerifierErrorCode::Value_Invalid: return "a value reference is invalid";
   case VerifierErrorCode::EntrySuccessor_Unexpected:
-    return fmt::format("The entry block ^{} cannot be a successor", argument);
-  case VerifierErrorCode::Argument_Count: return fmt::format("Wrong number of arguments for ^{}", argument);
-  case VerifierErrorCode::Return_Mismatch: return "A ret must have a value if and only if the function has a result";
-  case VerifierErrorCode::Block_Expected: return "A function must have a block";
-  case VerifierErrorCode::Terminator_Expected: return fmt::format("Block ^{} has no terminator", argument);
-  case VerifierErrorCode::Parameter_Count: return fmt::format("Wrong number of parameters for ^{}", argument);
+    return fmt::format("the entry block ^{} cannot be a successor", argument);
+  case VerifierErrorCode::Argument_Count: return fmt::format("wrong number of arguments for ^{}", argument);
+  case VerifierErrorCode::Return_Mismatch: return "a ret must have a value if and only if the function has a result";
+  case VerifierErrorCode::Block_Expected: return "a function must have a block";
+  case VerifierErrorCode::Terminator_Expected: return fmt::format("block ^{} has no terminator", argument);
+  case VerifierErrorCode::Parameter_Count: return fmt::format("wrong number of parameters for ^{}", argument);
   case VerifierErrorCode::Parameter_Mismatch:
-    return fmt::format("The class of parameter %{} does not match the signature", argument);
-  case VerifierErrorCode::Parameter_Duplicate: return fmt::format("Repeated parameter %{}", argument);
-  case VerifierErrorCode::CallSite_Invalid: return "A call's second operand is not a call site of the function";
-  case VerifierErrorCode::CallArgument_Count: return "A call needs one argument for each parameter of its signature";
+    return fmt::format("the class of parameter %{} does not match the signature", argument);
+  case VerifierErrorCode::Parameter_Duplicate: return fmt::format("redefinition of parameter %{}", argument);
+  case VerifierErrorCode::CallSite_Invalid: return "a call's second operand is not a call site of the function";
+  case VerifierErrorCode::CallArgument_Count: return "a call needs one argument for each parameter of its signature";
   case VerifierErrorCode::CallArgument_Mismatch:
-    return fmt::format("The class of argument %{} does not match the signature", argument);
-  case VerifierErrorCode::CallResult_Mismatch: return "The class of a call's result does not match the signature";
+    return fmt::format("the class of argument %{} does not match the signature", argument);
+  case VerifierErrorCode::CallResult_Mismatch: return "the class of a call's result does not match the signature";
   case VerifierErrorCode::DataType_Invalid:
-    return fmt::format("A data item, parameter, result or field has the invalid type {}", argument);
+    return fmt::format("a data item, parameter, result or field has the invalid type {}", argument);
   case VerifierErrorCode::DataType_Mismatch:
-    return fmt::format("The address of @{} needs the i type as wide as a pointer", argument);
-  case VerifierErrorCode::Aggregate_Expected: return "A byval parameter has no aggregate type";
+    return fmt::format("the address of @{} needs the signless integer type as wide as a pointer", argument);
+  case VerifierErrorCode::Aggregate_Expected: return "a byval parameter has no aggregate type";
   case VerifierErrorCode::Aggregate_Invalid:
-    return fmt::format("A parameter or result has the aggregate type number {}, which the module does not define",
+    return fmt::format("a parameter or result has the aggregate type number {}, which the module does not define",
                        argument);
   case VerifierErrorCode::Aggregate_Mismatch:
-    return fmt::format("An aggregate parameter or result has the type {}, not the i type as wide as a pointer",
-                       argument);
+    return fmt::format(
+        "an aggregate parameter or result has the type {}, not the signless integer type as wide as a pointer",
+        argument);
   case VerifierErrorCode::FieldType_Invalid:
-    return fmt::format("Field {} uses a type that is absent or does not precede the aggregate type", argument);
-  case VerifierErrorCode::Field_Count: return fmt::format("Field {} has no elements", argument);
-  case VerifierErrorCode::Operation_Invalid: return fmt::format("Wrong class or data type for {}", argument);
-  case VerifierErrorCode::Operand_Count: return fmt::format("Wrong number of operands for {}", argument);
-  case VerifierErrorCode::Result_Count: return fmt::format("Wrong number of results for {}", argument);
-  case VerifierErrorCode::Class_Mismatch: return fmt::format("Value %{} is given two classes", argument);
+    return fmt::format("field {} uses a type that is absent or does not precede the aggregate type", argument);
+  case VerifierErrorCode::Field_Count: return fmt::format("field {} has no elements", argument);
+  case VerifierErrorCode::Operation_Invalid: return fmt::format("wrong class or data type for {}", argument);
+  case VerifierErrorCode::Operand_Count: return fmt::format("wrong number of operands for {}", argument);
+  case VerifierErrorCode::Result_Count: return fmt::format("wrong number of results for {}", argument);
+  case VerifierErrorCode::Class_Mismatch: return fmt::format("temporary %{} is given two classes", argument);
   case VerifierErrorCode::Operand_Mismatch:
-    return fmt::format("The class of operand %{} does not match the operation", argument);
+    return fmt::format("the class of operand %{} does not match the operation", argument);
   case VerifierErrorCode::Argument_Mismatch:
-    return fmt::format("The class of argument %{} does not match the parameter", argument);
+    return fmt::format("the class of argument %{} does not match the parameter", argument);
   case VerifierErrorCode::ReturnValue_Mismatch:
-    return fmt::format("The class of ret value %{} does not match the signature", argument);
-  case VerifierErrorCode::Condition_Mismatch: return "The condition of a brif must be an integer";
-  case VerifierErrorCode::SwitchValue_Mismatch: return "The value of a switch must be an integer temporary";
-  case VerifierErrorCode::CaseValue_Invalid: return "A switch case value does not fit the class of the switched value";
+    return fmt::format("the class of ret value %{} does not match the signature", argument);
+  case VerifierErrorCode::Condition_Mismatch: return "the condition of a brif must be an integer";
+  case VerifierErrorCode::SwitchValue_Mismatch: return "the value of a switch must be an integer temporary";
+  case VerifierErrorCode::CaseValue_Invalid: return "a switch case value does not fit the class of the switched value";
   case VerifierErrorCode::CaseValue_Duplicate:
-    return "Two switch case values are equal in the class of the switched value";
-  case VerifierErrorCode::Definition_Duplicate: return fmt::format("Value %{} is defined more than once", argument);
-  case VerifierErrorCode::Value_Undefined: return fmt::format("Value %{} is used but never defined", argument);
+    return "two switch case values are equal in the class of the switched value";
+  case VerifierErrorCode::Definition_Duplicate: return fmt::format("temporary %{} is defined more than once", argument);
+  case VerifierErrorCode::Value_Undefined: return fmt::format("temporary %{} is used but never defined", argument);
   case VerifierErrorCode::Use_NotDominated:
-    return fmt::format("The definition of %{} does not dominate a use", argument);
-  case VerifierErrorCode::Comparison_Unexpected: return "A comparison in a brif requires out-of-SSA form";
+    return fmt::format("the definition of %{} does not dominate a use", argument);
+  case VerifierErrorCode::Comparison_Unexpected: return "a comparison in a brif requires out-of-SSA form";
   case VerifierErrorCode::Parameter_Unexpected:
-    return fmt::format("Parameter %{} is outside the entry block", argument);
+    return fmt::format("parameter %{} is outside the entry block", argument);
   case VerifierErrorCode::Alloc_Dynamic:
-    return "In out-of-SSA form, an alloc must be in the entry block and have a non-negative constant size";
-  case VerifierErrorCode::Symbol_Redefined: return fmt::format("Symbol @{} is already declared or defined", argument);
+    return "in out-of-SSA form, an alloc must be in the entry block and have a non-negative constant size";
+  case VerifierErrorCode::Symbol_Redefined: return fmt::format("redefinition of symbol @{}", argument);
   case VerifierErrorCode::Section_Invalid:
-    return fmt::format("The section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);
+    return fmt::format("the section flags \"{}\" need a section and may use only the letters r, w, x and z", argument);
   }
   throw std::logic_error("to_string: VerifierErrorCode out of range");
 }

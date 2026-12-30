@@ -43,8 +43,6 @@ struct Parameter {
   const ArrayType *variable_length_array = nullptr;
   // The evaluated operand of a typeof specifier (C23 6.7.2.5p4), or null. Owned by the long arena.
   const Expression *typeof_operand = nullptr;
-  // Adjusted like the type.
-  QualifiedType type_as_written = {};
 };
 
 // The linkage of an identifier (C23 6.2.2p1).
@@ -57,7 +55,6 @@ enum class DefinitionKind : u8 { DeclarationOnly, TentativeDefinition, Definitio
 struct Declaration {
   IdentID name;
   QualifiedType type;
-  QualifiedType type_as_written;
   StorageClass storage;
   // Depends on earlier declarations and 'constexpr' as well as the storage class.
   Linkage linkage = Linkage::None;
@@ -77,7 +74,7 @@ struct Declaration {
   // next_declaration() leaves it false.
   bool is_inline_definition = false;
   // The strictest alignment specified by this declaration, in bytes, or 0 (C23 6.7.5p7).
-  u8 alignment = 0;
+  u32 alignment = 0;
   // Set only for an object declared with '='.
   std::optional<Initializer> initializer = std::nullopt;
   // Set only for a function definition that is accepted and closed by its '}'. The body omits failed block items.

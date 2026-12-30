@@ -22,7 +22,7 @@
 class Addr2LineTask : public Task {
 public:
   struct Options {
-    // If non-empty, the file whose line table to search, even if its compile unit has no addresses.
+    // If non-empty, the file whose line table to search, even if its compilation unit has no addresses.
     std::string listing;
     std::vector<int> addresses;
     std::string elffile;

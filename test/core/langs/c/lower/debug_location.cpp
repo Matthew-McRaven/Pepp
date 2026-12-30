@@ -32,7 +32,8 @@ TEST_CASE("C lowering records source locations",
                                  "#line 40 \"renamed.c\"\n"
                                  "  return y;\n"
                                  "}\n"
-                                 "void g(void) {\n"
+                                 "void g(int n) {\n"
+                                 "  _Alignas(16) int a;\n"
                                  "}\n"),
                module);
   const std::string f = tac::to_string(*module.functions[0], module, ctx.sources());
@@ -46,5 +47,9 @@ TEST_CASE("C lowering records source locations",
   CHECK(f.contains(R"(= load %y {loc = ["renamed.c", 40, 10]})"));
   CHECK(f.contains(R"(ret %4 {loc = ["renamed.c", 40, 3]})"));
   // The implicit return of g takes the location of its closing brace.
-  CHECK(tac::to_string(*module.functions[1], module, ctx.sources()).contains(R"(ret {loc = ["renamed.c", 43, 1]})"));
+  const std::string g = tac::to_string(*module.functions[1], module, ctx.sources());
+  CAPTURE(g);
+  CHECK(g.contains(R"(ret {loc = ["renamed.c", 44, 1]})"));
+  // Rounding the address of an over-aligned object takes the prologue's location, here that of the parameter.
+  CHECK(g.contains(R"(= add %a, 15 {loc = ["renamed.c", 42, 12]})"));
 }

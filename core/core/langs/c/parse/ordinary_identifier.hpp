@@ -37,7 +37,7 @@ struct ObjectName {
   EntityID entity{};
   StorageDuration duration;
   // The alignment specified by the entity's declarations so far, in bytes, or 0 (C23 6.7.5p8).
-  u8 alignment = 0;
+  u32 alignment = 0;
   // The greatest DefinitionKind among the entity's declarations so far.
   DefinitionKind definition = DefinitionKind::DeclarationOnly;
   // Null unless the object is 'constexpr' and the parser has accepted its initializer. Owned by the long arena.
@@ -45,13 +45,11 @@ struct ObjectName {
   // True for the temporary entry hiding an underspecified identifier from its initializer (C23 6.2.1p7). Its type is
   // unset.
   bool in_own_initializer = false;
-  // The last declaration's type with its typedef names. Unset for a parameter.
-  QualifiedType type_as_written = {};
   EntityAttribute deprecated = {};
 };
 
 struct TypedefName {
-  // The unqualified TypedefType of the name's first declaration.
+  // The TypedefType of the name's first declaration.
   QualifiedType type;
   // Where the name was last declared.
   SourceSite site;

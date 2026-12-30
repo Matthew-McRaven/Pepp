@@ -72,8 +72,9 @@ struct InitializerList;
 
 // An expression converted to the initialized object's type, or a list (C23 6.7.10p1). A braced scalar is only its
 // expression. For an array, the expression is a string literal with the initialized type (C23 6.7.10p15, p16). Its
-// bytes may hold a terminating null past the bound. For an automatic structure or union, the expression has a type
-// compatible with the initialized type (C23 6.7.10p14).
+// bytes may hold a terminating null past the bound. For a structure or union, the expression has a type compatible with
+// the initialized type (C23 6.7.10p14), and is a constant expression if the object is static or 'constexpr' (C23
+// 6.7.10p5).
 using Initializer = std::variant<Expression, InitializerList>;
 
 // An identifier primary expression that designates an object or function (C23 6.5.1).
@@ -101,7 +102,7 @@ struct CompoundLiteral {
   // The storage-class specifier written in the type name (C23 6.5.2.5p1).
   StorageClass storage;
   // The strictest alignment in bytes, or 0 if no alignment specifier applies (C23 6.7.5p7).
-  u8 alignment;
+  u32 alignment;
   // Null unless the literal is 'constexpr'. Otherwise a constant expression of the literal's type for an arithmetic
   // literal, or the checked initializer for an array, structure, union, pointer or nullptr_t literal (C23 6.6p6). Owned
   // by the long arena.

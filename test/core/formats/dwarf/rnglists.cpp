@@ -21,7 +21,7 @@
 
 using namespace pepp::bts;
 
-TEST_CASE("DWARF range list writer", "[scope:dwarf][kind:unit][arch:*]") {
+TEST_CASE("DWARF range list writer", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using enum RangeListEntries;
   const auto b = [](auto value) { return static_cast<u8>(bits::to_underlying(value)); };
   BlockStorage s;

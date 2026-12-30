@@ -7,7 +7,7 @@
   * Designed for easy hand translation from C to assembly
 * [Accumulator machine](https://en.m.wikipedia.org/wiki/Accumulator\_\(computing\)#Accumulator\_machines) with 1 general purpose register and 5 special registers. See register descriptions in the Registers section
 * Unary instructions do not access memory and only operate directly on registers
-* Non-unary instructions contain a extra 16-bit operand, which is interpreted using one of 8 addressing modes
+* Nonunary instructions contain an extra 16-bit operand, which is interpreted using one of 8 addressing modes
 * With only 1 GP register, `C` operations like `B, A = A, B` need extra temporary variables in memory
 * Uses [memory-mapped IO](https://en.wikipedia.org/wiki/Memory-mapped\_I/O\_and\_port-mapped\_I/O)
   * Read and write specific memory addresses for stdin, stdout rather than accessing files
@@ -21,7 +21,7 @@
 | Stack Pointer         | `SP`       | Special             | Contains the current stack pointer, implicitly modified by instructions `CALL` and `RET`                                   |
 | Program Counter       | `PC`       | Special             | Contains the address of the next instruction to execute. Modified with control flow mnemonics like `BR`, `CALL`, and `RET` |
 | Instruction Specifier | `IS`       | Special             | Contains the current opcode. Not accessible by the user                                                                    |
-| Operand Specifier     | `OS`       | Special             | Contains the opcode's argument if it is non-unary. Not accessible by the user                                              |
+| Operand Specifier     | `OS`       | Special             | Contains the opcode's argument if it is nonunary. Not accessible by the user                                               |
 
 ## Addressing Modes
 

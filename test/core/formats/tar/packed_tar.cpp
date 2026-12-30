@@ -171,5 +171,5 @@ TEST_CASE("PackedTar error handling", "[scope:core][scope:core.formats][kind:uni
 }
 
 TEST_CASE("PackedInputTar rejects null source", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
-  REQUIRE_THROWS_AS(PackedInputTar::open(std::shared_ptr<const AElfSource>{}), std::invalid_argument);
+  REQUIRE_THROWS_AS(PackedInputTar::open(std::shared_ptr<const AMemorySource>{}), std::invalid_argument);
 }

@@ -34,7 +34,7 @@ struct IntegerInstruction : public MachineIR {
                      asmb::Operand imm = {});
   const AAttribute *attribute(int type) const override;
   int type() const override;
-  std::optional<u64> object_size(u64 base_address) const override;
+  std::optional<u64> object_code_size(u64 base_address) const override;
 
   MnemonicAttribute mnemonic;
   u8 rd = 0, rs1 = 0, rs2 = 0;

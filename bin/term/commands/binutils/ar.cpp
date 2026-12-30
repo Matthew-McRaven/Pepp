@@ -204,8 +204,8 @@ std::expected<fs::path, std::string> write_entries(const fs::path &path, const s
   return tmp;
 }
 
-// Handle d, q, r, and s. All modify the archive in-place. Returns the path of a temporary file containing the rebuilt
-// archive. Callers should replace the input file with that temporary by renaming it.
+// Handle d, q, r, and s. Returns the path of a temporary file containing the rebuilt archive. Callers should replace
+// the input file with that temporary by renaming it.
 std::expected<fs::path, std::string> modify(const Command &command, const fs::path &path,
                                             const std::vector<std::string> &files) {
   std::error_code ec;

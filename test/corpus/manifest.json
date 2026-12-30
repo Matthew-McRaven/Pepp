@@ -526,7 +526,12 @@
     {
       "name": "declarations",
       "source": "programs/declarations.c",
-      "result": 8191
+      "result": 16383
+    },
+    {
+      "name": "over_aligned",
+      "source": "programs/over_aligned.c",
+      "result": 511
     },
     {
       "name": "packed",

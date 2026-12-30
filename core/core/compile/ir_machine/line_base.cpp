@@ -21,6 +21,6 @@ void pepp::tc::MachineIR::insert_node(bts::ObjectArena &arena, AAttribute &attr)
   *link = node;
 }
 
-std::optional<u64> pepp::tc::MachineIR::object_size(u64) const { return std::nullopt; }
+std::optional<u64> pepp::tc::MachineIR::object_code_size(u64) const { return std::nullopt; }
 
 std::span<pepp::tc::MachineIR *const> pepp::tc::MachineIR::children() const { return {}; }

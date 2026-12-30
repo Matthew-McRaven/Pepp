@@ -18,7 +18,6 @@
 #include "core/langs/c/debug_info/debug_info.hpp"
 #include <string>
 #include <utility>
-#include <variant>
 
 namespace pepp::tc::c {
 
@@ -35,12 +34,11 @@ DebugInfo::DebugInfo(CompileContext &ctx) : _ctx(ctx), _types(ctx, _tree) {
 
 void DebugInfo::append_function(const Declaration &declaration, std::string_view symbol) {
   _function_symbol = symbol;
-  const TypeRef desugared = _ctx.types().desugared_type(declaration.type_as_written).type;
-  const auto &type = *std::get<const FunctionType *>(desugared);
+  const auto &type = cast_as<FunctionType>(declaration.type.type);
   const auto function = create_entry(_tree.root(), DW_TAG_subprogram, declaration);
   _scope_entry = function;
   _types.append_function_type(function, type);
-  _tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, bts::SymbolAddress{_function_symbol});
+  _tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, bts::SectionedAddress{_function_symbol});
   // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (DWARF 5 2.17.2).
   _tree.append_attribute(function, DW_AT_high_pc, DW_FORM_data4, bts::SymbolSize{_function_symbol});
   // DWARF 5 3.3.5.
@@ -50,7 +48,7 @@ void DebugInfo::append_function(const Declaration &declaration, std::string_view
     const auto entry = _tree.append_child(function, DW_TAG_formal_parameter);
     _types.append_name(entry, parameter.name);
     _types.append_coordinates(entry, parameter.site);
-    _types.append_type(entry, parameter.type_as_written);
+    _types.append_type(entry, parameter.type);
     if (parameter.entity) _entity_entries.emplace(parameter.entity, entry);
   }
   if (type.prototype == Prototype::Variadic) _tree.append_child(function, DW_TAG_unspecified_parameters);
@@ -66,7 +64,7 @@ void DebugInfo::append_static_local(const Declaration &declaration, std::string_
 
 // DWARF 5 3.3.4.
 void DebugInfo::append_local(const Declaration &declaration) {
-  _types.append_type(create_entry(_scope_entry, DW_TAG_variable, declaration), declaration.type_as_written);
+  _types.append_type(create_entry(_scope_entry, DW_TAG_variable, declaration), declaration.type);
 }
 
 // DWARF 5 3.5.
@@ -75,21 +73,22 @@ void DebugInfo::begin_lexical_block() { _scope_entry = _tree.append_child(_scope
 void DebugInfo::end_lexical_block() { _scope_entry = _tree[_scope_entry].parent; }
 
 // DWARF 5 4.1 item 4.
-void DebugInfo::append_slot_locations(const std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> &slots) {
+void DebugInfo::append_slot_locations(
+    const std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> &slots) {
   for (const auto &[entity, slot] : slots)
     // A compound literal has a slot but no entry.
     if (const auto entry = _entity_entries.find(entity); entry != _entity_entries.end())
-      _tree.append_attribute(entry->second, DW_AT_location, DW_FORM_exprloc,
-                             bts::FrameObject{_function_symbol, slot.index});
+      _tree.append_attribute(
+          entry->second, DW_AT_location, DW_FORM_exprloc,
+          bts::FrameObject{.function = _function_symbol, .index = slot.memory.index, .alignment = slot.alignment});
 }
 
 void DebugInfo::append_declaration(const Declaration &declaration) {
   if (_entity_entries.contains(declaration.entity)) return;
-  const auto type = _ctx.types().desugared_type(declaration.type_as_written).type;
-  const auto *function = std::get_if<const FunctionType *>(&type);
+  const auto *function = get_as<FunctionType>(declaration.type.type);
   const auto entry = create_entry(_tree.root(), function ? DW_TAG_subprogram : DW_TAG_variable, declaration);
-  if (function) _types.append_function_type(entry, **function);
-  else _types.append_type(entry, declaration.type_as_written);
+  if (function) _types.append_function_type(entry, *function);
+  else _types.append_type(entry, declaration.type);
   // DWARF 5 2.13.1.
   _tree.append_flag(entry, DW_AT_declaration);
 }
@@ -106,10 +105,10 @@ DebugInfoTreeID DebugInfo::create_entry(DebugInfoTreeID parent, bts::Tags tag, c
 
 void DebugInfo::append_variable(DebugInfoTreeID parent, const Declaration &declaration, std::string_view symbol) {
   const auto entry = create_entry(parent, DW_TAG_variable, declaration);
-  _types.append_type(entry, declaration.type_as_written);
+  _types.append_type(entry, declaration.type);
   // Omit a thread-local object's location, since DW_OP_addr gives one address for all threads.
   if (declaration.duration != StorageDuration::Thread)
-    _tree.append_attribute(entry, DW_AT_location, DW_FORM_exprloc, bts::SymbolAddress{std::string{symbol}});
+    _tree.append_attribute(entry, DW_AT_location, DW_FORM_exprloc, bts::SectionedAddress{std::string{symbol}});
 }
 
 } // namespace pepp::tc::c

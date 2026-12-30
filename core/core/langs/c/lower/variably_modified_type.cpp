@@ -34,7 +34,7 @@ LValue lower_size_expression(FunctionState &state, const Expression &size) {
   const ApplyDebugLocation location(state, size.site);
   const tac::Ref value = lower_expression(state, size);
   const bts::StringID name = state.module_state.module.names.intern("__vla_expr");
-  const LValue slot{create_slot(state, name, access->layout, 0), *access, {}};
+  const LValue slot{create_slot(state, name, access->layout, 0).address, *access, {}};
   append_store(state, value, slot);
   state.size_slots.emplace(&size, slot.address);
   return slot;
@@ -52,9 +52,9 @@ void lower_variably_modified_type(FunctionState &state, TypeRef type, const Expr
   if (typeof_operand) lower_any_expression(state, *typeof_operand);
   if (!is_variably_modified(type)) return;
   else if (const auto *pointee = pointee_of(type)) return lower_variably_modified_type(state, pointee->type);
-  else if (const auto *function = std::get_if<const FunctionType *>(&type))
-    return lower_variably_modified_type(state, (*function)->result);
-  const ArrayType &array = *std::get<const ArrayType *>(type);
+  else if (const auto *function = get_as<FunctionType>(type))
+    return lower_variably_modified_type(state, function->result);
+  const ArrayType &array = cast_as<ArrayType>(type);
   if (array.size_expression) lower_size_expression(state, *array.size_expression);
   lower_variably_modified_type(state, array.element.type);
 }
@@ -63,12 +63,12 @@ tac::Ref lower_type_size(FunctionState &state, TypeRef type) {
   if (const auto layout = object_layout(type, state.layout()))
     return state.fn.get_con({static_cast<i64>(layout->size)});
   // A complete object type without a layout is a variable length array.
-  const ArrayType &array = *std::get<const ArrayType *>(type);
+  const ArrayType &array = cast_as<ArrayType>(type);
   const tac::Ref count = lower_element_count(state, array);
   const tac::Ref element_size = lower_type_size(state, array.element.type);
   if (tac::integer_constant(state.fn, element_size) == 1) return count;
   const auto cls = tac::integer_class(state.layout(), state.layout().size_type).value();
-  // Put a constant operand second, as canonicalize_constants() does.
+  // Put a constant operand second, as global value numbering does.
   if (array.count) return state.builder.append_instruction(tac::Opcode::Mul, cls, {element_size, count});
   else return state.builder.append_instruction(tac::Opcode::Mul, cls, {count, element_size});
 }

@@ -57,7 +57,7 @@ ByteRange bytes_of(BitRange range) noexcept {
   return {first_byte, bits::ceil_div(range.start + range.width, 8) - first_byte};
 }
 
-// Returns an access inside the record covering part of a bit-field, or nullopt if no power-of-two size fits.
+// Returns an access inside the record covering part of a bit-field, or nullopt if no loadable power-of-two size fits.
 std::optional<BitFieldAccess> covering_access(BitRange part, BitRange field, const ObjectAccess &declared,
                                               u64 record_size, const DataLayout &layout) {
   const auto range = covering_range(bytes_of(part), declared.layout.size, record_size, layout.max_align);
@@ -66,9 +66,12 @@ std::optional<BitFieldAccess> covering_access(BitRange part, BitRange field, con
   const bool has_sign_bit = value_position + part.width == field.width;
   const tac::DataType load{has_sign_bit ? declared.load.encoding : tac::Encoding::Unsigned,
                            static_cast<u8>(8 * range->size)};
+  // Under #pragma pack, a bit-field can span 9 bytes, and no value class holds the 16 bytes covering them.
+  const auto cls = tac::promoted_class(load, layout);
+  if (!cls) return std::nullopt;
   const ObjectLayout storage_layout{range->size, static_cast<u32>(std::min<u64>(range->size, layout.max_align))};
   const u64 position = bit_position(part.start - 8 * range->offset, part.width, load.bits, layout);
-  return BitFieldAccess{.storage = {tac::promoted_class(load, layout).value(), storage_layout, load},
+  return BitFieldAccess{.storage = {*cls, storage_layout, load},
                         .storage_offset = range->offset,
                         .bit_position = static_cast<u16>(position),
                         .value_position = static_cast<u16>(value_position),
@@ -137,7 +140,7 @@ std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const M
   if (!member.width) throw std::logic_error("bit_field_accesses: the member is not a bit-field");
   const auto declared = object_access(member.type.type, layout);
   if (!declared) return {};
-  const BitRange field{data_bit_offset(member, layout), *member.width};
+  const BitRange field{data_bit_offset(member), *member.width};
   const u64 record_size = record.layout().size;
   if (const auto whole = covering_access(field, field, *declared, record_size, layout)) return {*whole};
 

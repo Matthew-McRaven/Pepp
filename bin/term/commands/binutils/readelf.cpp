@@ -564,7 +564,7 @@ bool ReadElfTask::debug_frames(const pepp::bts::AnyInputElf &file) const {
 }
 
 namespace {
-// Items contains strings that are either section indices or names.
+// Each selected string is a section index or name.
 // Call dump(name, bytes) for each section matching one of those strings
 template <class Elf, class Dump>
 bool for_selected_sections(const Elf &elf, const std::vector<std::string> &selected, Dump dump) {

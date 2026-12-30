@@ -35,16 +35,16 @@ struct SeekableData {
   SeekableData(S &&, support::Location = {0, 0}) = delete;
   // View the next character without adjusting counters.
   char peek();
-  // Get the text between _start and _end, inclusive;
+  // Get the text from _start up to, but excluding, _end.
   std::string_view select() const;
   // View the remaing text from _end to the end of data.
   std::string_view rest() const;
   // Returns true if there is more input to read.
   bool input_remains() const;
 
-  // Advance the end and row cursors by n characters.
+  // Advance the end and column cursors by n characters.
   void advance(size_t n);
-  // Advance the start, end, and row cursors by n characters.
+  // Advance the end and column cursors by n characters, then move the start cursor to the end.
   void skip(size_t n);
   // Advance the row cursor by one, and reset the column cursor to 0.
   void newline();

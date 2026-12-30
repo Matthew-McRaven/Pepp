@@ -33,8 +33,8 @@ tac::AbiParam classify_record(ModuleState &state, const RecordType &record, tac:
 
 // Returns the signature type of a parameter. A record parameter is a StructArgument.
 tac::AbiParam classify_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
-  if (const auto *record = std::get_if<const RecordType *>(&type))
-    return classify_record(state, **record, tac::ArgumentPurpose::StructArgument, site);
+  if (const auto *record = get_as<RecordType>(type))
+    return classify_record(state, *record, tac::ArgumentPurpose::StructArgument, site);
   const auto access = object_access(type, state.module.layout);
   if (!access) throw LowerError{LowerErrorCode::FunctionTypeWithoutValueClass, site};
   return tac::AbiParam{abi_type(*access)};
@@ -43,8 +43,8 @@ tac::AbiParam classify_argument_type(ModuleState &state, TypeRef type, SourceSit
 // Returns the signature type of a result. A record result becomes the address of its bytes.
 tac::AbiParam classify_return_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (is_void(type)) return tac::AbiParam{};
-  else if (const auto *record = std::get_if<const RecordType *>(&type))
-    return classify_record(state, **record, tac::ArgumentPurpose::Normal, site);
+  else if (const auto *record = get_as<RecordType>(type))
+    return classify_record(state, *record, tac::ArgumentPurpose::Normal, site);
   else return classify_argument_type(state, type, site);
 }
 } // namespace

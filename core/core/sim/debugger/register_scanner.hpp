@@ -121,7 +121,7 @@ public:
 
   // Accept a name of the form "/device/name:register_name", ":register_name", or "registername". The part before the
   // colon will be interpreted as the name of the device scope. If empty or not present, the scope will be 0. If
-  // present, but no such device exists, it will throw. Delegates to find(std::string_view, Device::ID).
+  // present, but no such device exists, returns nullopt. Delegates to find(std::string_view, Device::ID).
   std::optional<RegisterRef> find(std::string_view name);
   // If id is non-0, match that device or any of its descendants. The device's own registers take precedence, so a
   // descendant which exposes the same name cannot hide them. If ID==0, match against all devices.

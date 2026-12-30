@@ -10,7 +10,7 @@ TranslationUnit
 |-Declaration <7:5> 'fn' #10 'int (void)' linkage=external declaration
 |-Declaration <7:16> 'empty_list' #11 'int *(void)' linkage=external declaration
 |-Declaration <7:32> 'operations' #12 'int (*[2])(void)' linkage=external duration=static tentative definition
-|-Declaration <9:3> 'from_typedef' #14 'int (void)' linkage=external declaration
+|-Declaration <9:3> 'from_typedef' #14 'F':'int (void)' linkage=external declaration
 |-Declaration <10:7> 'binary' #15 'int (*)(int, int)' linkage=external duration=static tentative definition
 |-Declaration <13:5> 'adjusted' #19 'int (int *, void (*)(void), const char *)' linkage=external declaration
 | |-Parameter <13:18> 'a' #16 'int *'

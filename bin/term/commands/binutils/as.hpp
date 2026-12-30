@@ -80,7 +80,7 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static auto as_clone = app.add_subcommand("as", "GNU as-compatible assembler")->alias("pas");
   as_clone->allow_non_standard_option_names();
   static const auto march_opt =
-      as_clone->add_option("-march", march_text, "Specify target architecture, e.g. rv32imc, pep10, or pep9")
+      as_clone->add_option("-march", march_text, "Target architecture (e.g., rv32imc, pep10, pep9)")
           ->option_text("<arch>");
   static const auto a_opts = as_clone
                                  ->add_option("-a", a_text,

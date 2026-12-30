@@ -20,7 +20,7 @@ namespace {
 // Returns the registers and flags read by a behavior, omitting the X read by indexed addressing.
 u8 read_by_behavior(Operation op) {
   using enum SharedOpBehavior;
-  switch (op.opcode) {
+  switch (op.behavior) {
   case MOVFLGA: return nzvc_bits;
   case MOVAFLG: [[fallthrough]];
   case MOVASP: return mask_of(Register::A);
@@ -74,7 +74,7 @@ u8 registers_read(Operation op) {
 
 u8 registers_written(Operation op) {
   using enum SharedOpBehavior;
-  switch (op.opcode) {
+  switch (op.behavior) {
   case MOVFLGA: [[fallthrough]];
   case MOVSPA: return mask_of(Register::A);
   case MOVAFLG: [[fallthrough]];

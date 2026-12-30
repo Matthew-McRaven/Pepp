@@ -16,7 +16,7 @@
 #include <catch.hpp>
 #include "core/io/json_helpers.hpp"
 
-TEST_CASE("JSON templatization", "[scope:core][scope:core.repl][kind:unit][arch:*]") {
+TEST_CASE("JSON templatization", "[scope:core][scope:core.io][kind:unit][arch:*]") {
   SECTION("Single substitution") {
     std::map<std::string, std::string> subs = {{"${name}", "World"}};
     // No subs

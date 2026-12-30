@@ -56,11 +56,11 @@ std::string to_string(LexError error, std::string_view text) {
   switch (error) {
   case LexError::StrayCharacter: return fmt::format("stray '{}' in program", char_or_octal_escape(text.front()));
   case LexError::InvalidIdentifier: return "invalid character in identifier";
-  case LexError::UnclosedString: return "unclosed string literal";
+  case LexError::UnterminatedString: return "unterminated string literal";
   case LexError::InvalidString: return "invalid escape or character in string literal";
-  case LexError::EmptyChar: return "empty character literal";
-  case LexError::UnclosedChar: return "unclosed character literal";
-  case LexError::InvalidChar: return "invalid character literal";
+  case LexError::EmptyChar: return "empty character constant";
+  case LexError::UnterminatedChar: return "unterminated character constant";
+  case LexError::InvalidChar: return "invalid character constant";
   }
   return {};
 }

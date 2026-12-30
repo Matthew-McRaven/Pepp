@@ -87,10 +87,10 @@ pepp::bts::LineProgramHeader debug_line_header(u8 address_size, std::string_view
 
 // Returns a line table of a program, in section order. Omits lines without coordinates.
 template <typename Address, typename CoordinatesOf>
-std::vector<pepp::bts::LineRange>
+std::vector<pepp::bts::LineRow>
 line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
           const IRMemoryAddressTable<Address> &addrs, const CoordinatesOf &coordinates_of) {
-  std::vector<pepp::bts::LineRange> ret;
+  std::vector<pepp::bts::LineRow> ret;
   for (const auto &[desc, lines] : prog) {
     for (const auto &line : lines) {
       // A symbol-only line's size-0 entry would shadow the line it labels.
@@ -111,7 +111,7 @@ line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *
 
 // Returns the source line table of prog, in section order.
 template <typename Address>
-std::vector<pepp::bts::LineRange>
+std::vector<pepp::bts::LineRow>
 source_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                  const IRMemoryAddressTable<Address> &addrs, DebugFileTable &file_table) {
   const auto coordinates_of = [&](const SectionDescriptor &desc,
@@ -128,10 +128,10 @@ std::unordered_map<const MachineIR *, u32> compiled_line_numbers(std::span<Machi
 
 // Returns the assembly's line table, or nothing for preprocessed text or a copy of the source's rows.
 template <typename Address>
-std::vector<pepp::bts::LineRange>
+std::vector<pepp::bts::LineRow>
 assembly_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                    const IRMemoryAddressTable<Address> &addrs, const DebugLineFiles &files,
-                   bits::span<const pepp::bts::LineRange> source_rows) {
+                   bits::span<const pepp::bts::LineRow> source_rows) {
   if (!files.context || files.origin == AssemblyOrigin::Preprocessor) return {};
   const bool compiled = files.origin == AssemblyOrigin::Compiler;
   std::unordered_map<const MachineIR *, u32> numbers;
@@ -151,7 +151,7 @@ assembly_line_rows(const std::vector<std::pair<SectionDescriptor, std::vector<Ma
 // Append a line program to .debug_line and return its offset. Advances assume the linker does not apply relaxations.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 size_t write_line_program(DwarfOutput<B, E> &out, std::string_view name, bits::span<const std::string> other_files,
-                          bits::span<const pepp::bts::LineRange> rows) {
+                          bits::span<const pepp::bts::LineRow> rows) {
   pepp::bts::LineProgramWriter<E> writer(out.line.data,
                                          detail::debug_line_header(out.address_size, out.directory, name, other_files));
   for (size_t first = 0, last = 0; first < rows.size(); first = last) {

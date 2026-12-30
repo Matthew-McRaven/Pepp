@@ -22,7 +22,7 @@ namespace {
 
 pep::Operation operation_of(const asmb_pep::InstructionLine &line) {
   const asmb_pep::Instruction &instruction = line.instruction;
-  return {.opcode = instruction.row->behavior, .addr_mode = instruction.mode, .target = instruction.row->target};
+  return {.behavior = instruction.row->behavior, .addr_mode = instruction.mode, .target = instruction.row->target};
 }
 } // namespace
 

@@ -27,8 +27,8 @@
 // Signed and unsigned multiplication agree in the low 32 bits of the product.
 long __mulsi3(long a, long b) {
   unsigned long multiplicand = (unsigned long)a, multiplier = (unsigned long)b, product = 0;
-  // The loop runs once per bit up to the multiplier's highest set bit, so multiply by the smaller operand. A negative
-  // operand has its highest bit set, and would take every iteration.
+  // Multiply by the smaller unsigned operand, since the loop runs once per bit up to the highest set bit of the
+  // multiplier's low word, and a nonzero high word costs a call.
   if (multiplier > multiplicand) {
     unsigned long larger = multiplier;
     multiplier = multiplicand;

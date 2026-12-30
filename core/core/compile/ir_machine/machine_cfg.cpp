@@ -173,7 +173,7 @@ std::unordered_set<std::string_view> mentioned_labels(std::span<MachineIR *const
 bool takes_space(const MachineIR &line) {
   const int type = line.type();
   if (type == AlignDirective::TYPE || type == OrgDirective::TYPE || type == SectionDirective::TYPE) return true;
-  return line.object_size(0).value_or(0) != 0;
+  return line.object_code_size(0).value_or(0) != 0;
 }
 
 MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::optional<LineControlFlow>> flows) {

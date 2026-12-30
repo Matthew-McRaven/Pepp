@@ -17,6 +17,7 @@
 
 #include <array>
 #include <catch/catch.hpp>
+#include <string_view>
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/builtin.hpp"
@@ -108,6 +109,33 @@ TEST_CASE("C usual arithmetic conversions use rank and representability",
     check_common_type(equal_width_bit_int, int_type, uint_type);
     check_common_type(narrow_bit_int, equal_width_bit_int, equal_width_bit_int);
     check_common_type(wide_bit_int, builtins.get(IntKind::ULLong), wide_bit_int);
+
+    // The expected names are GCC's.
+    const auto add_typedef = [&](std::string_view name, TypeRef type) {
+      return ctx.types().make_typedef(ctx.idents().intern(name), {type, {}}, {}).type;
+    };
+    const auto check_name = [&](TypeRef lhs, TypeRef rhs, TypeRef expected_type) {
+      CHECK(common_real_type(lhs, rhs, builtins)->address() == expected_type.address());
+    };
+    const auto word = add_typedef("word", uint_type), size = add_typedef("size", uint_type),
+               index = add_typedef("index", int_type);
+    check_name(word, int_type, word);
+    check_name(word, size, word);
+    check_name(int_type, index, index);
+    check_name(index, int_type, int_type);
+    const auto offset = add_typedef("offset", long_type), real = add_typedef("real", builtins.get(BuiltinKind::Double));
+    check_name(offset, offset, offset);
+    // On RV32, int is as wide as long.
+    check_name(offset, int_type, layout.arch == pepp::Architecture::PEP10 ? offset : TypeRef{long_type});
+    check_name(real, word, real);
+    check_name(real, builtins.get(BuiltinKind::Double), builtins.get(BuiltinKind::Double));
+    CHECK(conditional_result_type(word, word, size, ctx.types(), builtins)->address() == TypeRef{uint_type}.address());
+    const auto word_pointer = add_typedef("word_pointer", ctx.types().pointer_to({word, {}}));
+    CHECK(conditional_result_type(word, word_pointer, word_pointer, ctx.types(), builtins)->address() ==
+          word_pointer.address());
+    const auto callback = add_typedef("callback", *ctx.types().function_of({int_type, {}}, {}, Prototype::Fixed));
+    CHECK(ctx.types().decayed_type(callback)->address() == TypeRef{ctx.types().pointer_to({callback, {}})}.address());
+    CHECK(bit_field_promotion(index, 3, builtins).address() == TypeRef{int_type}.address());
 
     const auto *float_type = builtins.get(BuiltinKind::Float);
     const auto *double_type = builtins.get(BuiltinKind::Double);

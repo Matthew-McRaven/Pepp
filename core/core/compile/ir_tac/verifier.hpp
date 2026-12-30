@@ -59,7 +59,8 @@ enum class VerifierErrorCode : u8 {
   // The next three codes report a rule broken by the aggregate type of a parameter or result in a signature.
   Aggregate_Expected, // A StructArgument has no aggregate.
   Aggregate_Invalid,  // The aggregate is not a type of the module. Argument is its index.
-  Aggregate_Mismatch, // The data type is not the i type as wide as a pointer. Argument is the type's text form.
+  // The data type is not the signless integer type as wide as a pointer. Argument is the type's text form.
+  Aggregate_Mismatch,
   // For the next two, the subject is a FieldSite and the argument is the field's index.
   FieldType_Invalid, // A field uses a type that is absent or does not precede the aggregate type.
   Field_Count,       // A field has no elements.
@@ -109,8 +110,8 @@ struct FieldSite {
   u32 index = 0;
 };
 
-// What breaks a rule. A Block stands for its parameters. std::monostate stands for a function, signature, section or
-// symbol.
+// What breaks a rule. A Block stands for itself or its parameters, depending on the code. std::monostate stands for a
+// function, signature, section or symbol.
 using VerifierErrorSubject = std::variant<std::monostate, const Block *, ProgramPoint, DataItemSite, FieldSite>;
 
 // Where a Module or one of its definitions breaks a rule.

@@ -27,7 +27,7 @@ void local(void) {}
 
 // The strictest alignment applies, and 0 has no effect.
 alignas(double) char ad = 0;
-_Alignas(2) _Alignas(8) _Alignas(0) char am = 0;
+_Alignas(2) _Alignas(4096) _Alignas(0) char am = 0;
 _Alignas(0) int az = 0;
 _Alignas(8) extern int al;
 _Alignas(8) int al = 1;

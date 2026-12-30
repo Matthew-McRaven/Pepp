@@ -39,6 +39,16 @@ TEST_CASE("Escaped character bit ops", "[scope:core][scope:core.math][kind:unit]
   }
 }
 
+TEST_CASE("Bytes of hex text", "[scope:core][scope:core.math][kind:unit][arch:*]") {
+  const auto bytes = [](std::string_view text) { return bits::ascii_hex_to_byte({text.data(), text.size()}); };
+  CHECK(bytes(" 0aFF\n1B ") == std::vector<u8>{0x0A, 0xFF, 0x1B});
+  // Reject an odd digit, and any other character as the first or second digit of a pair.
+  for (const auto *text : {"0AF", "0A zz", "0A 0z", "0A z0"}) {
+    INFO(text);
+    CHECK(!bytes(text));
+  }
+}
+
 TEST_CASE("Extract C strings from span", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   using namespace std::string_view_literals;
   const auto view = [](std::string_view sv) { return bits::until_nul(bits::span<const char>(sv.data(), sv.size())); };

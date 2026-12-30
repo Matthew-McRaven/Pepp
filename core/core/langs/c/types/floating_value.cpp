@@ -34,7 +34,7 @@ namespace {
 // Returns the number rounded to the format of the type. Convert straight from the source type, since a 64-bit integer
 // converted to float through double rounds twice.
 template <typename Number> FloatingValue rounded(Number number, TypeRef type) noexcept {
-  const bool is_binary32 = std::get<const BuiltinType *>(type)->spec.size == sizeof(float);
+  const bool is_binary32 = cast_as<BuiltinType>(type).spec.size == sizeof(float);
   const double value = is_binary32 ? static_cast<float>(number) : static_cast<double>(number);
   // x86 and Arm hosts set different sign bits in a default NaN, so replace every NaN with one positive quiet NaN.
   if (std::isnan(value)) return {std::copysign(std::numeric_limits<double>::quiet_NaN(), 1.0), type};

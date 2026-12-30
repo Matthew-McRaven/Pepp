@@ -109,7 +109,7 @@ constexpr OpcodePlane opcode_plane = []() consteval {
   auto plane = make_opcode_plane(instructions);
   // Reserved for future instructions
   for (int it = 0x08; it < 0x18; it++)
-    plane[it] = Operation{.opcode = SharedOpBehavior::UNIMPL, .addr_mode = AddrMode::Unary};
+    plane[it] = Operation{.behavior = SharedOpBehavior::UNIMPL, .addr_mode = AddrMode::Unary};
   return plane;
 }();
 

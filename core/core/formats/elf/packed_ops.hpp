@@ -105,8 +105,8 @@ struct LoadSegment {
 inline constexpr u64 DEFAULT_MAX_PTLOAD_GAP = 2048;
 // Organize contiguous sections (by sh_ndx) into PT_LOAD'able segments by forming "runs" of sections with compatible
 // flags. Gaps between sections, up to max_gap, are inserted into the file to minimize the number of segments.
-// Unallocated  and empty sections end a run, as do changes in flags, a decreasing sh_addr, or a gap larger than
-// max_gap.
+// Unallocated sections end a run, as do changes in flags, a decreasing sh_addr, a gap larger than max_gap, or file data
+// after a NOBITS section.
 template <ElfBits B, ElfEndian E>
 std::vector<LoadSegment> group_load_segments(const PackedElf<B, E> &elf, u16 from, u16 to,
                                              u64 max_gap = DEFAULT_MAX_PTLOAD_GAP);

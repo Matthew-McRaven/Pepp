@@ -55,7 +55,7 @@ struct DebugLineFiles {
   const pepp::bts::DebugInfoTree *entries = nullptr;
   // The CIE shared by a compiler's functions. Callers must also set context. If null, the file gets no .debug_frame.
   const pepp::bts::CommonInformationEntry *cie = nullptr;
-  // Selects the name and numbering of the assembly's compile unit. Preprocessed text has no file, so it gets no unit.
+  // Selects the name and numbering of the compilation unit. Preprocessed text has no file, so it gets no unit.
   AssemblyOrigin origin = AssemblyOrigin::File;
   // If true, a compiler writes .file and .loc directives into its assembly.
   bool loc_directives = false;
@@ -66,7 +66,7 @@ struct DebugLineFiles {
 struct ElfResult {
   pepp::bts::AnyGrowableElf elf;
   // The source line table in section offsets, used to locate link errors.
-  std::vector<pepp::bts::LineRange> source_lines;
+  std::vector<pepp::bts::LineRow> source_lines;
 };
 
 // Returns an ET_REL with one section per entry of the program, each at address 0. If debug info is on, callers must

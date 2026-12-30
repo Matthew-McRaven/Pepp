@@ -70,7 +70,7 @@ AnyInputElf to_input_elf(AnyGrowableElf &elf, const std::vector<SegmentLayoutCon
 // PackedInputElf. Throws if the input is not an ELF file.
 AnyInputElf open_input_elf(const std::string &path);
 // As above, but reads through an existing source, such as an archive member.
-AnyInputElf open_input_elf(std::shared_ptr<const AElfSource> source);
+AnyInputElf open_input_elf(std::shared_ptr<const AMemorySource> source);
 // As above, but nullopt if the source is not a readable ELF file rather than throwing.
-std::optional<AnyInputElf> try_open_input_elf(std::shared_ptr<const AElfSource> source);
+std::optional<AnyInputElf> try_open_input_elf(std::shared_ptr<const AMemorySource> source);
 } // namespace pepp::bts

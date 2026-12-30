@@ -121,6 +121,8 @@ TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][scope:c
     return TypeRef{*types.function_of({result, {}}, parameters, prototype)};
   };
 
+  const auto row = types.make_typedef(ctx.idents().intern("row"), {array_of({int_type, {}}, 4), {}}, {}).type;
+
   const std::pair<QualifiedType, std::string_view> cases[]{
       {{}, "<<NULL TYPE>>"},
       {{ctx.builtin_types().get(IntKind::ULLong), {.is_const = true, .is_volatile = true}},
@@ -135,6 +137,7 @@ TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][scope:c
       {{array_of({int_type, const_qualified}, 4), {}}, "const int[4]"},
       {{array_of({pointer_to(char_type), const_qualified}, std::nullopt), {}}, "char *const[]"},
       {{pointer_to(array_of({array_of({int_type, {}}, 4), {}}, 3)), {}}, "int (*)[3][4]"},
+      {{pointer_to(row), {}}, "row *"},
       {{function_of(int_type, {}, Prototype::Fixed), {}}, "int (void)"},
       {{function_of(int_type, {}, Prototype::None), {}}, "int ()"},
       {{function_of(int_type, {}, Prototype::Variadic), {}}, "int (...)"},
@@ -147,4 +150,9 @@ TEST_CASE("C types print as type names", "[scope:core][scope:core.langs][scope:c
        "char (*(*[2])(int *, int, ...))(int)"},
   };
   for (const auto &[type, expected] : cases) CHECK(to_string(type, ctx.idents()) == expected);
+
+  // Two types that differ only in typedef names are equal, but intern apart.
+  const TypeRef pointer_to_array = pointer_to(array_of({int_type, {}}, 4));
+  CHECK(pointer_to(row) == pointer_to_array);
+  CHECK(pointer_to(row).address() != pointer_to_array.address());
 }

@@ -44,11 +44,8 @@ struct SectionAnalysisResults {
   std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> grouped_ir;
 };
 
-// The returned vector points to the same underlying IR as the (linear) input program.
-// This allows addresses to be propogated to input original. which is useful for generating the listing.
-//
-// Also extracts system-calls and memory-mapped IO declarations since this is the one time we iterate overthe whole IR
-// at once.
+// Groups the lines by section, keeping program order in each. The result shares the input's lines, so the addresses
+// assigned to it also locate the lines of the caller's program (e.g., for a listing).
 SectionAnalysisResults split_to_sections(DiagnosticTable &diag, std::span<MachineIR *const> prog,
                                          asmb::SectionDescriptor initial_section = asmb::default_descriptor);
 
@@ -65,7 +62,7 @@ to_object_code(DiagnosticTable &diag, const asmb::IRMemoryAddressTable<Address> 
                std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                const pepp::core::symbol::LeafTable &symtab);
 
-// The listing line program is written only if `listing` is non-null.
+// Writes one listing line program per listing.
 asmb::ElfResult to_elf(std::vector<std::pair<asmb::SectionDescriptor, std::vector<MachineIR *>>> &prog,
                        const asmb::IRMemoryAddressTable<Address> &addrs,
                        const asmb::ProgramObjectCodeResult &object_code, const pepp::core::symbol::LeafTable &symbols,

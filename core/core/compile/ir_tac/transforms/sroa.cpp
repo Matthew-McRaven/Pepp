@@ -43,14 +43,14 @@ i64 length_of(const ByteRange &range) { return range.upper() - range.lower() + 1
 // A byte range of a candidate given its own slot, either a field or a gap.
 struct Partition {
   ByteRange bytes;
-  // The type of the first load or store of these bytes, in this local or one joined to it by a blit. A gap has no type.
+  // The type of the first load or store of these bytes, in this alloc or one joined to it by a blit. A gap has no type.
   DataType type{};
   Ref slot{};
 };
 
 bool is_gap(const Partition &partition) { return !partition.type.bits; }
 
-// A local considered for splitting.
+// An alloc considered for splitting.
 struct Candidate {
   Ins alloc;
   // In bytes.
@@ -59,9 +59,9 @@ struct Candidate {
   std::vector<Partition> partitions{};
   // Set by a blit, or by a load or store through a computed address. promote rejects both.
   bool needs_rewrite = false;
-  // True if the pass must not split the local.
+  // True if the pass must not split the alloc.
   bool whole = false;
-  // The allocs replacing the local's alloc.
+  // The allocs replacing the original one.
   std::vector<Ins> allocs{};
 };
 

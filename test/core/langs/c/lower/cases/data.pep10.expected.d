@@ -7,6 +7,9 @@
 @\.str = internal constant <\{ \[6 x i8\] c"hi\\x00yo\\x00" \}>
 @str = global <\{ i16 @\.str \}> \{align = 2\}
 @\.str\.1 = internal constant <\{ \[6 x i8\] c"\\x00a\\x00b\\x00\\x00" \}> \{align = 2\}
+@over = global <\{ i8 5 \}> \{align = 64, thread_local\}
+@\.compoundliteral = internal global <\{ i16 6 \}> \{align = 4096\}
+@literal = global <\{ i16 @\.compoundliteral \}> \{align = 2\}
 @t = global <\{ \[2 x i8\] zeroinitializer \}> \{align = 2\}
 define @greet\(\) -> i16 \{
 \^bb0:

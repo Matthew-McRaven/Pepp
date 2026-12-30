@@ -31,11 +31,11 @@ public:
   AbstractValue() noexcept = default;
   virtual ~AbstractValue() noexcept = default;
 
-  // For constants, the minimum number of bytes to hold a constant.
+  // For constants, the number of bytes given to the constructor.
   // For code/data, the number of bytes in the pointed-to object.
   virtual u32 size() const noexcept = 0;
 
-  // Converts internal value to MaskedBits, or throws an exception if not possible
+  // Converts internal value to MaskedBits. Has 0 bytes if there is no value (e.g., SectionValue).
   virtual bits::MaskedBits value() const noexcept = 0;
   // Describe the kind of object this value represents for ease of translation to ELF
   virtual Type type() const noexcept = 0;
@@ -76,8 +76,8 @@ public:
 };
 
 // Value given to a symbol marked as deleted but not yet destroyed (e.g., still a live reference to the symbol via
-// shared_ptr). Attempts to access a deleted symbol's value should either: succed and issue a warning to CERR, or throw
-// an exception. This type has no equivalent in ELF -- it only exists because of our reference counting scheme.
+// shared_ptr). Accessing a deleted symbol's value logs a warning and returns 0 bytes. This type has no equivalent in
+// ELF -- it only exists because of our reference counting scheme.
 class DeletedValue : public AbstractValue {
 public:
   explicit DeletedValue() noexcept;
@@ -127,12 +127,12 @@ public:
 class LocationValue : public AbstractValue {
 
 public:
-  // Type defaults to kConstant, to avoid participation in relocation.
+  // Type defaults to Empty, to avoid participation in relocation.
   explicit LocationValue();
-  // Type must be kCode or kObject.
+  // Type must be Code, Object or LocationCounter.
   // pointed_size is the number of bytes stored at the pointer, while pointer_size
   // is the number of bytes to store the pointer. i.e., in pep10 `x:.block 65`
-  // would have a pointedSize of 65 and a pointerSize of 2.
+  // would have a pointed_size of 65 and a pointer_size of 2.
   explicit LocationValue(u16 pointed_size, u16 pointer_size, u64 base, u64 offset, symbol::Type type) noexcept;
   LocationValue(const LocationValue &other) noexcept;
   LocationValue(LocationValue &&other) noexcept;

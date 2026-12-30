@@ -127,7 +127,7 @@ std::vector<u8> foreign_format_unit() {
 }
 } // namespace
 
-TEST_CASE("DWARF line program header", "[scope:dwarf][kind:unit][arch:*]") {
+TEST_CASE("DWARF line program header", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using Packed = PackedLineProgramHeader<ElfEndian::be>;
 
   SECTION("Computed lengths") {

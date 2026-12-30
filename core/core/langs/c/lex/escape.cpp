@@ -70,7 +70,7 @@ std::optional<u32> read_braced_digits(std::string_view &input, bits::Radix radix
   return value;
 }
 
-// Read a \uXXXX, \UXXXXXXXX, or C23 \u{...} UCN after the backslash, or return nullopt if malformed.
+// Read a \uXXXX, \UXXXXXXXX or \u{...} (C2y) UCN after the backslash, or return nullopt if malformed.
 std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
   const bool short_form = input.starts_with('u');
   if (!short_form && !input.starts_with('U')) return std::nullopt;

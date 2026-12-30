@@ -30,7 +30,7 @@ inline std::string value_text(const pepp::bts::DebugInfoTree::Attribute &attribu
   const auto &value = attribute.value;
   if (const auto *string = std::get_if<std::string>(&value)) return fmt::format("\"{}\"", *string);
   else if (const auto *entry = std::get_if<DebugInfoTreeID>(&value)) return fmt::format("<{}>", entry->value);
-  else if (const auto *address = std::get_if<SymbolAddress>(&value)) return "address of " + address->symbol;
+  else if (const auto *address = std::get_if<SectionedAddress>(&value)) return "address of " + address->symbol;
   else if (const auto *size = std::get_if<SymbolSize>(&value)) return "size of " + size->symbol;
   else if (const auto *base = std::get_if<FrameBase>(&value)) return "frame of " + base->function;
   else if (const auto *object = std::get_if<FrameObject>(&value))

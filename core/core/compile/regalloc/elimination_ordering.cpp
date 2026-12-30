@@ -31,23 +31,23 @@
 namespace pepp::tc::regalloc {
 
 namespace {
-// Thorup's algorithm E. Takes the highest target or neighbor of each node, or the node itself, and returns a graph with
-// an edge from the last node of each maximal chain to its first.
+// Thorup's algorithm E. Takes the highest target or neighbor of each vertex, or the vertex itself, and returns a graph
+// with an edge from the last vertex of each maximal chain to its first.
 bts::VecGraph<u32> maximal_chains(std::span<const u32> highest) {
   struct Chain {
     u32 first, last;
   };
-  // A stack of the open chains. The bottom one is a sentinel ending past the last node, so no node closes it.
+  // A stack of the open chains. The bottom one is a sentinel ending past the last vertex, so no vertex closes it.
   std::vector<Chain> chains{{0, static_cast<u32>(highest.size())}};
   std::vector<std::pair<u32, u32>> edges;
   const auto close = [&] {
     edges.emplace_back(chains.back().last, chains.back().first);
     chains.pop_back();
   };
-  for (u32 node = 0; node < highest.size(); ++node)
-    if (const u32 last = highest[node]; last != node) {
-      while (chains.back().last <= node) close();
-      u32 first = node;
+  for (u32 vertex = 0; vertex < highest.size(); ++vertex)
+    if (const u32 last = highest[vertex]; last != vertex) {
+      while (chains.back().last <= vertex) close();
+      u32 first = vertex;
       // Extend the new chain back over each open chain ending inside it.
       while (last >= chains.back().last && chains.back().last > first) {
         first = chains.back().first;
@@ -60,30 +60,30 @@ bts::VecGraph<u32> maximal_chains(std::span<const u32> highest) {
   return bts::VecGraph<u32>(highest.size(), edges);
 }
 
-// Thorup's algorithm D. Visits the nodes from the last to the first, listing each and then the first node of every
-// maximal chain ending there. Lists each node once.
+// Thorup's algorithm D. Visits the vertices from the last to the first, listing each and then the first vertex of every
+// maximal chain ending there. Lists each vertex once.
 std::vector<u32> reverse_elimination_ordering(const bts::VecGraph<u32> &both, const bts::VecGraph<u32> &jumps) {
   std::vector<u32> ret;
   std::vector<bool> listed(both.size());
-  const auto list = [&](u32 node) {
-    if (listed[node]) return;
-    listed[node] = true;
-    ret.push_back(node);
+  const auto list = [&](u32 vertex) {
+    if (listed[vertex]) return;
+    listed[vertex] = true;
+    ret.push_back(vertex);
   };
-  for (u32 node = static_cast<u32>(both.size()); node-- > 0;) {
-    list(node);
-    for (const u32 first : both.successors(node)) list(first);
-    for (const u32 first : jumps.successors(node)) list(first);
+  for (u32 vertex = static_cast<u32>(both.size()); vertex-- > 0;) {
+    list(vertex);
+    for (const u32 first : both.successors(vertex)) list(first);
+    for (const u32 first : jumps.successors(vertex)) list(first);
   }
   return ret;
 }
 } // namespace
 
 std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg) {
-  // Indexed by node. The highest target of the node's forward jumps, or the node itself.
+  // Indexed by vertex. The highest target of the vertex's forward jumps, or the vertex itself.
   std::vector<u32> jumps(cfg.size());
   std::iota(jumps.begin(), jumps.end(), u32{0});
-  // The highest node that a jump in either direction joins to the node, or the node itself.
+  // The highest vertex that a jump in either direction joins to the vertex, or the vertex itself.
   std::vector<u32> both = jumps;
   for (u32 from = 0; from < cfg.size(); ++from)
     for (const u32 to : cfg.successors(from))

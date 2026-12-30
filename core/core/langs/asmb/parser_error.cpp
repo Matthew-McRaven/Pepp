@@ -31,7 +31,7 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::Section_StringFlags: return ".SECTION flags must be a string";
   case NullaryError::SymbolDeclaration_Required: return "requires a symbol declaration";
   case NullaryError::SymbolDeclaration_Forbidden: return "does not allow a symbol declaration";
-  case NullaryError::Token_MissingNewline: return "expected \\n";
+  case NullaryError::Token_MissingNewline: return "expected a newline";
   case NullaryError::Conditional_UnmatchedEndif: return "unmatched .ENDIF directive";
   case NullaryError::Conditional_UnmatchedElseif: return "unmatched .ELSEIF directive";
   case NullaryError::Conditional_UnmatchedElse: return "unmatched .ELSE directive";
@@ -45,19 +45,20 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
   case NullaryError::File_NumberReassigned: return "file number is already assigned to a different file";
   case NullaryError::Loc_UnassignedFile: return "no .FILE directive assigned this file number";
   case NullaryError::Loc_InMacro: return "a macro cannot contain a .LOC directive";
+  case NullaryError::Operand_Missing: return "expected an operand";
   case NullaryError::Argument_Exceeded2Bytes: return "argument must fit in two bytes";
-  case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be (1|2|4|8)";
+  case NullaryError::Argument_ExpectedPowerOfTwo: return "argument must be a power of two from 1 to 32768";
   case NullaryError::AddressingMode_Required: return "addressing mode required for this instruction";
   case NullaryError::AddressingMode_Invalid: return "invalid addressing mode";
   case NullaryError::AddressingMode_Missing: return "expected addressing mode";
   case NullaryError::SymbolDeclaration_TooLong: return "symbol declaration too long";
   case NullaryError::Argument_Exceeded4Bytes: return "argument exceeds 4 bytes";
-  case NullaryError::Argument_ExpectedRD: return "expected register rd";
-  case NullaryError::Argument_ExpectedRS1: return "expected register rs1";
-  case NullaryError::Argument_ExpectedRS2: return "expected register rs2";
-  case NullaryError::Argument_ExpectedIdentNumeric: return "expected identifier or numeric argument";
-  case NullaryError::Argument_ExpectedImm: return "expected immediate operand";
-  case NullaryError::Argument_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
+  case NullaryError::Operand_ExpectedRD: return "expected register rd";
+  case NullaryError::Operand_ExpectedRS1: return "expected register rs1";
+  case NullaryError::Operand_ExpectedRS2: return "expected register rs2";
+  case NullaryError::Operand_ExpectedIdentNumeric: return "expected identifier or numeric operand";
+  case NullaryError::Operand_ExpectedImm: return "expected immediate operand";
+  case NullaryError::Operand_ExpectedFenceOrdering: return "expected fence ordering of 'iorw' or '0'";
   case NullaryError::Token_MissingComma: return "expected ','";
   }
   PEPP_UNREACHABLE();
@@ -66,13 +67,13 @@ std::string pepp::tc::asmb::to_string(NullaryError err) {
 std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   switch (err) {
   case UnaryError::Token_Invalid: return fmt::format("unrecognized token: {}", arg);
-  case UnaryError::Directive_Invalid: return fmt::format("invalid pseudo-operation \"{}\".", arg);
+  case UnaryError::Directive_Invalid: return fmt::format("invalid directive \"{}\"", arg);
   case UnaryError::Expression_Invalid: return fmt::format("invalid expression: {}", arg);
-  case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\".", arg);
-  case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\".", arg);
-  case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\".", arg);
+  case UnaryError::Macro_Redefinition: return fmt::format("redefinition of macro \"{}\"", arg);
+  case UnaryError::Macro_WrongArgumentCount: return fmt::format("wrong number of arguments to macro \"{}\"", arg);
+  case UnaryError::Mnemonic_Invalid: return fmt::format("invalid mnemonic \"{}\"", arg);
   case UnaryError::AddressingMode_InvalidForMnemonic:
-    return fmt::format("illegal addressing mode \"{}\" for this instruction", arg);
+    return fmt::format("invalid addressing mode \"{}\" for this instruction", arg);
   case UnaryError::Directive_UserError: return std::string{arg};
   }
   PEPP_UNREACHABLE();

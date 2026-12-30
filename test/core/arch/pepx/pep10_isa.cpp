@@ -59,15 +59,15 @@ TEST_CASE("New Pep/10 architeture definition matches old definitions") {
 }
   SECTION("Opcode planes") {
     using B = pep::SharedOpBehavior;
-    STATIC_REQUIRE(pep::pep10::opcode_plane[0xC5].opcode == B::LDW);
+    STATIC_REQUIRE(pep::pep10::opcode_plane[0xC5].behavior == B::LDW);
     for (int it = 0; it < 256; it++) {
       INFO("opcode " << it);
       const auto &now = pep::pep10::opcode_plane[it];
       const auto &old = isa::Pep10::opcode_plane[it];
-      CHECK(now.opcode == old.behavior);
-      if (now.opcode == B::INVALID || now.opcode == B::UNIMPL) continue;
+      CHECK(now.behavior == old.behavior);
+      if (now.behavior == B::INVALID || now.behavior == B::UNIMPL) continue;
       // The old plane marks SCALL unary while the new one fetches its operand specifier as immediate.
-      if (now.opcode == B::SCALL) CHECK(now.addr_mode == pep::AddrMode::I);
+      if (now.behavior == B::SCALL) CHECK(now.addr_mode == pep::AddrMode::I);
       else CHECK(now.addr_mode == old.addr);
       // The old plane spells "no register" as either -1 or Register::INVALID.
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);

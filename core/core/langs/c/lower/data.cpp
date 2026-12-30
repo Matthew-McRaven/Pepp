@@ -83,8 +83,8 @@ bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
     return known == state.symbols.end() ? bts::StringID{} : known->second;
   }
   const Declaration &declaration = *found->second;
-  if (const auto *function = std::get_if<const FunctionType *>(&declaration.type.type))
-    return state.get_or_create_function_symbol(entity, declaration.name, **function);
+  if (const auto *function = get_as<FunctionType>(declaration.type.type))
+    return state.get_or_create_function_symbol(entity, declaration.name, *function);
   else return state.get_or_create_object_symbol(entity, declaration.name);
 }
 
@@ -184,7 +184,7 @@ void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Rec
   const auto value = scalar_value(state, *expression, member.type.type, declared_size);
   if (value) {
     const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
-    return append_bits(data, 8 * offset + data_bit_offset(member, layout), *member.width, constant, layout);
+    return append_bits(data, 8 * offset + data_bit_offset(member), *member.width, constant, layout);
   } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
   const auto accesses = bit_field_accesses(record, member, layout);
   if (accesses.empty()) throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
@@ -207,15 +207,15 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
                    SourceSite site) {
   const auto *list = std::get_if<InitializerList>(&initializer);
   const auto *expression = std::get_if<Expression>(&initializer);
-  if (const auto *array = std::get_if<const ArrayType *>(&type.type)) {
+  if (const auto *array = get_as<ArrayType>(type.type)) {
     const auto *literal = expression ? std::get_if<StringLiteral>(&expression->node) : nullptr;
-    if (list) return append_array(state, data, offset, **array, *list, site);
+    if (list) return append_array(state, data, offset, *array, *list, site);
     else if (literal) {
       append_bytes(state, data, offset, literal->bytes, complete_object_layout(type.type, state.ctx.layout()).size);
       return;
     } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
-  } else if (const auto *record = std::get_if<const RecordType *>(&type.type)) {
-    if (list) return append_record(state, data, offset, **record, *list, site);
+  } else if (const auto *record = get_as<RecordType>(type.type)) {
+    if (list) return append_record(state, data, offset, *record, *list, site);
     else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};
     else data.non_constant->push_back({offset, expression, type});
     return;
@@ -260,7 +260,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
                                .linkage = linkage,
                                .duration = data_duration(declaration.duration),
                                .constant = declaration.type.qualifiers.is_const,
-                               .alignment = std::max<u32>(definition_items.layout.align, declaration.alignment),
+                               .alignment = std::max(definition_items.layout.align, declaration.alignment),
                                .items = definition_items.items});
 }
 
@@ -292,7 +292,7 @@ UnnamedGlobal create_unnamed_global(ModuleState &module_state, QualifiedType typ
   module.data.push_back({.name = global.symbol,
                          .linkage = tac::Linkage::Internal,
                          .constant = true,
-                         .alignment = definition_items.layout.align,
+                         .alignment = std::min<u32>(definition_items.layout.align, module.layout.max_align),
                          .items = definition_items.items});
   return global;
 }
@@ -309,7 +309,7 @@ bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, c
                          .linkage = tac::Linkage::Internal,
                          .duration = data_duration(literal.duration),
                          .constant = expression.type.qualifiers.is_const,
-                         .alignment = std::max<u32>(definition_items.layout.align, literal.alignment),
+                         .alignment = std::max(definition_items.layout.align, literal.alignment),
                          .items = definition_items.items});
   module_state.symbols.emplace(literal.entity, symbol);
   return symbol;

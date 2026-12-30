@@ -17,6 +17,7 @@
 
 #include "core/langs/c/lower/function.hpp"
 #include <algorithm>
+#include <ranges>
 #include <string_view>
 #include <vector>
 #include "core/compile/ir_tac/analysis/cfg.hpp"
@@ -62,7 +63,7 @@ bool is_end_reachable(const FunctionState &state) {
 
 std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const Declaration &declaration) {
   tac::Module &module = module_state.module;
-  const FunctionType &type = *std::get<const FunctionType *>(declaration.type.type);
+  const FunctionType &type = cast_as<FunctionType>(declaration.type.type);
   const auto info = arrange_free_function_type(module_state, type, declaration.name_site);
 
   auto fn = std::make_unique<tac::Function>();
@@ -85,6 +86,8 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
       report_diagnostic(module_state.ctx, end_site, Severity::Warning, "control reaches end of non-void function");
     state.builder.set_terminator({tac::TerminatorOp::Ret, value});
   }
+  for (const auto &rounding : state.roundings | std::views::reverse)
+    state.allocs.insert(state.allocs.end(), rounding.begin(), rounding.end());
   state.entry->ins.insert(state.entry->ins.begin(), state.allocs.begin(), state.allocs.end());
   tac::remove_unreachable_blocks(*fn);
   return fn;

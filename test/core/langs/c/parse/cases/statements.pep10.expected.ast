@@ -35,8 +35,8 @@ TranslationUnit
 |   |-CompoundStatement <16:3>
 |   | |-DeclarationStatement <17:5>
 |   | |-DeclarationStatement <18:5>
-|   | | `-Declaration <18:7> 'z' #16 'long' linkage=none duration=automatic definition
-|   | |   `-Conversion <18:11> 'long' <implicit>
+|   | | `-Declaration <18:7> 'z' #16 'T':'long' linkage=none duration=automatic definition
+|   | |   `-Conversion <18:11> 'T':'long' <implicit>
 |   | |     `-IndirectionExpression <18:11> 'int' lvalue
 |   | |       `-Conversion <18:12> 'int *' <implicit>
 |   | |         `-IdentifierReference <18:12> 'int *' lvalue 'p' #14
@@ -49,7 +49,7 @@ TranslationUnit
 |   |       `-IdentifierReference <19:25> 'int' lvalue 'T' #17
 |   |-ReturnStatement <21:3>
 |   | `-Conversion <21:10> 'int' <implicit>
-|   |   `-SizeofAlignofExpression <21:10> 'unsigned int' sizeof 'char' 1
+|   |   `-SizeofAlignofExpression <21:10> 'unsigned int' sizeof 'T':'char' 1
 |   |-ExpressionStatement <22:3>
 |   | `-AssignmentExpression <22:5> 'int' '='
 |   |   |-IdentifierReference <22:3> 'int' lvalue 'x' #11
@@ -111,7 +111,7 @@ TranslationUnit
 | `-CompoundStatement
 |   `-SwitchStatement <41:3>
 |     |-Conversion <41:11> 'int' <implicit>
-|     | `-Conversion <41:11> 'char' <explicit>
+|     | `-Conversion <41:11> 'T':'char' <explicit>
 |     |   `-Conversion <41:14> 'int' <implicit>
 |     |     `-IdentifierReference <41:14> 'int' lvalue 'x' #24
 |     `-CompoundStatement <41:17>
@@ -161,8 +161,8 @@ TranslationUnit
 |   | |   `-IdentifierReference <57:15> 'char (*)[*]' lvalue 'p' #29
 |   | `-Declaration <57:18> 'r' #32 'char (*)[*]' linkage=none duration=automatic definition
 |   |-DeclarationStatement <58:3>
-|   | |-Typedef 'char[*]'
-|   | `-Typedef 'char (*)[*]'
+|   | |-Typedef 'row':'char[*]'
+|   | `-Typedef 'rows':'char (*)[*]'
 |   |-ExpressionStatement <59:3>
 |   | `-Conversion <59:3> 'void' <explicit>
 |   |   `-Conversion <59:9> 'char (*)[*]' <explicit>

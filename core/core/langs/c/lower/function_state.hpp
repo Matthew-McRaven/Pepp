@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <array>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -30,6 +31,7 @@
 #include "core/langs/c/lower/lower_error.hpp"
 #include "core/langs/c/lower/module_state.hpp"
 #include "core/langs/c/pp_ident.hpp"
+#include "core/langs/c/stack_slot.hpp"
 
 namespace pepp::tc::c {
 
@@ -52,10 +54,12 @@ struct FunctionState {
   tac::Function &fn;
   tac::Builder builder;
   tac::Block *entry;
-  // The alloc of every slot. lower_function places them at the front of the entry block, where promote looks for them.
+  // The alloc of every slot. lower_function places them at the front of the entry block.
   std::vector<tac::Ins> allocs;
-  // The address of the stack slot of each automatic object, by entity.
-  std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> slots;
+  // Each pair rounds up an over-aligned slot's address. lower_function places the pairs after allocs, last slot first.
+  std::vector<std::array<tac::Ins, 2>> roundings;
+  // The stack slot of each automatic object, by entity.
+  std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> slots;
   // The address of the size_t slot of each evaluated size expression.
   std::unordered_map<const Expression *, tac::Ref> size_slots;
   // The block of each label, by identifier. A goto before its label creates the block.

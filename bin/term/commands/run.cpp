@@ -87,7 +87,10 @@ bool RunTask::loadToElf() {
     _log.error("Failed to open object code: {}", _objIn);
     return false;
   }
-  const auto bytes = bits::ascii_hex_to_byte({object_code->data(), object_code->size()});
+  // `asm` ends object code with the sentinel zz.
+  auto hex = bits::trimmed_view(*object_code);
+  if (bits::to_lower(hex).ends_with("zz")) hex.remove_suffix(2);
+  const auto bytes = bits::ascii_hex_to_byte({hex.data(), hex.size()});
   if (!bytes) {
     _log.error("Failed to parse object code: {}", _objIn);
     return false;
@@ -178,7 +181,7 @@ int RunTask::run() {
 
   if (noMMI) _log.error("Program requested data from charIn, but no data is present.");
   if (system->currentTick() >= _maxSteps) {
-    _log.error("Exceeded max number of steps. Possible infinite loop");
+    _log.error("Exceeded max number of instructions. Possible infinite loop");
   }
   if (auto charOut = system->output("charOut"); !_charOut.empty() && charOut) {
     auto charOutEndpoint = charOut->endpoint();

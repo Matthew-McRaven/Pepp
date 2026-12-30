@@ -20,7 +20,6 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
-#include <variant>
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/math/bitmanip/log2.hpp"
@@ -78,7 +77,7 @@ std::expected<ObjectLayout, LayoutError> layout_of(const TypedefType &type, cons
 // alignment, as a flexible array member does (C23 6.7.2.1p20).
 std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataLayout &layout) noexcept {
   if (!is_incomplete_array(type)) return object_layout(type, layout);
-  const auto element = object_layout(std::get<const ArrayType *>(type)->element.type, layout);
+  const auto element = object_layout(cast_as<ArrayType>(type).element.type, layout);
   if (!element) return element;
   else return ObjectLayout{0, element->align};
 }
@@ -88,7 +87,7 @@ std::expected<ObjectLayout, LayoutError> member_layout(TypeRef type, const DataL
 u64 size_max(const DataLayout &layout) noexcept { return bits::mask(layout.int_spec(layout.size_type).size); }
 
 std::expected<ObjectLayout, LayoutError> object_layout(TypeRef type, const DataLayout &layout) noexcept {
-  return std::visit([&](const auto *alternative) { return layout_of(*alternative, layout); }, type);
+  return type.visit([&](const auto *alternative) { return layout_of(*alternative, layout); });
 }
 
 std::optional<u64> pointee_size(TypeRef pointer_type, const DataLayout &layout) noexcept {
@@ -108,10 +107,9 @@ u64 bit_position(u64 distance, u64 width, u64 integer_bits, const DataLayout &la
   return layout.byte_order == bits::Order::LittleEndian ? distance : integer_bits - distance - width;
 }
 
-u64 data_bit_offset(const Member &member, const DataLayout &layout) {
-  const auto declared = object_layout(member.type.type, layout);
-  if (!declared || !member.width) throw std::logic_error("data_bit_offset: the member is not a bit-field");
-  return 8 * member.offset + bit_position(member.bit_position, *member.width, 8 * declared->size, layout);
+u64 data_bit_offset(const Member &member) {
+  if (!member.width) throw std::logic_error("data_bit_offset: the member is not a bit-field");
+  return 8 * member.offset + member.bit_offset;
 }
 
 std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::span<Member> members,
@@ -129,7 +127,7 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     const u64 unit_bits = 8 * object->size;
     const u64 width = member.width ? *member.width : unit_bits;
     if (width > unit_bits) throw std::logic_error("record_layout: a bit-field is wider than its type");
-    const u32 uncapped_align = std::max<u32>(object->align, member.alignment);
+    const u32 uncapped_align = std::max(object->align, member.alignment);
     // GCC exempts a zero-width bit-field from #pragma pack, so it aligns the next member to its declared alignment.
     const u32 align = maximum_field_alignment && member.width != 0
                           ? std::min<u32>(uncapped_align, maximum_field_alignment)
@@ -142,19 +140,18 @@ std::expected<ObjectLayout, LayoutError> record_layout(StructOrUnion kind, std::
     // order (C23 6.7.2.1p17).
     u64 start = 0;
     if (kind == StructOrUnion::Struct) {
-      // If an object of the member's type at the preceding alignment boundary cannot hold the member, it starts at the
-      // next boundary. For a type aligned to its size, this moves a bit-field that would cross a boundary (RISC-V
-      // psABI, "Bit-Fields"). A bit-field of width 0 always starts at a boundary, as a non-bit-field member does.
-      const bool is_moved = width == 0 || end % align_bits + width > unit_bits;
+      // Under any #pragma pack, GCC and Clang let a bit-field cross a boundary.
+      const bool may_cross_boundary = member.width && maximum_field_alignment != 0;
+      // Otherwise, a member starts at the next alignment boundary if an object of its type at the preceding one cannot
+      // hold it. For a type aligned to its size, this moves a bit-field that would cross a boundary (RISC-V psABI,
+      // "Bit-Fields"). A bit-field of width 0 always starts at a boundary, as a non-bit-field member does.
+      const bool is_moved = width == 0 || (!may_cross_boundary && end % align_bits + width > unit_bits);
       const auto next = is_moved ? bits::checked_align_up(end, align_bits, bit_limit) : end;
       if (!next || width > bit_limit - *next) return std::unexpected(LayoutError::TooLarge);
       start = *next;
     }
     member.offset = bits::align_down(start, align_bits) / 8;
-    if (member.width && width != 0) {
-      const u64 allocated = start - 8 * member.offset;
-      member.bit_position = static_cast<u16>(bit_position(allocated, width, unit_bits, layout));
-    }
+    member.bit_offset = static_cast<u16>(start - 8 * member.offset);
     end = std::max(end, start + width);
   }
   // Arrays have no gaps between elements, so pad the size to a multiple of the record's alignment.

@@ -72,7 +72,7 @@ defined_symbols(const std::vector<std::pair<SectionDescriptor, std::vector<Machi
 // Returns all undefined symbols of a table.
 std::vector<std::string_view> undefined_symbols(const pepp::core::symbol::LeafTable &table);
 
-// Write the attributes shared by every compile unit.
+// Write the attributes shared by every compilation unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void describe_unit(const DwarfOutput<B, E> &out, pepp::bts::DebugInfoEntryWriter<E> &unit, std::string_view name) {
   unit.value({.string = name});
@@ -123,41 +123,41 @@ size_t write_range_list(DwarfOutput<B, E> &out,
   return list;
 }
 
-// Write the source's compile unit. abbrev_offset, line_unit, range_list, and macro_unit are offsets into .debug_abbrev,
-// .debug_line, .debug_rnglists, and .debug_macro. Write symbols, then a declaration for each name in declarations, as
-// children of the unit.
+// Write the source's compilation unit. abbrev_offset, line_offset, range_list, and macro_offset are offsets into
+// .debug_abbrev, .debug_line, .debug_rnglists, and .debug_macro. Write symbols, then a declaration for each name in
+// declarations, as children of the unit.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
-void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_unit,
-                       size_t range_list, size_t macro_unit, bits::span<const detail::DefinedSymbol> symbols,
+void write_source_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name, size_t line_offset,
+                       size_t range_list, size_t macro_offset, bits::span<const detail::DefinedSymbol> symbols,
                        bits::span<const std::string_view> declarations) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[0], out.address_size,
                                        static_cast<u32>(abbrev_offset));
   auto &relocations = out.info.relocations;
   relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset, out.offset_relocation});
-  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit, out.offset_relocation});
+  relocations.push_back({unit.value({.number = line_offset}), out.line.index, line_offset, out.offset_relocation});
   relocations.push_back({unit.value({.number = range_list}), out.rnglists.index, range_list, out.offset_relocation});
-  relocations.push_back({unit.value({.number = macro_unit}), out.macro.index, macro_unit, out.offset_relocation});
+  relocations.push_back({unit.value({.number = macro_offset}), out.macro.index, macro_offset, out.offset_relocation});
   detail::describe_unit(out, unit, name);
   for (const auto &symbol : symbols) detail::write_symbol_entry(out, unit, symbol);
   // Write only the name, since DW_FORM_flag_present encodes no value.
   for (const auto declaration : declarations) unit.child(detail::unit_abbreviations[5]).value({.string = declaration});
 }
 
-// Write a compile unit with a line table but no DW_AT_ranges or DW_AT_macros.
+// Write a compilation unit with a line table but no DW_AT_ranges or DW_AT_macros.
 template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E>
 void write_line_tables_only_unit(DwarfOutput<B, E> &out, size_t abbrev_offset, std::string_view name,
-                                 size_t line_unit) {
+                                 size_t line_offset) {
   pepp::bts::CompileUnitWriter<E> unit(out.info.data, detail::unit_abbreviations[1], out.address_size,
                                        static_cast<u32>(abbrev_offset));
   auto &relocations = out.info.relocations;
   relocations.push_back({unit.abbrev_offset_field(), out.abbrev.index, abbrev_offset, out.offset_relocation});
-  relocations.push_back({unit.value({.number = line_unit}), out.line.index, line_unit, out.offset_relocation});
+  relocations.push_back({unit.value({.number = line_offset}), out.line.index, line_offset, out.offset_relocation});
   detail::describe_unit(out, unit, name);
 }
 
 // Returns the source's line table in section offsets. If debug info is on, also fills the DWARF sections.
 template <typename Address>
-std::vector<pepp::bts::LineRange>
+std::vector<pepp::bts::LineRow>
 write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_relocation, u32 offset_relocation,
                  const std::vector<std::pair<SectionDescriptor, std::vector<MachineIR *>>> &prog,
                  const IRMemoryAddressTable<Address> &addrs, const pepp::core::symbol::LeafTable &table,
@@ -185,11 +185,11 @@ write_debug_info(pepp::bts::AnyGrowableElf &elf, u8 address_size, u32 address_re
     const auto abbrev_offset = pepp::bts::write_abbreviations(out.abbrev.data, detail::unit_abbreviations);
     if (compiled_tree) write_tree_unit(out, std::move(*compiled_tree), source_name, line_program, range_list, table);
     else {
-      const auto macro_unit = write_macro_unit(out, line_program, file_table, macros);
+      const auto macro_offset = write_macro_unit(out, line_program, file_table, macros);
       const auto declarations = detail::undefined_symbols(table);
-      write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_unit, symbols, declarations);
+      write_source_unit(out, abbrev_offset, source_name, line_program, range_list, macro_offset, symbols, declarations);
     }
-    const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRange> line_table) {
+    const auto write_lines = [&](std::string_view name, bits::span<const pepp::bts::LineRow> line_table) {
       write_line_tables_only_unit(out, abbrev_offset, name, write_line_program(out, name, {}, line_table));
     };
     // Must follow the source's unit, since LLDB and addr2line report the first unit covering an address.

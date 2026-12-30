@@ -50,7 +50,7 @@ TEST_CASE("LEB128Test -- EncodeSLEB128", "[scope:core][scope:core.math][kind:uni
   EXPECT_SLEB128_EQ("\x80\xff\xff\x7f", -0x80, 4);
 }
 
-TEST_CASE("LEB128Test -- EncodeULEB128", "[scope:bits][kind:unit][arch:*]") {
+TEST_CASE("LEB128Test -- EncodeULEB128", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   // clang-format off
 #define EXPECT_ULEB128_EQ(EXPECTED, VALUE, PAD) \
   do { \
@@ -83,7 +83,7 @@ TEST_CASE("LEB128Test -- EncodeULEB128", "[scope:bits][kind:unit][arch:*]") {
   EXPECT_ULEB128_EQ("\x80\x81\x80\x00", 0x80, 4);
 }
 
-TEST_CASE("LEB128Test -- DecodeULEB128", "[scope:bits][kind:unit][arch:*]") {
+TEST_CASE("LEB128Test -- DecodeULEB128", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   //clang-format off
 #define EXPECT_DECODE_ULEB128_EQ(EXPECTED, VALUE) \
   do { \
@@ -117,7 +117,7 @@ TEST_CASE("LEB128Test -- DecodeULEB128", "[scope:bits][kind:unit][arch:*]") {
   EXPECT_DECODE_ULEB128_EQ(0x80u, "\x80\x81\x80\x00");
 }
 
-TEST_CASE("LEB128Test -- DecodeSLEB128", "[scope:bits][kind:unit][arch:*]") {
+TEST_CASE("LEB128Test -- DecodeSLEB128", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   //clang-format off
 #define EXPECT_DECODE_SLEB128_EQ(EXPECTED, VALUE) \
   do { \
@@ -163,7 +163,7 @@ TEST_CASE("LEB128Test -- DecodeSLEB128", "[scope:bits][kind:unit][arch:*]") {
   }
 }
 
-TEST_CASE("LEB128Test -- SLEB128Size", "[scope:bits][kind:unit][arch:*]") {
+TEST_CASE("LEB128Test -- SLEB128Size", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   // Positive Value Testing Plan:
   // (1) 128 ^ n - 1 ........ need (n+1) bytes
   // (2) 128 ^ n ............ need (n+1) bytes
@@ -304,7 +304,7 @@ TEST_CASE("LEB128Test -- SLEB128Size", "[scope:bits][kind:unit][arch:*]") {
   CHECK(10u == getSLEB128Size(INT64_MIN));
 }
 
-TEST_CASE("LEB128Test -- ULEB128Size", "[scope:bits][kind:unit][arch:*]") {
+TEST_CASE("LEB128Test -- ULEB128Size", "[scope:core][scope:core.math][kind:unit][arch:*]") {
   // Testing Plan:
   // (1) 128 ^ n ............ need (n+1) bytes
   // (2) 128 ^ n * 64 ....... need (n+1) bytes

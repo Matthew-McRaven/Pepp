@@ -48,14 +48,14 @@
 namespace pepp::tc::c {
 namespace {
 
-// An encoding prefix of a string or character literal.
-struct LiteralPrefix {
+// An encoding prefix of a string literal or character constant.
+struct EncodingPrefix {
   std::string_view text;
   LiteralEncoding encoding;
 };
 
 // Longest prefix first, with the empty prefix last.
-constexpr LiteralPrefix literal_prefixes[] = {
+constexpr EncodingPrefix encoding_prefixes[] = {
     {"u8", LiteralEncoding::Utf8}, {"u", LiteralEncoding::Utf16}, {"L", LiteralEncoding::Wide},
     {"U", LiteralEncoding::Utf32}, {"", LiteralEncoding::None},
 };
@@ -66,13 +66,13 @@ struct LiteralMatch {
   char quote;
 };
 
-std::optional<LiteralMatch> match_literal_prefix(std::string_view text, LangStandard standard) noexcept {
+std::optional<LiteralMatch> match_encoding_prefix(std::string_view text, LangStandard standard) noexcept {
   using LM = LiteralMatch;
-  for (const auto &[prefix, encoding] : literal_prefixes) {
+  for (const auto &[prefix, encoding] : encoding_prefixes) {
     if (!text.starts_with(prefix)) continue;
     else if (const auto suffix = text.substr(prefix.size()); suffix.starts_with('"'))
       return LiteralMatch{encoding, prefix.size(), '"'};
-    // C23 added u8 character literals.
+    // C23 added u8 character constants.
     else if (suffix.starts_with('\'') && (encoding != LiteralEncoding::Utf8 || standard >= LangStandard::C23))
       return LiteralMatch{encoding, prefix.size(), '\''};
   }
@@ -141,12 +141,13 @@ void Lexer::skip_line_comment() {
 
 void Lexer::skip_block_comment() {
   if (!scan_block_comment())
-    _ctx.report({_file, _source.interval(_cursor.start(), _cursor.end())}, Severity::Error, "unclosed block comment");
+    _ctx.report({_file, _source.interval(_cursor.start(), _cursor.end())}, Severity::Error,
+                "unterminated block comment");
   _cursor.skip(0);
 }
 
 Token Lexer::lex_preprocessing_token() {
-  // Match literals before identifiers so u8/U/L prefixes are not identifiers.
+  // Match string literals and character constants before identifiers so u8/U/L prefixes are not identifiers.
   // Match identifiers before punctuators so a leading \u or \U UCN does not scan as a bare backslash.
   if (const auto length = pp_number_length(_cursor.rest(), _ctx.options().std); length != 0) {
     _cursor.advance(length);
@@ -210,7 +211,7 @@ std::optional<Token> Lexer::lex_punctuator() {
 }
 
 std::optional<Token> Lexer::lex_literal() {
-  if (const auto match = match_literal_prefix(_cursor.rest(), _ctx.options().std); !match) return std::nullopt;
+  if (const auto match = match_encoding_prefix(_cursor.rest(), _ctx.options().std); !match) return std::nullopt;
   else if (match->quote == '"') return lex_string_literal(match->prefix_size, match->encoding);
   else return lex_character_constant(match->prefix_size, match->encoding);
 }
@@ -248,7 +249,7 @@ std::optional<Token> lex_single_token(CompileContext &ctx, std::string_view text
   if (first.is_eof()) return std::nullopt;
   if (lexer.lex_next().is_eof()) return first;
 
-  // Drain the input to report unclosed comments and intern later identifiers.
+  // Drain the input to report unterminated comments and intern later identifiers.
   while (!lexer.lex_next().is_eof()) {
   }
   return std::nullopt;

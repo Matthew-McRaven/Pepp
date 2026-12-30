@@ -138,7 +138,7 @@ enum class LowBitSpecifiers {
 using TargetRegister = Register;
 
 struct Operation {
-  SharedOpBehavior opcode = SharedOpBehavior::INVALID;
+  SharedOpBehavior behavior = SharedOpBehavior::INVALID;
   AddrMode addr_mode = AddrMode::INVALID;
   TargetRegister target = Register::INVALID;
 };
@@ -149,7 +149,7 @@ constexpr bool is_unary(Operation op) { return op.addr_mode == AddrMode::Unary; 
 constexpr bool is_trap(SharedOpBehavior op) {
   return op == SharedOpBehavior::NONUNARY_TRAP || op == SharedOpBehavior::UNARY_TRAP || op == SharedOpBehavior::SCALL;
 }
-constexpr bool is_trap(Operation op) { return is_trap(op.opcode); }
+constexpr bool is_trap(Operation op) { return is_trap(op.behavior); }
 // Calls and traps both push a return address, which matters to the debugger's step modes.
 constexpr bool is_call(SharedOpBehavior op) { return op == SharedOpBehavior::CALL || is_trap(op); }
 constexpr bool is_store(SharedOpBehavior op) { return op == SharedOpBehavior::STW || op == SharedOpBehavior::STB; }
@@ -175,7 +175,7 @@ constexpr bool is_control_transfer(SharedOpBehavior op) {
 }
 constexpr u8 operand_width(Operation op) {
   if (is_unary(op)) return 0;
-  switch (op.opcode) {
+  switch (op.behavior) {
   case SharedOpBehavior::LDB:
   case SharedOpBehavior::LDB_PEP9:
   case SharedOpBehavior::CPB: return 1;

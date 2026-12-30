@@ -18,3 +18,9 @@ long long assign_wide(struct n *p, long long x) { return p->h = x; }
 // On Pep/10, the record has 6 bytes, so p->a takes a 4-byte and a 2-byte store.
 struct u { unsigned long long a : 48; };
 void split(struct u *p, unsigned long long x) { p->a = x; }
+
+// Under #pragma pack, p->b crosses a boundary and spans 9 bytes, so it takes an 8-byte and a 1-byte store.
+#pragma pack(1)
+struct packed { unsigned char a : 5; long long b : 62; };
+#pragma pack()
+void split_nine_bytes(struct packed *p, long long x) { p->b = x; }

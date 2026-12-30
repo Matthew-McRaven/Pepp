@@ -28,7 +28,7 @@
 namespace {
 // Returns the symbol of an address or size, the function of a frame base or object, or otherwise an empty string.
 std::string_view symbol_of(const pepp::bts::DebugInfoTree::Value &value) {
-  if (const auto *address = std::get_if<pepp::bts::SymbolAddress>(&value)) return address->symbol;
+  if (const auto *address = std::get_if<pepp::bts::SectionedAddress>(&value)) return address->symbol;
   else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&value)) return size->symbol;
   else if (const auto *base = std::get_if<pepp::bts::FrameBase>(&value)) return base->function;
   else if (const auto *object = std::get_if<pepp::bts::FrameObject>(&value)) return object->function;
@@ -73,7 +73,7 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
       continue;
     }
     const auto &range = ranges.front();
-    tree.append_attribute(block, DW_AT_low_pc, DW_FORM_addr, pepp::bts::SymbolAddress{symbol, range.lower()});
+    tree.append_attribute(block, DW_AT_low_pc, DW_FORM_addr, pepp::bts::SectionedAddress{symbol, range.lower()});
     // A DW_AT_high_pc of constant class is an offset from DW_AT_low_pc (DWARF 5 Section 2.17.2).
     tree.append_attribute(block, DW_AT_high_pc, DW_FORM_data4, u64{range.upper() - range.lower() + 1});
   }
@@ -107,7 +107,7 @@ pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::Debug
   for (auto &entry : tree.entries()) {
     std::erase_if(entry.attributes, is_unplaced);
     for (auto &attribute : entry.attributes) {
-      if (auto *address = std::get_if<pepp::bts::SymbolAddress>(&attribute.value))
+      if (auto *address = std::get_if<pepp::bts::SectionedAddress>(&attribute.value))
         address->offset = find_placed_symbol(table, address->symbol)->value->value()();
       else if (const auto *size = std::get_if<pepp::bts::SymbolSize>(&attribute.value))
         attribute.value = functions_by_name.at(size->symbol)->size;

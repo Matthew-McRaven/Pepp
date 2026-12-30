@@ -34,7 +34,7 @@ struct AbiParam {
   // unspecified.
   DataType type;
   ArgumentPurpose purpose = ArgumentPurpose::Normal;
-  // Null for a non-aggregate. For an aggregate, the data type is the i type as wide as a pointer.
+  // Null for a non-aggregate. For an aggregate, the data type is the signless integer type as wide as a pointer.
   TypeID aggregate;
 
   bool is_byval() const noexcept { return purpose == ArgumentPurpose::StructArgument; }

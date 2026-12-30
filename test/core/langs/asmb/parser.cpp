@@ -137,6 +137,7 @@ TEST_CASE("Assembler conditionals",
   }
   SECTION("Errors") {
     const auto [source, line, error] = GENERATE(table<const char *, int, NullaryError>({
+        {"\n.IF", 2, NullaryError::Argument_Missing},
         {"\n.IF 0", 2, NullaryError::Conditional_Unterminated},
         {"\n.elseif 0", 2, NullaryError::Conditional_UnmatchedElseif},
         {"\n.ELSE", 2, NullaryError::Conditional_UnmatchedElse},

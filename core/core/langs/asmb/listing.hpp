@@ -59,7 +59,7 @@ struct Listing {
   std::vector<std::string> text;
   // The listing's line table, sorted by line. The number is also 1-based and accounts for object code continuation
   // lines.
-  std::vector<pepp::bts::LineRange> rows;
+  std::vector<pepp::bts::LineRow> rows;
 };
 
 // Formats one line's source column.
@@ -98,8 +98,8 @@ Listing layout_listing(ListingKind kind, ListingStyle style, std::string file,
 // Format a listing, reading each line's object code from elf. Fails on mismatches between the line table and text.
 std::expected<std::vector<std::string>, std::string> format_listing(const pepp::bts::AnyInputElf &elf,
                                                                     const Listing &listing);
-// Format a listing, using rows as the line table rather than reading it from the ELF.
+// Format a listing, using rows as the line table rather than the listing's own.
 std::expected<std::vector<std::string>, std::string>
-format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRange> rows, const Listing &listing);
+format_listing(const pepp::bts::AnyInputElf &elf, bits::span<const pepp::bts::LineRow> rows, const Listing &listing);
 
 } // namespace pepp::tc::asmb

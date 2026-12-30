@@ -20,13 +20,13 @@ ci_stringview to_ci_stringview(std::string_view sv) noexcept;
 
 namespace detail {} // namespace detail
 // Transparent, case-sensitive hash for std::string / std::string_view.
-// Transparent, case-insensitive hash for std::string / std::string_view.
 struct cs_hash {
   using is_transparent = void;
 
   std::size_t operator()(std::string_view s) const noexcept { return std::hash<std::string_view>{}(s); }
 };
 
+// Transparent, case-insensitive hash for std::string / std::string_view.
 struct ci_hash {
   using is_transparent = void;
 

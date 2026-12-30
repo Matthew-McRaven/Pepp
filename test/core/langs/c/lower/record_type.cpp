@@ -86,7 +86,7 @@ TEST_CASE("C lowering defines an IL type for each record",
     ModuleState state(ctx, module);
     for (const std::string_view name : {"s", "u"}) {
       const Declaration &declaration = find_declaration(ctx, unit, name);
-      const RecordType &record = *std::get<const RecordType *>(declaration.type.type);
+      const RecordType &record = cast_as<RecordType>(declaration.type.type);
       const auto type = get_or_create_record_type(state, record, declaration.name_site);
       CHECK(get_or_create_record_type(state, record, declaration.name_site) == type);
       CHECK(module_text(module).contains(fmt::format(

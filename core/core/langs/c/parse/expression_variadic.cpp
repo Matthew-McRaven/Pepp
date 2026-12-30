@@ -66,8 +66,9 @@ void check_promoted(TypeRef type, CompileContext &ctx, SourceSite site) {
   const auto promoted = default_argument_promotion(type, ctx.builtin_types());
   if (are_compatible(promoted, type, ctx.types(), ctx.builtin_types())) return;
   report_diagnostic(ctx, site, Severity::Warning,
-                    fmt::format("'{}' is promoted to '{}' when passed through '...'",
-                                to_string({type, {}}, ctx.idents()), to_string({promoted, {}}, ctx.idents())));
+                    fmt::format("{} is promoted to {} when passed through '...'",
+                                quoted_type_name({type, {}}, ctx.idents()),
+                                quoted_type_name({promoted, {}}, ctx.idents())));
 }
 
 // <va-list> ',' <type-name>

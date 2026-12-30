@@ -34,7 +34,7 @@ namespace {
 QualifiedType completed_array(QualifiedType type, CompileContext &ctx) {
   if (!is_incomplete_array(type.type)) return type;
   // The element of an array type is complete, so array_of always succeeds.
-  else return {*ctx.types().array_of(std::get<const ArrayType *>(type.type)->element, 1), type.qualifiers};
+  else return {*ctx.types().array_of(cast_as<ArrayType>(type.type).element, 1), type.qualifiers};
 }
 
 } // namespace
@@ -44,7 +44,7 @@ Parser::Parser(CompileContext &ctx, Preprocessor &preprocessor)
   _symbols.push_scope(); // File scope.
   const QualifiedType va_list{va_list_type(ctx.types(), ctx.builtin_types()), {}};
   const IdentID name = ctx.idents().intern("__builtin_va_list");
-  _symbols.define(name, TypedefName{.type = {ctx.types().make_typedef(name, va_list, {}), {}}, .site = {}});
+  _symbols.declare(name, TypedefName{.type = ctx.types().make_typedef(name, va_list, {}), .site = {}});
 }
 
 std::optional<Declaration> Parser::next_declaration() {
@@ -76,7 +76,6 @@ std::vector<Declaration> Parser::tentative_definitions() {
     if (is_complete_object(type.type))
       definitions.push_back({.name = name,
                              .type = type,
-                             .type_as_written = _ctx.types().adopt_array_size(object->type_as_written, type.type),
                              .storage = StorageClass::None,
                              .linkage = object->linkage,
                              .type_site = object->site,

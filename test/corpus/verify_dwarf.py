@@ -115,18 +115,25 @@ def read_slots(assembly):
     return slots
 
 
+def read_slot_offset(entry):
+    """Returns the frame offset of the slot holding an object, or None. Accepts an entry printed by either reader."""
+    location = re.search(r"\(DW_OP_fbreg:? ([+-]?\d+)(?:[;,] DW_OP_consts:? -(\d+)[;,] DW_OP_and)?\)", entry)
+    # DW_OP_fbreg adds the alignment minus 1 to an over-aligned object's offset, so that DW_OP_and rounds up.
+    return int(location[1]) - int(location[2] or 1) + 1 if location else None
+
+
 def compare_locations(dump, assembly, level):
     """Returns a message listing each parameter and local with a wrong or missing DW_OP_fbreg, or None."""
     slots = read_slots(assembly)
     function, mislocated = None, []
     for entry in dump.split("Abbrev Number: "):
         name = re.search(r"DW_AT_name .* (\S+)$", entry, re.MULTILINE)
-        offset = re.search(r"\(DW_OP_fbreg: (-?\d+)\)", entry)
+        offset = read_slot_offset(entry)
         if "(DW_TAG_subprogram)" in entry: function = name[1]
         # The assembly holds no function of the runtime.
         elif f"\n{function}:\n" not in assembly: continue
-        elif offset:
-            if (name[1], int(offset[1])) not in slots[function].values(): mislocated.append(name[1])
+        elif offset is not None:
+            if (name[1], offset) not in slots[function].values(): mislocated.append(name[1])
         # At -O0, every named parameter has a slot.
         elif level == 0 and name and "(DW_TAG_formal_parameter)" in entry: mislocated.append(name[1])
     return f"wrong or missing DW_OP_fbreg: {', '.join(mislocated)}" if mislocated else None
@@ -162,8 +169,8 @@ def compare_blocks(tree, assembly):
             low_high = re.findall(r"DW_AT_(?:low|high)_pc\t\((0x\w+)\)", entry)
             pairs = [low_high] if low_high else re.findall(r"\[(0x\w+), (0x\w+)\)", entry)
             ranges.setdefault(function, {})[tuple(path)] = [(int(low, 16), int(high, 16)) for low, high in pairs]
-        elif fbreg := re.search(r"DW_OP_fbreg ([+-]\d+)", entry):
-            scopes[function, (name[1], int(fbreg[1]))] = tuple(path[:-1])
+        elif (offset := read_slot_offset(entry)) is not None:
+            scopes[function, (name[1], offset)] = tuple(path[:-1])
 
     slots, misplaced = read_slots(assembly), []
     for function, body in read_functions(assembly).items():

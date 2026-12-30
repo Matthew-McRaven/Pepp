@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/c/lex/operator.hpp"
+#include "core/langs/c/lex/token_operator.hpp"
 #include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
 
@@ -41,14 +41,14 @@ Expression access_member(const Token &op, const Expression &record, const Member
   const MemberAccessExpression node{ctx.long_arena().make<Expression>(record), &member};
   const Expression access{type, record.category, op, node};
   if (member.name == name) return access;
-  else return access_member(op, access, *find_member(*std::get<const RecordType *>(type.type), name), name, ctx);
+  else return access_member(op, access, *find_member(cast_as<RecordType>(type.type), name), name, ctx);
 }
 
 } // namespace
 
 Expression apply_member_access(ParserState &parser, const Token &op, const Expression &operand, const Token &name) {
   const auto record = accessed_record(op, operand, parser.ctx);
-  const auto *member = find_member(*std::get<const RecordType *>(record.type.type), name.ident_id());
+  const auto *member = find_member(cast_as<RecordType>(record.type.type), name.ident_id());
   if (!member) throw error_at(ParseErrorCode::UnknownMember, name);
   const auto access = access_member(op, record, *member, name.ident_id(), parser.ctx);
   report_deprecated_use(parser, name, std::get<MemberAccessExpression>(access.node).member->deprecated);

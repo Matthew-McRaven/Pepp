@@ -79,7 +79,7 @@ inline void link_symbol_lines(std::vector<MachineIR *> &section) {
     if (line->type() == static_cast<int>(Symbol)) waiting.push_back(static_cast<SymbolLine *>(line));
     // Do not target across .ORGs
     else if (is_org(*line)) resolve(nullptr);
-    else if (line->object_size(0).has_value()) resolve(line);
+    else if (line->object_code_size(0).has_value()) resolve(line);
   }
   resolve(nullptr);
 }
@@ -144,7 +144,7 @@ assign_addresses(DiagnosticTable &diag, std::vector<std::pair<SectionDescriptor,
   for (auto &[sec_desc, ir] : prog) {
     addr_t base_address = 0;
     for (auto &line : ir) {
-      auto maybe_size = line->object_size(base_address);
+      auto maybe_size = line->object_code_size(base_address);
       const addr_t symbol_base = base_address;
       const auto size = maybe_size.value_or(0);
 
@@ -321,16 +321,16 @@ ProgramObjectCodeResult to_object_code(DiagnosticTable &diag, const IRMemoryAddr
                                        const Extra &...extra) {
   ProgramObjectCodeResult ret;
   std::vector<detail::SectionOffsets> offsets(prog.size(), detail::SectionOffsets{});
-  u64 object_size = 0;
+  u64 total_object_code_size = 0;
   for (u32 it = 0; it < prog.size(); it++) {
     const auto &sec = prog[it];
     if (sec.first.flags.z) continue; // No bytes in ELF for Z section; no relocations possible.
     offsets[it].object_code_size = sec.first.byte_count;
-    offsets[it].object_code_offset = object_size;
-    object_size += sec.first.byte_count;
+    offsets[it].object_code_offset = total_object_code_size;
+    total_object_code_size += sec.first.byte_count;
   }
   ret.object_code = std::make_shared<pepp::bts::BlockStorage>();
-  ret.object_code->allocate(object_size);
+  ret.object_code->allocate(total_object_code_size);
   ret.section_slices.reserve(prog.size());
   ret.relocations.resize(prog.size());
 

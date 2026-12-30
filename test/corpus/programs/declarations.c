@@ -44,6 +44,11 @@ static int translate(struct point *p) {
 // Clang rejects `static` in a compound literal, but one at file scope has static storage without it.
 static struct point *const static_point = &(struct point){3, 4};
 
+static struct {
+  char first;
+  alignas(64) char second;
+} over_aligned = {1, 2};
+
 int main(void) {
   int sum = 0;
   for (register int i = 0; i < count; ++i) sum += table[i];
@@ -72,6 +77,7 @@ int main(void) {
       square(table[1]) == 225,
       table[1] * 1'000 == 15000,
       (table[1] ^ 0b1010) == 5,
+      (typeof(sizeof 0))&over_aligned.second % 64 == 0 && sizeof over_aligned == 128,
   };
   const int check_count = sizeof checks / sizeof checks[0];
   int result = 0;

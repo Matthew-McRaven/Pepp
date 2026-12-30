@@ -33,13 +33,13 @@ bool starts_declaration(const Token &token, const CompileContext &ctx, const Sco
 
 namespace {
 
-// Returns the canonical types of the variably modified typedefs declared after the given name, in declaration order.
-std::vector<TypeRef> variably_modified_typedefs(TypeTable &type_table, const ScopedSymbolTable &symbols,
+// Returns the variably modified typedef types declared after the given name, in order.
+std::vector<TypeRef> variably_modified_typedefs(const ScopedSymbolTable &symbols,
                                                 const VariablyModifiedName *innermost_before) {
   std::vector<TypeRef> types;
   for (const auto *name = symbols.innermost_variably_modified(); name != innermost_before; name = name->previous)
     if (const auto *typedef_name = std::get_if<TypedefName>(symbols.lookup_innermost(name->name)))
-      types.push_back(type_table.canonical_type(typedef_name->type).type);
+      types.push_back(typedef_name->type.type);
   std::ranges::reverse(types);
   return types;
 }
@@ -51,7 +51,7 @@ Statement parse_declaration_statement(ParserState &parser, const AttributeSpecif
   const auto *innermost_before = parser.symbols.innermost_variably_modified();
   std::vector<Declaration> declarations;
   const auto *typeof_operand = parse_declaration(parser, declarations, attributes);
-  const auto typedef_types = variably_modified_typedefs(parser.ctx.types(), parser.symbols, innermost_before);
+  const auto typedef_types = variably_modified_typedefs(parser.symbols, innermost_before);
   auto &arena = parser.ctx.long_arena();
   return Statement{start,
                    DeclarationStatement{arena.copy_array(std::span<const Declaration>(declarations)),

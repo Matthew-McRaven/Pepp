@@ -140,7 +140,7 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
   SECTION("Unknown mnemonics and missing operands") {
     CHECK(parse_errors<Parser>(ctx, "foo x1\nadd x1") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::UnaryError::Token_Invalid, "Identifier(foo)"),
-                                   "2: " + asmb::to_string(asmb::NullaryError::Argument_ExpectedRS1)});
+                                   "2: " + asmb::to_string(asmb::NullaryError::Operand_ExpectedRS1)});
   }
 }
 

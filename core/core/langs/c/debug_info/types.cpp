@@ -20,7 +20,6 @@
 #include <array>
 #include <string>
 #include <utility>
-#include <variant>
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/layout.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -60,13 +59,22 @@ void append_encoding(bts::DebugInfoTree &tree, DebugInfoTreeID entry, bts::BaseT
   tree.append_attribute(entry, DW_AT_encoding, DW_FORM_data1, u64{std::to_underlying(encoding)});
 }
 
+// Returns the element's array type, or null. A typedef name ends the dimensions, since it has its own type entry.
+const ArrayType *inner_dimension(const ArrayType &array) {
+  const TypeRef element = array.element.type;
+  return get_as<TypedefType>(element) ? nullptr : get_as<ArrayType>(element);
+}
+
 } // namespace
 
 DebugInfoTreeID TypeEntries::get_or_create_type(const QualifiedType &type) {
+  return get_or_create_local_type(with_local_qualifiers(type));
+}
+
+DebugInfoTreeID TypeEntries::get_or_create_local_type(const QualifiedType &type) {
   if (const auto found = _entries.find(type); found != _entries.end()) return found->second;
   else if (type.qualifiers != TypeQualifiers{}) return create_qualified_type(type);
-  else if (is_void(type.type)) return {};
-  else return std::visit([&](const auto *unqualified) { return create_type(unqualified); }, type.type);
+  else return type.type.visit([&](const auto *unqualified) { return create_type(unqualified); });
 }
 
 void TypeEntries::append_type(DebugInfoTreeID entry, const QualifiedType &type) {
@@ -105,11 +113,12 @@ DebugInfoTreeID TypeEntries::create_qualified_type(const QualifiedType &type) {
   const auto ret = create_entry(type, outermost->tag);
   auto modified = type;
   modified.qualifiers.*outermost->flag = false;
-  append_type(ret, modified);
+  if (const auto id = get_or_create_local_type(modified)) _tree.append_attribute(ret, DW_AT_type, DW_FORM_ref4, id);
   return ret;
 }
 
 DebugInfoTreeID TypeEntries::create_type(const BuiltinType *type) {
+  if (type->kind == BuiltinKind::Void) return {};
   // DWARF 5 5.2.
   const bool is_unspecified = type->kind == BuiltinKind::NullPtr;
   const auto ret = create_entry({type, {}}, is_unspecified ? DW_TAG_unspecified_type : DW_TAG_base_type);
@@ -141,15 +150,15 @@ DebugInfoTreeID TypeEntries::create_type(const PointerType *type) {
 
 DebugInfoTreeID TypeEntries::create_type(const ArrayType *type) {
   const auto ret = create_entry({type, {}}, DW_TAG_array_type);
-  append_type(ret, strip_array_types({type, {}}));
+  const auto *innermost = type;
+  while (const auto *inner = inner_dimension(*innermost)) innermost = inner;
+  append_type(ret, innermost->element);
   // One array entry takes a subrange per dimension, leftmost first (DWARF 5 5.5).
-  for (const auto *array = type; array;) {
+  for (const auto *array = type; array; array = inner_dimension(*array)) {
     const auto dimension = _tree.append_child(ret, DW_TAG_subrange_type);
     append_type(dimension, {_ctx.builtin_types().size_type(), {}});
     // Omit the count of an array of unknown or variable size, as DWARF 5 5.13 allows.
     if (array->count) _tree.append_attribute(dimension, DW_AT_count, DW_FORM_udata, *array->count);
-    const auto *inner = std::get_if<const ArrayType *>(&array->element.type);
-    array = inner ? *inner : nullptr;
   }
   return ret;
 }
@@ -182,13 +191,13 @@ DebugInfoTreeID TypeEntries::create_type(const RecordType *type) {
 void TypeEntries::append_member(DebugInfoTreeID record, const Member &member) {
   const auto entry = _tree.append_child(record, DW_TAG_member);
   append_name(entry, member.name);
-  append_type(entry, member.type_as_written);
+  append_type(entry, member.type);
   if (!member.width) {
     _tree.append_attribute(entry, DW_AT_data_member_location, DW_FORM_udata, member.offset);
     return;
   }
   _tree.append_attribute(entry, DW_AT_bit_size, DW_FORM_udata, u64{*member.width});
-  _tree.append_attribute(entry, DW_AT_data_bit_offset, DW_FORM_udata, data_bit_offset(member, _ctx.layout()));
+  _tree.append_attribute(entry, DW_AT_data_bit_offset, DW_FORM_udata, data_bit_offset(member));
 }
 
 // DWARF 5 5.9.

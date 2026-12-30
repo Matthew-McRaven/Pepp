@@ -49,10 +49,10 @@ namespace pepp::tc::c {
 enum class LexError : u16 {
   StrayCharacter,
   InvalidIdentifier,
-  UnclosedString,
+  UnterminatedString,
   InvalidString,
   EmptyChar,
-  UnclosedChar,
+  UnterminatedChar,
   InvalidChar,
 };
 

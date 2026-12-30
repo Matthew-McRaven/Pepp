@@ -104,7 +104,7 @@ using DiagnosticCode =
     std::variant<LinkCode, bts::InputGroupError::Code, bts::ArchiveError::Code, SymbolCode, RelocationCode>;
 std::string_view to_string(const DiagnosticCode &code);
 
-// Index of an input in LinkOptions::inputs, for problems found before the input has a file ID.
+// Index into the inputs returned by parse_scripts(), for problems found before the input has a file ID.
 using LinkInputID = bts::OpaqueHandle<struct LinkInputTag, u32>;
 // A byte offset within an input file
 struct LinkInputOffset {

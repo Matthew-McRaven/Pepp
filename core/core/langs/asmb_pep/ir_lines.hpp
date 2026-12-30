@@ -44,7 +44,7 @@ struct Instruction {
 struct InstructionLine : public MachineIR {
   static constexpr int TYPE = static_cast<int>(IRType::Instruction);
   explicit InstructionLine(Instruction instruction) : instruction(instruction) {}
-  std::optional<u64> object_size(u64 base_address) const override;
+  std::optional<u64> object_code_size(u64 base_address) const override;
   int type() const override;
   Instruction instruction;
 };

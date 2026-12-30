@@ -54,27 +54,27 @@ void close_output(LinkContext &context, const std::optional<std::filesystem::pat
 template <bts::ElfBits B, bts::ElfEndian E>
 void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &group, const LinkOptions &options) {
   auto &diagnostics = context.diagnostics;
-  auto &inputs = context.inputs;
-  auto &files = context.files;
+  auto &input_symbols = context.input_symbols;
+  auto &liveness = context.liveness;
   /*
    * Symbol resolution passes
    */
   // TODO: handle wrapped symbols, --retain-symbol-files prior to symbol resolution.
   if (auto gathered = gather_symbols(diagnostics, group); !gathered) return;
-  else inputs = std::move(*gathered);
+  else input_symbols = std::move(*gathered);
 
   // Resolve symbols in two passes. populate_group() set each file's initial liveness.
   // The first pass picks the best definition of each symbol and marks an archive member live if a live file uses it.
   // Only archive members can be lazy, so this pass can be skipped without archives. Discard this pass's diagnostics so
   // that an unused lazy member's undefined references are not errors.
-  if (std::ranges::find(files, Liveness::Lazy) != files.end()) {
+  if (std::ranges::find(liveness, Liveness::Lazy) != liveness.end()) {
     Diagnostics discarded;
-    mark_live_objects(inputs, resolve_symbols(discarded, inputs, files), files);
-    std::ranges::replace(files, Liveness::Lazy, Liveness::Excluded);
+    mark_live_objects(input_symbols, resolve_symbols(discarded, input_symbols, liveness), liveness);
+    std::ranges::replace(liveness, Liveness::Lazy, Liveness::Excluded);
   }
   // TODO: Merge COMDAT groups.
   // The second pass leaves out the archive members excluded by the first pass, so their conflicts are not errors.
-  context.symbols = resolve_symbols(diagnostics, inputs, files);
+  context.symbols = resolve_symbols(diagnostics, input_symbols, liveness);
 
   /*
    * Inspect special sections
@@ -98,7 +98,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // Needed so that orphans can be inserted among assignments from any SECTIONS command.
     auto &sections = tc::ldscript::merge_sections(context.script);
     // Assign the live files' sections to the output sections, inserting output sections for orphans.
-    context.placements = place_sections(group, files, sections);
+    context.placements = place_sections(group, liveness, sections);
     /*Output sections are now frozen*/
     // TODO: handle --section-align for over-aligning sections
     // TODO: mark undefined symbols as imports
@@ -112,7 +112,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // TODO: separate debug info??
     // Assign addresses to the output sections and offsets to their members.
     const auto absolute_symbol = [&](std::string_view name) {
-      return absolute_symbol_value(group, inputs, context.symbols, files, name);
+      return absolute_symbol_value(group, input_symbols, context.symbols, liveness, name);
     };
     lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol);
     const auto machine = static_cast<bts::ElfMachineType>(u16(group.file(bts::ElfFileID(1)).header.e_machine));
@@ -127,7 +127,7 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     // Errors other than Fatal still produce an output, so that a listing can show the linked addresses.
     if (context.diagnostics.count(Severity::Fatal) > 0) return;
     const auto outputs = output_sections(sections);
-    LinkView<B, E> link{group, files, inputs, context.symbols, *context.placements, outputs};
+    LinkView<B, E> link{group, liveness, input_symbols, context.symbols, *context.placements, outputs};
     link.definitions = (context.definitions = resolved_symbol_definitions(link));
     context.summary = std::make_unique<InputSummary>(summarize_inputs(link));
     const auto entry = entry_address(diagnostics, link, context.script, options.entry, sections);

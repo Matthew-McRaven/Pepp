@@ -89,11 +89,11 @@ using ElfProvenance = std::variant<ElfInMemory, ElfFromPath, ElfFromArchive>;
 namespace detail {
 struct DetectedInput {
   enum class Format : u8 { Elf, Archive } format = Format::Elf;
-  std::shared_ptr<const AElfSource> source;
+  std::shared_ptr<const AMemorySource> source;
 };
 // Maps path and identifies its format by its magic.
 std::expected<DetectedInput, InputGroupError> detect_input(const std::filesystem::path &path);
-std::expected<AnyInputElf, InputGroupError> open_elf(std::shared_ptr<const AElfSource> source);
+std::expected<AnyInputElf, InputGroupError> open_elf(std::shared_ptr<const AMemorySource> source);
 std::expected<AnyInputElf, InputGroupError> open_member(const PackedInputArchive &archive,
                                                         const PackedArMember &member);
 } // namespace detail
@@ -118,7 +118,7 @@ public:
   Result<ElfFileID> add(AnyInputElf elf);
   // Like add(elf), but records that elf was opened from fs path.
   Result<ElfFileID> add(AnyInputElf elf, std::filesystem::path path);
-  // Adds an archive to the group, whose members cant be extracted manually via add_member.
+  // Adds an archive to the group, whose members must be extracted via add_member.
   Result<ElfArchiveID> add(PackedInputArchive archive);
   // Open a file or archive as determined by its file magic.
   Result<Input> add(const std::filesystem::path &path);

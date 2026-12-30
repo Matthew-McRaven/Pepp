@@ -60,7 +60,7 @@ struct PulseSchedule {
 
   constexpr PulseIndex index_of(u64 tick) const;
   constexpr u64 edge_time(PulseIndex n) const noexcept;
-  // Produce a uniformly random value in [-jitter, -jitter] with no internal state updates.
+  // Produce a uniformly random value in [-jitter, +jitter] with no internal state updates.
   constexpr i64 uniform_jitter(PulseIndex n) const noexcept;
   constexpr u64 next_clock_tick(u64 tick, u8 delay_cycles = 1) const noexcept;
   constexpr std::tuple<u64, PulseIndex> next_clock(u64 tick, u8 delay_cycles = 1) const noexcept {
@@ -98,11 +98,11 @@ inline constexpr i64 PulseSchedule::uniform_jitter(PulseIndex n) const noexcept 
   const u64 jitter_span = 2 * jitter + 1;
   // Convert passed index to a random number in [0, 2^64-1]
   const u64 rnd = pepp::bts::splitmix64(n.value ^ seed);
-  // Use Lemire's trick to convert [0,2^64-1] to [0,jitter_span]. See details at:
+  // Use Lemire's trick to convert [0,2^64-1] to [0,jitter_span). See details at:
   // - https://lemire.me/blog/2016/06/27/a-fast-alternative-to-the-modulo-reduction/
   // - https://github.com/lemire/fastrange
   const u64 j = bits::umul128h(rnd, jitter_span);
-  // Shift [0, 2*_jitter+1] to [-jitter, +jitter]
+  // Shift [0, 2*jitter] to [-jitter, +jitter]
   return j - (i64)jitter;
 }
 

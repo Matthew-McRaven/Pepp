@@ -15,14 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "core/langs/c/lex/constant_integer.hpp"
 #include <catch/catch.hpp>
 #include <expected>
 #include <limits>
 #include <string_view>
 #include <variant>
-#include "core/langs/c/lex/literal_int.hpp"
 
-TEST_CASE("C integer literals", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
+TEST_CASE("C integer constants", "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
   const auto pep = pep10_data_layout();
@@ -66,18 +66,18 @@ TEST_CASE("C integer literals", "[scope:core][scope:core.langs][scope:core.langs
     };
     for (const auto &[text, layout, value, type, standard] : cases) {
       CAPTURE(text, layout.arch, standard);
-      const auto literal = parse_int_literal(text, layout, {.std = standard});
-      REQUIRE(literal);
-      CHECK(literal->value == value);
-      CHECK(literal->type == type);
+      const auto constant = parse_integer_constant(text, layout, {.std = standard});
+      REQUIRE(constant);
+      CHECK(constant->value == value);
+      CHECK(constant->type == type);
     }
   }
 
   SECTION("malformed text") {
-    using enum IntLiteralError;
+    using enum IntegerConstantError;
     struct Case {
       std::string_view text;
-      IntLiteralError error;
+      IntegerConstantError error;
     };
     constexpr Case cases[] = {
         {"08", InvalidDigits},
@@ -92,7 +92,7 @@ TEST_CASE("C integer literals", "[scope:core][scope:core.langs][scope:core.langs
     };
     for (const auto &[text, error] : cases) {
       CAPTURE(text);
-      CHECK(parse_int_literal(text, rv, {}) == std::unexpected(error));
+      CHECK(parse_integer_constant(text, rv, {}) == std::unexpected(error));
     }
   }
 }

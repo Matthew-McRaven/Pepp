@@ -48,25 +48,25 @@ public:
   // Returns the composite of two unqualified types, or nullopt if the types are incompatible.
   std::optional<TypeRef> compose(TypeRef lhs, TypeRef rhs) {
     const auto has_underlying_type = [](TypeRef enumerated, TypeRef underlying) {
-      const auto *enumeration = std::get_if<const EnumType *>(&enumerated);
-      return enumeration && underlying == TypeRef{(*enumeration)->underlying_type()};
+      const auto *enumeration = get_as<EnumType>(enumerated);
+      return enumeration && underlying == TypeRef{enumeration->underlying_type()};
     };
+    // Keep the left type's typedef names. C23 leaves the choice open, and this one is simplest.
     if (lhs == rhs) return lhs;
     // An enumeration is compatible with its underlying type (C23 6.7.2.2p2, p15). As in GCC, the composite type is the
     // enumeration.
     else if (has_underlying_type(lhs, rhs)) return lhs;
     else if (has_underlying_type(rhs, lhs)) return rhs;
-    else if (lhs.index() != rhs.index()) return std::nullopt;
-    else if (const auto *pointer = std::get_if<const PointerType *>(&lhs))
-      return compose_pointer(**pointer, *std::get<const PointerType *>(rhs));
-    else if (const auto *array = std::get_if<const ArrayType *>(&lhs))
-      return compose_array(**array, *std::get<const ArrayType *>(rhs));
-    else if (const auto *function = std::get_if<const FunctionType *>(&lhs))
-      return compose_function(**function, *std::get<const FunctionType *>(rhs));
-    else if (const auto *record = std::get_if<const RecordType *>(&lhs))
-      return compose_record(**record, *std::get<const RecordType *>(rhs));
-    else if (const auto *enumeration = std::get_if<const EnumType *>(&lhs))
-      return compose_enumeration(**enumeration, *std::get<const EnumType *>(rhs));
+    else if (const auto *left = get_as<PointerType>(lhs), *right = get_as<PointerType>(rhs); left && right)
+      return compose_pointer(*left, *right);
+    else if (const auto *left = get_as<ArrayType>(lhs), *right = get_as<ArrayType>(rhs); left && right)
+      return compose_array(*left, *right);
+    else if (const auto *left = get_as<FunctionType>(lhs), *right = get_as<FunctionType>(rhs); left && right)
+      return compose_function(*left, *right);
+    else if (const auto *left = get_as<RecordType>(lhs), *right = get_as<RecordType>(rhs); left && right)
+      return compose_record(*left, *right);
+    else if (const auto *left = get_as<EnumType>(lhs), *right = get_as<EnumType>(rhs); left && right)
+      return compose_enumeration(*left, *right);
     else return std::nullopt;
   }
 

@@ -178,7 +178,7 @@ std::vector<typename PeepholeOptimizer<Target>::LiveLine>
 PeepholeOptimizer<Target>::recompute_liveness(const MachineLiveness<Target> &liveness,
                                               std::span<const LiveLine> matched, const Rewrite &rewrite,
                                               RegisterMask next) const {
-  const auto size = [](const MachineIR &line) { return line.object_size(0).value_or(0); };
+  const auto size = [](const MachineIR &line) { return line.object_code_size(0).value_or(0); };
   u64 matched_size = 0, edited_size = 0;
   for (const LiveLine &live : matched) matched_size += size(*live.line);
   std::vector<LiveLine> ret(rewrite.edited_lines.size());

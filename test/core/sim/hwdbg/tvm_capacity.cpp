@@ -242,8 +242,7 @@ TEST_CASE("tvm::TraceBuffer: clear()", "[scope:core][scope:core.dbg][kind:unit][
 
   SECTION("allows the buffer to be re-used") {
     record_and_clear();
-    // Exercises the re-seeded tombstone: begin() writes it into the entry it reserves, so a stencil chain cleared
-    // without re-appending it would leave that entry aimed at a freed program.
+    // clear() must append the tombstone again, since read_location() returns it for an open recording.
     submit_empty(tb, 4);
     CHECK(tb.instruction_count() == 4);
     CHECK(tb.footprint().code > 0);

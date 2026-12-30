@@ -52,6 +52,7 @@ enum class NullaryError : u8 {
   Loc_UnassignedFile,
   Loc_InMacro,
   // Pep only
+  Operand_Missing,
   Argument_Exceeded2Bytes,
   Argument_ExpectedPowerOfTwo,
   AddressingMode_Required,
@@ -60,12 +61,12 @@ enum class NullaryError : u8 {
   SymbolDeclaration_TooLong,
   // RISC-V only
   Argument_Exceeded4Bytes,
-  Argument_ExpectedRD,
-  Argument_ExpectedRS1,
-  Argument_ExpectedRS2,
-  Argument_ExpectedIdentNumeric,
-  Argument_ExpectedImm,
-  Argument_ExpectedFenceOrdering,
+  Operand_ExpectedRD,
+  Operand_ExpectedRS1,
+  Operand_ExpectedRS2,
+  Operand_ExpectedIdentNumeric,
+  Operand_ExpectedImm,
+  Operand_ExpectedFenceOrdering,
 };
 enum class UnaryError : u8 {
   Token_Invalid,

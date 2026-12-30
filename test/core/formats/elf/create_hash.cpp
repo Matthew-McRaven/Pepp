@@ -237,7 +237,7 @@ void do_gnuhash(pepp::bts::ElfMachineType t, std::string fname) {
 
   PackedInputElfFile<B, E> in(fname);
 
-  // Assuming nbuckets=11, symndx=mask_words=11, shift2=5, symndx=4 (start hash at delta)
+  // Assuming nbuckets=11, symndx=4 (start hash at delta), maskwords=2, shift2=5
   // Easiest way to verify manually is download llvm for llvm-readelf and run:
   // llvm-readelf-15 --gnu-hash-table -a --hash-symbols -d --dyn-syms ehdr_gnuhash.elf
   PackedGNUHashedSymbolReader<B, E> hs_reader(in, hash_idx);
@@ -271,7 +271,7 @@ void do_gnuhash(pepp::bts::ElfMachineType t, std::string fname) {
 }
 } // namespace
 
-TEST_CASE("Emit .gnu.hash and .hash sections", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Emit .gnu.hash and .hash sections", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedElfLE32;
 

@@ -53,7 +53,8 @@ struct LinkedOS {
 };
 
 // Assemble os with an assembler listing and link it with its "ld" fragment.
-// Returns a null executable if os has no linker script, or the script does not parse. Otherwise check executable->ok().
+// Returns a null executable if os has no linker script, the script does not parse, or the Pep/10 macros of the book
+// fail to load. Otherwise check executable->ok().
 LinkedOS link_pep_os(const Figure &os, const Book &book);
 // Assemble source for arch with an assembler listing and link it with script.
 LinkedOS link_pep_os(Architecture arch, std::string name, std::string source, ldscript::Script script,

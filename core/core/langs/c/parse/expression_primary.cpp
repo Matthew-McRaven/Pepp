@@ -17,9 +17,9 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include "core/langs/c/lex/constant_floating.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
-#include "core/langs/c/lex/literal_float.hpp"
-#include "core/langs/c/lex/literal_int.hpp"
 #include "core/langs/c/parse/adjacent_string_literals.hpp"
 #include "core/langs/c/parse/attribute_warning.hpp"
 #include "core/langs/c/parse/expression.hpp"
@@ -34,8 +34,8 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns the canonical type of an integer constant (C23 6.4.4.1p6).
-TypeRef type_of(const IntLiteral &literal, CompileContext &ctx) {
-  return std::visit([](const auto *type) { return TypeRef{type}; }, ctx.builtin_types().type_of(literal));
+TypeRef type_of(const IntegerConstantValue &constant, CompileContext &ctx) {
+  return std::visit([](const auto *type) { return TypeRef{type}; }, ctx.builtin_types().type_of(constant));
 }
 
 // Returns the type of a character constant (C23 6.4.4.4p11-p15).
@@ -44,31 +44,31 @@ const BuiltinType *character_type(LiteralEncoding encoding, const BuiltinTypes &
 }
 
 // Returns the error for a malformed floating constant, located at the invalid suffix if there is one.
-ParseError float_error(const Token &token, const FloatLiteralError &error) {
+ParseError float_error(const Token &token, const FloatingConstantError &error) {
   switch (error.code) {
-  case FloatLiteralErrorCode::InvalidDigits: return error_at(ParseErrorCode::InvalidNumber, token);
-  case FloatLiteralErrorCode::InvalidSuffix:
+  case FloatingConstantErrorCode::InvalidDigits: return error_at(ParseErrorCode::InvalidNumber, token);
+  case FloatingConstantErrorCode::InvalidSuffix:
     return {ParseErrorCode::InvalidFloatSuffix, site_from_offset(token, error.offset), token.text.substr(error.offset)};
-  case FloatLiteralErrorCode::OutOfRange: return error_at(ParseErrorCode::FloatOutOfRange, token);
-  case FloatLiteralErrorCode::UnsupportedFormat: return {ParseErrorCode::UnsupportedFloatFormat, token};
+  case FloatingConstantErrorCode::OutOfRange: return error_at(ParseErrorCode::FloatOutOfRange, token);
+  case FloatingConstantErrorCode::UnsupportedFormat: return {ParseErrorCode::UnsupportedFloatFormat, token};
   }
   PEPP_UNREACHABLE();
 }
 
 // Returns the floating constant denoted by a preprocessing number.
 Expression float_constant(const Token &token, CompileContext &ctx) {
-  const auto literal = parse_float_literal(token.text, ctx.layout(), ctx.options());
-  if (!literal) throw float_error(token, literal.error());
-  const QualifiedType type{ctx.builtin_types().get(literal->kind), {}};
-  return Expression{type, ValueCategory::RValue, token, FloatingConstant{literal->value}};
+  const auto constant = parse_floating_constant(token.text, ctx.layout(), ctx.options());
+  if (!constant) throw float_error(token, constant.error());
+  const QualifiedType type{ctx.builtin_types().get(constant->kind), {}};
+  return Expression{type, ValueCategory::RValue, token, FloatingConstant{constant->value}};
 }
 
 // Returns the integer or floating constant denoted by a preprocessing number.
 Expression number_constant(const Token &token, CompileContext &ctx) {
-  const auto literal = parse_int_literal(token.text, ctx.layout(), ctx.options());
-  if (literal)
-    return Expression{{type_of(*literal, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{literal->value}};
-  else if (literal.error() == IntLiteralError::NotInteger) return float_constant(token, ctx);
+  const auto constant = parse_integer_constant(token.text, ctx.layout(), ctx.options());
+  if (constant)
+    return Expression{{type_of(*constant, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{constant->value}};
+  else if (constant.error() == IntegerConstantError::NotInteger) return float_constant(token, ctx);
   else throw error_at(ParseErrorCode::InvalidNumber, token);
 }
 
@@ -156,7 +156,7 @@ Expression function_name_reference(const Token &token, ParserState &parser) {
 EntityID library_function_entity(IdentID name, const FunctionName &function, ScopedSymbolTable &symbols) {
   if (const auto *declared = symbols.lookup_external_scope(name)) return entity_of(*declared);
   const ParseScope block(symbols);
-  symbols.define(name, function);
+  symbols.declare(name, function);
   return function.entity;
 }
 
@@ -175,9 +175,9 @@ Expression library_function_reference(const Token &token, const BuiltinFunction 
   return reference_to(type, ValueCategory::FunctionDesignator, token, name, function);
 }
 
-// Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects an
-// undeclared identifier, a typedef name (C23 6.5.1p1) and an underspecified identifier inside its own initializer
-// (C23 6.2.1p7).
+// Returns a reference to the identifier's object or function, or an rvalue for its enumeration constant. Rejects a
+// typedef name (C23 6.5.1p1), an underspecified identifier inside its own initializer (C23 6.2.1p7), and an undeclared
+// identifier other than the "__builtin_" name of a library function.
 Expression identifier_reference(const Token &token, ParserState &parser) {
   const auto *identifier = parser.symbols.lookup(token.ident_id());
   const auto *builtin = identifier ? nullptr : find_builtin_function(token.text);

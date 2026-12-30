@@ -46,8 +46,6 @@ struct MachineIR {
   MachineIR(const MachineIR &) = delete;
   MachineIR &operator=(const MachineIR &) = delete;
 
-  // Searches the linked list of attributes for one of the given type.
-  // Must override if you inline an attribute into future IR lines.
   virtual AAttribute *attribute(int type);
 
   // Searches the linked list of attributes for one of the given type.
@@ -68,7 +66,7 @@ struct MachineIR {
   // emitted. 0 is a special case that allows multiple IR lines to share an address, usually in the form of a .BLOCK
   // 0, which is used in macro expansions for handling multiple symbols per line. The default implementation returns
   // nullopt. If a machines address model uses <64 bits, keep only the low-order bits.
-  virtual std::optional<u64> object_size(u64 base_address) const;
+  virtual std::optional<u64> object_code_size(u64 base_address) const;
 
   // Lines nested within this one, such as a macro's expansion. Override if a line contains other lines.
   virtual std::span<MachineIR *const> children() const;

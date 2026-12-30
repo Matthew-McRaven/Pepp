@@ -39,7 +39,7 @@ bool write(const std::string &fname, const std::span<const u8> &data) {
 }
 } // namespace
 
-TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Test custom ELF library, 32-bit", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedGrowableElfLE32;
   SECTION("Create ehdr with custom, read with ELFIO") {
@@ -393,7 +393,7 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:elf][kind:unit][arch:*]") {
   }
 }
 
-TEST_CASE("Test custom ELF library, 64-bit", "[scope:elf][kind:unit][arch:*]") {
+TEST_CASE("Test custom ELF library, 64-bit", "[scope:core][scope:core.formats][kind:unit][arch:*]") {
   using namespace pepp::bts;
   using Packed = PackedElfLE64;
   SECTION("Create ehdr with custom, read with ELFIO") {

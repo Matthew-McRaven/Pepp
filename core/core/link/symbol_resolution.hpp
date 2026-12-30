@@ -101,20 +101,20 @@ private:
 // Decide which symbol of the link each entry of table refers to, and which definition owns each symbol. Follows Ian
 // Lance Taylor's rules for symbol resolution as mold implements them (get_rank and merge_visibility in mold's
 // input-files.cc): a strong definition beats a weak one, which beats a common one; between equals, the earliest in
-// input order wins.
-// Drivers must call this twice. On the first pass, we determine which Lazy archive members should be promoted to live
+// input order wins. Among common ones, the largest wins.
+// If any file is Lazy, drivers must call this twice.
+// On the first pass, we determine which Lazy archive members should be promoted to live
 // (while still gathering all Lazy members' symbols). The second pass should occur after mark_live_objects performed
 // that promotion. Cannot be one pass, otherwise lazy members' undefineds could cause a link that should pass to fail.
 // The alternative is iterating in resolve_symbols until we reach a fixed-point, promoting on-the-fly.
 // files is indexed by file ID and must have table.files() + 1 entries, or this throws std::invalid_argument.
 // Conflicts are added as Errors in input order.
-// TODO: merge common sizes
 // TODO: shared libraries
 ResolvedSymbols resolve_symbols(Diagnostics &diagnostics, const InputSymbols &table,
                                 const std::vector<Liveness> &files);
 
-// For each file, convert Lazy to Live if ResolvedSymbols contains a strong reference to that file.
-// Otherwise, demote Lazy to Excluded. Live and excluded files are unchanged. files is indexed by file ID and must
+// Convert each Lazy file to Live if a Live file needs its definition. A weak undefined symbol needs none. Callers must
+// exclude the files still Lazy afterwards. Live and excluded files are unchanged. files is indexed by file ID and must
 // have table.files() + 1 entries, or this throws std::invalid_argument. This is equivalent to mold's mark_live_objects
 // (passes.cc, input-files.cc)
 void mark_live_objects(const InputSymbols &table, const ResolvedSymbols &symbols, std::vector<Liveness> &files);

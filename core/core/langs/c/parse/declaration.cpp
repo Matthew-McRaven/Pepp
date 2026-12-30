@@ -105,12 +105,10 @@ DefinitionKind definition_of(Cursor &tokens, StorageSpecifier storage, Qualified
 }
 
 // Returns the identifier's kind. Typedef storage takes precedence over a function type.
-OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, QualifiedType type,
-                                 QualifiedType type_as_written, SourceSite site, Linkage linkage, EntityID entity,
-                                 DefinitionKind definition, bool is_noreturn, const EntityAttributes &attributes,
-                                 const ScopedSymbolTable &symbols) {
-  if (specifiers.storage.specifier == StorageSpecifier::Typedef)
-    return TypedefName{type_as_written, site, attributes.deprecated};
+OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, QualifiedType type, SourceSite site,
+                                 Linkage linkage, EntityID entity, DefinitionKind definition, bool is_noreturn,
+                                 const EntityAttributes &attributes, const ScopedSymbolTable &symbols) {
+  if (specifiers.storage.specifier == StorageSpecifier::Typedef) return TypedefName{type, site, attributes.deprecated};
   else if (is_function(type.type)) {
     const bool is_inline = static_cast<bool>(specifiers.function_specifiers.inline_site);
     // A block-scope declaration never rules out an inline definition. A file-scope one must be 'inline' without
@@ -136,7 +134,6 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                       .duration = storage_duration_of(specifiers, symbols),
                       .alignment = specifiers.alignment,
                       .definition = definition,
-                      .type_as_written = type_as_written,
                       .deprecated = attributes.deprecated};
 }
 
@@ -153,7 +150,7 @@ std::span<const Parameter> parameters_of(const Declarator &declarator, CompileCo
 // (C23 6.2.1p7).
 ParsedInitializer parse_underspecified_initializer(ParserState &parser, IdentID name, SourceSite name_site) {
   const HidingScope scope(parser.symbols);
-  parser.symbols.define(name, ObjectName{.site = name_site, .in_own_initializer = true});
+  parser.symbols.declare(name, ObjectName{.site = name_site, .in_own_initializer = true});
   return parse_initializer_without_tags(parser, name_site);
 }
 
@@ -167,9 +164,8 @@ Initializer initialize_declared_object(const ParsedInitializer &parsed, Declarat
   const auto initialized = initialize_object(parsed, object.type, object.duration, specifiers, ctx);
   object.type = initialized.type;
   object.named_constant = initialized.named_constant;
-  symbols.define(declaration.name, object);
+  symbols.declare(declaration.name, object);
   declaration.type = object.type;
-  declaration.type_as_written = ctx.types().adopt_array_size(declaration.type_as_written, object.type.type);
   return initialized.initializer;
 }
 
@@ -187,7 +183,7 @@ std::optional<ParseError> not_initializable_error(const Declaration &declaration
 // Declare an identifier, and return the innermost scope's entry for it.
 const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &declarator,
                                   const DeclarationSpecifiers &specifiers, QualifiedType type,
-                                  QualifiedType type_as_written, DefinitionKind definition, CompileContext &ctx) {
+                                  DefinitionKind definition, CompileContext &ctx) {
   const Token &name = *declarator.name;
   // The noreturn attribute has the meaning of '_Noreturn' (C23 6.7.12.6).
   const bool is_noreturn = specifiers.function_specifiers.noreturn_site ||
@@ -196,8 +192,8 @@ const OrdinaryIdentifier *declare(ScopedSymbolTable &symbols, const Declarator &
   auto entity_attributes = specifiers.attributes.entity;
   entity_attributes.merge(declarator.attributes.entity);
   const auto linkage = declaration_linkage(specifiers, type, name, symbols);
-  const auto identifier = identifier_of(specifiers, type, type_as_written, name, linkage, ctx.next_entity_id(),
-                                        definition, is_noreturn, entity_attributes, symbols);
+  const auto identifier = identifier_of(specifiers, type, name, linkage, ctx.next_entity_id(), definition, is_noreturn,
+                                        entity_attributes, symbols);
   declare_identifier(symbols, name, identifier, ctx);
   return symbols.lookup_innermost(name.ident_id());
 }
@@ -230,8 +226,7 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
   const auto &function_specifiers = specifiers.function_specifiers;
   const bool is_typedef = storage.specifier == StorageSpecifier::Typedef;
   const Token &name = *declarator.name;
-  auto type_as_written = derive_type(specifiers.type, declarator.chunks, parser.ctx);
-  auto type = parser.ctx.types().canonical_type(type_as_written);
+  auto type = derive_type(specifiers.type, declarator.chunks, parser.ctx);
   if (!is_typedef && is_void(type.type)) throw ParseError{ParseErrorCode::VoidObject, name};
   // A function declaration takes no 'thread_local' (C23 6.7.1p4).
   else if (storage.thread_local_site && is_function(type.type))
@@ -257,13 +252,10 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
   if (storage.constexpr_site) {
     if (const auto error = constexpr_type_error(specifiers, type, name)) throw *error;
     else if (!has_initializer) throw error_at(ParseErrorCode::ConstexprRequiresInitializer, name);
-    else {
-      type = constexpr_object_type_of(type, parser.ctx);
-      type_as_written = constexpr_object_type_of(type_as_written, parser.ctx);
-    }
+    else type = constexpr_object_type_of(type, parser.ctx);
   }
   if (const auto error = variably_modified_error(specifiers, type, name, parser.symbols)) throw *error;
-  if (is_typedef) type_as_written = {parser.ctx.types().make_typedef(name.ident_id(), type_as_written, name), {}};
+  if (is_typedef) type = parser.ctx.types().make_typedef(name.ident_id(), type, name);
 
   const auto definition =
       definition_of(parser.tokens, storage.specifier, type, declarator, parser.symbols, has_initializer);
@@ -272,7 +264,7 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
                                                 : AttributeSubject::Object;
   report_misplaced_attributes(specifiers.attributes, subject, parser.ctx);
   report_misplaced_attributes(declarator.attributes, subject, parser.ctx);
-  const auto *entry = declare(parser.symbols, declarator, specifiers, type, type_as_written, definition, parser.ctx);
+  const auto *entry = declare(parser.symbols, declarator, specifiers, type, definition, parser.ctx);
   if (is_typedef) return nullptr;
   // A tentative definition with internal linkage (C23 6.9.2p3), or an object with no linkage and no initializer (C23
   // 6.7p8), must have a complete type.
@@ -286,7 +278,6 @@ Declaration *declare_declarator(ParserState &parser, const DeclarationSpecifiers
     return &declarations.emplace_back(Declaration{
         .name = name.ident_id(),
         .type = type,
-        .type_as_written = type_as_written,
         .storage = storage_class_of(storage.specifier),
         .linkage = linkage_of(*entry),
         .type_site = specifiers.type_site,

@@ -70,7 +70,7 @@ std::string_view int_kind_name(IntKind kind) noexcept {
 }
 
 // Returns the suffix that gives an integer constant the promoted type (e.g., UL).
-std::string_view literal_suffix(const DataLayout &layout, IntKind kind) noexcept {
+std::string_view integer_suffix(const DataLayout &layout, IntKind kind) noexcept {
   switch (kind) {
   // An unsigned type narrower than int promotes to int.
   case IntKind::UChar: [[fallthrough]];
@@ -98,7 +98,7 @@ struct IntegerTypeMacros {
     define_object_like_macro(ctx, macros, fmt::format("__{}_{}__", type, property), body);
   }
   void define_max(std::string_view type, IntKind kind) {
-    define(type, "MAX", fmt::format("{:#x}{}", layout.max_value(kind), literal_suffix(layout, kind)));
+    define(type, "MAX", fmt::format("{:#x}{}", layout.max_value(kind), integer_suffix(layout, kind)));
   }
   void define_width(std::string_view type, IntKind kind) {
     define(type, "WIDTH", fmt::to_string(layout.int_spec(kind).size * 8));
@@ -117,7 +117,7 @@ struct IntegerTypeMacros {
   }
   // Defines a macro adding the type's suffix to a constant (e.g., __INT64_C).
   void define_constant(std::string_view type, IntKind kind) {
-    const auto suffix = literal_suffix(layout, kind);
+    const auto suffix = integer_suffix(layout, kind);
     const auto paste = suffix.empty() ? "" : " ## ";
     define_function_like_macro(ctx, macros, fmt::format("__{}_C(c) c{}{}", type, paste, suffix));
   }

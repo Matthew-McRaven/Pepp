@@ -32,10 +32,10 @@ namespace pepp::tc::c {
 namespace {
 // Returns the address of a new slot for the entity's object.
 tac::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
-                      u8 alignment) {
-  const tac::Ref slot = create_slot(state, name, layout, alignment);
+                      u32 alignment) {
+  const StackSlot slot = create_slot(state, name, layout, alignment);
   state.slots.emplace(entity, slot);
-  return slot;
+  return slot.address;
 }
 
 // Stores a non-constant element of an initializer list at its offset in the object.
@@ -77,13 +77,15 @@ void lower_local_alloca(FunctionState &state, const Declaration &declaration) {
   if (state.module_state.debug_info) state.module_state.debug_info->append_local(declaration);
 }
 
-// Appends a temporary holding the address of the record to the entry block. If the parameter is named, the temporary is
-// its slot, with no alloc or store.
+// Appends a temporary holding the address of the record to the entry block, and gives a named parameter a slot.
 void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
   const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
   const tac::Ref address =
       state.builder.append_block_param(state.entry, pointer, state.module_state.intern_name(parameter.name));
-  if (parameter.entity) state.slots.emplace(parameter.entity, address);
+  if (parameter.entity) {
+    const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
+    state.slots.emplace(parameter.entity, align_record(state, slot_name, address, parameter.type.type, parameter.site));
+  }
 }
 } // namespace
 
@@ -108,12 +110,34 @@ void lower_parameter_type(FunctionState &state, const Parameter &parameter) {
   lower_variably_modified_type(state, type, parameter.typeof_operand);
 }
 
-tac::Ref create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u8 alignment) {
+StackSlot create_slot(FunctionState &state, bts::StringID name, const ObjectLayout &layout, u32 alignment) {
   const tac::ValueClass pointer = tac::pointer_class(state.layout()).value();
-  tac::Ins alloc = state.builder.new_alloc(pointer, layout.size, std::max<u32>(layout.align, alignment), name);
+  alignment = std::max(layout.align, alignment);
+  // C23 6.2.8p3 lets us choose the storage durations supporting an alignment above max_align. For automatic objects, we
+  // round an address up, since aligning the stack pointer needs a frame pointer.
+  const u32 memory_alignment = std::min<u32>(alignment, state.layout().max_align);
+  const u32 padding = alignment - memory_alignment;
+  tac::Ins alloc = state.builder.new_alloc(pointer, layout.size + padding, memory_alignment, name);
   alloc.set_location(state.builder.current_location());
   state.allocs.push_back(alloc);
-  return alloc.to;
+  if (padding == 0) return {.address = alloc.to, .memory = alloc.to};
+
+  // A jump may skip the declaration, so round in the entry block, on the prologue's line.
+  auto rounding = create_align_up(state, alloc.to, alignment);
+  if (alloc.location())
+    for (tac::Ins &instruction : rounding)
+      instruction.set_location(
+          state.fn.get_location(state.fn.locations[tac::Function::prologue_location.value].source));
+  state.roundings.push_back(rounding);
+  return {.address = rounding.back().to, .memory = alloc.to, .alignment = alignment};
+}
+
+StackSlot align_record(FunctionState &state, bts::StringID name, tac::Ref address, TypeRef type, SourceSite site) {
+  const auto layout = complete_object_layout(type, state.layout());
+  if (layout.align <= state.layout().max_align) return {.address = address, .memory = address};
+  const StackSlot slot = create_slot(state, name, layout, 0);
+  append_aggregate_copy(state, address, slot.address, {type}, site);
+  return slot;
 }
 
 tac::Ref lower_compound_literal(FunctionState &state, const Expression &expression) {

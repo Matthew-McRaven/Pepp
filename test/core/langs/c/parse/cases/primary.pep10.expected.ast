@@ -61,25 +61,25 @@ TranslationUnit
 | |-Parameter <30:19> 'n' #20 'int'
 | `-CompoundStatement
 |   |-DeclarationStatement <31:3>
-|   | |-Declaration <31:21> 'list' #22 'void *' linkage=none duration=automatic definition
-|   | `-Declaration <31:27> 'copy' #23 'void *' linkage=none duration=automatic definition
+|   | |-Declaration <31:21> 'list' #22 '__builtin_va_list':'void *' linkage=none duration=automatic definition
+|   | `-Declaration <31:27> 'copy' #23 '__builtin_va_list':'void *' linkage=none duration=automatic definition
 |   |-ExpressionStatement <32:3>
 |   | `-VaStartExpression <32:3> 'void'
-|   |   `-IdentifierReference <32:22> 'void *' lvalue 'list' #22
+|   |   `-IdentifierReference <32:22> '__builtin_va_list':'void *' lvalue 'list' #22
 |   |-ExpressionStatement <33:3>
 |   | `-VaStartExpression <33:3> 'void'
-|   |   `-IdentifierReference <33:22> 'void *' lvalue 'list' #22
+|   |   `-IdentifierReference <33:22> '__builtin_va_list':'void *' lvalue 'list' #22
 |   |-ExpressionStatement <34:3>
 |   | `-VaCopyExpression <34:3> 'void'
-|   |   |-IdentifierReference <34:21> 'void *' lvalue 'copy' #23
-|   |   `-Conversion <34:27> 'void *' <implicit>
-|   |     `-IdentifierReference <34:27> 'void *' lvalue 'list' #22
+|   |   |-IdentifierReference <34:21> '__builtin_va_list':'void *' lvalue 'copy' #23
+|   |   `-Conversion <34:27> '__builtin_va_list':'void *' <implicit>
+|   |     `-IdentifierReference <34:27> '__builtin_va_list':'void *' lvalue 'list' #22
 |   |-ExpressionStatement <35:3>
 |   | `-VaArgExpression <35:3> 'const long *'
-|   |   `-IdentifierReference <35:20> 'void *' lvalue 'copy' #23
+|   |   `-IdentifierReference <35:20> '__builtin_va_list':'void *' lvalue 'copy' #23
 |   `-ExpressionStatement <36:3>
 |     `-VaEndExpression <36:3> 'void'
-|       `-IdentifierReference <36:20> 'void *' lvalue 'copy' #23
+|       `-IdentifierReference <36:20> '__builtin_va_list':'void *' lvalue 'copy' #23
 |-Declaration <40:10> 'own_name' #24 'unsigned int (void)' linkage=external definition
 | `-CompoundStatement
 |   `-ReturnStatement <40:27>

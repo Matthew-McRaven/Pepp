@@ -74,13 +74,11 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   auto entity_attributes = specifiers.attributes.entity;
   entity_attributes.merge(declarator.attributes.entity);
   entity_attributes.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);
-  const auto [type_as_written, variable_length_array] =
-      derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
-  Parameter parameter{.type = parser.ctx.types().canonical_type(type_as_written),
+  const auto [type, variable_length_array] = derive_parameter_type(specifiers.type, declarator.chunks, parser.ctx);
+  Parameter parameter{.type = type,
                       .site = start,
                       .variable_length_array = variable_length_array,
-                      .typeof_operand = specifiers.typeof_operand,
-                      .type_as_written = type_as_written};
+                      .typeof_operand = specifiers.typeof_operand};
   if (!declarator.name) return parameter;
 
   const Token &name = *declarator.name;
@@ -90,13 +88,13 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   parameter.name = name.ident_id();
   parameter.site = name;
   parameter.entity = parser.ctx.next_entity_id();
-  parser.symbols.define(name.ident_id(), ObjectName{.type = parameter.type,
-                                                    .site = name,
-                                                    .linkage = Linkage::None,
-                                                    .storage = storage,
-                                                    .entity = parameter.entity,
-                                                    .duration = StorageDuration::Automatic,
-                                                    .deprecated = entity_attributes.deprecated});
+  parser.symbols.declare(name.ident_id(), ObjectName{.type = parameter.type,
+                                                     .site = name,
+                                                     .linkage = Linkage::None,
+                                                     .storage = storage,
+                                                     .entity = parameter.entity,
+                                                     .duration = StorageDuration::Automatic,
+                                                     .deprecated = entity_attributes.deprecated});
   return parameter;
 }
 

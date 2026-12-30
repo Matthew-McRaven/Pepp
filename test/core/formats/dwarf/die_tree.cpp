@@ -22,7 +22,8 @@
 
 using namespace pepp::bts;
 
-TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
+TEST_CASE("DWARF compilation units written from a tree",
+          "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
   using enum Tags;
   using enum AttributeNames;
   using enum AttributeForms;
@@ -37,19 +38,22 @@ TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.fo
   const auto function = tree.append_child(tree.root(), DW_TAG_subprogram);
   const auto a = tree.append_child(record, DW_TAG_member), b = tree.append_child(record, DW_TAG_member);
   tree.append_attribute(head, DW_AT_type, DW_FORM_ref4, record);
-  tree.append_attribute(head, DW_AT_location, DW_FORM_exprloc, SymbolAddress{"head", 0x0102});
+  tree.append_attribute(head, DW_AT_location, DW_FORM_exprloc, SectionedAddress{"head", 0x0102});
   for (const auto member : {a, b}) tree.append_attribute(member, DW_AT_type, DW_FORM_ref4, pointer);
   tree.append_attribute(pointer, DW_AT_type, DW_FORM_ref4, record);
-  tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SymbolAddress{"f"});
+  tree.append_attribute(function, DW_AT_low_pc, DW_FORM_addr, SectionedAddress{"f"});
   tree.append_attribute(function, DW_AT_frame_base, DW_FORM_exprloc, FrameBase{"f"});
   const auto parameter = tree.append_child(function, DW_TAG_formal_parameter);
   tree.append_attribute(parameter, DW_AT_location, DW_FORM_exprloc, FrameObject{"f", 1, -4});
+  const auto aligned = tree.append_child(function, DW_TAG_variable);
+  tree.append_attribute(aligned, DW_AT_location, DW_FORM_exprloc,
+                        FrameObject{.function = "f", .index = 2, .offset = -20, .alignment = 16});
   tree.append_attribute(tree.root(), DW_AT_stmt_list, DW_FORM_sec_offset, SectionOffset{".debug_line", 6});
   CHECK_THROWS_AS(tree.append_attribute(head, DW_AT_name, DW_FORM_ref4, "head"), std::logic_error);
 
   const AbbreviationSet abbreviations(tree);
   // Members a and b share an abbreviation.
-  CHECK(abbreviations.abbreviations().size() == 7);
+  CHECK(abbreviations.abbreviations().size() == 8);
   CHECK(&abbreviations[a] == &abbreviations[b]);
 
   BlockStorage abbrev, info;
@@ -64,8 +68,8 @@ TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.fo
   const CompileUnitReader<E> reader(section(info), section(abbrev));
   std::vector<DebugInfoEntry> entries;
   for (const auto &entry : reader.unit(unit_offset).value()) entries.push_back(entry.value());
-  // Prefix order is the unit, head, the record, its two members, the pointer, the function and its parameter.
-  REQUIRE(entries.size() == 8);
+  // Prefix order is the unit, head, the record, its two members, the pointer, the function, its parameter and a local.
+  REQUIRE(entries.size() == 9);
   CHECK(entries[4].depth == 2);
   const auto type_of = [&](const DebugInfoEntry &entry) { return unit_offset + entry.find(DW_AT_type)->number; };
   CHECK(type_of(entries[1]) == entries[2].offset);
@@ -79,6 +83,10 @@ TEST_CASE("DWARF compile units written from a tree", "[scope:core][scope:core.fo
   using enum Operations;
   CHECK(expression(entries[6], DW_AT_frame_base) == std::vector<u8>{std::to_underlying(DW_OP_call_frame_cfa)});
   CHECK(expression(entries[7], DW_AT_location) == std::vector<u8>{std::to_underlying(DW_OP_fbreg), 0x7C});
+  // DW_OP_fbreg adds 15 to the offset, and DW_OP_and clears the low 4 bits.
+  CHECK(expression(entries[8], DW_AT_location) == std::vector<u8>{std::to_underlying(DW_OP_fbreg), 0x7B,
+                                                                  std::to_underlying(DW_OP_consts), 0x70,
+                                                                  std::to_underlying(DW_OP_and)});
 
   REQUIRE(fields.addresses.size() == 2);
   CHECK(fields.addresses[0].second.symbol == "head");

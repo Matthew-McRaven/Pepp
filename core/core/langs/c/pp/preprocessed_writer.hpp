@@ -46,7 +46,7 @@
 
 namespace pepp::tc::c {
 
-// Formats preprocessed tokens as C source text, adding #line markers when the caller asks for them.
+// Formats preprocessed tokens as C source text, with optional GNU linemarkers (e.g., # 5 "a.c").
 class PreprocessedWriter {
 public:
   PreprocessedWriter(const CompileContext &ctx, bool line_markers) : _ctx(ctx), _line_markers(line_markers) {}

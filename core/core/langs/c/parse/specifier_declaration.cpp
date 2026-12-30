@@ -128,13 +128,13 @@ std::optional<SpecifierValue> next_specifier(ParserState &parser, Specifiers &pr
   else return std::nullopt;
 }
 
-// Consume the parenthesized operand after a typeof operator, and return its type as written and any evaluated operand
-// (C23 6.7.2.5p4). Callers must consume the keyword first.
+// '(' (<expression> | <type-name>) ')' (C23 6.7.2.5)
+// Returns the type and any evaluated expression. Callers must consume the typeof keyword first.
 BaseType parse_typeof_operand(ParserState &parser) {
   const Token &keyword = *parser.tokens.matched().back();
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     const auto name = parse_parenthesized_type_name(parser);
-    return BaseType{.type = name.type_as_written, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
+    return BaseType{.type = name.type, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
   }
   const auto operand = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
@@ -149,15 +149,15 @@ BaseType parse_typeof_operand(ParserState &parser) {
 // Apply a deprecated attribute to the tag, and a nodiscard one to a defined type. Callers must not pass a tag
 // reference.
 void mark_tag(ScopedSymbolTable &symbols, const TagSpecifier &specifier, const AttributeSpecifiers &attributes) {
-  const auto *record = std::get_if<const RecordType *>(&specifier.type);
-  const IdentID tag = record ? (*record)->tag() : std::get<const EnumType *>(specifier.type)->tag();
+  const auto *record = get_as<RecordType>(specifier.type);
+  const IdentID tag = record ? record->tag() : cast_as<EnumType>(specifier.type).tag();
   // GCC ignores warn_unused_result on a type.
   if (specifier.use == TagUse::Definition && attributes.contains(StandardAttribute::Nodiscard))
     symbols.set_nodiscard(specifier.type, attributes.entity.nodiscard);
   if (!tag || !attributes.entity.deprecated) return;
   auto declared = *symbols.lookup_innermost_tag(tag);
   if (!declared.deprecated) declared.deprecated = attributes.entity.deprecated;
-  symbols.define_tag(tag, declared);
+  symbols.declare_tag(tag, declared);
 }
 
 // <struct-or-union-specifier> | <enum-specifier> (C23 6.7.2.1, 6.7.2.2)
@@ -231,8 +231,7 @@ Specifiers parse_specifiers(ParserState &parser) {
     }
   }
   // The attributes after the specifiers appertain to their type (C23 6.7p9).
-  const bool gives_function_type =
-      result.type && is_function(parser.ctx.types().desugared_type(result.type->type).type);
+  const bool gives_function_type = result.type && is_function(result.type->type.type);
   report_misplaced_attributes(parse_attribute_specifier_sequence(parser.tokens, parser.ctx),
                               gives_function_type ? AttributeSubject::FunctionType : AttributeSubject::OtherType,
                               parser.ctx);
@@ -542,7 +541,7 @@ std::optional<ParseError> underaligned_error(const DeclarationSpecifiers &specif
 }
 
 bool declares_enum_without_enumerator_list(const DeclarationSpecifiers &specifiers) {
-  return std::holds_alternative<const EnumType *>(specifiers.type.type) && specifiers.tag_use == TagUse::Declaration;
+  return get_as<EnumType>(specifiers.type.type) && specifiers.tag_use == TagUse::Declaration;
 }
 
 bool declares_or_defines_tag(const DeclarationSpecifiers &specifiers) {
@@ -556,8 +555,8 @@ std::optional<ParseError> constexpr_tag_error(const DeclarationSpecifiers &speci
 }
 
 bool defines_untagged_record(const DeclarationSpecifiers &specifiers) {
-  const auto *record = std::get_if<const RecordType *>(&specifiers.type.type);
-  return record && !(*record)->tag() && specifiers.tag_use == TagUse::Definition;
+  const auto *record = get_as<RecordType>(specifiers.type.type);
+  return record && !record->tag() && specifiers.tag_use == TagUse::Definition;
 }
 
 DeclarationSpecifiers parse_declaration_specifiers(ParserState &parser) {

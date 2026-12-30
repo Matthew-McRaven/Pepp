@@ -17,7 +17,9 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
+#include "core/compile/ir_tac/ins.hpp"
 #include "core/compile/ir_tac/operation.hpp"
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/langs/c/ast/expression.hpp"
@@ -26,17 +28,19 @@
 
 namespace pepp::tc::c {
 
-// Appends the code computing an rvalue of integer, pointer or void type, and returns the Ref holding the result, or the
-// null Ref for void. For a record assignment, call, comma operation or '?:', the Ref holds the address of the record.
+// Appends the code computing an rvalue of integer, pointer, void or record type, and returns the Ref holding it. The
+// Ref is null for void, and holds the address of a record.
 tac::Ref lower_expression(FunctionState &state, const Expression &expression);
 
 // Returns the Ref of a value, loading a scalar lvalue (C23 6.3.2.1p2). A record or array needs lower_any_expression().
 tac::Ref lower_lvalue_conversion(FunctionState &state, const Expression &operand);
 
-// Returns the address of a record expression's value. An lvalue yields its own address, not that of a copy.
+// Returns the address of a record expression's value. An lvalue yields its own address, not that of a copy. The memory
+// of a call's result or a va_arg is aligned to at most max_align.
 tac::Ref lower_record_value(FunctionState &state, const Expression &expression);
 
-// Returns the Ref of a scalar's value, the null Ref for void, or the address of a record or a discarded array lvalue.
+// Returns the Ref of a scalar's value, the null Ref for void, or the address of a record, function or discarded array
+// lvalue.
 tac::Ref lower_any_expression(FunctionState &state, const Expression &expression);
 
 tac::Ref symbol_address(FunctionState &state, bts::StringID symbol);
@@ -45,6 +49,9 @@ LowerError unimplemented(const Expression &expression);
 
 // Appends an addition of a constant byte offset to an address, and returns its Ref. An offset of 0 appends nothing.
 tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset);
+
+// Returns the instructions rounding an address up to a multiple of an alignment. The last one defines the result.
+std::array<tac::Ins, 2> create_align_up(FunctionState &state, tac::Ref address, u32 alignment);
 
 // Appends a blit copying a record or array. A blit has no flags, so the type must not be volatile.
 void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref destination, QualifiedType type,

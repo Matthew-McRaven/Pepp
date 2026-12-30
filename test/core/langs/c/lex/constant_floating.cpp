@@ -15,17 +15,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <catch/catch.hpp>
+#include "core/langs/c/lex/constant_floating.hpp"
 #include <array>
+#include <catch/catch.hpp>
 #include <limits>
 #include <string_view>
-#include "core/langs/c/lex/literal_float.hpp"
 
-TEST_CASE("C floating literals take their type and rounding from the suffix and target",
+TEST_CASE("C floating constants take their type and rounding from the suffix and target",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
   using namespace pepp::tc;
   using namespace pepp::tc::c;
-  using enum FloatLiteralErrorCode;
+  using enum FloatingConstantErrorCode;
   const CompileOptions c23;
   CompileOptions c17;
   c17.std = LangStandard::C17;
@@ -56,27 +56,27 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
     };
     for (const auto &[text, value, kind] : cases) {
       CAPTURE(text);
-      const auto literal = parse_float_literal(text, rv32_data_layout(), c23);
-      REQUIRE(literal);
-      CHECK(literal->value == value);
-      CHECK(literal->kind == kind);
+      const auto constant = parse_floating_constant(text, rv32_data_layout(), c23);
+      REQUIRE(constant);
+      CHECK(constant->value == value);
+      CHECK(constant->kind == kind);
     }
   }
 
   SECTION("the layout picks the format") {
     auto layout = pep10_data_layout();
     layout.double_t = {4, 4};
-    CHECK(parse_float_literal("0.1", layout, c23)->value == static_cast<double>(0.1f));
+    CHECK(parse_floating_constant("0.1", layout, c23)->value == static_cast<double>(0.1f));
     layout.ldouble_t = {16, 16};
-    CHECK(parse_float_literal("1.0L", layout, c23).error().code == UnsupportedFormat);
+    CHECK(parse_floating_constant("1.0L", layout, c23).error().code == UnsupportedFormat);
   }
 
   SECTION("malformed text reports where it goes wrong") {
     const auto layout = pep10_data_layout();
     const auto error = [&](std::string_view text, const CompileOptions &options) {
-      const auto literal = parse_float_literal(text, layout, options);
-      REQUIRE_FALSE(literal);
-      return literal.error();
+      const auto constant = parse_floating_constant(text, layout, options);
+      REQUIRE_FALSE(constant);
+      return constant.error();
     };
     // An invalid suffix reports its own offset. A decimal constant needs a point or an exponent, and a
     // separator is a C23 feature.
@@ -87,6 +87,6 @@ TEST_CASE("C floating literals take their type and rounding from the suffix and 
     CHECK(error("1'000.5", c17).code == InvalidDigits);
     CHECK(error("1e999", c23).code == OutOfRange);
     CHECK(error("1e39f", c23).code == OutOfRange);
-    CHECK(parse_float_literal("1e39", layout, c23));
+    CHECK(parse_floating_constant("1e39", layout, c23));
   }
 }

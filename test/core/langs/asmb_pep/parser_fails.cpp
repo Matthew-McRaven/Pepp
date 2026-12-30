@@ -34,11 +34,14 @@ TEST_CASE("Pepp ASM parser errors",
   pepp::tc::asmb::Context ctx;
   SECTION("One error on the second line") {
     const auto [source, message] = GENERATE(table<const char *, std::string>({
-        {"\nadda", to_string(NullaryError::Argument_Missing)},
+        {"\nadda", to_string(NullaryError::Operand_Missing)},
         // TODO: would like to recognize invalid integers in lexer but reject them in parser.
         {"\nadda 0b10000,i", to_string(NullaryError::AddressingMode_Required)},
         {"\nadda 0bo10000,i", to_string(NullaryError::AddressingMode_Required)},
         {"\n .ALIGN 3", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ALIGN 0", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ALIGN 0x10000", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
+        {"\n .ALIGN 0x10002", to_string(NullaryError::Argument_ExpectedPowerOfTwo)},
         {"\n .ASCII 3", to_string(NullaryError::Argument_ExpectedString)},
         {"\n .EXPORT 3", to_string(NullaryError::Argument_ExpectedIdentifier)},
         {"\ndone: .END", to_string(NullaryError::SymbolDeclaration_Forbidden)},
@@ -52,7 +55,7 @@ TEST_CASE("Pepp ASM parser errors",
         {"\n adda 10", to_string(NullaryError::AddressingMode_Required)},
         {"\n adda 10,j", to_string(NullaryError::AddressingMode_Invalid)},
         {"\n adda 10,", to_string(NullaryError::AddressingMode_Missing)},
-        {"\nadda *3,i", to_string(NullaryError::Argument_Missing)}, // * cannot start an operand
+        {"\nadda *3,i", to_string(NullaryError::Operand_Missing)}, // * cannot start an operand
         {"\nadda -,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
         {"\nadda 1 + ,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Syntax_ExpectedOperand))},
         {"\nadda 1 / 0,i", to_string(UnaryError::Expression_Invalid, to_string(ExprError::Evaluation_DivisionByZero))},

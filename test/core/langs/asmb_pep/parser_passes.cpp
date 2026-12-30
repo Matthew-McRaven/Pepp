@@ -183,6 +183,7 @@ TEST_CASE("Pepp ASM parser directives", "[scope:core][scope:core.langs][level:as
 
   SECTION(".ALIGN") {
     CHECK(parse_line<AlignDirective, Parser>(ctx, ".ALIGN 1")->which == AlignDirective::Which::ByteCount);
+    CHECK(parse_line<AlignDirective, Parser>(ctx, ".ALIGN 32768")->which == AlignDirective::Which::ByteCount);
     CHECK(parse_line<AlignDirective, Parser>(ctx, "s: .ALIGN 4")->which == AlignDirective::Which::ByteCount);
   }
 

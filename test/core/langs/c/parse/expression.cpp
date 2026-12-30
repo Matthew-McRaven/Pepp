@@ -107,7 +107,7 @@ TEST_CASE("C parser declares __func__ only inside functions, as an array",
 
 TEST_CASE("C parser diagnoses invalid uses of the variadic built-ins",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
-  check_messages("void fixed(__builtin_va_list ap) { __builtin_va_start(ap); }\n"
+  check_messages("typedef short s16; void fixed(__builtin_va_list ap) { __builtin_va_start(ap); }\n"
                  "void f(const __builtin_va_list constant, __builtin_va_list ap, int n, ...) {\n"
                  "  __builtin_va_end(n);\n"
                  "  __builtin_va_end((void *)0);\n"
@@ -115,12 +115,12 @@ TEST_CASE("C parser diagnoses invalid uses of the variadic built-ins",
                  "  __builtin_va_copy(ap, n);\n"
                  "  __builtin_va_arg(ap, void);\n"
                  "  __builtin_va_arg(ap, int[2]);\n"
-                 "  __builtin_va_arg(ap, short);\n"
+                 "  __builtin_va_arg(ap, s16);\n"
                  "}\n",
                  VaStartInFixedFunction, to_string(NotVaList, "__builtin_va_end"),
                  to_string(NotVaList, "__builtin_va_end"), to_string(NotVaList, "__builtin_va_arg"), InvalidAssignment,
                  InvalidVaArgType, InvalidVaArgType,
-                 std::string{"'short' is promoted to 'int' when passed through '...'"});
+                 std::string{"'s16' {aka 'short'} is promoted to 'int' when passed through '...'"});
 }
 
 TEST_CASE("C parser diagnoses invalid uses of __builtin_offsetof",

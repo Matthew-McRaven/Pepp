@@ -50,14 +50,14 @@ TEST_CASE("New Pep/9 architecture definition matches old definitions",
     }
   }
   SECTION("Opcode planes") {
-    STATIC_REQUIRE(pep::pep9::opcode_plane[0x31].opcode == B::NONUNARY_TRAP);
+    STATIC_REQUIRE(pep::pep9::opcode_plane[0x31].behavior == B::NONUNARY_TRAP);
     for (int it = 0; it < 256; it++) {
       INFO("opcode " << it);
       const auto &now = pep::pep9::opcode_plane[it];
       const auto &old = Old::opcode_plane[it];
-      // Non-unary traps fetch their operand specifier as immediate, and the OS rejects modes the trap does not
+      // Nonunary traps fetch their operand specifier as immediate, and the OS rejects modes the trap does not
       // support. The old plane decodes modes, and marks DECI's unsupported ones invalid.
-      if (now.opcode == B::NONUNARY_TRAP) {
+      if (now.behavior == B::NONUNARY_TRAP) {
         CHECK(now.addr_mode == pep::AddrMode::I);
         CHECK((old.behavior == B::NONUNARY_TRAP || old.behavior == B::INVALID));
         continue;
@@ -72,8 +72,8 @@ TEST_CASE("New Pep/9 architecture definition matches old definitions",
         default: return behavior;
         }
       };
-      CHECK(generic(now.opcode) == old.behavior);
-      if (now.opcode == B::INVALID) continue;
+      CHECK(generic(now.behavior) == old.behavior);
+      if (now.behavior == B::INVALID) continue;
       CHECK(now.addr_mode == old.addr);
       if (now.target != pep::Register::INVALID) CHECK(static_cast<u8>(now.target) == old.target);
     }
