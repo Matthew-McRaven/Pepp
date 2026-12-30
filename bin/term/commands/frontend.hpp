@@ -16,10 +16,14 @@
  */
 #pragma once
 
+#include <CLI11.hpp>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/arch/riscv/isa/rv_extensions.hpp"
+#include "core/architectures.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/diagnostic/format.hpp"
 #include "core/compile/diagnostic/severity.hpp"
@@ -32,8 +36,25 @@ struct Module;
 
 namespace term {
 
-// Returns the layout for a -march value. If there is none, prints an error and returns nullopt.
-std::optional<pepp::tc::DataLayout> parse_march(std::string_view march);
+struct TargetOptions {
+  std::string march = "pep10";
+  // Empty if -mabi is omitted.
+  std::string mabi;
+};
+void add_target_options(CLI::App &command, TargetOptions &options);
+void add_mabi_option(CLI::App &command, std::string &mabi);
+
+struct Target {
+  pepp::tc::DataLayout layout;
+  // The Pep targets ignore the extensions.
+  riscv::Extensions extensions = riscv::Extensions::I;
+};
+// Like riscv::parse_isa_string, but also accepts rv32 and returns the error as a message.
+std::expected<riscv::Extensions, std::string> parse_riscv_march(std::string_view march);
+// Rejects a -mabi that does not fit the architecture.
+std::expected<void, std::string> check_mabi(pepp::Architecture arch, std::string_view mabi);
+// If an option is invalid, prints an error and returns nullopt.
+std::optional<Target> parse_target(const TargetOptions &options);
 // Reads an IL file into the module. A file's target must match -march, and a file without one takes that layout.
 bool parse_tac(pepp::tc::tac::Module &module, pepp::tc::support::SourceFileTable &sources, std::string_view input_file,
                std::string_view march);

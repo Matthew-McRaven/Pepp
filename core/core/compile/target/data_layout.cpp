@@ -134,8 +134,7 @@ DataLayout rv32_data_layout() noexcept {
 
 std::optional<DataLayout> find_data_layout(std::string_view name) noexcept {
   if (name == pep10_target) return pep10_data_layout();
-  else if (name.starts_with(rv32_target) && !name.substr(rv32_target.size()).starts_with('e'))
-    return rv32_data_layout();
+  else if (name == rv32_target) return rv32_data_layout();
   return std::nullopt;
 }
 

@@ -24,6 +24,7 @@
 #include <vector>
 #include "../../shared.hpp"
 #include "../../task.hpp"
+#include "../frontend.hpp"
 #include "../name_value.hpp"
 #include "core/architectures.hpp"
 #include "core/driver/asmb_driver.hpp"
@@ -41,8 +42,6 @@ public:
     bool format_source_enable = false;
     pepp::tc::ListingOptions listing_options = {};
     pepp::Architecture arch = pepp::Architecture::NO_ARCH;
-    // The -march part of  after the family prefix, e.g. "imc" for "rv32imc"; empty for Pep
-    std::string arch_variant = "";
     // Symbols defined with --symdef, in command-line order.
     std::vector<std::pair<std::string, u32>> symdefs;
   };
@@ -75,13 +74,15 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
   static AsTask::PEP9Options pep9_opts;
   static AsTask::ArchOptions arch_opts;
   static std::string a_text;
-  static std::string march_text;
+  static std::string march_text, mabi_text;
   static std::vector<std::string> symdef_text;
   static auto as_clone = app.add_subcommand("as", "GNU as-compatible assembler")->alias("pas");
   as_clone->allow_non_standard_option_names();
   static const auto march_opt =
-      as_clone->add_option("-march", march_text, "Target architecture (e.g., rv32imc, pep10, pep9)")
-          ->option_text("<arch>");
+      as_clone->add_option("-march", march_text, "Target architecture (e.g., rv32i, pep10, pep9)")
+          ->option_text("<arch>")
+          ->take_last();
+  term::add_mabi_option(*as_clone, mabi_text);
   static const auto a_opts = as_clone
                                  ->add_option("-a", a_text,
                                               "Turn on listings, sub-options:\n"
@@ -131,12 +132,15 @@ void registerAs(auto &app, task_factory_t &task, detail::SharedFlags &flags) {
     opts.listing_enable = a_opts->count() > 0;
     // Handle -march
     using PA = pepp::Architecture;
-    if (march_text.rfind("rv32", 0) == 0) {
+    if (march_text.starts_with("rv")) {
+      if (const auto extensions = term::parse_riscv_march(march_text); !extensions)
+        throw CLI::ValidationError("error: " + extensions.error());
       opts.arch = PA::RISCV;
-      opts.arch_variant = march_text.substr(4);
     } else if (march_text.rfind("pep10", 0) == 0) opts.arch = PA::PEP10;
     else if (march_text.rfind("pep9", 0) == 0) opts.arch = PA::PEP9;
     else if (march_text.rfind("pep8", 0) == 0) opts.arch = PA::PEP8;
+    if (const auto checked = term::check_mabi(opts.arch, mabi_text); !checked)
+      throw CLI::ValidationError("error: " + checked.error());
     if (opts.arch == PA::RISCV) arch_opts = rv_opts;
     else if (opts.arch == PA::PEP9) arch_opts = pep9_opts;
     else arch_opts = pep_opts;

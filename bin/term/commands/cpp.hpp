@@ -21,6 +21,7 @@
 #include <string>
 #include "../shared.hpp"
 #include "../task.hpp"
+#include "frontend.hpp"
 #include "preprocessor_options.hpp"
 
 class CppTask : public Task {
@@ -28,7 +29,7 @@ public:
   struct Options {
     std::string input_file;
     std::string output_file = "-";
-    std::string march = "pep10";
+    term::TargetOptions target;
     term::PreprocessorOptions preprocessor;
   };
 

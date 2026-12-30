@@ -26,6 +26,7 @@
 #include "../shared.hpp"
 #include "../task.hpp"
 #include "core/compile/backend/codegen_options.hpp"
+#include "frontend.hpp"
 #include "pass_options.hpp"
 #include "preprocessor_options.hpp"
 
@@ -59,7 +60,7 @@ public:
     std::string ast_file;
     std::string tac_file;
     std::string asm_file;
-    std::string march = "pep10";
+    term::TargetOptions target;
     term::PreprocessorOptions preprocessor;
     // Set by --max-allocs-per-node. If unset, the optimization level chooses the limit.
     std::optional<std::size_t> max_assignments;
