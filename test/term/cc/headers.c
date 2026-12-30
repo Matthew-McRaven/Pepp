@@ -36,6 +36,13 @@ _Static_assert(__STDC_VERSION_ASSERT_H__ == 202311L && __STDC_VERSION_LIMITS_H__
 #endif
 static_assert(alignof(max_align_t) >= alignof(long long), "max_align_t");
 
+#if __STDC_VERSION__ >= 202311L
+int require_positive(int value) {
+  if (value > 0) return value;
+  unreachable();
+}
+#endif
+
 struct pair {
   char first[3], second;
 };

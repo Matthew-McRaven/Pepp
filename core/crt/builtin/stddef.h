@@ -40,4 +40,5 @@ typedef struct {
 #if __STDC_VERSION__ >= 202311L
 #define __STDC_VERSION_STDDEF_H__ 202311L
 typedef typeof_unqual(nullptr) nullptr_t;
+#define unreachable() __builtin_abort()
 #endif
