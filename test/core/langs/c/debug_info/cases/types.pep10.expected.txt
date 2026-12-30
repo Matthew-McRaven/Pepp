@@ -5,7 +5,7 @@
 <6> variable name="boolean" type=<7>
 <7> base_type name="_Bool" encoding=boolean byte_size=1
 <8> variable name="plain" type=<9>
-<9> base_type name="char" encoding=signed char byte_size=1
+<9> base_type name="char" encoding=unsigned char byte_size=1
 <10> variable name="negative" type=<11>
 <11> base_type name="signed char" encoding=signed char byte_size=1
 <12> variable name="byte" type=<13>

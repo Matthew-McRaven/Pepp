@@ -1,6 +1,6 @@
 extern int *p, *q;
 
-// Each parameter has a slot. Plain char is signed on pep10 and unsigned on rv32.
+// Each parameter has a slot.
 int f(int a, char c) { int x; int y = a + c; return (x) + y; }
 
 // Neither converting a _Bool to unsigned char nor promoting a sub-word value to int needs an extension.

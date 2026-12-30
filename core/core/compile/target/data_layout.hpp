@@ -57,7 +57,6 @@ struct DataLayout {
   std::string_view name;
   Architecture arch;
   bits::Order byte_order;
-  bool char_is_signed;
   u8 max_align;
   // The largest extended alignment accepted, in bytes. C23 6.2.8p4 leaves the set of alignments to the implementation.
   u32 max_extended_align;

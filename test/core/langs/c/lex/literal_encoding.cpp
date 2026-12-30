@@ -37,9 +37,9 @@ TEST_CASE("C character constant reader", "[scope:core][scope:core.langs][scope:c
     std::string_view remaining = "next";
   };
   const Case cases[] = {
-      {"\\x80'next", pep, 0xFF80},
+      {"\\x80'next", pep, 0x80},
       {"\\x80'next", rv, 0x80},
-      {"\\u00FF'next", pep, 0xFFFF},
+      {"\\u00FF'next", pep, 0xFF},
       {"\\u00FF'next", rv, 0xFF},
       {"ab'next", pep, 0x6162},
       {"ab'next", rv, 0x6162},

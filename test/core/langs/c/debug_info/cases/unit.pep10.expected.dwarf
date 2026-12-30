@@ -1,6 +1,6 @@
 <2> variable name="hidden" decl_file=file 1 decl_line=6 type=<3> location=address of hidden
 <3> const_type type=<4>
-<4> base_type name="char" encoding=signed char byte_size=1
+<4> base_type name="char" encoding=unsigned char byte_size=1
 <5> variable name="address" decl_file=file 1 decl_line=7 external=1 type=<6> location=address of address
 <6> pointer_type type=<7>
 <7> base_type name="int" encoding=signed byte_size=2

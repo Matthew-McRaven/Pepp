@@ -223,7 +223,7 @@ TEST_CASE("Locations of the parameters and locals of a C program",
   };
   // `second` starts at the canonical frame address. The loop's increment splits the body into two ranges.
   CHECK(locations() == std::vector<std::string>{"first -16", "second 0", "third -14", "kept -12", "promoted -10",
-                                                "block 30-108", "i -8", "block 45-83 96-108", "kept -6"});
+                                                "block 24-84", "i -8", "block 39-65 78-84", "kept -6"});
   options.level = tac::OptimizationLevel::O1;
   CHECK(locations() == std::vector<std::string>{"first", "second 0", "third", "kept -8", "promoted", "block 21-54", "i",
                                                 "block 27-32 48-54", "kept"});

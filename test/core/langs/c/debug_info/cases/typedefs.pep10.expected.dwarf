@@ -57,7 +57,7 @@
 <57> typedef name="buffer" decl_file=file 1 decl_line=39 type=<58>
 <58> array_type type=<59>
   <60> subrange_type type=<7>
-<59> base_type name="char" encoding=signed char byte_size=1
+<59> base_type name="char" encoding=unsigned char byte_size=1
 <62> typedef name="__builtin_va_list" type=<63>
 <63> pointer_type
 <64> variable name="sized" decl_file=file 1 decl_line=14 external=1 type=<65> location=address of sized

@@ -222,9 +222,6 @@ std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEnco
   if (chars.count == 0) return std::unexpected(LexError::EmptyChar);
   if (!chars.valid || chars.count > (rules.packs ? rules.width : 1u))
     return std::unexpected(LexError::InvalidChar);
-  // A signed plain char extends to the target int width before the caller uses its bit pattern.
-  if (rules.packs && chars.count == 1 && layout.char_is_signed)
-    return bits::sign_extend(chars.value, 1) & bits::mask(rules.width);
   return chars.value;
 }
 

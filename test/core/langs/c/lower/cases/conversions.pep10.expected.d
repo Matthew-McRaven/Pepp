@@ -1,5 +1,5 @@
 #...
-define @f\(%a: i16, %c: s8\) -> i16 \{
+define @f\(%a: i16, %c: u8\) -> i16 \{
 \^bb0:
   %a\.addr = alloc 2 \{align = 2\} : .*
   %c\.addr = alloc 1 \{align = 1\} : .*
@@ -8,7 +8,7 @@ define @f\(%a: i16, %c: s8\) -> i16 \{
   store %a, %a\.addr : .*
   store\.i8 %c, %c\.addr : .*
   %0 = load %a\.addr : .*
-  %1 = load\.s8 %c\.addr : .*
+  %1 = load\.u8 %c\.addr : .*
   %2 = add %0, %1 : .*
   store %2, %y : .*
   %3 = load %x : .*

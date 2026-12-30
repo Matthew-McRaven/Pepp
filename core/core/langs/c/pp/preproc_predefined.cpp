@@ -215,7 +215,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   define("__SIZEOF_SIZE_T__", fmt::to_string(layout.int_spec(layout.size_type).size));
   define("__SIZEOF_PTRDIFF_T__", fmt::to_string(layout.int_spec(layout.ptrdiff_type).size));
   define("__SIZEOF_WCHAR_T__", fmt::to_string(layout.int_spec(layout.wchar_type).size));
-  if (!layout.char_is_signed) define("__CHAR_UNSIGNED__", "1");
+  define("__CHAR_UNSIGNED__", "1");
   define_integer_type_macros(ctx, macros);
   define("__BITINT_MAXWIDTH__", fmt::to_string(max_bit_int_width));
 

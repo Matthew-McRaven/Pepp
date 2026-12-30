@@ -43,15 +43,15 @@ define @s\(\) \{
 define @k\(\) -> i16 \{
 \^bb0:
   %j = alloc 2 \{align = 2\} : .*
-  %0 = load\.s8 @c : .*
+  %0 = load\.u8 @c : .*
   %1 = add %0, 300 : .*
-  %2 = ext\.s8 %1 : .*
+  %2 = ext\.u8 %1 : .*
   store\.i8 %2, @c : .*
   %3 = load @i : .*
   %4 = add %3, 1 : .*
   store %4, @i : .*
   store %3, %j : .*
-  %5 = load\.s8 @c : .*
+  %5 = load\.u8 @c : .*
   %6 = load %j : .*
   %7 = add %5, %6 : .*
   %8 = load @i : .*

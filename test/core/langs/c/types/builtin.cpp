@@ -39,7 +39,7 @@ TEST_CASE("C built-in types preserve identity and target layout",
     CHECK(plain_char != unsigned_char);
     CHECK(signed_char != unsigned_char);
     CHECK(plain_char->spec == PrimitiveSpec{1, 1});
-    CHECK(plain_char->is_signed_integer == is_pep10);
+    CHECK_FALSE(plain_char->is_signed_integer);
     CHECK(signed_char->is_signed_integer);
     CHECK_FALSE(unsigned_char->is_signed_integer);
     CHECK(plain_char->rank == signed_char->rank);

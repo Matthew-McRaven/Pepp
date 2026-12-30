@@ -81,7 +81,6 @@ DataLayout pep10_data_layout() noexcept {
       .name = pep10_target,
       .arch = Architecture::PEP10,
       .byte_order = bits::Order::BigEndian,
-      .char_is_signed = true,
       .max_align = 2,
       // The largest power of two in a 16-bit address space.
       .max_extended_align = 0x8000,
@@ -108,7 +107,6 @@ DataLayout rv32_data_layout() noexcept {
       .name = rv32_target,
       .arch = Architecture::RISCV,
       .byte_order = bits::Order::LittleEndian,
-      .char_is_signed = false,
       .max_align = 8,
       // GCC's maximum for ELF targets.
       .max_extended_align = 1u << 28,

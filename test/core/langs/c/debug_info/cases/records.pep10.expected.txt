@@ -4,7 +4,7 @@
   <6> member name="tag" type=<7> data_member_location=2
   <8> member name="value" type=<9> data_member_location=4
 <5> pointer_type type=<3>
-<7> base_type name="char" encoding=signed char byte_size=1
+<7> base_type name="char" encoding=unsigned char byte_size=1
 <9> base_type name="int" encoding=signed byte_size=2
 <10> variable name="number" type=<11>
 <11> union_type name="Number" byte_size=4
