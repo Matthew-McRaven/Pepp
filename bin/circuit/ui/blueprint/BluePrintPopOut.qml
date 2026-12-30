@@ -85,7 +85,6 @@ Item {
                 height: root.height / root.rowGridHeight
                 width: root.width / root.colGridWidth
                 MouseArea {
-                    id: ma
 
                     anchors.fill: parent
                     onClicked: mouse => {
@@ -93,20 +92,32 @@ Item {
                         //console.log("clicked index:", wrap.index);
                         //console.log(topHalf ? "Top" : "Bottom");
 
+                        //   Adjust copy of index. Adjusting index directly
+                        //   causes other index based behaviors to fail
+                        let adjIndex = wrap.index;
+
                         //   If use clicks on bottom half, they are clicking lower cell.
-                        //if (!topHalf)
-                        //    wrap.index = Math.min(wrap.index + 1, pinModel.rowCount() - 1);
-                        //console.log("adjusted index:", wrap.index);
-                        pinModel.toggleSelected(wrap.index);
+                        if (wrap.index === 0) {
+                            // Ignore adustment
+                        } else
+                        //    Always treat last row as click on top
+                        if (wrap.index === pinModel.rowCount() - 1) {
+                            adjIndex = adjIndex - 1;
+                            //  Click on top have treated as click on top line.
+                            //  by default, clicks are treated as related to bottom line.
+                        } else if (topHalf) {
+                            adjIndex = adjIndex - 1;
+                        }
+                        //console.log("Adjusted index:", adjIndex);
+                        pinModel.toggleSelected(adjIndex);
                     //console.log("Rows", pinModel.rowCount());
                     }
                 }
-                Rectangle {
-                    id: test
+                /*Rectangle { //  For testing only
                     anchors.fill: parent
-                    color: wrap.hasPin ? "green" : "red"
-                    opacity: .25
-                }
+                    //color: wrap.hasPin ? "green" : "red"
+                    //opacity: .25
+                }*/
             }   //  Repeater
         }   //  Column
     }
