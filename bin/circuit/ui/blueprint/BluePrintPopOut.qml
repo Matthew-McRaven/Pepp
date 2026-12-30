@@ -10,7 +10,7 @@ Item {
     anchors.fill: parent
 
     //  Background grid dimensions
-    property int rowGridHeight: 3
+    property int rowGridHeight: 3 * 4
     property int colGridWidth: 5
     property string gateType: "qrc:/xor"
 
@@ -32,10 +32,13 @@ Item {
             anchors.left: parent.left
             Repeater {
                 anchors.fill: parent
-                model: root.rowGridHeight
+                //model: root.rowGridHeight
+                model: pinModel
                 Row {
                     id: rows
                     required property int index
+                    required property bool hasPin
+
                     spacing: 0
                     Repeater {
                         model: root.colGridWidth
@@ -44,13 +47,16 @@ Item {
                             id: cols
                             required property int index
 
-                            height: root.height / root.rowGridHeight
+                            rowClicked: cols.index === 0 ? rows.hasPin : false
+
+                            height: root.height / (root.rowGridHeight)
                             width: root.width / root.colGridWidth
+                            mainGridLine: ((rows.index + 1) % 4) == 0
                             //  Applies to first and last column. Note, output has limited pin lines
-                            isActive: false//cols.index === 0 || (cols.index === 4 && rows.index === 1)
+                            isActive: cols.index === 0 //|| (cols.index === 4 && rows.index === 1)
 
                             //  Only applies to top row
-                            ignorePin: false //rows.index === 0 || (cols.index === 4 && rows.index === 1)
+                            ignorePin: rows.index === 0 //|| (cols.index === 4 && rows.index === 1)
                         }
                     }   //  Repeater
                 }   //  Row
@@ -68,7 +74,6 @@ Item {
         width: root.width / root.colGridWidth
         z: 10
         Repeater {
-            id: repeat
             anchors.fill: parent
             model: pinModel
 
@@ -77,7 +82,7 @@ Item {
                 required property int index
                 required property bool hasPin
 
-                height: root.height / (root.rowGridHeight * 4)
+                height: root.height / root.rowGridHeight
                 width: root.width / root.colGridWidth
                 MouseArea {
                     id: ma

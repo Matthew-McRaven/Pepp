@@ -47,7 +47,7 @@ bool BlueprintPinModel::setData(const QModelIndex &index, const QVariant &value,
 
   //  Set currently selected if value is true
   if (role == Role::Selected && value.toBool()) {
-    // setCurrentIndex(index);
+    _current = index;
     emit dataChanged(index, index);
   }
 

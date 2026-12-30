@@ -84,7 +84,6 @@ public:
   Q_INVOKABLE void toggleSelected(const int row);
   Q_INVOKABLE void insertRowAt(const int row, const QString &value = "");
   Q_INVOKABLE void removeRowAt(const int row);
-  // Q_INVOKABLE bool hasPin(const int row) const;
 
 signals:
   void currentIndexChanged();
