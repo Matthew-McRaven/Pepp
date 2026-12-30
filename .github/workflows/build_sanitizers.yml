@@ -37,13 +37,18 @@ jobs:
           -D PEPP_FUZZING_MODE=OFF
           -D BUILD_SHARED_LIBS=OFF
           -D CMAKE_EXE_LINKER_FLAGS=-no-pie
+          -D "PEPP_TEST_PARTITIONS=corpus;gcc.c-torture/execute;gcc.c-torture/compile"
       - name: Run build
+        id: build
         run: cmake --build build -j6
       - name: Run tests
-        run: ctest --test-dir build -j6 --output-on-failure
+        run: ctest --test-dir build -j6 --output-on-failure -LE gcc.c-torture
         env:
           # Failing fuzz tests save inputs here. To print one, download it and run `scripts/fuzz replay FILE --test Suite.Test`.
           FUZZTEST_REPRODUCERS_OUT_DIR: ${{ github.workspace }}/repro
+      - name: Run GCC's torture tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ctest --test-dir build -j6 --output-on-failure -L gcc.c-torture
       - name: Upload fuzz reproducers
         if: failure()
         uses: actions/upload-artifact@v7.0.2
