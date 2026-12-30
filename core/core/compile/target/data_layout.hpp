@@ -72,6 +72,8 @@ struct DataLayout {
   PrimitiveSpec ldouble_t;
   // Segmented targets (e.g., Pep/X) will replace ptr_t with MemoryModel, AddrSpace, and PointerSpec.
   PrimitiveSpec ptr_t;
+  // In bytes. The caller replaces a larger argument by the address of a copy.
+  u32 max_by_value_size;
 
   IntKind size_type;
   IntKind ptrdiff_type;
@@ -80,6 +82,7 @@ struct DataLayout {
   IntKind wchar_type;
 
   PrimitiveSpec int_spec(IntKind kind) const noexcept;
+  bool passes_by_reference(const ObjectLayout &argument) const noexcept { return argument.size > max_by_value_size; }
   static bool is_signed(IntKind kind) noexcept;
   static IntKind to_unsigned(IntKind kind) noexcept;
   u64 max_value(IntKind kind) const noexcept;

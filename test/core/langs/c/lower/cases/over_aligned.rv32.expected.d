@@ -9,9 +9,8 @@ define @argument\(%list: i32\) -> i32 \{
   %1 = and %0, -16 : .*
   store %list, %list\.addr : .*
   %2 = load %list\.addr : .*
-  %3 = add %2, 7 : .*
-  %4 = and %3, -8 : .*
-  %5 = add %4, 16 : .*
-  store %5, %list\.addr : .*
+  %3 = add %2, 4 : .*
+  store %3, %list\.addr : .*
+  %4 = load %2 : .*
   blit %4, %1 \{size = 16, align = 8\} : .*
 #...
