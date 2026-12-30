@@ -58,9 +58,9 @@ TEST_CASE("Symbol sizes from .SIZE", "[scope:core][scope:core.langs][kind:int][a
         std::map<std::string, u64>{{"a", 1}, {"f", 65535}});
   CHECK(symbol_sizes(assemble("f: .BLOCK 65535\n.BLOCK 1\n.SIZE f, .-f\n")) ==
         std::map<std::string, u64>{{"f", 65536}});
-  // Without .SIZE, a code label has size 0 and a data label has the size of its line.
-  CHECK(symbol_sizes(assemble("f: ASLA\nASLA\nd: .WORD 1\n.WORD 2\n")) ==
-        std::map<std::string, u64>{{"d", 2}, {"f", 0}});
+  // Without .SIZE, a code label has size 0 and a data label has the size of its line. f is a tail of leaf.
+  CHECK(symbol_sizes(assemble("f: ASLA\nASLA\nleaf: .WORD 1\n.WORD 2\n")) ==
+        std::map<std::string, u64>{{"f", 0}, {"leaf", 2}});
   // GCC ends a function with ".-f", and Clang with a ".Lfunc_end" label.
   CHECK(symbol_sizes(assemble<RISCVDriverOptions>("f: nop\nnop\n.size f, .-f\ng: nop\n.Lfunc_end1:\n"
                                                   ".size g, .Lfunc_end1-g\n.bss\nb: .zero 8\n.size b, 8\n")) ==

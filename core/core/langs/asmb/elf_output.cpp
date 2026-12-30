@@ -117,7 +117,7 @@ preserved_symbols(const pepp::tc::asmb::ProgramObjectCodeResult &object_code, El
 
 template <ElfBits B, ElfEndian E>
 void add_file_symbols(
-    PackedSymbolWriter<B, E> &writer,
+    PackedSymbolWriter<B, E> &writer, StringTableBuilder &names,
     const std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog) {
   for (const auto *line : prog | std::views::values | std::views::join) {
     if (line->type() != pepp::tc::FileDirective::TYPE) continue;
@@ -127,7 +127,8 @@ void add_file_symbols(
     symbol.st_shndx = bits::to_underlying(SectionIndices::SHN_ABS);
     symbol.set_type(SymbolType::STT_FILE);
     symbol.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(symbol), std::get<pepp::tc::asmb::String>(file->name.operand).bytes);
+    symbol.st_name = names.add(std::get<pepp::tc::asmb::String>(file->name.operand).bytes);
+    writer.add_symbol(std::move(symbol));
   }
 }
 
@@ -160,8 +161,9 @@ write_symbols(PackedGrowableElfFile<B, E> &elf,
   elf.section_headers[symtab].sh_addralign = sizeof(word<B>);
   PackedSymbolWriter<B, E> writer(elf, symtab);
   WrittenSymbols ret{.symtab = symtab, .index = {}, .section = std::vector<u32>(elf.section_headers.size(), 0)};
+  StringTableBuilder names;
   // The gABI requires a file's STT_FILE symbol to precede its other local symbols.
-  add_file_symbols(writer, prog);
+  add_file_symbols(writer, names, prog);
   // Create a STT_SECTION symbol for each allocatable section, and for the reserved DWARF sections so that their
   // relocations have a target.
   for (u16 index = 1; index < elf.section_headers.size(); ++index) {
@@ -180,14 +182,16 @@ write_symbols(PackedGrowableElfFile<B, E> &elf,
   for (const auto &ptr : symbols) {
     const auto &entry = *ptr;
     Symbol symbol;
+    symbol.st_name = names.add(entry.name);
     symbol.st_value = static_cast<word<B>>(value_of(entry));
     symbol.st_size = static_cast<word<B>>(size_of(entry));
     symbol.st_shndx = shndx_of(entry);
     symbol.set_type(type_of(entry));
     symbol.set_bind(binding_of(entry));
     symbol.set_visibility(visibility_of(entry.visibility));
-    ret.index[&entry] = writer.add_symbol(std::move(symbol), entry.name);
+    ret.index[&entry] = writer.add_symbol(std::move(symbol));
   }
+  writer.finalize_names(names);
   // Already sorted (no indices move) but this will update sh_info to point to the first non-local symbol.
   if (writer.symbol_count() > 0) writer.arrange_local_symbols();
   return ret;
