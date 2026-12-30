@@ -115,7 +115,7 @@ std::expected<const Token *, PPError> read_macro_name(SpanCursor &cursor, const 
 }
 
 // Returns the parameters after a macro's name. Only a parenthesis adjacent to the name starts a parameter list.
-std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
+std::expected<MacroParams, PPError> read_macro_params(CompileContext &ctx, SpanCursor &cursor) {
   MacroParams params;
   if (!cursor.peek().is_punct(Punct::LParen) || cursor.peek().has_space()) return params;
   cursor.advance();
@@ -127,6 +127,8 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
       return std::unexpected(PPError(cursor.location(), PPNullaryError::ExpectedParameterName));
     else if (param && std::ranges::find(params.param_ids, param->ident_id()) != params.param_ids.end())
       return std::unexpected(PPError(param->location, PPUnaryError::DuplicateParameter, param->text));
+    if (param && cursor.peek().is_punct(Punct::Dot3) && !ctx.options().gnu_mode)
+      report_error(ctx, {*param, PPNullaryError::NamedVariadicMacro}, Severity::Warning);
     if (match(cursor, Punct::Dot3)) params.va_args_id = param ? param->ident_id() : id_of(PPIdent::VaArgs);
     else params.param_ids.push_back(param->ident_id());
   } while (!params.va_args_id && match(cursor, Punct::Comma));
@@ -249,7 +251,7 @@ IdentID MacroTable::find_id(std::string_view name) const {
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor) {
   auto name = read_macro_name(cursor, {cursor.location(), PPNullaryError::ExpectedMacroName});
   if (!name) return std::unexpected(name.error());
-  auto params = read_macro_params(cursor);
+  auto params = read_macro_params(ctx, cursor);
   if (!params) return std::unexpected(params.error());
   // C23 6.10.4p3 requires white space after the name of an object-like macro, unlike C89.
   else if (!params->function_like && !cursor.at_end() && !cursor.peek().has_space() &&

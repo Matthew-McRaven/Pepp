@@ -200,9 +200,12 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"p", "(", "1", ",", ")", "p", "(", "1", ")"});
     for (const bool gnu_mode : {false, true}) {
       CAPTURE(gnu_mode);
-      const auto tokens =
-          pp_tokens("#define V(...) x, ## __VA_ARGS__\nV()\n", rv32_data_layout(), {.gnu_mode = gnu_mode});
-      CHECK(tokens == (gnu_mode ? std::vector<std::string>{"x"} : std::vector<std::string>{"x", ","}));
+      const auto result =
+          preprocess({{"/a.c", "#define V(...) x, ## __VA_ARGS__\n#define W(x...)\nV()\n"}}, {.gnu_mode = gnu_mode});
+      CHECK(result.tokens == (gnu_mode ? std::vector<std::string>{"x"} : std::vector<std::string>{"x", ","}));
+      // The parameter x... is a GNU extension.
+      if (gnu_mode) CHECK(result.messages.empty());
+      else CHECK(result.messages == std::vector{to_string(PPNullaryError::NamedVariadicMacro)});
     }
   }
 

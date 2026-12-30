@@ -39,6 +39,7 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedParameterComma: return "expected ',' in macro parameter list";
   case PPNullaryError::ExpectedParameterName: return "expected macro parameter name";
   case PPNullaryError::UnterminatedParameterList: return "unterminated macro parameter list";
+  case PPNullaryError::NamedVariadicMacro: return "ISO C does not permit named variadic macros";
   case PPNullaryError::HashWithoutParameter: return "'#' is not followed by a macro parameter";
   case PPNullaryError::PasteAtEdge: return "'##' cannot appear at either end of a macro expansion";
   case PPNullaryError::UnterminatedVaOpt: return "unterminated __VA_OPT__";

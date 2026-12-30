@@ -45,6 +45,7 @@ enum class PPNullaryError : u8 {
   ExpectedParameterComma,
   ExpectedParameterName,
   UnterminatedParameterList,
+  NamedVariadicMacro,
   HashWithoutParameter,
   PasteAtEdge,
   UnterminatedVaOpt,
