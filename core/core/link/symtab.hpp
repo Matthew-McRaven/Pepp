@@ -38,6 +38,7 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
   const auto outputs_end = static_cast<u16>(elf.section_headers.size());
   const auto strtab = add_named_section(elf, ".strtab", SectionTypes::SHT_STRTAB);
   PackedSymbolWriter<B, E> writer(elf, add_named_symtab(elf, ".symtab", strtab));
+  StringTableBuilder names;
   // Copy an input symbol into the output with the address in at, if its section was written.
   const auto copy = [&](PackedElfSymbol<B, E> symbol, std::string_view name, OutputSymbolDefinition at) {
     if (!at) return;
@@ -46,7 +47,9 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
     // Skip undefined symbols.
     if (section == 0) return;
     symbol.st_value = static_cast<word<B>>(at.address);
-    writer.add_symbol(std::move(symbol), name, section);
+    symbol.st_shndx = section;
+    symbol.st_name = names.add(name);
+    writer.add_symbol(std::move(symbol));
   };
 
   // Insert section start symbols.
@@ -55,7 +58,8 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
     PackedElfSymbol<B, E> symbol;
     symbol.set_type(SymbolType::STT_SECTION);
     symbol.st_value = elf.section_headers[index].sh_addr;
-    writer.add_symbol(std::move(symbol), "", index);
+    symbol.st_shndx = index;
+    writer.add_symbol(std::move(symbol));
   }
 
   // Walk all input files and extract their locals. Must not copy non-locals (which include undefineds) because we need
@@ -86,6 +90,7 @@ void write_symtab(bts::PackedGrowableElfFile<B, E> &elf, const LinkView<B, E> &l
     symbol.set_visibility(static_cast<SymbolVisibility>(link.symbols.symbol(id).visibility));
     copy(symbol, link.symbols.name(id), link.definitions[it]);
   }
+  writer.finalize_names(names);
   // Also sets sh_info. Locals are already first.
   writer.arrange_local_symbols();
 }

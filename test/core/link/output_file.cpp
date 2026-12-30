@@ -46,8 +46,8 @@ namespace {
 using namespace link_test;
 
 // Link two objects with a script, which has both a gap between members and padding after the last one. The first
-// object's .text is relocated against symbol. The second object defines value in .data, none in an empty section, and
-// dead in a discarded one.
+// object's .text is relocated against symbol. The second object defines value in .data, none in an empty section, dead
+// in a discarded one, and "in", a tail of main, in .text.
 LinkContext link(std::optional<std::string> entry, RelocationsPep type = RelocationsPep::R_PEP10_ABS16,
                  std::string_view symbol = "value") {
   using enum SectionFlags;
@@ -73,7 +73,7 @@ SECTIONS {
                                          {".data", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {6}},
                                          {".none", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE},
                                          {".gone", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE, 0, 1, {9}}},
-                                        {{"value", 3, 0}, {"none", 4, 0}, {"dead", 5, 0}})});
+                                        {{"value", 3, 0}, {"none", 4, 0}, {"dead", 5, 0}, {"in", 2, 1}})});
   return do_link(std::move(options));
 }
 
@@ -156,6 +156,7 @@ TEST_CASE("Executable linker outputs", "[scope:core][scope:core.link][kind:int][
                        {"", STT_SECTION, 4, 0x109},
                        {"main", STT_NOTYPE, 2, 0x101},
                        {"value", STT_NOTYPE, 3, 0x108},
+                       {"in", STT_NOTYPE, 2, 0x105},
                    });
 
   // A missing entry symbol from -e is a warning, and the entry point becomes the address of .text.
