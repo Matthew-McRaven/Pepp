@@ -175,14 +175,15 @@ TEST_CASE("C parser checks fixed underlying types",
                         "enum L : short { l3 };\n"
                         "struct S { enum T : int; int member; };\n"
                         "static enum U : int;\n"
-                        "enum : int;\n");
+                        "enum : int;\n"
+                        "void parameter(enum V : long);\n");
   check_messages(ctx, to_string(ForwardReferenceToEnum, "E3"), to_string(EnumRedeclareTypeMismatch, "E2"),
                  to_string(ForwardReferenceToEnum, "E3"), to_string(EnumRedeclareFixedMismatch, "E3"),
                  to_string(EnumeratorWrapped, "m42"), to_string(ForwardReferenceToEnum, "E5"), EnumBaseInTypeSpecifier,
                  EnumBaseInTypeSpecifier, EnumInvalidUnderlying, EnumInvalidUnderlying,
                  to_string(EnumeratorTooLarge, "n"), to_string(EnumeratorWrapped, "p"),
                  to_string(EnumRedeclareFixedMismatch, "L"), to_string(IncompatibleRedefinition, "L"),
-                 EnumBaseInTypeSpecifier, EnumBaseInTypeSpecifier, ExpectedLeftBrace);
+                 EnumBaseInTypeSpecifier, EnumBaseInTypeSpecifier, ExpectedLeftBrace, EnumBaseInTypeSpecifier);
   const auto *enumeration = get_as<EnumType>(find_declaration(ctx, unit, "rv").type.type);
   REQUIRE(enumeration->enumerators().size() == 2);
   CHECK(enumeration->enumerators()[0].value == u64{0xffff});

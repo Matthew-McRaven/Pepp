@@ -59,6 +59,9 @@ Parameter parse_parameter_declaration(ParserState &parser) {
   add_leading_attributes(specifiers, attributes);
   // A parameter is an object, so it takes no function specifier (C23 6.7.4p2).
   if (const auto error = function_specifier_error(specifiers)) throw *error;
+  // Only a whole declaration may give an enumeration an underlying type without enumerators (C23 6.7.2.2p6).
+  else if (declares_enum_without_enumerator_list(specifiers))
+    throw ParseError{ParseErrorCode::EnumBaseInTypeSpecifier, specifiers.type_site};
   // Clang rejects an alignment specifier on a parameter, which C23 6.7.5p2 does not list.
   else if (specifiers.alignas_site) throw ParseError{ParseErrorCode::AlignasParameter, specifiers.alignas_site};
   // A parameter takes no storage class other than 'register' (C23 6.7.6.3p2).
