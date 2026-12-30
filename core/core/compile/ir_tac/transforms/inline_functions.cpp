@@ -222,7 +222,7 @@ void copy_arguments(InlineFunctionInfo &info, Builder &builder, ValueMapper &val
     // The callee may write to its byval parameter, so pass it a copy of the argument.
     if (abi.is_byval()) {
       value = add_slot(info, builder, abi.aggregate, callee.tmps[param.value].name);
-      builder.append_blit(info.module.types[abi.aggregate.value].layout.size, args[i], value);
+      builder.append_blit(info.module.types[abi.aggregate.value].layout, args[i], value);
     }
     // Non-SSA IL may reassign a parameter, so give each one its own temporary.
     builder.append_instruction(
@@ -272,8 +272,8 @@ std::size_t inline_call(InlineFunctionInfo &info, std::size_t block_index, std::
     const Terminator &terminator = callee.blocks[i]->terminator;
     if (result_slot && terminator.op == TerminatorOp::Ret) {
       builder.set_current_location(location);
-      const u32 size = info.module.types[result_aggregate.value].layout.size;
-      builder.append_blit(size, values.map_value(terminator.arg), result_slot);
+      const ObjectLayout &layout = info.module.types[result_aggregate.value].layout;
+      builder.append_blit(layout, values.map_value(terminator.arg), result_slot);
     }
     builder.set_current_location(inlined_location(callee, terminator.location, scope));
     builder.set_terminator(copy_terminator(values, terminator, copies, rest));

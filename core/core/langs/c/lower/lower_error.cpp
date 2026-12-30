@@ -29,7 +29,7 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::Expression: return "this expression";
   case LowerErrorCode::ObjectWithoutValueClass: return "an object of a type with no value class";
   case LowerErrorCode::ObjectWithoutDataType: return "an object of a size with no data type";
-  case LowerErrorCode::AggregateCopySize: return "a type with no layout or a size of 2^24 bytes or more";
+  case LowerErrorCode::AggregateCopySize: return "a type with no layout or a size of 2^22 bytes or more";
   case LowerErrorCode::VolatileAggregate: return "a volatile aggregate";
   case LowerErrorCode::VolatileRecord: return "a volatile record";
   case LowerErrorCode::VolatileAggregateInitializer: return "a volatile aggregate initializer";

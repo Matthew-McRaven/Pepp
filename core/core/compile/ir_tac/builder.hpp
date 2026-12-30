@@ -58,7 +58,7 @@ public:
   void append_instruction(const Ins &ins);
   void append_store(DataType type, Ref value, Ref address, MemFlags flags = {});
   // Throws std::logic_error if no block is current or the size exceeds Operation::max_size.
-  void append_blit(u32 size, Ref source, Ref destination);
+  void append_blit(const ObjectLayout &layout, Ref source, Ref destination);
   // Returns the address a number of bytes past another. Appends an add only if that number is nonzero.
   Ref append_offset_address(ValueClass pointer, Ref base, i64 offset);
   // Ends the current block with the terminator, giving it the current location if it has none.

@@ -86,8 +86,9 @@ void Builder::append_store(DataType type, Ref value, Ref address, MemFlags flags
   append_instruction({Operation::memory(Opcode::Store, type, flags), ValueClass::None, {}, {value, address}});
 }
 
-void Builder::append_blit(u32 size, Ref source, Ref destination) {
-  append_instruction({Operation::blit(size), ValueClass::None, {}, {source, destination}});
+void Builder::append_blit(const ObjectLayout &layout, Ref source, Ref destination) {
+  const auto operation = Operation::blit(static_cast<u32>(layout.size), layout.align);
+  append_instruction({operation, ValueClass::None, {}, {source, destination}});
 }
 
 Ref Builder::append_offset_address(ValueClass pointer, Ref base, i64 offset) {

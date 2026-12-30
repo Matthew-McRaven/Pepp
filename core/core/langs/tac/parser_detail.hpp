@@ -170,7 +170,7 @@ private:
   // Also defines the result, if there is one.
   void append_instruction(Body &body, const std::optional<Token> &result, Operation operation, ValueClass cls,
                           std::array<Ref, 2> args, const support::SourceLocation &location);
-  // Accepts align only on alloc, size only on blit, and volatile only on a load or store.
+  // Accepts align only on alloc and blit, size only on blit, and volatile only on a load or store.
   Attributes parse_instruction_attributes(Opcode opcode);
   // <dictionary-attribute>?. Accepts only loc.
   support::SourceLocation parse_terminator_location();

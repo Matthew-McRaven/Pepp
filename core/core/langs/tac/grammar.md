@@ -102,19 +102,19 @@ data-item       ::= data-type constant
                   | `[` decimal-literal `x` `i8` `]` (`zeroinitializer` | `c` string-literal)
 
 // Attributes. section_flags takes only the letters r, w, x and z, and requires section in the same dictionary. An
-// `alloc` requires align, and a `blit` requires size.
+// `alloc` requires align, and a `blit` requires size. The align of a blit is 1 if omitted, and counts as 8 if larger.
 dictionary-attribute ::= `{` attribute-entry (`,` attribute-entry)* `}`
 attribute-entry ::= bare-id (`=` attribute-value)?
 attribute-value ::= integer-literal | string-literal | type-alias | bare-id
                   | `[` attribute-value (`,` attribute-value)* `]`
 //   Key            Value                                                   Accepted by
-//   align          a power of two below 2^32                               type-def, data-def, alloc
+//   align          a power of two below 2^32                               type-def, data-def, alloc, blit
 //   byval          type-alias                                              abi-param
 //   loc            [string-literal, line, column], line and column from 1  every instruction and terminator
 //   noinline       none                                                    function
 //   section        string-literal                                          function, data-def
 //   section_flags  string-literal                                          function, data-def
-//   size           a positive integer below 2^24                           blit
+//   size           a positive integer below 2^22                           blit
 //   stack          [[size, align], ...], one entry for each stack slot     function
 //                  An entry [size, align, offset] is placed by the caller, offset
 //                  bytes above the stack pointer on entry.

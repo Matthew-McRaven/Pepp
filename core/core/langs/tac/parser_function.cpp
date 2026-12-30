@@ -93,7 +93,7 @@ std::optional<Operation> make_operation(Opcode opcode, std::optional<std::string
     return Operation::alloc(attributes.alignment.value_or(1));
   } else if (info.format == OperationFormat::Size) {
     if (suffix) return std::nullopt;
-    return Operation::blit(attributes.size.value_or(0));
+    return Operation::blit(attributes.size.value_or(0), attributes.alignment.value_or(1));
   }
   const std::optional<DataType> type = suffix ? find_data_type(*suffix) : unsuffixed_type(opcode, first);
   if (!type || !accepts_type({opcode, *type})) return std::nullopt;
@@ -342,11 +342,11 @@ Attributes Parser::parse_instruction_attributes(Opcode opcode) {
   Attributes ret;
   if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
   parse_dictionary_attribute([&](AttributeKey key) {
-    if (key == AttributeKey::Align && opcode_info(opcode).format == OperationFormat::Alignment)
+    const OperationFormat format = opcode_info(opcode).format;
+    if (key == AttributeKey::Align && (format == OperationFormat::Alignment || format == OperationFormat::Size))
       ret.alignment = parse_alignment();
-    else if (key == AttributeKey::Size && opcode_info(opcode).format == OperationFormat::Size) ret.size = parse_size();
-    else if (key == AttributeKey::Volatile && opcode_info(opcode).format == OperationFormat::Memory)
-      ret.memory_flags |= MemFlags::Volatile;
+    else if (key == AttributeKey::Size && format == OperationFormat::Size) ret.size = parse_size();
+    else if (key == AttributeKey::Volatile && format == OperationFormat::Memory) ret.memory_flags |= MemFlags::Volatile;
     else if (key == AttributeKey::Loc) ret.location = parse_source_location();
     else return false;
     return true;

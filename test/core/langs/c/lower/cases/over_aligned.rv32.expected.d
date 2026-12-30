@@ -13,5 +13,5 @@ define @argument\(%list: i32\) -> i32 \{
   %4 = and %3, -8 : .*
   %5 = add %4, 16 : .*
   store %5, %list\.addr : .*
-  blit %4, %1 \{size = 16\} : .*
+  blit %4, %1 \{size = 16, align = 8\} : .*
 #...

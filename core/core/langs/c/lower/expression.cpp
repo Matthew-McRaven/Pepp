@@ -559,7 +559,7 @@ void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref desti
   if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregate, site};
   const auto layout = object_layout(type.type, state.layout());
   if (!layout || layout->size > tac::Operation::max_size) throw LowerError{LowerErrorCode::AggregateCopySize, site};
-  state.builder.append_blit(static_cast<u32>(layout->size), source, destination);
+  state.builder.append_blit(*layout, source, destination);
 }
 
 tac::Ref lower_expression(FunctionState &state, const Expression &expression) {

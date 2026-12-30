@@ -4,7 +4,7 @@
 @\.const = internal constant <\{ i8 10, i8 168, \[2 x i8\] zeroinitializer \}> \{align = 2\}
 define @f\(%x: i16\) -> i16 \{
 #...
-  blit @\.const, %l \{size = 4\} : .*
+  blit @\.const, %l \{size = 4, align = 2\} : .*
   %0 = load %x\.addr : .*
   %1 = load\.u8 %l : .*
   %2 = and %1, 31 : .*

@@ -269,7 +269,8 @@ Ref load_field(Builder &builder, const DataLayout &layout, const AddressOperand 
 // Appends a load and a store for each field inside the blit, and a smaller blit for each gap. Callers must pass at
 // least one split operand.
 void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand &source,
-                const AddressOperand &destination, i64 size) {
+                const AddressOperand &destination, const Operation &blit) {
+  const i64 size = blit.size();
   const ValueClass pointer = pointer_class(layout).value();
   // Two split candidates have the same fields inside the blit, so divide the blit by either one's.
   const AddressOperand &split = source.candidate ? source : destination;
@@ -280,7 +281,9 @@ void split_blit(Builder &builder, const DataLayout &layout, const AddressOperand
     if (is_gap(partition)) {
       const Ref from = address_at(builder, pointer, source, done);
       const Ref to = address_at(builder, pointer, destination, done);
-      builder.append_blit(static_cast<u32>(length), from, to);
+      // The lowest set bit of the distance bounds the alignment of the gap.
+      const u32 align = static_cast<u32>(std::min<i64>(blit.alignment(), done ? done & -done : blit.alignment()));
+      builder.append_blit({static_cast<u64>(length), align}, from, to);
     } else {
       // promote rejects a slot with stores of different classes, so take the type of the written field.
       const DataType type =
@@ -319,7 +322,7 @@ u32 rewrite(Builder &builder, Function &fn, const DataLayout &layout, Candidates
       destination = candidates.find_split(ins.args[1]);
     }
     if (source.candidate || destination.candidate) {
-      split_blit(builder, layout, source, destination, ins.op.size());
+      split_blit(builder, layout, source, destination, ins.op);
       ++ret;
     } else {
       rewrite_ins(builder, candidates, ins);

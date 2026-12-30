@@ -36,7 +36,7 @@ std::string to_string(NullaryError err) {
   case NullaryError::Type_Count: return "expected one type for each operand";
   case NullaryError::Result_Mismatch: return "the result type does not match the result";
   case NullaryError::Alignment_Expected: return "expected an alignment that is a power of two";
-  case NullaryError::Size_Expected: return "expected a size below 2^24";
+  case NullaryError::Size_Expected: return "expected a size below 2^22";
   case NullaryError::LineColumn_Expected: return "expected a line or column counting from one";
   case NullaryError::Target_Misplaced: return "only the first item may be a target";
   case NullaryError::Form_Misplaced: return "only the first item, or the one after the target, may be a form";

@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <stdexcept>
@@ -32,6 +33,9 @@ consteval void is_bitflags(MemFlags);
 
 // An Opcode with the data required by its OperationFormat.
 struct Operation {
+  // The bits of properties holding a blit's size. The other two hold its alignment.
+  static constexpr u32 size_bits = 22;
+
   Opcode opcode;
   // Use type accessors to read these bytes. Interpretation depends on opcode.
   std::array<u8, 3> properties{};
@@ -55,11 +59,13 @@ struct Operation {
     ret.properties[0] = static_cast<u8>(std::countr_zero(alignment));
     return ret;
   }
-  // The size is in bytes.
-  static constexpr Operation blit(u32 size) {
-    if (size > max_size) throw std::logic_error("Operation: the size does not fit in three bytes");
+  // The size and the alignment shared by both addresses are in bytes. Any alignment above 8 counts as 8.
+  static constexpr Operation blit(u32 size, u32 alignment = 1) {
+    if (size > max_size) throw std::logic_error("Operation: the size does not fit in 22 bits");
+    else if (!std::has_single_bit(alignment)) throw std::logic_error("Operation: the alignment is not a power of two");
+    const u32 bits = size | static_cast<u32>(std::min(std::countr_zero(alignment), 3)) << size_bits;
     Operation ret{Opcode::Blit};
-    ret.properties = {static_cast<u8>(size), static_cast<u8>(size >> 8), static_cast<u8>(size >> 16)};
+    ret.properties = {static_cast<u8>(bits), static_cast<u8>(bits >> 8), static_cast<u8>(bits >> 16)};
     return ret;
   }
 
@@ -80,20 +86,21 @@ struct Operation {
   // Returns the alignment in bytes.
   constexpr u32 alignment() const {
     if !consteval {
-      if (opcode_info(opcode).format != OperationFormat::Alignment)
+      if (const auto format = opcode_info(opcode).format;
+          format != OperationFormat::Alignment && format != OperationFormat::Size)
         throw std::logic_error("Operation: the Opcode has no alignment");
     }
-    return u32{1} << properties[0];
+    return u32{1} << (opcode == Opcode::Blit ? properties[2] >> (size_bits - 16) : properties[0]);
   }
   // The largest size in bytes that a blit encodes.
-  static constexpr u32 max_size = (u32{1} << 24) - 1;
+  static constexpr u32 max_size = (u32{1} << size_bits) - 1;
   // Returns the size in bytes.
   constexpr u32 size() const {
     if !consteval {
       if (opcode_info(opcode).format != OperationFormat::Size)
         throw std::logic_error("Operation: the Opcode has no size");
     }
-    return u32{properties[0]} | u32{properties[1]} << 8 | u32{properties[2]} << 16;
+    return (u32{properties[0]} | u32{properties[1]} << 8 | u32{properties[2]} << 16) & max_size;
   }
   constexpr MemFlags flags() const {
     if !consteval {

@@ -148,7 +148,10 @@ std::string attributes(const Printer &printer, const Ins &ins) {
   std::vector<std::string> entries;
   if (const auto format = opcode_info(ins.op.opcode).format; format == OperationFormat::Alignment)
     entries.push_back(fmt::format("align = {}", ins.op.alignment()));
-  else if (format == OperationFormat::Size) entries.push_back(fmt::format("size = {}", ins.op.size()));
+  else if (format == OperationFormat::Size) {
+    entries.push_back(fmt::format("size = {}", ins.op.size()));
+    if (ins.op.alignment() > 1) entries.push_back(fmt::format("align = {}", ins.op.alignment()));
+  }
   if (is_volatile(ins.op)) entries.push_back("volatile");
   if (auto location = location_entry(printer, ins.location()); !location.empty())
     entries.push_back(std::move(location));

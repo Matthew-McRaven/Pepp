@@ -49,7 +49,8 @@ TEST_CASE("C lowering copies the constant image of an initializer",
         fmt::format("@.const = internal constant <{{ [{} x i8] zeroinitializer, i{} 1, [{} x i8] zeroinitializer }}>",
                     2 * int_size, int_bits, int_size)));
     const std::string f = function_text(module, 0);
-    CHECK(f.contains(fmt::format("blit @.const, %a {{size = {}}}", 4 * int_size)));
+    CHECK(f.contains(
+        fmt::format("blit @.const, %a {{size = {}, align = {}}}", 4 * int_size, layout.int_spec(IntKind::Int).align)));
     CHECK(f.contains(fmt::format("add %a, {} :", 3 * int_size)));
     // A local compound literal is a slot initialized from its image.
     CHECK(text.contains(fmt::format("@.const.1 = internal constant <{{ i{0} 7, i{0} 8 }}>", int_bits)));
