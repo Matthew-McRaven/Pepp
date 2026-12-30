@@ -46,10 +46,13 @@ struct Signature {
   // The type has zero bits if the function returns no value.
   AbiParam result;
   bool variadic = false;
+  // The count of trailing params left unnamed by a variadic callee. 0 except at a call.
+  u32 unnamed_params = 0;
 };
 
 inline bool same_signature(const Signature &lhs, const Signature &rhs) {
-  return lhs.variadic == rhs.variadic && lhs.result == rhs.result && std::ranges::equal(lhs.params, rhs.params);
+  return lhs.variadic == rhs.variadic && lhs.unnamed_params == rhs.unnamed_params && lhs.result == rhs.result &&
+         std::ranges::equal(lhs.params, rhs.params);
 }
 
 } // namespace pepp::tc::tac

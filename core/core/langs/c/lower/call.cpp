@@ -35,7 +35,8 @@ tac::Ref lower_call(FunctionState &state, const Expression &expression, const Ca
   const auto *callee = tac::symbol_address(state.fn, target);
   if (callee && state.module_state.noreturn_functions.contains(callee->symbol))
     state.noreturn_blocks.insert(state.builder.current());
-  const tac::Ref call_site = state.fn.new_call_site({arguments, {info.params, info.result, info.variadic}});
+  const tac::Ref call_site =
+      state.fn.new_call_site({arguments, {info.params, info.result, info.variadic, info.unnamed_params}});
   const tac::Operation call_operation{tac::Opcode::Call};
   const auto cls = tac::promoted_class(info.result.type, state.layout());
   if (cls) return state.builder.append_instruction(call_operation, *cls, {target, call_site});

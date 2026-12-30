@@ -139,8 +139,8 @@ result          ::= value-id | dollar-id
 // operand_class()). A predicate must apply to that type. A constant callee has the pointer class. A temporary passed to
 // a call has its parameter's class. Any other temporary operand of an instruction has the class returned by
 // operand_class(). `store`, `blit`, `vastart` and `nop` have no result, and only `nop` has no operands. Only `call` may
-// discard a result. The function-type of a `call` has one abi-param for each argument, unnamed ones included. End
-// its type-list with `...` if and only if the callee is variadic.
+// discard a result. The function-type of a `call` has one abi-param for each argument, unnamed ones included.
+// `...` follows the abi-params of the named arguments if and only if the callee is variadic.
 operation       ::= op-name (`.` (predicate | data-type))?
 operand-list    ::= operand (`,` operand)*
 // A `+` or `-` directly after a name starts its offset. A register, a stack slot, or a name with an offset has the
@@ -150,7 +150,7 @@ offset          ::= (`+` | `-`) decimal-literal
 operand         ::= (value-id | dollar-id) offset? | constant
 constant        ::= symbol-ref-id offset? | integer-literal | float-literal | `undef`
 trailing-type   ::= `(` (value-class (`,` value-class)*)? `)` `->` (value-class | `(` `)`)
-function-type   ::= `(` type-list? `)` `->` (result-type | `(` `)`)
+function-type   ::= `(` (type-list (`,` abi-param)*)? `)` `->` (result-type | `(` `)`)
 
 // Terminators. The entry block is never a successor. A successor has one operand for each parameter of its block, and a
 // ret has one if and only if the function has a result. A temporary in either place has the class of the parameter or

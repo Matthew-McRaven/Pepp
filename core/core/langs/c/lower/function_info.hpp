@@ -33,6 +33,8 @@ struct FunctionInfo {
   std::vector<tac::AbiParam> params;
   tac::AbiParam result;
   bool variadic = false;
+  // As in tac::Signature.
+  u32 unnamed_params = 0;
 };
 
 // Returns the signature of a function of the type, without parameters for unnamed arguments.

@@ -408,12 +408,21 @@ std::optional<ValueClass> Parser::parse_result_class() {
 
 Signature Parser::parse_function_type() {
   std::vector<AbiParam> params;
-  const bool variadic = parse_param_list([&] { params.push_back(parse_abi_param()); });
+  std::optional<std::size_t> named;
+  expect_punct(Punct::LParen);
+  if (!match_punct(Punct::RParen)) {
+    parse_comma_list([&] {
+      if (!named && match_punct(Punct::Dot3)) named = params.size();
+      else params.push_back(parse_abi_param());
+    });
+    expect_punct(Punct::RParen);
+  }
   expect_punct(Punct::Arrow);
   AbiParam result;
   if (!match_punct(Punct::LParen)) result = parse_result_type();
   else expect_punct(Punct::RParen);
-  return {_module.arena.copy_array<AbiParam>(params), result, variadic};
+  const auto unnamed = static_cast<u32>(params.size() - named.value_or(params.size()));
+  return {_module.arena.copy_array<AbiParam>(params), result, named.has_value(), unnamed};
 }
 
 void Parser::parse_terminator(Body &body, Block *block) {

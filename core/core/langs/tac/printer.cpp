@@ -220,9 +220,10 @@ std::vector<std::string> operand_types(const Printer &printer, const Ins &ins) {
   return ret;
 }
 
-// Returns the parameters or their types in parentheses, with '...' last for a variadic signature.
-std::string param_list(std::vector<std::string> params, bool variadic) {
-  if (variadic) params.emplace_back("...");
+// Returns parameters or their types in parentheses, with '...' before the unnamed arguments of a variadic call.
+std::string param_list(std::vector<std::string> params, const Signature &signature) {
+  if (signature.variadic)
+    params.emplace(params.end() - std::min<std::size_t>(signature.unnamed_params, params.size()), "...");
   return fmt::format("({})", fmt::join(params, ", "));
 }
 
@@ -232,18 +233,17 @@ std::string trailing_type(const Printer &printer, const Ins &ins) {
   const auto &info = opcode_info(ins.op.opcode);
   std::vector<std::string> operands;
   std::string result = to_string(ins.cls);
-  bool variadic = false;
+  Signature signature;
   if (info.second_operand == OperandConstraint::CallSite) {
     const Ref site = ins.args[1];
     if (site.kind != RefKind::Call || !printer.fn.is_valid(site)) operands = {unknown_value};
     else {
-      const Signature &signature = printer.fn.calls[site.index].signature;
+      signature = printer.fn.calls[site.index].signature;
       operands = param_types(signature, printer.module);
-      variadic = signature.variadic;
       result = signature.result.type.bits ? result_text(signature.result, printer.module) : "()";
     }
   } else operands = operand_types(printer, ins);
-  return fmt::format(" : {} -> {}", param_list(std::move(operands), variadic), result);
+  return fmt::format(" : {} -> {}", param_list(std::move(operands), signature), result);
 }
 
 std::string operand_list(std::span<const std::string> operands) {
@@ -351,7 +351,7 @@ std::string declare_line(const Declaration &declaration, const Module &module) {
   const Signature &signature = declaration.signature;
   auto params = param_types(signature, module);
   const auto name = global_name(module.names.text(declaration.name));
-  return fmt::format("declare {}{}{}\n", name, param_list(std::move(params), signature.variadic),
+  return fmt::format("declare {}{}{}\n", name, param_list(std::move(params), signature),
                      result_arrow(signature.result, module));
 }
 
@@ -438,8 +438,8 @@ std::string define_line(const Printer &printer) {
 
   const auto name = global_name(printer.module.names.text(fn.name));
   return fmt::format("define {}{}{}{}{} {{\n", linkage_prefix(fn.linkage), name,
-                     param_list(std::move(params), fn.signature.variadic),
-                     result_arrow(fn.signature.result, printer.module), function_attributes);
+                     param_list(std::move(params), fn.signature), result_arrow(fn.signature.result, printer.module),
+                     function_attributes);
 }
 } // namespace
 

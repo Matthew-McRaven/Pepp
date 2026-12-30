@@ -101,7 +101,7 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   %1 = trunc %0 : (f64) -> f32
   store -3, @a+2 : (i16, i16) -> ()
   blit %x, @a {size = 12} : (i16, i16) -> ()
-  %r = call @"g-1"(%c, 2) : (s8, i16, ...) -> i16
+  %r = call @"g-1"(%c, 2) : (s8, ..., i16) -> i16
   call %r() : () -> ()
   call @""() : () -> s16
   nop : () -> ()
