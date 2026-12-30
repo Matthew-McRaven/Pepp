@@ -76,20 +76,29 @@ std::span<const Token> copy_replacement_list(bts::ObjectArena &arena, std::span<
   return copy;
 }
 
-// Returns an error if a macro's replacement list is malformed.
-std::expected<void, PPError> check_macro_body(const Macro &macro) {
-  for (std::size_t i = 0; i < macro.body.size(); ++i) {
-    const Token &t = macro.body[i];
-    if (!macro.function_like || !t.is_punct(Punct::Hash)) continue;
-    const Token &operand = token_at(macro.body, i + 1);
-    const bool is_param =
-        operand.category == TokenCategory::Identifier &&
-        (std::ranges::find(macro.parameters, operand.ident_id()) != macro.parameters.end() ||
-         (macro.is_variadic() && (operand.is_ident(macro.va_args_id) || operand.is_ident(PPIdent::VaOpt))));
-    if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
+// Returns an error if a replacement list or __VA_OPT__ operand is malformed.
+std::expected<void, PPError> check_replacement_list(const Macro &macro, std::span<const Token> tokens) {
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    const Token &t = tokens[i];
+    if (macro.function_like && t.is_punct(Punct::Hash)) {
+      const Token &operand = token_at(tokens, i + 1);
+      const bool is_param =
+          operand.category == TokenCategory::Identifier &&
+          (std::ranges::find(macro.parameters, operand.ident_id()) != macro.parameters.end() ||
+           (macro.is_variadic() && (operand.is_ident(macro.va_args_id) || operand.is_ident(PPIdent::VaOpt))));
+      if (!is_param) return std::unexpected(PPError(t.location, PPNullaryError::HashWithoutParameter));
+    } else if (macro.is_variadic() && t.is_ident(PPIdent::VaOpt)) {
+      const auto operand = va_opt_operand(tokens, i);
+      if (!operand) return std::unexpected(PPError(t, PPNullaryError::UnterminatedVaOpt));
+      const auto nested = std::ranges::find_if(*operand, [](const Token &tok) { return tok.is_ident(PPIdent::VaOpt); });
+      if (nested != operand->end()) return std::unexpected(PPError(*nested, PPNullaryError::NestedVaOpt));
+      // The operand must be a valid replacement list too (C23 6.10.4.1p3).
+      else if (auto ok = check_replacement_list(macro, *operand); !ok) return ok;
+      i += va_opt_length(*operand) - 1;
+    }
   }
-  if (!macro.body.empty() && (macro.body.front().is_punct(Punct::Hash2) || macro.body.back().is_punct(Punct::Hash2))) {
-    const Token &at = macro.body.front().is_punct(Punct::Hash2) ? macro.body.front() : macro.body.back();
+  if (!tokens.empty() && (tokens.front().is_punct(Punct::Hash2) || tokens.back().is_punct(Punct::Hash2))) {
+    const Token &at = tokens.front().is_punct(Punct::Hash2) ? tokens.front() : tokens.back();
     return std::unexpected(PPError(at.location, PPNullaryError::PasteAtEdge));
   }
   return {};
@@ -166,6 +175,13 @@ std::size_t skip_until(std::span<const Token> tokens, Punct punct) {
   return i;
 }
 
+std::optional<std::span<const Token>> va_opt_operand(std::span<const Token> tokens, std::size_t i) {
+  if (!token_at(tokens, i + 1).is_punct(Punct::LParen)) return std::nullopt;
+  const auto rest = tokens.subspan(i + 2);
+  const auto size = skip_until(rest, Punct::RParen);
+  return size == rest.size() ? std::nullopt : std::optional(rest.first(size));
+}
+
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
                                       std::span<const Token> remaining) {
   std::vector<MacroArg> args;
@@ -238,7 +254,7 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   macro.va_args_id = params->va_args_id;
   macro.body = copy_replacement_list(ctx.long_arena(), cursor.rest());
   macro.definition = (*name)->location;
-  if (auto ok = check_macro_body(macro); !ok) return ok;
+  if (auto ok = check_replacement_list(macro, macro.body); !ok) return ok;
   if (const Macro *previous = macros.find(**name)) check_macro_redefinition(ctx, *previous, macro, **name);
   macros.define(**name, macro);
   return {};

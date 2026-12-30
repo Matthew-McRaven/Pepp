@@ -230,6 +230,18 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
               to_string(PPUnaryError::TooManyArguments, "F"), to_string(PPUnaryError::TooFewArguments, "G")});
   }
 
+  SECTION("a malformed __VA_OPT__ is an error") {
+    // The definition of H1 is the example of C23 6.10.4.1p9.
+    const auto result = preprocess({{"/a.c", "#define H1(X, ...) X __VA_OPT__(##) __VA_ARGS__\n"
+                                             "#define F(...) __VA_OPT__(a(__VA_OPT__(x)))\n#define G(...) __VA_OPT__\n"
+                                             "#define H(...) __VA_OPT__((x)\n#define I(...) __VA_OPT__(#)\n"}});
+    CHECK(result.messages == std::vector<std::string>{to_string(PPNullaryError::PasteAtEdge),
+                                                      to_string(PPNullaryError::NestedVaOpt),
+                                                      to_string(PPNullaryError::UnterminatedVaOpt),
+                                                      to_string(PPNullaryError::UnterminatedVaOpt),
+                                                      to_string(PPNullaryError::HashWithoutParameter)});
+  }
+
   SECTION("directives inside an invocation run once and pragmas precede the replacement") {
     CompileContext ctx(rv32_data_layout());
     ctx.vfs().add_file("/main.c",

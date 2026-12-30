@@ -47,6 +47,8 @@ enum class PPNullaryError : u8 {
   UnterminatedParameterList,
   HashWithoutParameter,
   PasteAtEdge,
+  UnterminatedVaOpt,
+  NestedVaOpt,
   ExpectedLineNumber,
   InvalidLineNumber,
   PragmaOperand,

@@ -41,6 +41,8 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::UnterminatedParameterList: return "unterminated macro parameter list";
   case PPNullaryError::HashWithoutParameter: return "'#' is not followed by a macro parameter";
   case PPNullaryError::PasteAtEdge: return "'##' cannot appear at either end of a macro expansion";
+  case PPNullaryError::UnterminatedVaOpt: return "unterminated __VA_OPT__";
+  case PPNullaryError::NestedVaOpt: return "__VA_OPT__ may not appear in a __VA_OPT__";
   case PPNullaryError::ExpectedLineNumber: return "expected line number in #line directive";
   case PPNullaryError::InvalidLineNumber: return "invalid line number in #line directive";
   case PPNullaryError::PragmaOperand: return "_Pragma takes a parenthesized string literal";

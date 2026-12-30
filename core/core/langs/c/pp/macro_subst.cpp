@@ -199,11 +199,8 @@ bool Substitution::va_is_empty(std::span<MacroArg> args) {
 // Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
 std::optional<std::size_t> Substitution::substitute_va_opt(const Replacement &r, std::size_t i,
                                                            ReplacementBuilder &builder) {
-  if (!r.macro.is_variadic() || !r.body[i].is_ident(PPIdent::VaOpt) ||
-      !token_at(r.body, i + 1).is_punct(Punct::LParen))
-    return std::nullopt;
-  const std::size_t first = i + 2;
-  const auto operand = r.body.subspan(first, skip_until(r.body.subspan(first), Punct::RParen));
+  if (!r.macro.is_variadic() || !r.body[i].is_ident(PPIdent::VaOpt)) return std::nullopt;
+  const auto operand = va_opt_operand(r.body, i).value();
   SubstitutedList expanded;
   if (!va_is_empty(r.args)) {
     auto replacement = r;
@@ -211,7 +208,7 @@ std::optional<std::size_t> Substitution::substitute_va_opt(const Replacement &r,
     expanded = substitute(replacement);
   }
   builder.append_va_opt(std::move(expanded), r.body[i]);
-  return std::min(first + operand.size() + 1, r.body.size());
+  return i + operand.size() + 3;
 }
 
 // As in GNU C, drop the comma of , ## __VA_ARGS__ if the invocation omits the variable arguments.
