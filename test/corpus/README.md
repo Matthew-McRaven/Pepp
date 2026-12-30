@@ -23,13 +23,23 @@ both use the files in DIR instead of building them on each run.
 
 `torture` compiles C files (e.g., GCC's torture tests) for `rv32` and Pep/10, and runs them. A test passes if it exits
 with status 0. A file's DejaGnu directives can skip the test on a target, or mark a failure to compile or link it as
-expected. `torture --help` explains the directives and the output. It runs one test after another. To run the torture
-tests in parallel, configure with `-D PEPP_TEST_DIR=DIR`, where DIR is a checkout of `Pepp-Test`. CTest then has one
-entry per file, for both targets and both levels. An entry of `execute` also runs its test on the simulator, except in
-Debug builds, and an entry of `compile` only compiles it. Of all the tests, only the torture entries turn off
-AddressSanitizer's leak check.
+expected. `torture --help` explains the directives and the output. It runs one test after another.
 
-- `ctest -L gcc.c-torture -j16` runs every test, and `ctest -L gcc.c-torture/execute -j16` one directory.
+The CMake option `PEPP_TEST_PARTITIONS` selects the corpus and torture tests registered with CTest. By default, it holds
+only `corpus`, i.e., the tests using programs of `manifest.json`. To add GCC's torture tests, configure with
+`-D "PEPP_TEST_PARTITIONS=corpus;gcc.c-torture/execute;gcc.c-torture/compile"`. CMake finds them in the submodule
+`test/3rd/pepp-test`, or in the checkout given by `PEPP_TEST_DIR`. If the submodule is not checked out, CTest reports
+one skipped test per partition. CTest runs `corpus/compiler_rt` in any case. Setting
+`PEPP_TEST_DIR` alone registers no torture test.
+
+To register a new directory of `Pepp-Test`, add it to `_partitions` in `CMakeLists.txt`, and update the submodule to a
+commit holding it.
+
+CTest has one entry per torture test, for both targets and both levels. An entry of `execute` also runs its test on the
+simulator, except in Debug builds, and an entry of `compile` only compiles it. Of all the tests, only the torture
+entries turn off AddressSanitizer's leak check.
+
+- `ctest -L gcc.c-torture -j16` runs every torture test, and `ctest -L gcc.c-torture/execute -j16` one directory.
 - `ctest -R 'execute/pr68532$' -V` runs one test and shows its verdicts.
 - `ctest --rerun-failed --output-on-failure` runs the failed tests again.
 
