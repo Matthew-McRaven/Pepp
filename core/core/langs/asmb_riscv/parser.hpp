@@ -58,7 +58,7 @@ struct Parser : asmb::Parser {
   Parser(asmb::Context &ctx, support::SeekableData &&data, support::SourceFileID file = {});
 
 private:
-  // Every operand written after a mnemonic, each parsed as an expression.
+  // Every operand after a mnemonic, each parsed as an expression.
   std::vector<Operand> parse_operands();
   // Match the parsed operands to one of the valid instruction patterns for that mnemonic.
   IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const Operand> ops);

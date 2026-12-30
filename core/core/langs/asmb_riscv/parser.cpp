@@ -180,8 +180,7 @@ std::optional<u8> fence_ordering_of(const pepp::tc::expr::Tree &tree) {
   return std::nullopt;
 }
 
-// Why the written operands do not fit a pattern, or nullopt if they do. Nothing is lowered, so trying a pattern has no
-// effect on the symbol table.
+// Why the operands do not fit a pattern, or nullopt if they do. Lowers nothing, so the symbol table is unchanged.
 std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
                                      std::span<const pepp::tc::asmb_riscv::Operand> ops) {
   using OT = riscv::Operand::Type;
@@ -203,6 +202,13 @@ std::optional<NullaryError> mismatch(const riscv::MnemonicDescriptor &desc,
   if (next != ops.size()) return NullaryError::Token_MissingNewline;
   return std::nullopt;
 }
+
+// Returns the expression `0`.
+std::shared_ptr<const expr::Parsed> make_zero() {
+  expr::Parsed ret{.locations = {{}}};
+  ret.tree.add(expr::Integer{});
+  return std::make_shared<const expr::Parsed>(std::move(ret));
+}
 } // namespace
 
 std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_operands() {
@@ -211,9 +217,11 @@ std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_o
   // Try an expression before a comma, so that the lexer never lexes an operand's text. An operand may also follow the
   // previous one without a comma, as (x3) does in 0(x3).
   while (true) {
-    if (auto expression = parse_expression(); expression)
+    if (auto expression = parse_expression(); expression) {
+      // An omitted offset is zero (e.g., `lw a0, (a1)`).
+      if (comma && register_of(expression->tree, true)) ret.push_back({make_zero(), std::exchange(comma, false)});
       ret.push_back({std::move(expression), std::exchange(comma, false)});
-    else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
+    } else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
     else break;
   }
   if (comma) throw error(NullaryError::Operand_ExpectedIdentNumeric);

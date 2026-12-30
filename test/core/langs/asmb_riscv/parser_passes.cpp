@@ -70,6 +70,12 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(!is_empty(as_s->imm));
     CHECK(value_as<u32>(as_s->imm, *ctx.symbol_table()) == 0xfeed);
   }
+  SECTION("An omitted offset is 0: lw x1, (x3)") {
+    const auto *as_i = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "lw x1, (x3)");
+    CHECK(as_i->mnemonic.mn == riscv::LW);
+    CHECK(as_i->rs1 == 3);
+    CHECK(value_as<u32>(as_i->imm, *ctx.symbol_table()) == 0);
+  }
   SECTION("B Type: BEQ x5, x7, 15") {
     const auto *as_b = parse_line<asmb_riscv::IntegerInstruction, Parser>(ctx, "BEQ x5, x7, 15");
     CHECK(as_b->mnemonic.mn == riscv::BEQ);
