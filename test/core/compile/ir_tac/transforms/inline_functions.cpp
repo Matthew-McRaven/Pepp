@@ -97,6 +97,7 @@ TEST_CASE("IL inlining keeps calls it cannot copy", "[scope:core][scope:core.com
 
 define @main(%n: i16) {
 ^start:
+  call @marked() : () -> ()
   call @self() : () -> ()
   call @merged() : () -> ()
   call @var(%n) : (i16) -> ()
@@ -109,6 +110,7 @@ define @main(%n: i16) {
   ret
 }
 
+define internal @marked() attributes {noinline} { ^start: ret }
 define internal @self() { ^start: call @self() : () -> () ret }
 define common @merged() { ^start: ret }
 define internal @var(%n: i16, ...) { ^start: ret }
@@ -123,13 +125,13 @@ define internal @wide(%x: i32) { ^start: ret }
 define internal @extended(%x: i16) { ^start: ret }
 define internal @other(%q: i16 {byval = !pair}) { ^start: ret }
 )");
-  CHECK(functions.size() == 10);
+  CHECK(functions.size() == 11);
   const auto &caller = functions[0];
   CHECK(counter_value(caller, InlineFunctionsCounter::CallsInlined) == 0);
   using enum InlineFunctionsRemark;
-  CHECK(remark_names<InlineFunctionsRemark>(caller) == std::vector{Recursive, CommonLinkage, Variadic, DynamicAlloc,
-                                                                   DynamicAlloc, AggregateTooLarge, SignatureMismatch,
-                                                                   SignatureMismatch, SignatureMismatch});
+  CHECK(remark_names<InlineFunctionsRemark>(caller) ==
+        std::vector{NoInline, Recursive, CommonLinkage, Variadic, DynamicAlloc, DynamicAlloc, AggregateTooLarge,
+                    SignatureMismatch, SignatureMismatch, SignatureMismatch});
 }
 
 TEST_CASE("IL inlining applies the cost threshold and removes inlined internal functions",

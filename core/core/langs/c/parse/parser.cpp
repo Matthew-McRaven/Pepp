@@ -117,10 +117,12 @@ void Parser::mark_inline_definitions(std::span<Declaration> declarations) {
   }
 }
 
-void Parser::align_objects(std::span<Declaration> declarations) {
+void Parser::apply_redeclarations(std::span<Declaration> declarations) {
   for (Declaration &declaration : declarations) {
-    const auto *object = std::get_if<ObjectName>(_symbols.lookup_external_scope(declaration.name));
-    if (object) declaration.alignment = object->alignment;
+    const auto *identifier = _symbols.lookup_external_scope(declaration.name);
+    if (const auto *object = std::get_if<ObjectName>(identifier)) declaration.alignment = object->alignment;
+    else if (const auto *function = std::get_if<FunctionName>(identifier))
+      declaration.is_noinline = function->is_noinline;
   }
 }
 
@@ -132,8 +134,8 @@ TranslationUnit Parser::parse_translation_unit() {
   report_undefined_inline_functions();
   report_inline_statics();
   mark_inline_definitions(declarations);
-  align_objects(declarations);
-  align_objects(implied);
+  apply_redeclarations(declarations);
+  apply_redeclarations(implied);
   return {_ctx.long_arena().copy_array(std::span<const Declaration>(declarations)),
           _ctx.long_arena().copy_array(std::span<const Declaration>(implied))};
 }

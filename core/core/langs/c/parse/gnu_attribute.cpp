@@ -99,14 +99,15 @@ void skip_gnu_attribute_arguments(Cursor &tokens) {
 }
 
 // ['(' [<string-literal>+] ')']
-// Returns any deprecated, noreturn or warn_unused_result attribute, consuming a clause only after deprecated. Callers
-// must consume the attribute's name first.
+// Returns any deprecated, noinline, noreturn or warn_unused_result attribute, consuming a clause only after deprecated.
+// Callers must consume the attribute's name first.
 EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx, const Token &word) {
   const auto name = strip_underscores(word.text);
   constexpr std::string_view deprecated = name_of(StandardAttribute::Deprecated);
   constexpr std::string_view unused_result = "warn_unused_result";
   if (name == unused_result) return {.nodiscard = {unused_result, {}}};
   else if (name == name_of(StandardAttribute::Noreturn)) return {.is_noreturn = true};
+  else if (name == "noinline") return {.is_noinline = true};
   else if (name != deprecated) return {};
   else if (!match(tokens, Punct::LParen)) return {.deprecated = {deprecated, {}}};
   const auto message = next_is(tokens, Punct::RParen) ? std::string_view{} : parse_attribute_message(tokens, ctx);

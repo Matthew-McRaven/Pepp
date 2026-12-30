@@ -73,6 +73,8 @@ struct Declaration {
   // Set by parse_translation_unit(), since a later declaration can make an inline definition external (C23 6.7.4p7).
   // next_declaration() leaves it false.
   bool is_inline_definition = false;
+  // Set by parse_translation_unit(), since any declaration of the function can have the noinline attribute.
+  bool is_noinline = false;
   // The specified alignment in bytes, or 0 (C23 6.7.5p7). Only parse_translation_unit() reads other declarations.
   u32 alignment = 0;
   // Set only for an object declared with '='.

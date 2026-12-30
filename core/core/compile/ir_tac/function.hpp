@@ -40,6 +40,7 @@ struct Function {
   bts::StringID name;
   Linkage linkage = Linkage::External;
   Section section;
+  bool is_noinline = false;
   // The entry block's parameters (in the same order) and each Ret's value have these types.
   Signature signature;
   // In layout order, the entry block first.

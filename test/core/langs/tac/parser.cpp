@@ -89,7 +89,8 @@ TEST_CASE("IL parser", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
 )");
 
   // The example of grammar.md, with a narrowing conversion, two calls without results and a nop.
-  check_round_trip(R"(define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "rx"} {
+  check_round_trip(
+      R"(define internal @f(%c: s8, ...) -> i16 attributes {noinline, section = ".text.f", section_flags = "rx"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %x.1 = load.s8 %x : (i16) -> i16

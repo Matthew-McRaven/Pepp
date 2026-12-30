@@ -3,7 +3,7 @@
 ## Example
 
 ```
-define internal @f(%c: s8, ...) -> i16 attributes {section = ".text.f", section_flags = "rx"} {
+define internal @f(%c: s8, ...) -> i16 attributes {noinline, section = ".text.f", section_flags = "rx"} {
 ^start:
   %x = alloc 8 {align = 2, loc = ["f.c", 3, 5]} : (i16) -> i16
   %x.1 = load.s8 %x : (i16) -> i16
@@ -104,6 +104,7 @@ attribute-value ::= integer-literal | string-literal | type-alias | bare-id
 //   align          a power of two below 2^32                               type-def, data-def, alloc
 //   byval          type-alias                                              abi-param
 //   loc            [string-literal, line, column], line and column from 1  every instruction and terminator
+//   noinline       none                                                    function
 //   section        string-literal                                          function, data-def
 //   section_flags  string-literal                                          function, data-def
 //   size           a positive integer below 2^24                           blit

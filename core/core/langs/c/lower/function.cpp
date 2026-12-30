@@ -70,6 +70,7 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
   fn->name = module_state.get_or_create_function_symbol(declaration.entity, declaration.name, type);
   // An inline definition provides no external definition (C23 6.7.4p7).
   fn->linkage = declaration.is_inline_definition ? tac::Linkage::AvailableExternally : definition_linkage(declaration);
+  fn->is_noinline = declaration.is_noinline;
   fn->signature = {fn->arena.copy_array<tac::AbiParam>(info.params), info.result, info.variadic};
   if (module_state.debug_info) module_state.debug_info->append_function(declaration, module.names.text(fn->name));
   FunctionState state(module_state, *fn);

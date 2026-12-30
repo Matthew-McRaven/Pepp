@@ -147,7 +147,11 @@ std::vector<Parameter> Parser::parse_signature(Function &fn) {
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
   if (match_keyword(Keyword::Attributes)) {
     const auto location = _cursor.peek().location;
-    parse_dictionary_attribute([&](AttributeKey key) { return parse_section_attribute(key, fn.section); });
+    parse_dictionary_attribute([&](AttributeKey key) {
+      if (key != AttributeKey::NoInline) return parse_section_attribute(key, fn.section);
+      fn.is_noinline = true;
+      return true;
+    });
     check_section(fn.section, location);
   }
   return ret;

@@ -399,6 +399,7 @@ std::string define_line(const Printer &printer) {
   }
 
   std::vector<std::string> entries;
+  if (fn.is_noinline) entries.emplace_back("noinline");
   section_entries(entries, fn.section, printer.module);
   const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
 

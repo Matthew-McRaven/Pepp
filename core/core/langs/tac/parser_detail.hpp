@@ -57,7 +57,7 @@ inline bool starts_item(const Token &tok) noexcept {
   return starts_function(tok) || tok.is_keyword(Keyword::Target) || tok.is_keyword(Keyword::Form);
 }
 
-enum class AttributeKey : u8 { Align, Byval, Loc, Section, SectionFlags, Size, ThreadLocal, Volatile };
+enum class AttributeKey : u8 { Align, Byval, Loc, NoInline, Section, SectionFlags, Size, ThreadLocal, Volatile };
 
 struct AttributeInfo {
   std::string_view name;

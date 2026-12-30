@@ -98,7 +98,7 @@ bool has_builtin(const Token &name, const CompileContext &ctx) {
 bool has_gnu_attribute(const Token &name) {
   constexpr std::string_view attributes[] = {name_of(StandardAttribute::Deprecated),
                                              name_of(StandardAttribute::Fallthrough),
-                                             name_of(StandardAttribute::Noreturn), "warn_unused_result"};
+                                             name_of(StandardAttribute::Noreturn), "noinline", "warn_unused_result"};
   return std::ranges::contains(attributes, strip_underscores(name.text));
 }
 

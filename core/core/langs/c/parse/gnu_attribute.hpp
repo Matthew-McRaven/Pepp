@@ -23,16 +23,16 @@ namespace pepp::tc::c {
 
 // <gnu-attributes> ::= <gnu-attribute>*
 // <gnu-attribute> ::= '__attribute__' '(' '(' <gnu-attrib> (',' <gnu-attrib>)* ')' ')'
-// Returns the site of the first '__attribute__', and any deprecated, fallthrough and warn_unused_result attributes.
-// Reports an unsupported attribute as an error and an unknown one as a warning.
+// Returns the site of the first '__attribute__', and the attributes that have an effect. Reports an unsupported
+// attribute as an error and an unknown one as a warning.
 AttributeSpecifiers parse_gnu_attributes(Cursor &tokens, CompileContext &ctx);
 
 // Returns true if the attribute is known, and reports an error for an unsupported one.
 bool check_gnu_attribute(const Token &word, CompileContext &ctx);
 
 // ['(' [<string-literal>+] ')']
-// Adds a deprecated, fallthrough or warn_unused_result attribute to those read so far, consuming only the clause of
-// deprecated. Callers must consume the attribute's name first.
+// Adds any attribute that has an effect to those read so far, consuming only the clause of deprecated. Callers must
+// consume the attribute's name first.
 void parse_gnu_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, const Token &word,
                                          AttributeSpecifiers &attributes);
 

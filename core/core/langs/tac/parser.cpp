@@ -38,6 +38,7 @@ constexpr AttributeInfo attributes[] = {
     {"align", AttributeKey::Align},
     {"byval", AttributeKey::Byval},
     {"loc", AttributeKey::Loc},
+    {.name = "noinline", .key = AttributeKey::NoInline, .takes_value = false},
     {"section", AttributeKey::Section},
     {"section_flags", AttributeKey::SectionFlags},
     {"size", AttributeKey::Size},

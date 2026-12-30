@@ -38,6 +38,7 @@ enum class InlineFunctionsRemark : u32 {
   Inlined,
   // The callee is internal, and the call is its only use.
   InlinedSoleCall,
+  NoInline,
   Recursive,
   CommonLinkage,
   Variadic,
@@ -52,6 +53,7 @@ enum class InlineFunctionsRemark : u32 {
 inline constexpr auto inline_functions_remark_infos = std::to_array<remarks::RemarkInfo>({
     {remarks::RemarkType::Passed, "Inlined", "@{} inlined with cost {} and threshold {}"},
     {remarks::RemarkType::Passed, "Inlined", "@{} inlined with cost {} as its only use"},
+    {remarks::RemarkType::Missed, "NoInline", "@{} not inlined because it has the noinline attribute"},
     {remarks::RemarkType::Missed, "Recursive", "@{} not inlined because it is recursive"},
     {remarks::RemarkType::Missed, "CommonLinkage",
      "@{} not inlined because the linker may pick another common definition"},

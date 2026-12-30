@@ -70,6 +70,8 @@ struct FunctionName {
   bool allows_inline_definition = false;
   // True once a declaration has '_Noreturn' or the noreturn attribute.
   bool is_noreturn = false;
+  // True once a declaration has the noinline attribute.
+  bool is_noinline = false;
   EntityAttribute deprecated = {};
   EntityAttribute nodiscard = {};
 };

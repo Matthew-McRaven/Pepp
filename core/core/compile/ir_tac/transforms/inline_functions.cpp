@@ -88,7 +88,8 @@ bool is_sole_call_to_internal(const CallGraph &graph, const Function &callee) {
 std::optional<InlineFunctionsRemark> missed_reason(const InlineFunctionInfo &info, const Ins &call,
                                                    const Function &callee) {
   const Signature &call_signature = call_site(info.caller, call).signature;
-  if (info.graph.is_recursive(callee)) return InlineFunctionsRemark::Recursive;
+  if (callee.is_noinline) return InlineFunctionsRemark::NoInline;
+  else if (info.graph.is_recursive(callee)) return InlineFunctionsRemark::Recursive;
   else if (callee.linkage == Linkage::Common) return InlineFunctionsRemark::CommonLinkage;
   else if (callee.signature.variadic) return InlineFunctionsRemark::Variadic;
   else if (!same_signature(call_signature, callee.signature)) return InlineFunctionsRemark::SignatureMismatch;

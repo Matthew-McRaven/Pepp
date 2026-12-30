@@ -183,12 +183,13 @@ private:
   }
 
   TextTree tree_of(const Declaration &declaration) const {
-    TextTree tree{
-        fmt::format("Declaration {} {} #{} {}{} linkage={}{}{}{}{} {}", to_string(declaration.name_site),
-                    name_text(declaration.name), declaration.entity.value, type_text(declaration.type),
-                    storage_text(declaration.storage), to_string(declaration.linkage), duration_text(declaration),
-                    alignment_text(declaration.alignment), declaration.is_inline ? " inline" : "",
-                    declaration.is_inline_definition ? " inline_definition" : "", to_string(declaration.definition))};
+    TextTree tree{fmt::format("Declaration {} {} #{} {}{} linkage={}{}{}{}{}{} {}", to_string(declaration.name_site),
+                              name_text(declaration.name), declaration.entity.value, type_text(declaration.type),
+                              storage_text(declaration.storage), to_string(declaration.linkage),
+                              duration_text(declaration), alignment_text(declaration.alignment),
+                              declaration.is_inline ? " inline" : "",
+                              declaration.is_inline_definition ? " inline_definition" : "",
+                              declaration.is_noinline ? " noinline" : "", to_string(declaration.definition))};
     for (const auto &parameter : declaration.parameters) tree.children.push_back(tree_of(parameter));
     if (declaration.initializer) tree.children.push_back(tree_of(*declaration.initializer));
     if (declaration.body) tree.children.push_back({"CompoundStatement", text_of(*declaration.body).children});

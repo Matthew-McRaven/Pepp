@@ -123,6 +123,7 @@ OrdinaryIdentifier identifier_of(const DeclarationSpecifiers &specifiers, Qualif
                         .is_inline = is_inline,
                         .allows_inline_definition = allows_inline_definition,
                         .is_noreturn = is_noreturn,
+                        .is_noinline = attributes.is_noinline,
                         .deprecated = attributes.deprecated,
                         .nodiscard = attributes.nodiscard};
   } else
@@ -361,7 +362,7 @@ Declaration *declare_with_initializer(ParserState &parser, const DeclarationSpec
 }
 
 // <declarator> <gnu-attributes> (C23 6.7)
-// Returns the declarator with any deprecated, noreturn and warn_unused_result attributes after it.
+// Returns the declarator with any deprecated, noinline, noreturn and warn_unused_result attributes after it.
 Declarator parse_attributed_declarator(ParserState &parser) {
   auto declarator = parse_declarator(parser, DeclaratorName::Required);
   declarator.attributes.entity.merge(parse_gnu_attributes(parser.tokens, parser.ctx).entity);

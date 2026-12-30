@@ -114,7 +114,7 @@ Neither target can execute floating-point operations, as listed under Known Gaps
 
 * **`register`** — `cc` ignores it, except that taking the address of the object is an error (6.7.1).
 * **`inline`** — `cc` ignores it when choosing which calls to inline (6.7.4).
-  From `-O1`, it inlines small functions and `static` functions that are called once.
+  From `-O1`, it inlines small functions and `static` functions that are called once, except those with the GNU attribute `noinline`.
 * **Inline definitions** — A call to a function with an inline definition uses that definition if `cc` inlines the call, and otherwise the external definition (6.7.4).
 
 ## Structures, Unions, Enumerations, and Bit-Fields (J.3.9)
@@ -292,12 +292,12 @@ The following extensions have an effect:
   `, ## __VA_ARGS__` removes the comma if there are no variable arguments.
 * **Pointers** — A function pointer converts to an object pointer and back (6.5.4).
 * **Constant expressions** — The difference of two addresses in one object is a constant (6.6).
-* **Attributes** — `deprecated`, `fallthrough`, `noreturn`, and `warn_unused_result` work as GNU attributes too.
+* **Attributes** — `deprecated`, `fallthrough`, `noinline`, `noreturn`, and `warn_unused_result` work as GNU attributes too.
 * **Later features** — `cc` accepts attributes in `[[ ]]`, `_Generic`, and declarations after statements under an earlier `-std` without a warning.
 
 The following have no effect:
 
-* **Attributes** — `cc` accepts the GNU attributes that do not change the result of a program, such as `always_inline`, `noinline`, `pure`, and `unused`.
+* **Attributes** — `cc` accepts the GNU attributes that do not change the result of a program, such as `always_inline`, `pure`, and `unused`.
   It warns about names that it does not know.
 * **Options** — `cc` accepts options that describe what it always does, such as `-ffreestanding`, `-fwrapv`, and `-fno-strict-aliasing`.
   It ignores the names of warnings after `-W`, except for `error`.
