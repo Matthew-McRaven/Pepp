@@ -319,6 +319,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(OptionalSymbol 
   const auto name = arguments.empty() ? std::string_view{} : unquoted(arguments[0]);
   if (name.empty()) throw error(NullaryError::Section_MissingName);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
+  else if (is_thread_local_section(name)) throw error(UnaryError::Section_ThreadLocal, name);
   else if (arguments.size() == 1) return select_section(name);
 
   auto flags = read_section_flags(unquoted(arguments[1]));

@@ -42,6 +42,7 @@ class DiagnosticTable;
 namespace pepp::tc::asmb_riscv {
 // Returns the default flags of a gABI special section (e.g., .data or .data.x), or nullopt for any other name.
 std::optional<SectionFlags> special_section_flags(std::string_view name);
+bool is_thread_local_section(std::string_view name);
 
 inline const asmb::SectionDescriptor text_section = {.name = ".text", .flags = *special_section_flags(".text")};
 

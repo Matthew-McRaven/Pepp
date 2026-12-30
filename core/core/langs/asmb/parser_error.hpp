@@ -86,6 +86,7 @@ enum class UnaryError : u8 {
   Directive_UserError, // Argument is the whole message.
   Equate_DefinitionLoop,
   Option_Unsupported,
+  Section_ThreadLocal,
   Section_UnknownFlag,
   Section_UnknownType,
   Symbol_UnknownType,

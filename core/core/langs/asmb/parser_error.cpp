@@ -82,6 +82,7 @@ std::string pepp::tc::asmb::to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Directive_UserError: return std::string{arg};
   case UnaryError::Attribute_UnknownName: return fmt::format("unrecognized attribute name: {}", arg);
   case UnaryError::Option_Unsupported: return fmt::format("unsupported .option directive: {}", arg);
+  case UnaryError::Section_ThreadLocal: return fmt::format("thread-local section {} is not supported", arg);
   case UnaryError::Section_UnknownFlag: return fmt::format("unrecognized .section flag: {}", arg);
   case UnaryError::Section_UnknownType: return fmt::format("unrecognized section type: {}", arg);
   case UnaryError::Symbol_UnknownType: return fmt::format("unrecognized symbol type: {}", arg);

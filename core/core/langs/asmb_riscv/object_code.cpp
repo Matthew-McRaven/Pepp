@@ -63,13 +63,19 @@ constexpr auto special_sections = std::to_array<SpecialSection>({
     {".rodata1", {.r = true}},
     {".text", {.r = true, .x = true}},
 });
+
+// Returns the name without the suffix starting at a second dot (e.g., .data for .data.x).
+std::string_view without_suffix(std::string_view name) { return name.substr(0, name.find('.', 1)); }
 } // namespace
 
 std::optional<pepp::tc::SectionFlags> pepp::tc::asmb_riscv::special_section_flags(std::string_view name) {
-  // Drop the suffix starting at a second dot (e.g., .data.x becomes .data).
-  const auto base = name.substr(0, name.find('.', 1));
-  const auto it = std::ranges::find(special_sections, base, &SpecialSection::name);
+  const auto it = std::ranges::find(special_sections, without_suffix(name), &SpecialSection::name);
   return it == special_sections.end() ? std::nullopt : std::optional<SectionFlags>(it->flags);
+}
+
+bool pepp::tc::asmb_riscv::is_thread_local_section(std::string_view name) {
+  const auto base = without_suffix(name);
+  return base == ".tdata" || base == ".tbss";
 }
 
 std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_riscv::allocate_commons(DiagnosticTable &diag, asmb::Context &ctx,

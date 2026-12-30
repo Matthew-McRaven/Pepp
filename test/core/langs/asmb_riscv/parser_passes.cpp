@@ -326,10 +326,12 @@ TEST_CASE("RISCV ASM parser directive errors",
                                    "4: " + asmb::to_string(asmb::NullaryError::Alignment_TooLarge)});
   }
   SECTION(".section") {
-    CHECK(parse_errors<Parser>(ctx, ".section\n.section .a, \"aG\", @progbits\n.section .a, \"a\", @foo") ==
+    CHECK(parse_errors<Parser>(
+              ctx, ".section\n.section .a, \"aG\", @progbits\n.section .a, \"a\", @foo\n.section .tdata.x") ==
           std::vector<std::string>{"1: " + asmb::to_string(asmb::NullaryError::Section_MissingName),
                                    "2: " + asmb::to_string(asmb::UnaryError::Section_UnknownFlag, "\"aG\""),
-                                   "3: " + asmb::to_string(asmb::UnaryError::Section_UnknownType, "@foo")});
+                                   "3: " + asmb::to_string(asmb::UnaryError::Section_UnknownType, "@foo"),
+                                   "4: " + asmb::to_string(asmb::UnaryError::Section_ThreadLocal, ".tdata.x")});
   }
   SECTION(".option") {
     CHECK(parse_errors<Parser>(ctx, ".option push\n.option rvc\n.option arch, +m\n.option pop") ==
