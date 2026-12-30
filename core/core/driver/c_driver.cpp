@@ -44,7 +44,7 @@ DriverResult compile_module(const support::SourceFileTable &sources, tac::Module
   remarks::PassLog &log = options.log ? *options.log : own_log;
   const tac::PassRunOptions run_options{.records_tac = options.log != nullptr, .verify_each = options.verify_each};
   std::vector<Pass> remark_passes;
-  if (options.log) remark_passes = tac::default_passes(options.level, module.layout, options.opt_bisect);
+  if (options.log) remark_passes = tac::default_passes(options.level, module.subtarget.layout, options.opt_bisect);
   tac::PassContext context(sources, std::move(remark_passes));
 
   // Lowering writes SSA form, but an IL file can be in non-SSA form.
@@ -53,7 +53,7 @@ DriverResult compile_module(const support::SourceFileTable &sources, tac::Module
   tac::run_passes(module, optimizations, log, context, run_options);
   if (options.tac) *options.tac = tac::to_string(module, sources, options.tac_options);
   if (!options.needs_object) return {};
-  const auto codegen = tac::build_codegen_pipeline(options.level, module.layout, options.opt_bisect);
+  const auto codegen = tac::build_codegen_pipeline(options.level, module.subtarget.layout, options.opt_bisect);
   tac::run_passes(module, codegen, log, context, run_options);
   auto object = codegen_to_object(module, options.debug_files, options.formatting, options.codegen_options, sources);
   if (object) return std::move(*object);

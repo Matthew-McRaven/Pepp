@@ -212,11 +212,11 @@ bool read_tac(tac::Module &module, support::SourceFileTable &sources, const std:
 }
 
 // Returns nullopt after printing an error. Also writes every syntax tree, IL and assembly file.
-std::optional<DriverResult> compile_file(const CcTask::Options &opts, const DataLayout &layout,
+std::optional<DriverResult> compile_file(const CcTask::Options &opts, const Subtarget &subtarget,
                                          const CompileOptions &compile_options, CDriverOptions driver_options,
                                          const std::string &input_file, const std::string &output_file) {
   const bool is_tac = language_of(input_file) == InputLanguage::TAC;
-  CompileContext ctx(layout, compile_options);
+  CompileContext ctx(subtarget, compile_options);
   Preprocessor pp(ctx);
   tac::Module module;
   std::expected<void, PPError> opened;
@@ -270,14 +270,14 @@ term::PreprocessorOptions assembly_preprocessor_options(term::PreprocessorOption
 }
 
 // Returns the text to assemble, after writing the make rule of a .S file. Returns nullopt after printing an error.
-std::optional<std::string> assembly_text(const CcTask::Options &opts, const DataLayout &layout,
+std::optional<std::string> assembly_text(const CcTask::Options &opts, const Subtarget &subtarget,
                                          const CompileOptions &compile_options, const std::string &file) {
   if (language_of(file) != InputLanguage::AssemblerWithCpp) {
     auto text = term::read_text(file);
     if (!text) std::cerr << fmt::format("error: cannot open source file '{}'\n", file);
     return text;
   }
-  CompileContext ctx(layout, compile_options);
+  CompileContext ctx(subtarget, compile_options);
   Preprocessor pp(ctx);
   auto text = term::preprocess_source(ctx, pp, assembly_preprocessor_options(opts.preprocessor), file);
   if (text && !write_compile_dependencies(opts, ctx, pp, file)) return std::nullopt;
@@ -285,9 +285,9 @@ std::optional<std::string> assembly_text(const CcTask::Options &opts, const Data
 }
 
 // Assembles a file and prints its messages. Returns nullopt if the assembler never runs.
-std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const DataLayout &layout,
+std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const Subtarget &subtarget,
                                           const CompileOptions &compile_options, const std::string &file) {
-  auto text = assembly_text(opts, layout, compile_options, file);
+  auto text = assembly_text(opts, subtarget, compile_options, file);
   if (!text) return std::nullopt;
   // Assembly files may call the book's macros, which `as` also defines.
   auto macros = pep10_book_macros(term::pep10_book());
@@ -380,9 +380,8 @@ int CcTask::run() try {
     return 1;
   }
 
-  auto compile_options = _opts.preprocessor.compile_options();
+  const auto compile_options = _opts.preprocessor.compile_options();
   if (!compile_options) return 1;
-  compile_options->extensions = target->extensions;
 
   const LastStep step = last_step(_opts);
   const bool writes_assembly = _opts.stop_after_compiling || !_opts.asm_file.empty();
@@ -450,12 +449,12 @@ int CcTask::run() try {
     const std::string output_file = output_name(_opts, file_step, file);
     if (file_step == LastStep::Preprocess) {
       const auto options = with_cpp ? assembly_preprocessor_options(_opts.preprocessor) : _opts.preprocessor;
-      ok = term::preprocess_file(target->layout, *compile_options, options, file, output_file) && ok;
+      ok = term::preprocess_file(*target, *compile_options, options, file, output_file) && ok;
       continue;
     }
     auto result = language == InputLanguage::C || language == InputLanguage::TAC
-                      ? compile_file(_opts, target->layout, *compile_options, driver_options, file, output_file)
-                      : assemble_file(_opts, target->layout, *compile_options, file);
+                      ? compile_file(_opts, *target, *compile_options, driver_options, file, output_file)
+                      : assemble_file(_opts, *target, *compile_options, file);
     if (!result) {
       ok = false;
       continue;

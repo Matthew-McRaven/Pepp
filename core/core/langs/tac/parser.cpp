@@ -93,7 +93,7 @@ void Parser::parse_target() {
   const Token name = expect_bare_id();
   const auto layout = find_data_layout(name.text);
   if (!layout) throw ParserError(UnaryError::Target_Unknown, name.location, name.text);
-  _module.layout = *layout;
+  _module.subtarget.layout = *layout;
 }
 
 void Parser::parse_form() {
@@ -131,7 +131,7 @@ void Parser::parse_type_def() {
     });
   }
   type.fields = _module.arena.copy_array<Field>(fields);
-  const auto layout = object_layout(type, _module.types, _module.layout);
+  const auto layout = object_layout(type, _module.types, _module.subtarget.layout);
   if (!layout) throw ParserError(NullaryError::Type_TooLarge, name.location);
   type.layout = *layout;
   _types.emplace(type.name, TypeID{static_cast<u32>(_module.types.size())});
@@ -280,7 +280,7 @@ AbiParam Parser::parse_abi_param() {
     ret.aggregate = parse_type_alias();
     return true;
   });
-  if (ret.type != pointer_type(_module.layout))
+  if (ret.type != pointer_type(_module.subtarget.layout))
     throw ParserError(VerifierErrorCode::Aggregate_Mismatch, location, to_string(ret.type));
   return ret;
 }
@@ -288,7 +288,7 @@ AbiParam Parser::parse_abi_param() {
 AbiParam Parser::parse_result_type() {
   if (!_cursor.peek().is_category(Category::TypeAlias)) return {parse_data_type().first};
   const TypeID aggregate = parse_type_alias();
-  return {pointer_type(_module.layout), ArgumentPurpose::Normal, aggregate};
+  return {pointer_type(_module.subtarget.layout), ArgumentPurpose::Normal, aggregate};
 }
 
 std::pair<DataType, ValueClass> Parser::parse_data_type() {
@@ -296,7 +296,7 @@ std::pair<DataType, ValueClass> Parser::parse_data_type() {
   const auto type = find_data_type(next.text);
   if (next.category != TokenCategory::Identifier || !type) throw missing(NullaryError::Type_Expected);
   _cursor.advance();
-  return {*type, promoted_class(*type, _module.layout).value()};
+  return {*type, promoted_class(*type, _module.subtarget.layout).value()};
 }
 
 ValueClass Parser::parse_value_class() {

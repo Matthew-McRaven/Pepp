@@ -82,7 +82,7 @@ define @twice(%x: i32) -> i32 {
   remarks::PassLog log;
   tac::PassContext context(sources);
   tac::run_passes(module, tac::ssa_repair_passes(module.form), log, context);
-  tac::run_passes(module, tac::default_passes(tac::OptimizationLevel::O1, module.layout), log, context,
+  tac::run_passes(module, tac::default_passes(tac::OptimizationLevel::O1, module.subtarget.layout), log, context,
                   {.verify_each = true});
 
   // Checks the code generated for the module, and returns the assembly.

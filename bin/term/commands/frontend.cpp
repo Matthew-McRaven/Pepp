@@ -63,18 +63,17 @@ std::expected<void, std::string> term::check_mabi(pepp::Architecture arch, std::
 }
 
 namespace {
-std::expected<term::Target, std::string> parse_march(std::string_view march) {
+std::expected<Subtarget, std::string> parse_march(std::string_view march) {
   if (march.starts_with("rv"))
-    return term::parse_riscv_march(march).transform([](riscv::Extensions extensions) {
-      return term::Target{.layout = rv32_data_layout(), .extensions = extensions};
-    });
-  else if (const auto layout = find_data_layout(march)) return term::Target{.layout = *layout};
+    return term::parse_riscv_march(march).transform(
+        [](riscv::Extensions extensions) { return Subtarget{.layout = rv32_data_layout(), .extensions = extensions}; });
+  else if (const auto layout = find_data_layout(march)) return Subtarget{.layout = *layout};
   return std::unexpected(fmt::format("unsupported target architecture '{}' (expected pep10, rv32 or rv32i)", march));
 }
 } // namespace
 
-std::optional<term::Target> term::parse_target(const TargetOptions &options) {
-  const auto target = parse_march(options.march).and_then([&](const Target &target) {
+std::optional<Subtarget> term::parse_target(const TargetOptions &options) {
+  const auto target = parse_march(options.march).and_then([&](const Subtarget &target) {
     return check_mabi(target.layout.arch, options.mabi).transform([&] { return target; });
   });
   if (target) return *target;
@@ -89,11 +88,11 @@ bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std
     std::cerr << "error: cannot open input file '" << input_file << "'\n";
     return false;
   }
-  std::optional<Target> march_target;
+  std::optional<Subtarget> march_target;
   if (!march.empty()) {
     march_target = parse_target({.march = std::string(march)});
     if (!march_target) return false;
-    module.layout = march_target->layout;
+    module.subtarget = *march_target;
   }
 
   DiagnosticTable diagnostics;
@@ -102,9 +101,9 @@ bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std
   print_diagnostics(diagnostics, sources);
   if (diagnostics.count(Severity::Error) > 0) return false;
   // parse() overwrites the -march layout with the file's target, so a different layout name means the two disagree.
-  if (march_target && data_layout_name(module.layout) != data_layout_name(march_target->layout)) {
-    std::cerr << "error: -march " << march << " disagrees with the file's target " << data_layout_name(module.layout)
-              << '\n';
+  if (march_target && data_layout_name(module.subtarget.layout) != data_layout_name(march_target->layout)) {
+    std::cerr << "error: -march " << march << " disagrees with the file's target "
+              << data_layout_name(module.subtarget.layout) << '\n';
     return false;
   }
   return true;

@@ -218,11 +218,12 @@ void verify_round_trip(const tac::Module &module, const support::SourceFileTable
 }
 
 // Parses the text twice, runs the passes on each module, and throws std::logic_error if the two print differently.
-void verify_determinism(std::string_view input, std::span<const Pass> passes) {
+void verify_determinism(std::string_view input, const Subtarget &subtarget, std::span<const Pass> passes) {
   std::array<std::string, 2> results;
   for (auto &result : results) {
     support::SourceFileTable sources;
     tac::Module module;
+    module.subtarget = subtarget;
     remarks::PassLog log;
     parse_printed(input, module, sources, "before the first pass");
     tac::PassContext context(sources);
@@ -430,7 +431,7 @@ void run_pass_pipeline(tac::Module &module, std::span<const Pass> passes, remark
       check(completed_passes + 1, [&] { verify_round_trip(module, context.sources(), pass); });
     }
   }
-  if (options.verify_determinism) check(passes.size(), [&] { verify_determinism(input, passes); });
+  if (options.verify_determinism) check(passes.size(), [&] { verify_determinism(input, module.subtarget, passes); });
 }
 
 bool check_log_destination(std::string_view log_file, std::string_view output_file) {

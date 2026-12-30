@@ -82,7 +82,7 @@ TEST_CASE("C lowering defines an IL type for each record",
                                                    "struct S { char c; int i; struct In n; int a[2]; } s;\n"
                                                    "union U { char c; int i; long l; char b[7]; } u;\n");
     tac::Module module;
-    module.layout = ctx.layout();
+    module.subtarget = ctx.subtarget();
     ModuleState state(ctx, module);
     for (const std::string_view name : {"s", "u"}) {
       const Declaration &declaration = find_declaration(ctx, unit, name);

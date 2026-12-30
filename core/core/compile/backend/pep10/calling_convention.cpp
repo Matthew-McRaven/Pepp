@@ -43,7 +43,7 @@ bool returns_in_memory(const tac::Signature &signature, const DataLayout &layout
 }
 
 ArgumentLocations locate_arguments(const tac::Signature &signature, const tac::Module &module) {
-  const DataLayout &layout = module.layout;
+  const DataLayout &layout = module.subtarget.layout;
   ArgumentLocations ret;
   if (returns_in_memory(signature, layout)) ret.stack_bytes = layout.ptr_t.size;
 

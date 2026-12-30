@@ -156,7 +156,7 @@ Block *split_after_call(Function &caller, Block &block, std::size_t ins_index) {
 // Returns the address of a new slot for an aggregate. Appends the alloc to info.allocs.
 Ref add_slot(InlineFunctionInfo &info, Builder &builder, TypeID type, bts::StringID name) {
   const ObjectLayout &layout = info.module.types[type.value].layout;
-  const ValueClass pointer = pointer_class(info.module.layout).value();
+  const ValueClass pointer = pointer_class(info.module.subtarget.layout).value();
   info.allocs.push_back(builder.new_alloc(pointer, layout.size, layout.align, name));
   return info.allocs.back().to;
 }

@@ -252,7 +252,7 @@ define @f(%n: i32) -> i32 {
   callee_builder.switch_to_block(callee.new_block({}));
   callee_builder.set_terminator({TerminatorOp::Ret, undef});
   // A result's aggregate must be a type of the module, and the data type must be as wide as a pointer.
-  const DataType pointer = pointer_type(module.layout);
+  const DataType pointer = pointer_type(module.subtarget.layout);
   callee.signature.result = AbiParam{pointer, ArgumentPurpose::Normal, TypeID{3}};
   CHECK(error_codes(callee, module) == std::vector{Aggregate_Invalid});
   callee.signature.result.aggregate = TypeID{1};

@@ -324,7 +324,7 @@ void select_terminator(const VirtRegMap &vrm, MachineIRBuilder &builder, const t
   case tac::TerminatorOp::Ret:
     // Any word will do for an undef result that needs no extension.
     if (terminator.arg &&
-        (terminator.arg != tac::undef || needs_extension(fn.signature.result.type, vrm.info().module.layout)))
+        (terminator.arg != tac::undef || needs_extension(fn.signature.result.type, vrm.info().module.subtarget.layout)))
       append_return_value(vrm, builder, terminator.arg);
     return builder.append_epilogue(vrm.frame_size());
   case tac::TerminatorOp::Jump: return append_jump(builder, *terminator.successors[0].block, next);

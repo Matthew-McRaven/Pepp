@@ -20,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::c {
@@ -53,8 +52,6 @@ struct CompileOptions {
   bool gnu_keywords = true;
   // Search directories in order. The index identifies the directory for #include_next.
   std::vector<IncludeDir> include_dirs;
-  // The Pep targets ignore the extensions.
-  riscv::Extensions extensions = riscv::Extensions::I;
 };
 
 } // namespace pepp::tc::c

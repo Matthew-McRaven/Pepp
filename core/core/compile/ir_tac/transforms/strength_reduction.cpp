@@ -18,12 +18,12 @@
 #include <algorithm>
 #include <bit>
 #include <optional>
-#include "core/arch/target_transform_info.hpp"
 #include "core/compile/ir_tac/analysis/use_def_lists.hpp"
 #include "core/compile/ir_tac/arithmetic.hpp"
 #include "core/compile/ir_tac/builder.hpp"
 #include "core/compile/ir_tac/module.hpp"
 #include "core/compile/ir_tac/pass_context.hpp"
+#include "core/compile/target/target_transform_info.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::tac {
@@ -270,7 +270,7 @@ void rewrite_extensions(Function &fn, PassContext &context) {
 } // namespace
 
 void strength_reduction(Function &fn, const Module &module, PassContext &context) {
-  const TargetTransformInfo target = find_target_transform_info(module.layout.arch);
+  const TargetTransformInfo target = find_target_transform_info(module.subtarget);
   Builder builder(fn);
   // The walk below empties the blocks, so rewrite the extensions first.
   rewrite_extensions(fn, context);

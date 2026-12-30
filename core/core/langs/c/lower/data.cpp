@@ -292,7 +292,7 @@ UnnamedGlobal create_unnamed_global(ModuleState &module_state, QualifiedType typ
   module.data.push_back({.name = global.symbol,
                          .linkage = tac::Linkage::Internal,
                          .constant = true,
-                         .alignment = std::min<u32>(definition_items.layout.align, module.layout.max_align),
+                         .alignment = std::min<u32>(definition_items.layout.align, module.subtarget.layout.max_align),
                          .items = definition_items.items});
   return global;
 }

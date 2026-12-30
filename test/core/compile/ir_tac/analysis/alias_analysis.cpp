@@ -36,7 +36,7 @@ struct Analyzed {
 
   explicit Analyzed(std::string_view text)
       : fn(parse_function(text, module, sources)), offsets(fn, ControlFlowGraph(fn), UseDefLists(fn)), globals(module),
-        alias(fn, offsets, module.layout, &globals) {
+        alias(fn, offsets, module.subtarget.layout, &globals) {
     CHECK(verify(fn, module).empty());
     CHECK(verify_ssa(fn, module).empty());
   }

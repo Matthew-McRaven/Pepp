@@ -205,7 +205,7 @@ void replace_function_loads(Function &fn, const DataLayout &layout, const Global
 void eliminate_redundant_loads(Module &module, PassContext &context) {
   // The pass adds no store and reuses only loaded or stored values, so rewriting never invalidates the analysis.
   const GlobalAliasAnalysis globals(module);
-  for (const auto &fn : module.functions) replace_function_loads(*fn, module.layout, globals, context);
+  for (const auto &fn : module.functions) replace_function_loads(*fn, module.subtarget.layout, globals, context);
 }
 
 } // namespace pepp::tc::tac

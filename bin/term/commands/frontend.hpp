@@ -28,7 +28,7 @@
 #include "core/compile/diagnostic/format.hpp"
 #include "core/compile/diagnostic/severity.hpp"
 #include "core/compile/source/source_table.hpp"
-#include "core/compile/target/data_layout.hpp"
+#include "core/compile/target/subtarget.hpp"
 
 namespace pepp::tc::tac {
 struct Module;
@@ -44,18 +44,13 @@ struct TargetOptions {
 void add_target_options(CLI::App &command, TargetOptions &options);
 void add_mabi_option(CLI::App &command, std::string &mabi);
 
-struct Target {
-  pepp::tc::DataLayout layout;
-  // The Pep targets ignore the extensions.
-  riscv::Extensions extensions = riscv::Extensions::I;
-};
 // Like riscv::parse_isa_string, but also accepts rv32 and returns the error as a message.
 std::expected<riscv::Extensions, std::string> parse_riscv_march(std::string_view march);
 // Rejects a -mabi that does not fit the architecture.
 std::expected<void, std::string> check_mabi(pepp::Architecture arch, std::string_view mabi);
 // If an option is invalid, prints an error and returns nullopt.
-std::optional<Target> parse_target(const TargetOptions &options);
-// Reads an IL file into the module. A file's target must match -march, and a file without one takes that layout.
+std::optional<pepp::tc::Subtarget> parse_target(const TargetOptions &options);
+// Reads an IL file into the module. A file's target must match -march, and a file without one takes that target.
 bool parse_tac(pepp::tc::tac::Module &module, pepp::tc::support::SourceFileTable &sources, std::string_view input_file,
                std::string_view march);
 // Returns the contents of a regular file, or nullopt if it cannot be read.

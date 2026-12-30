@@ -18,10 +18,11 @@
 #pragma once
 
 #include <array>
-#include "core/architectures.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc {
+
+struct Subtarget;
 
 // A target's costs, counted in instructions.
 struct TargetTransformInfo {
@@ -36,6 +37,6 @@ struct TargetTransformInfo {
 };
 
 // Returns zeros, meaning unknown costs, for a non-Pep architecture.
-TargetTransformInfo find_target_transform_info(Architecture arch);
+TargetTransformInfo find_target_transform_info(const Subtarget &subtarget);
 
 } // namespace pepp::tc

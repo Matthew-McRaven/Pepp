@@ -34,13 +34,13 @@ int TACEmuTask::run() {
   // A deque keeps each module's address stable as it grows.
   std::deque<tac::Module> extra_modules;
   std::vector<const tac::Module *> modules{&module};
-  const auto main_target = data_layout_name(module.layout);
+  const auto main_target = data_layout_name(module.subtarget.layout);
   for (const auto &file : _opts.extra_modules) {
     tac::Module &extra = extra_modules.emplace_back();
-    // A file without a target takes the input file's layout.
-    extra.layout = module.layout;
+    // A file lacking a target line takes the input file's target.
+    extra.subtarget = module.subtarget;
     if (!term::parse_tac(extra, sources, file, _opts.march)) return 1;
-    else if (const auto target = data_layout_name(extra.layout); target != main_target) {
+    else if (const auto target = data_layout_name(extra.subtarget.layout); target != main_target) {
       std::cerr << file << ": error: targets " << target << ", but " << _opts.input_file << " targets " << main_target
                 << '\n';
       return 1;

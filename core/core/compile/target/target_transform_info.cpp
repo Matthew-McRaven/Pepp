@@ -15,16 +15,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/arch/target_transform_info.hpp"
-#include "core/arch/pepx/isa/pep_target_transform_info.hpp"
+#include "core/compile/target/target_transform_info.hpp"
+#include "core/compile/target/subtarget.hpp"
 
 namespace pepp::tc {
+namespace {
+constexpr TargetTransformInfo pep_target_transform_info{
+    .element_address_cost = 4,
+    .constant_offset_cost = 3,
+    .index_load_cost = 1,
+    .max_mul_adds = {0, 0, 3, 0, 1},
+};
+} // namespace
 
-TargetTransformInfo find_target_transform_info(Architecture arch) {
-  switch (arch) {
+TargetTransformInfo find_target_transform_info(const Subtarget &subtarget) {
+  switch (subtarget.layout.arch) {
   case Architecture::PEP8: [[fallthrough]];
   case Architecture::PEP9: [[fallthrough]];
-  case Architecture::PEP10: return pep::target_transform_info;
+  case Architecture::PEP10: return pep_target_transform_info;
   default: return {};
   }
 }

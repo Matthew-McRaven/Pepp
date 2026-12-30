@@ -14,16 +14,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
 
-#include "core/arch/target_transform_info.hpp"
+#include "core/arch/riscv/isa/rv_extensions.hpp"
+#include "core/compile/target/data_layout.hpp"
 
-namespace pep {
-inline constexpr pepp::tc::TargetTransformInfo target_transform_info{
-    .element_address_cost = 4,
-    .constant_offset_cost = 3,
-    .index_load_cost = 1,
-    .max_mul_adds = {0, 0, 3, 0, 1},
+namespace pepp::tc {
+
+// The target of one compilation.
+struct Subtarget {
+  DataLayout layout;
+  // The Pep targets ignore the extensions.
+  riscv::Extensions extensions = riscv::Extensions::I;
 };
-} // namespace pep
+
+} // namespace pepp::tc

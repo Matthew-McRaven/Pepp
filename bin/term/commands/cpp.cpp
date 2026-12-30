@@ -24,13 +24,10 @@ CppTask::CppTask(Options opts) : _opts(std::move(opts)) {}
 int CppTask::run() {
   const auto target = term::parse_target(_opts.target);
   if (!target) return 1;
-  auto compile_options = _opts.preprocessor.compile_options();
+  const auto compile_options = _opts.preprocessor.compile_options();
   if (!compile_options) return 1;
-  compile_options->extensions = target->extensions;
-  return term::preprocess_file(target->layout, *compile_options, _opts.preprocessor, _opts.input_file,
-                               _opts.output_file)
-             ? 0
-             : 1;
+  return term::preprocess_file(*target, *compile_options, _opts.preprocessor, _opts.input_file, _opts.output_file) ? 0
+                                                                                                                   : 1;
 }
 
 void registerCpp(CLI::App &app, task_factory_t &task, detail::SharedFlags &flags) {

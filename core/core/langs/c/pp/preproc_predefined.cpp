@@ -42,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "core/arch/riscv/isa/rv_extensions.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/macro.hpp"
@@ -224,7 +225,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
     define("__riscv_xlen", fmt::to_string(layout.ptr_t.size * 8));
     for (const auto name : riscv_macros) define(name, "1");
     for (const auto &info : riscv::supported_extensions())
-      if (any(ctx.options().extensions & info.extension))
+      if (any(ctx.subtarget().extensions & info.extension))
         define(fmt::format("__riscv_{}", info.name), fmt::to_string(info.major * 1'000'000 + info.minor * 1'000));
     break;
   default: break;

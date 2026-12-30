@@ -140,7 +140,7 @@ std::vector<Parameter> Parser::parse_signature(Function &fn) {
     const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
     expect_punct(Punct::Colon);
     const AbiParam param = parse_abi_param();
-    ret.push_back({name, *promoted_class(param.type, _module.layout)});
+    ret.push_back({name, *promoted_class(param.type, _module.subtarget.layout)});
     params.push_back(param);
   });
   const AbiParam result = parse_signature_result();
@@ -216,13 +216,13 @@ void Parser::parse_call_instruction(Body &body, const std::optional<Token> &resu
   if (result && !signature.result.type.bits) throw ParserError(NullaryError::Result_Mismatch, name.location);
   else if (args.size() != signature.params.size()) throw ParserError(NullaryError::Type_Count, name.location);
 
-  const Ref target = operand_ref(body, callee, pointer_class(_module.layout));
+  const Ref target = operand_ref(body, callee, pointer_class(_module.subtarget.layout));
   std::vector<Ref> refs;
   for (std::size_t i = 0; i < args.size(); ++i)
-    refs.push_back(operand_ref(body, args[i], promoted_class(signature.params[i].type, _module.layout)));
+    refs.push_back(operand_ref(body, args[i], promoted_class(signature.params[i].type, _module.subtarget.layout)));
   const Ref site = body.fn.new_call_site({refs, signature});
   // A call may discard a result listed in its function type.
-  const ValueClass cls = result ? *promoted_class(signature.result.type, _module.layout) : ValueClass::None;
+  const ValueClass cls = result ? *promoted_class(signature.result.type, _module.subtarget.layout) : ValueClass::None;
   append_instruction(body, result, Opcode::Call, cls, {target, site}, attributes.location);
 }
 
@@ -289,7 +289,7 @@ std::pair<Operation, std::array<Ref, 2>> Parser::bind_operands(Body &body, const
   for (std::size_t i = 0; i < arity; ++i) {
     const Token &tok = operands[i].token;
     if (tok.is_category(Category::ValueId)) args[i] = typed_entry(body, tok, classes[i]).target;
-    else if (classes[i] != operand_class(constraints[i], cls, _module.layout, operation->unchecked_type()))
+    else if (classes[i] != operand_class(constraints[i], cls, _module.subtarget.layout, operation->unchecked_type()))
       throw ParserError(UnaryError::Constant_Class, tok.location, tok.text);
     else args[i] = operand_ref(body, operands[i], classes[i]);
   }
@@ -399,7 +399,8 @@ void Parser::parse_terminator(Body &body, Block *block) {
   } else if (*op == TerminatorOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
              !_cursor.peek().is_punct(Punct::LBrace) && !_cursor.peek().is_category(Category::CaretId)) {
     // Only an attribute dictionary, the closing brace or a block can follow a ret without an operand.
-    terminator.arg = operand_ref(body, parse_operand(), promoted_class(body.fn.signature.result.type, _module.layout));
+    terminator.arg =
+        operand_ref(body, parse_operand(), promoted_class(body.fn.signature.result.type, _module.subtarget.layout));
   }
   for (std::size_t i = 0; i < info.successor_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);

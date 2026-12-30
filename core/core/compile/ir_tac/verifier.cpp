@@ -149,7 +149,7 @@ template <typename Report>
 void verify_operands(const Function &fn, const Module &module, NameState &names, const Ins &ins, Report &&report) {
   const OpcodeInfo &info = opcode_info(ins.op.opcode);
   // operand_class() relies on accepts_class() to check the instruction's class.
-  if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.layout) ||
+  if (!accepts_type(ins.op) || !accepts_class(ins.op, ins.cls, module.subtarget.layout) ||
       (info.format == OperationFormat::Compare && !applies_to(ins.op.predicate(), ins.op.type())) ||
       (info.format == OperationFormat::Size && ins.op.size() == 0))
     return report(VerifierErrorCode::Operation_Invalid, info.name);
@@ -161,7 +161,7 @@ void verify_operands(const Function &fn, const Module &module, NameState &names,
     else if (static_cast<bool>(arg) != (constraints[i] != OperandConstraint::None))
       return report(VerifierErrorCode::Operand_Count, info.name);
     else if (arg) {
-      const auto cls = operand_class(constraints[i], ins.cls, module.layout, ins.op.unchecked_type());
+      const auto cls = operand_class(constraints[i], ins.cls, module.subtarget.layout, ins.op.unchecked_type());
       if (!cls) return report(VerifierErrorCode::Operation_Invalid, info.name);
       else if (!accepts_use(fn, arg, cls))
         report(VerifierErrorCode::Operand_Mismatch, names.tmp(arg.tmp_id()));
@@ -188,7 +188,7 @@ template <typename Report> void verify_aggregate(const AbiParam &param, const Mo
   else if (!param.aggregate) return;
   else if (param.aggregate.value >= module.types.size())
     report(VerifierErrorCode::Aggregate_Invalid, std::to_string(param.aggregate.value));
-  else if (param.type != pointer_type(module.layout))
+  else if (param.type != pointer_type(module.subtarget.layout))
     report(VerifierErrorCode::Aggregate_Mismatch, to_string(param.type));
 }
 
@@ -216,11 +216,11 @@ void verify_call(const Function &fn, const Module &module, NameState &names, con
   else
     for (std::size_t i = 0; i < params.size(); ++i) {
       const Ref arg = site.args[i];
-      if (!accepts_use(fn, arg, promoted_class(params[i].type, module.layout)))
+      if (!accepts_use(fn, arg, promoted_class(params[i].type, module.subtarget.layout)))
         report(VerifierErrorCode::CallArgument_Mismatch, names.tmp(arg.tmp_id()));
     }
   // For a signature without a result, promoted_class() returns nullopt, which differs from every class.
-  if (ins.to && ins.cls != promoted_class(site.signature.result.type, module.layout))
+  if (ins.to && ins.cls != promoted_class(site.signature.result.type, module.subtarget.layout))
     report(VerifierErrorCode::CallResult_Mismatch);
 }
 
@@ -303,7 +303,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       else
         for (std::size_t i = 0; i < params.size(); ++i)
           if (fn.is_valid(Ref::tmp(block->params[i])) &&
-              fn.tmps[block->params[i].value].cls != promoted_class(params[i].type, module.layout))
+              fn.tmps[block->params[i].value].cls != promoted_class(params[i].type, module.subtarget.layout))
             report(VerifierErrorCode::Parameter_Mismatch, std::nullopt, names.tmp(block->params[i]));
     }
 
@@ -328,7 +328,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
              static_cast<bool>(terminator.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, terminator_index);
     else if (terminator.op == TerminatorOp::Ret && terminator.arg &&
-             !accepts_use(fn, terminator.arg, promoted_class(fn.signature.result.type, module.layout)))
+             !accepts_use(fn, terminator.arg, promoted_class(fn.signature.result.type, module.subtarget.layout)))
       report(VerifierErrorCode::ReturnValue_Mismatch, terminator_index, names.tmp(terminator.arg.tmp_id()));
     else if (terminator.op == TerminatorOp::Brif && !terminator.has_comparison() &&
              !(terminator.arg && is_integer_value(fn, terminator.arg)))
@@ -370,7 +370,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
 std::vector<VerifierError> verify(const DataDefinition &data, const Module &module) {
   std::vector<VerifierError> ret;
   if (!is_valid(data.section, module.names)) ret.push_back(section_error(data.section, module));
-  const DataType pointer = pointer_type(module.layout);
+  const DataType pointer = pointer_type(module.subtarget.layout);
   for (u32 i = 0; i < data.items.size(); ++i) {
     const auto *item = std::get_if<DataValue>(&data.items[i]);
     const auto *address = item ? std::get_if<SymbolAddress>(&item->value.value) : nullptr;
