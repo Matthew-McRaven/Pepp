@@ -2,10 +2,10 @@
 
 The tools in this directory measure and test the compiler with the C programs of `Pepp-Test`, the submodule
 `test/3rd/pepp-test`. To check it out, run `git submodule update --init test/3rd/pepp-test`. To use another checkout,
-set the environment variable `PEPP_TEST_DIR`, or for CTest the CMake option. The file `corpus/manifest.json` of
-`Pepp-Test` lists the programs, and `manifest.json` in this directory lists the book figures in `data/books/cs5e`. An
-entry of a figure gives its `io` fixture directories, and the reason why the tools `skip` it. Run each subcommand below
-as `python3 test/corpus SUBCOMMAND` from the repository's root.
+set the environment variable `PEPP_TEST_DIR`, or for CTest the CMake option. The tools find programs in
+`corpus/programs` and `corpus/benchmarks` of `Pepp-Test`, one per `.c` file. `manifest.json` in this directory lists the
+book figures in `data/books/cs5e`. The entry of a figure gives its `io` fixture directories, and the reason why the
+tools `skip` it. Run each subcommand below as `python3 test/corpus SUBCOMMAND` from the repository's root.
 
 `list` prints the programs, and `check` compiles each one, runs it in `tacemu` and checks that `main` returns 0. With
 `--emu`, it also runs the program on the Pep/10 simulator, and with `--qemu`, for rv32i under QEMU. `count` prints the
@@ -66,8 +66,8 @@ it for Pep/10 and again for RV32, where it compares the C versions with `tacemu`
 surviving mutants, i.e., the replacements with which every result still matches. Run it after changing a routine or the
 values that test it. `mutate --help` explains the output. For a new routine, add to `compiler_rt.c` the `#define` and
 `#undef` that rename its C version, an include of the C file, and the values and comparison that test it. Add a new
-check function to the `checks` array in `main`. `compiler_rt.c` is not in a manifest, since `count` would add its
-counters to the means.
+check function to the `checks` array in `main`. `compiler_rt.c` is not a corpus program, since `count` would add
+its counters to the means.
 
 `verify-dwarf` links each program with `cc -g`, and checks its debug information with `llvm-dwarfdump --verify` and GNU
 `readelf --debug-dump=info`. It also compares the size of each function with its `DW_AT_high_pc`, and the location of
