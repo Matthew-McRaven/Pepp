@@ -286,14 +286,16 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     ret.push_back({.code = code, .argument = std::string(argument)});
   });
   if (!is_valid(fn.section, module.names)) ret.push_back(section_error(fn.section, module));
+  // Indexed by TmpID. The last block seen declaring the temporary as a parameter.
+  std::vector<const Block *> param_blocks(fn.tmps.size());
   for (const Block *block : fn.blocks) {
     const auto report = [&](VerifierErrorCode code, std::optional<u32> ins, std::string_view argument = {}) {
       ret.push_back({.code = code, .subject = subject_at(block, ins), .argument = std::string(argument)});
     };
-    for (auto it = block->params.begin(); it != block->params.end(); ++it)
-      if (!fn.is_valid(Ref::tmp(*it))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
-      else if (std::ranges::contains(block->params.begin(), it, *it))
-        report(VerifierErrorCode::Parameter_Duplicate, std::nullopt, names.tmp(*it));
+    for (const TmpID param : block->params)
+      if (!fn.is_valid(Ref::tmp(param))) report(VerifierErrorCode::Value_Invalid, std::nullopt);
+      else if (std::exchange(param_blocks[param.value], block) == block)
+        report(VerifierErrorCode::Parameter_Duplicate, std::nullopt, names.tmp(param));
     if (block == fn.entry()) {
       const auto params = fn.signature.params;
       if (block->params.size() != params.size())

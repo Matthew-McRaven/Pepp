@@ -33,6 +33,9 @@ codegen_function(const tac::Function &fn, const tac::Module &module, asmb::Strea
                  const CodeGenOptions &options,
                  const std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> &slot_names) {
   using namespace bits;
+  // Check the arguments and allocs first, since analyzing a function with too many may exhaust memory.
+  const u32 call_bytes = return_address_bytes + locate_arguments(fn.signature, module).stack_bytes;
+  check_stack_frame_size(call_bytes + sum_alloc_sizes(fn, module));
   const bool reorder_blocks = any(options.optimizations & CodeGenOptimizations::ReorderBlocks);
   const FunctionLoweringInfo info{.fn = fn,
                                   .module = module,
@@ -59,7 +62,7 @@ codegen_function(const tac::Function &fn, const tac::Module &module, asmb::Strea
   const regalloc::RegisterAssignment assignment =
       regalloc::assign_registers(fn, info.instruction_cfg, conflicts, register_count, cost, options.max_assignments);
   frame = compute_frame_layout(info, assignment);
-  check_stack_frame_size(frame.size + return_address_bytes + locate_arguments(fn.signature, module).stack_bytes);
+  check_stack_frame_size(u64{call_bytes} + frame.size);
   replace_slot_labels(fn, module, frame, slot_names, labels, streamer.context());
 
   if (!assignment.optimal) streamer.append_comment("Register assignment might be sub-optimal.");

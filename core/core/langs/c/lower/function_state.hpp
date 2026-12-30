@@ -51,14 +51,13 @@ struct FunctionState {
   ModuleState &module_state;
   tac::Function &fn;
   tac::Builder builder;
-  // Receives the alloc of every slot.
   tac::Block *entry;
+  // The alloc of every slot. lower_function places them at the front of the entry block, where promote looks for them.
+  std::vector<tac::Ins> allocs;
   // The address of the stack slot of each automatic object, by entity.
   std::unordered_map<EntityID, tac::Ref, bts::handle_hash<EntityID>> slots;
   // The address of the size_t slot of each evaluated size expression.
   std::unordered_map<const Expression *, tac::Ref> size_slots;
-  // The number of allocs at the front of the entry block, where promote looks for them.
-  u32 allocations = 0;
   // The block of each label, by identifier. A goto before its label creates the block.
   std::unordered_map<IdentID, tac::Block *, bts::handle_hash<IdentID>> labels;
   // The jump targets of the loops and switches enclosing the statement being lowered. The innermost is last.

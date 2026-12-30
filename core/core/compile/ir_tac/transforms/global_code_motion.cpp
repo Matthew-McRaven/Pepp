@@ -38,7 +38,6 @@
  */
 
 #include "core/compile/ir_tac/transforms/global_code_motion.hpp"
-#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -70,14 +69,17 @@ bts::DynamicBitset find_used(const Function &fn, const ControlFlowGraph &cfg, co
       if (!is_removable(ins)) for_each_operand(fn, ins, mark_used);
     mark_used(block->terminator.arg);
   }
+  // Indexed by TmpID. The position of each block parameter in its block.
+  std::vector<u32> param_indexes(fn.tmps.size());
+  for (const Block *block : fn.blocks)
+    for (u32 i = 0; i < block->params.size(); ++i) param_indexes[block->params[i].value] = i;
   while (!work.empty()) {
     const TmpID tmp = work.back();
     work.pop_back();
     if (const Ins *ins = lists.def_ins(tmp)) for_each_operand(fn, *ins, mark_used);
-    else if (const Block *block = lists.def_block(tmp)) {
-      const auto index = std::ranges::find(block->params, tmp) - block->params.begin();
-      for (const IncomingEdge &edge : cfg.incoming_edges(block)) mark_used(edge.incoming_value(index));
-    }
+    else if (const Block *block = lists.def_block(tmp))
+      for (const IncomingEdge &edge : cfg.incoming_edges(block))
+        mark_used(edge.incoming_value(param_indexes[tmp.value]));
   }
   return used;
 }

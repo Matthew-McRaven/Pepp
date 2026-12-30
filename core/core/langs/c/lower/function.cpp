@@ -85,6 +85,7 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
       report_diagnostic(module_state.ctx, end_site, Severity::Warning, "control reaches end of non-void function");
     state.builder.set_terminator({tac::TerminatorOp::Ret, value});
   }
+  state.entry->ins.insert(state.entry->ins.begin(), state.allocs.begin(), state.allocs.end());
   tac::remove_unreachable_blocks(*fn);
   return fn;
 }

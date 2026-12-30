@@ -21,6 +21,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/macros.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
@@ -56,7 +57,7 @@ std::string quoted(std::string_view bytes) {
   std::string text = "\"";
   for (const char byte : bytes) {
     if (byte == '"' || byte == '\\') text += {'\\', byte};
-    else if (byte >= ' ' && byte <= '~') text += byte;
+    else if (bits::is_ascii_print(byte)) text += byte;
     else text += fmt::format("\\{:03o}", static_cast<u8>(byte));
   }
   return text + '"';

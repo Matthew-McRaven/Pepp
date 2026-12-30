@@ -43,6 +43,8 @@ constexpr bool is_ascii_alpha(char c) noexcept { return (c >= 'a' && c <= 'z') |
 // Returns true if c is a space, \t, \n, \v, \f, or \r.
 constexpr bool is_ascii_space(char c) noexcept { return c == ' ' || (c >= '\t' && c <= '\r'); }
 constexpr bool is_ascii_digit(char c) noexcept { return c >= '0' && c <= '9'; }
+// Returns true if c is a printing character. A space is one.
+constexpr bool is_ascii_print(char c) noexcept { return c >= 0x20 && c < 0x7F; }
 constexpr bool is_ascii_ident(char c) noexcept { return is_ascii_alpha(c) || is_ascii_digit(c) || c == '_'; }
 constexpr bool is_ascii_xdigit(char c) noexcept {
   return is_ascii_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
@@ -145,7 +147,7 @@ template <typename OutputIt> OutputIt byte_to_escaped(u8 value, OutputIt out) {
   for (const auto &escape : simple_escapes)
     if (escape.value == value && escape.letter != '\'' && escape.letter != '"')
       return *out++ = '\\', *out++ = escape.letter, out;
-  if (value >= 0x20 && value < 0x7F) return *out++ = static_cast<char>(value), out;
+  if (is_ascii_print(static_cast<char>(value))) return *out++ = static_cast<char>(value), out;
   else return fmt::format_to(out, "\\x{:02X}", value);
 }
 
