@@ -23,8 +23,7 @@ using Page = pepp::bts::Slab<char>;
 
 bits::span<const char> span_of(const std::string &str) { return bits::span<const char>{str.data(), str.size()}; }
 
-// Every page's base is the total used capacity of the pages before it. offset_for_indices, and so
-// PackedStringPool::byte_offset above it, are only meaningful while that holds.
+// offset_for_indices requires each page's base to equal the total used capacity of the pages before it.
 void check_page_bases(const Alloc &alloc) {
   size_t running = 0;
   for (size_t page = 0; page < alloc.page_count(); page++) {
