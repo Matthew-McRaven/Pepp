@@ -21,9 +21,11 @@
 #include <string_view>
 #include <vector>
 #include "core/compile/backend/codegen_module.hpp"
+#include "core/compile/backend/riscv/calling_convention.hpp"
 #include "core/compile/backend/riscv/registers.hpp"
 #include "core/compile/backend/symbols.hpp"
 #include "core/compile/backend/unsupported.hpp"
+#include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb_riscv/expression_options.hpp"
@@ -109,7 +111,7 @@ public:
     for (std::size_t i = 1; i < _labels.size(); ++i) _labels[i] = streamer.context().local_symbol();
   }
 
-  void append_function() {
+  std::vector<JumpTable> append_function() {
     for (std::size_t i = 0; i < _fn.blocks.size(); ++i) {
       if (_labels[i]) _streamer.append_label(_labels[i]);
       for (const Ins &ins : _fn.blocks[i]->ins) {
@@ -119,6 +121,7 @@ public:
       set_current_location(_streamer, _fn, _fn.blocks[i]->terminator.location);
       append(_fn.blocks[i]->terminator, i + 1 < _fn.blocks.size() ? _fn.blocks[i + 1] : nullptr);
     }
+    return std::move(_jump_tables);
   }
 
 private:
@@ -240,8 +243,29 @@ private:
       if (!is_inverted) append_jump(other, next);
       return;
     }
+    case TerminatorOp::Switch: return append_table_jump(terminator);
     default: throw std::logic_error("AsmPrinter: no RV32I instruction executes the terminator");
     }
+  }
+
+  // The tested value must be the offset of an entry in the table.
+  void append_table_jump(const Terminator &terminator) {
+    asmb::Context &ctx = _streamer.context();
+    const std::size_t count = std::ranges::max(terminator.case_values) / word_bytes + 1;
+    const auto label = [&](const BlockCall &successor) { return _labels[successor.block->id]; };
+    JumpTable table{ctx.local_symbol(), std::vector(count, label(terminator.successors[0]))};
+    for (std::size_t i = 0; i < terminator.case_values.size(); ++i)
+      table.targets[terminator.case_values[i] / word_bytes] = label(terminator.successors[i + 1]);
+
+    const u8 address = number(scratch);
+    const auto part = [&](std::string_view modifier) {
+      return asmb_riscv::modified_symbol(ctx, modifier, *table.label, 0);
+    };
+    _streamer.append_instruction({.op = RvOp::LUI, .rd = address, .imm = part("%hi")});
+    _streamer.append_instruction({.op = RvOp::ADD, .rd = address, .rs1 = address, .rs2 = number(terminator.arg)});
+    _streamer.append_instruction({.op = RvOp::LW, .rd = address, .rs1 = address, .imm = part("%lo")});
+    _streamer.append_instruction({.op = RvOp::JALR, .rs1 = address, .imm = immediate(0)});
+    _jump_tables.push_back(std::move(table));
   }
 
   void append_branch(Predicate predicate, const Terminator &terminator, const Block &target) {
@@ -261,13 +285,29 @@ private:
   asmb::Streamer<asmb_riscv::Instruction> &_streamer;
   // Indexed by Block::id. Null for the entry block.
   std::vector<core::symbol::Entry *> _labels;
+  std::vector<JumpTable> _jump_tables;
 };
 } // namespace
 
-void append_function(const Function &fn, const Module &module, asmb::Streamer<asmb_riscv::Instruction> &streamer) {
+std::vector<JumpTable> append_function(const Function &fn, const Module &module,
+                                       asmb::Streamer<asmb_riscv::Instruction> &streamer) {
   if (fn.section.name) unsupported("a function in a non-default section");
   append_label(streamer, module.subtarget.layout, module.names.text(fn.name), fn.linkage);
-  AsmPrinter(fn, module, streamer).append_function();
+  return AsmPrinter(fn, module, streamer).append_function();
+}
+
+void append_jump_tables(asmb::StreamerBase &streamer, std::span<const JumpTable> tables) {
+  if (tables.empty()) return;
+  streamer.append_section(".rodata", SectionFlags({.r = true}));
+  const asmb::Immediate alignment{.value = word_bytes, .size = word_bytes};
+  streamer.allocate_line<AlignDirective>(AlignDirective::Which::ByteCount, Argument{alignment});
+  for (const auto &[label, targets] : tables) {
+    streamer.append_label(label);
+    for (core::symbol::Entry *target : targets)
+      streamer.append_data(LiteralDirective::Which::Byte4,
+                           asmb::SymbolReference{.target = {.symbol = target}, .size = word_bytes});
+  }
+  streamer.append_section(".text", SectionFlags({.r = true, .x = true}));
 }
 
 } // namespace pepp::tc::backend::riscv

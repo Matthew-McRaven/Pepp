@@ -54,6 +54,18 @@ static int rotate(const int *p, int count) {
   return sum - x0 * x0 + x1 * x1 - x2 * x2 + x3 * x3 - x4 * x4 + x5 * x5 - x6 * x6 + 3 * y0 - y1;
 }
 
+// Needs a jump table, whose holes and bounds select the default case.
+static int select(int n) {
+  switch (n) {
+  case -3: return 1;
+  case -2: return 2;
+  case 0: return 3;
+  case 1: return 4;
+  case 3: return 5;
+  default: return 0;
+  }
+}
+
 static const char expected[] = "argument";
 static const char escaped[] = "\0001\1A\"\\\v\n\377";
 static int calls;
@@ -77,11 +89,12 @@ int main(int argc, char **argv) {
   check(values[999] == 998001 && values[999] / -7 == -142571 && values[999] % 1000 == 1);
   check(4000000000u / 7 == 571428571 && 4000000000u % 7 == 3);
 
+  for (int i = 0; i < 10; ++i) check(select(i - 5) == "0012034050"[i] - '0');
   check(spill(values) == -200);
   check(rotate(values, 3) == 212436 && rotate(values, 4) == -209626);
   check(alternate(1, 2, 3, 4, 5, 6, 7, 8, 9, 100) == -95);
   check(fibonacci(15) == 610);
   int (*volatile function)(int) = fibonacci;
   check(function(10) == 55);
-  exit(calls == 1 + sizeof expected + 8 ? 0 : 2);
+  exit(calls == 1 + sizeof expected + 18 ? 0 : 2);
 }

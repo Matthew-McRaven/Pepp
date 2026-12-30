@@ -37,12 +37,13 @@ void codegen_function(tac::Function &fn, tac::Module &module, asmb::Streamer<asm
   allocate_registers(fn);
   lower_frame(fn);
   const auto first = streamer.context().lines().size();
-  append_function(fn, module, streamer);
+  const std::vector<JumpTable> jump_tables = append_function(fn, module, streamer);
   // TODO: once we write .debug_frame, record the offset of each DW_AT_location (DWARF 5 Section 4.1 item 4).
   const std::vector<std::optional<i32>> object_offsets(source_tmp_count);
   auto *function = streamer.context().make_function(first);
   function->object_offsets = streamer.context().arena().copy_array<std::optional<i32>>(object_offsets);
   append_function_size(streamer, module.subtarget.layout, module.names.text(fn.name));
+  append_jump_tables(streamer, jump_tables);
 }
 } // namespace
 

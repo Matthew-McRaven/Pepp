@@ -16,10 +16,13 @@
  */
 #include "core/compile/backend/riscv/instruction_selection.hpp"
 #include <algorithm>
+#include <bit>
 #include <fmt/format.h>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
+#include "core/compile/backend/riscv/calling_convention.hpp"
 #include "core/compile/backend/riscv/registers.hpp"
 #include "core/compile/backend/unsupported.hpp"
 #include "core/compile/ir_tac/analysis/base_offsets.hpp"
@@ -75,7 +78,9 @@ public:
 
   void run() {
     rewrite_instructions(_fn, _builder, [&](const Ins &ins) { select(ins); });
-    for (Block *block : _fn.blocks) {
+    // Iterate over a copy, since select_switch() adds blocks.
+    const std::vector<Block *> blocks = _fn.blocks;
+    for (Block *block : blocks) {
       _builder.switch_to_block(block);
       _builder.set_current_location(block->terminator.location);
       select_terminator(block->terminator);
@@ -258,7 +263,7 @@ private:
     for (BlockCall &successor : terminator.successors)
       for (Ref &arg : successor.args)
         if (frame_address(arg)) arg = in_register(arg);
-    if (terminator.op == TerminatorOp::Switch) unsupported("a switch with a jump table");
+    if (terminator.op == TerminatorOp::Switch) return select_switch(terminator);
     else if (terminator.op != TerminatorOp::Brif) return;
     if (!terminator.has_comparison()) {
       terminator.comparison = compare(Ne);
@@ -273,6 +278,30 @@ private:
       std::swap(terminator.arg, terminator.rhs);
       terminator.comparison = compare(swapped_predicate(predicate));
     }
+  }
+
+  // Ends the block with a range check, and a new block with a switch on an offset into the jump table.
+  void select_switch(Terminator &terminator) {
+    std::vector<i64> values;
+    for (const i64 value : terminator.case_values) values.push_back(static_cast<i32>(value));
+    const auto [low, high] = std::ranges::minmax(values);
+    const Ref index = append_sum(in_register(terminator.arg), -low);
+    const Ref count = in_register(_fn.get_con({high - low + 1}));
+    Block *table = _fn.new_block({});
+    Terminator offset_switch = std::exchange(terminator, {.op = TerminatorOp::Brif,
+                                                          .arg = index,
+                                                          .successors = {{table}, terminator.successors.front()},
+                                                          .comparison = compare(Predicate::Ult),
+                                                          .rhs = count,
+                                                          .location = terminator.location});
+    _builder.switch_to_block(table);
+    offset_switch.arg = append(Opcode::Shl, index, _fn.get_con({i64{std::countr_zero(word_bytes)}}));
+    for (std::size_t i = 0; i < values.size(); ++i) offset_switch.case_values[i] = word_bytes * (values[i] - low);
+    table->terminator = std::move(offset_switch);
+  }
+  Ref append_sum(Ref lhs, i64 constant) {
+    const auto encoded = immediate(constant);
+    return append(Opcode::Add, lhs, encoded ? *encoded : in_register(_fn.get_con({constant})));
   }
 
   Function &_fn;

@@ -16,6 +16,8 @@
  */
 #pragma once
 
+#include <span>
+#include <vector>
 #include "core/compile/ir_tac/function.hpp"
 #include "core/compile/ir_tac/module.hpp"
 #include "core/langs/asmb/streamer.hpp"
@@ -23,8 +25,17 @@
 
 namespace pepp::tc::backend::riscv {
 
-// Appends the function's label and code. Must follow lower_frame(), and define_symbols() on the streamer's context.
-void append_function(const tac::Function &fn, const tac::Module &module,
-                     asmb::Streamer<asmb_riscv::Instruction> &streamer);
+// The table of code addresses for one switch.
+struct JumpTable {
+  core::symbol::Entry *label;
+  std::vector<core::symbol::Entry *> targets;
+};
+
+// Appends the function's label and code, and returns its jump tables. Must follow lower_frame() and define_symbols().
+std::vector<JumpTable> append_function(const tac::Function &fn, const tac::Module &module,
+                                       asmb::Streamer<asmb_riscv::Instruction> &streamer);
+
+// Appends the tables to .rodata, then switches back to .text.
+void append_jump_tables(asmb::StreamerBase &streamer, std::span<const JumpTable> tables);
 
 } // namespace pepp::tc::backend::riscv
