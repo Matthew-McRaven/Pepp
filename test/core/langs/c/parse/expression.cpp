@@ -31,7 +31,7 @@ TEST_CASE("C parser diagnoses invalid numeric constants",
   REQUIRE(unit.declarations.size() == 4);
   // A message quotes a number as written.
   check_messages(ctx, to_string(InvalidFloatSuffix, "x"), to_string(FloatOutOfRange, "1e999"),
-                 to_string(InvalidNumber, "1.5e+"), to_string(InvalidNumber, "99999999999999999999"));
+                 to_string(InvalidNumber, "1.5e+"), IntegerConstantTooLarge);
   // The diagnostic for an invalid suffix covers only the suffix.
   const auto suffix = std::ranges::find_if(
       ctx.diagnostics(), [&](const auto &entry) { return entry.second.message == to_string(InvalidFloatSuffix, "x"); });

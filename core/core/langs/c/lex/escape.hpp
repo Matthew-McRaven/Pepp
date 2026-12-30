@@ -41,6 +41,7 @@
 #pragma once
 
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -67,12 +68,19 @@ struct Escape {
   bool is_ucn = false;
 };
 
-// Read a C escape sequence, starting after the backslash. Returns nullopt if malformed.
-std::optional<Escape> read_escape(std::string_view &input) noexcept;
+enum class EscapeError : u8 {
+  // The digits or braces do not fit the escape's syntax (e.g., \x without a digit).
+  Malformed,
+  // The character after the backslash starts no escape sequence (e.g., \q).
+  Unknown,
+};
+
+// Read a C escape sequence, starting after the backslash.
+std::expected<Escape, EscapeError> read_escape(std::string_view &input) noexcept;
 
 // One element read while scanning a c-char-sequence or s-char-sequence.
 struct LiteralElement {
-  enum class Kind : u8 { Source, Escape, Ucn, BadSource, BadEscape };
+  enum class Kind : u8 { Source, Escape, Ucn, BadSource, BadEscape, UnknownEscape };
 
   Kind kind;
   // A scalar for Source or Ucn, a code unit for Escape. Unused on errors.
@@ -82,6 +90,9 @@ struct LiteralElement {
 
 // Consume one literal element, or return nullopt at EOF, newline, or the closing quote.
 std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept;
+
+// Returns the first unknown escape sequence of a string literal or character constant, or an empty text if it has none.
+std::string_view find_unknown_escape(std::string_view literal) noexcept;
 
 // Append the text, adding a \ before each \ and ".
 void append_escaped(std::string &out, std::string_view text);

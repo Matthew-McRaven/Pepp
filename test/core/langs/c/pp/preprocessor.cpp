@@ -674,9 +674,9 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
                                         "#line\n#line BAD\n__LINE__ __FILE__\n"
                                         "#\n#unknown\n#undef\n#undef defined\n#define defined 1\n"
                                         "#define F(x) x\n#line 40 F(1\n__LINE__\n");
-    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\"", "40"});
+    CHECK(token_texts(list) == std::vector<std::string>{"22", "\"mapped.c\"", "30"});
     const auto &diagnostics = ctx.diagnostics();
-    REQUIRE(diagnostics.count() == 7);
+    REQUIRE(diagnostics.count() == 8);
     auto diagnostic = diagnostics.begin();
     CHECK(diagnostic->second.message == to_string(PPNullaryError::InvalidLineNumber));
     CHECK(diagnostic->first.span.lower() == support::Location(0, 12));
@@ -690,6 +690,30 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     CHECK((++diagnostic)->second.message == to_string(PPNullaryError::DefinedAsMacroName));
     CHECK((++diagnostic)->second.message == to_string(PPNullaryError::DefinedAsMacroName));
     CHECK((++diagnostic)->second.message == to_string(PPUnaryError::UnterminatedInvocation, "F"));
+    CHECK((++diagnostic)->second.message == to_string(PPUnaryError::InvalidFilename, "F"));
+  }
+
+  SECTION("a directive reports the first token after its operands") {
+    const auto result = preprocess({{"/a.c", "#define HEADER \"a.h\" tail end\n#include HEADER\n#undef X junk\n"
+                                             "#ifdef X junk\n#elifdef HEADER junk\n__LINE__\n#else junk\n#endif junk\n"
+                                             "#if 1\n#elifdef X junk\n#endif\n"
+                                             "#line 40 \"b.c\" junk\n#line 50 junk\n# 60 \"c.c\" 1\n__LINE__\n"},
+                                    {"/a.h", ""}});
+    const auto extra = [](std::string_view directive) { return to_string(PPUnaryError::ExtraTokens, directive); };
+    CHECK(result.messages == std::vector<std::string>{extra("include"), extra("undef"), extra("ifdef"),
+                                                      extra("elifdef"), extra("else"), extra("endif"), extra("line"),
+                                                      to_string(PPUnaryError::InvalidFilename, "junk")});
+    CHECK(result.tokens == std::vector<std::string>{"6", "60"});
+  }
+
+  SECTION("an object-like macro name needs white space after it, except in C89") {
+    for (const auto standard : {LangStandard::C89, LangStandard::C99}) {
+      CompileOptions options;
+      options.std = standard;
+      const auto result = preprocess({{"/a.c", "#define A+1\n#define B\n#define C()x\nA B C()\n"}}, options);
+      if (standard == LangStandard::C89) CHECK(result.tokens == std::vector<std::string>{"+", "1", "x"});
+      else CHECK(result.messages == std::vector{to_string(PPNullaryError::MissingSpaceAfterMacroName)});
+    }
   }
 
   SECTION("a generated pragma preserves its name and a following inline hash") {

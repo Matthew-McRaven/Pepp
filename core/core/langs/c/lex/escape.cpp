@@ -87,13 +87,14 @@ std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
   return bts::is_valid_scalar(code_point) ? std::optional(code_point) : std::nullopt;
 }
 
-// Returns the byte for a one-letter escape, or the letter itself if it is unknown.
-u8 c_escape_value(char letter) noexcept {
+// Returns the byte for a one-letter escape, or nullopt if it is unknown.
+std::optional<u8> c_escape_value(char letter) noexcept {
   if (const auto value = bits::simple_escape_value(letter)) return *value;
-  // \a and the GNU \e are absent from the shared table.
+  // \a, \? and the GNU \e are absent from the shared table.
   else if (letter == 'a') return '\a';
+  else if (letter == '?') return '?';
   else if (letter == 'e') return 27;
-  else return static_cast<u8>(letter);
+  else return std::nullopt;
 }
 
 } // namespace
@@ -111,8 +112,8 @@ std::optional<ExtendedChar> read_extended_char(std::string_view text) noexcept {
 
 namespace {
 // helper to make read_escape more legible.
-std::optional<Escape> unpack(std::optional<u32> value) {
-  if (!value) return std::nullopt;
+std::expected<Escape, EscapeError> unpack(std::optional<u32> value) {
+  if (!value) return std::unexpected(EscapeError::Malformed);
   else return Escape{*value};
 }
 
@@ -124,7 +125,8 @@ LiteralElement read_element(std::string_view &body) noexcept {
     body.remove_prefix(1);
     const auto escape = read_escape(body);
     const auto text = unread_body.substr(0, unread_body.size() - body.size());
-    if (!escape) return {.kind = Kind::BadEscape, .text = text};
+    if (!escape)
+      return {.kind = escape.error() == EscapeError::Unknown ? Kind::UnknownEscape : Kind::BadEscape, .text = text};
     return {escape->is_ucn ? Kind::Ucn : Kind::Escape, escape->value, text};
   }
   const auto decoded = bts::decode_utf8(body);
@@ -135,14 +137,14 @@ LiteralElement read_element(std::string_view &body) noexcept {
 }
 } // namespace
 
-std::optional<Escape> read_escape(std::string_view &input) noexcept {
+std::expected<Escape, EscapeError> read_escape(std::string_view &input) noexcept {
   constexpr u32 u32_max = std::numeric_limits<u32>::max();
 
   // A backslash at end of file is treated as-if followed by a newline.
-  if (input.empty() || input.front() == '\n') return std::nullopt;
+  if (input.empty() || input.front() == '\n') return std::unexpected(EscapeError::Malformed);
   else if (input.starts_with('u') || input.starts_with('U')) {
     if (const auto ucn = read_ucn(input)) return Escape{*ucn, true};
-    else return std::nullopt;
+    else return std::unexpected(EscapeError::Malformed);
   } else if (const char ch = input.front(); input.starts_with("o{") || input.starts_with("x{")) {
     input.remove_prefix(1);
     return unpack(read_braced_digits(input, ch == 'o' ? bits::Radix::Octal : bits::Radix::Hexadecimal, u32_max));
@@ -153,13 +155,23 @@ std::optional<Escape> read_escape(std::string_view &input) noexcept {
     return unpack(read_digits(input, bits::Radix::Octal, u32_max, 3));
   } else {
     input.remove_prefix(1);
-    return unpack(c_escape_value(ch));
+    if (const auto value = c_escape_value(ch)) return Escape{*value};
+    else return std::unexpected(EscapeError::Unknown);
   }
 }
 
 std::optional<LiteralElement> read_source_element(std::string_view &body, char quote) noexcept {
   if (body.empty() || body.front() == '\n' || body.front() == quote) return std::nullopt;
   return read_element(body);
+}
+
+std::string_view find_unknown_escape(std::string_view literal) noexcept {
+  const auto open = literal.find_first_of("'\"");
+  if (open == std::string_view::npos) return {};
+  auto body = literal.substr(open + 1);
+  while (const auto element = read_source_element(body, literal[open]))
+    if (element->kind == LiteralElement::Kind::UnknownEscape) return element->text;
+  return {};
 }
 
 void append_escaped(std::string &out, std::string_view text) {

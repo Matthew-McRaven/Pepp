@@ -33,6 +33,7 @@
 #include "core/langs/c/types/arithmetic.hpp"
 #include "core/langs/c/types/composite.hpp"
 #include "core/langs/c/types/integer_value.hpp"
+#include "core/langs/c/types/layout.hpp"
 
 namespace pepp::tc::c {
 
@@ -212,10 +213,18 @@ TagSpecifier parse_untagged_definition(ParserState &parser, Keyword keyword, Sou
   return TagSpecifier{type, TagUse::Definition};
 }
 
-// Reject a member list that differs from the record's (C23 6.7.2.3p1). Callers must pass a complete record.
-void check_redefinition(const RecordType &record, std::span<const Member> members, const Token &name,
-                        SourceSite previous_site) {
-  if (!have_corresponding_members(record.kind(), record.members(), members, std::equal_to{}))
+// Returns true if the members would have the record's layout under the pack in effect.
+bool has_layout_of(const RecordType &record, std::vector<Member> members, const ParserState &parser) {
+  return record_layout(record.kind(), members, parser.ctx.layout(), parser.pack.maximum_field_alignment) ==
+             record.layout() &&
+         std::ranges::equal(members, record.members(), {}, &Member::offset, &Member::offset);
+}
+
+// Reject a member list or layout that differs from the record's (C23 6.7.2.3p1). Callers must pass a complete record.
+void check_redefinition(const ParserState &parser, const RecordType &record, std::span<const Member> members,
+                        const Token &name, SourceSite previous_site) {
+  if (!have_corresponding_members(record.kind(), record.members(), members, std::equal_to{}) ||
+      !has_layout_of(record, {members.begin(), members.end()}, parser))
     throw error_at(ParseErrorCode::IncompatibleRedefinition, name, previous_site);
 }
 
@@ -245,7 +254,7 @@ TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keywor
         parser.ctx, parser.symbols, declared, name,
         [&] { return parse_member_declaration_list(parser, record->kind()); },
         [&](std::span<const Member> members) {
-          if (record->is_complete()) check_redefinition(*record, members, name, declared.site);
+          if (record->is_complete()) check_redefinition(parser, *record, members, name, declared.site);
           else complete_record(parser, *record, members, keyword_site);
         });
 }

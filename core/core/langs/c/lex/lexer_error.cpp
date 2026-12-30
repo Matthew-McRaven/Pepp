@@ -39,15 +39,26 @@
  */
 
 #include "core/langs/c/lex/lexer_error.hpp"
+#include "core/langs/c/lex/escape.hpp"
+#include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
 
+bool is_graphic(char c) { return bits::is_ascii_print(c) && c != ' '; }
+
 // Returns a graphic ASCII character as is, and any other byte as an octal escape (e.g., \1).
 std::string char_or_octal_escape(char c) {
-  if (c > ' ' && c <= '~') return std::string(1, c);
+  if (is_graphic(c)) return std::string(1, c);
   else return fmt::format("\\{:o}", static_cast<u8>(c));
+}
+
+// Returns a literal's first unknown escape sequence, writing a nongraphic character in octal as GCC does (e.g., \040).
+std::string printable_escape(std::string_view literal) {
+  const auto escape = find_unknown_escape(literal);
+  if (escape.empty() || is_graphic(escape.back())) return std::string(escape);
+  else return fmt::format("\\{:03o}", static_cast<u8>(escape.back()));
 }
 
 } // namespace
@@ -61,6 +72,8 @@ std::string to_string(LexError error, std::string_view text) {
   case LexError::EmptyChar: return "empty character constant";
   case LexError::UnterminatedChar: return "unterminated character constant";
   case LexError::InvalidChar: return "invalid character constant";
+  case LexError::CharTooLarge: return "character too large for enclosing character literal type";
+  case LexError::UnknownEscape: return fmt::format("unknown escape sequence: '{}'", printable_escape(text));
   }
   return {};
 }

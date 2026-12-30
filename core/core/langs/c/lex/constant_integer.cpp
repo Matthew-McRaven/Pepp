@@ -54,7 +54,7 @@ std::string_view to_string(IntegerConstantError error) noexcept {
   case IntegerConstantError::NotInteger: return "not an integer constant";
   case IntegerConstantError::InvalidDigits: return "invalid digits in integer constant";
   case IntegerConstantError::InvalidSuffix: return "invalid integer suffix";
-  case IntegerConstantError::TooLarge: return "integer constant is too large";
+  case IntegerConstantError::TooLarge: return "integer constant is too large for its type";
   }
   return {};
 }
@@ -143,11 +143,9 @@ std::expected<IntegerConstantValue, IntegerConstantError> bit_precise_constant(u
 }
 
 // Candidate types in the order C23 6.4.4.1 tries them, with C89 also trying unsigned long for decimals.
-// A decimal that fits no signed type becomes unsigned long long, as in GCC.
 constexpr IntKind unsigned_order[] = {IntKind::UInt, IntKind::ULong, IntKind::ULLong};
-constexpr IntKind decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::LLong, IntKind::ULLong};
-constexpr IntKind c89_decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::ULong, IntKind::LLong,
-                                         IntKind::ULLong};
+constexpr IntKind decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::LLong};
+constexpr IntKind c89_decimal_order[] = {IntKind::Int, IntKind::Long, IntKind::ULong, IntKind::LLong};
 constexpr IntKind radix_order[] = {IntKind::Int,   IntKind::UInt,  IntKind::Long,
                                    IntKind::ULong, IntKind::LLong, IntKind::ULLong};
 
@@ -177,6 +175,7 @@ parse_integer_constant(std::string_view text, const DataLayout &layout, const Co
 
   for (const IntKind kind : candidate_kinds(*suffix, radix, options.std))
     if (*value <= layout.max_value(kind)) return IntegerConstantValue{*value, kind};
+  // A constant too large for every candidate has no type (C23 6.4.4.1p7).
   return std::unexpected(TooLarge);
 }
 

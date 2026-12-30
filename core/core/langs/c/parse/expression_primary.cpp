@@ -69,6 +69,8 @@ Expression number_constant(const Token &token, CompileContext &ctx) {
   if (constant)
     return Expression{{type_of(*constant, ctx), {}}, ValueCategory::RValue, token, IntegerConstant{constant->value}};
   else if (constant.error() == IntegerConstantError::NotInteger) return float_constant(token, ctx);
+  else if (constant.error() == IntegerConstantError::TooLarge)
+    throw error_at(ParseErrorCode::IntegerConstantTooLarge, token);
   else throw error_at(ParseErrorCode::InvalidNumber, token);
 }
 

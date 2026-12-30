@@ -58,52 +58,55 @@ namespace {
 
 // The packing rules for one character constant encoding.
 struct CharRules {
-  // Largest value of each kind of character.
-  u64 escape_max, ucn_max, source_max;
+  // Largest value of a numeric escape, and of a source character or universal character name.
+  u64 escape_max, character_max;
   // Size in bytes of the constant's value.
   u8 width;
   // True when the value packs one byte per character.
   bool packs;
-
-  u64 max_of(LiteralElement::Kind kind) const noexcept {
-    switch (kind) {
-    case LiteralElement::Kind::Escape: return escape_max;
-    case LiteralElement::Kind::Ucn: return ucn_max;
-    case LiteralElement::Kind::Source: return source_max;
-    case LiteralElement::Kind::BadSource:
-    case LiteralElement::Kind::BadEscape: break;
-    }
-    return 0;
-  }
 };
 
 CharRules char_rules(LiteralEncoding enc, const DataLayout &layout) noexcept {
-  // Plain character constants accept universal character names up to 0xFF even though source characters must fit one
-  // UTF-8 unit.
-  if (enc == LiteralEncoding::None) return {0xFF, 0xFF, 0x7F, layout.int_spec(IntKind::Int).size, true};
-  // Per C23 6.4.4.4, a u8 character constant holds a source character only if it is one UTF-8 code unit.
-  if (enc == LiteralEncoding::Utf8) return {0xFF, 0x7F, 0x7F, code_unit_size(enc, layout), false};
+  // As in Clang, a u8 or plain constant rejects a character of two or more UTF-8 code units (C23 6.4.4.4p9, p11).
+  if (enc == LiteralEncoding::None) return {0xFF, 0x7F, layout.int_spec(IntKind::Int).size, true};
+  else if (enc == LiteralEncoding::Utf8) return {0xFF, 0x7F, code_unit_size(enc, layout), false};
   const auto width = code_unit_size(enc, layout);
   const auto max = bits::mask(width);
-  return {max, max, max, width, false};
+  return {max, max, width, false};
 }
 
 // The value accumulated from a character constant body.
 struct CharValue {
   u64 value = 0;
   std::size_t count = 0;
-  bool valid = true;
+  // The error of the first invalid character.
+  std::optional<LexError> error;
 };
+
+// Returns why the element cannot be part of a constant under the rules, or nullopt.
+std::optional<LexError> element_error(const LiteralElement &element, const CharRules &rules) noexcept {
+  using K = LiteralElement::Kind;
+  switch (element.kind) {
+  case K::BadSource: [[fallthrough]];
+  case K::BadEscape: return LexError::InvalidChar;
+  case K::UnknownEscape: return LexError::UnknownEscape;
+  case K::Escape:
+    if (element.value > rules.escape_max) return LexError::InvalidChar;
+    else return std::nullopt;
+  case K::Ucn: [[fallthrough]];
+  case K::Source:
+    if (element.value > rules.character_max) return LexError::CharTooLarge;
+    else return std::nullopt;
+  }
+  return std::nullopt;
+}
 
 // Consume elements up to the closing quote, newline, or EOF.
 CharValue read_char_body(std::string_view &body, const CharRules &rules) noexcept {
   CharValue out;
   while (const auto element = read_source_element(body, '\'')) {
-    const auto kind = element->kind;
-    const bool malformed = kind == LiteralElement::Kind::BadSource || kind == LiteralElement::Kind::BadEscape;
-    const u64 value = malformed ? 0 : element->value;
-    if (malformed || value > rules.max_of(kind)) out.valid = false;
-    out.value = rules.packs ? (out.value << 8) | (value & 0xFF) : value;
+    if (!out.error) out.error = element_error(*element, rules);
+    out.value = rules.packs ? (out.value << 8) | (element->value & 0xFF) : element->value;
     ++out.count;
   }
   return out;
@@ -160,7 +163,8 @@ std::optional<CodeUnits> encode_element(const LiteralElement &element, u8 size) 
   case K::Ucn:
   case K::Source: return encode_code_point(element.value, size);
   case K::BadSource:
-  case K::BadEscape: break;
+  case K::BadEscape: [[fallthrough]];
+  case K::UnknownEscape: break;
   }
   return std::nullopt;
 }
@@ -178,13 +182,14 @@ void store_unit(std::span<u8> &out, u32 unit, u8 size, bits::Order order) {
 // units in bytes.
 std::expected<std::size_t, LexError> measure_string(std::string_view &body, u8 size) {
   std::size_t bytes = 0;
-  bool valid = true;
+  std::optional<LexError> error;
   while (const auto element = read_source_element(body, '"')) {
     if (const auto encoded = encode_element(*element, size)) bytes += encoded->count * size;
-    else valid = false;
+    else if (!error)
+      error = element->kind == LiteralElement::Kind::UnknownEscape ? LexError::UnknownEscape : LexError::InvalidString;
   }
   if (!take_closing_quote(body, '"')) return std::unexpected(LexError::UnterminatedString);
-  if (!valid) return std::unexpected(LexError::InvalidString);
+  if (error) return std::unexpected(*error);
   return bytes;
 }
 
@@ -220,8 +225,8 @@ std::expected<u64, LexError> read_char_value(std::string_view &body, LiteralEnco
   if (!take_closing_quote(body, '\'')) return std::unexpected(LexError::UnterminatedChar);
 
   if (chars.count == 0) return std::unexpected(LexError::EmptyChar);
-  if (!chars.valid || chars.count > (rules.packs ? rules.width : 1u))
-    return std::unexpected(LexError::InvalidChar);
+  else if (chars.error) return std::unexpected(*chars.error);
+  else if (chars.count > (rules.packs ? rules.width : 1u)) return std::unexpected(LexError::InvalidChar);
   return chars.value;
 }
 

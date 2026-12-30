@@ -609,6 +609,16 @@ TEST_CASE("C parser compares a repeated struct, union or enum definition",
   }
 }
 
+TEST_CASE("C parser rejects a structure repeated with a different layout",
+          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
+  CompileContext ctx(rv32_data_layout());
+  // The pack moves the second member of `S` alone.
+  parse_source(ctx, "struct S { char c; int i; }; struct T { char c; };\n"
+                    "#pragma pack(1)\n"
+                    "struct S { char c; int i; }; struct T { char c; };\n");
+  check_messages(ctx, to_string(IncompatibleRedefinition, "S"));
+}
+
 TEST_CASE("C parser diagnoses invalid declaration specifiers",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*][!throws]") {
   CompileContext ctx(rv32_data_layout());

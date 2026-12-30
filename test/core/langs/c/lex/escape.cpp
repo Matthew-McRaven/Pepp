@@ -33,13 +33,11 @@ TEST_CASE("C literal element reader", "[scope:core][scope:core.langs][scope:core
       std::optional<u32> value = std::nullopt;
     };
     constexpr Case cases[] = {
-        {"\xCE\xB1", Source, 0x3B1},
-        {std::string_view("\0", 1), Source, 0},
-        {"\\x41", Escape, 0x41},
-        {"\\u0041", Ucn, 0x41},
-        {"\\\"", Escape, '"'},
-        {"\xC2", BadSource},
-        {"\\x", BadEscape},
+        {"\xCE\xB1", Source, 0x3B1}, {std::string_view("\0", 1), Source, 0},
+        {"\\x41", Escape, 0x41},     {"\\u0041", Ucn, 0x41},
+        {"\\\"", Escape, '"'},       {"\xC2", BadSource},
+        {"\\x", BadEscape},          {"\\8", UnknownEscape},
+        {"\\?", Escape, '?'},
     };
     for (const auto &[text, kind, value] : cases) {
       CAPTURE(text);

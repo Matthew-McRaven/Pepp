@@ -103,6 +103,7 @@ enum class ParseErrorCode {
   DuplicateParameter,
   ExpectedExpression,
   InvalidNumber,
+  IntegerConstantTooLarge,
   UnknownIdentifier,
   TypedefAsExpression,
   InvalidBinaryOperands,

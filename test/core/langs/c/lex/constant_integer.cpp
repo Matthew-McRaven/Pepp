@@ -45,8 +45,7 @@ TEST_CASE("C integer constants", "[scope:core][scope:core.langs][scope:core.lang
         {"2147483648", rv, 2147483648, LLong},
         // C89 tries unsigned long before long long for an unsuffixed decimal.
         {"2147483648", rv, 2147483648, ULong, LangStandard::C89},
-        // A decimal that fits no signed type becomes unsigned long long, as in GCC.
-        {"18446744073709551615", rv, std::numeric_limits<u64>::max(), ULLong},
+        {"18446744073709551615u", rv, std::numeric_limits<u64>::max(), ULLong},
         {"0b10", rv, 2, Int, LangStandard::C89},
         {"0b1010'0101u", rv, 0xA5, UInt},
         {"0'17", rv, 15, Int},
@@ -87,6 +86,8 @@ TEST_CASE("C integer constants", "[scope:core][scope:core.langs][scope:core.lang
         {"1lul", InvalidSuffix},
         {"1.5", NotInteger},
         {"18446744073709551616", TooLarge},
+        // Without a suffix, a decimal constant has a signed type.
+        {"9223372036854775808", TooLarge},
         // A signed _BitInt needs 65 bits to hold 2^63.
         {"9223372036854775808wb", TooLarge},
     };

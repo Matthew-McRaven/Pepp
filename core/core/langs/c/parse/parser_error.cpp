@@ -18,6 +18,7 @@
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/lex/constant_integer.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/types/bit_int.hpp"
@@ -141,6 +142,7 @@ std::string to_string(ParseErrorCode code, std::string_view quoted_text) {
   case ParseErrorCode::DuplicateParameter: return fmt::format("redefinition of parameter '{}'", quoted_text);
   case ParseErrorCode::ExpectedExpression: return "expected expression";
   case ParseErrorCode::InvalidNumber: return fmt::format("invalid number '{}'", quoted_text);
+  case ParseErrorCode::IntegerConstantTooLarge: return std::string(to_string(IntegerConstantError::TooLarge));
   case ParseErrorCode::UnknownIdentifier: return fmt::format("use of undeclared identifier '{}'", quoted_text);
   case ParseErrorCode::TypedefAsExpression:
     return fmt::format("'{}' is a typedef name, not an object or function", quoted_text);

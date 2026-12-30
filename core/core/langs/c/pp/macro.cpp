@@ -192,6 +192,10 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   if (!name) return std::unexpected(name.error());
   auto params = read_macro_params(cursor);
   if (!params) return std::unexpected(params.error());
+  // C23 6.10.4p3 requires white space after the name of an object-like macro, unlike C89.
+  else if (!params->function_like && !cursor.at_end() && !cursor.peek().has_space() &&
+           ctx.options().std >= LangStandard::C99)
+    return std::unexpected(PPError(**name, PPNullaryError::MissingSpaceAfterMacroName));
 
   Macro macro;
   macro.function_like = params->function_like;

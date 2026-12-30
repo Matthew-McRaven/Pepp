@@ -49,6 +49,7 @@
 #include "core/integers.h"
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
+#include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
@@ -99,8 +100,13 @@ private:
   void run_if(SpanCursor &cursor);
   void run_ifdef(const Token &hash, SpanCursor &cursor, bool negated);
   void run_elif(const Token &hash, SpanCursor &cursor, Directive kind);
-  void run_else(const Token &hash);
-  void run_endif(const Token &hash);
+  void run_else(const Token &hash, const SpanCursor &cursor);
+  void run_endif(const Token &hash, const SpanCursor &cursor);
+  void run_line(const Token &hash, const SpanCursor &cursor, Directive kind);
+  // Returns true if the operand is a defined macro. Reports the given error if it is not an identifier.
+  bool read_defined_operand(const Token &hash, SpanCursor &cursor, PPNullaryError missing_name);
+  // Report any token after the operands of the named directive (C23 6.10p1).
+  void check_end_of_line(std::string_view directive, const SpanCursor &cursor);
   void skip_untaken_groups();
   bool evaluate_directive_expression(const SpanCursor &cursor);
   // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.

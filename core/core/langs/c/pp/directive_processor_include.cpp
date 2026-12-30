@@ -105,6 +105,7 @@ void DirectiveProcessor::enter_include(const Token &hash, const ResolvedHeader &
 void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool is_next) {
   const auto header = read_header_operand(cursor);
   if (!header) return report_error(_ctx, {hash, PPNullaryError::ExpectedIncludeFilename});
+  check_end_of_line(is_next ? "include_next" : "include", cursor);
   const auto resolved = resolve_directive_header(hash, *header, is_next);
   if (!resolved) return report_error(_ctx, {hash, PPUnaryError::HeaderNotFound, header->path});
   enter_include(hash, *resolved);

@@ -31,6 +31,7 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedMacroName: return "expected macro name";
   case PPNullaryError::ExpectedMacroNameAfterUndef: return "expected macro name in #undef";
   case PPNullaryError::DefinedAsMacroName: return "'defined' cannot be used as a macro name";
+  case PPNullaryError::MissingSpaceAfterMacroName: return "ISO C99 requires whitespace after the macro name";
   case PPNullaryError::ExpectedMacroNameAfterIfdef: return "expected macro name in #ifdef/#ifndef";
   case PPNullaryError::ExpectedMacroNameAfterElifdef: return "expected macro name in #elifdef/#elifndef";
   case PPNullaryError::ExpectedMacroNameAfterDefined: return "expected macro name after 'defined'";
@@ -59,6 +60,8 @@ std::string to_string(PPNullaryError err) {
 std::string to_string(PPUnaryError err, std::string_view arg) {
   switch (err) {
   case PPUnaryError::InvalidDirective: return fmt::format("invalid preprocessing directive '#{}'", arg);
+  case PPUnaryError::ExtraTokens: return fmt::format("extra tokens at end of '#{}' directive", arg);
+  case PPUnaryError::InvalidFilename: return fmt::format("'{}' is not a valid filename", arg);
   case PPUnaryError::HeaderNotFound: return fmt::format("header '{}' not found", arg);
   case PPUnaryError::ResourceNotFound: return fmt::format("resource '{}' not found", arg);
   case PPUnaryError::UnknownEmbedParameter: return fmt::format("unknown embed parameter '{}'", arg);

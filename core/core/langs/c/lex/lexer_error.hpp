@@ -54,6 +54,8 @@ enum class LexError : u16 {
   EmptyChar,
   UnterminatedChar,
   InvalidChar,
+  UnknownEscape,
+  CharTooLarge,
 };
 
 // The invalid token's text must not be empty.
