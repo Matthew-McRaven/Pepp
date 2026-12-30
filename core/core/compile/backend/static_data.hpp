@@ -19,11 +19,12 @@
 #include "core/compile/ir_tac/module.hpp"
 #include "core/langs/asmb/streamer.hpp"
 
-namespace pepp::tc::backend::pep10 {
+namespace pepp::tc::backend {
 
 // Appends the module's data definitions in order, with a .SECTION line before the first and before each change of
 // section. Omits available_externally definitions. Callers must pass a streamer on a context given to define_symbols().
-// Throws std::runtime_error for thread storage, a non-default section, or a run of more than 0xFFFF zero bytes.
+// Throws std::runtime_error for thread storage, a non-default section, or a run of zero bytes larger than the address
+// space.
 void append_data(const tac::Module &module, asmb::StreamerBase &streamer);
 
-} // namespace pepp::tc::backend::pep10
+} // namespace pepp::tc::backend

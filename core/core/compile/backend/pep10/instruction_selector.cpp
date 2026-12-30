@@ -21,9 +21,10 @@
 #include <optional>
 #include <stdexcept>
 #include "core/arch/pepx/isa/pep10.hpp"
+#include "core/compile/backend/codegen_module.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/instruction_selector_detail.hpp"
-#include "core/compile/backend/pep10/symbols.hpp"
+#include "core/compile/backend/symbols.hpp"
 #include "core/compile/ir_tac/data_type.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/math/bitmanip/mask.hpp"
@@ -364,7 +365,7 @@ void InstructionSelector::select_function(std::span<const regalloc::RegisterID> 
   const tac::Function &fn = _info.fn;
 
   if (fn.section.name) unsupported("a function in a non-default section");
-  append_label(_builder.streamer(), _info.module.names.text(fn.name), fn.linkage);
+  append_label(_builder.streamer(), _info.module.subtarget.layout, _info.module.names.text(fn.name), fn.linkage);
 
   // The prologue belongs to no lexical block.
   set_current_location(tac::Function::prologue_location);
@@ -387,10 +388,7 @@ u32 InstructionSelector::prologue_size_in_bytes(std::span<const regalloc::Regist
 }
 
 void InstructionSelector::set_current_location(tac::SourceLocationID id) {
-  auto &streamer = _builder.streamer();
-  if (const auto *location = _info.fn.find_location(id, streamer.context().sources()))
-    streamer.set_current_location(*location);
-  else streamer.set_current_location(streamer.current_location().source);
+  backend::set_current_location(_builder.streamer(), _info.fn, id);
 }
 
 void InstructionSelector::append_prologue(const VirtRegMap &vrm) {

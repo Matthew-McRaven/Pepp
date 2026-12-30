@@ -77,8 +77,8 @@ define @main() -> i16 {
                module, sources);
   asmb::Context ctx;
   asmb::Streamer<asmb_pep::Instruction> streamer{ctx};
-  backend::pep10::define_symbols(ctx, module);
-  backend::pep10::append_data(module, streamer);
+  backend::define_symbols(ctx, module);
+  backend::append_data(module, streamer);
   CHECK(context_source(ctx) == R"(         .SECTION ".rodata", "r"
          .EXPORT k
 k:

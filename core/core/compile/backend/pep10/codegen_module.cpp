@@ -16,18 +16,16 @@
  */
 
 #include "core/compile/backend/pep10/codegen_module.hpp"
-#include <fmt/format.h>
 #include <optional>
-#include <stdexcept>
 #include <vector>
+#include "core/compile/backend/codegen_module.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/codegen_function.hpp"
 #include "core/compile/backend/pep10/frame_layout.hpp"
 #include "core/compile/backend/pep10/peephole.hpp"
 #include "core/compile/backend/pep10/redundant_loads.hpp"
 #include "core/compile/backend/pep10/slot_labels.hpp"
-#include "core/compile/backend/pep10/static_data.hpp"
-#include "core/compile/backend/pep10/symbols.hpp"
+#include "core/compile/backend/symbols.hpp"
 
 namespace pepp::tc::backend::pep10 {
 
@@ -47,29 +45,15 @@ void codegen_module(DiagnosticTable &diagnostics, const tac::Module &module,
   using enum CodeGenOptimizations;
   define_symbols(streamer.context(), module);
   const auto slot_names = find_slot_names(module);
-  // Catch only std::runtime_error, since std::logic_error marks a bug in the compiler.
-  for (const auto &fn : module.functions) {
-    if (tac::is_declaration_for_linker(fn->linkage)) continue;
-    try {
-      const auto first = streamer.context().lines().size();
-      const FrameLayout frame = codegen_function(*fn, module, streamer, options, slot_names).second;
-      auto *function = streamer.context().make_function(first);
-      function->object_offsets = streamer.context().arena().copy_array<std::optional<i32>>(object_offsets(frame));
-      if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
-      if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
-      append_function_size(streamer, module.names.text(fn->name));
-    } catch (const std::runtime_error &error) {
-      diagnostics.add_message(streamer.current_location().source,
-                              fmt::format("in function '{}': {}", module.names.text(fn->name), error.what()),
-                              Severity::Error);
-      streamer.set_current_location({});
-    }
-  }
-  try {
-    append_data(module, streamer);
-  } catch (const std::runtime_error &error) {
-    diagnostics.add_message(support::SourceLocation{}, error.what(), Severity::Error);
-  }
+  append_module(diagnostics, module, streamer, [&](const tac::Function &fn) {
+    const auto first = streamer.context().lines().size();
+    const FrameLayout frame = codegen_function(fn, module, streamer, options, slot_names).second;
+    auto *function = streamer.context().make_function(first);
+    function->object_offsets = streamer.context().arena().copy_array<std::optional<i32>>(object_offsets(frame));
+    if (any(options.optimizations & RemoveRedundantLoads)) remove_redundant_loads(*function, streamer.context());
+    if (any(options.optimizations & Peephole)) run_peephole(*function, streamer.context());
+    append_function_size(streamer, module.subtarget.layout, module.names.text(fn.name));
+  });
 }
 
 } // namespace pepp::tc::backend::pep10

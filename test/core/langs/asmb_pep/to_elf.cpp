@@ -26,7 +26,7 @@
 #include "asmb_parser.hpp"
 #include "core/arch/pepx/asmb/pep10.hpp"
 #include "core/arch/pepx/isa/pep10.hpp"
-#include "core/compile/backend/pep10/symbols.hpp"
+#include "core/compile/backend/symbols.hpp"
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -769,10 +769,10 @@ x:.WORD loop
     auto context = std::make_unique<asmb::Context>();
     asmb::Streamer<asmb_pep::Instruction> streamer{*context};
     context->symbol_table()->define("long_function_name");
-    backend::pep10::append_label(streamer, "long_function_name", tac::Linkage::External);
+    backend::append_label(streamer, pep10_data_layout(), "long_function_name", tac::Linkage::External);
     const auto row = [](std::string_view name) { return pep::row_of(pep::pep10::instructions, name); };
     streamer.append_instruction({.row = row("ASLA"), .mode = pep::AddrMode::Unary});
-    const auto callee = backend::pep10::symbol_reference(*context, "callee", 0);
+    const auto callee = backend::symbol_reference(*context, pep10_data_layout(), "callee", 0);
     streamer.append_instruction({.row = row("CALL"), .mode = pep::AddrMode::I, .operand = callee});
     streamer.append_instruction({.row = row("RET"), .mode = pep::AddrMode::Unary});
 

@@ -19,8 +19,8 @@
 #include <algorithm>
 #include <stdexcept>
 #include <variant>
-#include "core/compile/backend/pep10/symbols.hpp"
-#include "core/compile/backend/pep10/unsupported.hpp"
+#include "core/compile/backend/symbols.hpp"
+#include "core/compile/backend/unsupported.hpp"
 #include "core/compile/ir_tac/data_type.hpp"
 
 namespace pepp::tc::backend::pep10 {
@@ -93,7 +93,9 @@ ValueLocation VirtRegMap::slot_location(tac::TmpID tmp, i64 offset) const {
 }
 
 ValueLocation VirtRegMap::symbol_location(bts::StringID name, i64 offset) const {
-  return {{}, pep::AddrMode::I, symbol_reference(_context, _info.module.names.text(name), offset)};
+  return {{},
+          pep::AddrMode::I,
+          symbol_reference(_context, _info.module.subtarget.layout, _info.module.names.text(name), offset)};
 }
 
 ValueLocation VirtRegMap::hidden_pointer_location() const {
