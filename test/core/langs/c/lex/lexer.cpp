@@ -199,6 +199,20 @@ TEST_CASE("C lexer tokens, splicing, and spacing",
     CHECK(ctx.diagnostics().count() == 1);
   }
 
+  SECTION("strict modes warn of a form feed or vertical tab within a directive") {
+    for (const bool gnu_mode : {false, true}) {
+      CAPTURE(gnu_mode);
+      CompileContext ctx(rv32_data_layout(), {.gnu_mode = gnu_mode});
+      Lexer lexer(ctx);
+      tokenize(ctx, lexer, "\f#\fdefine X /*\v*/ 1\n\vx\fy\n");
+      REQUIRE(ctx.diagnostics().count() == (gnu_mode ? 0 : 1));
+      if (gnu_mode) continue;
+      const auto diagnostic = ctx.diagnostics().begin();
+      CHECK(diagnostic->first.span.lower() == Location(0, 2));
+      CHECK(diagnostic->second.message == "form feed in preprocessing directive");
+    }
+  }
+
   SECTION("a token spanning a splice keeps its spelling and physical endpoints") {
     CompileContext ctx(rv32_data_layout());
     Lexer lexer(ctx);

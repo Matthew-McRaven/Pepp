@@ -76,6 +76,8 @@ private:
 
   void open(support::SourceFileID file, SplicedSource source, bts::ObjectArena &text_arena);
   Leading skip_blanks();
+  // In strict modes, warn of a form feed or vertical tab at the cursor. Callers must be in a directive (C23 6.10p8).
+  void check_directive_blank();
   void skip_line_comment();
   void skip_block_comment();
   Token lex_preprocessing_token();
@@ -99,6 +101,8 @@ private:
   // Must outlive the tokens, whose decoded strings and spliced text point into it.
   bts::ObjectArena *_text_arena;
   SplicedSource _source;
+  // Set from a # starting a line through the newline.
+  bool _in_directive = false;
 };
 
 // Lex a text into tokens, omitting Eof. The arena holds the spliced text and the decoded strings.
