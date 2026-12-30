@@ -69,13 +69,12 @@ Item {
 
     //  Mouse area overlay
     Column {
-        //id: mouseArea
         spacing: 0
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         width: root.width / root.colGridWidth
-        //z: 10
+
         Repeater {
             anchors.fill: parent
             model: pinModel
@@ -152,7 +151,6 @@ Item {
     VectorImage {
         id: image
 
-        //z: -1 //  For gridlines to appear above image
         anchors.fill: parent
         anchors.margins: 0
 
