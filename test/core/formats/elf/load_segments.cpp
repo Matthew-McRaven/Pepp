@@ -35,7 +35,7 @@ struct Spec {
 };
 
 // Returns the bytes of a file with one section per spec, whose program headers come from group_load_segments.
-std::vector<u8> laid_out(const std::vector<Spec> &specs, u64 max_page_size = 1) {
+std::vector<u8> laid_out(const std::vector<Spec> &specs, u64 max_page_size = 1, u64 sizeof_headers = 0) {
   using namespace pepp::bts;
   PackedGrowableElfBE32 elf(ElfFileType::ET_EXEC, ElfMachineType::EM_PEP10, ElfABI::ELFOSABI_NONE);
   ensure_section_header_table(elf);
@@ -61,6 +61,7 @@ std::vector<u8> laid_out(const std::vector<Spec> &specs, u64 max_page_size = 1) 
     elf.add_segment(SegmentType::PT_LOAD, flags);
     constraints.push_back(constraint);
   }
+  constraints.front().sizeof_headers = sizeof_headers;
   return elf_bytes(elf, &constraints);
 }
 
@@ -181,4 +182,13 @@ TEST_CASE("Segments derive from sections", "[scope:core][scope:core.formats][kin
     CHECK(segs[1].flags == rw);
     CHECK(segs[1].vaddr == 0x11000);
   }
+}
+
+TEST_CASE("Headers which do not fit before the first section",
+          "[scope:core][scope:core.formats][kind:unit][arch:*][!throws]") {
+  const Spec fits{"text", true, false, true, false, 0x100, 4}, low{"text", true, false, true, false, 0x40, 4};
+  // An ELF32 header and one program header take 52 + 32 bytes.
+  CHECK(segments_of(laid_out({fits}, 1, 84)).front().offset == 0);
+  CHECK_THROWS_AS(laid_out({fits}, 1, 83), std::logic_error);
+  CHECK_THROWS_AS(laid_out({low}, 1, 84), std::logic_error);
 }

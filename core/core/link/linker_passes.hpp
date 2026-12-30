@@ -114,8 +114,9 @@ void link_group(LinkContext &context, const bts::PackedInputElfGroup<B, E> &grou
     const auto absolute_symbol = [&](std::string_view name) {
       return absolute_symbol_value(group, input_symbols, context.symbols, liveness, name);
     };
-    const auto machine = static_cast<bts::ElfMachineType>(u16(group.file(bts::ElfFileID(1)).header.e_machine));
+    const auto machine = machine_of(group);
     const u64 max_page_size = options.max_page_size != 0 ? options.max_page_size : bts::max_page_size(machine);
+    if (tc::ldscript::uses_sizeof_headers(sections)) sections.sizeof_headers = reserved_header_size;
     lay_out_sections(diagnostics, group, *context.placements, sections, absolute_symbol, max_page_size);
     check_section_addresses(diagnostics, sections, bts::address_bits(machine, B));
     // TODO: linker-generated section contents

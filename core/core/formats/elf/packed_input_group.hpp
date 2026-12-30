@@ -292,4 +292,9 @@ loadable_segments(const PackedInputElfGroup<B, E> &group) {
   return ret;
 }
 
+// Returns the machine of the first file, which every other file must match.
+template <ElfBits B, ElfEndian E> ElfMachineType machine_of(const PackedInputElfGroup<B, E> &group) {
+  return static_cast<ElfMachineType>(u16(group.file(ElfFileID(1)).header.e_machine));
+}
+
 } // namespace pepp::bts

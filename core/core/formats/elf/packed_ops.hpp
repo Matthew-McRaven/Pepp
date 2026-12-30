@@ -93,6 +93,8 @@ struct SegmentLayoutConstraint {
   // must have asceding, non-overlapping addresses, otherwise the segment is invalid.
   bool update_sec_addrs = true;
   u64 base_address = 0;
+  // If not 0, the first segment maps the file's headers in at least this many bytes. Requires !update_sec_addrs.
+  u64 sizeof_headers = 0;
 };
 
 struct LoadSegment {
@@ -430,16 +432,21 @@ u64 assign_file_offsets(PackedElf<B, E> &elf, const std::vector<SegmentLayoutCon
   if (constraints && constraints->size() > elf.program_headers.size())
     throw std::logic_error("calculate_layout: more segment constraints than segments");
 
-  // Place the section header table after the ELF header, followed by the program header table.
+  // If a segment maps the headers, the section header table ends the file.
+  const u64 sizeof_headers = constraints && !constraints->empty() ? constraints->front().sizeof_headers : 0;
   u64 rolling_offset = sizeof(typename PackedElf::Ehdr);
-  if (!elf.section_headers.empty()) {
+  const auto append_section_headers = [&] {
+    if (elf.section_headers.empty()) return;
     elf.header.e_shoff = rolling_offset;
     rolling_offset += elf.header.e_shentsize * elf.header.e_shnum;
-  }
+  };
+  if (sizeof_headers == 0) append_section_headers();
   if (!elf.program_headers.empty()) {
     elf.header.e_phoff = rolling_offset;
     rolling_offset += elf.header.e_phentsize * elf.header.e_phnum;
   }
+  if (sizeof_headers != 0 && rolling_offset > sizeof_headers)
+    throw std::logic_error("not enough room for program headers");
 
   // Record which constraint (an index) first place a section so that no section can be placed twice.
   std::vector<u16> owner(elf.section_headers.size(), NO_OWNER);
@@ -501,6 +508,7 @@ u64 assign_file_offsets(PackedElf<B, E> &elf, const std::vector<SegmentLayoutCon
         throw std::logic_error("calculate_layout: a section's address does not respect its sh_addralign");
       // Compute target offset to fulfill sh_offset % page_size == p_vaddr % page_size.
       if (i == constraint.from_sec) {
+        rolling_offset = std::max(rolling_offset, constraint.sizeof_headers);
         const u64 align = std::max<u64>(constraint.alignment, 1);
         u64 congruent = bits::align_down(rolling_offset, align) + (shdr.sh_addr % align);
         if (congruent < rolling_offset) congruent += align;
@@ -529,10 +537,11 @@ u64 assign_file_offsets(PackedElf<B, E> &elf, const std::vector<SegmentLayoutCon
     if (constraint.from_sec == 0) continue; // The caller manually edited this segment's header, so leave it alone.
 
     auto &phdr = elf.program_headers[it];
-    phdr.p_offset = elf.section_headers[constraint.from_sec].sh_offset;
+    const u64 first_offset = elf.section_headers[constraint.from_sec].sh_offset;
+    phdr.p_offset = constraint.sizeof_headers != 0 ? 0 : first_offset;
     // Do not use sh_size directly, because it reports memory size for NOBITS.
-    phdr.p_filesz = elf.section_headers[constraint.to_sec].sh_offset + file_size(constraint.to_sec) -
-                    elf.section_headers[constraint.from_sec].sh_offset;
+    phdr.p_filesz =
+        elf.section_headers[constraint.to_sec].sh_offset + file_size(constraint.to_sec) - u64(phdr.p_offset);
     phdr.p_align = constraint.alignment;
 
     if (constraint.update_sec_addrs) {
@@ -549,13 +558,20 @@ u64 assign_file_offsets(PackedElf<B, E> &elf, const std::vector<SegmentLayoutCon
       }
     }
     // Read the address back from the first section to avoid errors around pre-computed addresses, nested segments.
-    phdr.p_vaddr = phdr.p_paddr = elf.section_headers[constraint.from_sec].sh_addr;
+    const u64 first_address = elf.section_headers[constraint.from_sec].sh_addr;
+    const u64 bytes_before_first = first_offset - phdr.p_offset;
+    if (first_address < bytes_before_first) throw std::logic_error("not enough room for program headers");
+    phdr.p_vaddr = phdr.p_paddr = first_address - bytes_before_first;
 
     // Compute last address of final section.
     const u64 end_to = elf.section_headers[constraint.to_sec].sh_addr + elf.section_headers[constraint.to_sec].sh_size;
     phdr.p_memsz = end_to - phdr.p_vaddr;
   }
 
+  if (sizeof_headers != 0) {
+    rolling_offset = bits::align_up(rolling_offset, sizeof(word<B>));
+    append_section_headers();
+  }
   return rolling_offset;
 }
 

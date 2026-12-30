@@ -27,6 +27,9 @@
 
 namespace pepp::link {
 
+// Pepp's own rule fixes SIZEOF_HEADERS at one page, so the number of program headers changes no address.
+inline constexpr u64 reserved_header_size = 0x1000;
+
 // Returns the output section descriptions of sections, indexed by OutputSectionID. Index 0 is null. Inserting into
 // sections.commands invalidates the result.
 std::vector<tc::ldscript::OutputSectionDescription *> output_sections(tc::ldscript::Sections &sections);

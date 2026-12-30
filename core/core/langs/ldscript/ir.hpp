@@ -150,7 +150,11 @@ struct Sections {
   using Command = std::variant<Assignment, OutputSectionDescription>;
   std::vector<Command> commands;
   support::LocationInterval source_interval;
+  // The value of SIZEOF_HEADERS, or 0 if no expression uses it. Set by the linker.
+  u64 sizeof_headers = 0;
 };
+
+bool uses_sizeof_headers(const Sections &sections);
 
 // A parsed or built-in linker script.
 struct Script {

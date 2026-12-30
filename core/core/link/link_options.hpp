@@ -72,8 +72,8 @@ struct LinkOptions {
   std::optional<std::vector<std::string>> retain_symbols;
 };
 
-// TODO: Replace with the built-in Pep default script.
-tc::ldscript::Script default_pep_script();
+// TODO: add the built-in Pep script. Only RISC-V has a default script for a link without -T.
+tc::ldscript::Script default_script(bts::ElfMachineType machine);
 // The Pep/9 and Pep/10 script for user programs, which are placed from address 0. Names .text, .rodata, .data and
 // .bss in that order, since .text is writable and as an orphan would follow .rodata.
 tc::ldscript::Script pep_user_script();

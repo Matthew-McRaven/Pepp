@@ -16,11 +16,15 @@
  */
 
 #include "core/link/linker_passes.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <fmt/format.h>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <system_error>
+#include <utility>
+#include <variant>
 #include "core/link/pass_populate_group.hpp"
 #include "core/link/script_inputs.hpp"
 #include "link_options.hpp"
@@ -30,6 +34,8 @@ using namespace pepp::link;
 
 pepp::link::LinkContext pepp::link::do_link(LinkOptions &&options) {
   LinkContext ret;
+  const bool replaces_default_script = std::ranges::any_of(
+      options.inputs, [](const LinkInput &input) { return std::holds_alternative<LinkInput::Script>(input.source); });
   // Parse scripts prior to creating group so that OUTPUT_* directives can determine ELF type.
   // Replace scripts with the files of their INPUT/GROUP commands, preserving input order.
   auto [inputs, script] = parse_scripts(ret.diagnostics, std::move(options.inputs), options.library_path);
@@ -50,6 +56,13 @@ pepp::link::LinkContext pepp::link::do_link(LinkOptions &&options) {
   else if (!detected) {
     ret.diagnostics.add({Severity::Fatal, LinkCode::NoInputs});
     return ret;
+  }
+  // TODO: check in the ld manual whether the default script belongs after the scripts given as input files.
+  if (!replaces_default_script) {
+    auto defaults = default_script(std::visit([](const auto &group) { return machine_of(*group); }, ret.group));
+    auto &commands = ret.script.commands;
+    commands.insert(commands.begin(), std::make_move_iterator(defaults.commands.begin()),
+                    std::make_move_iterator(defaults.commands.end()));
   }
   std::visit([&](auto &ptr) { link_group(ret, *ptr, options); }, ret.group);
   return ret;

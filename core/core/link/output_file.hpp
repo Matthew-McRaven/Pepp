@@ -123,10 +123,9 @@ create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, t
   using namespace bts;
   using enum SectionTypes;
   if (!fits_output_class<B>(diagnostics, sections, entry)) return nullptr;
-  // The first file decided the group's machine, so it decides the output's too.
   const auto &first = link.group.file(ElfFileID(1)).header;
-  auto elf = std::make_unique<PackedGrowableElfFile<B, E>>(
-      ElfFileType::ET_EXEC, static_cast<ElfMachineType>(u16(first.e_machine)), first.ei_osabi());
+  auto elf =
+      std::make_unique<PackedGrowableElfFile<B, E>>(ElfFileType::ET_EXEC, machine_of(link.group), first.ei_osabi());
   elf->header.e_flags = first.e_flags;
   elf->header.e_entry = static_cast<word<B>>(entry);
   ensure_section_header_table(*elf);
@@ -160,6 +159,7 @@ create_executable_output(Diagnostics &diagnostics, const LinkView<B, E> &link, t
     elf->add_segment(SegmentType::PT_LOAD, flags);
     segments.push_back(constraint);
   }
+  if (!segments.empty()) segments.front().sizeof_headers = sections.sizeof_headers;
 
   // linker-synthesized sections, such as string tables and symbol tables have non-null data need updated sh_size.
   write_symtab(*elf, link);

@@ -89,12 +89,6 @@ pepp::link::ParsedScripts pepp::link::parse_scripts(Diagnostics &diagnostics, st
                                                     std::span<const std::filesystem::path> library_path) {
 
   ParsedScripts ret;
-  // Unless -T provided a linker script (LinkInput::Script), insert a default script at the front of the inputs. A
-  // script given positionally as a file name does not replace the default script.
-  // TODO: on closer inspect of ld manual, I think this is wrong and default script should be last?
-  const auto is_script = [](const LinkInput &input) { return std::holds_alternative<LinkInput::Script>(input.source); };
-  if (std::ranges::none_of(inputs, is_script))
-    inputs.insert(inputs.begin(), LinkInput{.source = LinkInput::Script{default_pep_script()}});
   // Parsing a script pushes the files of its INPUT/GROUP commands to the front, which preserves input order.
   std::deque<LinkInputWithDepth> pending(std::make_move_iterator(inputs.begin()),
                                          std::make_move_iterator(inputs.end()));

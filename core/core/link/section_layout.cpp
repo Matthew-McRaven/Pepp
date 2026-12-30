@@ -181,7 +181,8 @@ std::vector<u64> pepp::link::lay_out_pass(Diagnostics &diagnostics, SectionPlace
   ScriptContext context{.find_section = find_section,
                         .memory_of = memory_of,
                         .absolute_symbol = absolute_symbol,
-                        .max_page_size = max_page_size};
+                        .max_page_size = max_page_size,
+                        .sizeof_headers = sections.sizeof_headers};
   for (auto &command : sections.commands) {
     if (const auto *assignment = std::get_if<ld::Assignment>(&command))
       apply_assignment(diagnostics, context, *assignment);

@@ -33,8 +33,7 @@ struct ParsedScripts {
 
 // Parse every linker script in inputs. Returns the effective linker script and the updated inputs, with each script
 // replaced by the files of its INPUT/GROUP commands. Treats a path that is neither an ELF file nor an archive as a
-// script. Prepends a default script if no input is a LinkInput::Script (from -T). Stops at the first script that cannot
-// be read or parsed and reports it as Fatal error.
+// script. Stops at the first script that cannot be read or parsed and reports it as Fatal error.
 ParsedScripts parse_scripts(Diagnostics &diagnostics, std::vector<LinkInput> inputs,
                             std::span<const std::filesystem::path> library_path = {});
 } // namespace pepp::link
