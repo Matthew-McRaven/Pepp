@@ -269,7 +269,8 @@ TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][
   using namespace pepp::tc;
   using enum asmb::ObjectCodeError::UnaryError;
   // Changing the flags of a special section only warns.
-  auto result = assemble<RISCVDriverOptions>("nop\n.section .text, \"awx\"\nnop\n.section .comment\n.byte 1\n");
+  auto result = assemble<RISCVDriverOptions>("nop\n.section .text, \"awx\"\nnop\n.section .comment\n.byte 1\n"
+                                             ".section .rodata1\n.byte 1\n.section .data1\n.byte 1\n");
   REQUIRE(asmb_test::diagnostics_in(result.diagnostics) ==
           std::vector<std::string>{"2: " + asmb::ObjectCodeError::to_string(Section_FlagsChanged, ".text")});
   CHECK(result.diagnostics.count(Severity::Error) == 0);
@@ -281,6 +282,8 @@ TEST_CASE("RISCV ASM section flags", "[scope:core][scope:core.langs][kind:unit][
         };
         CHECK(flags(".text") == (bits::to_underlying(SHF_ALLOC) | bits::to_underlying(SHF_EXECINSTR)));
         CHECK(flags(".comment") == 0);
+        CHECK(flags(".rodata1") == bits::to_underlying(SHF_ALLOC));
+        CHECK(flags(".data1") == (bits::to_underlying(SHF_ALLOC) | bits::to_underlying(SHF_WRITE)));
       },
       result.elf()->elf);
   const auto changed = assemble<RISCVDriverOptions>(".section .a, \"a\"\n.word 1\n.section .a, \"aw\"\n");

@@ -53,12 +53,14 @@ struct SpecialSection {
 constexpr auto special_sections = std::to_array<SpecialSection>({
     {".bss", {.r = true, .w = true, .z = true}},
     {".data", {.r = true, .w = true}},
+    {".data1", {.r = true, .w = true}},
     {".fini", {.r = true, .x = true}},
     {".fini_array", {.r = true, .w = true}},
     {".init", {.r = true, .x = true}},
     {".init_array", {.r = true, .w = true}},
     {".preinit_array", {.r = true, .w = true}},
     {".rodata", {.r = true}},
+    {".rodata1", {.r = true}},
     {".text", {.r = true, .x = true}},
 });
 } // namespace
