@@ -231,15 +231,16 @@ std::optional<pepp::tc::asmb::SymbolOffset> branch_target(const pepp::tc::Machin
   return target && target->symbol->is_constant() ? std::nullopt : target;
 }
 
-// Mark as far each branch to an undefined symbol or another section, since only the linker knows its distance.
+// Mark as far each branch whose distance only the linker knows, since it may override a weak definition.
 void mark_unresolved_branches(
     std::vector<std::pair<pepp::tc::asmb::SectionDescriptor, std::vector<pepp::tc::MachineIR *>>> &prog,
     const pepp::core::symbol::LeafTable &symtab) {
   for (auto &[desc, ir] : prog)
     for (auto *line : ir)
       if (const auto target = branch_target(*line, symtab); target)
-        static_cast<IntegerInstruction &>(*line).far =
-            target->symbol->is_undefined() || target->symbol->section_index != desc.section_index;
+        static_cast<IntegerInstruction &>(*line).far = target->symbol->is_undefined() ||
+                                                       target->symbol->binding == pepp::core::symbol::Binding::Weak ||
+                                                       target->symbol->section_index != desc.section_index;
 }
 
 // Mark as far each near branch whose offset does not fit the instruction. Returns true if it marks any.

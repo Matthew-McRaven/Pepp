@@ -546,6 +546,14 @@ d: .word 0)";
       CHECK(relocations[it].target.symbol->name == symbol);
     }
   }
+  SECTION("Branches to a weak symbol") {
+    // The linker may override n with a definition out of range.
+    const auto object = assemble(".weak n\nbeq x1, x2, n\nn: nop");
+    REQUIRE(object.diag.count() == 0);
+    const auto &relocations = object.code.relocations.at(0);
+    REQUIRE(relocations.size() == 1);
+    CHECK((relocations[0].section_offset == 4 && relocations[0].type == bits::to_underlying(R_RISCV_JAL)));
+  }
   SECTION("Branches beyond 4 KiB in one section") {
     // The branch to m is in range until the branch after it becomes far. A branch reaches 4096 bytes back.
     const auto object = assemble("beq x1, x2, m\nbeq x1, x2, n\n.skip 4084\nm: nop\nq: .skip 4096\n"
