@@ -21,6 +21,10 @@ pepp::tc::asmb_riscv::IntegerInstruction::IntegerInstruction(std::string_view na
                                                              u8 rd, u8 rs1, u8 rs2, asmb::Operand imm)
     : mnemonic({name, desc}), rd(rd), rs1(rs1), rs2(rs2), imm(imm) {}
 
+pepp::tc::asmb_riscv::IntegerInstruction::IntegerInstruction(const Instruction &instruction)
+    : IntegerInstruction(riscv::find_mnemonic(instruction.op).name, riscv::find_mnemonic(instruction.op).mn,
+                         instruction.rd, instruction.rs1, instruction.rs2, instruction.imm) {}
+
 const pepp::tc::AAttribute *pepp::tc::asmb_riscv::IntegerInstruction::attribute(int type) const {
   if (type == MnemonicAttribute::TYPE) return &mnemonic;
   else return MachineIR::attribute(type);

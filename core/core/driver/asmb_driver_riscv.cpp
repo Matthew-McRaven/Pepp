@@ -28,17 +28,12 @@
 
 namespace pepp::tc {
 
-DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingOptions &formatting,
-                            std::string source) {
-  DriverResult result;
-  result.context = std::make_unique<asmb::Context>(options.macros);
+namespace {
+// Assembles the lines in the result's context.
+DriverResult assemble_context(DriverResult result, const asmb::DebugLineFiles &debug_files,
+                              riscv::Extensions extensions, const FormattingOptions &formatting) {
   auto &ctx = *result.context;
-  const auto file = ctx.sources().find_or_add(std::string{source_unit_name(options.debug_files)});
-  auto rv_parser = asmb_riscv::Parser(ctx, support::SeekableData{source}, file);
-  inject_symdefs(options.symdefs, *ctx.symbol_table(), 4);
-
-  auto program = rv_parser.parse(result.diagnostics);
-  if (result.diagnostics.count(Severity::Fatal) > 0) return result;
+  const auto program = ctx.lines();
   if (formatting.source) result.formatted_source = asmb_riscv::format_source(program);
 
   std::optional<asmb::MacroComments> comments;
@@ -65,18 +60,40 @@ DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingO
       result.diagnostics.add_message(support::LocationInterval{}, "RISC-V lacks a requested listing, so it was skipped",
                                      Severity::Warning);
     else
-      listings.push_back(layout_listing(kind, asmb_riscv::listing_style,
-                                        listing_file(options.debug_files, kind, ".lst"), flattened, addresses, format));
+      listings.push_back(layout_listing(kind, asmb_riscv::listing_style, listing_file(debug_files, kind, ".lst"),
+                                        flattened, addresses, format));
   }
-  auto files = options.debug_files;
+  auto files = debug_files;
   files.context = &ctx;
   // After flattening, so that a definition inside an expansion has its instantiation's line.
   result.set_elf(asmb_riscv::to_elf(split.grouped_ir, addresses, object_code, *ctx.symbol_table(), files,
                                     asmb::defined_macros(program), listings));
   asmb_riscv::write_idents(*result.unchecked_elf(), flattened);
-  asmb_riscv::write_attributes(*result.unchecked_elf(), flattened, options.extensions);
+  asmb_riscv::write_attributes(*result.unchecked_elf(), flattened, extensions);
   for (auto &listing : listings) result.listings.emplace(listing.kind, std::move(listing));
   return result;
+}
+} // namespace
+
+DriverResult assemble_riscv(const RISCVDriverOptions &options, const FormattingOptions &formatting,
+                            std::string source) {
+  DriverResult result;
+  result.context = std::make_unique<asmb::Context>(options.macros);
+  auto &ctx = *result.context;
+  const auto file = ctx.sources().find_or_add(std::string{source_unit_name(options.debug_files)});
+  auto rv_parser = asmb_riscv::Parser(ctx, support::SeekableData{source}, file);
+  inject_symdefs(options.symdefs, *ctx.symbol_table(), 4);
+
+  rv_parser.parse(result.diagnostics);
+  if (result.diagnostics.count(Severity::Fatal) > 0) return result;
+  return assemble_context(std::move(result), options.debug_files, options.extensions, formatting);
+}
+
+DriverResult assemble_riscv(const asmb::DebugLineFiles &debug_files, riscv::Extensions extensions,
+                            const FormattingOptions &formatting, std::unique_ptr<asmb::Context> context) {
+  DriverResult result;
+  result.context = std::move(context);
+  return assemble_context(std::move(result), debug_files, extensions, formatting);
 }
 
 } // namespace pepp::tc

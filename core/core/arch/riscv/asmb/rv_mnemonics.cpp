@@ -475,3 +475,20 @@ static auto mnemonics() {
 }
 
 const riscv::MnemonicSet riscv::string_to_mnemonic = mnemonics();
+
+const riscv::Mnemonic &riscv::find_mnemonic(RvOp op) {
+  static const auto by_op = [] {
+    std::array<const Mnemonic *, RV_OP_INFO.size()> ret{};
+    for (std::size_t i = 1; i < ret.size(); ++i) {
+      const auto [first, last] = string_to_mnemonic.equal_range(RV_OP_INFO[i].name);
+      if (first == last) continue;
+      ret[i] = &*std::max_element(first, last, [](const Mnemonic &a, const Mnemonic &b) {
+        return a.mn.operands().size() < b.mn.operands().size();
+      });
+    }
+    return ret;
+  }();
+  const Mnemonic *ret = by_op.at(static_cast<std::size_t>(op));
+  if (!ret) throw std::logic_error("find_mnemonic: the operation has no mnemonic");
+  return *ret;
+}

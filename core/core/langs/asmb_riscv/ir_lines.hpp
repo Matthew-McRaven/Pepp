@@ -34,10 +34,21 @@ enum class IRType : int {
   Common
 };
 
+struct IntegerInstruction;
+
+// One RV32I instruction for asmb::Streamer.
+struct Instruction {
+  using Line = IntegerInstruction;
+  RvOp op = RvOp::INVALID;
+  u8 rd = 0, rs1 = 0, rs2 = 0;
+  asmb::Operand imm;
+};
+
 struct IntegerInstruction : public MachineIR {
   static constexpr int TYPE = static_cast<int>(IRType::Instruction);
   IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc, u8 rd = 0, u8 rs1 = 0, u8 rs2 = 0,
                      asmb::Operand imm = {});
+  explicit IntegerInstruction(const Instruction &instruction);
   const AAttribute *attribute(int type) const override;
   int type() const override;
   std::optional<u64> object_code_size(u64 base_address) const override;
