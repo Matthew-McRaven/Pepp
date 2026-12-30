@@ -1,5 +1,9 @@
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/asm")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cc")
+if(TEST term-cc/live-values)
+  # Fail if register allocation becomes slow for many live values over many statements.
+  set_tests_properties(term-cc/live-values PROPERTIES TIMEOUT 60)
+endif()
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cli")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/cpp")
 pepp_add_run_tests(term "${CMAKE_CURRENT_SOURCE_DIR}/tac")

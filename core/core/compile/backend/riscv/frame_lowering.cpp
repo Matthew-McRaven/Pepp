@@ -34,7 +34,7 @@ constexpr u32 stack_alignment = 16;
 constexpr i64 max_first_adjustment = 2032;
 constexpr Ref sp = register_ref(ABIReg::sp);
 
-// The frame from sp upward holds the arguments of calls, the stack slots, and the saved registers.
+// The frame from sp upward holds call arguments, stack slots, saved registers, and unnamed argument registers.
 struct FrameLayout {
   // In bytes.
   i64 size = 0;
@@ -71,6 +71,8 @@ std::vector<Ref> find_saved_registers(const Function &fn) {
 FrameLayout compute_frame_layout(const Function &fn) {
   FrameLayout ret{.slot_offsets = std::vector<i64>(fn.slots.size()), .saved_registers = find_saved_registers(fn)};
   u64 size = outgoing_argument_bytes(fn);
+  if (!is_immediate(static_cast<i64>(size + max_spill_bytes) - 1))
+    unsupported("a call with this many bytes of arguments on the stack");
   const auto add = [&](u64 bytes, u32 alignment) {
     const u64 offset = bits::align_up(size, alignment);
     if (bytes > bits::mask(word_bytes) / 2 || offset + bytes > bits::mask(word_bytes) / 2)
@@ -78,7 +80,8 @@ FrameLayout compute_frame_layout(const Function &fn) {
     size = offset + bytes;
     return static_cast<i64>(offset);
   };
-  for (std::size_t i = 1; i < fn.slots.size(); ++i) {
+  // spill() appends its slots, so iterate backward to place them lowest.
+  for (std::size_t i = fn.slots.size() - 1; i > 0; --i) {
     const StackSlot &slot = fn.slots[i];
     if (slot.caller_offset) continue;
     if (slot.alignment > stack_alignment) unsupported("an object aligned to more than 16 bytes on the stack");

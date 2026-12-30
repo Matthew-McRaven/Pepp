@@ -46,9 +46,8 @@
 #include <utility>
 #include <vector>
 #include "core/compile/backend/riscv/registers.hpp"
-#include "core/compile/backend/unsupported.hpp"
+#include "core/compile/backend/riscv/spill.hpp"
 #include "core/compile/ir_tac/analysis/cfg.hpp"
-#include "core/compile/ir_tac/analysis/liveness.hpp"
 #include "core/compile/ir_tac/analysis/loop_info.hpp"
 #include "core/compile/ir_tac/transforms/parallel_copy.hpp"
 #include "core/compile/ir_tac/transforms/place_blocks.hpp"
@@ -89,8 +88,6 @@ private:
   RegisterSet _used;
 };
 
-bool is_register_copy(const Ins &ins) { return ins.op.opcode == Opcode::Copy && ins.args[0].kind == RefKind::Reg; }
-
 // Joins each block parameter with its arguments, so that they can share a register.
 bts::DisjointSet join_block_params(const Function &fn) {
   bts::DisjointSet ret(fn.tmps.size());
@@ -103,8 +100,8 @@ bts::DisjointSet join_block_params(const Function &fn) {
 
 class RegisterAllocator {
 public:
-  explicit RegisterAllocator(Function &fn)
-      : _fn(fn), _cfg(fn), _liveness(fn, _cfg), _groups(join_block_params(fn)), _hints(fn.tmps.size()),
+  RegisterAllocator(Function &fn, SpillPlacement placement)
+      : _fn(fn), _cfg(fn), _placement(std::move(placement)), _groups(join_block_params(fn)), _hints(fn.tmps.size()),
         _avoided(fn.tmps.size()), _last(fn.tmps.size()), _on_entry(fn.blocks.size()), _on_exit(fn.blocks.size()) {}
 
   void run() {
@@ -120,12 +117,12 @@ public:
 private:
   // Adds to each group the registers occupied by other values while one of its temporaries is live (e.g., by a call).
   void find_avoided_registers(const Block &block) {
-    bts::DynamicBitset live = _liveness.live_out(&block);
+    bts::DynamicBitset live = _placement.live_out[block.id];
     // The argument and result registers set by copies above the current point and read below.
     RegisterSet physical;
     const auto add_use = [&](Ref ref) {
       if (ref.is_tmp()) live.set(ref.index);
-      else if (ref.kind == RefKind::Reg && !reserved_registers.contains(ref.reg_id())) physical.insert(ref.reg_id());
+      else if (is_allocatable(ref)) physical.insert(ref.reg_id());
     };
     const auto avoid = [&](RegisterSet registers) {
       if (registers.empty()) return;
@@ -177,8 +174,7 @@ private:
         std::ranges::none_of(allocation_order,
                              [&](RegID reg) { return !avoided.contains(reg) && try_assign(map, tmp, reg); }) &&
         std::ranges::none_of(allocation_order, [&](RegID reg) { return try_assign(map, tmp, reg); }))
-      // TODO: spill to the stack before this pass.
-      unsupported("a function needing more registers than the target has");
+      throw std::logic_error("allocate_registers: spill() left too many temporaries in registers");
     return map.find(tmp);
   }
 
@@ -193,7 +189,7 @@ private:
   // Returns registers for the temporaries live out of the block, preferring last and hinted registers.
   RegisterMap allocate_live_out(const Block &block) {
     RegisterMap ret;
-    const bts::DynamicBitset &live = _liveness.live_out(&block);
+    const bts::DynamicBitset &live = _placement.live_out[block.id];
     for (const std::size_t tmp : live.set_bits()) try_last(ret, TmpID{static_cast<u32>(tmp)});
     for (const std::size_t i : live.set_bits())
       if (const TmpID tmp{static_cast<u32>(i)}; !ret.find(tmp)) try_hint(ret, tmp);
@@ -277,34 +273,52 @@ private:
     return sequence_copies(std::move(moves), [](ValueClass) { return scratch; });
   }
 
-  // Moves values between registers on each edge, and removes the block parameters.
+  // Moves values between registers and stack slots on each edge, and removes the block parameters.
   void pass_block_arguments() {
     replace_block_params(_fn, [&](const Block &pred, const BlockCall &successor) {
-      return sequence_moves(find_edge_moves(pred, successor));
+      std::vector<Ins> ret;
+      for (const Ins &move : sequence_moves(find_edge_moves(pred, successor))) append_move(ret, move);
+      return ret;
     });
   }
 
+  // The result or operand of a move may be the slot of a spilled temporary.
   std::vector<Ins> find_edge_moves(const Block &pred, const BlockCall &successor) const {
     std::vector<Ins> ret;
+    const RegisterMap &after = _on_entry[successor.block->id];
+    const auto add = [&](Ref to, Ref source) {
+      if (source.is_tmp()) source = location(_on_exit[pred.id], source.tmp_id());
+      if (!source) throw std::logic_error("allocate_registers: no location holds a value passed along an edge");
+      if (source != to && source != undef) ret.push_back({Opcode::Copy, ValueClass::I32, to, {source}});
+    };
     const auto &params = successor.block->params;
-    for (const RegID reg : allocation_order) {
-      const TmpID tmp = _on_entry[successor.block->id].occupant(reg);
-      if (!tmp) continue;
-      const auto param = std::ranges::find(params, tmp);
-      Ref source = param == params.end() ? Ref::tmp(tmp) : successor.args[param - params.begin()];
-      if (source.is_tmp()) {
-        source = _on_exit[pred.id].find(source.tmp_id());
-        if (!source) throw std::logic_error("allocate_registers: no register holds a value passed along an edge");
-      }
-      if (source != Ref::reg(reg) && source != undef)
-        ret.push_back({Opcode::Copy, _fn.tmps[tmp.value].cls, Ref::reg(reg), {source}});
-    }
+    for (const RegID reg : allocation_order)
+      if (const TmpID tmp = after.occupant(reg); tmp && !std::ranges::contains(params, tmp))
+        add(Ref::reg(reg), Ref::tmp(tmp));
+    for (std::size_t i = 0; i < params.size(); ++i)
+      if (const Ref to = location(after, params[i])) add(to, successor.args[i]);
     return ret;
+  }
+
+  // Returns the temporary's register or else its slot, or a null Ref for an unused temporary.
+  Ref location(const RegisterMap &map, TmpID tmp) const {
+    const Ref reg = map.find(tmp);
+    return reg ? reg : _placement.slots[tmp.value];
+  }
+
+  // Appends a move, using a load or store for a stack slot.
+  static void append_move(std::vector<Ins> &out, const Ins &move) {
+    const Ref source = move.args[0];
+    const bool stores = move.to.kind == RefKind::Slot;
+    const Ref reg = !stores ? move.to : source.kind == RefKind::Reg ? source : memory_scratch;
+    if (reg != source)
+      out.push_back({source.kind == RefKind::Slot ? Opcode::Load : Opcode::Copy, move.cls, reg, {source}});
+    if (stores) out.push_back({{Opcode::Store, word}, ValueClass::None, {}, {reg, move.to}});
   }
 
   Function &_fn;
   ControlFlowGraph _cfg;
-  Liveness _liveness;
+  SpillPlacement _placement;
   bts::DisjointSet _groups;
   // Indexed by the representative of a group. The register to try first.
   std::vector<Ref> _hints;
@@ -318,7 +332,7 @@ private:
 } // namespace
 
 void allocate_registers(Function &fn) {
-  RegisterAllocator(fn).run();
+  RegisterAllocator(fn, spill(fn)).run();
   fn.tmps.resize(1);
   simplify_jumps(fn);
   place_blocks(fn);

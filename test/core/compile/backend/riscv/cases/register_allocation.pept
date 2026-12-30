@@ -35,3 +35,54 @@ define @swap(i32, i32) -> i32 attributes {stack = [[8, 4]]} {
   $a0 = copy %x : (i32) -> i32
   ret $a0
 }
+
+; Thirteen values live across the call exceed the twelve callee-saved registers, so one is spilled.
+define @spill(i32) -> i32 {
+^entry:
+  %p = copy $a0 : (i32) -> i32
+  %v0 = load %p+0 : (i32) -> i32
+  %v1 = load %p+4 : (i32) -> i32
+  %v2 = load %p+8 : (i32) -> i32
+  %v3 = load %p+12 : (i32) -> i32
+  %v4 = load %p+16 : (i32) -> i32
+  %v5 = load %p+20 : (i32) -> i32
+  %v6 = load %p+24 : (i32) -> i32
+  %v7 = load %p+28 : (i32) -> i32
+  %v8 = load %p+32 : (i32) -> i32
+  %v9 = load %p+36 : (i32) -> i32
+  %v10 = load %p+40 : (i32) -> i32
+  %v11 = load %p+44 : (i32) -> i32
+  %v12 = load %p+48 : (i32) -> i32
+  $a0 = copy %v0 : (i32) -> i32
+  call @g($a0) : (i32) -> i32
+  %s0 = copy $a0 : (i32) -> i32
+  %s1 = xor %s0, %v0 : (i32, i32) -> i32
+  %s2 = xor %s1, %v1 : (i32, i32) -> i32
+  %s3 = xor %s2, %v2 : (i32, i32) -> i32
+  %s4 = xor %s3, %v3 : (i32, i32) -> i32
+  %s5 = xor %s4, %v4 : (i32, i32) -> i32
+  %s6 = xor %s5, %v5 : (i32, i32) -> i32
+  %s7 = xor %s6, %v6 : (i32, i32) -> i32
+  %s8 = xor %s7, %v7 : (i32, i32) -> i32
+  %s9 = xor %s8, %v8 : (i32, i32) -> i32
+  %s10 = xor %s9, %v9 : (i32, i32) -> i32
+  %s11 = xor %s10, %v10 : (i32, i32) -> i32
+  %s12 = xor %s11, %v11 : (i32, i32) -> i32
+  %s13 = xor %s12, %v12 : (i32, i32) -> i32
+  $a0 = copy %s13 : (i32) -> i32
+  ret $a0
+}
+
+; Two of the 28 parameters have no register, and the back edge swaps the values in their slots.
+define @swap_slots(i32) {
+^entry:
+  %p = copy $a0 : (i32) -> i32
+  jump ^loop(%p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p)
+
+^loop(%x0: i32, %x1: i32, %x2: i32, %x3: i32, %x4: i32, %x5: i32, %x6: i32, %x7: i32, %x8: i32, %x9: i32, %x10: i32, %x11: i32, %x12: i32, %x13: i32, %x14: i32, %x15: i32, %x16: i32, %x17: i32, %x18: i32, %x19: i32, %x20: i32, %x21: i32, %x22: i32, %x23: i32, %x24: i32, %x25: i32, %x26: i32, %x27: i32):
+  %v = load %x0 : (i32) -> i32
+  brif cmp.ne %v, $zero : (i32, i32), ^loop(%x0, %x1, %x2, %x3, %x4, %x5, %x6, %x7, %x8, %x9, %x10, %x11, %x12, %x13, %x14, %x15, %x16, %x17, %x18, %x19, %x20, %x21, %x22, %x23, %x24, %x25, %x27, %x26), ^done
+
+^done:
+  ret
+}

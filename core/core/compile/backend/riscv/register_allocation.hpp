@@ -20,8 +20,8 @@
 
 namespace pepp::tc::backend::riscv {
 
-// Replaces temporaries and block parameters by registers, after QBE's rega. Must follow select_instructions().
-// Throws std::runtime_error if a point needs more registers than exist.
+// Replaces temporaries and block parameters by registers and stack slots, after QBE's spill and rega. Must follow
+// select_instructions(). Throws std::runtime_error if the stack slots exceed max_spill_bytes.
 void allocate_registers(tac::Function &fn);
 
 } // namespace pepp::tc::backend::riscv

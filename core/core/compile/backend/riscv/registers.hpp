@@ -18,9 +18,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <initializer_list>
 #include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/compile/ir_tac/data_type.hpp"
+#include "core/compile/ir_tac/ins.hpp"
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/integers.h"
 
@@ -48,6 +50,7 @@ public:
     for (const ABIReg reg : registers) insert(register_ref(reg).reg_id());
   }
   constexpr bool empty() const { return _bits == 0; }
+  constexpr std::size_t size() const { return static_cast<std::size_t>(std::popcount(_bits)); }
   constexpr bool contains(tac::RegID reg) const { return (_bits >> reg.value) & 1; }
   constexpr void insert(tac::RegID reg) { _bits |= u32{1} << reg.value; }
   constexpr void erase(tac::RegID reg) { _bits &= ~(u32{1} << reg.value); }
@@ -63,10 +66,18 @@ private:
 
 // Breaks cycles of copies, and carries the upper bits of an address.
 inline constexpr tac::Ref scratch = register_ref(ABIReg::t6);
+// Carries a slot-to-slot move on an edge. The prologue saves ra, so the register is free.
+inline constexpr tac::Ref memory_scratch = register_ref(ABIReg::ra);
+// Keeps every spill slot within a 12-bit offset of sp, so that a spill store needs no scratch register.
+inline constexpr u32 max_spill_bytes = 1024;
 
 // The registers never holding a temporary.
 inline constexpr RegisterSet reserved_registers{ABIReg::zero, ABIReg::ra, ABIReg::sp,
                                                 ABIReg::gp,   ABIReg::tp, ABIReg::t6};
+
+constexpr bool is_allocatable(tac::Ref ref) {
+  return ref.kind == tac::RefKind::Reg && !reserved_registers.contains(ref.reg_id());
+}
 
 // The registers overwritable by a call, except ra and the scratch.
 inline constexpr RegisterSet caller_saved_registers{ABIReg::t0, ABIReg::t1, ABIReg::t2, ABIReg::t3, ABIReg::t4,
@@ -87,5 +98,10 @@ inline constexpr std::array allocation_order = [] {
                          ret.begin(), [](ABIReg reg) { return register_ref(reg).reg_id(); });
   return ret;
 }();
+
+// Returns true for a copy reading an argument or result register.
+inline bool is_register_copy(const tac::Ins &ins) {
+  return ins.op.opcode == tac::Opcode::Copy && ins.args[0].kind == tac::RefKind::Reg;
+}
 
 } // namespace pepp::tc::backend::riscv
