@@ -50,7 +50,8 @@ std::vector<Pass> ssa_repair_passes(TACForm form) {
 }
 
 std::vector<Pass> codegen_prepare_passes(OptimizationLevel level, const DataLayout &target) {
-  if (target.arch != Architecture::PEP10) return {};
+  if (target.arch == Architecture::RISCV) return {Pass::LowerSwitches};
+  else if (target.arch != Architecture::PEP10) return {};
   std::vector<Pass> ret{Pass::LowerSwitches, Pass::DestructSSA, Pass::SimplifyJumps, Pass::PlaceBlocks};
   // Sink addresses after the last gvn, since gvn merges equal addresses.
   if (level != OptimizationLevel::O0) ret.insert(ret.begin(), Pass::SinkAddresses);

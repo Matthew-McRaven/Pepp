@@ -25,6 +25,7 @@
 #include <vector>
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/codegen_module.hpp"
+#include "core/compile/backend/riscv/codegen_module.hpp"
 #include "core/compile/ir_tac/pass_context.hpp"
 #include "core/compile/ir_tac/pass_manager.hpp"
 #include "core/compile/remarks/pass_log.hpp"
@@ -76,20 +77,25 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
   ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});
 }
 
-std::expected<DriverResult, DiagnosticTable> codegen_to_object(const tac::Module &module,
-                                                               const asmb::DebugLineFiles &debug_files,
-                                                               const FormattingOptions &formatting,
-                                                               const backend::CodeGenOptions &options,
-                                                               const support::SourceFileTable &sources) {
+std::expected<DriverResult, DiagnosticTable>
+codegen_to_object(tac::Module &module, const asmb::DebugLineFiles &debug_files, const FormattingOptions &formatting,
+                  const backend::CodeGenOptions &options, const support::SourceFileTable &sources) {
   auto context = std::make_unique<asmb::Context>();
   context->sources() = sources;
-  asmb::Streamer<asmb_pep::Instruction> streamer{*context};
+  const bool is_riscv = module.subtarget.layout.arch == Architecture::RISCV;
   DiagnosticTable diagnostics;
-  backend::pep10::codegen_module(diagnostics, module, streamer, options);
+  if (is_riscv) {
+    asmb::Streamer<asmb_riscv::Instruction> streamer{*context};
+    backend::riscv::codegen_module(diagnostics, module, streamer);
+  } else {
+    asmb::Streamer<asmb_pep::Instruction> streamer{*context};
+    backend::pep10::codegen_module(diagnostics, module, streamer, options);
+  }
   if (diagnostics.count(Severity::Error) > 0) return std::unexpected(std::move(diagnostics));
   if (debug_files.loc_directives) insert_loc_directives(*context);
   auto files = debug_files;
   files.origin = asmb::AssemblyOrigin::Compiler;
+  if (is_riscv) return assemble_riscv(files, module.subtarget.extensions, formatting, std::move(context));
   files.cie = &backend::pep10::common_information_entry();
   return assemble_pep10(files, formatting, std::move(context));
 }
