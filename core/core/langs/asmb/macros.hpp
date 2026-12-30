@@ -63,7 +63,7 @@ struct MacroComments {
   bool list_definition = false;
 };
 // Replace each macro instantiation with its lines, and drop macro definitions unless listing them is requested. An
-// instantiation's symbol goes on its own line before its lines. Function nodes must hold no macros.
+// instantiation's symbol goes on its own line before its lines. Modifies function nodes in place.
 std::vector<MachineIR *> flatten_macros(Context &ctx, std::span<MachineIR *const> program,
                                         std::optional<MacroComments> comments = std::nullopt);
 // Replace each function node with its lines.

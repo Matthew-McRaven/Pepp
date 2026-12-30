@@ -20,6 +20,7 @@
 #include <ranges>
 #include <utility>
 #include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr_debug_scope.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
 #include "core/compile/ir_machine/line_comment.hpp"
 #include "core/compile/ir_machine/line_empty.hpp"
@@ -128,6 +129,12 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, 
       }
       continue;
     }
+    case MachineFunction::TYPE: {
+      auto *function = static_cast<MachineFunction *>(line);
+      function->lines = ctx.arena().copy_array<MachineIR *>(flatten_macros(ctx, function->lines, comments));
+      ret.emplace_back(function);
+      continue;
+    }
     case MacroInstantiation::TYPE: {
       // The symbol, an opening comment, the body, and a closing comment.
       using namespace bits;
@@ -153,7 +160,11 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb::flatten_macros(Context &ctx, 
         expansion.emplace_back(comment_line(end.substr(1)));
       }
       // Rows in a macro body are not rows of the original source file. Map the inner lines back to the source.
-      for (const auto &expanded : expansion) expanded->location = macro->location;
+      const auto *scope = macro->typed_attribute<DebugScope>();
+      for (const auto &expanded : expansion) {
+        expanded->location = macro->location;
+        if (scope) expanded->insert<DebugScope>(ctx.arena(), scope->id);
+      }
       work_queue.insert(work_queue.begin(), expansion.begin(), expansion.end());
       continue;
     }
