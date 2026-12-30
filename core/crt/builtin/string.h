@@ -49,3 +49,7 @@ char *strrchr(const char *s, int c);
 size_t strspn(const char *s1, const char *s2);
 char *strstr(const char *s1, const char *s2);
 char *strtok(char *__restrict s1, const char *__restrict s2);
+
+#if __STDC_VERSION__ >= 202311L
+#define __STDC_VERSION_STRING_H__ 202311L
+#endif
