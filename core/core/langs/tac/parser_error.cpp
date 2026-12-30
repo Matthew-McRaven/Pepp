@@ -46,6 +46,7 @@ std::string to_string(NullaryError err) {
   case NullaryError::Type_TooLarge: return "the type is too large";
   case NullaryError::FieldType_Expected: return "expected a signless integer type or a floating-point type (e.g., i8)";
   case NullaryError::Aggregate_Expected: return "expected an aggregate type (e.g., !pair)";
+  case NullaryError::SlotSize_Expected: return "expected the size of a stack slot (e.g., 4)";
   }
   throw std::logic_error("to_string: NullaryError out of range");
 }
@@ -66,8 +67,9 @@ std::string to_string(UnaryError err, std::string_view arg) {
   case UnaryError::Suffix_Invalid: return fmt::format("missing or wrong suffix on {}", arg);
   case UnaryError::Block_Redefined: return fmt::format("redefinition of block ^{}", arg);
   case UnaryError::Block_Undefined: return fmt::format("block ^{} is never defined", arg);
+  case UnaryError::DollarId_Unknown: return fmt::format("unknown register or stack slot ${}", arg);
   case UnaryError::Literal_OutOfRange: return fmt::format("literal {} is out of range", arg);
-  case UnaryError::Constant_Class: return fmt::format("wrong class for the constant {}", arg);
+  case UnaryError::Operand_Class: return fmt::format("wrong class for the operand {}", arg);
   }
   throw std::logic_error("to_string: UnaryError out of range");
 }

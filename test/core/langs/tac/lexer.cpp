@@ -41,10 +41,11 @@ TEST_CASE("IL lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
                                  "Punctuator(])", "Punctuator(:)", "Punctuator(,)", "Punctuator(=)", "Punctuator(+)",
                                  "Punctuator(-)", "Punctuator(->)", "Punctuator(...)", "Keyword(define)",
                                  "Identifier(cmp.slt)", "Identifier(sNaN)", "Eof()"});
-  CHECK(reprs("%x.1 ^bb0 @f @\"a b\" \"c\" @a+4 @a-4 !t") ==
+  CHECK(reprs("%x.1 ^bb0 @f @\"a b\" \"c\" @a+4 @a-4 !t $stack.0") ==
         std::vector<std::string>{"ValueId(x.1)", "CaretId(bb0)", "SymbolRefId(f)", "SymbolRefId(a b)",
                                  "StringLiteral(c)", "SymbolRefId(a)", "Punctuator(+)", "IntegerConstant(4)",
-                                 "SymbolRefId(a)", "IntegerConstant(-4)", "TypeAlias(t)", "Eof()"});
+                                 "SymbolRefId(a)", "IntegerConstant(-4)", "TypeAlias(t)", "DollarId(stack.0)",
+                                 "Eof()"});
   CHECK(reprs("2 -0 1.5 -1e+16 Inf -Inf NaN NaN:0x1 -sNaN:0x1") ==
         std::vector<std::string>{"IntegerConstant(2)", "IntegerConstant(-0)", "Float(1.5)", "Float(-1e+16)",
                                  "Float(Inf)", "Float(-Inf)", "Float(NaN)", "Float(NaN:0x1)", "Float(-sNaN:0x1)",

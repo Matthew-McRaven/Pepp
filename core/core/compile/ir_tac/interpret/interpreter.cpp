@@ -604,6 +604,11 @@ std::expected<RunResult, RunError> run(std::span<const Module *const> modules, s
       std::ranges::find_if(module.functions, [&](const auto &fn) { return module.names.text(fn->name) == entry; });
   if (found == module.functions.end())
     return std::unexpected(RunError{.code = RunErrorCode::NoEntry, .argument = std::string(entry)});
+  const auto machine_module =
+      std::ranges::find_if(modules, [](const Module *used) { return is_machine_form(used->form); });
+  if (machine_module != modules.end())
+    return std::unexpected(RunError{.code = RunErrorCode::Unsupported,
+                                    .argument = fmt::format("form {}", to_string((*machine_module)->form))});
   const Function &fn = **found;
   const bool has_parameters = !fn.signature.params.empty();
   if (has_parameters && !(entry == "main" && takes_argc_and_argv(fn.signature, module.subtarget.layout)))

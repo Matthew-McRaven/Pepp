@@ -33,6 +33,7 @@ enum class Category : u8 {
   ValueId,
   CaretId,
   SymbolRefId,
+  DollarId,
   TypeAlias,
   Float,
 };

@@ -58,6 +58,17 @@ Ref Function::new_call_site(const CallSite &site) {
   return Ref::call(CallID{static_cast<u32>(calls.size() - 1)});
 }
 
+Ref Function::new_stack_slot(const StackSlot &slot) {
+  slots.push_back(slot);
+  return Ref::slot(SlotID{static_cast<u32>(slots.size() - 1)});
+}
+
+Ref Function::new_memory_operand(Ref base, i64 offset) {
+  if (offset == 0) return base;
+  mems.push_back({base, offset});
+  return Ref::mem(MemID{static_cast<u32>(mems.size() - 1)});
+}
+
 SourceLocationID Function::get_location(const support::DebugLocation &location) {
   const auto [entry, inserted] =
       location_ids.try_emplace(location, SourceLocationID{static_cast<u32>(locations.size())});

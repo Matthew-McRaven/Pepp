@@ -57,7 +57,7 @@ inline bool starts_item(const Token &tok) noexcept {
   return starts_function(tok) || tok.is_keyword(Keyword::Target) || tok.is_keyword(Keyword::Form);
 }
 
-enum class AttributeKey : u8 { Align, Byval, Loc, NoInline, Section, SectionFlags, Size, ThreadLocal, Volatile };
+enum class AttributeKey : u8 { Align, Byval, Loc, NoInline, Section, SectionFlags, Size, Stack, ThreadLocal, Volatile };
 
 struct AttributeInfo {
   std::string_view name;
@@ -70,7 +70,7 @@ std::optional<AttributeInfo> find_attribute(std::string_view name) noexcept;
 // An operand as written. In an instruction, a literal's class is in the trailing type, after all operands.
 struct Operand {
   Token token;
-  // Bytes added to a symbol's address.
+  // Bytes added to the address.
   i64 offset = 0;
 };
 
@@ -127,10 +127,15 @@ private:
   std::unique_ptr<Function> parse_function();
   // (internal | common | available_externally)?
   Linkage parse_linkage();
-  // ( <param-list>? ) (-> <result-type>)? (attributes <dictionary-attribute>)?
+  // ( (<param-list> | <type-list>)? ) (-> <result-type>)? (attributes <dictionary-attribute>)?
+  // Returns no parameters for a <type-list>, which only the machine forms accept.
   std::vector<Parameter> parse_signature(Function &fn);
   // Returns false for a key other than section or section_flags.
   bool parse_section_attribute(AttributeKey key, Section &section);
+  // Reads '[' <stack-slot> (, <stack-slot>)* ']'.
+  void parse_stack_slots(Function &fn);
+  // '[' <decimal-literal> , <decimal-literal> ']'
+  StackSlot parse_stack_slot();
   // Throws if the section fails is_valid().
   void check_section(const Section &section, const support::SourceLocation &location) const;
   // (-> <result-type>)?. Without an arrow, the result type has zero bits.
@@ -141,8 +146,8 @@ private:
   void parse_block(Body &body);
   // <instruction>* <terminator>
   void parse_block_body(Body &body, Block *block, const support::SourceLocation &label_location);
-  // (<value-id> =)? <operation> <operand-list>? <dictionary-attribute>? : <trailing-type>
-  // (<value-id> =)? call <operand> '(' <operand-list>? ')' <dictionary-attribute>? : <function-type>
+  // (<result> =)? <operation> <operand-list>? <dictionary-attribute>? : <trailing-type>
+  // (<result> =)? call <operand> '(' <operand-list>? ')' <dictionary-attribute>? : <function-type>
   void parse_instruction(Body &body);
   // The rest of the call form, after call.
   void parse_call_instruction(Body &body, const std::optional<Token> &result, const Token &name);
@@ -184,13 +189,15 @@ private:
   void parse_successor(Body &body, Block *from, std::size_t successor_index, BlockCall &call);
   // Reads ',' and a bracketed list of <integer-literal> ':' <successor> cases.
   void parse_switch_cases(Body &body, Block *block, Terminator &terminator);
-  // <value-id> | <symbol-ref-id> (('+' | '-') <decimal-literal>)? | <integer-literal> | <float-literal> | 'undef'
+  // (<value-id> | <dollar-id> | <symbol-ref-id>) <offset>? | <integer-literal> | <float-literal> | 'undef'
   Operand parse_operand();
   // Converts a literal in the class, if any, but gives no class to a value.
   Ref operand_ref(Body &body, const Operand &operand, std::optional<ValueClass> cls);
   // The operand must be a symbol, undef or a literal.
   Con operand_con(const Operand &operand, std::optional<ValueClass> cls);
-  // Returns the offset attached to the symbol just read (e.g., @a-4), or 0 if there is none.
+  // Returns the register or stack slot of a <dollar-id>. Rejects one missing from the target or the function.
+  Ref dollar_ref(const Function &fn, const Token &tok);
+  // Returns the offset attached to the name just read (e.g., @a-4), or 0 if there is none.
   i64 parse_offset();
   // Reports undefined values and blocks, or else fills in literal successor arguments. Returns false after any error.
   bool finish(Body &body);
@@ -201,6 +208,8 @@ private:
   // Gives the value a class. Rejects a class that differs from an earlier one.
   NameEntry<Ref> &typed_entry(Body &body, const Token &name, ValueClass cls);
   Ref define_value(Body &body, const Token &name, ValueClass cls);
+  // Defines a value, or returns the register written by an instruction.
+  Ref define_result(Body &body, const Token &name, ValueClass cls);
   // Rejects a second definition.
   Block *define_block(Body &body, const Token &label);
 
@@ -211,6 +220,8 @@ private:
   bool at_instruction();
   bool at_operand();
   bool at_literal();
+  // Returns true before the name of a value, register or stack slot.
+  bool at_value();
   // Only a definition starts with a symbol or type alias followed by '='.
   bool at_definition();
   // Each returns null and consumes nothing if the next token differs.

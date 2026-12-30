@@ -49,6 +49,7 @@ enum class NullaryError : u8 {
   Type_TooLarge,
   FieldType_Expected,
   Aggregate_Expected,
+  SlotSize_Expected,
 };
 enum class UnaryError : u8 {
   Token_Expected,  // Argument is the missing token's characters.
@@ -68,9 +69,10 @@ enum class UnaryError : u8 {
   // For the next two, the argument is the block's name without its sigil.
   Block_Redefined,
   Block_Undefined,
-  // For the next two, the argument is the constant's text without any sigil.
+  DollarId_Unknown, // Argument is the dollar-id without its sigil.
+  // For the next two, the argument is the operand's text without any sigil.
   Literal_OutOfRange,
-  Constant_Class,
+  Operand_Class,
 };
 
 // A VerifierErrorCode reports a rule checked by both the parser and verify().

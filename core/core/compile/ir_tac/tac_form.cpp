@@ -33,6 +33,8 @@ constexpr std::array tac_form_names{
     TACFormName{TACForm::SSA, "ssa"},
     TACFormName{TACForm::NonStrictSSA, "non_strict_ssa"},
     TACFormName{TACForm::OutOfSSA, "out_of_ssa"},
+    TACFormName{TACForm::MachineSSA, "machine_ssa"},
+    TACFormName{TACForm::NoVRegs, "no_vregs"},
 };
 static_assert(bits::in_enum_order(tac_form_names, &TACFormName::form));
 static_assert(tac_form_names.size() == std::to_underlying(TACForm::Count));

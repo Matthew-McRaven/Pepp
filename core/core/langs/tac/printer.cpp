@@ -27,6 +27,7 @@
 #include <vector>
 #include "core/compile/ir_tac/names.hpp"
 #include "core/compile/ir_tac/tac_form.hpp"
+#include "core/compile/target/register_info.hpp"
 #include "core/langs/tac/lexer.hpp"
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
@@ -104,12 +105,24 @@ std::string ref_list(const Printer &printer, std::span<const Ref> refs) {
   return fmt::format("({})", fmt::join(refs | std::views::transform(text), ", "));
 }
 
+// Returns text such as $a0.
+std::string register_text(const Printer &printer, RegID reg) {
+  const auto name = register_name(printer.module.subtarget.layout.arch, reg.value);
+  return name.empty() ? unknown_value : fmt::format("${}", name);
+}
+
 std::string to_string(const Printer &printer, Ref ref) {
   if (!printer.fn.is_valid(ref)) return unknown_value;
   switch (ref.kind) {
   case RefKind::Tmp: return "%" + printer.tmp_names[ref.index];
   case RefKind::Con: return to_string(printer.fn.cons[ref.index], printer.module);
   case RefKind::Call: return ref_list(printer, printer.fn.calls[ref.index].args);
+  case RefKind::Reg: return register_text(printer, ref.reg_id());
+  case RefKind::Slot: return fmt::format("$stack.{}", ref.index - 1);
+  case RefKind::Mem: {
+    const auto &[base, offset] = printer.fn.mems[ref.index];
+    return base.kind == RefKind::Mem ? unknown_value : fmt::format("{}{:+}", to_string(printer, base), offset);
+  }
   }
   return {};
 }
@@ -384,9 +397,10 @@ std::string data_line(const DataDefinition &data, const Module &module) {
                      attributes);
 }
 
-std::string define_line(const Printer &printer) {
+// Returns text such as %x: s8 for each parameter.
+std::vector<std::string> named_params(const Printer &printer) {
   const Function &fn = printer.fn;
-  std::vector<std::string> params;
+  std::vector<std::string> ret;
   const Block *entry = fn.entry();
   const std::size_t block_param_count = entry ? entry->params.size() : 0;
   const std::size_t signature_param_count = fn.signature.params.size();
@@ -395,12 +409,25 @@ std::string define_line(const Printer &printer) {
     const std::string param_name = i < block_param_count ? to_string(printer, Ref::tmp(entry->params[i])) : null_value;
     const std::string param_type =
         i < signature_param_count ? to_string(fn.signature.params[i], printer.module) : null_type;
-    params.push_back(typed_param(param_name, param_type));
+    ret.push_back(typed_param(param_name, param_type));
   }
+  return ret;
+}
 
+// Returns text such as [[8, 4], [1, 1]].
+std::string stack_slot_list(std::span<const StackSlot> slots) {
+  const auto text = [](const StackSlot &slot) { return fmt::format("[{}, {}]", slot.size, slot.alignment); };
+  return fmt::format("[{}]", fmt::join(slots | std::views::drop(1) | std::views::transform(text), ", "));
+}
+
+std::string define_line(const Printer &printer) {
+  const Function &fn = printer.fn;
+  auto params =
+      is_machine_form(printer.module.form) ? param_types(fn.signature, printer.module) : named_params(printer);
   std::vector<std::string> entries;
   if (fn.is_noinline) entries.emplace_back("noinline");
   section_entries(entries, fn.section, printer.module);
+  if (fn.slots.size() > 1) entries.push_back(fmt::format("stack = {}", stack_slot_list(fn.slots)));
   const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
 
   const auto name = global_name(printer.module.names.text(fn.name));

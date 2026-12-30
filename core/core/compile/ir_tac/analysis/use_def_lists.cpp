@@ -60,7 +60,7 @@ UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
     const auto terminator_index = static_cast<u32>(block->ins.size());
     for (u32 i = 0; i < terminator_index; ++i) {
       const Ins &ins = block->ins[i];
-      if (ins.to) define(ins.to.index, &ins);
+      if (ins.to.is_tmp()) define(ins.to.index, &ins);
       for_each_operand(fn, ins, [&](Ref arg) { add_use(arg, UseKind::Ins, i); });
     }
     for_each_operand(block->terminator, [&](Ref arg) { add_use(arg, UseKind::Terminator, terminator_index); });

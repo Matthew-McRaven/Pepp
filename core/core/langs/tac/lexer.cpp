@@ -181,6 +181,7 @@ std::string token_repr(const Token &tok) {
   case lex::category_of(Category::ValueId): return fmt::format("ValueId({})", tok.text);
   case lex::category_of(Category::CaretId): return fmt::format("CaretId({})", tok.text);
   case lex::category_of(Category::SymbolRefId): return fmt::format("SymbolRefId({})", tok.text);
+  case lex::category_of(Category::DollarId): return fmt::format("DollarId({})", tok.text);
   case lex::category_of(Category::TypeAlias): return fmt::format("TypeAlias({})", tok.text);
   case lex::category_of(Category::Float): return fmt::format("Float({})", tok.text);
   default: return lex::token_repr(tok);
@@ -274,6 +275,8 @@ Token Lexer::lex_token() {
     if (const auto name = lex_name(Category::CaretId, is_suffix_char)) return *name;
   } else if (first == '@') {
     if (const auto name = lex_name(Category::SymbolRefId, is_ident_char)) return *name;
+  } else if (first == '$') {
+    if (const auto name = lex_name(Category::DollarId, is_ident_char)) return *name;
   } else if (first == '!') {
     if (const auto name = lex_name(Category::TypeAlias, is_suffix_char)) return *name;
   } else {

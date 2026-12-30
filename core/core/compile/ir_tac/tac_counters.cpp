@@ -70,7 +70,7 @@ std::vector<u64> count_tac(const Function &fn, const Module &module) {
     counter(TACCounter::BlockParams) += block->params.size();
     for (const TmpID param : block->params) defined.set(param.value);
     for (const Ins &ins : block->ins) {
-      if (ins.to) defined.set(ins.to.index);
+      if (ins.to.is_tmp()) defined.set(ins.to.index);
       ++counters[opcode_counter(ins.op.opcode)];
       if (ins.op.opcode == Opcode::Nop) continue;
       ++counter(TACCounter::Instructions);

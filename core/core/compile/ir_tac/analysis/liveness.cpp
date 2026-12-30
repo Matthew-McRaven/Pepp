@@ -50,7 +50,7 @@ u32 &count_of(const Function &fn, std::size_t tmp, RegisterPressure &pressure) {
   return is_floating(fn.tmps[tmp].cls) ? pressure.floating : pressure.integer;
 }
 
-// Adds a temporary to the live set and counts it. Ignores constants, call sites and the null Ref.
+// Adds a temporary to the live set and counts it.
 void add_use(const Function &fn, Ref ref, bts::DynamicBitset &live, RegisterPressure &pressure) {
   if (!ref.is_tmp() || live.test(ref.index)) return;
   live.set(ref.index);
@@ -82,7 +82,7 @@ Liveness::Liveness(const Function &fn, const ControlFlowGraph &cfg)
       for_each_operand(block->terminator, [&](Ref arg) { add_use(fn, arg, live, pressure); });
       RegisterPressure max = pressure;
       for (const Ins &ins : block->ins | std::views::reverse) {
-        if (ins.to && live.test(ins.to.index)) {
+        if (ins.to.is_tmp() && live.test(ins.to.index)) {
           live.reset(ins.to.index);
           --count_of(fn, ins.to.index, pressure);
         }

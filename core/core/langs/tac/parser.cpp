@@ -42,6 +42,7 @@ constexpr AttributeInfo attributes[] = {
     {"section", AttributeKey::Section},
     {"section_flags", AttributeKey::SectionFlags},
     {"size", AttributeKey::Size},
+    {"stack", AttributeKey::Stack},
     {.name = "thread_local", .key = AttributeKey::ThreadLocal, .takes_value = false},
     {.name = "volatile", .key = AttributeKey::Volatile, .takes_value = false},
 };
@@ -235,7 +236,7 @@ DataItem Parser::parse_data_item() {
 }
 
 Con Parser::parse_constant(DataType type, ValueClass cls) {
-  if (!at_operand() || _cursor.peek().is_category(Category::ValueId)) throw missing(NullaryError::Constant_Expected);
+  if (!at_operand() || at_value()) throw missing(NullaryError::Constant_Expected);
   const Operand operand = parse_operand();
   const Token &tok = operand.token;
   if (tok.category == TokenCategory::IntegerConstant && is_integer(cls) &&
