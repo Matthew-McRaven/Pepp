@@ -40,6 +40,13 @@ tac::AbiParam classify_argument_type(ModuleState &state, TypeRef type, SourceSit
   return tac::AbiParam{abi_type(*access)};
 }
 
+// Returns the signature type of an unnamed argument, widened to at least int, since va_arg loads a whole slot.
+tac::AbiParam classify_unnamed_argument_type(ModuleState &state, TypeRef type, SourceSite site) {
+  tac::AbiParam param = classify_argument_type(state, type, site);
+  param.type = tac::data_type_of(tac::promoted_class(param.type, state.module.subtarget.layout).value());
+  return param;
+}
+
 // Returns the signature type of a result. A record result becomes the address of its bytes.
 tac::AbiParam classify_return_type(ModuleState &state, TypeRef type, SourceSite site) {
   if (is_void(type)) return tac::AbiParam{};
@@ -61,7 +68,7 @@ FunctionInfo arrange_free_function_call(ModuleState &state, const FunctionType &
   const auto unnamed = arguments.subspan(info.params.size());
   info.unnamed_params = static_cast<u32>(unnamed.size());
   for (const Expression *argument : unnamed)
-    info.params.push_back(classify_argument_type(state, argument->type.type, argument->site));
+    info.params.push_back(classify_unnamed_argument_type(state, argument->type.type, argument->site));
   return info;
 }
 

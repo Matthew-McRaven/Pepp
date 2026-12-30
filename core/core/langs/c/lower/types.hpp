@@ -31,9 +31,8 @@ namespace pepp::tc::c {
 // Returns the layout of an object's type, which the parser has checked to be complete and at most SIZE_MAX bytes.
 ObjectLayout complete_object_layout(TypeRef type, const DataLayout &layout);
 
-// Returns the class of a temporary holding a pointer, nullptr_t or an integer type with no padding bits (e.g., int), or
-// nullopt for any other type (e.g., double). _Bool, the character types and any other integer of rank at most int
-// (e.g., short) take the class of int. A _BitInt narrower than int or with padding bits has no class.
+// Returns the class of a temporary holding a pointer, nullptr_t or integer value, or nullopt for any other type
+// (e.g., double). Temporaries and objects hold an integer (e.g., _BitInt(7)) sign- or zero-extended from its width.
 std::optional<tac::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept;
 
 // Returns the width and signedness of an integer, pointer or nullptr_t type, or nullopt for any other type. A pointer

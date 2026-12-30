@@ -60,9 +60,10 @@ tac::Ref lower_va_arg(FunctionState &state, const Expression &expression, const 
       by_reference ? state.builder.append_instruction(tac::Opcode::Load, pointer_class, {slot}) : slot;
   if (is_record(type)) return address;
 
-  const auto access = object_access(type, state.layout());
-  if (!access) throw unimplemented(expression);
-  return append_load(state, LValue{address, *access, {}});
+  const auto cls = value_class_of(type, state.layout());
+  if (!cls) throw unimplemented(expression);
+  // The caller fills the whole slot, so load a value of the class even for a narrow type (e.g., _BitInt(8)).
+  return state.builder.append_instruction(tac::Opcode::Load, *cls, {address});
 }
 
 tac::Ref lower_va_end(FunctionState &state, const VaEndExpression &end) {

@@ -26,7 +26,6 @@ enum class LowerErrorCode {
   NoPrototype,
   FunctionTypeWithoutValueClass,
   Condition,
-  SwitchCondition,
   Expression,
   ObjectWithoutValueClass,
   AggregateCopySize,

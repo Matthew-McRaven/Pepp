@@ -88,6 +88,29 @@ tac::Ref append_extension(FunctionState &state, tac::Ref value, tac::DataType ty
   return state.builder.append_instruction(tac::Operation{tac::Opcode::Ext, type}, to, {value});
 }
 
+// Returns the Ref of a value shifted by a constant.
+tac::Ref append_constant_shift(FunctionState &state, tac::Opcode opcode, tac::Ref value, u16 amount,
+                               tac::ValueClass cls) {
+  if (amount == 0) return value;
+  return state.builder.append_instruction(opcode, cls, {value, state.fn.get_con({i64{amount}})});
+}
+
+// Returns the Ref of a value's low bits, sign- or zero-extended to fill a class.
+tac::Ref append_low_bits(FunctionState &state, tac::Ref value, u16 width, bool is_signed, tac::ValueClass cls) {
+  const auto unused = static_cast<u16>(tac::width_of(cls) - width);
+  const tac::DataType type = integer_data_type(is_signed, static_cast<u8>(width));
+  if (unused == 0) return value;
+  // An Ext reads its operand in the promoted class of its data type.
+  else if (tac::is_valid(type) && tac::promoted_class(type, state.layout()) == cls)
+    return append_extension(state, value, type, cls);
+  else if (is_signed) {
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, value, unused, cls);
+    return append_constant_shift(state, tac::Opcode::Sar, shifted, unused, cls);
+  }
+  const tac::Ref mask = state.fn.get_con({static_cast<i64>(bits::mask_bits(static_cast<u8>(width)))});
+  return state.builder.append_instruction(tac::Opcode::And, cls, {value, mask});
+}
+
 // Returns the Ref of the 0 or 1 produced by comparing a value with zero under a predicate, in the result class.
 tac::Ref compare_with_zero(FunctionState &state, tac::Predicate predicate, tac::Ref value, tac::ValueClass from,
                            tac::ValueClass to) {
@@ -207,6 +230,12 @@ tac::Ref append_pointer_arithmetic(FunctionState &state, const Expression &expre
   else return append_pointer_offset(state, expression, info);
 }
 
+// Returns true if a result may not fit in the width of the operands (e.g., the least signed value divided by -1).
+bool can_exceed_width(expr::BinaryOp op, bool is_signed) noexcept {
+  using enum expr::BinaryOp;
+  return op == Add || op == Subtract || op == Multiply || op == ShiftLeft || (op == Divide && is_signed);
+}
+
 // Returns the Ref of a binary operator applied to two integer or pointer operands.
 tac::Ref append_binary_operation(FunctionState &state, const Expression &expression, const BinOpInfo &info) {
   const auto row = std::ranges::find(binary_operations, info.op, &BinaryOperation::op);
@@ -223,7 +252,11 @@ tac::Ref append_binary_operation(FunctionState &state, const Expression &express
   const tac::Opcode opcode = traits->is_signed ? row->signed_opcode : row->unsigned_opcode;
   const tac::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
   const tac::DataType data_type = opcode == tac::Opcode::Cmp ? tac::data_type_of(*operand_class) : tac::DataType{};
-  return state.builder.append_instruction(tac::Operation{opcode, predicate, data_type}, *cls, {info.lhs, info.rhs});
+  const tac::Ref result =
+      state.builder.append_instruction(tac::Operation{opcode, predicate, data_type}, *cls, {info.lhs, info.rhs});
+  // The integer promotions leave a _BitInt narrower than its class (C23 6.3.1.1p2), so extend the result again.
+  if (!can_exceed_width(info.op, traits->is_signed)) return result;
+  else return append_low_bits(state, result, traits->width, traits->is_signed, *cls);
 }
 
 // Returns the Ref of applying a binary operator to integers, or of comparing pointers. An arithmetic or bitwise
@@ -257,11 +290,15 @@ tac::Ref lower_logical_not(FunctionState &state, const Expression &expression, c
 tac::Ref lower_unary(FunctionState &state, const Expression &expression, const UnaryExpression &unary) {
   if (unary.op == expr::UnaryOp::LogicalNot) return lower_logical_not(state, expression, unary);
   const auto cls = value_class_of(expression.type.type, state.layout());
-  if (!cls || !is_integer(expression.type.type)) throw unimplemented(expression);
+  const auto traits = integer_traits(expression.type.type);
+  if (!cls || !traits) throw unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (unary.op == expr::UnaryOp::Plus) return operand;
-  else if (unary.op == expr::UnaryOp::Minus) return state.builder.append_instruction(tac::Opcode::Neg, *cls, {operand});
-  else return state.builder.append_instruction(tac::Opcode::Xor, *cls, {operand, state.fn.get_con({i64{-1}})});
+  const tac::Ref result =
+      unary.op == expr::UnaryOp::Minus
+          ? state.builder.append_instruction(tac::Opcode::Neg, *cls, {operand})
+          : state.builder.append_instruction(tac::Opcode::Xor, *cls, {operand, state.fn.get_con({i64{-1}})});
+  return append_low_bits(state, result, traits->width, traits->is_signed, *cls);
 }
 
 // Returns true if the destination type represents every value of the source type, so a conversion leaves each one
@@ -327,29 +364,6 @@ std::optional<tac::Ref> function_address(FunctionState &state, const Expression 
 tac::Ref lower_address_of(FunctionState &state, const Expression &operand) {
   if (const auto address = function_address(state, operand)) return *address;
   else return lower_lvalue_address(state, operand);
-}
-
-// Returns the Ref of a value shifted by a constant.
-tac::Ref append_constant_shift(FunctionState &state, tac::Opcode opcode, tac::Ref value, u16 amount,
-                               tac::ValueClass cls) {
-  if (amount == 0) return value;
-  return state.builder.append_instruction(opcode, cls, {value, state.fn.get_con({i64{amount}})});
-}
-
-// Returns the Ref of a value's low bits, sign- or zero-extended to fill a class.
-tac::Ref append_low_bits(FunctionState &state, tac::Ref value, u16 width, bool is_signed, tac::ValueClass cls) {
-  const auto unused = static_cast<u16>(tac::width_of(cls) - width);
-  const tac::DataType type = integer_data_type(is_signed, static_cast<u8>(width));
-  if (unused == 0) return value;
-  // An Ext reads its operand in the promoted class of its data type.
-  else if (tac::is_valid(type) && tac::promoted_class(type, state.layout()) == cls)
-    return append_extension(state, value, type, cls);
-  else if (is_signed) {
-    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, value, unused, cls);
-    return append_constant_shift(state, tac::Opcode::Sar, shifted, unused, cls);
-  }
-  const tac::Ref mask = state.fn.get_con({static_cast<i64>(bits::mask_bits(static_cast<u8>(width)))});
-  return state.builder.append_instruction(tac::Opcode::And, cls, {value, mask});
 }
 
 // Returns the Ref of the bit-field part in a loaded integer, sign- or zero-extended.
@@ -420,23 +434,21 @@ tac::Ref append_bit_field_store(FunctionState &state, tac::Ref value, const LVal
   return append_low_bits(state, value, width, is_signed, cls);
 }
 
-// Returns the Ref of a value converted between integer and pointer types. If a sub-word destination cannot hold every
-// source value, extend again from its width, which wraps an unsigned value modulo 2^N (C23 6.3.1.3p2). C23 6.3.1.3p3
-// leaves the signed result implementation-defined, and GCC wraps it the same way. A pointer converts to or from
-// an integer as an unsigned integer of the pointer's width, which C23 6.3.2.3p5 and 6.3.2.3p6 leave
-// implementation-defined. A conversion to bool compares with zero (C23 6.3.1.2p1).
+// Returns the Ref of a value converted between integer and pointer types.
 tac::Ref lower_scalar_conversion(FunctionState &state, const Expression &expression, tac::Ref value, TypeRef from_type,
                                  TypeRef to_type) {
   const auto from = value_class_of(from_type, state.layout());
   const auto to = object_access(to_type, state.layout());
+  // A pointer converts as an unsigned integer of its width. C23 6.3.2.3p5 and p6 leave the result to us.
   const auto from_traits = integer_or_pointer_traits(from_type, state.layout());
   const auto to_traits = integer_or_pointer_traits(to_type, state.layout());
   if (!from || !to || !from_traits || !to_traits) throw unimplemented(expression);
+  // C23 6.3.1.2p1.
   else if (is_bool(to_type)) return compare_with_zero(state, tac::Predicate::Ne, value, *from, to->cls);
   const tac::Ref converted = append_integer_cast(state, value, *from, to->cls, from_traits->is_signed);
-  const auto sub_word = sub_word_type(*to);
-  if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
-  else return append_extension(state, converted, *sub_word, to->cls);
+  // Wrap a value outside the range of the destination (C23 6.3.1.3p2). C23 6.3.1.3p3 lets us wrap to a signed type too.
+  if (represents_all_values(*from_traits, *to_traits)) return converted;
+  else return append_low_bits(state, converted, to_traits->width, to_traits->is_signed, to->cls);
 }
 
 // Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).

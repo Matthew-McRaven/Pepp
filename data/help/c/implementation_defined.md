@@ -210,6 +210,7 @@ The alignment of `max_align_t` is 2 on Pep/10, and 16 on RV32 to match the ABI.
 * **Integers** — Both targets store integers in two's complement, Pep/10 in big-endian order and RV32 in little-endian order (6.2.6).
 * **`_BitInt`** — The size of `_BitInt(N)` is N/8 bytes, rounded up to a power of two.
   Its alignment equals its size, but is at most 2 on Pep/10.
+  Its unused bits repeat the sign bit, or are zero for an `unsigned _BitInt` (6.2.6.2).
 * **Extended alignments** — `alignas` accepts an alignment up to 32,768 on Pep/10 and 268,435,456 on RV32, for every object (6.2.8).
 
 ## Locale (J.4)
@@ -333,7 +334,6 @@ The following extensions of GCC and forms of earlier standards are errors:
 `cc` does not yet support the following parts of C23:
 
 * **Floating-point** — Floating-point parameters, results, initializers, and operations do not compile for either target.
-* **`_BitInt`** — A `_BitInt` that is narrower than `int`, or whose width is not that of an integer type, does not compile.
 * **`thread_local`** — An object declared with `thread_local` does not compile (6.7.1).
 * **`volatile` structures** — A `volatile` structure cannot be copied, passed, or returned (6.7.3).
   Its members work.

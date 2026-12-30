@@ -184,8 +184,7 @@ void fold_constant_switch(FunctionState &state, tac::Block *switch_block, tac::R
 // Sets a switch with the end block as its default target. The labels in the body then add or replace targets
 // (C23 6.8.4.2p5). 'break' jumps to the end block (C23 6.8.6.3p2), and 'continue' jumps to the enclosing loop.
 void lower_switch(FunctionState &state, const SwitchStatement &statement) {
-  const auto cls = value_class_of(statement.condition.type.type, state.layout());
-  if (!cls) throw LowerError{LowerErrorCode::SwitchCondition, statement.condition.site};
+  const auto cls = value_class_of(statement.condition.type.type, state.layout()).value();
   const auto value = lower_condition_value(state, statement.condition);
   tac::Block *switch_block = state.builder.current();
   tac::Block *end_block = state.fn.new_block(state.module_state.module.names.intern("sw.epilog"));
@@ -195,7 +194,7 @@ void lower_switch(FunctionState &state, const SwitchStatement &statement) {
       state.break_continue_stack.empty() ? nullptr : state.break_continue_stack.back().continue_block;
   lower_break_continue_body(state, *statement.body, {end_block, outer_continue});
   state.switch_block = enclosing_switch_block;
-  if (value.kind == tac::RefKind::Con) fold_constant_switch(state, switch_block, value, *cls);
+  if (value.kind == tac::RefKind::Con) fold_constant_switch(state, switch_block, value, cls);
   enter_block(state, end_block);
 }
 

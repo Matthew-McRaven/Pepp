@@ -25,7 +25,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::NoPrototype: return "a call of a function without a prototype";
   case LowerErrorCode::FunctionTypeWithoutValueClass: return "a function type with no value class";
   case LowerErrorCode::Condition: return "this condition";
-  case LowerErrorCode::SwitchCondition: return "this switch condition";
   case LowerErrorCode::Expression: return "this expression";
   case LowerErrorCode::ObjectWithoutValueClass: return "an object of a type with no value class";
   case LowerErrorCode::AggregateCopySize: return "a type with no layout or a size of 2^22 bytes or more";
