@@ -29,18 +29,3 @@ RapidXML (FLXML),https://github.com/dwd/rapidxml,Boost Software License 1.0,BSL-
 slimcc,https://github.com/fuhsnn/slimcc,MIT License,MIT,:/about/dep/slimcc.txt, 1
 qbe,https://c9x.me/git/qbe.git,MIT License,MIT,:/about/dep/qbe.txt, 1
 zstd,https://github.com/meta/zstd/, BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/zstd.txt, 0
-Embench-IoT,https://github.com/embench/embench-iot,GNU General Public License v3.0 or later,GPL-3.0-or-later,:/about/dep/gpl-3.0.txt, 1
-TACLeBench,https://github.com/tacle/tacle-bench,Different license for each program,,:/about/dep/taclebench.txt, 1
-jsmn,https://github.com/zserge/jsmn,MIT License,MIT,:/about/dep/jsmn.txt, 1
-uBASIC,https://github.com/adamdunkels/ubasic,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/ubasic.txt, 1
-Protothreads,http://dunkels.com/adam/pt/,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/protothreads.txt, 1
-umm_malloc,https://github.com/rhempel/umm_malloc,MIT License,MIT,:/about/dep/umm-malloc.txt, 1
-tiny-AES-c,https://github.com/kokke/tiny-AES-c,The Unlicense,Unlicense,:/about/dep/tiny-aes.txt, 1
-Hacker's Delight,https://github.com/hcs0/Hackers-Delight,Hacker's Delight permission notice,,:/about/dep/hackers-delight.txt, 1
-cordic,https://github.com/johnhw/cordic,MIT License,MIT,:/about/dep/cordic.txt, 1
-pcg-c,https://github.com/imneme/pcg-c,MIT License,MIT,:/about/dep/pcg-c.txt, 1
-pcg-c-basic,https://github.com/imneme/pcg-c-basic,Apache License 2.0,Apache-2.0,:/about/dep/apache-2.0.txt, 1
-libfixmath,https://github.com/PetteriAimonen/libfixmath,MIT License,MIT,:/about/dep/libfixmath.txt, 1
-Berkeley SoftFloat,https://github.com/ucb-bar/berkeley-softfloat-3,BSD 3-Clause "New" or "Revised" License,BSD-3-Clause,:/about/dep/softfloat.txt, 1
-FFmpeg,https://github.com/FFmpeg/FFmpeg,GNU Lesser General Public License v2.1 or later,LGPL-2.1-or-later,:/about/dep/lgpl-2.1.txt, 1
-BEEBS,https://github.com/mageec/beebs,GNU General Public License v3.0 or later,GPL-3.0-or-later,:/about/dep/gpl-3.0.txt, 1

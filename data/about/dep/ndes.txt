@@ -1,3 +1,0 @@
-From https://github.com/tacle/tacle-bench. Its author is unknown.
-
-May be used, modified, and re-distributed freely.

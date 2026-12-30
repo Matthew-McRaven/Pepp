@@ -21,8 +21,8 @@
 Compares the last pass of each program in both files, and prints a table for each counter that differs, or one line for
 a counter found in only one file. A ratio is before / after, so it exceeds 1 if the counter fell. The harmonic mean of
 the ratios weighs every program equally, while a long program dominates the total. Each table ends with a mean over the
-programs not marked as benchmarks in manifest.json, then one over the benchmarks. The files may come from different
-levels or cc flags. Needs no pepp-term.
+programs not marked as benchmarks in their manifest, then one over the benchmarks. The files may come from different
+levels or cc flags. Needs no pepp-term, but the manifests.
 
 Like diff, exits with 0 if it finds no difference, with 1 if it finds one, and with 2 if it cannot read a file.
 """
@@ -32,7 +32,7 @@ import json
 import pathlib
 import sys
 
-from manifest import MANIFEST, benchmark_names, read_manifest
+from manifest import benchmark_names, read_manifests
 from tables import format_delta, harmonic_mean, print_rows
 
 
@@ -96,7 +96,7 @@ def run_compare(arguments):
     except (OSError, ValueError) as error:
         print(f"corpus: {error}", file=sys.stderr)
         return 2
-    return int(compare_counters(before, after, benchmark_names(read_manifest(MANIFEST))))
+    return int(compare_counters(before, after, benchmark_names(read_manifests())))
 
 
 def add_parser(commands):

@@ -14,14 +14,19 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Reads manifest.json, and implements `list`."""
+"""Reads the manifests of the corpus, and implements `list`."""
 
 import dataclasses
 import json
+import os
 import pathlib
 import sys
 
-MANIFEST = pathlib.Path(__file__).resolve().parent / "manifest.json"
+from term import HERE
+
+SUBMODULE = HERE.parent / "3rd" / "pepp-test"
+CORPUS_MANIFEST = pathlib.Path(os.environ.get("PEPP_TEST_DIR") or SUBMODULE).resolve() / "corpus" / "manifest.json"
+FIGURES_MANIFEST = HERE / "manifest.json"
 
 
 @dataclasses.dataclass
@@ -44,20 +49,29 @@ def read_manifest(path):
                     skip=entry.get("skip"), benchmark=entry.get("benchmark", False)) for entry in data["programs"]]
 
 
+def read_manifests():
+    """Returns the programs of Pepp-Test, then the book figures. Exits if Pepp-Test is not checked out."""
+    if not CORPUS_MANIFEST.is_file():
+        print(f"corpus: {CORPUS_MANIFEST} is missing. Run git submodule update --init test/3rd/pepp-test, or update "
+              "the checkout in PEPP_TEST_DIR.", file=sys.stderr)
+        sys.exit(2)
+    return [*read_manifest(CORPUS_MANIFEST), *read_manifest(FIGURES_MANIFEST)]
+
+
 def benchmark_names(programs):
     return {program.name for program in programs if program.benchmark}
 
 
 def find_programs(names):
     """Returns the named programs, or every program if no name is given. Exits on an unknown name."""
-    programs = read_manifest(MANIFEST)
+    programs = read_manifests()
     if unknown := set(names) - {program.name for program in programs}:
-        sys.exit(f"corpus: not in the manifest: {', '.join(sorted(unknown))}")
+        sys.exit(f"corpus: not in a manifest: {', '.join(sorted(unknown))}")
     return [program for program in programs if not names or program.name in names]
 
 
 def run_list(arguments):
-    for program in read_manifest(MANIFEST):
+    for program in read_manifests():
         print(f"{program.name}: skipped, {program.skip}" if program.skip else program.name)
     return 0
 

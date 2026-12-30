@@ -13,6 +13,5 @@ test/binutils/**/*.expected binary
 test/binutils/data/gcc-rv32/*.c text eol=lf
 test/binutils/data/gcc-rv32/*.s text eol=lf
 test/binutils/ar/*/members/** binary
-test/corpus/programs/*.bin binary
 test/core/**/cases/** text eol=lf
 test/term/cc/ast/*.expected.ast text eol=lf

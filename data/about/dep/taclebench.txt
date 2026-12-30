@@ -1,9 +1,0 @@
-Each program in TACLeBench has its own license. Pepp's compiler corpus includes these programs. The files with the
-license texts are in data/about/dep.
-
-bitcount   May be used, modified, and re-distributed freely          bitcount.txt
-g723_enc   Sun Microsystems unrestricted use notice                  sun-g723.txt
-jfdctint   Independent JPEG Group License                            ijg.txt
-lift       GNU General Public License v3.0 or later                  gpl-3.0.txt
-ndes       May be used, modified, and re-distributed freely          ndes.txt
-parse_ubx  GNU General Public License v2.0 or later, from PapaBench  gpl-3.0.txt
