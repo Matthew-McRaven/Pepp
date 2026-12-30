@@ -85,7 +85,7 @@ std::string_view integer_suffix(const DataLayout &layout, IntKind kind) noexcept
 }
 
 void define_function_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition) {
-  if (!define_macro(ctx, macros, definition))
+  if (!define_macro(ctx, macros, definition, {}))
     throw std::logic_error("define_function_like_macro: a predefined macro is malformed");
 }
 

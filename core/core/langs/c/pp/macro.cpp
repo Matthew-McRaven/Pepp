@@ -43,6 +43,7 @@
 #include <expected>
 #include <type_traits>
 #include <utility>
+#include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/pp/error.hpp"
@@ -119,6 +120,34 @@ std::expected<MacroParams, PPError> read_macro_params(SpanCursor &cursor) {
                                                                   : PPNullaryError::UnterminatedParameterList));
 }
 
+// Returns true if the definitions match, white space between tokens included (C23 6.10.4p1, p2).
+bool have_same_definition(const Macro &lhs, const Macro &rhs) {
+  const auto is_same_token = [](const Token &left, const Token &right) {
+    return left.text == right.text && left.has_space() == right.has_space();
+  };
+  return lhs.function_like == rhs.function_like && lhs.va_args_id == rhs.va_args_id &&
+         std::ranges::equal(lhs.parameters, rhs.parameters) && std::ranges::equal(lhs.body, rhs.body, is_same_token);
+}
+
+// Returns true for a built-in macro, as in GCC, or a predefined one reserved by C23 6.10.9p2.
+bool is_reserved(const Macro &macro, std::string_view name) {
+  return macro.builtin != BuiltinMacro::None || (!macro.definition.file && name.starts_with("__STDC_"));
+}
+
+// Warn if a definition changes a macro (C23 6.10.4p2) or replaces a reserved one.
+void check_macro_redefinition(CompileContext &ctx, const Macro &previous, const Macro &next, const Token &name) {
+  if (!is_reserved(previous, name.text) && have_same_definition(previous, next)) return;
+  std::vector<DiagnosticNote> notes;
+  // A built-in macro has no definition to show.
+  if (previous.builtin == BuiltinMacro::None) {
+    const auto location = previous.definition.file
+                              ? previous.definition
+                              : support::SourceLocation{ctx.sources().find_or_add("<built-in>"), {}};
+    notes.push_back({location, "this is the location of the previous definition"});
+  }
+  report_diagnostic(ctx, name, Severity::Warning, to_string(PPUnaryError::MacroRedefined, name.text), std::move(notes));
+}
+
 } // namespace
 
 std::size_t skip_until(std::span<const Token> tokens, Punct punct) {
@@ -154,14 +183,17 @@ std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, c
 }
 
 Macro *MacroTable::find(const Token &name) const {
-  if (name.category != TokenCategory::Identifier) return nullptr;
-  const auto it = _macros.find(name.ident_id());
-  return it == _macros.end() ? nullptr : it->second;
+  return name.category == TokenCategory::Identifier ? find(name.ident_id()) : nullptr;
 }
 
-bool MacroTable::contains(std::string_view name) const {
+Macro *MacroTable::find(std::string_view name) const {
   const auto id = find_id(name);
-  return id && _macros.contains(id);
+  return id ? find(id) : nullptr;
+}
+
+Macro *MacroTable::find(IdentID id) const {
+  const auto it = _macros.find(id);
+  return it == _macros.end() ? nullptr : it->second;
 }
 
 void MacroTable::define(std::string_view name, const Macro &macro) {
@@ -173,10 +205,6 @@ void MacroTable::define(const Token &name, const Macro &macro) { set(name.ident_
 void MacroTable::set(IdentID id, const Macro &macro) {
   static_assert(std::is_trivially_destructible_v<Macro>, "A redefinition must not leave a finalizer");
   _macros[id] = _arena.make<Macro>(macro);
-}
-
-void MacroTable::undef(const Token &name) {
-  if (name.category == TokenCategory::Identifier) _macros.erase(name.ident_id());
 }
 
 void MacroTable::undef(std::string_view name) {
@@ -202,22 +230,33 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   macro.parameters = ctx.long_arena().copy_array(std::span<const IdentID>(params->param_ids));
   macro.va_args_id = params->va_args_id;
   macro.body = copy_replacement_list(ctx.long_arena(), cursor.rest());
+  macro.definition = (*name)->location;
   if (auto ok = check_macro_body(macro); !ok) return ok;
+  if (const Macro *previous = macros.find(**name)) check_macro_redefinition(ctx, *previous, macro, **name);
   macros.define(**name, macro);
   return {};
 }
 
-std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition) {
+std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition,
+                                          support::SourceLocation location) {
   auto tokens = lex_text(ctx, definition, ctx.long_arena());
-  SpanCursor cursor(tokens, {});
+  for (Token &token : tokens) token.location = location;
+  SpanCursor cursor(tokens, location);
   return read_macro_definition(ctx, macros, cursor);
 }
 
-std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash) {
+std::expected<void, PPError> read_macro_undefinition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor,
+                                                     const Token &hash) {
   auto name = read_macro_name(cursor, {hash, PPNullaryError::ExpectedMacroNameAfterUndef});
   if (!name) return std::unexpected(name.error());
-  macros.undef(**name);
+  undefine_macro(ctx, macros, (*name)->text, **name);
   return {};
+}
+
+void undefine_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, SourceSite site) {
+  if (const Macro *macro = macros.find(name); macro && is_reserved(*macro, name))
+    report_error(ctx, {site, PPUnaryError::UndefiningMacro, name}, Severity::Warning);
+  macros.undef(name);
 }
 
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body) {

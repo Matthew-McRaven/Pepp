@@ -267,7 +267,7 @@ void DirectiveProcessor::run_define(SpanCursor &cursor) {
 }
 
 void DirectiveProcessor::run_undef(const Token &hash, SpanCursor &cursor) {
-  if (const auto undefined = read_macro_undefinition(_macros, cursor, hash); !undefined)
+  if (const auto undefined = read_macro_undefinition(_ctx, _macros, cursor, hash); !undefined)
     report_error(_ctx, undefined.error());
   else check_end_of_line("undef", cursor);
 }

@@ -81,6 +81,8 @@ struct Macro {
   std::span<const IdentID> parameters;
   std::span<const Token> body;
   BuiltinMacro builtin = BuiltinMacro::None;
+  // Where the name was defined. Unset for a predefined macro.
+  support::SourceLocation definition;
   // The source stack disables the macro until it removes the replacement list.
   bool disabled = false;
 
@@ -112,17 +114,18 @@ public:
   MacroTable(bts::ObjectArena &arena, bts::HashedStringPool &idents) : _arena(arena), _idents(idents) {}
   // Returns null if the identifier is not a macro.
   Macro *find(const Token &name) const;
+  Macro *find(std::string_view name) const;
   bool contains(const Token &name) const { return find(name) != nullptr; }
-  bool contains(std::string_view name) const;
+  bool contains(std::string_view name) const { return find(name) != nullptr; }
   // Add a macro, replacing any existing macro with the same name.
   void define(std::string_view name, const Macro &macro);
   // Add a macro under the ID of an identifier token, so that a UCN and its UTF-8 form find the same macro.
   void define(const Token &name, const Macro &macro);
-  void undef(const Token &name);
   void undef(std::string_view name);
 
 private:
   IdentID find_id(std::string_view name) const;
+  Macro *find(IdentID id) const;
   void set(IdentID id, const Macro &macro);
 
   bts::ObjectArena &_arena;
@@ -132,10 +135,14 @@ private:
 
 // Parse the tokens after #define and add the macro, or return why the definition is malformed.
 std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor);
-// Define a macro from the text after #define (e.g., F(x) x ## L), or return why the definition is malformed.
-std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition);
+// Define a macro from the text after #define (e.g., F(x) x ## L), giving its tokens the location.
+std::expected<void, PPError> define_macro(CompileContext &ctx, MacroTable &macros, std::string_view definition,
+                                          support::SourceLocation location);
 // Anchor a missing-name error at the directive's hash.
-std::expected<void, PPError> read_macro_undefinition(MacroTable &macros, SpanCursor &cursor, const Token &hash);
+std::expected<void, PPError> read_macro_undefinition(CompileContext &ctx, MacroTable &macros, SpanCursor &cursor,
+                                                     const Token &hash);
+// Remove any macro with the name. Warns at the site if the implementation reserves the macro.
+void undefine_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, SourceSite site);
 
 // Store the replacement tokens and their text in the long arena.
 void define_object_like_macro(CompileContext &ctx, MacroTable &macros, std::string_view name, std::string_view body);

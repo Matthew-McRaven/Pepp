@@ -92,6 +92,10 @@ std::string destringize(const Token &str) {
   return text;
 }
 
+support::SourceLocation command_line_location(CompileContext &ctx) {
+  return {ctx.sources().find_or_add(command_line_file), {}};
+}
+
 } // namespace
 
 Preprocessor::Preprocessor(CompileContext &ctx)
@@ -108,13 +112,12 @@ void Preprocessor::define(std::string_view spec) {
   spec = spec.substr(0, spec.find('\n'));
   const auto eq = spec.find('=');
   const auto body = eq == std::string_view::npos ? "1" : spec.substr(eq + 1);
-  auto ok = define_macro(_ctx, _macros, fmt::format("{} {}", spec.substr(0, eq), body));
-  if (ok) return;
-  ok.error().site = support::SourceLocation{_ctx.sources().find_or_add(command_line_file), {}};
-  report_error(_ctx, ok.error());
+  const auto ok =
+      define_macro(_ctx, _macros, fmt::format("{} {}", spec.substr(0, eq), body), command_line_location(_ctx));
+  if (!ok) report_error(_ctx, ok.error());
 }
 
-void Preprocessor::undef(std::string_view name) { _macros.undef(name); }
+void Preprocessor::undef(std::string_view name) { undefine_macro(_ctx, _macros, name, command_line_location(_ctx)); }
 
 bool Preprocessor::is_defined(std::string_view name) const { return _macros.contains(name); }
 

@@ -716,6 +716,26 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     }
   }
 
+  SECTION("a macro redefinition warns only if it changes the macro or the macro is reserved") {
+    CompileContext ctx(rv32_data_layout());
+    Preprocessor pp(ctx);
+    pp.define("G=1");
+    preprocess_string(pp, "a.c",
+                      "#define A 1 + 2\n#define A 1  +  2\n#define F(a) a\n#define F(a) a\n"
+                      "#define A 1 +2\n#define F(b) b\n#define G 2\n#undef G\n#define G 3\n"
+                      "#define __LINE__ 4\n#undef __FILE__\n#define __STDC_HOSTED__ 1\n#undef __STDC__\n"
+                      "#undef __CHAR_BIT__\n#define __STDC_OTHER__ 1\n#undef __STDC_OTHER__\n");
+    CHECK_FALSE(ctx.has_errors());
+    const auto redefined = [](std::string_view name) { return to_string(PPUnaryError::MacroRedefined, name); };
+    const auto undefining = [](std::string_view name) { return to_string(PPUnaryError::UndefiningMacro, name); };
+    CHECK(messages_of(ctx) == std::vector<std::string>{redefined("A"), redefined("F"), redefined("G"),
+                                                       redefined("__LINE__"), undefining("__FILE__"),
+                                                       redefined("__STDC_HOSTED__"), undefining("__STDC__")});
+    const auto &notes = ctx.diagnostics().begin()->second.notes;
+    REQUIRE(notes.size() == 1);
+    CHECK(notes.front().where.span.lower() == support::Location(1, 8));
+  }
+
   SECTION("a generated pragma preserves its name and a following inline hash") {
     CHECK(pp_tokens("#define first changed\n_Pragma(\"first\") # define X 1\nfirst X\n") ==
           std::vector<std::string>{"#", "pragma", "first", "#", "define", "X", "1", "changed", "X"});
