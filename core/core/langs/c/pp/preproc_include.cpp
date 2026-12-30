@@ -73,7 +73,8 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
   SpanCursor operands(cursor.rest().first(size), name->location);
   cursor.skip(size);
   const auto header = _directives.read_header_operand(operands);
-  if (!operands.at_end() || !match(cursor, Punct::RParen))
+  if (!header) report_error(_ctx, {*name, PPUnaryError::ExpectedHeaderName, name->text});
+  else if (!operands.at_end() || !match(cursor, Punct::RParen))
     report_error(_ctx, {*name, PPUnaryError::ExpectedRParenAfterOperand, name->text});
   const bool found = header && resolve_operand(*name, *header, is_next);
   return make_synthetic_int(_ctx.short_arena(), *name, found ? 1 : 0);
@@ -82,7 +83,10 @@ Token *Preprocessor::has_include(Token *name, std::span<Token> call, bool is_nex
 EmbedResult Preprocessor::evaluate_has_embed(const Token &name, std::span<Token> operands) {
   SpanCursor cursor(operands, name.location);
   const auto header = _directives.read_header_operand(cursor);
-  if (!header) return EmbedResult::NotFound;
+  if (!header) {
+    report_error(_ctx, {name, PPUnaryError::ExpectedHeaderName, name.text});
+    return EmbedResult::NotFound;
+  }
   const auto parameters = read_embed_parameters(cursor);
   if (!parameters) {
     // An unknown parameter yields NotFound with no diagnostic (C23 6.10.1p7, p8). Report every other error.

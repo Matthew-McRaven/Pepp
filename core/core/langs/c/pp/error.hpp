@@ -79,6 +79,8 @@ enum class PPUnaryError : u8 {
   TooManyArguments,
   ExpectedLParenAfter,
   ExpectedRParenAfterOperand,
+  ExpectedIdentifier,
+  ExpectedHeaderName,
   InvalidIntegerInIf,
   UnexpectedTokenInIf,
 };

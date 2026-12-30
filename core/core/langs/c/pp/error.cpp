@@ -76,6 +76,8 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::TooManyArguments: return fmt::format("too many arguments to macro '{}'", arg);
   case PPUnaryError::ExpectedLParenAfter: return fmt::format("expected '(' after {}", arg);
   case PPUnaryError::ExpectedRParenAfterOperand: return fmt::format("expected ')' after {} operand", arg);
+  case PPUnaryError::ExpectedIdentifier: return fmt::format("'{}' requires an identifier", arg);
+  case PPUnaryError::ExpectedHeaderName: return fmt::format("'{}' requires a header name", arg);
   case PPUnaryError::InvalidIntegerInIf: return fmt::format("invalid integer constant '{}' in #if", arg);
   case PPUnaryError::UnexpectedTokenInIf: return fmt::format("unexpected token '{}' in #if", arg);
   }
