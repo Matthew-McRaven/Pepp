@@ -51,13 +51,6 @@ const EmbedExpression *as_embed(const Expression *expression) {
   return expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr;
 }
 
-// Returns the first byte of a nonempty run as an integer constant.
-Expression first_byte(const Expression &run) {
-  Expression byte = run;
-  byte.node = IntegerConstant{static_cast<u8>(std::get<EmbedExpression>(run.node).bytes.front())};
-  return byte;
-}
-
 // Splits an #embed run that crosses a subscript into two elements, the second starting at the subscript.
 void split_run(std::vector<InitializerElement> &elements, u64 subscript) {
   const auto following = std::ranges::lower_bound(elements, subscript, {}, &InitializerElement::index);
@@ -294,7 +287,7 @@ Expression braced_expression(const ParsedInitializer &braced, std::string_view k
   const auto &value = std::get<Expression>(first.value);
   const auto *run = as_embed(&value);
   if (run && run->bytes.size() > 1) throw excess_initializer(first, kind);
-  else if (run) return first_byte(value);
+  else if (run) return embedded_byte(value, 0);
   else return value;
 }
 
@@ -390,7 +383,7 @@ Initializer convert_element(QualifiedType type, std::span<const u64> indexes, St
   const auto *value = std::get_if<Expression>(&item.value);
   // A scalar takes the first byte of a run, so convert that byte alone (C23 6.10.3.1p6, p7, 6.7.10p21).
   if (indexes.empty() && !items.run().empty() && !is_array(type.type) && !is_record(type.type)) {
-    const ParsedInitializer byte{.start = item.start, .value = first_byte(items.take_run(1))};
+    const ParsedInitializer byte{.start = item.start, .value = embedded_byte(items.take_run(1), 0)};
     return convert_parsed_initializer(byte, type, duration, ctx);
   }
   // A designation or omitted braces initialize part of a subaggregate from the enclosing list, so start from its

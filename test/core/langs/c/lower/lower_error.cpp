@@ -43,7 +43,6 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
       {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
       {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
-      {EmbedInWideArray, "int x[] = {\n#embed \"/r.bin\"\n};"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
   };
   for (const auto &[code, source] : sources) {
@@ -52,7 +51,6 @@ TEST_CASE("C lowering reports unimplemented constructs",
     CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
     // Only before C23 does () declare a function without a prototype.
     if (code == NoPrototype) ctx.options().std = LangStandard::C17;
-    ctx.vfs().add_file("/r.bin", "a");
     tac::Module module;
     lower_to_tac(ctx, parse_source(ctx, std::string(source)), module);
     check_messages(ctx, fmt::format("sorry, unimplemented: lowering {}", to_string(code)));

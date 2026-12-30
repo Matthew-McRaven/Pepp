@@ -310,6 +310,13 @@ inline const Expression &ignore_parens(const Expression &expression) noexcept {
   else return expression;
 }
 
+// Returns one byte of an #embed run as an integer constant (C23 6.10.3.1p6).
+inline Expression embedded_byte(const Expression &run, std::size_t index) {
+  Expression byte = run;
+  byte.node = IntegerConstant{static_cast<u8>(std::get<EmbedExpression>(run.node).bytes[index])};
+  return byte;
+}
+
 // Returns the bit-field designated by the expression, or null. Looks through parentheses and generic selections.
 inline const Member *source_bit_field(const Expression &expression) noexcept {
   const auto *access = std::get_if<MemberAccessExpression>(&ignore_parens(expression).node);

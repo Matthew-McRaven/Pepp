@@ -99,7 +99,7 @@ std::vector<std::string> pp_tokens(std::string_view src, DataLayout layout = rv3
 
 TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:unit][arch:*]") {
-  SECTION("Pep/10 IP16L32 big-endian target without atomics") {
+  SECTION("Pep/10 IP16L32 big-endian target") {
     const auto toks = pp_tokens("__pep10__ __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__ __STDC_NO_ATOMICS__"
                                 " __STDC_EMBED_NOT_FOUND__ __STDC_EMBED_FOUND__ __STDC_EMBED_EMPTY__ __STDC_NO_VLA__",
                                 pep10_data_layout());
@@ -110,12 +110,12 @@ TEST_CASE("C Preprocessor predefined macros reflect target layout and standard",
     CHECK(limits == std::vector<std::string>{"0x7fff", "0xffffU", "0x7fffffffL", "0x7fff", "0x7fffffffL"});
   }
 
-  SECTION("RV32 ILP32 little-endian target with atomics") {
+  SECTION("RV32 ILP32 little-endian target") {
     CompileContext ctx(rv32_data_layout());
     Preprocessor pp(ctx);
     CHECK(pp.is_defined("__riscv"));
     CHECK(pp.is_defined("__riscv_xlen"));
-    CHECK(!pp.is_defined("__STDC_NO_ATOMICS__"));
+    CHECK(pp.is_defined("__STDC_NO_ATOMICS__"));
     auto list = preprocess_string(pp, "rv.c", "__riscv __riscv_xlen __BYTE_ORDER__ __SIZEOF_INT__ __SIZEOF_POINTER__");
     CHECK(!ctx.has_errors());
     CHECK(token_texts(list) == std::vector<std::string>{"1", "32", "1234", "4", "4"});

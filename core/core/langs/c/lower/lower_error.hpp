@@ -38,7 +38,6 @@ enum class LowerErrorCode {
   NotConstantInitializer,
   InitializerWithoutValueClass,
   RecordInitializedByExpression,
-  EmbedInWideArray,
   UndeclaredEntity,
   IncompleteRecord,
 };

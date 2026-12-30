@@ -143,6 +143,15 @@ void append_bytes(ModuleState &state, DataItems &data, u64 offset, std::string_v
 void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedType type, const Initializer &initializer,
                    SourceSite site);
 
+// Appends one element of the type per byte of an #embed run, starting at the offset.
+void append_run(ModuleState &state, DataItems &data, u64 offset, QualifiedType element, const Expression &run) {
+  const std::string_view bytes = std::get<EmbedExpression>(run.node).bytes;
+  const u64 element_size = complete_object_layout(element.type, state.ctx.layout()).size;
+  if (element_size == 1) return append_bytes(state, data, offset, bytes, bytes.size());
+  for (std::size_t i = 0; i < bytes.size(); ++i)
+    append_object(state, data, offset + i * element_size, element, embedded_byte(run, i), run.site);
+}
+
 // Appends the elements of an array's initializer list. An #embed element covers one subscript per byte.
 void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayType &array, const InitializerList &list,
                   SourceSite site) {
@@ -150,10 +159,9 @@ void append_array(ModuleState &state, DataItems &data, u64 offset, const ArrayTy
   for (const InitializerElement &element : list.elements) {
     const u64 element_offset = offset + element.index * element_size;
     const auto *expression = std::get_if<Expression>(&element.value);
-    if (const auto *embed = expression ? std::get_if<EmbedExpression>(&expression->node) : nullptr) {
-      if (element_size != 1) throw LowerError{LowerErrorCode::EmbedInWideArray, expression->site};
-      append_bytes(state, data, element_offset, embed->bytes, embed->bytes.size());
-    } else
+    if (expression && std::holds_alternative<EmbedExpression>(expression->node))
+      append_run(state, data, element_offset, array.element, *expression);
+    else
       append_object(state, data, element_offset, array.element, element.value, initializer_site(element.value, site));
   }
 }

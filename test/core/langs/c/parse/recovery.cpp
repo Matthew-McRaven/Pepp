@@ -102,6 +102,7 @@ const MalformedDeclaration malformed_declarations[] = {
     {"missing identifier before semicolon", "int (*; int good;", ExpectedName},
     {"keyword cannot name an object", "int while; int good;", ExpectedName},
     {"nested semicolon and int do not restart an external declaration", "int (int hidden;); int good;", ExpectedName},
+    {"keyword of an unsupported type", "_Complex double lost; int good;", UnsupportedSpecifier},
     {"unclosed parenthesis does not hide the next declaration", "int (int lost;\nint good;", ExpectedName},
     {"missing closer is skipped once with its parenthesis", "int (*lost int x); int good;", ExpectedRightParen},
     {"missing semicolon before the next declaration", "int lost int good;", ExpectedSemicolon, 2},
