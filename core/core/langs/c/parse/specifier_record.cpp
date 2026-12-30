@@ -20,9 +20,9 @@
 #include <optional>
 #include <unordered_map>
 #include <vector>
-#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/attribute_warning.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/declaration_static_assert.hpp"
 #include "core/langs/c/parse/declarator.hpp"
@@ -107,15 +107,14 @@ u16 parse_bit_field_width(ParserState &parser, const MemberDeclarator &declarato
   const auto width = parse_conditional_expression(parser);
   // Accept every integer type, as GCC does. C23 6.7.2.1p5 permits implementation-defined types.
   if (!is_integer(declarator.type.type)) throw error_at(ParseErrorCode::NotIntegralTypeBitField, name_or_colon);
-  const auto value = evaluate_integer_constant(width);
-  if (!value) throw to_parse_error(value.error());
-  else if (is_negative(*value)) throw ParseError{ParseErrorCode::BitFieldHasNegativeWidth, width.site};
-  else if (value->bits > integer_traits(declarator.type.type)->width)
+  const IntegerValue value = require_integer_constant(width, parser.ctx);
+  if (is_negative(value)) throw ParseError{ParseErrorCode::BitFieldHasNegativeWidth, width.site};
+  else if (value.bits > integer_traits(declarator.type.type)->width)
     throw ParseError{ParseErrorCode::BitFieldWidthExceedsTypeWidth, width.site};
   // A bit-field of width 0 must have no declarator (C23 6.7.2.1p4).
-  else if (value->bits == 0 && declarator.name)
+  else if (value.bits == 0 && declarator.name)
     throw ParseError{ParseErrorCode::BitFieldHasZeroWidth, width.site, declarator.name->text};
-  else return static_cast<u16>(value->bits);
+  else return static_cast<u16>(value.bits);
 }
 
 // <member-declarator> ::= (<declarator> | [<declarator>] ':' <constant-expression>) <gnu-attributes> (C23 6.7.2.1)

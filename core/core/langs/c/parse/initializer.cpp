@@ -17,8 +17,8 @@
 #include "core/langs/c/parse/initializer.hpp"
 #include <utility>
 #include <vector>
-#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/types/builtin.hpp"
 #include "core/langs/c/types/integer_value.hpp"
@@ -36,15 +36,14 @@ Designator parse_array_designator(ParserState &parser, const Token &open) {
   const BracketScope bracket(parser);
   const auto expression = parse_conditional_expression(parser);
   // A subscript must be an integer constant expression (C23 6.7.10p7).
-  const auto value = evaluate_integer_constant(expression);
-  if (!value) throw to_parse_error(value.error());
-  else if (is_negative(*value)) throw ParseError{ParseErrorCode::ArrayDesignatorNegative, expression.site};
+  const IntegerValue value = require_integer_constant(expression, parser.ctx);
+  if (is_negative(value)) throw ParseError{ParseErrorCode::ArrayDesignatorNegative, expression.site};
   // Reject a GNU array range designator ('[' <constant-expression> '...' <constant-expression> ']'), which is
   // unsupported.
   else if (next_is(parser.tokens, Punct::Dot3))
     throw ParseError{ParseErrorCode::UnsupportedInitializer, parser.tokens.peek()};
   expect_punct(parser.tokens, Punct::RBrack);
-  return Designator{open, ArraySubscript{value->bits, expression.site}};
+  return Designator{open, ArraySubscript{value.bits, expression.site}};
 }
 
 // '.' <identifier> (C23 6.7.10p1)

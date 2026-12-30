@@ -44,9 +44,13 @@ struct ConstantError {
 std::unexpected<ConstantError> constant_error(ConstantErrorCode code, const Expression &expression);
 
 // Evaluate a typed expression as an integer constant expression (C23 6.6p8). Return NotConstant for an operand excluded
-// by 6.6p8. A floating operand is allowed only as the immediate operand of a cast, and only if it is a floating or
-// named constant.
+// by 6.6p8, even one that is not evaluated. A floating operand is allowed only as the immediate operand of a cast, and
+// only if it is a floating or named constant.
 std::expected<IntegerValue, ConstantError> evaluate_integer_constant(const Expression &expression);
+
+// Like evaluate_integer_constant, but accepts any operand that is not evaluated (e.g., 'x' in '1 ? 2 : x'), as C23
+// 6.6p14 allows.
+std::expected<IntegerValue, ConstantError> fold_integer_constant(const Expression &expression);
 
 // Evaluate an arithmetic constant expression (C23 6.6p10), also accepting a pointer difference, as C23 6.6p14
 // allows. Return NotConstant for any other operand that 6.6p10 excludes.

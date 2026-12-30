@@ -16,6 +16,8 @@
  */
 #include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/diagnostic.hpp"
+#include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/types/arithmetic.hpp"
 
 namespace pepp::tc::c {
@@ -56,6 +58,15 @@ std::optional<Expression> convert_for_assignment(const Expression &expression, Q
   if (can_assign(object.type, value.type.type, ctx.types(), ctx.builtin_types()))
     return convert_implicitly(value, object.type, ctx);
   else return std::nullopt;
+}
+
+IntegerValue require_integer_constant(const Expression &expression, CompileContext &ctx) {
+  const auto value = fold_integer_constant(expression);
+  if (!value) throw to_parse_error(value.error());
+  const auto strict_value = evaluate_integer_constant(expression);
+  if (!strict_value && !ctx.options().gnu_mode)
+    report_diagnostic(ctx, strict_value.error().site, Severity::Warning, to_string(ParseErrorCode::NotConstant));
+  return *value;
 }
 
 } // namespace pepp::tc::c

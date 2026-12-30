@@ -15,8 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/parse/declaration_static_assert.hpp"
-#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/parse/adjacent_string_literals.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 
 namespace pepp::tc::c {
@@ -46,10 +46,8 @@ void parse_static_assert_declaration(ParserState &parser) {
   if (message.empty() && parser.ctx.options().std < LangStandard::C23)
     throw ParseError{ParseErrorCode::StaticAssertWithoutMessageRequiresC23, keyword};
   expect_punct(parser.tokens, Punct::RParen);
-  const auto value = evaluate_integer_constant(condition);
-  if (!value) throw to_parse_error(value.error());
   // C23 6.7.11p3 rejects a zero condition.
-  else if (value->bits == 0)
+  if (require_integer_constant(condition, parser.ctx).bits == 0)
     throw ParseError{ParseErrorCode::StaticAssertFailed, condition.site,
                      message.empty() ? std::string_view{} : joined_source_text(message, parser.ctx)};
   expect_punct(parser.tokens, Punct::Semi);

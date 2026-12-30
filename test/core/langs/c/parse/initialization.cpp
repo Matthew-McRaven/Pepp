@@ -258,6 +258,19 @@ TEST_CASE("C parser diagnoses malformed static assertions",
                                       "static_assert(1, \"ok\"); int tail;\n");
   CHECK(unit.declarations.size() == 2);
   check_messages(ctx, NotConstant, ExpectedStringLiteral, ExpectedLeftParen);
+  // C23 6.6p8 restricts even an operand that is not evaluated. A null pointer constant requires an integer constant
+  // expression (C23 6.3.2.3p3), and so do the operand of 'alignas' and a 'constexpr' integer.
+  for (const bool gnu_mode : {false, true}) {
+    CAPTURE(gnu_mode);
+    CompileContext skipped_ctx(rv32_data_layout(), {.gnu_mode = gnu_mode});
+    parse_source(skipped_ctx, "int i; enum { e = 1 ? 2 : i, f = 0 ? 1.5 > i : 1 / 1, g = 1 ? 2 : 1 / 0 };\n"
+                              "struct S { int m : 1 || i; }; static_assert(!(0 && i)); int a[1 ? 2 : i];\n"
+                              "int *p = 1 ? 0 : i; alignas(1 ? 8 : i) int q; constexpr int c = 1 ? 2 : i;\n");
+    if (gnu_mode) check_messages(skipped_ctx, InvalidAssignment, NotConstant, NotConstant);
+    else
+      check_messages(skipped_ctx, NotConstant, NotConstant, NotConstant, NotConstant, InvalidAssignment, NotConstant,
+                     NotConstant);
+  }
 }
 
 TEST_CASE("C parser diagnoses invalid bit-precise integer types",

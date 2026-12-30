@@ -37,7 +37,7 @@ std::unexpected<ConstantError> initializer_error(ConstantError error) {
 
 // Returns the value of an integer constant expression, reporting NotConstant as NotConstantInitializer.
 std::expected<IntegerValue, ConstantError> evaluate_integer(const Expression &expression) {
-  const auto value = evaluate_integer_constant(expression);
+  const auto value = fold_integer_constant(expression);
   if (value) return value;
   else return initializer_error(value.error());
 }
