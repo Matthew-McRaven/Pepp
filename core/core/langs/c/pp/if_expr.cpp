@@ -51,22 +51,16 @@ namespace {
 
 using lex::TokenCategory;
 
-// An intmax_t or uintmax_t value, sign- or zero-extended to 64 bits.
-struct PPValue {
-  u64 bits = 0;
-  bool is_unsigned = false;
-};
-
 // The evaluator for #if and #elif expressions, computed at the width of intmax_t.
 class ConstExprEval {
 public:
   ConstExprEval(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end)
       : _ctx(ctx), _cursor(tokens, line_end), _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
 
-  i64 evaluate() {
+  PPValue evaluate() {
     const PPValue val = parse_conditional();
     if (!_cursor.at_end()) report_at_next_token(PPNullaryError::ExtraTokensInIf);
-    return static_cast<i64>(val.bits);
+    return val;
   }
 
 private:
@@ -225,7 +219,7 @@ PPValue ConstExprEval::parse_primary() {
 
 } // namespace
 
-i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end) {
+PPValue evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end) {
   return ConstExprEval(ctx, tokens, line_end).evaluate();
 }
 

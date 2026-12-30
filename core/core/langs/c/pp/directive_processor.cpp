@@ -46,7 +46,6 @@
 #include "core/compile/conditional_stack.hpp"
 #include "core/io/vfs.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/pp/if_expr.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
 #include "core/macros.hpp"
@@ -256,10 +255,10 @@ void DirectiveProcessor::check_end_of_line(std::string_view directive, const Spa
 }
 
 bool DirectiveProcessor::evaluate_directive_expression(const SpanCursor &cursor) {
-  return evaluate_operands(cursor.rest(), cursor.line().back()) != 0;
+  return evaluate_operands(cursor.rest(), cursor.line().back()).bits != 0;
 }
 
-i64 DirectiveProcessor::evaluate_operands(std::span<Token> operands, const Token &last) {
+PPValue DirectiveProcessor::evaluate_operands(std::span<Token> operands, const Token &last) {
   const support::SourceLocation line_end{last.location.file, support::LocationInterval(last.location.span.upper())};
   const auto tokens = _expand(operands, ExpansionMode::Conditional);
   return evaluate_if(_ctx, tokens, line_end);

@@ -513,7 +513,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     const auto result =
         preprocess({{"/proj/limit.c", "#define N 2\n#define R \"abc.bin\"\n"
                                       "#embed \"abc.bin\" limit(3)\n#embed \"abc.bin\" __limit__(N)\n"
-                                      "#embed \"abc.bin\" limit(100)\n#embed \"abc.bin\" limit(0)\n"
+                                      "#embed \"abc.bin\" limit(1u << 63)\n#embed \"abc.bin\" limit(0)\n"
                                       "#embed R limit(1)\n#embed \"abc.bin\" limit(1) limit(2)\n"
                                       "#embed \"abc.bin\" frobnicate\n#embed \"abc.bin\" gnu::frob(1)\n"
                                       "#embed \"abc.bin\" limit(defined N)\n#embed \"abc.bin\" limit(-1)\n"
