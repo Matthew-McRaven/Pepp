@@ -10,13 +10,17 @@ QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
   const int row = index.row();
   if (!index.isValid() || row < 0 || row >= _rows) return {};
 
-  // const int col = index.column();
+  //  Hover state is not saved in pin data.
+  if (role == Role::Hovered) {
+    return index == _current;
+  }
 
   const auto search = _pins.find(row);
   if (search == _pins.cend()) return {};
 
   const auto &pin = search->second;
 
+  //  Certain roles are triggers for retrieving pin data.
   switch (role) {
   case Role::Name: return QString::fromStdString(pin.name());
   case Role::Id: return pin.pinId().value;
@@ -35,7 +39,7 @@ QHash<int, QByteArray> BlueprintPinModel::roleNames() const {
   return {
       {Role::Name, "name"},         {Role::Id, "id"},           {Role::ParentId, "parentId"},
       {Role::GlobalId, "globalId"}, {Role::PinType, "pinType"}, {Role::PinDirection, "pinDirection"},
-      {Role::HasPin, "hasPin"},
+      {Role::HasPin, "hasPin"},     {Role::Hovered, "hovered"},
   };
 }
 
@@ -46,7 +50,7 @@ bool BlueprintPinModel::setData(const QModelIndex &index, const QVariant &value,
   // const int col = index.column();
 
   //  Set currently selected if value is true
-  if (role == Role::Selected && value.toBool()) {
+  if (role == Role::Hovered && value.toBool()) {
     _current = index;
     emit dataChanged(index, index);
   }
@@ -62,12 +66,34 @@ Qt::ItemFlags BlueprintPinModel::flags(const QModelIndex &index) const {
 }
 
 const QModelIndex BlueprintPinModel::currentIndex() const { return _current; }
-void BlueprintPinModel::setCurrentIndex(const QModelIndex v) {
-  if (v != _current) {
-    _current = v;
+void BlueprintPinModel::setCurrentIndex(const QModelIndex index) {
+  if (index != _current) {
+    //  Remove old selection
+    clearSelected();
+
+    //  Set new selection
+    _current = index;
+    //  Notify listeners of model to change
+    emit dataChanged(index, index);
     emit currentIndexChanged();
+    if (_current.isValid())
+      //  Trigger model.data()
+      emit dataChanged(_current, _current);
   }
 }
+
+// --- Remove Row ---
+void BlueprintPinModel::clearSelected() {
+
+  const QModelIndex oldIndex = _current;
+  _current = QModelIndex();
+  //  Trigger Q_PROPERTY
+  emit currentIndexChanged();
+  if (oldIndex.isValid())
+    //  Trigger model.data()
+    emit dataChanged(oldIndex, oldIndex);
+}
+
 void BlueprintPinModel::setRows(const int rows) {
   if (rows < 0) return;
 
@@ -79,10 +105,10 @@ void BlueprintPinModel::setRows(const int rows) {
 
 void BlueprintPinModel::toggleSelected(const int row) {
   if (_pins.contains(row)) {
-    //  If row exists, remove it
+    //  If pin exists, remove it
     removeRowAt(row);
   } else {
-    //  No row, add one
+    //  No pin, add one
     insertRowAt(row);
   }
 }

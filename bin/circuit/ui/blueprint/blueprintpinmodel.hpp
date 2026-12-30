@@ -52,8 +52,9 @@ public:
     ParentId,
     PinType,
     PinDirection,
-    Selected,
+    // Selected,
     HasPin,
+    Hovered,
   };
   Q_ENUM(Role)
 
@@ -77,6 +78,7 @@ public:
   /*Q_INVOKABLE*/ const QModelIndex currentIndex() const;
   /*Q_INVOKABLE*/ void setCurrentIndex(const QModelIndex v);
   Q_INVOKABLE void setRows(const int rows);
+  Q_INVOKABLE void clearSelected();
 
   //  Pins are inserted and removed at specific location.
   //  Append is never correct. Use custom invokeables instead

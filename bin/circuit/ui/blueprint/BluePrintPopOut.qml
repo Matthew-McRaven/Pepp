@@ -38,6 +38,7 @@ Item {
                     id: rows
                     required property int index
                     required property bool hasPin
+                    required property bool hovered
 
                     spacing: 0
                     Repeater {
@@ -47,7 +48,9 @@ Item {
                             id: cols
                             required property int index
 
+                            //  Only first column has pins (for now).
                             rowClicked: cols.index === 0 ? rows.hasPin : false
+                            rowHovered: cols.index === 0 ? rows.hovered : false
 
                             height: root.height / (root.rowGridHeight)
                             width: root.width / root.colGridWidth
@@ -66,13 +69,13 @@ Item {
 
     //  Mouse area overlay
     Column {
-        id: mouseArea
+        //id: mouseArea
         spacing: 0
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         width: root.width / root.colGridWidth
-        z: 10
+        //z: 10
         Repeater {
             anchors.fill: parent
             model: pinModel
@@ -87,9 +90,33 @@ Item {
                 MouseArea {
 
                     anchors.fill: parent
+                    hoverEnabled: true
+                    z: 10
+
                     onClicked: mouse => {
-                        const topHalf = mouse.y < height / 2;
-                        //console.log("clicked index:", wrap.index);
+                        //console.log("Adjusted index:", adjIndex);
+                        pinModel.toggleSelected(adjustedIndex(mouse.y));
+                    //console.log("Rows", pinModel.rowCount());
+                    }
+
+                    onPositionChanged: mouse => {
+                        if (containsMouse) {
+                            //console.log("Before OnEntered:", pinModel.currentIndex, "mouse.y", mouse.y);
+                            pinModel.currentIndex = pinModel.index(adjustedIndex(mouse.y), 0);
+                            //console.log("After OnEntered:", pinModel.currentIndex);
+                        }
+                    }
+
+                    onExited: {
+                        //console.log("Before OnExited:", pinModel.currentIndex);
+                        pinModel.clearSelected();
+                        //console.log("After OnExited:", pinModel.currentIndex);
+                    }
+
+                    //  Centralize upper/lower click calculation
+                    function adjustedIndex(y) {
+                        const topHalf = y < height / 2;
+                        console.log("clicked index:", wrap.index);
                         //console.log(topHalf ? "Top" : "Bottom");
 
                         //   Adjust copy of index. Adjusting index directly
@@ -108,9 +135,8 @@ Item {
                         } else if (topHalf) {
                             adjIndex = adjIndex - 1;
                         }
-                        //console.log("Adjusted index:", adjIndex);
-                        pinModel.toggleSelected(adjIndex);
-                    //console.log("Rows", pinModel.rowCount());
+
+                        return adjIndex;
                     }
                 }
                 /*Rectangle { //  For testing only
