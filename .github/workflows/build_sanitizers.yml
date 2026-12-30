@@ -35,6 +35,8 @@ jobs:
           -D CMAKE_BUILD_TYPE=RelWithDebInfo
           -D PEPP_ENABLE_FUZZING=ON
           -D PEPP_FUZZING_MODE=OFF
+          -D BUILD_SHARED_LIBS=OFF
+          -D CMAKE_EXE_LINKER_FLAGS=-no-pie
       - name: Run build
         run: cmake --build build -j6
       - name: Run tests
