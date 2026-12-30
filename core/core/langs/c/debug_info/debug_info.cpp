@@ -74,8 +74,8 @@ void DebugInfo::end_lexical_block() { _scope_entry = _tree[_scope_entry].parent;
 
 // DWARF 5 4.1 item 4.
 void DebugInfo::append_slot_locations(
-    const std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> &slots) {
-  for (const auto &[entity, slot] : slots)
+    const std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> &object_slots) {
+  for (const auto &[entity, slot] : object_slots)
     // A compound literal has a slot but no entry.
     if (const auto entry = _entity_entries.find(entity); entry != _entity_entries.end())
       _tree.append_attribute(

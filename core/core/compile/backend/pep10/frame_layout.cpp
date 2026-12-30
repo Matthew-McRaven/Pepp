@@ -80,12 +80,12 @@ FrameLayout compute_frame_layout(const FunctionLoweringInfo &info, const regallo
         !info.base_offsets.find(id) && !info.equivalent_memory[tmp])
       in_memory.push_back(id);
   }
-  const std::vector<std::vector<tac::TmpID>> slots =
+  const std::vector<std::vector<tac::TmpID>> slot_groups =
       color_slots(fn, info.instruction_cfg, info.liveness, info.loops, in_memory);
-  for (const std::vector<tac::TmpID> &slot : slots) {
-    const u32 size = tac::size_of(fn.tmps[slot.front().value].cls);
+  for (const std::vector<tac::TmpID> &group : slot_groups) {
+    const u32 size = tac::size_of(fn.tmps[group.front().value].cls);
     const u32 offset = bits::align_up(ret.size, std::min(size, max_align));
-    for (const tac::TmpID tmp : slot) ret.offsets[tmp.value] = offset;
+    for (const tac::TmpID tmp : group) ret.offsets[tmp.value] = offset;
     ret.size = offset + size;
   }
   ret.size = bits::align_up(ret.size, max_align);

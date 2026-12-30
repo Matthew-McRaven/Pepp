@@ -304,7 +304,7 @@ private:
   // Returns the temporary's register or else its slot, or a null Ref for an unused temporary.
   Ref location(const RegisterMap &map, TmpID tmp) const {
     const Ref reg = map.find(tmp);
-    return reg ? reg : _placement.slots[tmp.value];
+    return reg ? reg : _placement.stack_slots[tmp.value];
   }
 
   // Appends a move, using a load or store for a stack slot.

@@ -418,12 +418,12 @@ std::vector<std::string> named_params(const Printer &printer) {
 }
 
 // Returns text such as [[8, 4], [4, 4, 0]].
-std::string stack_slot_list(std::span<const StackSlot> slots) {
+std::string stack_slot_list(std::span<const StackSlot> stack_slots) {
   const auto text = [](const StackSlot &slot) {
     const auto offset = slot.entry_offset ? fmt::format(", {}", *slot.entry_offset) : std::string{};
     return fmt::format("[{}, {}{}]", slot.size, slot.alignment, offset);
   };
-  return fmt::format("[{}]", fmt::join(slots | std::views::drop(1) | std::views::transform(text), ", "));
+  return fmt::format("[{}]", fmt::join(stack_slots | std::views::drop(1) | std::views::transform(text), ", "));
 }
 
 std::string define_line(const Printer &printer) {
@@ -433,7 +433,7 @@ std::string define_line(const Printer &printer) {
   std::vector<std::string> entries;
   if (fn.is_noinline) entries.emplace_back("noinline");
   section_entries(entries, fn.section, printer.module);
-  if (fn.slots.size() > 1) entries.push_back(fmt::format("stack = {}", stack_slot_list(fn.slots)));
+  if (fn.stack_slots.size() > 1) entries.push_back(fmt::format("stack = {}", stack_slot_list(fn.stack_slots)));
   const auto function_attributes = entries.empty() ? "" : " attributes " + dictionary(entries);
 
   const auto name = global_name(printer.module.names.text(fn.name));

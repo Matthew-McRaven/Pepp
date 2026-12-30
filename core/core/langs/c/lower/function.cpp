@@ -77,7 +77,7 @@ std::unique_ptr<tac::Function> lower_function(ModuleState &module_state, const D
   for (const Parameter &parameter : declaration.parameters) lower_parameter(state, parameter);
   for (const Parameter &parameter : declaration.parameters) lower_parameter_type(state, parameter);
   lower_compound_statement(state, *declaration.body);
-  if (module_state.debug_info) module_state.debug_info->append_slot_locations(state.slots);
+  if (module_state.debug_info) module_state.debug_info->append_slot_locations(state.object_slots);
   // A block that is still current needs a ret at the closing brace.
   if (state.builder.current()) {
     const SourceSite end_site = declaration.body->rbrace_site;

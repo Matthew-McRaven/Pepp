@@ -27,7 +27,7 @@ struct SpillPlacement {
   // Indexed by Block::id. The TmpIDs of the temporaries in registers at the end of the block.
   std::vector<bts::DynamicBitset> live_out;
   // Indexed by TmpID. The stack slot of a spilled temporary, otherwise null.
-  std::vector<tac::Ref> slots;
+  std::vector<tac::Ref> stack_slots;
 };
 
 // Inserts stores and loads until the live values fit the registers, after QBE's spill. Callers must move each value

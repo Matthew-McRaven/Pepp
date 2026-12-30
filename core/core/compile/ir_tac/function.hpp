@@ -53,7 +53,7 @@ struct Function {
   // Indexed by CallID. Index 0 is unused.
   std::vector<CallSite> calls{CallSite{}};
   // Indexed by SlotID. Index 0 is unused.
-  std::vector<StackSlot> slots{StackSlot{}};
+  std::vector<StackSlot> stack_slots{StackSlot{}};
   // Indexed by MemID. Index 0 is unused.
   std::vector<MemoryOperand> mems{MemoryOperand{}};
   // Indexed by SourceLocationID. Entry 0 means no location.
@@ -84,7 +84,7 @@ struct Function {
     case RefKind::Con: return ref.index < cons.size();
     case RefKind::Call: return ref.index != 0 && ref.index < calls.size();
     case RefKind::Reg: return true;
-    case RefKind::Slot: return ref.index != 0 && ref.index < slots.size();
+    case RefKind::Slot: return ref.index != 0 && ref.index < stack_slots.size();
     case RefKind::Mem: return ref.index != 0 && ref.index < mems.size();
     }
     return false;

@@ -50,7 +50,7 @@ public:
   // Returns the innermost open lexical block, or the function if none is open.
   support::DebugScopeID current_scope() const { return support::DebugScopeID{_scope_entry.value}; }
   // Gives a location to each parameter and local having a slot. Callers must append the locals first.
-  void append_slot_locations(const std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> &slots);
+  void append_slot_locations(const std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> &object_slots);
   // Appends a non-defining entry for an entity without one. Callers must append every definition first.
   void append_declaration(const Declaration &declaration);
 

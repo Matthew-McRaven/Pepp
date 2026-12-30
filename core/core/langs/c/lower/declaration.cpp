@@ -34,7 +34,7 @@ namespace {
 tac::Ref declare_slot(FunctionState &state, EntityID entity, bts::StringID name, const ObjectLayout &layout,
                       u32 alignment) {
   const StackSlot slot = create_slot(state, name, layout, alignment);
-  state.slots.emplace(entity, slot);
+  state.object_slots.emplace(entity, slot);
   return slot.address;
 }
 
@@ -84,7 +84,8 @@ void lower_record_parameter(FunctionState &state, const Parameter &parameter) {
       state.builder.append_block_param(state.entry, pointer, state.module_state.intern_name(parameter.name));
   if (parameter.entity) {
     const bts::StringID slot_name = state.module_state.intern_name(parameter.name, ".addr");
-    state.slots.emplace(parameter.entity, align_record(state, slot_name, address, parameter.type.type, parameter.site));
+    state.object_slots.emplace(parameter.entity,
+                               align_record(state, slot_name, address, parameter.type.type, parameter.site));
   }
 }
 } // namespace

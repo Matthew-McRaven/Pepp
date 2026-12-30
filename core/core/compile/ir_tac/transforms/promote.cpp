@@ -98,7 +98,7 @@ std::expected<SlotInfo, PromoteRemark> analyze_slot(const UseDefLists &lists, co
 void promote(Function &fn, const Module &module, PassContext &context) {
   Block *entry = fn.entry();
   const UseDefLists lists(fn);
-  std::vector<std::pair<Ins *, SlotInfo>> slots;
+  std::vector<std::pair<Ins *, SlotInfo>> promotable_slots;
   NameState names(fn, module);
   for (Ins &ins : entry->ins) {
     if (ins.op.opcode != Opcode::Alloc) continue;
@@ -110,11 +110,11 @@ void promote(Function &fn, const Module &module, PassContext &context) {
       if (info->load && !info->cls && context.keeps_remarks())
         context.remark(fn, PromoteRemark::SlotNeverStored, {std::string(names.tmp(slot))},
                        info->load->ins()->location());
-      slots.emplace_back(&ins, *info);
+      promotable_slots.emplace_back(&ins, *info);
     }
   }
 
-  for (const auto &[alloc, info] : slots) {
+  for (const auto &[alloc, info] : promotable_slots) {
     const Ref tmp = info.address;
     for (const Use &use : lists.uses(tmp.tmp_id())) {
       Ins &ins = ins_at(fn, use.point);
@@ -136,7 +136,7 @@ void promote(Function &fn, const Module &module, PassContext &context) {
   }
   // A temporary live into the entry block is read uninitialized on some path (C23 6.7.10p11).
   const Liveness liveness(fn, ControlFlowGraph(fn));
-  for (const auto &[alloc, info] : slots)
+  for (const auto &[alloc, info] : promotable_slots)
     if (liveness.live_in(entry).test(info.address.index)) {
       if (context.keeps_remarks())
         context.remark(fn, PromoteRemark::MaybeUninitialized, {std::string(names.tmp(info.address.tmp_id()))},
@@ -146,8 +146,8 @@ void promote(Function &fn, const Module &module, PassContext &context) {
       alloc->cls = *info.cls;
       alloc->args = {undef, Ref{}};
     } else *alloc = nop;
-  context.count(fn, PromoteCounter::SlotsPromoted, slots.size());
-  if (!slots.empty()) context.count(fn, PromoteCounter::BlockParamsInserted, build_ssa(fn, module));
+  context.count(fn, PromoteCounter::SlotsPromoted, promotable_slots.size());
+  if (!promotable_slots.empty()) context.count(fn, PromoteCounter::BlockParamsInserted, build_ssa(fn, module));
 }
 
 } // namespace pepp::tc::tac

@@ -71,8 +71,9 @@ std::vector<Ref> find_saved_registers(const Function &fn) {
 }
 
 FrameLayout compute_frame_layout(const Function &fn) {
-  FrameLayout ret{.slot_offsets = std::vector<i64>(fn.slots.size()), .saved_registers = find_saved_registers(fn)};
-  for (const StackSlot &slot : fn.slots) ret.saved_end = std::min<i64>(ret.saved_end, slot.entry_offset.value_or(0));
+  FrameLayout ret{.slot_offsets = std::vector<i64>(fn.stack_slots.size()), .saved_registers = find_saved_registers(fn)};
+  for (const StackSlot &slot : fn.stack_slots)
+    ret.saved_end = std::min<i64>(ret.saved_end, slot.entry_offset.value_or(0));
   u64 size = outgoing_argument_bytes(fn);
   if (!is_immediate(static_cast<i64>(size + max_spill_bytes) - 1))
     unsupported("a call with this many bytes of arguments on the stack");
@@ -84,8 +85,8 @@ FrameLayout compute_frame_layout(const Function &fn) {
     return static_cast<i64>(offset);
   };
   // spill() appends its slots, so iterate backward to place them lowest.
-  for (std::size_t i = fn.slots.size() - 1; i > 0; --i) {
-    const StackSlot &slot = fn.slots[i];
+  for (std::size_t i = fn.stack_slots.size() - 1; i > 0; --i) {
+    const StackSlot &slot = fn.stack_slots[i];
     if (slot.entry_offset) continue;
     if (slot.alignment > stack_alignment) unsupported("an object aligned to more than 16 bytes on the stack");
     ret.slot_offsets[i] = add(slot.size, slot.alignment);
@@ -93,8 +94,8 @@ FrameLayout compute_frame_layout(const Function &fn) {
   add(word_bytes * ret.saved_registers.size() - ret.saved_end, word_bytes);
   add(0, stack_alignment);
   ret.size = static_cast<i64>(size);
-  for (std::size_t i = 1; i < fn.slots.size(); ++i)
-    if (const auto offset = fn.slots[i].entry_offset) ret.slot_offsets[i] = ret.size + *offset;
+  for (std::size_t i = 1; i < fn.stack_slots.size(); ++i)
+    if (const auto offset = fn.stack_slots[i].entry_offset) ret.slot_offsets[i] = ret.size + *offset;
   return ret;
 }
 

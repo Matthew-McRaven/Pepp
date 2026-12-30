@@ -59,8 +59,8 @@ Ref Function::new_call_site(const CallSite &site) {
 }
 
 Ref Function::new_stack_slot(const StackSlot &slot) {
-  slots.push_back(slot);
-  return Ref::slot(SlotID{static_cast<u32>(slots.size() - 1)});
+  stack_slots.push_back(slot);
+  return Ref::slot(SlotID{static_cast<u32>(stack_slots.size() - 1)});
 }
 
 Ref Function::new_memory_operand(Ref base, i64 offset) {

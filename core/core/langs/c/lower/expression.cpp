@@ -277,8 +277,8 @@ tac::Ref lower_lvalue_address(FunctionState &state, const Expression &lvalue) {
   if (const auto *reference = std::get_if<IdentifierReference>(&inner.node)) {
     // A static-duration identifier without a slot designates a static local, a file-scope object, or the object a
     // block-scope 'extern' declaration names.
-    const auto slot = state.slots.find(reference->entity);
-    if (slot != state.slots.end()) return slot->second.address;
+    const auto slot = state.object_slots.find(reference->entity);
+    if (slot != state.object_slots.end()) return slot->second.address;
     else if (reference->duration == StorageDuration::Static)
       return symbol_address(state, state.module_state.get_or_create_object_symbol(reference->entity, reference->name));
     else throw unimplemented(inner);

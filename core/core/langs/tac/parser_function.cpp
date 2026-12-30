@@ -500,7 +500,7 @@ Ref Parser::dollar_ref(const Function &fn, const Token &tok) {
   constexpr std::string_view slot_prefix = "stack.";
   if (tok.text.starts_with(slot_prefix)) {
     const auto index = bits::from_chars_exact<u32>(tok.text.substr(slot_prefix.size()));
-    if (index && *index < fn.slots.size() - 1) return Ref::slot(SlotID{*index + 1});
+    if (index && *index < fn.stack_slots.size() - 1) return Ref::slot(SlotID{*index + 1});
   } else if (const auto number = find_register(_module.subtarget.layout.arch, tok.text))
     return Ref::reg(RegID{*number});
   throw ParserError(UnaryError::DollarId_Unknown, tok.location, tok.text);

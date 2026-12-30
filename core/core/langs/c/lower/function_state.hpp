@@ -59,7 +59,7 @@ struct FunctionState {
   // Each pair rounds up an over-aligned slot's address. lower_function places the pairs after allocs, last slot first.
   std::vector<std::array<tac::Ins, 2>> roundings;
   // The stack slot of each automatic object, by entity.
-  std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> slots;
+  std::unordered_map<EntityID, StackSlot, bts::handle_hash<EntityID>> object_slots;
   // The address of the size_t slot of each evaluated size expression.
   std::unordered_map<const Expression *, tac::Ref> size_slots;
   // The block of each label, by identifier. A goto before its label creates the block.

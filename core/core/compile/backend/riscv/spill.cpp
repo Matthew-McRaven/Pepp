@@ -109,12 +109,13 @@ private:
     if (groups.size() * word_bytes > max_spill_bytes) reject_pressure();
     for (const std::vector<TmpID> &group : groups) {
       const Ref slot = _fn.new_stack_slot({.size = word_bytes, .alignment = word_bytes});
-      for (const TmpID tmp : group) _placement.slots[tmp.value] = slot;
+      for (const TmpID tmp : group) _placement.stack_slots[tmp.value] = slot;
     }
     for (std::vector<Ins> &instructions : _rewritten)
       for (Ins &ins : instructions)
-        if (ins.op.opcode == Opcode::Load && !ins.args[0]) ins.args[0] = _placement.slots[ins.to.index];
-        else if (ins.op.opcode == Opcode::Store && !ins.args[1]) ins.args[1] = _placement.slots[ins.args[0].index];
+        if (ins.op.opcode == Opcode::Load && !ins.args[0]) ins.args[0] = _placement.stack_slots[ins.to.index];
+        else if (ins.op.opcode == Opcode::Store && !ins.args[1])
+          ins.args[1] = _placement.stack_slots[ins.args[0].index];
   }
 
   // Keeps at most the given number of temporaries, preferred before costliest, and spills the rest.
