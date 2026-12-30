@@ -26,3 +26,6 @@ struct pair {
 constexpr struct pair one = {1, 2};
 static struct pair copy = one;
 struct pair pairs[] = {one, (constexpr struct pair){3}};
+
+// Only a null pointer converts to false.
+bool flags[] = {nullptr, &a[1], greet, (int *)0, (int *)8};

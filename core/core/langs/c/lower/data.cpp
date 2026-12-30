@@ -88,13 +88,29 @@ bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
   else return state.get_or_create_object_symbol(entity, declaration.name);
 }
 
+// Returns the address constant, or nullopt if the expression is not constant.
+std::optional<AddressConstant> address_constant(const Expression &expression, const DataLayout &layout) {
+  const auto address = evaluate_address_constant(expression, layout);
+  if (address) return *address;
+  else if (is_not_constant(address.error().code)) return std::nullopt;
+  else throw LowerError{LowerErrorCode::NotConstantInitializer, address.error().site};
+}
+
+// Returns the value of a pointer or nullptr_t converted to _Bool, or nullopt if the pointer is not constant. The
+// address of an object or function compares unequal to a null pointer (C23 6.3.2.3p3).
+std::optional<tac::DataValue> bool_value(const Expression &pointer, tac::DataType type, const DataLayout &layout) {
+  const auto address = address_constant(pointer, layout);
+  if (!address) return std::nullopt;
+  const bool has_base = !std::holds_alternative<std::monostate>(address->base);
+  return tac::DataValue{type, {i64{has_base || address->offset != 0}}};
+}
+
 // Returns the value of a pointer or nullptr_t object, which is the address of the base's symbol plus the constant's
 // offset, or the offset alone without a base. The base is an entity, a string literal or a compound literal. Returns
 // nullopt if the expression is not constant.
 std::optional<tac::DataValue> pointer_value(ModuleState &state, const Expression &expression, tac::DataType type) {
-  const auto address = evaluate_address_constant(expression, state.ctx.layout());
-  if (!address && is_not_constant(address.error().code)) return std::nullopt;
-  else if (!address) throw LowerError{LowerErrorCode::NotConstantInitializer, address.error().site};
+  const auto address = address_constant(expression, state.ctx.layout());
+  if (!address) return std::nullopt;
   const i64 offset = static_cast<i64>(address->offset);
   if (std::holds_alternative<std::monostate>(address->base)) return tac::DataValue{type, {offset}};
   else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
@@ -124,6 +140,8 @@ std::optional<tac::DataValue> integer_data_value(const Expression &expression, t
 std::optional<tac::DataValue> scalar_value(ModuleState &state, const Expression &expression, TypeRef type, u64 size) {
   const tac::DataType data_type{tac::Encoding::Bits, static_cast<u8>(8 * size)};
   if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
+  else if (const auto *pointer = converted_pointer_or_nullptr(expression))
+    return bool_value(*pointer, data_type, state.ctx.layout());
   else return integer_data_value(expression, data_type, state.ctx.layout());
 }
 

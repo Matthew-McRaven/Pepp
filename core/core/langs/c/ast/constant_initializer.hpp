@@ -46,6 +46,10 @@ struct AddressConstant {
 std::expected<AddressConstant, ConstantError> evaluate_address_constant(const Expression &expression,
                                                                         const DataLayout &layout);
 
+// Returns the operand of an implicit conversion from a pointer or nullptr_t, or null for any other expression. Aside
+// from pointer and nullptr_t initializers, only a _Bool initializer holds such a conversion (C23 6.5.16.1p1).
+const Expression *converted_pointer_or_nullptr(const Expression &expression) noexcept;
+
 // Returns the number of elements between two address constants with the same base (C23 6.5.6p10). Returns an error for
 // different bases or a fraction of an element. Callers must pass a '-' with two pointer operands.
 std::expected<IntegerValue, ConstantError> evaluate_pointer_difference(const Expression &expression,

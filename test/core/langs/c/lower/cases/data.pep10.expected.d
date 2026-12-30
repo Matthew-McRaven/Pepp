@@ -18,6 +18,7 @@
 @one = internal constant <\{ i16 1, i16 2 \}> \{align = 2\}
 @copy = internal global <\{ i16 1, i16 2 \}> \{align = 2\}
 @pairs = global <\{ i16 1, i16 2, i16 3, \[2 x i8\] zeroinitializer \}> \{align = 2\}
+@flags = global <\{ i8 0, i8 1, i8 1, i8 0, i8 1 \}>
 @t = global <\{ \[2 x i8\] zeroinitializer \}> \{align = 2\}
 @none = global <\{ \[2 x i8\] zeroinitializer \}> \{align = 8\}
 define @greet\(\) -> i16 \{
