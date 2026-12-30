@@ -16,6 +16,7 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <functional>
+#include "../../support/add_symbols.hpp"
 #include "core/formats/elf/packed_access_array.hpp"
 #include "core/formats/elf/packed_access_dynamic.hpp"
 #include "core/formats/elf/packed_access_hash.hpp"
@@ -28,6 +29,11 @@
 #include "core/formats/elf/packed_types.hpp"
 
 namespace {
+constexpr std::initializer_list<std::string_view> phonetic_alphabet = {
+    "alpha",   "bravo", "charlie", "delta",  "echo",     "foxtrot", "golf",   "hotel",  "india",
+    "juliett", "kilo",  "lima",    "mike",   "november", "oscar",   "papa",   "quebec", "romeo",
+    "sierra",  "tango", "uniform", "victor", "whiskey",  "x-ray",   "yankee", "zulu"};
+
 bool write(const std::string &fname, const std::span<const u8> &data) {
   std::ofstream out(fname, std::ios::binary);
   if (!out.is_open()) return false;
@@ -54,38 +60,13 @@ template <pepp::bts::ElfBits B, pepp::bts::ElfEndian E> void do_hash(pepp::bts::
 
   {
     PackedHashedSymbolWriter<B, E> hs_writer(elf, hash_idx);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "alpha", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "bravo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "charlie", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "delta", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "echo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "foxtrot", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "golf", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "hotel", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "india", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "juliett", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "kilo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "lima", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "mike", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "november", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "oscar", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "papa", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "quebec", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "romeo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "sierra", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "tango", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "uniform", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "victor", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "whiskey", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "x-ray", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "yankee", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "zulu", 1);
+    add_symbols(hs_writer, create_global_symbol<B, E>(), 1, phonetic_alphabet);
     hs_writer.arrange_local_symbols();
     hs_writer.compute_hash_table(13);
   }
   {
     PackedSymbolWriter<B, E> st_writer(elf, symtab_idx);
-    auto _DYNAMIC = st_writer.add_symbol(create_null_symbol<B, E>(), "_DYNAMIC", dynamic_idx);
+    auto _DYNAMIC = add_symbols(st_writer, create_null_symbol<B, E>(), dynamic_idx, {"_DYNAMIC"});
     st_writer.arrange_local_symbols();
     fixups.emplace_back(
         fixup_symbol_value(elf, symtab_idx, _DYNAMIC, [&]() { return elf.program_headers[0].p_paddr; }));
@@ -171,38 +152,13 @@ void do_gnuhash(pepp::bts::ElfMachineType t, std::string fname) {
 
   {
     PackedGNUHashedSymbolWriter<B, E> hs_writer(elf, hash_idx);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "alpha", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "bravo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "charlie", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "delta", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "echo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "foxtrot", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "golf", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "hotel", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "india", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "juliett", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "kilo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "lima", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "mike", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "november", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "oscar", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "papa", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "quebec", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "romeo", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "sierra", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "tango", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "uniform", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "victor", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "whiskey", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "x-ray", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "yankee", 1);
-    hs_writer.add_symbol(create_global_symbol<B, E>(), "zulu", 1);
+    add_symbols(hs_writer, create_global_symbol<B, E>(), 1, phonetic_alphabet);
     hs_writer.arrange_local_symbols();
     hs_writer.compute_hash_table(11, 4, 2, 5);
   }
   {
     PackedSymbolWriter<B, E> st_writer(elf, symtab_idx);
-    auto _DYNAMIC = st_writer.add_symbol(create_null_symbol<B, E>(), "_DYNAMIC", dynamic_idx);
+    auto _DYNAMIC = add_symbols(st_writer, create_null_symbol<B, E>(), dynamic_idx, {"_DYNAMIC"});
     st_writer.arrange_local_symbols();
     fixups.emplace_back(
         fixup_symbol_value(elf, symtab_idx, _DYNAMIC, [&]() { return elf.program_headers[0].p_paddr; }));

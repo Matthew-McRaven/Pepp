@@ -16,6 +16,7 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <functional>
+#include "../../support/add_symbols.hpp"
 #include "core/formats/elf/packed_access_array.hpp"
 #include "core/formats/elf/packed_access_dynamic.hpp"
 #include "core/formats/elf/packed_access_hash.hpp"
@@ -49,10 +50,7 @@ void do_version(pepp::bts::ElfMachineType t, std::string fname) {
   auto versym_idx = add_gnu_version(elf, dynsym_idx);
   {
     PackedSymbolWriter<B, E> st_writer(elf, dynsym_idx);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "alpha", 0);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "bravo", 0);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "charlie", 0);
-    st_writer.add_symbol(create_global_symbol<B, E>(), "delta", 0);
+    add_symbols(st_writer, create_global_symbol<B, E>(), 0, {"alpha", "bravo", "charlie", "delta"});
     st_writer.arrange_local_symbols();
   }
   {

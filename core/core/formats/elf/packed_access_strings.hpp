@@ -35,7 +35,6 @@ public:
   word<B> add_string(std::span<const char> str);
   word<B> add_string(const char *str);
   word<B> add_string(std::string_view str);
-  word<B> add_string(const std::string &str);
   // The table must start with a null character.
   void replace_table(std::vector<char> &&table);
 
@@ -107,11 +106,6 @@ template <ElfBits B, ElfEndian E, bool Const> word<B> PackedStringAccessor<B, E,
 
 template <ElfBits B, ElfEndian E, bool Const>
 word<B> PackedStringAccessor<B, E, Const>::add_string(std::string_view str) {
-  return add_string(std::span{str});
-}
-
-template <ElfBits B, ElfEndian E, bool Const>
-word<B> PackedStringAccessor<B, E, Const>::add_string(const std::string &str) {
   return add_string(std::span{str});
 }
 

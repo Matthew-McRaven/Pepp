@@ -18,6 +18,7 @@
 #include <elfio/elfio.hpp>
 #include <functional>
 #include <string_view>
+#include "../../support/add_symbols.hpp"
 #include "core/formats/elf/packed_access_array.hpp"
 #include "core/formats/elf/packed_access_dynamic.hpp"
 #include "core/formats/elf/packed_access_hash.hpp"
@@ -171,48 +172,56 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:core][scope:core.formats][k
     CHECK(writer.symbol_count() == 1);
     CHECK(symtab_data->size() == sizeof(Packed::Symbol));
 
+    StringTableBuilder names;
     Packed::Symbol sym1;
     sym1.st_size = 5;
     sym1.st_shndx = 1;
     sym1.st_value = 0x1000;
     sym1.set_bind(SymbolBinding::STB_WEAK);
-    writer.add_symbol(std::move(sym1), "alpha");
+    sym1.st_name = names.add("alpha");
+    writer.add_symbol(std::move(sym1));
 
     Packed::Symbol sym2;
     sym2.st_size = 1;
     sym2.st_shndx = 1;
     sym2.st_value = 0x2000;
     sym2.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(sym2), "bravo");
+    sym2.st_name = names.add("bravo");
+    writer.add_symbol(std::move(sym2));
 
     Packed::Symbol sym3;
     sym3.st_size = 2;
     sym3.st_shndx = 1;
     sym3.st_value = 0x3000;
     sym3.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(sym3), "charlie");
+    sym3.st_name = names.add("charlie");
+    writer.add_symbol(std::move(sym3));
 
     Packed::Symbol sym4;
     sym4.st_size = 4;
     sym4.st_shndx = 1;
     sym4.st_value = 0x4000;
     sym4.set_bind(SymbolBinding::STB_GLOBAL);
-    writer.add_symbol(std::move(sym4), "delta");
+    sym4.st_name = names.add("delta");
+    writer.add_symbol(std::move(sym4));
 
     Packed::Symbol sym5;
     sym5.st_size = 3;
     sym5.st_shndx = 1;
     sym5.st_value = 0x5000;
     sym5.set_bind(SymbolBinding::STB_LOCAL);
-    writer.add_symbol(std::move(sym5), "echo");
+    sym5.st_name = names.add("echo");
+    writer.add_symbol(std::move(sym5));
 
     Packed::Symbol sym6;
     sym6.st_size = 6;
     sym6.st_shndx = 1;
     sym6.st_value = 0x6000;
     sym6.set_bind(SymbolBinding::STB_GLOBAL);
-    writer.add_symbol(std::move(sym6), "foxtrot");
+    sym6.st_name = names.add("foxtrot");
+    writer.add_symbol(std::move(sym6));
 
+    writer.finalize_names(names);
     // Added 6 symbols + null symbol
     CHECK(writer.symbol_count() == 7);
     writer.arrange_local_symbols();
@@ -244,27 +253,32 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:core][scope:core.formats][k
     auto rel_idx = add_named_rel(elf, ".rel.text", symtab_idx, 1);
     auto &symtab_data = elf.section_data[symtab_idx];
     PackedSymbolWriter<ElfBits::b32, ElfEndian::le> st_writer(elf, symtab_idx);
+    StringTableBuilder names;
     Packed::Symbol sym1;
     sym1.st_size = 2;
     sym1.set_type(SymbolType::STT_OBJECT);
     sym1.st_shndx = 1;
     sym1.st_value = 0x2000;
     sym1.set_bind(SymbolBinding::STB_GLOBAL);
-    st_writer.add_symbol(std::move(sym1), "a");
+    sym1.st_name = names.add("a");
+    st_writer.add_symbol(std::move(sym1));
 
     Packed::Symbol sym2;
     sym2.st_size = 0;
     sym2.st_shndx = 0;
     sym2.st_value = 0;
     sym2.set_bind(SymbolBinding::STB_LOCAL);
-    st_writer.add_symbol(std::move(sym2), "i");
+    sym2.st_name = names.add("i");
+    st_writer.add_symbol(std::move(sym2));
 
     Packed::Symbol sym3;
     sym3.st_size = 0;
     sym3.st_shndx = 0;
     sym3.st_value = 0;
     sym3.set_bind(SymbolBinding::STB_LOCAL);
-    st_writer.add_symbol(std::move(sym3), "d");
+    sym3.st_name = names.add("d");
+    st_writer.add_symbol(std::move(sym3));
+    st_writer.finalize_names(names);
 
     PackedRelocationWriter<ElfBits::b32, ElfEndian::le> r_writer(elf, rel_idx);
     r_writer.add_rel(6, 0, "d");
@@ -349,7 +363,8 @@ TEST_CASE("Test custom ELF library, 32-bit", "[scope:core][scope:core.formats][k
 
     {
       PackedSymbolWriter<ElfBits::b32, ElfEndian::le> st_writer(elf, symtab_idx);
-      auto _DYNAMIC = st_writer.add_symbol(create_null_symbol<ElfBits::b32, ElfEndian::le>(), "_DYNAMIC", dynamic_idx);
+      auto _DYNAMIC =
+          add_symbols(st_writer, create_null_symbol<ElfBits::b32, ElfEndian::le>(), dynamic_idx, {"_DYNAMIC"});
       fixups.emplace_back(fixup_symbol_value(
           elf, symtab_idx, _DYNAMIC, [&]() { return word<ElfBits::b32>{elf.section_headers[dynamic_idx].sh_offset}; }));
       st_writer.arrange_local_symbols();

@@ -49,9 +49,6 @@ public:
 
   // Add a symbol to the table. Assumes you already set st_name!
   u32 add_symbol(PackedElfSymbol<B, E> &&symbol);
-  // Helpers to assign name and section index.
-  u32 add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name);
-  u32 add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name, u16 section_index);
   // Write the string table and turn each st_name into an offset. Each must be an index returned by the builder.
   void finalize_names(StringTableBuilder &names);
   void replace_symbol(u32 index, PackedElfSymbol<B, E> &&symbol) noexcept;
@@ -291,23 +288,6 @@ u32 PackedSymbolAccessor<B, E, Const>::find_symbol(Word<B, E> address) const noe
 
 template <ElfBits B, ElfEndian E, bool Const>
 u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol) {
-  copy_to_symtab(std::move(symbol));
-  return symbol_count() - 1;
-}
-
-template <ElfBits B, ElfEndian E, bool Const>
-u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name) {
-  auto idx = symbol.st_shndx;
-  add_symbol(std::move(symbol), name, idx);
-  return symbol_count() - 1;
-}
-
-template <ElfBits B, ElfEndian E, bool Const>
-u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name,
-                                                  u16 section_index) {
-  auto name_idx = strtab.add_string(name);
-  symbol.st_name = name_idx;
-  symbol.st_shndx = section_index;
   copy_to_symtab(std::move(symbol));
   return symbol_count() - 1;
 }
