@@ -102,7 +102,8 @@ enum class RelocationCode : u8 {
   // The symbol has no address (e.g., it is in a section that is not part of the output).
   NoSymbolAddress,
   Misaligned,
-  // This reolocation is the second member of a pair, but the first member is missing.
+  // The relocation requires linker relaxation (e.g., R_RISCV_ALIGN).
+  NeedsRelaxation,
   Unpaired,
 };
 

@@ -42,9 +42,8 @@ struct ResolvedRelocation {
 };
 
 struct PairedRelocation {
-  // The relocation currently being applied.
   ResolvedRelocation rel;
-  // The additional relocation entry consumed by rel.
+  // The other relocation needed to compute the relocated value.
   ResolvedRelocation pair;
 };
 
@@ -53,7 +52,7 @@ struct RelocationKey {
   u64 offset = 0;
   u32 type = 0;
 };
-// Given a relocation which is the second member of a pair, find the first member of the pair, if it exists.
+// Returns the key of the relocation paired with this one, or nullopt if it is applied alone.
 std::optional<RelocationKey> paired_key(bts::ElfMachineType machine, u64 address, const ResolvedRelocation &rel);
 
 std::optional<RelocationCode> apply_relocation(bts::ElfMachineType machine, bts::ElfBits width, bts::ElfEndian endian,
