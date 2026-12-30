@@ -23,6 +23,7 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_fixup.hpp"
 #include "core/formats/elf/packed_ops.hpp"
+#include "core/formats/elf/string_table_builder.hpp"
 #include "core/math/bitmanip/strings.hpp"
 namespace pepp::bts {
 
@@ -51,6 +52,8 @@ public:
   // Helpers to assign name and section index.
   u32 add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name);
   u32 add_symbol(PackedElfSymbol<B, E> &&symbol, std::string_view name, u16 section_index);
+  // Write the string table and turn each st_name into an offset. Each must be an index returned by the builder.
+  void finalize_names(StringTableBuilder &names);
   void replace_symbol(u32 index, PackedElfSymbol<B, E> &&symbol) noexcept;
   void replace_value(u32 index, Word<B, E> value) noexcept;
   void arrange_local_symbols(std::function<void(Word<B, E> first, Word<B, E> second)> func = nullptr);
@@ -307,6 +310,15 @@ u32 PackedSymbolAccessor<B, E, Const>::add_symbol(PackedElfSymbol<B, E> &&symbol
   symbol.st_shndx = section_index;
   copy_to_symtab(std::move(symbol));
   return symbol_count() - 1;
+}
+
+template <ElfBits B, ElfEndian E, bool Const>
+void PackedSymbolAccessor<B, E, Const>::finalize_names(StringTableBuilder &names) {
+  strtab.replace_table(names.finalize());
+  for (u32 it = 0; it < symbol_count(); ++it) {
+    auto &symbol = *get_symbol_ptr(it);
+    symbol.st_name = names.offset(symbol.st_name);
+  }
 }
 
 template <ElfBits B, ElfEndian E, bool Const>
