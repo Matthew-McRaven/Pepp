@@ -28,8 +28,7 @@ tac::Ref lower_call(FunctionState &state, const Expression &expression, const Ca
   if (type.prototype == Prototype::None) throw LowerError{LowerErrorCode::NoPrototype, expression.site};
   auto info = arrange_free_function_call(state.module_state, type, call.arguments, expression.site);
 
-  // The evaluations of the callee and the arguments are unsequenced (C23 6.5p3), so we lower the callee first, then the
-  // arguments left to right.
+  // The call copies structure arguments after the side effects of every argument, as C23 6.5p3 permits.
   const auto target = lower_lvalue_conversion(state, *call.callee);
   std::vector<tac::Ref> arguments;
   for (const Expression *argument : call.arguments) arguments.push_back(lower_any_expression(state, *argument));

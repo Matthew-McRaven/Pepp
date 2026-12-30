@@ -204,7 +204,7 @@ PPValue ConstExprEval::parse_primary() {
     return {0, false};
   }
   if (tok.category == TokenCategory::CharacterConstant) {
-    // A plain constant has type int, and L'' has type wchar_t. The others have unsigned types.
+    // Same values as outside #if (C23 6.10.1p14). A plain one is int, L'' is wchar_t, and the others are unsigned.
     const auto &layout = _ctx.layout();
     switch (tok.encoding()) {
     case LiteralEncoding::None: return {bits::sign_extend(tok.value, layout.int_spec(IntKind::Int).size), false};

@@ -49,6 +49,7 @@
 namespace pepp::tc::c {
 namespace {
 
+// GCC's default. C23 5.2.4.1p1 requires at least 15.
 constexpr u32 max_include_depth = 200;
 
 // Returns the token standing for the bytes of a resource (C23 6.10.3.1p10), located at the directive's '#'.

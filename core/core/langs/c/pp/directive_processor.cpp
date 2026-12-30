@@ -93,6 +93,7 @@ std::expected<LineDirective, PPError> read_line_directive(std::span<const Token>
     return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
   // A leading zero still denotes a decimal line number.
   const auto value = bits::from_chars_exact<u32>(number.text);
+  // As in GCC, accept 0, although C23 6.10.5p4 forbids it.
   if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));
 
   if (tokens.size() == 1) return LineDirective{*value, std::nullopt};

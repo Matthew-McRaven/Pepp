@@ -47,7 +47,7 @@
 
 namespace pepp::tc::c {
 
-// Returns true for ASCII identifier characters, including the GNU $ extension.
+// Returns true for ASCII identifier characters and $, an extension of GCC and Clang (C23 J.5.2).
 constexpr bool is_ident_char(char c) noexcept { return bits::is_ascii_ident(c) || c == '$'; }
 
 struct ScannedIdentifier {

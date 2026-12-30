@@ -63,9 +63,9 @@ struct ResolvedHeader {
   std::shared_ptr<const std::string> contents;
 };
 
-// Advance the cursor only after reading a complete header name.
+// Advance the cursor only past a complete header name. White space in an angled name becomes one space (C23 6.10.2p4).
 std::optional<HeaderName> read_header_name(SpanCursor &cursor);
-// Use the supplied file for quoted lookup and the current search index for #include_next.
+// Use the supplied file for quoted lookup (C23 6.10.2p3) and the current search index for #include_next.
 std::optional<ResolvedHeader> resolve_header(const CompileContext &ctx, const HeaderName &header, bool is_next,
                                              support::SourceFileID includer, bool is_main_file,
                                              std::optional<std::size_t> search_index);

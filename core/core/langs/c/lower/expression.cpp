@@ -235,6 +235,7 @@ tac::Ref lower_binary(FunctionState &state, const Expression &expression, const 
   if (binary.op == expr::BinaryOp::LogicalAnd || binary.op == expr::BinaryOp::LogicalOr)
     return lower_logical_operator(state, expression);
   else if (!value_class_of(binary.rhs->type.type, state.layout())) throw unimplemented(expression);
+  // C23 6.5p3 leaves the operands unsequenced. We evaluate the left operand first.
   const auto lhs = lower_expression(state, *binary.lhs);
   const auto rhs = lower_right_operand(state, binary.op, *binary.rhs);
   const BinOpInfo info{binary.op, lhs, rhs, binary.lhs->type.type, binary.rhs->type.type, expression.type.type};

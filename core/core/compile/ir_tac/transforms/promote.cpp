@@ -134,7 +134,7 @@ void promote(Function &fn, const Module &module, PassContext &context) {
     // Liveness must not see the alloc as a definition.
     alloc->to = {};
   }
-  // If a temporary is live into the entry block, some path loads the slot before storing to it.
+  // A temporary live into the entry block is read uninitialized on some path (C23 6.7.10p11).
   const Liveness liveness(fn, ControlFlowGraph(fn));
   for (const auto &[alloc, info] : slots)
     if (liveness.live_in(entry).test(info.address.index)) {

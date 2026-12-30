@@ -57,7 +57,8 @@ bool is_literal(const Token &tok) noexcept {
   else return tok.category == TokenCategory::StringLiteral || tok.category == TokenCategory::CharacterConstant;
 }
 
-// Join tokens into a string literal, escaping \ and " only within string literals and character constants.
+// Join tokens into a string literal, escaping \ and " only within string literals and character constants
+// (C23 6.10.4.2p2).
 std::string stringize_text(std::span<const Token> tokens) {
   std::string out = "\"";
   for (std::size_t i = 0; i < tokens.size(); ++i) {
@@ -87,6 +88,7 @@ Token Substitution::paste_tokens(const Token &lhs, const Token &rhs, ExpansionID
   combined.append(rhs.text);
   auto lexed = lex_single_token(_ctx, combined, _ctx.short_arena());
   if (!lexed || lexed->category == TokenCategory::Invalid) {
+    // Report an invalid paste as GCC does, although C23 6.10.4.3p3 requires no diagnostic.
     report_error(_ctx, {lhs, PPBinaryError::InvalidPaste, lhs.text, rhs.text});
     Token fallback = lhs;
     fallback.set_flag(TokenFlag::Diagnosed);
@@ -255,7 +257,8 @@ std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vec
   return lhs;
 }
 
-// Paste lhs ## rhs, including chains (e.g., a ## b ## c) and empty operands.
+// Paste lhs ## rhs, including chains (e.g., a ## b ## c) and empty operands. Evaluates each # just before the ## using
+// it, and each ## from left to right (C23 6.10.4.2p2, 6.10.4.3p3).
 std::optional<std::size_t> Substitution::substitute_paste_chain(const Replacement &r, std::size_t i,
                                                                 ReplacementBuilder &builder) {
   const Token &t = r.body[i];

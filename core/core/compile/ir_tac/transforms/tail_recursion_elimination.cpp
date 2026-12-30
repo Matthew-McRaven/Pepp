@@ -88,7 +88,7 @@ bool is_self_call(const Function &fn, const Ins &ins) {
 // Returns true if a loop may combine the operands from the outermost call inward, starting at an identity.
 bool can_accumulate(const Ins &ins) {
   const OpcodeInfo &info = opcode_info(ins.op.opcode);
-  // mul is associative too, but OpcodeInfo leaves its flag unset for gvn.
+  // mul is associative too, since signed overflow wraps. OpcodeInfo leaves its associative flag unset for gvn.
   return is_integer(ins.cls) && info.commutative && info.identity && (info.associative || ins.op.opcode == Opcode::Mul);
 }
 

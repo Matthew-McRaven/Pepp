@@ -124,6 +124,7 @@ void Parser::align_objects(std::span<Declaration> declarations) {
   }
 }
 
+// As in GCC and Clang, accepts an empty translation unit, which C23 6.9p1 forbids.
 TranslationUnit Parser::parse_translation_unit() {
   std::vector<Declaration> declarations;
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);

@@ -83,6 +83,7 @@ std::optional<char32_t> read_ucn(std::string_view &input) noexcept {
   if (short_form && input.starts_with('{')) value = read_braced_digits(input, hex, u32_max);
   else if (bits::digits_length(input, hex) >= digits) value = read_digits(input, hex, u32_max, digits);
   if (!value) return std::nullopt;
+  // As in the literals of GCC and Clang, accept characters below U+00A0 that C23 6.4.3p2 forbids.
   const auto code_point = static_cast<char32_t>(*value);
   return bts::is_valid_scalar(code_point) ? std::optional(code_point) : std::nullopt;
 }

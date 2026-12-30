@@ -84,6 +84,7 @@ std::expected<IntegerValue, IntegerError> shift(expr::BinaryOp op, IntegerValue 
   const u8 width = width_of(result);
   // Sign extension makes a negative count exceed every width.
   const u64 count = extended(rhs);
+  // Like lowered code, >> keeps the sign of a negative operand (C23 6.5.7p5).
   if (op == expr::BinaryOp::ShiftRight)
     return with_type(is_signed ? bits::ashr(lhs.bits, count, width) : bits::lshr(lhs.bits, count, width), result);
   else if (!is_signed) return with_type(bits::shl(lhs.bits, count, width), result);

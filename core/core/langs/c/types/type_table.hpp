@@ -340,8 +340,9 @@ std::optional<std::string> canonical_type_name(const QualifiedType &type, const 
 std::string quoted_type_name(const QualifiedType &type, const bts::HashedStringPool &idents);
 
 // Returns the narrowest of int, long and long long wide enough for a range of values. If no value is negative, the type
-// is unsigned (GCC's rule). The first width is in bits of the most negative value, sign bit included, or 0 if no value
-// is negative. The second is in bits of the largest nonnegative value. Returns nullopt if no type is wide enough.
+// is unsigned, as in GCC (C23 6.7.2.2p12). The first width is in bits of the most negative value, sign bit included, or
+// 0 if no value is negative. The second is in bits of the largest nonnegative value. Returns nullopt if no type is wide
+// enough.
 std::optional<IntKind> best_enum_type(u16 negative_bits, u16 positive_bits, const DataLayout &layout) noexcept;
 
 class TypeTable {

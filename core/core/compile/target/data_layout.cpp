@@ -76,6 +76,7 @@ constexpr std::string_view pep10_target = "pep10";
 constexpr std::string_view rv32_target = "rv32";
 } // namespace
 
+// An int is one word. Each integer type has the minimum width allowed by C23 5.2.4.2.1.
 DataLayout pep10_data_layout() noexcept {
   return DataLayout{
       .name = pep10_target,
@@ -98,10 +99,12 @@ DataLayout pep10_data_layout() noexcept {
       .ptrdiff_type = IntKind::Int,
       .intmax_type = IntKind::LLong,
       .uintmax_type = IntKind::ULLong,
+      // A 16-bit type cannot hold characters above U+FFFF.
       .wchar_type = IntKind::Long,
   };
 }
 
+// The types of the RISC-V psABI's ILP32, except for its 16-byte long double.
 DataLayout rv32_data_layout() noexcept {
   return DataLayout{
       .name = rv32_target,

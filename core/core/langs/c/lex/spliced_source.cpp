@@ -48,7 +48,7 @@ namespace {
 
 constexpr std::string_view byte_order_mark = "\xEF\xBB\xBF";
 
-// Return true after consuming LF, CRLF, or CR.
+// Return true after consuming LF, CRLF, or CR, each of which ends a line (C23 5.1.1.2p1, phase 1).
 bool take_newline(std::string_view &raw) noexcept {
   if (!raw.starts_with('\n') && !raw.starts_with('\r')) return false;
   raw.remove_prefix(raw.starts_with("\r\n") ? 2 : 1);

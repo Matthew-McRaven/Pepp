@@ -75,6 +75,7 @@ void append_sub_with_borrow(MachineIRBuilder &builder, regalloc::RegisterID scra
 // Overwrites the register. Callers must pass the memory operand of the first byte.
 void append_word_moves(const VirtRegMap &vrm, MachineIRBuilder &builder, const tac::Ins &ins,
                        regalloc::RegisterID scratch, const ValueLocation &memory) {
+  // Access the least significant word first, also in a volatile object (C23 6.7.3p8).
   const u32 size = tac::load_store_size(ins);
   if (ins.op.opcode == tac::Opcode::Store) return append_word_stores(vrm, builder, ins.args[0], size, memory, scratch);
 

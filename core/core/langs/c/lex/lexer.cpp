@@ -112,6 +112,7 @@ Token Lexer::lex_next() {
   return token;
 }
 
+// Reduces each run of blanks and comments within a line to one flag, as C23 5.1.1.2p1 (phase 3) permits.
 Lexer::Leading Lexer::skip_blanks() {
   Leading leading{.at_bol = _cursor.end() == 0, .has_space = false};
   // A cursor passed to resume_at() can carry an earlier selection.

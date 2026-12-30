@@ -57,11 +57,12 @@ Token *eval_simple_builtin(CompileContext &ctx, BuiltinMacro builtin, const Toke
     const auto id = ctx.locations().presumed_file(call);
     return make_synthetic_string(arena, call, id ? ctx.sources().name(id) : "<stdin>");
   }
+  // Report the line of the macro name for an invocation spanning several lines (C23 6.10.5p3).
   case BuiltinMacro::Line: return make_synthetic_int(arena, call, ctx.locations().presumed_line(call));
   case BuiltinMacro::Counter: return make_synthetic_int(arena, call, ctx.next_counter());
   case BuiltinMacro::BaseFile: return make_synthetic_string(arena, call, base_file);
   case BuiltinMacro::IncludeLevel: return make_synthetic_int(arena, call, include_depth);
-  // Fix __DATE__ and __TIME__ to the Unix epoch so that output is reproducible.
+  // Treat the date of translation as not available (C23 6.10.9.1p1), so that output is reproducible.
   case BuiltinMacro::Date: return make_synthetic_string(arena, call, "Jan  1 1970");
   case BuiltinMacro::Time: return make_synthetic_string(arena, call, "00:00:00");
   default: PEPP_UNREACHABLE();
@@ -114,6 +115,7 @@ u32 has_c_attribute(std::span<const Token> call) {
 
 Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
   switch (builtin) {
+  // Evaluate __has_include outside #if too, although C23 6.10.1p11 forbids it.
   case BuiltinMacro::HasInclude:
   case BuiltinMacro::HasIncludeNext: {
     auto call = collect_operand(_sources, *tok);

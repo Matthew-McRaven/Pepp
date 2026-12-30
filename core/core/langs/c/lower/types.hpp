@@ -44,7 +44,8 @@ std::optional<IntegerTraits> integer_or_pointer_traits(TypeRef type, const DataL
 tac::DataType integer_data_type(bool is_signed, u8 bits) noexcept;
 
 // Returns Volatile for an access through an lvalue of volatile-qualified type (C23 5.1.2.3p2), otherwise no flags. The
-// abstract machine evaluates an expression referring to such an object strictly (C23 6.7.3p8).
+// abstract machine evaluates an expression referring to such an object strictly, and we count each load or store in the
+// IL as an access (C23 6.7.3p8).
 tac::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept;
 
 // The value class and memory layout of an access to a scalar object (C23 3.1).

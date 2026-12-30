@@ -75,6 +75,7 @@ CollectedArgs collect_args(SourceStack &sources, DirectiveProcessor &directives,
       reinject_unterminated(sources, lparen, argument_tokens);
       return {std::nullopt, std::move(pragmas)};
     }
+    // C23 6.10.4p11 leaves a directive among the arguments undefined. Run it, as GCC does.
     if (input.starts_directive()) {
       if (const auto pragma = directives.run_directive(*tok)) pragmas.push_back(*pragma);
       continue;

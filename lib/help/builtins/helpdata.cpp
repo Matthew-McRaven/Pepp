@@ -207,12 +207,16 @@ QSharedPointer<HelpEntry> advanced_root() {
   endless->props = QVariantMap{{"file", QVariant(u":/help/advanced/loops.md"_s)}};
   endless->isWIP = true;
   endless->sortName = "e";
+  auto c_choices = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1,
+                                                     "Implementation-Defined Behavior in C", "MDText.qml");
+  c_choices->props = QVariantMap{{"file", QVariant(u":/help/c/implementation_defined.md"_s)}};
+  c_choices->sortName = "f";
 
   auto root = QSharedPointer<HelpEntry>::create(HelpCategory::Category::Text, -1, "Advanced Topics", "MDText.qml");
   root->props = QVariantMap{{"file", QVariant(u":/help/advanced/_root.md"_s)}};
   root->isWIP = true;
   root->slug = "adv";
-  root->addChildren({brk_view, watch_expr, dbg_expr, brk_cond, endless});
+  root->addChildren({brk_view, watch_expr, dbg_expr, brk_cond, endless, c_choices});
   return root;
 }
 

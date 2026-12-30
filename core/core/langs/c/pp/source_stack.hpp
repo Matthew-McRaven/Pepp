@@ -90,7 +90,7 @@ public:
   // Pop the list at the top of the stack. Callers must have read its last token.
   void pop_tokens();
 
-  // Pops exhausted lists first.
+  // Pops exhausted lists first, so the example in C23 6.10.4.4p4 gives 2*9*g.
   InputToken read();
   // The result is valid until the next read or push.
   Token *peek();

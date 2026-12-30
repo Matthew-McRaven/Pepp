@@ -79,6 +79,7 @@ std::vector<Token> Preprocessor::expand_until_eof(std::span<const Token> tokens,
   _sources.push_tokens(_ctx.short_arena().copy_array(std::span<const Token>(list)));
   std::vector<Token> out;
   for (Token *tok = _sources.read().tok; !tok->is_eof(); tok = _sources.read().tok) {
+    // C23 6.10.1p13 leaves a 'defined' produced by a macro undefined. Evaluate it, as GCC does.
     if (mode == ExpansionMode::Conditional && tok->is_ident(PPIdent::Defined))
       tok = read_defined(_ctx, _sources, _macros, *tok);
     else if (try_expand(tok)) continue;

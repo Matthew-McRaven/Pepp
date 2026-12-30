@@ -29,7 +29,7 @@
 namespace pepp::tc::c {
 
 // A token source that applies #pragma pack when the parser fetches it and drops every retained pragma.
-// The parser recognizes no other pragma (C23 6.10.7p1).
+// The parser ignores every other pragma without a warning (C23 6.10.7p1).
 class PragmaFilter {
 public:
   PragmaFilter(Preprocessor &preprocessor, CompileContext &ctx, AlignPackStack &pack)

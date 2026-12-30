@@ -178,6 +178,7 @@ void install_predefined_macros(CompileContext &ctx, MacroTable &macros) {
   using namespace bits;
   const auto &layout = ctx.layout();
   define("__STDC__", "1");
+  // A freestanding implementation may provide only part of the library (C23 5.1.2.1p1).
   define("__STDC_HOSTED__", "0");
   define("__STDC_UTF_16__", "1");
   define("__STDC_UTF_32__", "1");

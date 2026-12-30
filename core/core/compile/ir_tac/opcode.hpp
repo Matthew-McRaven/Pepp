@@ -49,6 +49,7 @@
 namespace pepp::tc::tac {
 
 enum class Opcode : u8 {
+  // Add, Sub, Neg and Mul wrap, also for signed operands, whose overflow C23 6.5p5 leaves undefined.
   Add,
   Sub,
   Neg,
@@ -60,7 +61,7 @@ enum class Opcode : u8 {
   And,
   Or,
   Xor,
-  // Sar, Shr and Shl are undefined for a count of at least the width of the class.
+  // Sar, Shr and Shl are undefined for a count of at least the width of the class (C23 6.5.7p3).
   Sar,
   Shr,
   Shl,
@@ -86,7 +87,7 @@ enum class Opcode : u8 {
   // Allocates the number of bytes of stack memory given by the operand, at the Operation's alignment, and yields the
   // address.
   Alloc,
-  // Copies Operation::size() bytes from the first operand's address to the second's. The regions are disjoint or equal.
+  // Copies size() bytes from the first operand's address to the second's, disjoint or equal (C23 6.5.16.1p3).
   Blit,
   // Fetches the next variadic argument from the argument list pointed to by the operand.
   Vaarg,

@@ -51,6 +51,7 @@ ScannedIdentifier scan_identifier(std::string_view text) noexcept {
   while (length < text.size()) {
     if (is_ident_char(text[length])) ++length;
     else if (const auto ext = read_extended_char(text.substr(length))) {
+      // Accept any normalization form, although C23 6.4.2.1p3 requires Form C.
       const auto is_allowed = length == 0 ? bts::is_xid_start : bts::is_xid_continue;
       if (!ext->code_point || !is_allowed(*ext->code_point)) valid = false;
       has_ucn |= ext->is_ucn, length += ext->length;

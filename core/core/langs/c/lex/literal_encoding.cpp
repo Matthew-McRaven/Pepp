@@ -62,7 +62,7 @@ struct CharRules {
   u64 escape_max, character_max;
   // Size in bytes of the constant's value.
   u8 width;
-  // True when the value packs one byte per character.
+  // True for one byte per character, the first most significant, as in GCC (C23 6.4.4.4p11).
   bool packs;
 };
 

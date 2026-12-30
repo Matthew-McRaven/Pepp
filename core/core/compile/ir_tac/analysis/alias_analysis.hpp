@@ -76,7 +76,8 @@ struct AliasResult {
 };
 
 // The escaped locals of a function, for comparing memory locations. A local is an Alloc result, a byval parameter or an
-// aggregate call result. Any change to the function invalidates the analysis.
+// aggregate call result. Any change to the function invalidates the analysis. Ignores the types of
+// accesses (C23 6.5p7) and restrict (C23 6.7.3.1).
 class AliasAnalysis {
 public:
   // escapes() accepts non-SSA IL, but alias() needs SSA form. alias() tells internal data apart only if passed a

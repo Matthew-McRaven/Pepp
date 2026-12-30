@@ -53,7 +53,8 @@ tac::Ref append_offset_address(FunctionState &state, tac::Ref base, u64 offset);
 // Returns the instructions rounding an address up to a multiple of an alignment. The last one defines the result.
 std::array<tac::Ins, 2> create_align_up(FunctionState &state, tac::Ref address, u32 alignment);
 
-// Appends a blit copying a record or array. A blit has no flags, so the type must not be volatile.
+// Appends a blit copying a record or array with its padding (C23 6.2.6.1p7). A blit has no flags, so the type must not
+// be volatile.
 void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref destination, QualifiedType type,
                            SourceSite site);
 
