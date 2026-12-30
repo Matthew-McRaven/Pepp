@@ -154,7 +154,7 @@ constexpr KeywordEntry keywords[] = {
 static_assert(std::size(keywords) <= std::numeric_limits<u8>::max());
 
 std::optional<Keyword> reserved_keyword(const KeywordEntry &entry, const CompileOptions &options) noexcept {
-  if (options.std >= entry.min_std || (entry.gnu_reserved && options.gnu_keywords))
+  if (options.std >= entry.min_std || (entry.gnu_reserved && options.gnu_mode))
     return entry.kind;
   return std::nullopt;
 }

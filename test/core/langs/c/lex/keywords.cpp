@@ -29,7 +29,7 @@ TEST_CASE("C keyword classification by dialect",
   };
   CompileOptions c89;
   c89.std = LangStandard::C89;
-  c89.gnu_keywords = false;
+  c89.gnu_mode = false;
   CHECK(!classify("constexpr", c89));
   CHECK(!classify("asm", c89));
   CHECK(!classify("typeof", c89));
@@ -55,7 +55,7 @@ TEST_CASE("C keyword classification by dialect",
   CHECK(classify("constexpr", c23) == Keyword::Constexpr);
   CHECK(classify("_Atomic", c23) == Keyword::Atomic);
 
-  c23.gnu_keywords = false;
+  c23.gnu_mode = false;
   CHECK(!classify("asm", c23));
   CHECK(classify("typeof", c23) == Keyword::Typeof);
   CHECK(classify("__thread", c23) == Keyword::ThreadLocal);

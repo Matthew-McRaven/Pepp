@@ -93,7 +93,7 @@ std::optional<CompileOptions> PreprocessorOptions::compile_options() const {
                      // In GCC, -M and -MM imply -w.
                      .suppress_warnings = suppress_warnings || dependencies.replaces_output(),
                      .warnings_as_errors = warnings_as_errors,
-                     .gnu_keywords = std_name.starts_with("gnu")};
+                     .gnu_mode = std_name.starts_with("gnu")};
   for (const auto &dir : quote_dirs) ret.include_dirs.push_back({.path = dir, .quote_only = true});
   for (const auto &dir : include_dirs) ret.include_dirs.push_back({.path = dir});
   for (const auto &dir : system_dirs) ret.include_dirs.push_back({.path = dir, .is_system = true});
