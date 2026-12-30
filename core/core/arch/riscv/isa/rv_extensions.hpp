@@ -30,6 +30,9 @@ namespace riscv {
 enum class Extensions : u32 {
   None = 0,
   I = 1 << 0,
+  M = 1 << 1,
+  // The multiplications of M. A set with M must also have Zmmul.
+  Zmmul = 1 << 2,
 };
 consteval void is_bitflags(Extensions);
 
@@ -39,6 +42,7 @@ struct ExtensionInfo {
   u8 major, minor;
 };
 
+// Returns the extensions accepted by parse_isa_string().
 std::span<const ExtensionInfo> supported_extensions();
 
 enum class IsaStringErrorCode : u8 {

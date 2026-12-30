@@ -36,7 +36,7 @@ struct TargetTransformInfo {
   std::array<u8, 9> max_mul_adds = {};
 };
 
-// Returns zeros, meaning unknown costs, for a non-Pep architecture.
+// Each unknown cost is 0 (e.g., the address costs of RISC-V).
 TargetTransformInfo find_target_transform_info(const Subtarget &subtarget);
 
 } // namespace pepp::tc

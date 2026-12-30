@@ -46,6 +46,8 @@ struct ClassSet {
   }
 };
 
+inline constexpr ClassSet integer_classes{.i16 = true, .i32 = true, .i64 = true};
+
 // Returns the size in bytes.
 constexpr u8 size_of(ValueClass cls) noexcept {
   switch (cls) {

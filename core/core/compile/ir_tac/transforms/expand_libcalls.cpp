@@ -17,19 +17,14 @@
 #include "core/compile/ir_tac/transforms/expand_libcalls.hpp"
 #include <algorithm>
 #include <array>
+#include <stdexcept>
 #include "core/compile/ir_tac/function.hpp"
+#include "core/compile/ir_tac/legalize_action.hpp"
 #include "core/compile/ir_tac/module.hpp"
 #include "core/compile/ir_tac/runtime_libcalls.hpp"
 
 namespace pepp::tc::tac {
 namespace {
-// The backend expands a constant shift inline.
-bool is_constant_shift(const Function &fn, const Ins &ins) {
-  const Opcode opcode = ins.op.opcode;
-  return (opcode == Opcode::Shl || opcode == Opcode::Sar || opcode == Opcode::Shr) &&
-         integer_constant(fn, ins.args[1]).has_value();
-}
-
 // Declares the function unless the module already has it.
 void declare(Module &module, bts::StringID name, const Signature &signature) {
   const auto has_name = [&](const auto &entry) { return entry.name == name; };
@@ -39,13 +34,15 @@ void declare(Module &module, bts::StringID name, const Signature &signature) {
 }
 
 void expand(Module &module, Function &fn) {
+  const ValueClass count_class = integer_class(module.subtarget.layout, IntKind::Int).value();
   for (Block *block : fn.blocks)
     for (Ins &ins : block->ins) {
+      if (operation_action(module.subtarget, fn, ins) != LegalizeAction::LibCall) continue;
       const Libcall *libcall = find_libcall(ins.op.opcode);
-      if (!libcall || !is_integer(ins.cls) || is_constant_shift(fn, ins)) continue;
+      if (!libcall) throw std::logic_error("expand_libcalls: compiler-rt has no function for the operation");
       const bts::StringID symbol = module.names.intern(libcall_name(*libcall, ins.cls));
       const AbiParam param{.type = data_type_of(ins.cls)};
-      const AbiParam count{.type = data_type_of(ValueClass::I16)};
+      const AbiParam count{.type = data_type_of(count_class)};
       std::array<AbiParam, 2> params{param, libcall->is_shift ? count : param};
       const Signature signature{.params = params, .result = param};
       declare(module, symbol, signature);

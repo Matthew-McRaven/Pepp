@@ -17,6 +17,7 @@
 
 #include "core/compile/target/target_transform_info.hpp"
 #include "core/compile/target/subtarget.hpp"
+#include "core/math/bitmanip/enums.hpp"
 
 namespace pepp::tc {
 namespace {
@@ -26,6 +27,13 @@ constexpr TargetTransformInfo pep_target_transform_info{
     .index_load_cost = 1,
     .max_mul_adds = {0, 0, 3, 0, 1},
 };
+
+TargetTransformInfo riscv_target_transform_info(riscv::Extensions extensions) {
+  using namespace bits;
+  // GCC 15.2's limits at -O2. Without mul, GCC expands every 32-bit multiplier, using at most 15 adds.
+  if (any(extensions & riscv::Extensions::Zmmul)) return {.max_mul_adds = {0, 0, 0, 0, 1, 0, 0, 0, 1}};
+  return {.max_mul_adds = {0, 0, 0, 0, 15, 0, 0, 0, 3}};
+}
 } // namespace
 
 TargetTransformInfo find_target_transform_info(const Subtarget &subtarget) {
@@ -33,6 +41,7 @@ TargetTransformInfo find_target_transform_info(const Subtarget &subtarget) {
   case Architecture::PEP8: [[fallthrough]];
   case Architecture::PEP9: [[fallthrough]];
   case Architecture::PEP10: return pep_target_transform_info;
+  case Architecture::RISCV: return riscv_target_transform_info(subtarget.extensions);
   default: return {};
   }
 }

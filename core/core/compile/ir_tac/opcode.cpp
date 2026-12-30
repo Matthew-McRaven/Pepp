@@ -50,7 +50,6 @@ namespace {
 using enum OperandConstraint;
 using namespace bits;
 constexpr ClassSet all_classes{.i16 = true, .i32 = true, .i64 = true, .f32 = true, .f64 = true};
-constexpr ClassSet integer_classes{.i16 = true, .i32 = true, .i64 = true};
 constexpr ClassSet float_classes{.f32 = true, .f64 = true};
 // Ext rejects F32, the narrowest floating-point class.
 constexpr ClassSet all_but_f32{.i16 = true, .i32 = true, .i64 = true, .f64 = true};

@@ -18,6 +18,7 @@
 #include "core/compile/ir_tac/transforms/expand_libcalls.hpp"
 #include <catch/catch.hpp>
 #include "../run_pass.hpp"
+#include "core/langs/tac/printer.hpp"
 
 TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc::tac;
@@ -29,4 +30,17 @@ TEST_CASE("IL libcall expansion", "[scope:core][scope:core.compile][kind:unit][a
   CHECK(module.declarations.size() == 10);
   expand_libcalls(module);
   CHECK(module.declarations.size() == 10);
+
+  // The count of a RISC-V shift is an i32.
+  Module rv32;
+  parse_module(R"(target rv32
+define @f(%a: i64, %b: i32) -> i64 {
+^start:
+  %shift = shl %a, %b : (i64, i32) -> i64
+  ret %shift
+}
+)",
+               rv32, sources);
+  expand_libcalls(rv32);
+  CHECK(to_string(rv32, sources).contains("call @__ashldi3(%a, %b) : (i64, i32) -> i64"));
 }

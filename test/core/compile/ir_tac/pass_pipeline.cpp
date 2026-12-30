@@ -50,7 +50,8 @@ TEST_CASE("IL optimization, legalization and codegen preparation passes",
   const auto codegen =
       build_codegen_pipeline(OptimizationLevel::O1, pep10_data_layout(), {.disabled = {Pass::SinkAddresses}});
   CHECK_FALSE(std::ranges::contains(codegen, Pass::SinkAddresses));
-  CHECK(legalization_passes(pep10_data_layout()) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
+  for (const auto &target : {pep10_data_layout(), rv32_data_layout()})
+    CHECK(legalization_passes(target) == std::vector{Pass::StrengthReduction, Pass::ExpandLibcalls});
   CHECK(codegen_prepare_passes(OptimizationLevel::O0, pep10_data_layout()) ==
         std::vector{Pass::LowerSwitches, Pass::DestructSSA, Pass::SimplifyJumps, Pass::PlaceBlocks});
   CHECK(codegen_prepare_passes(OptimizationLevel::O1, pep10_data_layout()).front() == Pass::SinkAddresses);
