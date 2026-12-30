@@ -134,7 +134,10 @@ struct Apply {
     const auto field = relocated_field(paired.rel);
     if (!field) return field.error();
     else if (!paired.pair.symbol) return RelocationCode::NoSymbolAddress;
-    const auto low = static_cast<u32>(pc_relative(paired.pair));
+    const i64 relative = pc_relative(paired.pair), sum = relative + paired.rel.addend;
+    // GCC writes nonzero addends, against the psABI. As in GNU ld, reject an addend needing a different auipc.
+    if (riscv::hi20(sum) != riscv::hi20(relative)) return RelocationCode::Truncated;
+    const auto low = static_cast<u32>(sum);
     if (static_cast<RV>(paired.rel.type) == RV::R_RISCV_PCREL_LO12_I)
       patch<riscv::InstructionI>(*field, [low](auto &insn) { insn.imm = low; });
     else patch<riscv::InstructionS>(*field, [low](auto &insn) { insn.set_imm(low); });
@@ -233,10 +236,9 @@ std::optional<pepp::link::RelocationKey> pepp::link::paired_key(bts::ElfMachineT
   const auto type = static_cast<RV>(rel.type);
   if (machine != bts::ElfMachineType::EM_RISCV || !rel.symbol) return std::nullopt;
   else if (type != R_RISCV_PCREL_LO12_I && type != R_RISCV_PCREL_LO12_S) return std::nullopt;
-  // S + A is the address of an auipc in this section, whose R_RISCV_PCREL_HI20 supplies the value.
-  const u64 sa = absolute(rel);
-  if (sa < address) return std::nullopt;
-  return RelocationKey{sa - address, bits::to_underlying(R_RISCV_PCREL_HI20)};
+  // S is the address of an auipc in this section, whose R_RISCV_PCREL_HI20 supplies the value.
+  if (*rel.symbol < address) return std::nullopt;
+  return RelocationKey{*rel.symbol - address, bits::to_underlying(R_RISCV_PCREL_HI20)};
 }
 
 std::optional<pepp::link::RelocationCode>

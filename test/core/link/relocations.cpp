@@ -98,8 +98,8 @@ TEST_CASE("apply_relocation RISC-V", "[scope:core][scope:core.link][kind:unit][a
         0xE7, 0x80, 0x00, 0x00, // jalr x1, (x1)
     };
     const auto high = rel(8, R_RISCV_PCREL_HI20, 0x3000);
-    const auto store = rel(16, R_RISCV_PCREL_LO12_S, 0x1000, 8);
-    // S + A of an R_RISCV_PCREL_LO12_S is its auipc's address, which is 8 bytes into the section.
+    const auto store = rel(16, R_RISCV_PCREL_LO12_S, 0x1008, 4);
+    // S of an R_RISCV_PCREL_LO12_S is its auipc's address, which is 8 bytes into the section.
     const auto key = paired_key(ElfMachineType::EM_RISCV, 0x1000, store);
     REQUIRE(key.has_value());
     CHECK(key->offset == high.offset);
@@ -130,7 +130,7 @@ TEST_CASE("apply_relocation RISC-V", "[scope:core][scope:core.link][kind:unit][a
         0xEF, 0x10, 0x00, 0x00, // jal ra, 0x2004
         0x97, 0x20, 0x00, 0x00, // auipc ra, 0x2
         0x03, 0xA1, 0x80, 0xFF, // lw sp, -8(ra) # 0x3000
-        0x23, 0xAC, 0x20, 0xFE, // sw sp, -8(ra)
+        0x23, 0xAE, 0x20, 0xFE, // sw sp, -4(ra)
         0xB7, 0x61, 0x34, 0x12, // lui gp, 0x12346
         0x93, 0x81, 0x01, 0x80, // addi gp, gp, -2048 # 0x12345800
         0xE4, 0xF8, 0xFF, 0xFF, // 0x900 - 0x101c
@@ -154,6 +154,8 @@ TEST_CASE("apply_relocation RISC-V", "[scope:core][scope:core.link][kind:unit][a
         // The R_RISCV_PCREL_HI20 has no address, so neither does its R_RISCV_PCREL_LO12_I.
         high,
         PairedRelocation{rel(16, R_RISCV_PCREL_LO12_I, 0x100C), high},
+        // An addend of 0x800 carries into the upper 20 bits, which the auipc holds.
+        PairedRelocation{rel(16, R_RISCV_PCREL_LO12_I, 0x100C, 0x800), rel(12, R_RISCV_PCREL_HI20, 0x100C)},
         rel(20, R_RISCV_ALIGN, 0),
         rel(26, R_RISCV_LO12_I, 0),
     };
@@ -163,6 +165,7 @@ TEST_CASE("apply_relocation RISC-V", "[scope:core][scope:core.link][kind:unit][a
                                                    {Unpaired, 8},
                                                    {NoSymbolAddress, 12},
                                                    {NoSymbolAddress, 16},
+                                                   {Truncated, 16},
                                                    {UnsupportedType, 20},
                                                    {BadOffset, 26}});
   }

@@ -413,7 +413,7 @@ addi x1, x1, %lo(data + 8)
 sw x1, %lo(data)(x2)
 .Lhi: auipc x1, %pcrel_hi(data)
 addi x1, x1, %pcrel_lo(.Lhi)
-sw x1, %pcrel_lo(.Lhi)(x2)
+sw x1, %pcrel_lo(.Lhi+4)(x2)
 .word ext
 lui x1, %hi(k)
 .Lunused: nop
@@ -429,10 +429,14 @@ data: .word 0)");
     };
     // A constant (k) generates no relocations
     const std::vector<Expected> expected{
-        {0, R_RISCV_BRANCH, ".Lhi", 0},      {4, R_RISCV_JAL, "ext", 4},
-        {8, R_RISCV_HI20, "data", 0},        {12, R_RISCV_LO12_I, "data", 8},
-        {16, R_RISCV_LO12_S, "data", 0},     {20, R_RISCV_PCREL_HI20, "data", 0},
-        {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0}, {28, R_RISCV_PCREL_LO12_S, ".Lhi", 0},
+        {0, R_RISCV_BRANCH, ".Lhi", 0},
+        {4, R_RISCV_JAL, "ext", 4},
+        {8, R_RISCV_HI20, "data", 0},
+        {12, R_RISCV_LO12_I, "data", 8},
+        {16, R_RISCV_LO12_S, "data", 0},
+        {20, R_RISCV_PCREL_HI20, "data", 0},
+        {24, R_RISCV_PCREL_LO12_I, ".Lhi", 0},
+        {28, R_RISCV_PCREL_LO12_S, ".Lhi", 4},
         {32, R_RISCV_32, "ext", 0},
     };
     const auto &relocations = result.code.relocations.at(0);
@@ -449,7 +453,7 @@ data: .word 0)");
     CHECK((word(result, 0) >> 25 == 0 && ((word(result, 0) >> 7) & 0x1F) == 20));     // B-type, .Lhi is 20 ahead
     CHECK(word(result, 20) >> 12 == 2);                                               // U-type imm
     CHECK(word(result, 24) >> 20 == 0x800);                                           // I-type imm[11:0]
-    CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 0)); // S-type imm[11:5], imm[4:0]
+    CHECK((word(result, 28) >> 25 == 0x40 && ((word(result, 28) >> 7) & 0x1F) == 4)); // S-type imm[11:5], imm[4:0]
   }
   SECTION("Local labels are removed unless they are a target of a relocation") {
     auto written =

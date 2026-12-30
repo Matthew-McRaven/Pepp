@@ -411,11 +411,12 @@ constexpr auto fixup_rules = std::to_array<FixupRule>({
     {IRFormat::U, {call_of_constant_plus_symbol, "%call_plt"}, RV::R_RISCV_CALL_PLT},
     {IRFormat::I, {call_of_symbol, "%lo"}, RV::R_RISCV_LO12_I},
     {IRFormat::I, {call_of_constant_plus_symbol, "%lo"}, RV::R_RISCV_LO12_I},
-    // %pcrel symbol is the address of the initial auipc containing %pcrel_hi.
     {IRFormat::I, {call_of_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_I},
+    {IRFormat::I, {call_of_constant_plus_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_I},
     {IRFormat::S, {call_of_symbol, "%lo"}, RV::R_RISCV_LO12_S},
     {IRFormat::S, {call_of_constant_plus_symbol, "%lo"}, RV::R_RISCV_LO12_S},
     {IRFormat::S, {call_of_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_S},
+    {IRFormat::S, {call_of_constant_plus_symbol, "%pcrel_lo"}, RV::R_RISCV_PCREL_LO12_S},
     // Only a word may hold an address, while any data may hold a difference.
     {IRFormat::Word, symbol_pattern, RV::R_RISCV_32},
     {IRFormat::Word, constant_plus_symbol_pattern, RV::R_RISCV_32},
@@ -509,10 +510,10 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
     return static_cast<u32>(symbol.symbol->value->value()() + symbol.addend - from);
   };
   switch (type) {
-  // The linker computes a %pcrel_lo from its auipc's %pcrel_hi, so the symbol must be such an auipc.
+  // The symbol must address the auipc holding the %pcrel_hi, since the linker adds the constant to its value.
   case R_RISCV_PCREL_LO12_I: [[fallthrough]];
   case R_RISCV_PCREL_LO12_S: {
-    const auto auipc = target.symbol->is_undefined() ? 0 : target.symbol->value->value()() + target.addend;
+    const auto auipc = target.symbol->is_undefined() ? 0 : target.symbol->value->value()();
     const auto hi = target.symbol->is_undefined() ? std::nullopt : pcrel_hi_value(auipc);
     if (!hi) {
       const auto message =
@@ -520,7 +521,7 @@ std::optional<u32> pepp::tc::asmb_riscv::ObjectVisitor::fixup_value(const Machin
       diag.add_message(line.location, message, Severity::Error);
       return std::nullopt;
     }
-    return known(*hi) ? distance(*hi, auipc) & 0xFFF : 0;
+    return known(*hi) ? (distance(*hi, auipc) + target.addend) & 0xFFF : 0;
   }
   case R_RISCV_CALL_PLT: [[fallthrough]];
   case R_RISCV_PCREL_HI20: return known(target) ? riscv::hi20(distance(target, address)) : 0;
