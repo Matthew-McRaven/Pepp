@@ -112,11 +112,13 @@ std::vector<AddressedIO> MMIONoteReader<B, E>::declarations() const {
       return static_cast<u16>(entry.st_shndx) != 0 && bits::until_nul(reader.get_symbol_name(entry)) == name;
     });
     if (symbol == symbols.end()) continue;
-    const u16 value = static_cast<u16>((*symbol).st_value), size = static_cast<u16>((*symbol).st_size);
+    const u16 value = static_cast<u16>((*symbol).st_value);
+    const pepp::bts::word<B> size = (*symbol).st_size;
+    const u16 last = static_cast<u16>(value + (size ? size - 1 : 0));
     AddressedIO io{{.name = std::string(name), .type = IO::Type::kInput}, value, value};
     switch (static_cast<MMIONoteType>(static_cast<u32>(note.type))) {
-    case MMIONoteType::Input: io.type = IO::Type::kInput, io.maxOffset = value + (size ? size - 1 : 0); break;
-    case MMIONoteType::Output: io.type = IO::Type::kOutput, io.maxOffset = value + (size ? size - 1 : 0); break;
+    case MMIONoteType::Input: io.type = IO::Type::kInput, io.maxOffset = last; break;
+    case MMIONoteType::Output: io.type = IO::Type::kOutput, io.maxOffset = last; break;
     // An IDE controller has 8 bytes of registers.
     case MMIONoteType::IDE: io.type = IO::Type::kIDE, io.maxOffset = value + 7; break;
     default: continue;
