@@ -99,6 +99,10 @@ Predicate swapped_predicate(Predicate predicate) noexcept { return table[std::to
 
 bool is_equality(Predicate predicate) noexcept { return predicate == Predicate::Eq || predicate == Predicate::Ne; }
 
+bool is_gt(Predicate predicate) noexcept { return predicate == Predicate::Sgt || predicate == Predicate::Ugt; }
+
+bool is_le(Predicate predicate) noexcept { return predicate == Predicate::Sle || predicate == Predicate::Ule; }
+
 std::optional<Predicate> inverse_predicate(Predicate predicate) noexcept {
   const Predicate ret = table[std::to_underlying(predicate)].inverse;
   if (ret == Predicate::None) return std::nullopt;

@@ -185,7 +185,7 @@ tac::Predicate select_wide_comparison(const VirtRegMap &vrm, MachineIRBuilder &b
                                       tac::ProgramPoint point) {
   using enum tac::Predicate;
   // Swap the operands of ugt, ule, sgt and sle, since each tests two flags while its swapped predicate tests one.
-  if (predicate == Ugt || predicate == Ule || predicate == Sgt || predicate == Sle) {
+  if (tac::is_gt(predicate) || tac::is_le(predicate)) {
     std::swap(left, right);
     predicate = tac::swapped_predicate(predicate);
   }

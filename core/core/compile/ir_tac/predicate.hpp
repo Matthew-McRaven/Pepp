@@ -58,6 +58,10 @@ std::optional<Predicate> find_predicate(std::string_view name) noexcept;
 Predicate swapped_predicate(Predicate predicate) noexcept;
 // Returns true for eq and ne.
 bool is_equality(Predicate predicate) noexcept;
+// Returns true for sgt and ugt.
+bool is_gt(Predicate predicate) noexcept;
+// Returns true for sle and ule.
+bool is_le(Predicate predicate) noexcept;
 // Returns the negation of the predicate (e.g., sge for slt), or nullopt for None, ge, gt, le and lt.
 std::optional<Predicate> inverse_predicate(Predicate predicate) noexcept;
 
