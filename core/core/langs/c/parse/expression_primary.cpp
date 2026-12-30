@@ -189,9 +189,10 @@ Expression identifier_reference(const Token &token, ParserState &parser) {
   else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)
     throw error_at(ParseErrorCode::AppearsInOwnInitializer, token);
   else if (object) return reference_to(object->type, ValueCategory::LValue, token, token.ident_id(), *identifier);
-  else if (const auto *function = std::get_if<FunctionName>(identifier))
+  else if (const auto *function = std::get_if<FunctionName>(identifier)) {
+    if (function->linkage == Linkage::Internal) parser.symbols.record_internal_function_use(token.ident_id());
     return reference_to(function->type, ValueCategory::FunctionDesignator, token, token.ident_id(), *identifier);
-  else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
+  } else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
     return Expression{constant->type, ValueCategory::RValue, token,
                       EnumerationConstant{token.ident_id(), constant->value}};
   else throw error_at(ParseErrorCode::TypedefAsExpression, token);

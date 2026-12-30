@@ -101,6 +101,12 @@ public:
   void record_inline_static(const InlineStatic &candidate);
   // Returns the candidates in the order recorded.
   std::span<const InlineStatic> inline_statics() const;
+  // C23 6.9p3 requires a definition of each function recorded.
+  void record_internal_function_use(IdentID function);
+  // Returns each use in the order recorded, so a function may appear twice.
+  std::span<const IdentID> internal_function_uses() const;
+  // Keep only the first uses, since C23 6.9p3 exempts some operands (e.g., of 'sizeof').
+  void truncate_internal_function_uses(std::size_t count);
 
   // Returns the latest variably modified name still in scope, or null. The pointer stays valid after the scope closes.
   const VariablyModifiedName *innermost_variably_modified() const;
@@ -124,6 +130,7 @@ private:
   // The keys of _external_scope, in the order added.
   std::vector<IdentID> _names_with_linkage;
   std::vector<InlineStatic> _inline_statics;
+  std::vector<IdentID> _internal_function_uses;
   std::deque<VariablyModifiedName> _variably_modified_names;
   // The latest variably modified name in scope in each open scope, outermost first. Null if there is none.
   std::vector<const VariablyModifiedName *> _innermost_variably_modified;

@@ -80,6 +80,12 @@ void ScopedSymbolTable::record_inline_static(const InlineStatic &candidate) { _i
 
 std::span<const InlineStatic> ScopedSymbolTable::inline_statics() const { return _inline_statics; }
 
+void ScopedSymbolTable::record_internal_function_use(IdentID function) { _internal_function_uses.push_back(function); }
+
+std::span<const IdentID> ScopedSymbolTable::internal_function_uses() const { return _internal_function_uses; }
+
+void ScopedSymbolTable::truncate_internal_function_uses(std::size_t count) { _internal_function_uses.resize(count); }
+
 const VariablyModifiedName *ScopedSymbolTable::innermost_variably_modified() const {
   return _innermost_variably_modified.empty() ? nullptr : _innermost_variably_modified.back();
 }

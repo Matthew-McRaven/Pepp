@@ -47,14 +47,9 @@ Expression size_of_operand(const Token &keyword, const Expression &operand, Comp
     return sizeof_alignof_expression(keyword, operand.type, ctx.long_arena().make<Expression>(operand), nullptr, ctx);
 }
 
-} // namespace
-
-bool is_sizeof_alignof(const Token &token, const CompileContext &ctx) {
-  const auto keyword = keyword_at(token, ctx);
-  return keyword == Keyword::Sizeof || keyword == Keyword::Alignof;
-}
-
-Expression parse_sizeof_alignof_expression(ParserState &parser) {
+// Returns the 'sizeof' or 'alignof' expression, keeping the uses of functions in its operand. The next token must be
+// the keyword.
+Expression parse_keyword_and_operand(ParserState &parser) {
   const Token &keyword = parser.tokens.advance();
   if (starts_parenthesized_type_name(parser.tokens, parser.ctx, parser.symbols)) {
     if (keyword_at(keyword, parser.ctx) == Keyword::Alignof) {
@@ -72,6 +67,21 @@ Expression parse_sizeof_alignof_expression(ParserState &parser) {
     throw missing_syntax(ParseErrorCode::ExpectedTypeName, parser.tokens);
   const auto operand = parse_unary_expression(parser);
   return size_of_operand(keyword, operand, parser.ctx);
+}
+
+} // namespace
+
+bool is_sizeof_alignof(const Token &token, const CompileContext &ctx) {
+  const auto keyword = keyword_at(token, ctx);
+  return keyword == Keyword::Sizeof || keyword == Keyword::Alignof;
+}
+
+Expression parse_sizeof_alignof_expression(ParserState &parser) {
+  const std::size_t use_count = parser.symbols.internal_function_uses().size();
+  const Expression ret = parse_keyword_and_operand(parser);
+  // C23 6.9p3 requires no definition of a function used in an operand of constant size.
+  if (std::get<SizeofAlignofExpression>(ret.node).value) parser.symbols.truncate_internal_function_uses(use_count);
+  return ret;
 }
 
 } // namespace pepp::tc::c

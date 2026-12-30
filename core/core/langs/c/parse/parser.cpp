@@ -16,15 +16,19 @@
  */
 
 #include "core/langs/c/parse/parser.hpp"
+#include <algorithm>
 #include <span>
 #include <variant>
 #include <vector>
+#include "core/langs/c/context.hpp"
+#include "core/langs/c/diagnostic.hpp"
 #include "core/langs/c/parse/declaration.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
 #include "core/langs/c/parse/parser_error.hpp"
 #include "core/langs/c/parse/parser_state.hpp"
 #include "core/langs/c/parse/recovery.hpp"
 #include "core/langs/c/types/builtin_function.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
 
@@ -98,6 +102,17 @@ void Parser::report_undefined_inline_functions() {
   }
 }
 
+void Parser::report_undefined_internal_functions() {
+  const auto uses = _symbols.internal_function_uses();
+  for (const IdentID name : _symbols.names_with_linkage()) {
+    const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
+    if (function && function->linkage == Linkage::Internal && !function->is_defined &&
+        std::ranges::contains(uses, name))
+      report_diagnostic(_ctx, function->site, Severity::Warning,
+                        fmt::format("'{}' used but never defined", _ctx.idents().text(name)));
+  }
+}
+
 void Parser::report_inline_statics() {
   for (const auto &[name, site] : _symbols.inline_statics()) {
     const auto *function = std::get_if<FunctionName>(_symbols.lookup_external_scope(name));
@@ -132,6 +147,7 @@ TranslationUnit Parser::parse_translation_unit() {
   while (const auto declaration = next_declaration()) declarations.push_back(*declaration);
   auto implied = tentative_definitions();
   report_undefined_inline_functions();
+  report_undefined_internal_functions();
   report_inline_statics();
   mark_inline_definitions(declarations);
   apply_redeclarations(declarations);

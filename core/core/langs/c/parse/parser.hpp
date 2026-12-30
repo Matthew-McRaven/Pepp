@@ -41,6 +41,9 @@ public:
   // Report each inline function with external linkage that has no definition (C23 6.7.4p7). Call once, after
   // next_declaration returns nullopt.
   void report_undefined_inline_functions();
+  // Warn of each function with internal linkage that is used in an expression and never defined (C23 6.9p3). Call once,
+  // after next_declaration returns nullopt.
+  void report_undefined_internal_functions();
   // Report each modifiable static object in a definition that is still an inline definition at the end of the unit (C23
   // 6.7.4p3), since a later declaration can make it external. Call once, after next_declaration returns nullopt.
   void report_inline_statics();
