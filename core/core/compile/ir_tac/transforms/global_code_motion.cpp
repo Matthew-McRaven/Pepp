@@ -46,71 +46,12 @@
 #include "core/compile/ir_tac/analysis/use_def_lists.hpp"
 #include "core/compile/ir_tac/code_motion.hpp"
 #include "core/compile/ir_tac/pass_context.hpp"
+#include "core/compile/ir_tac/transforms/eliminate_dead_code.hpp"
 #include "core/compile/ir_tac/traversal.hpp"
 #include "core/ds/dynamic_bitset.hpp"
 
 namespace pepp::tc::tac {
 namespace {
-
-// Returns a bit set indexed by TmpID, marking each temporary needed by a terminator or a non-removable instruction.
-bts::DynamicBitset find_used(const Function &fn, const ControlFlowGraph &cfg, const UseDefLists &lists) {
-  bts::DynamicBitset used(fn.tmps.size());
-  std::vector<TmpID> work;
-  const auto mark_used = [&](Ref ref) {
-    if (ref.is_tmp() && !used.test(ref.index)) {
-      used.set(ref.index);
-      work.push_back(ref.tmp_id());
-    }
-  };
-  if (const Block *entry = fn.entry())
-    for (const TmpID param : entry->params) mark_used(Ref::tmp(param));
-  for (const Block *block : fn.blocks) {
-    for (const Ins &ins : block->ins)
-      if (!is_removable(ins)) for_each_operand(fn, ins, mark_used);
-    mark_used(block->terminator.arg);
-  }
-  // Indexed by TmpID. The position of each block parameter in its block.
-  std::vector<u32> param_indexes(fn.tmps.size());
-  for (const Block *block : fn.blocks)
-    for (u32 i = 0; i < block->params.size(); ++i) param_indexes[block->params[i].value] = i;
-  while (!work.empty()) {
-    const TmpID tmp = work.back();
-    work.pop_back();
-    if (const Ins *ins = lists.def_ins(tmp)) for_each_operand(fn, *ins, mark_used);
-    else if (const Block *block = lists.def_block(tmp))
-      for (const IncomingEdge &edge : cfg.incoming_edges(block))
-        mark_used(edge.incoming_value(param_indexes[tmp.value]));
-  }
-  return used;
-}
-
-struct RemovalCounts {
-  u64 instructions = 0;
-  u64 params = 0;
-};
-
-// Removes the unused parameters, their arguments, and the unused removable instructions.
-RemovalCounts eliminate_dead_code(Function &fn) {
-  const ControlFlowGraph cfg(fn);
-  const bts::DynamicBitset used = find_used(fn, cfg, UseDefLists(fn));
-  const auto is_unused = [&](TmpID tmp) { return !used.test(tmp.value); };
-  // Compact the arguments before erasing any parameter, since argument i belongs to parameter i.
-  for (Block *block : fn.blocks)
-    for (BlockCall &successor : block->terminator.successors) {
-      const std::vector<TmpID> &params = successor.block->params;
-      std::size_t kept = 0;
-      for (std::size_t i = 0; i < params.size(); ++i)
-        if (!is_unused(params[i])) successor.args[kept++] = successor.args[i];
-      successor.args.resize(kept);
-    }
-  RemovalCounts ret;
-  for (Block *block : fn.blocks) {
-    ret.params += std::erase_if(block->params, is_unused);
-    ret.instructions += std::erase_if(
-        block->ins, [&](const Ins &ins) { return ins.to && is_removable(ins) && is_unused(ins.to.tmp_id()); });
-  }
-  return ret;
-}
 
 GlobalSchedule schedule_function(const Function &fn) {
   const ControlFlowGraph cfg(fn);
