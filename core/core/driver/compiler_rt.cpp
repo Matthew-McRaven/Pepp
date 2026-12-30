@@ -45,10 +45,9 @@ namespace {
 
 using Files = bts::FilesystemProvider;
 
-// TODO: build all of libc once Linux has stdout, and all of compiler-rt once the back end supports 64-bit integers.
+// TODO: build all of compiler-rt once the back end supports 64-bit integers.
 bool is_supported_by_riscv(std::string_view library, std::string_view stem) {
-  if (library == "compiler-rt") return stem.ends_with("si3") || stem.ends_with("si4");
-  return stem == "abort" || stem == "exit";
+  return library != "compiler-rt" || stem.ends_with("si3") || stem.ends_with("si4");
 }
 
 // Returns the path of the source file for each stem.
@@ -60,8 +59,12 @@ std::map<std::string, std::string> source_paths(const Files &files, const std::s
         ret.insert_or_assign(file.stem().string(), path);
   };
   add(library, ".c");
+  // A file for the target replaces the generic one of the same name.
   if (arch == Architecture::PEP10) add(library + "/pep10", ".pep");
-  else std::erase_if(ret, [&](const auto &source) { return !is_supported_by_riscv(library, source.first); });
+  else {
+    add(library + "/riscv", ".c");
+    std::erase_if(ret, [&](const auto &source) { return !is_supported_by_riscv(library, source.first); });
+  }
   return ret;
 }
 

@@ -33,3 +33,8 @@ _start: lw      a0, 0(sp)
 _exit:  li      a7, 94          # exit_group
         ecall
         .size   _exit, . - _exit
+        .globl  _write
+_write: li      a7, 64          # write
+        ecall
+        ret
+        .size   _write, . - _write
