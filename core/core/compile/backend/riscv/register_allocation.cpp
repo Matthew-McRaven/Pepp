@@ -202,7 +202,8 @@ private:
     _on_exit[block.id] = map;
     block.terminator.arg = allocated(map, block.terminator.arg);
     block.terminator.rhs = allocated(map, block.terminator.rhs);
-    if (block.terminator.op == TerminatorOp::Ret && block.terminator.arg) map.reserve(block.terminator.arg.reg_id());
+    if (block.terminator.op == TerminatorOp::Ret)
+      for_each_operand(block.terminator, [&](Ref ref) { map.reserve(ref.reg_id()); });
 
     const std::vector<Ins> old = std::exchange(block.ins, {});
     // In reverse order.

@@ -27,8 +27,8 @@ struct StackSlot {
   // In bytes.
   u64 size;
   u32 alignment;
-  // Set if the caller placed the object (e.g., an argument). Counts bytes from the stack pointer on entry.
-  std::optional<u32> caller_offset = {};
+  // The offset from sp on entry of an object placed by the calling convention (e.g., an argument).
+  std::optional<i32> entry_offset = {};
 };
 
 // An address used as an instruction operand.

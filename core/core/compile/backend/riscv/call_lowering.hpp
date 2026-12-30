@@ -16,12 +16,12 @@
  */
 #pragma once
 
-#include "core/compile/ir_tac/function.hpp"
+#include "core/compile/ir_tac/module.hpp"
 
 namespace pepp::tc::backend::riscv {
 
-// Passes arguments and results in registers and stack slots, like LLVM's CallLowering. Leaves machine SSA form. Throws
-// std::runtime_error for a variadic definition, and as check_word() does.
-void lower_calls(tac::Function &fn);
+// Lowers calls, arguments, returns, blit and vastart, like LLVM's CallLowering. The result is in machine SSA form.
+// Throws as locate_arguments() does.
+void lower_calls(tac::Function &fn, tac::Module &module);
 
 } // namespace pepp::tc::backend::riscv

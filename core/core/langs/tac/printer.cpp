@@ -420,7 +420,7 @@ std::vector<std::string> named_params(const Printer &printer) {
 // Returns text such as [[8, 4], [4, 4, 0]].
 std::string stack_slot_list(std::span<const StackSlot> slots) {
   const auto text = [](const StackSlot &slot) {
-    const auto offset = slot.caller_offset ? fmt::format(", {}", *slot.caller_offset) : std::string{};
+    const auto offset = slot.entry_offset ? fmt::format(", {}", *slot.entry_offset) : std::string{};
     return fmt::format("[{}, {}{}]", slot.size, slot.alignment, offset);
   };
   return fmt::format("[{}]", fmt::join(slots | std::views::drop(1) | std::views::transform(text), ", "));

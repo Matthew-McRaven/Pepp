@@ -170,19 +170,19 @@ void Parser::parse_stack_slots(Function &fn) {
   expect_punct(Punct::RBrack);
 }
 
-u32 Parser::parse_slot_bytes() {
+template <std::integral T> T Parser::parse_slot_bytes() {
   const Token &next = _cursor.peek();
-  if (next.category != TokenCategory::IntegerConstant || next.value > std::numeric_limits<u32>::max())
+  if (next.category != TokenCategory::IntegerConstant || !std::in_range<T>(static_cast<i64>(next.value)))
     throw missing(NullaryError::SlotBytes_Expected);
-  return static_cast<u32>(_cursor.advance().value);
+  return static_cast<T>(_cursor.advance().value);
 }
 
 StackSlot Parser::parse_stack_slot() {
   expect_punct(Punct::LBrack);
-  StackSlot ret{.size = parse_slot_bytes()};
+  StackSlot ret{.size = parse_slot_bytes<u32>()};
   expect_punct(Punct::Comma);
   ret.alignment = parse_alignment();
-  if (match_punct(Punct::Comma)) ret.caller_offset = parse_slot_bytes();
+  if (match_punct(Punct::Comma)) ret.entry_offset = parse_slot_bytes<i32>();
   expect_punct(Punct::RBrack);
   return ret;
 }
@@ -444,6 +444,8 @@ void Parser::parse_terminator(Body &body, Block *block) {
     // Only an attribute dictionary, the closing brace or a block can follow a ret without an operand.
     terminator.arg =
         operand_ref(body, parse_operand(), promoted_class(body.fn.signature.result.type, _module.subtarget.layout));
+    if (is_machine_form(_module.form) && match_punct(Punct::Comma))
+      terminator.rhs = operand_ref(body, parse_operand(), std::nullopt);
   }
   for (std::size_t i = 0; i < info.successor_count; ++i) {
     if (i > 0) expect_punct(Punct::Comma);

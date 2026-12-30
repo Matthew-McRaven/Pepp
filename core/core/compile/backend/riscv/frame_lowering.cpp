@@ -40,7 +40,9 @@ struct FrameLayout {
   i64 size = 0;
   // The offset of each stack slot from sp, indexed by SlotID.
   std::vector<i64> slot_offsets;
-  // The first one is at the top of the frame.
+  // Where the saved registers end, in bytes from sp on entry. Zero or negative.
+  i64 saved_end = 0;
+  // Saved from the highest address down.
   std::vector<Ref> saved_registers;
 };
 
@@ -70,6 +72,7 @@ std::vector<Ref> find_saved_registers(const Function &fn) {
 
 FrameLayout compute_frame_layout(const Function &fn) {
   FrameLayout ret{.slot_offsets = std::vector<i64>(fn.slots.size()), .saved_registers = find_saved_registers(fn)};
+  for (const StackSlot &slot : fn.slots) ret.saved_end = std::min<i64>(ret.saved_end, slot.entry_offset.value_or(0));
   u64 size = outgoing_argument_bytes(fn);
   if (!is_immediate(static_cast<i64>(size + max_spill_bytes) - 1))
     unsupported("a call with this many bytes of arguments on the stack");
@@ -83,15 +86,15 @@ FrameLayout compute_frame_layout(const Function &fn) {
   // spill() appends its slots, so iterate backward to place them lowest.
   for (std::size_t i = fn.slots.size() - 1; i > 0; --i) {
     const StackSlot &slot = fn.slots[i];
-    if (slot.caller_offset) continue;
+    if (slot.entry_offset) continue;
     if (slot.alignment > stack_alignment) unsupported("an object aligned to more than 16 bytes on the stack");
     ret.slot_offsets[i] = add(slot.size, slot.alignment);
   }
-  add(word_bytes * ret.saved_registers.size(), word_bytes);
+  add(word_bytes * ret.saved_registers.size() - ret.saved_end, word_bytes);
   add(0, stack_alignment);
   ret.size = static_cast<i64>(size);
   for (std::size_t i = 1; i < fn.slots.size(); ++i)
-    if (const auto offset = fn.slots[i].caller_offset) ret.slot_offsets[i] = ret.size + *offset;
+    if (const auto offset = fn.slots[i].entry_offset) ret.slot_offsets[i] = ret.size + *offset;
   return ret;
 }
 
@@ -122,7 +125,7 @@ void insert_prologue(Function &fn, const FrameLayout &frame) {
   std::vector<Ins> code;
   const i64 first = std::min(frame.size, max_first_adjustment);
   append_sp_adjustment(fn, code, -first);
-  i64 offset = first;
+  i64 offset = first + frame.saved_end;
   for (const Ref reg : frame.saved_registers)
     code.push_back(
         {{Opcode::Store, word}, ValueClass::None, {}, {reg, fn.new_memory_operand(sp, offset -= word_bytes)}});
@@ -133,7 +136,7 @@ void insert_prologue(Function &fn, const FrameLayout &frame) {
 void insert_epilogue(Function &fn, const FrameLayout &frame, Block &block) {
   const i64 first = std::min(frame.size, max_first_adjustment);
   append_sp_adjustment(fn, block.ins, frame.size - first);
-  i64 offset = first;
+  i64 offset = first + frame.saved_end;
   for (const Ref reg : frame.saved_registers)
     block.ins.push_back({Opcode::Load, ValueClass::I32, reg, {fn.new_memory_operand(sp, offset -= word_bytes)}});
   append_sp_adjustment(fn, block.ins, first);

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <memory>
 #include <optional>
 #include <span>
@@ -136,8 +137,8 @@ private:
   void parse_stack_slots(Function &fn);
   // '[' <decimal-literal> , <decimal-literal> (, <decimal-literal>)? ']'
   StackSlot parse_stack_slot();
-  // Reads the size of a stack slot, or its offset from the stack pointer on entry.
-  u32 parse_slot_bytes();
+  // Returns the size or offset of a stack slot.
+  template <std::integral T> T parse_slot_bytes();
   // Throws if the section fails is_valid().
   void check_section(const Section &section, const support::SourceLocation &location) const;
   // (-> <result-type>)?. Without an arrow, the result type has zero bits.

@@ -56,10 +56,11 @@ BaseOffsets::BaseOffsets(const Function &fn, const ControlFlowGraph &cfg, const 
     }
   };
 
-  // A byval parameter holds the address of its argument.
-  for (std::size_t i = 0; i < fn.signature.params.size(); ++i)
+  // A byval parameter holds its argument's address. Call lowering leaves the entry block without parameters.
+  const std::vector<TmpID> &params = fn.entry()->params;
+  for (std::size_t i = 0; i < params.size(); ++i)
     if (fn.signature.params[i].is_byval()) {
-      const TmpID param = fn.entry()->params.at(i);
+      const TmpID param = params[i];
       if (lists.def_count(param) == 1) _offsets[param.value] = BaseOffset{param, 0};
     }
 

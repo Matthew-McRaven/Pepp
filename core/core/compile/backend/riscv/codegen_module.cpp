@@ -30,9 +30,9 @@
 namespace pepp::tc::backend::riscv {
 
 namespace {
-void codegen_function(tac::Function &fn, const tac::Module &module, asmb::Streamer<asmb_riscv::Instruction> &streamer) {
+void codegen_function(tac::Function &fn, tac::Module &module, asmb::Streamer<asmb_riscv::Instruction> &streamer) {
   const std::size_t source_tmp_count = fn.tmps.size();
-  lower_calls(fn);
+  lower_calls(fn, module);
   select_instructions(fn);
   allocate_registers(fn);
   lower_frame(fn);

@@ -36,6 +36,7 @@ inline constexpr tac::Ref zero = register_ref(ABIReg::zero);
 
 // The contents of one register.
 inline constexpr tac::DataType word{tac::Encoding::Bits, 32};
+inline constexpr tac::DataType double_word{tac::Encoding::Bits, 64};
 
 // Returns true if the value fits in the signed 12-bit immediate of an I-type or S-type instruction.
 constexpr bool is_immediate(i64 value) { return value >= -2048 && value <= 2047; }

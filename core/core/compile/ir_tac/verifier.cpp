@@ -108,15 +108,15 @@ bool has_valid_refs(const Function &fn, const Terminator &terminator) {
                              [&](const BlockCall &successor) { return all_values(fn, successor.args); });
 }
 
-// Rejects a non-empty field unused by the op, rhs without a comparison, and the wrong number of successors.
-bool has_only_used_fields(const Terminator &terminator) {
+// Rejects a non-empty field unused by the op, and the wrong number of successors.
+bool has_only_used_fields(const Terminator &terminator, bool is_machine) {
   const TerminatorInfo &info = terminator_info(terminator.op);
   const bool uses_arg = terminator.op == TerminatorOp::Ret || terminator.op == TerminatorOp::Brif || info.has_cases;
   const std::size_t cases = info.has_cases ? terminator.case_values.size() : 0;
   return (uses_arg || !terminator.arg) && terminator.successors.size() == info.successor_count + cases &&
          (info.has_cases || terminator.case_values.empty()) &&
          (terminator.op == TerminatorOp::Brif || !terminator.has_comparison()) &&
-         (terminator.has_comparison() || !terminator.rhs);
+         (terminator.has_comparison() || (is_machine && terminator.op == TerminatorOp::Ret) || !terminator.rhs);
 }
 
 // Returns true if the value is in the signed or unsigned range of the class.
@@ -379,7 +379,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
       report(VerifierErrorCode::Terminator_Expected, terminator_index, names.block(block));
     const bool valid_terminator = has_valid_refs(fn, terminator);
     if (!valid_terminator) report(VerifierErrorCode::Value_Invalid, terminator_index);
-    else if (terminator.op == TerminatorOp::Ret &&
+    else if (terminator.op == TerminatorOp::Ret && !is_machine &&
              static_cast<bool>(terminator.arg) != (fn.signature.result.type.bits != 0))
       report(VerifierErrorCode::Return_Mismatch, terminator_index);
     else if (terminator.op == TerminatorOp::Ret && terminator.arg &&
@@ -388,7 +388,7 @@ std::vector<VerifierError> verify(const Function &fn, const Module &module) {
     else if (terminator.op == TerminatorOp::Brif && !terminator.has_comparison() &&
              !(terminator.arg && is_integer_value(fn, terminator.arg)))
       report(VerifierErrorCode::Condition_Mismatch, terminator_index);
-    else if (!has_only_used_fields(terminator))
+    else if (!has_only_used_fields(terminator, is_machine))
       report(VerifierErrorCode::Operand_Count, terminator_index, terminator_info(terminator.op).name);
     else if (terminator.has_comparison()) {
       const auto report_terminator = [&](VerifierErrorCode code, std::string_view argument = {}) {

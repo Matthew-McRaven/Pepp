@@ -64,7 +64,7 @@ struct Terminator {
   std::vector<i64> case_values;
   // A Brif's cmp, allowed only in out-of-SSA form. Nop for a terminator without one.
   Operation comparison = Opcode::Nop;
-  // Null without a comparison.
+  // The right compared operand, or the second result register of a Ret in a machine form.
   Ref rhs;
   SourceLocationID location;
 

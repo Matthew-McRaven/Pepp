@@ -116,8 +116,8 @@ attribute-value ::= integer-literal | string-literal | type-alias | bare-id
 //   section_flags  string-literal                                          function, data-def
 //   size           a positive integer below 2^22                           blit
 //   stack          [[size, align], ...], one entry for each stack slot     function
-//                  An entry [size, align, offset] is placed by the caller, offset
-//                  bytes above the stack pointer on entry.
+//                  An entry [size, align, offset] has a fixed place, offset bytes
+//                  above the stack pointer on entry, or below it if negative.
 //   thread_local   none                                                    data-def
 //   volatile       none                                                    load, store
 // The text omits the scope of a `loc`, so a function read from text has no DW_TAG_lexical_block.
@@ -158,9 +158,10 @@ function-type   ::= `(` (type-list (`,` abi-param)*)? `)` `->` (result-type | `(
 // `out_of_ssa` form and the machine forms, a comparison. A comparison is a `cmp` without a result and follows every
 // other rule of a `cmp` instruction. A switch value is a temporary of an integer class, and its case values are
 // distinct and fit that class as a signed or unsigned integer. The first successor of a switch is its default.
+// A ret in a machine form instead lists the registers holding the result, if any.
 terminator      ::= terminator-body dictionary-attribute?
-terminator-body ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` operand? | `trap`
-                  | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
+terminator-body ::= `jump` successor | `brif` condition `,` successor `,` successor | `ret` (operand (`,` operand)?)?
+                  | `trap` | `switch` operand `,` successor `,` `[` (switch-case (`,` switch-case)*)? `]`
 condition       ::= operand | operation operand-list `:` `(` value-class (`,` value-class)* `)`
 switch-case     ::= integer-literal `:` successor
 successor       ::= caret-id (`(` operand-list `)`)?

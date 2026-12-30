@@ -30,7 +30,7 @@ TEST_CASE("RISC-V instruction selection",
   parse_module(case_files::read("compile/backend/riscv/cases/instruction_selection.pept"), module, sources);
   module.form = tac::TACForm::MachineSSA;
   for (const auto &fn : module.functions) {
-    backend::riscv::lower_calls(*fn);
+    backend::riscv::lower_calls(*fn, module);
     backend::riscv::select_instructions(*fn);
   }
   for (const tac::VerifierError &error : tac::verify(module)) FAIL_CHECK(tac::to_string(error.code, error.argument));
