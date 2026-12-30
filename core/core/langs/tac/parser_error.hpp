@@ -49,7 +49,7 @@ enum class NullaryError : u8 {
   Type_TooLarge,
   FieldType_Expected,
   Aggregate_Expected,
-  SlotSize_Expected,
+  SlotBytes_Expected,
 };
 enum class UnaryError : u8 {
   Token_Expected,  // Argument is the missing token's characters.

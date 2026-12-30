@@ -170,14 +170,21 @@ void Parser::parse_stack_slots(Function &fn) {
   expect_punct(Punct::RBrack);
 }
 
+u32 Parser::parse_slot_bytes() {
+  const Token &next = _cursor.peek();
+  if (next.category != TokenCategory::IntegerConstant || next.value > std::numeric_limits<u32>::max())
+    throw missing(NullaryError::SlotBytes_Expected);
+  return static_cast<u32>(_cursor.advance().value);
+}
+
 StackSlot Parser::parse_stack_slot() {
   expect_punct(Punct::LBrack);
-  const Token size = expect(TokenCategory::IntegerConstant, NullaryError::SlotSize_Expected);
-  if (size.text.starts_with('-')) throw ParserError(NullaryError::SlotSize_Expected, size.location);
+  StackSlot ret{.size = parse_slot_bytes()};
   expect_punct(Punct::Comma);
-  const u32 alignment = parse_alignment();
+  ret.alignment = parse_alignment();
+  if (match_punct(Punct::Comma)) ret.caller_offset = parse_slot_bytes();
   expect_punct(Punct::RBrack);
-  return {.size = size.value, .alignment = alignment};
+  return ret;
 }
 
 void Parser::parse_entry_block(Body &body, std::span<const Parameter> params) {

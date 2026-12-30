@@ -46,7 +46,7 @@ std::string to_string(NullaryError err) {
   case NullaryError::Type_TooLarge: return "the type is too large";
   case NullaryError::FieldType_Expected: return "expected a signless integer type or a floating-point type (e.g., i8)";
   case NullaryError::Aggregate_Expected: return "expected an aggregate type (e.g., !pair)";
-  case NullaryError::SlotSize_Expected: return "expected the size of a stack slot (e.g., 4)";
+  case NullaryError::SlotBytes_Expected: return "expected the size or offset of a stack slot (e.g., 4)";
   }
   throw std::logic_error("to_string: NullaryError out of range");
 }

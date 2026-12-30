@@ -313,7 +313,7 @@ TEST_CASE("IL parser errors", "[scope:core][scope:core.langs][kind:unit][arch:*]
       {"define @f() {\n^a:\n  $a0 = copy 1 : (i16) -> i16\n  ret\n}", unary(UnaryError::DollarId_Unknown, "a0"), 2, 2},
       {"target rv32\nform no_vregs\ndefine @f() {\n^a:\n  $a0 = copy $stack.0 : (i32) -> i32\n  ret\n}",
        unary(UnaryError::DollarId_Unknown, "stack.0"), 4, 13},
-      {"define @f() attributes {stack = [[-1, 1]]}", nullary(NullaryError::SlotSize_Expected), 0, 34},
+      {"define @f() attributes {stack = [[-1, 1]]}", nullary(NullaryError::SlotBytes_Expected), 0, 34},
       {"target rv32\ndefine @f() {\n^a:\n  %x = load $sp+4 : (i32) -> i32\n  ret\n}",
        to_string(VerifierErrorCode::MachineOperand_Unexpected), 3, 2},
       {"target rv32\nform no_vregs\ndefine @f() {\n^a:\n  %x = copy 1 : (i32) -> i32\n  ret\n}",

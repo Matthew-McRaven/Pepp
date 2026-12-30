@@ -16,6 +16,7 @@
  */
 #pragma once
 
+#include <optional>
 #include "core/compile/ir_tac/ref.hpp"
 #include "core/integers.h"
 
@@ -26,6 +27,8 @@ struct StackSlot {
   // In bytes.
   u64 size;
   u32 alignment;
+  // Set if the caller placed the object (e.g., an argument). Counts bytes from the stack pointer on entry.
+  std::optional<u32> caller_offset = {};
 };
 
 // An address used as an instruction operand.

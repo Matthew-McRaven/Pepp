@@ -116,6 +116,8 @@ attribute-value ::= integer-literal | string-literal | type-alias | bare-id
 //   section_flags  string-literal                                          function, data-def
 //   size           a positive integer below 2^24                           blit
 //   stack          [[size, align], ...], one entry for each stack slot     function
+//                  An entry [size, align, offset] is placed by the caller, offset
+//                  bytes above the stack pointer on entry.
 //   thread_local   none                                                    data-def
 //   volatile       none                                                    load, store
 // The text omits the scope of a `loc`, so a function read from text has no DW_TAG_lexical_block.
