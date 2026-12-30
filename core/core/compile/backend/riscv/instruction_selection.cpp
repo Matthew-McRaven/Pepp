@@ -39,7 +39,7 @@ namespace pepp::tc::backend::riscv {
 namespace {
 using namespace tac;
 
-// TODO: accept the other value classes.
+// TODO: accept the floating-point classes.
 void check_class(ValueClass cls) {
   if (cls != ValueClass::I32 && cls != ValueClass::None)
     unsupported(fmt::format("a value of class {}", to_string(cls)));

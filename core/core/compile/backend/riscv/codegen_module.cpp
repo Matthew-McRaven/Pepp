@@ -20,6 +20,7 @@
 #include "core/compile/backend/codegen_module.hpp"
 #include "core/compile/backend/riscv/asm_printer.hpp"
 #include "core/compile/backend/riscv/call_lowering.hpp"
+#include "core/compile/backend/riscv/expand_integers.hpp"
 #include "core/compile/backend/riscv/frame_lowering.hpp"
 #include "core/compile/backend/riscv/instruction_selection.hpp"
 #include "core/compile/backend/riscv/register_allocation.hpp"
@@ -33,6 +34,7 @@ namespace {
 void codegen_function(tac::Function &fn, tac::Module &module, asmb::Streamer<asmb_riscv::Instruction> &streamer) {
   const std::size_t source_tmp_count = fn.tmps.size();
   lower_calls(fn, module);
+  expand_integers(fn);
   select_instructions(fn);
   allocate_registers(fn);
   lower_frame(fn);
