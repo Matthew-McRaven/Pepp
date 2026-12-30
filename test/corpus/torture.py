@@ -60,10 +60,8 @@ The exit code is 1 if a run ends in FAIL, UNSUPPORTED or XPASS, 77 if every run 
 
 import argparse
 import collections
-import concurrent.futures
 import fnmatch
 import functools
-import os
 import pathlib
 import re
 import sys
@@ -85,6 +83,7 @@ MISSING_EFFECTIVE_TARGETS = {
               "size24plus", "size32plus"},
 }
 KNOWN_EFFECTIVE_TARGETS = set().union(*MISSING_EFFECTIVE_TARGETS.values())
+UNEXPECTED = {"FAIL", "UNSUPPORTED", "XPASS"}
 SKIPPED_EXIT = 77
 # Skips the function that cc's backend, or tacemu for an undefined symbol, prints before a message.
 ERROR = re.compile(r"^(?:.*?: error: (?:in function '[^']*': |@\S+ \^\S+: (?=@))?|(?=internal compiler error: ))(.*)",
@@ -240,7 +239,6 @@ def result_of(failure, expected):
 
 def run_test(test, out, arguments):
     """Returns a dict from each run of the test to its result."""
-    # Tests run in parallel, so each needs its own flags.
     arguments = argparse.Namespace(**vars(arguments))
     arguments.cc_args = [*test_flags(test), *arguments.cc_args]
     results = {}
@@ -262,7 +260,11 @@ def print_result(test, run, result):
     else: print(f"{line}: {result.detail}" if result.detail else line)
 
 
-def run_target(tests, target, out, pool, arguments):
+def print_verdicts(target, verdicts):
+    print(f"{target}:", ", ".join(f"{count} {verdict}" for verdict, count in sorted(verdicts.items())))
+
+
+def run_target(tests, target, out, arguments):
     """Runs the tests for one target, and returns the number of runs with each verdict."""
     arguments = argparse.Namespace(**vars(arguments))
     arguments.target = target
@@ -271,22 +273,22 @@ def run_target(tests, target, out, pool, arguments):
     arguments.emu = arguments.emu and target == "pep10" and not arguments.compile
     set_libraries(out, target, arguments)
     verdicts, errors = collections.Counter(), collections.Counter()
-    for test, results in zip(tests, pool.map(lambda test: run_test(test, out, arguments), tests)):
-        for run, result in results.items():
+    for test in tests:
+        for run, result in run_test(test, out, arguments).items():
             print_result(test, run, result)
             verdicts[result.verdict] += 1
             if result.verdict in ("FAIL", "UNSUPPORTED"): errors[first_error(result.detail)] += 1
-    print(f"{target}:", ", ".join(f"{count} {verdict}" for verdict, count in sorted(verdicts.items())))
+    print_verdicts(target, verdicts)
     for error, count in errors.most_common(): print(f"{count:6} {error}")
     return verdicts
 
 
 def run_torture(arguments):
     tests = [Program(name=file.stem, source=file, result=0, skip=None, benchmark=False) for file in arguments.files]
-    with tempfile.TemporaryDirectory() as scratch, concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
-        verdicts = set().union(*[run_target(tests, target, pathlib.Path(scratch, target), pool, arguments)
+    with tempfile.TemporaryDirectory() as scratch:
+        verdicts = set().union(*[run_target(tests, target, pathlib.Path(scratch, target), arguments)
                                  for target in arguments.targets or TARGETS])
-    if verdicts & {"FAIL", "UNSUPPORTED", "XPASS"}: return 1
+    if verdicts & UNEXPECTED: return 1
     return SKIPPED_EXIT if verdicts == {"SKIP"} else 0
 
 
@@ -301,6 +303,4 @@ def add_parser(commands):
     add_level_options(parser)
     parser.add_argument("-c", dest="compile", action="store_true", help="compile each test, but do not run it")
     parser.add_argument("--emu", action="store_true", help="also run the Pep/10 programs on the simulator")
-    parser.add_argument("-j", "--jobs", type=int, metavar="N", default=os.cpu_count(),
-                        help="tests to run in parallel (default: one per CPU)")
     parser.set_defaults(run=run_torture, keep=False)

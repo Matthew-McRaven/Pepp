@@ -25,6 +25,7 @@
   python3 test/corpus pass-summary counts.json        print how each pass changes the counters
   python3 test/corpus mutate muldi3                   mutation-test compiler-rt's Pep/10 assembly
   python3 test/corpus torture DIRECTORY/*.c           compile and run GCC's torture tests
+  python3 test/corpus torture-summary LastTest.log    count the verdicts of the torture tests run by CTest
 
 `python3 test/corpus SUBCOMMAND --help` explains one subcommand.
 """
@@ -41,6 +42,7 @@ import mutate
 import pass_summary
 import term
 import torture
+import torture_summary
 import verify_dwarf
 
 CHECK_AND_COUNT_HELP = """\
@@ -69,6 +71,7 @@ def main(argv):
     pass_summary.add_parser(commands)
     mutate.add_parser(commands)
     torture.add_parser(commands)
+    torture_summary.add_parser(commands)
     arguments = parser.parse_args(argv[:split])
     arguments.cc_args = argv[split + 1:]
     return arguments.run(arguments)

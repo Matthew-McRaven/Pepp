@@ -23,7 +23,18 @@ both use the files in DIR instead of building them on each run.
 
 `torture` compiles C files (e.g., GCC's torture tests) for `rv32` and Pep/10, and runs them. A test passes if it exits
 with status 0. A file's DejaGnu directives can skip the test on a target, or mark a failure to compile or link it as
-expected. `torture --help` explains the directives and the output.
+expected. `torture --help` explains the directives and the output. It runs one test after another. To run the torture
+tests in parallel, configure with `-D PEPP_TEST_DIR=DIR`, where DIR is a checkout of `Pepp-Test`. CTest then has one
+entry per file, for both targets and both levels. An entry of `execute` also runs its test on the simulator, except in
+Debug builds, and an entry of `compile` only compiles it. Of all the tests, only the torture entries turn off
+AddressSanitizer's leak check.
+
+- `ctest -L gcc.c-torture -j16` runs every test, and `ctest -L gcc.c-torture/execute -j16` one directory.
+- `ctest -R 'execute/pr68532$' -V` runs one test and shows its verdicts.
+- `ctest --rerun-failed --output-on-failure` runs the failed tests again.
+
+After a full run, `torture-summary build/Testing/Temporary/LastTest.log` counts the runs by verdict, and lists those
+with `FAIL`, `UNSUPPORTED` or `XPASS`. Unlike `torture`, it does not count the failures by first error.
 
 Each entry gives a `name`, a `source` path relative to this directory, and either the `result` returned by `main` or
 the `io` fixture directories of a program that reads and writes characters. For an entry with `skip`, harnesses report

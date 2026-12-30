@@ -19,6 +19,9 @@ set_property(
 file(READ "${_manifest}" _json)
 string(JSON _count LENGTH "${_json}" programs)
 math(EXPR _last "${_count} - 1")
+# Debug builds are too slow to simulate every program in CI. Must join with a
+# semicolon, or debug builds pass an empty argument.
+set(_emu "$<$<NOT:$<CONFIG:Debug>>:;--emu>")
 foreach(_index RANGE ${_last})
   string(
     JSON
@@ -49,13 +52,11 @@ foreach(_index RANGE ${_last})
     ${_index}
     result)
   if(_no_skip AND NOT _no_result)
-    # Debug builds are too slow to simulate every program in CI. Must join with a
-    # semicolon, or debug builds pass an empty argument.
     add_test(
       NAME "corpus/${_name}"
       COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" check
               --libraries "${_libraries}"
-              "${_name}$<$<NOT:$<CONFIG:Debug>>:;--emu>"
+              "${_name}${_emu}"
       COMMAND_EXPAND_LISTS)
     set_tests_properties(
       "corpus/${_name}"
@@ -88,3 +89,35 @@ add_test(NAME corpus/each-pass COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_
                                         --each-pass --emu --libraries "${_libraries}")
 set_tests_properties(corpus/each-pass PROPERTIES ENVIRONMENT "PEPP_TERM=$<TARGET_FILE:pepp-term>"
                                                  FIXTURES_REQUIRED corpus-libraries)
+set(PEPP_TEST_DIR "" CACHE PATH "Checkout of Pepp-Test. If empty, CTest runs no torture tests.")
+if(NOT PEPP_TEST_DIR)
+  return()
+endif()
+foreach(_directory gcc.c-torture/execute gcc.c-torture/compile)
+  file(GLOB _files CONFIGURE_DEPENDS "${PEPP_TEST_DIR}/${_directory}/*.c")
+  if(NOT _files)
+    message(FATAL_ERROR "PEPP_TEST_DIR: ${PEPP_TEST_DIR}/${_directory} has no tests")
+  endif()
+  if(_directory MATCHES "compile$")
+    set(_command "torture;-c")
+  else()
+    set(_command "torture${_emu}")
+  endif()
+  foreach(_file IN LISTS _files)
+    get_filename_component(_name "${_file}" NAME_WLE)
+    add_test(
+      NAME "${_directory}/${_name}"
+      COMMAND ${Python_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}" "${_command}" --libraries "${_libraries}"
+              "${_file}"
+      COMMAND_EXPAND_LISTS)
+    # Skip coverage profiles (3 MB per command) and the leak check (4 ms per sanitized command).
+    set_tests_properties(
+      "${_directory}/${_name}"
+      PROPERTIES ENVIRONMENT
+                 "PEPP_TERM=$<TARGET_FILE:pepp-term>;LLVM_PROFILE_FILE=/dev/null;ASAN_OPTIONS=detect_leaks=0"
+                 FIXTURES_REQUIRED corpus-libraries
+                 LABELS "${_directory}"
+                 SKIP_RETURN_CODE 77
+                 TIMEOUT 300)
+  endforeach()
+endforeach()
