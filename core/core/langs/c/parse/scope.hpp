@@ -52,12 +52,14 @@ struct ScopeDeclarations {
   std::vector<std::pair<IdentID, TagDecl>> tags;
 };
 
-// A modifiable static object defined in an inline function with external linkage. The object violates C23 6.7.4p3 if
-// the function's definition is still an inline definition at the end of the unit (C23 6.7.4p7).
+// A modifiable static object defined, or an identifier with internal linkage used, in an inline function with external
+// linkage. C23 6.7.4p3 forbids both if the function still has an inline definition at the end of the unit.
 struct InlineStatic {
   IdentID function;
-  // Where the object's name is written.
+  // Where the name is written.
   SourceSite site;
+  // Falsey for an object defined in the function.
+  IdentID internal_name = {};
 };
 
 // An identifier with a variably modified type (C23 6.7.6p3). A jump may not enter its scope (C23 6.8.6.1p1, 6.8.4.2p2).
@@ -101,6 +103,12 @@ public:
   void record_inline_static(const InlineStatic &candidate);
   // Returns the candidates in the order recorded.
   std::span<const InlineStatic> inline_statics() const;
+  // C23 6.9p3 requires a definition of each function recorded.
+  void record_internal_function_use(IdentID function);
+  // Returns each use in the order recorded, so a function may appear twice.
+  std::span<const IdentID> internal_function_uses() const;
+  // Keep only the first uses, since C23 6.9p3 exempts some operands (e.g., of 'sizeof').
+  void truncate_internal_function_uses(std::size_t count);
 
   // Returns the latest variably modified name still in scope, or null. The pointer stays valid after the scope closes.
   const VariablyModifiedName *innermost_variably_modified() const;
@@ -124,6 +132,7 @@ private:
   // The keys of _external_scope, in the order added.
   std::vector<IdentID> _names_with_linkage;
   std::vector<InlineStatic> _inline_statics;
+  std::vector<IdentID> _internal_function_uses;
   std::deque<VariablyModifiedName> _variably_modified_names;
   // The latest variably modified name in scope in each open scope, outermost first. Null if there is none.
   std::vector<const VariablyModifiedName *> _innermost_variably_modified;
@@ -199,8 +208,6 @@ struct FunctionScopeInfo {
   SwitchInfo *innermost_switch = nullptr;
   // Shared by every copy of this struct. Never null.
   LabelNames *label_names = nullptr;
-  // The name of the enclosing 'inline' function with external linkage, else the default ID.
-  IdentID inline_function = {};
 };
 
 } // namespace pepp::tc::c

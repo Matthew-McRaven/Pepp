@@ -37,19 +37,9 @@ std::unexpected<ConstantError> initializer_error(ConstantError error) {
 
 // Returns the value of an integer constant expression, reporting NotConstant as NotConstantInitializer.
 std::expected<IntegerValue, ConstantError> evaluate_integer(const Expression &expression) {
-  const auto value = evaluate_integer_constant(expression);
+  const auto value = fold_integer_constant(expression);
   if (value) return value;
   else return initializer_error(value.error());
-}
-
-// Returns the operand of an implicit conversion from a pointer or nullptr_t, or null for any other expression. Aside
-// from pointer and nullptr_t initializers, only a _Bool initializer holds such a conversion (C23 6.5.16.1p1).
-const Expression *converted_pointer_or_nullptr(const Expression &expression) noexcept {
-  const auto *conversion = std::get_if<Conversion>(&expression.node);
-  if (conversion && conversion->kind == ConversionKind::Implicit &&
-      (is_pointer(conversion->operand->type.type) || is_nullptr_t(conversion->operand->type.type)))
-    return conversion->operand;
-  else return nullptr;
 }
 
 // Require a named constant or a compound literal constant, the only constant expressions of structure or union type
@@ -151,6 +141,14 @@ bool keeps_value(const ArithmeticValue &value, const ArithmeticValue &converted)
 }
 
 } // namespace
+
+const Expression *converted_pointer_or_nullptr(const Expression &expression) noexcept {
+  const auto *conversion = std::get_if<Conversion>(&expression.node);
+  if (conversion && conversion->kind == ConversionKind::Implicit &&
+      (is_pointer(conversion->operand->type.type) || is_nullptr_t(conversion->operand->type.type)))
+    return conversion->operand;
+  else return nullptr;
+}
 
 // Accept a named constant (null for a pointer, C23 6.6p9, 6.7.1p5), 'nullptr' (C23 6.6p11), '&', a decay, a converted
 // integer constant expression or address constant, a pointer sum or difference, or a conditional with an address

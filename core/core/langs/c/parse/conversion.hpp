@@ -17,6 +17,7 @@
 #pragma once
 #include "core/langs/c/ast/expression.hpp"
 #include "core/langs/c/context.hpp"
+#include "core/langs/c/types/integer_value.hpp"
 
 namespace pepp::tc::c {
 
@@ -45,5 +46,9 @@ Expression convert_null_pointer(const Expression &decayed, TypeRef other, Compil
 // pointer constant converts to a pointer object. Return nullopt if C23 6.5.16.1p1 forbids the conversion.
 std::optional<Expression> convert_for_assignment(const Expression &expression, QualifiedType object,
                                                  CompileContext &ctx);
+
+// Returns the value of an integer constant expression (C23 6.6p8), or throws. For an operand that is not evaluated
+// (e.g., 'x' in '1 ? 2 : x'), only warns in strict modes, as GCC does with -pedantic.
+IntegerValue require_integer_constant(const Expression &expression, CompileContext &ctx);
 
 } // namespace pepp::tc::c

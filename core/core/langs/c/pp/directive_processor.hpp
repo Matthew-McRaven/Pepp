@@ -50,6 +50,7 @@
 #include "core/langs/c/pp/conditionals.hpp"
 #include "core/langs/c/pp/dependencies.hpp"
 #include "core/langs/c/pp/error.hpp"
+#include "core/langs/c/pp/if_expr.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
 
 namespace pepp::tc::c {
@@ -110,7 +111,7 @@ private:
   void skip_untaken_groups();
   bool evaluate_directive_expression(const SpanCursor &cursor);
   // Expand the operands as in #if, then evaluate them. Diagnostics at the end point past the given token.
-  i64 evaluate_operands(std::span<Token> operands, const Token &last);
+  PPValue evaluate_operands(std::span<Token> operands, const Token &last);
   // Returns the tokens inside a clause after macro replacement, or an empty vector if the parameter is absent.
   std::vector<Token> expand_parameter_clause(std::optional<std::span<Token>> clause);
   // Returns the tokens expanded from the bytes of a resource under the parameters of its #embed.

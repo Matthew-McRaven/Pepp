@@ -23,7 +23,7 @@ The default standard is C23 with GNU keywords (`-std=gnu23`).
 
 * **Diagnostics** — A diagnostic has the form `file:line:column: error: message`, with `warning` for a warning (5.1.1.3).
   An error about a limit or a known gap may name only the file.
-  A program that breaks a constraint or a syntax rule gets an error, except in the cases below.
+  A program that breaks a constraint or a syntax rule gets an error, except in the cases below and under Known Gaps.
 * **White space** — Each sequence of white-space characters other than new-line becomes one space (5.1.1.2).
 
 The following violations get a warning, as in GCC:
@@ -32,9 +32,24 @@ The following violations get a warning, as in GCC:
   The later definition takes effect.
 * An unknown attribute without a prefix, and a standard attribute in the wrong place (6.7.12).
   `cc` ignores both.
+* The use of a `static` function without a definition in the file (6.9).
+  The linker looks for the function in the other files.
+* The use of an identifier with internal linkage in an inline definition (6.7.4).
+* `__VA_ARGS__` or `__VA_OPT__` outside the replacement list of a macro with variable arguments (6.10.4).
+* Overflow in `#if` (6.10.1, 6.6).
+
+The following violations get a warning under `-std=c23` and other strict modes, and no diagnostic under `-std=gnu23` and other GNU modes:
+
+* A macro parameter such as `a...`, which names the variable arguments (6.10).
+* A form feed or a vertical tab in a directive (6.10).
+* A variable in a part of an integer constant expression that is not evaluated, such as `x` in `case 1 ? 2 : x:` (6.6).
+  Such a variable is an error in a null pointer constant, in `alignas`, in the width of a `_BitInt`, and in the initializer of a `constexpr` integer.
 
 The following violations get no diagnostic:
 
+* The escape sequences and the `0o` constants listed under Extensions (6.4.4.1, 6.4.4.4).
+* A variable in a part of an array size that is not evaluated, such as `x` in `static int a[1 ? 2 : x]` (6.7.6.2).
+  The array is not a variable length array.
 * A universal character name for a character below U+00A0 other than `$`, `@`, and `` ` ``, in a string literal or a character constant, such as `'\u0041'`, or in an identifier that preprocessing removes, stringizes, or leaves in a `#pragma` (6.4.3).
 * `__has_include`, `__has_embed`, or `__has_c_attribute` outside a preprocessing directive (6.10.1).
 * A file without any declaration (6.9).
@@ -136,10 +151,25 @@ Neither target can execute floating-point operations, as listed under Known Gaps
 ## Qualifiers (J.3.10)
 
 Each read or write of a `volatile` object is one access, which `cc` never removes, repeats, or merges with another (6.7.3).
-An object wider than a register takes one instruction for each word, starting with the least significant word.
+An object larger than a word takes several instructions, in an order that depends on its type:
 
-* **Bit-fields** — Writing a `volatile` bit-field may first read, and then write back, bytes that hold neighboring members.
-* **Assignments** — `x = v = 1` does not read `v` after writing it (6.5.16).
+* **Integers** — A `long` or `long long` starts with the least significant word, which has the highest address on Pep/10 and the lowest address on RV32.
+* **Structures, unions, and arrays** — A read or write of the whole object starts at the lowest address on both targets.
+  It accesses each byte once, including padding.
+  Each access has as many bytes as the alignment of the type, but at most a word, which is 2 bytes on Pep/10 and 4 bytes on RV32.
+  For example, both targets read a structure of two `char` members and a `short` as two accesses of 2 bytes.
+* **Members** — A read or write of a member accesses only that member.
+  Access a structure member by member if it maps device registers of different sizes.
+
+An assignment such as `x = v = y` does not read `v` after writing it (6.5.16).
+`cc` writes a `volatile` object once to initialize it.
+These rules do not apply to a copy of a structure that is not `volatile`, even if one of its members is.
+
+A read or write of a bit-field, `volatile` or not, accesses only the bytes that hold its bits.
+Before a write, `cc` reads those bytes unless the bit-field fills them.
+If the number of bytes is not a power of two, `cc` makes two accesses instead of one (e.g., of 2 bytes and 1 byte for 3 bytes).
+On RV32, either access may be unaligned.
+Declare a device register that accepts only whole-word accesses as a plain `unsigned` member.
 
 ## Preprocessing Directives (J.3.11)
 
@@ -157,6 +187,7 @@ An object wider than a register takes one instruction for each word, starting wi
   * `#pragma once` includes the file only once.
   * `#pragma pack` limits the alignment of members to 1, 2, 4, 8, or 16 bytes.
     0 or no number removes the limit, and `push` and `pop` save and restore it.
+* **Header names in pragmas** — `cc` recognizes no header names in a pragma, so a `//` between `<` and `>` starts a comment.
 
 ## Library Functions (J.3.12)
 
@@ -169,9 +200,13 @@ The library has the following functions beyond those required of a freestanding 
 | `<stdio.h>` | `printf`, `fprintf`, `sprintf`, `snprintf`, `vprintf`, `vfprintf`, `vsnprintf`, `puts` |
 | `<stdlib.h>` | `abort`, `abs`, `atoi`, `calloc`, `exit`, `free`, `malloc` |
 
-`<string.h>` has `memchr`, `memcmp`, `memcpy`, `memmove`, `memset`, `strchr`, `strcmp`, `strcpy`, `strcspn`, `strlen`, `strncmp`, `strncpy`, `strrchr`, `strspn`, and `strstr`.
+`<stdlib.h>` also has `memalignment`.
+`<string.h>` has `memccpy`, `memchr`, `memcmp`, `memcpy`, `memmove`, `memset`, `memset_explicit`, `strcat`, `strchr`, `strcmp`, `strcpy`, `strcspn`, `strlen`, `strncat`, `strncmp`, `strncpy`, `strpbrk`, `strrchr`, `strspn`, `strstr`, and `strtok`.
 
 * **`NULL`** — `NULL` is `((void *)0)` (7.21).
+* **`unreachable`** — A program that reaches a call of `unreachable` calls `abort` (7.21.1).
+* **`<stdbit.h>`** — The type-generic macros accept `unsigned _BitInt(N)` only if N is 8, 16, 32, or 64 (7.18).
+  Where the draft N3088 differs from the published standard, the functions have the names and return types of the latter, such as `unsigned int stdc_leading_zeros_uc(unsigned char)`.
 * **`assert`** — A failed assertion prints `Assertion failed: expression, function name, file name, line number.` and calls `abort` (7.2.1.1).
 * **`printf`** — The conversions are `%d`, `%i`, `%u`, `%o`, `%x`, `%c`, `%s`, and `%p` (7.23.6.1).
   The integer conversions accept the length modifiers `hh` and `l`, and `%o` and `%x` accept the flag `#`.
@@ -204,8 +239,9 @@ The alignment of `max_align_t` is 2 on Pep/10, and 16 on RV32 to match the ABI.
 * **`size_t`** — `size_t` is `unsigned int` on both targets (7.21).
 * **`wchar_t`** — `wchar_t` is `long` on Pep/10 and `int` on RV32, so that it can hold every Unicode character.
 * **Integers** — Both targets store integers in two's complement, Pep/10 in big-endian order and RV32 in little-endian order (6.2.6).
-* **`_BitInt`** — The alignment of `_BitInt(N)` is its number of bytes rounded up to a power of two, but at most 2 on Pep/10 and 8 on RV32.
-  Its size is a multiple of its alignment.
+* **`_BitInt`** — The size of `_BitInt(N)` is N/8 bytes, rounded up to a power of two, so `_BitInt(33)` has 8 bytes.
+  Its alignment equals its size, but is at most 2 on Pep/10.
+  Its unused bits repeat the sign bit, or are zero for an `unsigned _BitInt` (6.2.6.2).
 * **Extended alignments** — `alignas` accepts an alignment up to 32,768 on Pep/10 and 268,435,456 on RV32, for every object (6.2.8).
 
 ## Locale (J.4)
@@ -239,6 +275,7 @@ A portable program does not depend on them.
 `cc` rejects or reports the following programs:
 
 * **Constant expressions** — Overflow, division by zero, a left shift of a negative value, and a shift by at least the width of the type are errors in a constant expression outside `#if` (6.6).
+* **`#if` arithmetic** — A shift count out of range in `#if` gets a warning (6.10.1).
 * **Structures** — A structure without a named member is an error (6.7.2.1).
 * **`auto`** — A declaration that infers its type and declares anything but one plain identifier is an error (6.7.9).
 * **`va_arg`** — An array type is an error, and a type that the call promotes, such as `char`, gets a warning (7.16.1.1).
@@ -250,14 +287,13 @@ A portable program does not depend on them.
 The behavior of the following programs stays undefined, and may change with the optimization level:
 
 * **Shift count** — A shift by a negative count, or by at least the width of the promoted left operand (6.5.7).
-* **`#if` arithmetic** — Overflow or a shift count out of range in `#if` (6.10.1).
 * **Uninitialized objects** — Two reads of an uninitialized object may give different values (6.7.10).
   `cc` does not warn about them.
 * **Null pointers** — On Pep/10, a null pointer points to the start of the program, and an access through it does not stop the program (6.5.3.2).
   On RV32, the access stops the program with a segmentation fault.
 * **Lifetime** — An access to an object after its block or function ended (6.2.4).
 * **`const` objects** — A write to a `const` object through a cast.
-  If the object has static storage duration and is not an array, the write stops the program (6.7.3).
+  If the object has static storage duration, the write stops the program (6.7.3).
 * **Missing `return`** — The use of the result of a function that ended without a `return` (6.9.1).
   `cc` warns about such a function.
 * **`_Noreturn`** — A return from a function declared with `_Noreturn` or `noreturn`, for which `cc` gives no warning (6.7.4).
@@ -300,7 +336,8 @@ The following extensions have an effect:
 * **Keywords** — `__typeof__`, `__inline__`, `__restrict__`, and the other names of this form, and `__FUNCTION__`.
 * **Directives** — `#include_next`, `#pragma once`, `#pragma pack`, and the line markers of GCC.
 * **Macros** — `__COUNTER__`, `__BASE_FILE__`, `__INCLUDE_LEVEL__`, `__has_include_next`, `__has_builtin`, and `__has_attribute`.
-  `, ## __VA_ARGS__` removes the comma if there are no variable arguments.
+  A parameter such as `a...` names the variable arguments.
+  `, ## __VA_ARGS__` removes the comma if there are no variable arguments, except in strict modes for a macro whose only parameter is `...`.
 * **Pointers** — A function pointer converts to an object pointer and back (6.5.4).
 * **Constant expressions** — The difference of two addresses in one object is a constant (6.6).
 * **Attributes** — `deprecated`, `fallthrough`, `noinline`, `noreturn`, and `warn_unused_result` work as GNU attributes too.
@@ -329,12 +366,9 @@ The following extensions of GCC and forms of earlier standards are errors:
 `cc` does not yet support the following parts of C23:
 
 * **Floating-point** — Floating-point parameters, results, initializers, and operations do not compile for either target.
-* **`_BitInt`** — A `_BitInt` that is narrower than `int`, or whose width is not that of an integer type, does not compile.
 * **`thread_local`** — An object declared with `thread_local` does not compile (6.7.1).
-* **`volatile` structures** — A `volatile` structure cannot be copied, passed, or returned (6.7.3).
-  Its members work.
 * **Initializers** — A designator cannot change part of a structure that an earlier expression initialized (6.7.10).
 * **Calls without a prototype** — Under an earlier `-std`, a function declared with `()` cannot be called unless it is also defined or declared with a prototype.
-* **Headers** — `<float.h>` and `<stdbit.h>` are missing (4).
-* **Functions** — `<string.h>` lacks `strcat`, `strncat`, `strpbrk`, `strtok`, `memccpy`, and `memset_explicit`.
-  `<stdlib.h>` lacks `memalignment`, and `<stddef.h>` lacks `unreachable`.
+* **Headers** — `<float.h>` is missing (4).
+* **Searches in `const` strings** — `memchr`, `strchr`, `strpbrk`, `strrchr`, and `strstr` always return a pointer without `const`, so `char *p = strchr(s, 'a')` gets no diagnostic if `s` points to `const` characters (7.26.5).
+* **Reserved names** — On Pep/10, an object or function with external linkage cannot use the name `charIn`, `charOut`, `pwrOff`, `DECI`, `DECO`, `HEXO`, `STRO`, or `SNOP`, because the operating system defines these names (4).

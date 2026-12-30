@@ -34,11 +34,10 @@ std::expected<ObjectLayout, LayoutError> layout_of(const BuiltinType &type, cons
   else return ObjectLayout{type.spec.size, type.spec.align};
 }
 
-// C23 6.2.6.1p2 leaves the layout of a _BitInt implementation-defined. We follow Clang's default target rule.
+// A power-of-two size, as in the RISC-V psABI, lets one load read a _BitInt. C23 6.2.6.1p2 leaves the size to us.
 std::expected<ObjectLayout, LayoutError> layout_of(const BitIntType &type, const DataLayout &layout) noexcept {
-  const u64 bytes = bits::ceil_div(type.width, 8);
-  const auto align = static_cast<u8>(std::clamp<u64>(std::bit_ceil(bytes), 1, layout.llong_t.align));
-  return ObjectLayout{bits::round_up(bytes, align), align};
+  const u64 size = std::bit_ceil(bits::ceil_div(type.width, 8));
+  return ObjectLayout{size, static_cast<u32>(std::min<u64>(size, layout.llong_t.align))};
 }
 
 std::expected<ObjectLayout, LayoutError> layout_of(const PointerType &type, const DataLayout &) noexcept {

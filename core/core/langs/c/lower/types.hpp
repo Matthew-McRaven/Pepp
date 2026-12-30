@@ -31,9 +31,8 @@ namespace pepp::tc::c {
 // Returns the layout of an object's type, which the parser has checked to be complete and at most SIZE_MAX bytes.
 ObjectLayout complete_object_layout(TypeRef type, const DataLayout &layout);
 
-// Returns the class of a temporary holding a pointer, nullptr_t or an integer type with no padding bits (e.g., int), or
-// nullopt for any other type (e.g., double). _Bool, the character types and any other integer of rank at most int
-// (e.g., short) take the class of int. A _BitInt narrower than int or with padding bits has no class.
+// Returns the class of a temporary holding a pointer, nullptr_t or integer value, or nullopt for any other type
+// (e.g., double). Temporaries and objects hold an integer (e.g., _BitInt(7)) sign- or zero-extended from its width.
 std::optional<tac::ValueClass> value_class_of(TypeRef type, const DataLayout &layout) noexcept;
 
 // Returns the width and signedness of an integer, pointer or nullptr_t type, or nullopt for any other type. A pointer
@@ -47,6 +46,9 @@ tac::DataType integer_data_type(bool is_signed, u8 bits) noexcept;
 // abstract machine evaluates an expression referring to such an object strictly, and we count each load or store in the
 // IL as an access (C23 6.7.3p8).
 tac::MemFlags memory_flags(const TypeQualifiers &qualifiers) noexcept;
+
+// Returns true for a volatile type and for an array of volatile elements (C23 6.2.5p31).
+bool is_volatile_object(QualifiedType type) noexcept;
 
 // The value class and memory layout of an access to a scalar object (C23 3.1).
 struct ObjectAccess {
@@ -81,9 +83,8 @@ struct BitFieldAccess {
   u16 width;
 };
 
-// Returns the accesses of a bit-field inside its record, or none if its type has no value class. Returns two if no
-// loadable power-of-two size fits (e.g., 20 bits in a 3-byte record).
-std::vector<BitFieldAccess> bit_field_accesses(const RecordType &record, const Member &member,
-                                               const DataLayout &layout);
+// Returns one or two accesses to only the bytes holding a bit-field (C23 3.14), or none if its type has no value class.
+// An access may be unaligned.
+std::vector<BitFieldAccess> bit_field_accesses(const Member &member, const DataLayout &layout);
 
 } // namespace pepp::tc::c

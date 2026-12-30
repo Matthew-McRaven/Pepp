@@ -237,17 +237,22 @@ std::vector<std::string> TarFilesystemProvider::enumerate_files(const std::strin
   return it->second;
 }
 
-std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
+std::expected<std::unique_ptr<bts::FilesystemProvider>, bts::TarError>
+open_figure_filesystem(const std::filesystem::path &external_path) {
   if (external_path.empty()) return TarFilesystemProvider::embedded();
   std::error_code ec;
-  if (std::filesystem::is_regular_file(external_path, ec)) {
-    auto index = index_file(external_path);
-    if (!index)
-      SPDLOG_WARN("Failed to open archive {}: {}", external_path.string(),
-                  bts::TarError::to_string(index.error().code));
-    return std::make_unique<TarFilesystemProvider>(std::move(index).value_or(nullptr));
-  }
-  return std::make_unique<bts::DiskFilesystemProvider>(external_path);
+  if (!std::filesystem::is_regular_file(external_path, ec))
+    return std::make_unique<bts::DiskFilesystemProvider>(external_path);
+  auto index = index_file(external_path);
+  if (!index) return std::unexpected(index.error());
+  return std::make_unique<TarFilesystemProvider>(std::move(*index));
+}
+
+std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path) {
+  auto files = open_figure_filesystem(external_path);
+  if (files) return std::move(*files);
+  SPDLOG_WARN("Failed to open archive {}: {}", external_path.string(), bts::TarError::to_string(files.error().code));
+  return std::make_unique<TarFilesystemProvider>(nullptr);
 }
 
 } // namespace pepp

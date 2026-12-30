@@ -54,7 +54,7 @@ namespace pepp::tc::c {
 
 struct SubstitutedList {
   std::vector<Token> tokens;
-  // Set if an empty substitution ends the list and leaves a space for the next token.
+  // Set if a placemarker after the last token leaves white space for the next token.
   bool has_trailing_space = false;
 };
 
@@ -69,7 +69,6 @@ public:
   SubstitutedList run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args, ExpansionID expansion);
 
 private:
-  class ReplacementBuilder;
   // The replacement list, or __VA_OPT__ operand, being substituted.
   struct Replacement {
     const Macro &macro;
@@ -77,28 +76,17 @@ private:
     std::span<MacroArg> args;
     ExpansionID expansion;
   };
-  // The tokens of a paste operand, and the index of the body token where it ends.
-  struct Operand {
-    std::vector<Token> tokens;
-    std::size_t last;
-  };
 
-  SubstitutedList substitute(const Replacement &r);
-  // Apply the first matching rule and return the index where substitution resumes.
-  std::size_t substitute_at(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
-  // Each rule returns where scanning resumes, or nothing if it does not match.
-  std::optional<std::size_t> substitute_va_opt(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
-  std::optional<std::size_t> substitute_gnu_comma(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
-  std::optional<std::size_t> substitute_paste_chain(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
-  std::optional<std::size_t> substitute_stringized(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
-  std::optional<std::size_t> substitute_argument(const Replacement &r, std::size_t i, ReplacementBuilder &builder);
-  Operand read_operand(const Replacement &r, std::size_t i);
+  // Append the replacement list with arguments substituted, and a placemarker for each empty operand.
+  void substitute(const Replacement &r, std::vector<Token> &out);
+  // Append the replacement of , ## __VA_ARGS__ at an index and return the index after it, or nullopt on other tokens.
+  std::optional<std::size_t> substitute_gnu_comma(const Replacement &r, std::size_t i, std::vector<Token> &out);
+  // Append the substitution of the operand starting at an index, and return the index after the operand.
+  std::size_t append_operand(const Replacement &r, std::size_t i, std::vector<Token> &out);
   static Token with_expansion(Token tok, ExpansionID expansion);
-  // Copy the argument, sharing one substitution entry per prior expansion.
-  std::vector<Token> substitute_argument_tokens(std::span<const Token> tokens, const Token &parameter,
-                                                ExpansionID expansion);
-  // Paste the last token of the left operand to the first of the right, and keep the rest of both.
-  std::vector<Token> paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, ExpansionID expansion);
+  // Append the argument, sharing one substitution entry per prior expansion.
+  void append_argument(std::span<const Token> tokens, const Token &parameter, ExpansionID expansion,
+                       std::vector<Token> &out);
   bool va_is_empty(std::span<MacroArg> args);
   Token stringize(const Token &hash_tok, std::span<const Token> arg, ExpansionID expansion);
   Token paste_tokens(const Token &lhs, const Token &rhs, ExpansionID expansion);

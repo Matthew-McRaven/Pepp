@@ -36,7 +36,7 @@ ArrayType sized_array_type(QualifiedType element, const ArrayDeclarator &array, 
   else if (!array.bound) return ArrayType{.element = element};
   else if (!is_integer(array.bound->type.type))
     throw ParseError{ParseErrorCode::NonIntegerArrayBound, array.bound->site};
-  const auto count = evaluate_integer_constant(*array.bound);
+  const auto count = fold_integer_constant(*array.bound);
   // Since C99, a size that is not constant makes a variable length array type (C23 6.7.6.2p4).
   if (!count && count.error().code == ConstantErrorCode::NotConstant && ctx.options().std >= LangStandard::C99) {
     const auto size = convert_implicitly(*array.bound, ctx.builtin_types().size_type(), ctx);

@@ -88,6 +88,29 @@ tac::Ref append_extension(FunctionState &state, tac::Ref value, tac::DataType ty
   return state.builder.append_instruction(tac::Operation{tac::Opcode::Ext, type}, to, {value});
 }
 
+// Returns the Ref of a value shifted by a constant.
+tac::Ref append_constant_shift(FunctionState &state, tac::Opcode opcode, tac::Ref value, u16 amount,
+                               tac::ValueClass cls) {
+  if (amount == 0) return value;
+  return state.builder.append_instruction(opcode, cls, {value, state.fn.get_con({i64{amount}})});
+}
+
+// Returns the Ref of a value's low bits, sign- or zero-extended to fill a class.
+tac::Ref append_low_bits(FunctionState &state, tac::Ref value, u16 width, bool is_signed, tac::ValueClass cls) {
+  const auto unused = static_cast<u16>(tac::width_of(cls) - width);
+  const tac::DataType type = integer_data_type(is_signed, static_cast<u8>(width));
+  if (unused == 0) return value;
+  // An Ext reads its operand in the promoted class of its data type.
+  else if (tac::is_valid(type) && tac::promoted_class(type, state.layout()) == cls)
+    return append_extension(state, value, type, cls);
+  else if (is_signed) {
+    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, value, unused, cls);
+    return append_constant_shift(state, tac::Opcode::Sar, shifted, unused, cls);
+  }
+  const tac::Ref mask = state.fn.get_con({static_cast<i64>(bits::mask_bits(static_cast<u8>(width)))});
+  return state.builder.append_instruction(tac::Opcode::And, cls, {value, mask});
+}
+
 // Returns the Ref of the 0 or 1 produced by comparing a value with zero under a predicate, in the result class.
 tac::Ref compare_with_zero(FunctionState &state, tac::Predicate predicate, tac::Ref value, tac::ValueClass from,
                            tac::ValueClass to) {
@@ -207,6 +230,12 @@ tac::Ref append_pointer_arithmetic(FunctionState &state, const Expression &expre
   else return append_pointer_offset(state, expression, info);
 }
 
+// Returns true if a result may not fit in the width of the operands (e.g., the least signed value divided by -1).
+bool can_exceed_width(expr::BinaryOp op, bool is_signed) noexcept {
+  using enum expr::BinaryOp;
+  return op == Add || op == Subtract || op == Multiply || op == ShiftLeft || (op == Divide && is_signed);
+}
+
 // Returns the Ref of a binary operator applied to two integer or pointer operands.
 tac::Ref append_binary_operation(FunctionState &state, const Expression &expression, const BinOpInfo &info) {
   const auto row = std::ranges::find(binary_operations, info.op, &BinaryOperation::op);
@@ -223,7 +252,11 @@ tac::Ref append_binary_operation(FunctionState &state, const Expression &express
   const tac::Opcode opcode = traits->is_signed ? row->signed_opcode : row->unsigned_opcode;
   const tac::Predicate predicate = traits->is_signed ? row->signed_predicate : row->unsigned_predicate;
   const tac::DataType data_type = opcode == tac::Opcode::Cmp ? tac::data_type_of(*operand_class) : tac::DataType{};
-  return state.builder.append_instruction(tac::Operation{opcode, predicate, data_type}, *cls, {info.lhs, info.rhs});
+  const tac::Ref result =
+      state.builder.append_instruction(tac::Operation{opcode, predicate, data_type}, *cls, {info.lhs, info.rhs});
+  // The integer promotions leave a _BitInt narrower than its class (C23 6.3.1.1p2), so extend the result again.
+  if (!can_exceed_width(info.op, traits->is_signed)) return result;
+  else return append_low_bits(state, result, traits->width, traits->is_signed, *cls);
 }
 
 // Returns the Ref of applying a binary operator to integers, or of comparing pointers. An arithmetic or bitwise
@@ -257,11 +290,15 @@ tac::Ref lower_logical_not(FunctionState &state, const Expression &expression, c
 tac::Ref lower_unary(FunctionState &state, const Expression &expression, const UnaryExpression &unary) {
   if (unary.op == expr::UnaryOp::LogicalNot) return lower_logical_not(state, expression, unary);
   const auto cls = value_class_of(expression.type.type, state.layout());
-  if (!cls || !is_integer(expression.type.type)) throw unimplemented(expression);
+  const auto traits = integer_traits(expression.type.type);
+  if (!cls || !traits) throw unimplemented(expression);
   const auto operand = lower_expression(state, *unary.operand);
   if (unary.op == expr::UnaryOp::Plus) return operand;
-  else if (unary.op == expr::UnaryOp::Minus) return state.builder.append_instruction(tac::Opcode::Neg, *cls, {operand});
-  else return state.builder.append_instruction(tac::Opcode::Xor, *cls, {operand, state.fn.get_con({i64{-1}})});
+  const tac::Ref result =
+      unary.op == expr::UnaryOp::Minus
+          ? state.builder.append_instruction(tac::Opcode::Neg, *cls, {operand})
+          : state.builder.append_instruction(tac::Opcode::Xor, *cls, {operand, state.fn.get_con({i64{-1}})});
+  return append_low_bits(state, result, traits->width, traits->is_signed, *cls);
 }
 
 // Returns true if the destination type represents every value of the source type, so a conversion leaves each one
@@ -303,8 +340,7 @@ LValue lower_bit_field_lvalue(FunctionState &state, const Expression &expression
                               tac::Ref record) {
   const auto object = object_access(expression.type.type, state.layout());
   if (!object) throw unimplemented(expression);
-  const auto &record_type = cast_as<RecordType>(access.operand->type.type);
-  const auto accesses = bit_field_accesses(record_type, *access.member, state.layout());
+  const auto accesses = bit_field_accesses(*access.member, state.layout());
   return LValue{.address = append_offset_address(state, record, accesses.front().storage_offset),
                 .access = *object,
                 .flags = memory_flags(expression.type.qualifiers),
@@ -328,29 +364,6 @@ std::optional<tac::Ref> function_address(FunctionState &state, const Expression 
 tac::Ref lower_address_of(FunctionState &state, const Expression &operand) {
   if (const auto address = function_address(state, operand)) return *address;
   else return lower_lvalue_address(state, operand);
-}
-
-// Returns the Ref of a value shifted by a constant.
-tac::Ref append_constant_shift(FunctionState &state, tac::Opcode opcode, tac::Ref value, u16 amount,
-                               tac::ValueClass cls) {
-  if (amount == 0) return value;
-  return state.builder.append_instruction(opcode, cls, {value, state.fn.get_con({i64{amount}})});
-}
-
-// Returns the Ref of a value's low bits, sign- or zero-extended to fill a class.
-tac::Ref append_low_bits(FunctionState &state, tac::Ref value, u16 width, bool is_signed, tac::ValueClass cls) {
-  const auto unused = static_cast<u16>(tac::width_of(cls) - width);
-  const tac::DataType type = integer_data_type(is_signed, static_cast<u8>(width));
-  if (unused == 0) return value;
-  // An Ext reads its operand in the promoted class of its data type.
-  else if (tac::is_valid(type) && tac::promoted_class(type, state.layout()) == cls)
-    return append_extension(state, value, type, cls);
-  else if (is_signed) {
-    const tac::Ref shifted = append_constant_shift(state, tac::Opcode::Shl, value, unused, cls);
-    return append_constant_shift(state, tac::Opcode::Sar, shifted, unused, cls);
-  }
-  const tac::Ref mask = state.fn.get_con({static_cast<i64>(bits::mask_bits(static_cast<u8>(width)))});
-  return state.builder.append_instruction(tac::Opcode::And, cls, {value, mask});
 }
 
 // Returns the Ref of the bit-field part in a loaded integer, sign- or zero-extended.
@@ -421,23 +434,21 @@ tac::Ref append_bit_field_store(FunctionState &state, tac::Ref value, const LVal
   return append_low_bits(state, value, width, is_signed, cls);
 }
 
-// Returns the Ref of a value converted between integer and pointer types. If a sub-word destination cannot hold every
-// source value, extend again from its width, which wraps an unsigned value modulo 2^N (C23 6.3.1.3p2). C23 6.3.1.3p3
-// leaves the signed result implementation-defined, and GCC wraps it the same way. A pointer converts to or from
-// an integer as an unsigned integer of the pointer's width, which C23 6.3.2.3p5 and 6.3.2.3p6 leave
-// implementation-defined. A conversion to bool compares with zero (C23 6.3.1.2p1).
+// Returns the Ref of a value converted between integer and pointer types.
 tac::Ref lower_scalar_conversion(FunctionState &state, const Expression &expression, tac::Ref value, TypeRef from_type,
                                  TypeRef to_type) {
   const auto from = value_class_of(from_type, state.layout());
   const auto to = object_access(to_type, state.layout());
+  // A pointer converts as an unsigned integer of its width. C23 6.3.2.3p5 and p6 leave the result to us.
   const auto from_traits = integer_or_pointer_traits(from_type, state.layout());
   const auto to_traits = integer_or_pointer_traits(to_type, state.layout());
   if (!from || !to || !from_traits || !to_traits) throw unimplemented(expression);
+  // C23 6.3.1.2p1.
   else if (is_bool(to_type)) return compare_with_zero(state, tac::Predicate::Ne, value, *from, to->cls);
   const tac::Ref converted = append_integer_cast(state, value, *from, to->cls, from_traits->is_signed);
-  const auto sub_word = sub_word_type(*to);
-  if (!sub_word || represents_all_values(*from_traits, *to_traits)) return converted;
-  else return append_extension(state, converted, *sub_word, to->cls);
+  // Wrap a value outside the range of the destination (C23 6.3.1.3p2). C23 6.3.1.3p3 lets us wrap to a signed type too.
+  if (represents_all_values(*from_traits, *to_traits)) return converted;
+  else return append_low_bits(state, converted, to_traits->width, to_traits->is_signed, to->cls);
 }
 
 // Returns the Ref of the operand converted to the type of the expression. Load an lvalue operand first (C23 6.3.2.1p2).
@@ -500,14 +511,14 @@ tac::Ref lower_rvalue_member(FunctionState &state, const Expression &expression,
   return append_load(state, member);
 }
 
-// Returns the address of the assigned record, since a record has no scalar value. Lowers the right operand before the
-// left, as lower_assignment does for a scalar.
+// Returns the address of the assigned record, or of the source if reading the record again would be a volatile access.
+// Lowers the right operand before the left, as lower_assignment does for a scalar.
 tac::Ref lower_record_assignment(FunctionState &state, const AssignmentExpression &assignment) {
   const auto source = lower_record_value(state, *assignment.value);
   const auto destination = lower_lvalue_address(state, *assignment.target);
   const Expression &target = *assignment.target;
   append_aggregate_copy(state, source, destination, target.type, target.site);
-  return destination;
+  return target.type.qualifiers.is_volatile ? source : destination;
 }
 
 // Returns the target's value after an assignment (C23 6.5.16p3).
@@ -537,6 +548,27 @@ tac::Ref lower_comma(FunctionState &state, const CommaExpression &comma) {
   lower_any_expression(state, *comma.lhs);
   return lower_any_expression(state, *comma.rhs);
 }
+
+// Returns the layout of a record or array to copy. Throws LowerError if it has none or is too large.
+ObjectLayout copied_layout(const FunctionState &state, TypeRef type, SourceSite site) {
+  const auto layout = object_layout(type, state.layout());
+  if (!layout || layout->size > tac::Operation::max_size) throw LowerError{LowerErrorCode::AggregateCopySize, site};
+  return *layout;
+}
+
+// Copies a volatile object in units of its alignment but at most the size of int, padding included, since a union does
+// not record which member is in use. C23 6.7.3p8 lets us choose these accesses.
+void append_volatile_copy(FunctionState &state, tac::Ref source, tac::MemFlags source_flags, tac::Ref destination,
+                          tac::MemFlags destination_flags, const ObjectLayout &object) {
+  const auto unit = static_cast<u8>(std::min<u32>(object.align, state.layout().int_t.size));
+  const tac::DataType type = integer_data_type(false, static_cast<u8>(8 * unit));
+  const ObjectAccess access{tac::promoted_class(type, state.layout()).value(), {unit, unit}, type};
+  for (u64 offset = 0; offset < object.size; offset += unit) {
+    const LValue from{append_offset_address(state, source, offset), access, source_flags};
+    const LValue to{append_offset_address(state, destination, offset), access, destination_flags};
+    append_store(state, append_load(state, from), to);
+  }
+}
 } // namespace
 
 LowerError unimplemented(const Expression &expression) { return {LowerErrorCode::Expression, expression.site}; }
@@ -556,10 +588,9 @@ std::array<tac::Ins, 2> create_align_up(FunctionState &state, tac::Ref address, 
 
 void append_aggregate_copy(FunctionState &state, tac::Ref source, tac::Ref destination, QualifiedType type,
                            SourceSite site) {
-  if (type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileAggregate, site};
-  const auto layout = object_layout(type.type, state.layout());
-  if (!layout || layout->size > tac::Operation::max_size) throw LowerError{LowerErrorCode::AggregateCopySize, site};
-  state.builder.append_blit(*layout, source, destination);
+  const ObjectLayout layout = copied_layout(state, type.type, site);
+  if (is_volatile_object(type)) append_volatile_copy(state, source, {}, destination, tac::MemFlags::Volatile, layout);
+  else state.builder.append_blit(layout, source, destination);
 }
 
 tac::Ref lower_expression(FunctionState &state, const Expression &expression) {
@@ -615,8 +646,13 @@ tac::Ref lower_record_value(FunctionState &state, const Expression &expression) 
   const auto *conversion = std::get_if<Conversion>(&value->node);
   if (conversion && conversion->kind == ConversionKind::Implicit) value = &ignore_parens(*conversion->operand);
   if (value->category == ValueCategory::LValue) {
-    if (value->type.qualifiers.is_volatile) throw LowerError{LowerErrorCode::VolatileRecord, value->site};
-    return lower_lvalue_address(state, *value);
+    const tac::Ref address = lower_lvalue_address(state, *value);
+    if (!value->type.qualifiers.is_volatile) return address;
+    // Read a volatile record once, even if its value is used several times or not at all.
+    const ObjectLayout layout = copied_layout(state, value->type.type, value->site);
+    const tac::Ref temporary = create_temporary(state, value->type.type);
+    append_volatile_copy(state, address, tac::MemFlags::Volatile, temporary, {}, layout);
+    return temporary;
   } else if (std::holds_alternative<AssignmentExpression>(value->node) ||
              std::holds_alternative<CommaExpression>(value->node) ||
              std::holds_alternative<ConditionalExpression>(value->node) ||

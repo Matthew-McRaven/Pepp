@@ -20,6 +20,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Returns 1 if strtok finds the tokens of C23 7.26.5.9p8.
+static int check_tokens(void) {
+  static char text[] = "?a???b,,,#c";
+  if (strcmp(strtok(text, "?"), "a") != 0 || strcmp(strtok(NULL, ","), "??b") != 0) return 0;
+  return strcmp(strtok(NULL, "#,"), "c") == 0 && !strtok(NULL, "?") && !strtok(NULL, "c");
+}
+
 // Returns 1 if each function handles its boundary inputs (e.g., truncation, padding and the null character).
 static int check_strings(void) {
   char copy[6] = "?????";
@@ -34,8 +41,18 @@ static int check_strings(void) {
     return 0;
   if (strcmp(strstr("aabaac", "aac"), "aac") != 0 || strstr("aab", "abc") || strcmp(strstr("ab", ""), "ab") != 0)
     return 0;
+  strcat(strcpy(copy, "a"), "b");
+  if (strcmp(strncat(copy, "cd", 1), "abc") != 0 || strcmp(strncat(copy, "d", 3), "abcd") != 0) return 0;
+  if (memccpy(copy, "x\xffz", 0xff, 3) != copy + 2 || memccpy(copy, "yz", 'z', 1) ||
+      memcmp(copy,
+             "y\xff"
+             "cd",
+             5) != 0)
+    return 0;
+  if (memset_explicit(copy, 'e', 2) != copy || strcmp(copy, "eecd") != 0) return 0;
+  if (strcmp(strpbrk("abcd", "dc"), "cd") != 0 || strpbrk("ab", "c")) return 0;
   if (memchr("abc", 'c', 2) || *(char *)memchr("a\0c", 'c', 3) != 'c') return 0;
-  return abs(-3) == 3 && isprint(' ') && isprint('~') && !isprint('\n') && !isprint(127);
+  return check_tokens() && abs(-3) == 3 && isprint(' ') && isprint('~') && !isprint('\n') && !isprint(127);
 }
 
 // Returns 1 if the blocks are aligned, distinct and zeroed by calloc, and if oversized requests fail.
@@ -46,6 +63,7 @@ static int check_allocation(void) {
   if (!odd || !empty || !zeros || odd == empty || (char *)zeros == empty) return 0;
   if (((size_t)odd | (size_t)empty | (size_t)zeros) % __BIGGEST_ALIGNMENT__ != 0) return 0;
   if (zeros[0] != 0 || zeros[1] != 0) return 0;
+  if (memalignment(odd) < __BIGGEST_ALIGNMENT__ || memalignment(odd + 1) != 1 || memalignment(NULL) != 0) return 0;
   free(odd);
   free(NULL);
   // The product passed to calloc wraps around to 0.

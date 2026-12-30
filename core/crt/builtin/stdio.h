@@ -46,3 +46,7 @@ int sprintf(char *__restrict s, const char *__restrict format, ...);
 int vfprintf(FILE *__restrict stream, const char *__restrict format, __builtin_va_list arg);
 int vprintf(const char *__restrict format, __builtin_va_list arg);
 int vsnprintf(char *__restrict s, size_t n, const char *__restrict format, __builtin_va_list arg);
+
+#if __STDC_VERSION__ >= 202311L
+#define __STDC_VERSION_STDIO_H__ 202311L
+#endif

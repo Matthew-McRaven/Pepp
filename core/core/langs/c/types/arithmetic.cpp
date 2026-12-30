@@ -104,6 +104,14 @@ TypeRef common_integer_type(IntegerOperand lhs, IntegerOperand rhs, const Builti
   else return unsigned_counterpart(signed_operand.rank, builtins);
 }
 
+// Returns the type a pointer points to, moving the qualifiers of an array's element to the array. C23 6.2.5p31 always
+// qualifies both alike, but earlier standards qualify only the element.
+QualifiedType qualified_pointee(TypeRef pointer, TypeTable &types) {
+  const QualifiedType pointee = *pointee_of(pointer);
+  if (!is_array(pointee.type) || types.options().std < LangStandard::C23) return pointee;
+  else return {types.unqualified(pointee).type, strip_array_types(pointee).qualifiers};
+}
+
 bool points_to_complete_object(TypeRef type) noexcept {
   const auto *pointee = pointee_of(type);
   return pointee && is_complete_object(pointee->type);
@@ -112,7 +120,7 @@ bool points_to_complete_object(TypeRef type) noexcept {
 // Returns true if both operands point to compatible complete object types, ignoring qualifiers (C23 6.5.6p3).
 bool are_subtractable(TypeRef lhs, TypeRef rhs, TypeTable &types, const BuiltinTypes &builtins) {
   if (!points_to_complete_object(lhs) || !points_to_complete_object(rhs)) return false;
-  return are_compatible(pointee_of(lhs)->type, pointee_of(rhs)->type, types, builtins);
+  return are_compatible(qualified_pointee(lhs, types).type, qualified_pointee(rhs, types).type, types, builtins);
 }
 
 // Returns the converted operand types and result type of '+' or '-' with a pointer operand, or an empty result for any
@@ -145,15 +153,14 @@ bool points_to_void_and_object(TypeRef lhs, TypeRef rhs) noexcept {
 std::optional<BinaryOperandTypes> pointer_comparison_types(expr::BinaryOp op, TypeRef lhs, TypeRef rhs,
                                                            TypeTable &types, const BuiltinTypes &builtins) {
   const TypeRef result{builtins.get(IntKind::Int)};
-  const auto *lhs_pointee = pointee_of(lhs);
-  const auto *rhs_pointee = pointee_of(rhs);
   const bool is_equality = expr::is_equality_op(op);
   // '==' and '!=' take two nullptr_t operands (C23 6.5.9p2).
   if (is_equality && is_nullptr_t(lhs) && is_nullptr_t(rhs)) return BinaryOperandTypes{lhs, rhs, result};
-  else if (!lhs_pointee || !rhs_pointee) return std::nullopt;
+  else if (!is_pointer(lhs) || !is_pointer(rhs)) return std::nullopt;
+  const TypeRef lhs_pointee = qualified_pointee(lhs, types).type;
+  const TypeRef rhs_pointee = qualified_pointee(rhs, types).type;
   // Accept compatible pointees, except function types for a relational operator (C23 6.5.8p2, 6.5.9p2).
-  else if (are_compatible(lhs_pointee->type, rhs_pointee->type, types, builtins) &&
-           (is_equality || !is_function(lhs_pointee->type)))
+  if (are_compatible(lhs_pointee, rhs_pointee, types, builtins) && (is_equality || !is_function(lhs_pointee)))
     return BinaryOperandTypes{lhs, rhs, result};
   // For '==' and '!=', convert an object pointer to the type of the void pointer opposite it (C23 6.5.9p2, p6).
   else if (is_equality && points_to_void_and_object(lhs, rhs)) {
@@ -166,8 +173,8 @@ std::optional<BinaryOperandTypes> pointer_comparison_types(expr::BinaryOp op, Ty
 // pointees, or nullopt if they are incompatible (C23 6.5.15p3, p7). Both arguments must be pointers.
 std::optional<TypeRef> conditional_pointee(TypeRef when_true, TypeRef when_false, TypeTable &types,
                                            const BuiltinTypes &builtins) {
-  const auto true_pointee = pointee_of(when_true)->type;
-  const auto false_pointee = pointee_of(when_false)->type;
+  const auto true_pointee = qualified_pointee(when_true, types).type;
+  const auto false_pointee = qualified_pointee(when_false, types).type;
   if (points_to_void_and_object(when_true, when_false)) return is_void(true_pointee) ? true_pointee : false_pointee;
   else if (const auto composite = composite_type({true_pointee, {}}, {false_pointee, {}}, types, builtins))
     return composite->type;
@@ -179,16 +186,15 @@ std::optional<TypeRef> conditional_pointee(TypeRef when_true, TypeRef when_false
 // other operands, and for incompatible pointees unless one is void and the other an object type.
 std::optional<TypeRef> conditional_pointer_type(TypeRef when_true, TypeRef when_false, TypeTable &types,
                                                 const BuiltinTypes &builtins) {
-  const auto *true_pointee = pointee_of(when_true);
-  const auto *false_pointee = pointee_of(when_false);
-  if (true_pointee && is_nullptr_t(when_false)) return when_true;
-  else if (false_pointee && is_nullptr_t(when_true)) return when_false;
-  else if (!true_pointee || !false_pointee) return std::nullopt;
+  if (is_pointer(when_true) && is_nullptr_t(when_false)) return when_true;
+  else if (is_pointer(when_false) && is_nullptr_t(when_true)) return when_false;
+  else if (!is_pointer(when_true) || !is_pointer(when_false)) return std::nullopt;
   // pointer_to() below would drop the typedef name of the pointer type.
   else if (when_true.address() == when_false.address()) return when_true;
   const auto pointee = conditional_pointee(when_true, when_false, types, builtins);
   if (!pointee) return std::nullopt;
-  const auto qualified = types.qualify({*pointee, true_pointee->qualifiers}, false_pointee->qualifiers);
+  const auto qualified = types.qualify({*pointee, qualified_pointee(when_true, types).qualifiers},
+                                       qualified_pointee(when_false, types).qualifiers);
   if (!qualified) return std::nullopt;
   else return TypeRef{types.pointer_to(*qualified)};
 }
@@ -201,8 +207,8 @@ bool can_convert_nullptr_t(TypeRef target) noexcept {
 // Returns true if the target points to a type with every qualifier of the source's pointee, and both point to
 // compatible types or to void and an object type (C23 6.5.16.1p1). Both arguments must be pointers.
 bool can_assign_pointer(TypeRef target, TypeRef source, TypeTable &types, const BuiltinTypes &builtins) {
-  const auto &target_pointee = *pointee_of(target);
-  const auto &source_pointee = *pointee_of(source);
+  const auto target_pointee = qualified_pointee(target, types);
+  const auto source_pointee = qualified_pointee(source, types);
   return target_pointee.qualifiers.includes(source_pointee.qualifiers) &&
          (points_to_void_and_object(target, source) ||
           are_compatible(target_pointee.type, source_pointee.type, types, builtins));

@@ -39,6 +39,8 @@
  */
 
 #include <algorithm>
+#include <expected>
+#include <utility>
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/standard_attribute.hpp"
 #include "core/langs/c/pp/preproc.hpp"
@@ -94,6 +96,26 @@ bool has_builtin(const Token &name, const CompileContext &ctx) {
   return (keyword && is_variadic_builtin(*keyword)) || keyword == Keyword::Offsetof || find_builtin_function(name.text);
 }
 
+// The operand of __has_attribute, __has_c_attribute or __has_builtin.
+struct AttributeName {
+  // The attribute prefix (e.g., gnu in gnu::noinline), or null if absent.
+  const Token *prefix;
+  const Token *name;
+};
+
+// Returns the name in a parenthesized operand, or why the operand is malformed (C23 6.10.1p1).
+std::expected<AttributeName, PPError> read_attribute_name(const Token &macro, std::span<const Token> operand) {
+  ConstSpanCursor cursor(operand, macro.location);
+  if (!match(cursor, Punct::LParen))
+    return std::unexpected(PPError(macro, PPUnaryError::ExpectedLParenAfter, macro.text));
+  const Token *prefix = nullptr, *name = match(cursor, lex::TokenCategory::Identifier);
+  if (name && match(cursor, Punct::Colon2)) prefix = std::exchange(name, match(cursor, lex::TokenCategory::Identifier));
+  if (!name) return std::unexpected(PPError(macro, PPUnaryError::ExpectedIdentifier, macro.text));
+  else if (!match(cursor, Punct::RParen))
+    return std::unexpected(PPError(macro, PPUnaryError::ExpectedRParenAfterOperand, macro.text));
+  return AttributeName{prefix, name};
+}
+
 // Returns false for a GNU attribute accepted by the parser without an effect (e.g., unused).
 bool has_gnu_attribute(const Token &name) {
   constexpr std::string_view attributes[] = {name_of(StandardAttribute::Deprecated),
@@ -102,16 +124,30 @@ bool has_gnu_attribute(const Token &name) {
   return std::ranges::contains(attributes, strip_underscores(name.text));
 }
 
-// Returns the value of a __has_c_attribute expression, given its tokens from the name through the ')'.
-u32 has_c_attribute(std::span<const Token> call) {
-  // A 'gnu' '::' <identifier> operand makes six tokens, with 'gnu' at index 2.
-  if (call.size() == 6 && strip_underscores(call[2].text) == "gnu" && call[3].is_punct(Punct::Colon2))
-    return has_gnu_attribute(call[4]);
-  const auto attribute = call.size() == 4 ? find_standard_attribute(call[2].text) : std::nullopt;
+u32 has_c_attribute(const AttributeName &attribute_name) {
+  if (attribute_name.prefix)
+    return strip_underscores(attribute_name.prefix->text) == "gnu" && has_gnu_attribute(*attribute_name.name);
+  const auto attribute = find_standard_attribute(attribute_name.name->text);
   return attribute ? standard_attributes[static_cast<std::size_t>(*attribute)].date : 0;
 }
 
 } // namespace
+
+u32 Preprocessor::evaluate_feature_test(BuiltinMacro builtin, const Token &macro) {
+  const auto call = collect_operand(_sources, macro);
+  // Expand macros in the operand (C23 6.10.1p13).
+  const auto operand = read_attribute_name(macro, expand_tokens(std::span(call).subspan(1)));
+  if (!operand) {
+    report_error(_ctx, operand.error());
+    return 0;
+  }
+  switch (builtin) {
+  case BuiltinMacro::HasBuiltin: return !operand->prefix && has_builtin(*operand->name, _ctx);
+  case BuiltinMacro::HasAttribute: return !operand->prefix && has_gnu_attribute(*operand->name);
+  case BuiltinMacro::HasStdAttribute: return has_c_attribute(*operand);
+  default: PEPP_UNREACHABLE();
+  }
+}
 
 Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
   switch (builtin) {
@@ -125,17 +161,10 @@ Token *Preprocessor::expand_builtin(BuiltinMacro builtin, Token *tok) {
     auto call = collect_operand(_sources, *tok);
     return has_embed(tok, call);
   }
-  case BuiltinMacro::HasBuiltin: {
-    const auto call = collect_operand(_sources, *tok);
-    // A one-token operand makes four tokens, with the operand at index 2.
-    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_builtin(call[2], _ctx));
-  }
-  case BuiltinMacro::HasAttribute: {
-    const auto call = collect_operand(_sources, *tok);
-    return make_synthetic_int(_ctx.short_arena(), *tok, call.size() == 4 && has_gnu_attribute(call[2]));
-  }
+  case BuiltinMacro::HasBuiltin:
+  case BuiltinMacro::HasAttribute:
   case BuiltinMacro::HasStdAttribute:
-    return make_synthetic_int(_ctx.short_arena(), *tok, has_c_attribute(collect_operand(_sources, *tok)));
+    return make_synthetic_int(_ctx.short_arena(), *tok, evaluate_feature_test(builtin, *tok));
   default: return eval_simple_builtin(_ctx, builtin, *tok, _sources.base_file(), _sources.include_depth());
   }
 }

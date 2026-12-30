@@ -88,13 +88,29 @@ bts::StringID entity_symbol(ModuleState &state, EntityID entity) {
   else return state.get_or_create_object_symbol(entity, declaration.name);
 }
 
+// Returns the address constant, or nullopt if the expression is not constant.
+std::optional<AddressConstant> address_constant(const Expression &expression, const DataLayout &layout) {
+  const auto address = evaluate_address_constant(expression, layout);
+  if (address) return *address;
+  else if (is_not_constant(address.error().code)) return std::nullopt;
+  else throw LowerError{LowerErrorCode::NotConstantInitializer, address.error().site};
+}
+
+// Returns the value of a pointer or nullptr_t converted to _Bool, or nullopt if the pointer is not constant. The
+// address of an object or function compares unequal to a null pointer (C23 6.3.2.3p3).
+std::optional<tac::DataValue> bool_value(const Expression &pointer, tac::DataType type, const DataLayout &layout) {
+  const auto address = address_constant(pointer, layout);
+  if (!address) return std::nullopt;
+  const bool has_base = !std::holds_alternative<std::monostate>(address->base);
+  return tac::DataValue{type, {i64{has_base || address->offset != 0}}};
+}
+
 // Returns the value of a pointer or nullptr_t object, which is the address of the base's symbol plus the constant's
 // offset, or the offset alone without a base. The base is an entity, a string literal or a compound literal. Returns
 // nullopt if the expression is not constant.
 std::optional<tac::DataValue> pointer_value(ModuleState &state, const Expression &expression, tac::DataType type) {
-  const auto address = evaluate_address_constant(expression, state.ctx.layout());
-  if (!address && is_not_constant(address.error().code)) return std::nullopt;
-  else if (!address) throw LowerError{LowerErrorCode::NotConstantInitializer, address.error().site};
+  const auto address = address_constant(expression, state.ctx.layout());
+  if (!address) return std::nullopt;
   const i64 offset = static_cast<i64>(address->offset);
   if (std::holds_alternative<std::monostate>(address->base)) return tac::DataValue{type, {offset}};
   else if (const auto *entity = std::get_if<EntityID>(&address->base)) {
@@ -123,8 +139,9 @@ std::optional<tac::DataValue> integer_data_value(const Expression &expression, t
 // Returns the value of a scalar object, or nullopt if the expression is not constant.
 std::optional<tac::DataValue> scalar_value(ModuleState &state, const Expression &expression, TypeRef type, u64 size) {
   const tac::DataType data_type{tac::Encoding::Bits, static_cast<u8>(8 * size)};
-  if (!tac::is_valid(data_type)) throw LowerError{LowerErrorCode::ObjectWithoutDataType, expression.site};
-  else if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
+  if (is_pointer(type) || is_nullptr_t(type)) return pointer_value(state, expression, data_type);
+  else if (const auto *pointer = converted_pointer_or_nullptr(expression))
+    return bool_value(*pointer, data_type, state.ctx.layout());
   else return integer_data_value(expression, data_type, state.ctx.layout());
 }
 
@@ -182,7 +199,7 @@ void append_bits(DataItems &data, u64 start, u64 width, u64 value, const DataLay
 }
 
 // Appends a bit-field's initializer, given the offset of its record in the object.
-void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const RecordType &record, const Member &member,
+void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Member &member,
                       const Initializer &initializer, SourceSite site) {
   const DataLayout &layout = state.ctx.layout();
   const auto *expression = std::get_if<Expression>(&initializer);
@@ -194,7 +211,7 @@ void append_bit_field(ModuleState &state, DataItems &data, u64 offset, const Rec
     const u64 constant = static_cast<u64>(std::get<i64>(value->value.value));
     return append_bits(data, 8 * offset + data_bit_offset(member), *member.width, constant, layout);
   } else if (!data.non_constant) throw LowerError{LowerErrorCode::NotConstantInitializer, site};
-  const auto accesses = bit_field_accesses(record, member, layout);
+  const auto accesses = bit_field_accesses(member, layout);
   if (accesses.empty()) throw LowerError{LowerErrorCode::InitializerWithoutValueClass, site};
   data.non_constant->push_back({offset + accesses.front().storage_offset, expression, member.type, accesses});
 }
@@ -205,7 +222,7 @@ void append_record(ModuleState &state, DataItems &data, u64 offset, const Record
   for (const InitializerElement &element : list.elements) {
     const Member &member = record.members()[element.index];
     const SourceSite element_site = initializer_site(element.value, site);
-    if (member.width) append_bit_field(state, data, offset, record, member, element.value, element_site);
+    if (member.width) append_bit_field(state, data, offset, member, element.value, element_site);
     else append_object(state, data, offset + member.offset, member.type, element.value, element_site);
   }
 }
@@ -224,7 +241,10 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
     } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
   } else if (const auto *record = get_as<RecordType>(type.type)) {
     if (list) return append_record(state, data, offset, *record, *list, site);
-    else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};
+    // A structure or union constant holds an initializer of its own (C23 6.6p13).
+    else if (const auto constant = named_constant_initializer(*expression))
+      return append_object(state, data, offset, type, **constant, site);
+    else if (!data.non_constant) throw std::logic_error("append_object: the initializer of a record is not constant");
     else data.non_constant->push_back({offset, expression, type});
     return;
   }
@@ -259,6 +279,9 @@ tac::StorageDuration data_duration(StorageDuration duration) {
   return duration == StorageDuration::Thread ? tac::StorageDuration::Thread : tac::StorageDuration::Static;
 }
 
+// An array's qualifiers are on its element type (C23 6.2.5p31).
+bool is_const_object(QualifiedType type) { return strip_array_types(type).qualifiers.is_const; }
+
 // Appends a definition of the declared object under the symbol and linkage.
 void define_object(ModuleState &state, const Declaration &declaration, bts::StringID symbol, tac::Linkage linkage) {
   const auto definition_items =
@@ -267,7 +290,7 @@ void define_object(ModuleState &state, const Declaration &declaration, bts::Stri
   state.module.data.push_back({.name = symbol,
                                .linkage = linkage,
                                .duration = data_duration(declaration.duration),
-                               .constant = declaration.type.qualifiers.is_const,
+                               .constant = is_const_object(declaration.type),
                                .alignment = std::max(definition_items.layout.align, declaration.alignment),
                                .items = definition_items.items});
 }
@@ -316,7 +339,7 @@ bts::StringID get_or_create_compound_literal_symbol(ModuleState &module_state, c
   module.data.push_back({.name = symbol,
                          .linkage = tac::Linkage::Internal,
                          .duration = data_duration(literal.duration),
-                         .constant = expression.type.qualifiers.is_const,
+                         .constant = is_const_object(expression.type),
                          .alignment = std::max(definition_items.layout.align, literal.alignment),
                          .items = definition_items.items});
   module_state.symbols.emplace(literal.entity, symbol);

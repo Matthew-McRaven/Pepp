@@ -17,16 +17,16 @@ define @fill_byte\(%p: i32, %x: i32\) \{
 #...
 define @add_volatile\(\) \{
 \^bb0:
-  %0 = load @v \{volatile\} : .*
-  %1 = shl %0, 12 : .*
-  %2 = sar %1, 20 : .*
-  %3 = add %2, 1 : .*
-  %4 = load @v \{volatile\} : .*
-  %5 = and %4, 4293918975 : .*
-  %6 = and %3, 4095 : .*
-  %7 = shl %6, 8 : .*
-  %8 = or %5, %7 : .*
-  store %8, @v \{volatile\} : .*
+  %0 = add @v, 1 : .*
+  %1 = load\.s16 %0 \{volatile\} : .*
+  %2 = shl %1, 20 : .*
+  %3 = sar %2, 20 : .*
+  %4 = add %3, 1 : .*
+  %5 = load\.u16 %0 \{volatile\} : .*
+  %6 = and %5, 61440 : .*
+  %7 = and %4, 4095 : .*
+  %8 = or %6, %7 : .*
+  store\.i16 %8, %0 \{volatile\} : .*
 #...
 define @assign_wide\(%p: i32, %x: i64\) -> i64 \{
 #...
@@ -36,6 +36,15 @@ define @assign_wide\(%p: i32, %x: i64\) -> i64 \{
   %\d+ = sar %\d+, 48 : .*
   ret %\d+
 \}
+#...
+define @keep_member\(%p: i32, %x: i32\) \{
+#...
+  store\.i16 %0, %1 : .*
+  %2 = add %1, 2 : .*
+  %3 = shr %0, 16 : .*
+  %4 = load\.u8 %2 : .*
+#...
+  store\.i8 %7, %2 : .*
 #...
 define @split_nine_bytes\(%p: i32, %x: i64\) \{
 #...

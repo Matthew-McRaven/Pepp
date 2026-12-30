@@ -160,6 +160,7 @@ Assembled assemble_lines(pepp::tc::asmb::Context &ctx, pepp::tc::DiagnosticTable
   Assembled ret{.symbols = ctx.symbol_table(), .code = std::move(code)};
   ret.split = asmb_pep::split_to_sections(diag, ret.code, *ctx.symbol_table());
   ret.addresses = asmb_pep::assign_addresses(diag, ret.split.grouped_ir);
+  asmb::assign_symbol_sizes(diag, ret.code, *ctx.symbol_table());
   ret.object_code = asmb_pep::to_object_code(diag, ret.addresses, ret.split.grouped_ir, *ctx.symbol_table());
   std::string messages;
   for (const auto &[_, diagnostic] : diag) messages += diagnostic.message + "\n";
@@ -251,7 +252,8 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
       .INPUT charIn
       .OUTPUT charOut
       charIn: .BLOCK 1
-      charOut: .BLOCK 1)");
+      charOut: .BLOCK 1
+      .SIZE charIn, 0x10000)");
     auto elf = read_back(a.elf);
     REQUIRE(elf.sections[asmb::mmioNoteSection] != nullptr);
     CHECK(elf.sections[asmb::mmioNoteSection]->get_type() == ELFIO::SHT_NOTE);
@@ -261,9 +263,11 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
     CHECK(ios[0].name == "charIn");
     CHECK(ios[0].type == asmb::IO::Type::kInput);
     CHECK(ios[0].minOffset == 0);
+    CHECK(ios[0].maxOffset == 0xFFFF);
     CHECK(ios[1].name == "charOut");
     CHECK(ios[1].type == asmb::IO::Type::kOutput);
     CHECK(ios[1].minOffset == 1);
+    CHECK(ios[1].maxOffset == 1);
   }
   SECTION("An explicitly empty section is still emitted") {
     auto a = assemble(R"(

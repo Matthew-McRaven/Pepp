@@ -76,9 +76,21 @@ static void check_conditions(void) {
   check(count == 8);
 }
 
+// Value numbering must keep the variables apart, since their widths differ.
+static int combine_widths(int condition) {
+  long long wide = 65;
+  int narrow = 65;
+  if (condition) {
+    wide = 66;
+    narrow = 66;
+  }
+  return (unsigned short)wide & narrow;
+}
+
 int main(void) {
   static long long object = BOTH;
   static int target;
+  static volatile int zero;
   check_conditions();
   check(has_words(object, 5, 3));
   object = HIGH;
@@ -89,6 +101,7 @@ int main(void) {
   check(check_variadic(3, BOTH, 9, -HIGH));
   check(HIGH != 0 && HIGH != 2 * HIGH && HIGH + 1 > HIGH && 1 < HIGH && -HIGH < 0);
   check(1LL << 32 == HIGH && HIGH >> 32 == 1 && 1 << 5LL == 32 && (int)HIGH == 0 && (_Bool)HIGH);
+  check(combine_widths(zero) == 65 && combine_widths(!zero) == 66);
   // Converting an address to unsigned long long zero-extends it.
   const unsigned long long address = (unsigned long long)&target;
   check(address >> 32 == 0 && (int *)(unsigned)address == &target);

@@ -136,13 +136,15 @@ BaseType parse_typeof_operand(ParserState &parser) {
     const auto name = parse_parenthesized_type_name(parser);
     return BaseType{.type = name.type, .site = keyword, .typeof_operand = name.specifiers.typeof_operand};
   }
+  const std::size_t use_count = parser.symbols.internal_function_uses().size();
   const auto operand = parse_parenthesized(parser, [&] { return parse_expression(parser); });
   // The typeof operators reject a bit-field operand (C23 6.7.2.5p3).
   if (source_bit_field(operand)) throw error_at(ParseErrorCode::SizeofTypeofBitField, keyword);
   // The type keeps its qualifiers and array type.
   BaseType base{.type = operand.type, .site = keyword};
-  // Only an operand of variably modified type is evaluated (C23 6.7.2.5p4).
+  // C23 6.7.2.5p4 evaluates only an operand of variably modified type, and C23 6.9p3 exempts every other operand.
   if (is_variably_modified(operand.type.type)) base.typeof_operand = parser.ctx.long_arena().make<Expression>(operand);
+  else parser.symbols.truncate_internal_function_uses(use_count);
   return base;
 }
 

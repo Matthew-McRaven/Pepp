@@ -31,23 +31,17 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {NoPrototype, "int g(); void f(void) { g(1); }"},
       {FunctionTypeWithoutValueClass, "void f(double x) {}"},
       {Condition, "void f(void) { if (1.0) {} }"},
-      {SwitchCondition, "void f(void) { switch ((_BitInt(9))1) {} }"},
       {Expression, "void f(void) { 1.0; }"},
       {ObjectWithoutValueClass, "void f(void) { double x; }"},
-      {ObjectWithoutDataType, "_BitInt(40) x = 1;"},
       {AggregateCopySize, "struct s { char a[1 << 24]; }; void f(struct s *p) { *p = *p; }"},
-      {VolatileAggregate, "struct s { int a; }; volatile struct s v; void f(struct s x) { v = x; }"},
-      {VolatileRecord, "struct s { int a; }; volatile struct s v; void f(void) { struct s x = v; }"},
-      {VolatileAggregateInitializer, "void f(int n) { volatile struct { int a; } x = {n}; }"},
       {FloatingInitializer, "double x = 1;"},
       {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
       {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
-      {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
   };
   for (const auto &[code, source] : sources) {
     INFO(source);
-    // Only RV32 can hold a 2^24-byte record, and only Pep/10 gives _BitInt(40) a size with no data type.
+    // Only RV32 can hold a 2^24-byte record.
     CompileContext ctx(code == AggregateCopySize ? rv32_data_layout() : pep10_data_layout());
     // Only before C23 does () declare a function without a prototype.
     if (code == NoPrototype) ctx.options().std = LangStandard::C17;

@@ -198,6 +198,15 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
           std::vector<std::string>{"g", "(", "\"c\"", ")", "g", "(", "\"d\"", ",", "3", ")"});
     CHECK(pp_tokens("#define G(f, ...) p(f, ## __VA_ARGS__)\nG(1,) G(1)\n") ==
           std::vector<std::string>{"p", "(", "1", ",", ")", "p", "(", "1", ")"});
+    for (const bool gnu_mode : {false, true}) {
+      CAPTURE(gnu_mode);
+      const auto result =
+          preprocess({{"/a.c", "#define V(...) x, ## __VA_ARGS__\n#define W(x...)\nV()\n"}}, {.gnu_mode = gnu_mode});
+      CHECK(result.tokens == (gnu_mode ? std::vector<std::string>{"x"} : std::vector<std::string>{"x", ","}));
+      // The parameter x... is a GNU extension.
+      if (gnu_mode) CHECK(result.messages.empty());
+      else CHECK(result.messages == std::vector{to_string(PPNullaryError::NamedVariadicMacro)});
+    }
   }
 
   SECTION("expansion preserves which hashes can start directives") {
@@ -228,6 +237,28 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
               to_string(PPUnaryError::DuplicateParameter, "a"), to_string(PPNullaryError::PasteAtEdge),
               to_string(PPNullaryError::PasteAtEdge), to_string(PPNullaryError::HashWithoutParameter),
               to_string(PPUnaryError::TooManyArguments, "F"), to_string(PPUnaryError::TooFewArguments, "G")});
+  }
+
+  SECTION("a malformed __VA_OPT__ is an error") {
+    // The definition of H1 is the example of C23 6.10.4.1p9.
+    const auto result = preprocess({{"/a.c", "#define H1(X, ...) X __VA_OPT__(##) __VA_ARGS__\n"
+                                             "#define F(...) __VA_OPT__(a(__VA_OPT__(x)))\n#define G(...) __VA_OPT__\n"
+                                             "#define H(...) __VA_OPT__((x)\n#define I(...) __VA_OPT__(#)\n"}});
+    CHECK(result.messages == std::vector<std::string>{to_string(PPNullaryError::PasteAtEdge),
+                                                      to_string(PPNullaryError::NestedVaOpt),
+                                                      to_string(PPNullaryError::UnterminatedVaOpt),
+                                                      to_string(PPNullaryError::UnterminatedVaOpt),
+                                                      to_string(PPNullaryError::HashWithoutParameter)});
+  }
+
+  SECTION("__VA_ARGS__ and __VA_OPT__ outside a variadic macro get one warning each") {
+    const auto result = preprocess({{"/a.c", "#define E\nE __VA_ARGS__ E(__VA_OPT__)\n#define A(x) x\nA(__VA_ARGS__)\n"
+                                             "#undef __VA_OPT__\n#if defined __VA_ARGS__\n#endif\n"
+                                             "#define B(x...) x __VA_OPT__(,)\n#define C __VA_ARGS__\n"
+                                             "#define D(...) __VA_OPT__(__VA_ARGS__)\n#if 0\n__VA_ARGS__\n#endif\n"}});
+    const auto args = to_string(PPUnaryError::MisplacedVariadicIdentifier, "__VA_ARGS__");
+    const auto opt = to_string(PPUnaryError::MisplacedVariadicIdentifier, "__VA_OPT__");
+    CHECK(result.messages == std::vector<std::string>{args, opt, args, opt, args, opt, args});
   }
 
   SECTION("directives inside an invocation run once and pragmas precede the replacement") {
@@ -358,6 +389,15 @@ TEST_CASE("C Preprocessor conditionals and #if constant expression evaluation",
                     "short_circuit\n#endif\n",
                     layout, opts) ==
           std::vector<std::string>{"precedence", "wrap", "characters", "associativity", "short_circuit"});
+  }
+
+  SECTION("signed overflow and a shift count out of range in an evaluated operation get a warning") {
+    const auto result = preprocess({{"/a.c", "#define MAX 0x7fffffffffffffff\n#define MIN (-MAX - 1)\n"
+                                             "#if MAX + 1 | MIN - 1 | MAX * 2 | -MIN | MIN / -1\n#endif\n"
+                                             "#if 1 << 63 | 1 << 64 | 1u >> 64\n#endif\n"
+                                             "#if (0 && MAX + 1) || (1 ? 0 : 1 << 64) || MIN % -1 || -1u + 1\n"
+                                             "#elif 1u << 63 == 0 || -1 << 1 == 0\n#endif\n"}});
+    CHECK(result.messages == std::vector(8, to_string(PPNullaryError::OverflowInIf)));
   }
 
   SECTION("#if errors locate a missing operand at the directive's end and note a token's macro expansion") {
@@ -495,7 +535,7 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
     const auto result =
         preprocess({{"/proj/limit.c", "#define N 2\n#define R \"abc.bin\"\n"
                                       "#embed \"abc.bin\" limit(3)\n#embed \"abc.bin\" __limit__(N)\n"
-                                      "#embed \"abc.bin\" limit(100)\n#embed \"abc.bin\" limit(0)\n"
+                                      "#embed \"abc.bin\" limit(1u << 63)\n#embed \"abc.bin\" limit(0)\n"
                                       "#embed R limit(1)\n#embed \"abc.bin\" limit(1) limit(2)\n"
                                       "#embed \"abc.bin\" frobnicate\n#embed \"abc.bin\" gnu::frob(1)\n"
                                       "#embed \"abc.bin\" limit(defined N)\n#embed \"abc.bin\" limit(-1)\n"
@@ -583,12 +623,11 @@ TEST_CASE("C Preprocessor includes, pragmas, #line, and built-ins",
   SECTION("#line, invocation-site __LINE__/__FILE__, __COUNTER__, and __INCLUDE_LEVEL__") {
     CompileContext ctx(rv32_data_layout());
     ctx.vfs().add_file("/sub.h", "#line 200 \"virt.h\"\n__FILE__ __BASE_FILE__ __LINE__ __INCLUDE_LEVEL__\n");
-    ctx.vfs().add_file("/top.c",
-                       "#define HERE __LINE__\n"
-                       "#define FILE __FILE__\n"
-                       "#line 100 \"virt.c\"\n"
-                       "HERE FILE __COUNTER__ __COUNTER__ __INCLUDE_LEVEL__\n"
-                       "#include \"sub.h\"\n#include \"sub.h\"\n");
+    ctx.vfs().add_file("/top.c", "#define HERE __LINE__\n"
+                                 "#define FILE __FILE__\n"
+                                 "#line 1'00 \"virt.c\"\n"
+                                 "HERE FILE __COUNTER__ __COUNTER__ __INCLUDE_LEVEL__\n"
+                                 "#include \"sub.h\"\n#include \"sub.h\"\n");
 
     Preprocessor pp(ctx);
     auto list = preprocess_file(pp, "/top.c");
@@ -903,14 +942,29 @@ TEST_CASE("C Preprocessor __has_attribute, __has_c_attribute and __has_builtin l
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   CHECK(
       pp_tokens(
-          "__has_attribute x\n__has_builtin(nested(x)) tail\n"
           "__has_builtin(__builtin_abort) __has_builtin(abort) __has_builtin(__builtin_va_arg) "
           "__has_builtin(__builtin_offsetof)\n"
           "__has_c_attribute(__nodiscard__) __has_c_attribute(_Noreturn) __has_c_attribute(gnu::unused) x\n"
           "__has_attribute(deprecated) __has_attribute(__noreturn__) __has_attribute(noinline) __has_attribute(unused) "
           "__has_c_attribute(__gnu__::warn_unused_result) __has_c_attribute(clang::deprecated)\n") ==
-      std::vector<std::string>{"0", "x", "0", "tail", "1", "0", "1", "1", "202003", "202202", "0", "x", "1", "1", "1",
-                               "0", "1", "0"});
+      std::vector<std::string>{"1", "0", "1", "1", "202003", "202202", "0", "x", "1", "1", "1", "0", "1", "0"});
+  // The operand undergoes macro replacement (C23 6.10.1p13).
+  CHECK(pp_tokens("#define NODISCARD nodiscard\n#define GNU gnu\n#define noinline unknown\n#define ABS "
+                  "__builtin_abs\n"
+                  "__has_c_attribute(NODISCARD) __has_c_attribute(GNU::noreturn) __has_attribute(noinline) "
+                  "__has_builtin(ABS)\n") == std::vector<std::string>{"202003", "1", "0", "1"});
+
+  const auto malformed = preprocess({{"/a.c", "__has_attribute x\n__has_builtin(nested(x)) tail\n"
+                                              "#if __has_c_attribute(1) || __has_c_attribute(gnu::) || "
+                                              "__has_include() || __has_embed()\n#endif\n"}});
+  CHECK(malformed.tokens == std::vector<std::string>{"0", "x", "0", "tail"});
+  CHECK(malformed.messages ==
+        std::vector<std::string>{to_string(PPUnaryError::ExpectedLParenAfter, "__has_attribute"),
+                                 to_string(PPUnaryError::ExpectedRParenAfterOperand, "__has_builtin"),
+                                 to_string(PPUnaryError::ExpectedIdentifier, "__has_c_attribute"),
+                                 to_string(PPUnaryError::ExpectedIdentifier, "__has_c_attribute"),
+                                 to_string(PPUnaryError::ExpectedHeaderName, "__has_include"),
+                                 to_string(PPUnaryError::ExpectedHeaderName, "__has_embed")});
 }
 
 TEST_CASE("C Preprocessor records the expansions producing each token",

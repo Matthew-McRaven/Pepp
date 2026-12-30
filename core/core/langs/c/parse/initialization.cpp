@@ -472,12 +472,26 @@ QualifiedType complete_array_type(const Initializer &initializer, QualifiedType 
   else return derive_array_type({cast_as<ArrayType>(type.type).element, bound}, start, ctx);
 }
 
+// Reject a constant too wide for its bit-field (C23 6.7.1p5). Callers must first check it against the member's type.
+void check_bit_field_constant(const Initializer &initializer, const Member &member) {
+  const auto *expression = std::get_if<Expression>(&initializer);
+  // An empty list holds zero (C23 6.7.10p11).
+  if (!expression) return;
+  const BitIntType field{*member.width, !integer_traits(member.type.type)->is_signed};
+  if (!fits(evaluate_integer_constant(*expression).value(), &field))
+    throw ParseError{ParseErrorCode::ConstexprNotRepresentable, expression->site};
+}
+
 // Require a constant, exactly representable initializer for each scalar subobject (C23 6.7.1p5). Each code unit of a
 // string literal must be representable too. Callers must pass the converted initializer.
 void check_constexpr_initializer(const Initializer &initializer, QualifiedType type, CompileContext &ctx) {
   if (const auto *list = std::get_if<InitializerList>(&initializer)) {
-    for (const auto &element : list->elements)
+    const auto *record = get_as<RecordType>(type.type);
+    for (const auto &element : list->elements) {
       check_constexpr_initializer(element.value, subobject_type(type.type, element.index), ctx);
+      if (record && record->members()[element.index].width)
+        check_bit_field_constant(element.value, record->members()[element.index]);
+    }
   } else if (const auto &expression = std::get<Expression>(initializer); as_embed(&expression))
     check_run_bytes(expression, type.type);
   else if (is_array(type.type)) check_string_units(expression, ctx);

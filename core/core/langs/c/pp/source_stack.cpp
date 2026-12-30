@@ -121,10 +121,17 @@ void SourceStack::pop_exhausted_lists() {
   while (!_sources.empty() && is_exhausted(_sources.back())) pop();
 }
 
+Token *SourceStack::read_text_token(FileSource &file) {
+  const bool is_checked = file.pushback.has_value();
+  Token *tok = file.read(_ctx.short_arena());
+  if (!is_checked) check_variadic_identifiers(_ctx, std::span(tok, 1));
+  return tok;
+}
+
 SourceStack::InputToken SourceStack::read() {
   pop_exhausted_lists();
   if (auto *file = std::get_if<FileSource>(&_sources.back()))
-    return {.tok = file->read(_ctx.short_arena()), .is_from_file = true};
+    return {.tok = read_text_token(*file), .is_from_file = true};
   auto &list = std::get<ListSource>(_sources.back());
   Token *tok = &list.tokens[list.index++];
   // An occurrence of a disabled macro stays ineligible after the replacement list ends.
@@ -158,7 +165,7 @@ void SourceStack::add_space_to_next() {
     if (auto *list = std::get_if<ListSource>(&source))
       return list->is_exhausted() ? nullptr : &list->tokens[list->index];
     auto &file = std::get<FileSource>(source);
-    if (!file.pushback) file.pushback = *file.read(_ctx.short_arena());
+    if (!file.pushback) file.pushback = *read_text_token(file);
     return &*file.pushback;
   };
   Token *next = nullptr;

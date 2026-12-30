@@ -184,14 +184,17 @@ Expression identifier_reference(const Token &token, ParserState &parser) {
   const auto *identifier = parser.symbols.lookup(token.ident_id());
   const auto *builtin = identifier ? nullptr : find_builtin_function(token.text);
   if (identifier) report_deprecated_use(parser, token, deprecated_attribute_of(*identifier));
+  if (identifier && parser.inline_function && linkage_of(*identifier) == Linkage::Internal)
+    parser.symbols.record_inline_static({parser.inline_function, token, token.ident_id()});
   if (builtin) return library_function_reference(token, *builtin, parser);
   else if (!identifier) throw error_at(ParseErrorCode::UnknownIdentifier, token);
   else if (const auto *object = std::get_if<ObjectName>(identifier); object && object->in_own_initializer)
     throw error_at(ParseErrorCode::AppearsInOwnInitializer, token);
   else if (object) return reference_to(object->type, ValueCategory::LValue, token, token.ident_id(), *identifier);
-  else if (const auto *function = std::get_if<FunctionName>(identifier))
+  else if (const auto *function = std::get_if<FunctionName>(identifier)) {
+    if (function->linkage == Linkage::Internal) parser.symbols.record_internal_function_use(token.ident_id());
     return reference_to(function->type, ValueCategory::FunctionDesignator, token, token.ident_id(), *identifier);
-  else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
+  } else if (const auto *constant = std::get_if<EnumerationConstantName>(identifier))
     return Expression{constant->type, ValueCategory::RValue, token,
                       EnumerationConstant{token.ident_id(), constant->value}};
   else throw error_at(ParseErrorCode::TypedefAsExpression, token);

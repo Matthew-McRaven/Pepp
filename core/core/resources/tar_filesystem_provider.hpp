@@ -64,7 +64,10 @@ private:
   std::shared_ptr<const ArchiveIndex> _index;
 };
 
-// Open the compiled-in books archive, or an external directory / .tar / .tar.zst when a path is given.
+// Open the directory, .tar or .tar.zst at the path, or the compiled-in books archive if the path is empty.
+std::expected<std::unique_ptr<bts::FilesystemProvider>, bts::TarError>
+open_figure_filesystem(const std::filesystem::path &external_path = {});
+// Like open_figure_filesystem(), but logs a warning and returns a provider without files if the archive is broken.
 std::unique_ptr<bts::FilesystemProvider> make_figure_filesystem(const std::filesystem::path &external_path = {});
 
 } // namespace pepp

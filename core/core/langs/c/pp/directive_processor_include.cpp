@@ -114,13 +114,13 @@ void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool
 
 std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<Token> clause) {
   const auto error_count = _ctx.error_count();
-  const i64 limit = evaluate_operands(between_parentheses(clause), clause.back());
+  const PPValue limit = evaluate_operands(between_parentheses(clause), clause.back());
   if (_ctx.error_count() != error_count) return std::nullopt;
-  else if (limit < 0) {
+  else if (limit.is_negative()) {
     report_error(_ctx, {clause[1], PPNullaryError::NegativeEmbedOperand});
     return std::nullopt;
   }
-  return static_cast<std::size_t>(limit);
+  return static_cast<std::size_t>(limit.bits);
 }
 
 std::vector<Token> DirectiveProcessor::expand_parameter_clause(std::optional<std::span<Token>> clause) {

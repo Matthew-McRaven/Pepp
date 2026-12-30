@@ -175,14 +175,15 @@ TEST_CASE("C parser checks fixed underlying types",
                         "enum L : short { l3 };\n"
                         "struct S { enum T : int; int member; };\n"
                         "static enum U : int;\n"
-                        "enum : int;\n");
+                        "enum : int;\n"
+                        "void parameter(enum V : long);\n");
   check_messages(ctx, to_string(ForwardReferenceToEnum, "E3"), to_string(EnumRedeclareTypeMismatch, "E2"),
                  to_string(ForwardReferenceToEnum, "E3"), to_string(EnumRedeclareFixedMismatch, "E3"),
                  to_string(EnumeratorWrapped, "m42"), to_string(ForwardReferenceToEnum, "E5"), EnumBaseInTypeSpecifier,
                  EnumBaseInTypeSpecifier, EnumInvalidUnderlying, EnumInvalidUnderlying,
                  to_string(EnumeratorTooLarge, "n"), to_string(EnumeratorWrapped, "p"),
                  to_string(EnumRedeclareFixedMismatch, "L"), to_string(IncompatibleRedefinition, "L"),
-                 EnumBaseInTypeSpecifier, EnumBaseInTypeSpecifier, ExpectedLeftBrace);
+                 EnumBaseInTypeSpecifier, EnumBaseInTypeSpecifier, ExpectedLeftBrace, EnumBaseInTypeSpecifier);
   const auto *enumeration = get_as<EnumType>(find_declaration(ctx, unit, "rv").type.type);
   REQUIRE(enumeration->enumerators().size() == 2);
   CHECK(enumeration->enumerators()[0].value == u64{0xffff});
@@ -678,19 +679,26 @@ TEST_CASE("C parser diagnoses incompatible redeclarations and linkage",
   // An identifier has at most one external definition (C23 6.9p3, p5), and mixed linkage is undefined (C23 6.2.2p7). A
   // tentative definition with internal linkage needs a complete type (C23 6.9.2p3). A file-scope 'constexpr' object has
   // internal linkage (C23 6.2.2p3). An 'inline' function with external linkage must be defined in its translation unit
-  // (C23 6.7.4p7). An inline definition must not define a modifiable static object (C23 6.7.4p3).
+  // (C23 6.7.4p7), and so must a function with internal linkage used in an expression, except in the operand of
+  // 'sizeof' or 'typeof' (C23 6.9p3). An inline definition must not define a modifiable static object or refer to
+  // an identifier with internal linkage (C23 6.7.4p3).
   check_messages("int u = 1; int u = 2; void v(void) {} void v(void) {}\n"
                  "static int c[]; void g(void) { extern int y; } static int y; struct U s;\n"
                  "constexpr int ce = 1; const int ce;\n"
                  "inline void never(void); void never(void);\n"
                  "inline void count(void) { static int n; static const int one = 1; }\n"
+                 "static int hid; inline int reads(void) { return hid; } inline int late_read(void) { return hid; }\n"
+                 "extern int late_read(void);\n"
                  "inline void late(void) { static int n; } extern void late(void);\n"
                  "static inline void own(void) { static int n; }\n"
+                 "static int lost(void); int uses(void) { return 0 ? lost() : lost(); }\n"
+                 "static int size(void); int skips(void) { typeof(size()) n = sizeof(size()); return n; }\n"
                  "_Alignas(8) int am; _Alignas(4) int am; void r(void) { register _Alignas(8) int q; }\n",
                  to_string(Redefinition, "u"), to_string(Redefinition, "v"), to_string(UnknownStorageSize, "c"),
                  to_string(ConflictingLinkage, "y"), to_string(UnknownStorageSize, "s"),
                  to_string(ConflictingLinkage, "ce"), to_string(UndefinedInline, "never"), StaticLocalInExternInline,
-                 to_string(AlignasMismatch, "am"), AlignasRegister);
+                 std::string("'hid' is static but used in inline function 'reads' which is not static"),
+                 std::string("'lost' used but never defined"), to_string(AlignasMismatch, "am"), AlignasRegister);
 
   // Declarations of one object must agree on 'thread_local' (C23 6.7.1p3). An address constant points only to an object
   // of static storage duration (C23 6.6p11).

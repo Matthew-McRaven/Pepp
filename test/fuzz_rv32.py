@@ -21,7 +21,7 @@
   test/fuzz_rv32.py build/output/pepp-term 0 100 --host  compare with a compiler for the host instead of Clang
 
 Each seed gives one random C program, split into a.c, b.c and main.c. Its functions call each other and mix 32-bit and
-64-bit integers, records, variadic arguments, switches, loops and up to 45 live variables.
+64-bit integers, a few _BitInt types, records, variadic arguments, switches, loops and up to 45 live variables.
 
 By default, Clang for rv32i gives the expected output. At each optimization level, Pepp compiles only a.c, only b.c, or
 all three files, and Clang compiles the rest. A seed thus fails if Pepp and Clang disagree about the calling
@@ -34,9 +34,10 @@ Prints one line for each failure, such as
 The first means that Pepp compiled b.c wrongly, or that it disagrees with Clang about a call. To shorten a saved
 program, run a reducer (e.g., C-Vise) on the files compiled by Pepp. Exits with 1 if any seed fails.
 
-Needs qemu-riscv32 and Clang with its RISC-V target. With --host, needs a C compiler for the host instead of Clang. The
-programs contain no undefined behavior except signed overflow, which -fwrapv defines. They contain no floating point or
-_BitInt, and no calls through pointers. A change to the generator changes the program of each seed.
+Needs qemu-riscv32 and Clang with its RISC-V target. With --host, needs a C compiler for the host with _BitInt
+(e.g., GCC 14) instead of Clang. The programs contain no undefined behavior except signed overflow and left shifts of
+negative values, which compilers define with -fwrapv. They contain no floating point and no calls through pointers. A
+change to the generator changes the program of each seed.
 """
 
 import argparse
@@ -66,6 +67,10 @@ CONSTANTS = ["0", "1", "-1", "2", "7", "31", "32", "33", "63", "255", "2047", "2
 COMPARISONS = ["<", ">", "<=", ">=", "==", "!="]
 
 
+def width_of(bit_int):
+    return int(bit_int[:-1].split("(")[1])
+
+
 def tag_of(ctype):
     """Returns the tag of a record type (e.g., r3)."""
     return ctype.removeprefix("struct ")
@@ -76,15 +81,27 @@ class Generator:
 
     def __init__(self, seed):
         self.random = random.Random(seed)
+        self.bit_ints = [self.bit_int() for _ in range(4)]
+        self.integers = INTEGER_TYPES + self.bit_ints
+        # The psABI extends a _BitInt passed or returned by value, but Clang 20 skips signed widths 33 to 63.
+        signature_bit_ints = [ctype for ctype in self.bit_ints if width_of(ctype) <= 32 or width_of(ctype) == 64]
+        signature_types = INTEGER_TYPES + signature_bit_ints
         self.records = []
         for _ in range(self.random.randint(3, 6)): self.records.append(self.record())
         # Tuples of result type, parameter types and variadic argument types.
-        self.functions = [(self.random_type(), self.random_types(0, INTEGER_TYPES), []) for _ in range(6)]
+        self.functions = [(self.random_type(signature_types), self.random_types(0, signature_types), [])
+                          for _ in range(6)]
         for _ in range(3):
-            parameters, variadic = self.random_types(1, INTEGER_TYPES), self.random_types(1, PROMOTED_TYPES)
+            parameters = self.random_types(1, signature_types)
+            variadic = self.random_types(1, PROMOTED_TYPES + signature_bit_ints)
             self.functions.append(("long long", parameters, variadic))
 
     def chance(self, probability): return self.random.random() < probability
+
+    def bit_int(self):
+        """Returns a _BitInt type of any width up to 64."""
+        width = self.random.randint(1, 64)
+        return f"unsigned _BitInt({width})" if width == 1 or self.chance(.5) else f"_BitInt({width})"
 
     def record_type(self): return f"struct r{self.random.randrange(len(self.records))}"
 
@@ -94,14 +111,14 @@ class Generator:
         members = []
         for index in range(self.random.randint(1, 5)):
             roll = self.random.random()
-            if roll < .75 or not self.records: member = self.random.choice(INTEGER_TYPES), f"m{index}", 0
-            elif roll < .9: member = self.random.choice(INTEGER_TYPES), f"m{index}", self.random.choice([1, 2, 3, 5, 9])
+            if roll < .75 or not self.records: member = self.random.choice(self.integers), f"m{index}", 0
+            elif roll < .9: member = self.random.choice(self.integers), f"m{index}", self.random.choice([1, 2, 3, 5, 9])
             else: member = self.record_type(), f"m{index}", 0
             members.append(member)
         # The specifier applies to the first member, and _Alignas cannot weaken the alignment of a nested record.
         return "" if members[0][0].startswith("struct") else alignment, members
 
-    def random_type(self, integers=INTEGER_TYPES):
+    def random_type(self, integers):
         if self.chance(.3): return self.record_type()
         return self.random.choice(integers)
 
@@ -128,9 +145,23 @@ class Generator:
 
     def constant(self): return self.random.choice(CONSTANTS)
 
+    def bit_int_expression(self, a, b):
+        """Returns a random operation on operands cast to a _BitInt type."""
+        ctype = self.random.choice(self.bit_ints)
+        roll = self.random.random()
+        if roll < .5: return f"(({ctype})({a}) {self.random.choice('+-*&|^')} ({ctype})({b}))"
+        elif roll < .7:
+            return f"(({ctype})({a}) {self.random.choice(['<<', '>>'])} (({b}) & {width_of(ctype) - 1}))"
+        elif roll < .8: return f"(({ctype})({a}) {self.random.choice(COMPARISONS)} ({ctype})({b}))"
+        # Divide only unsigned operands, since -fwrapv leaves the least signed value divided by -1 undefined.
+        elif roll < .9 and ctype.startswith("unsigned"):
+            return f"(({ctype})({a}) {self.random.choice('/%')} ({ctype})(({b}) | 1))"
+        return f"({self.random.choice('-~')}({ctype})({a}))"
+
     def expression(self, depth):
         if depth == 0: return self.atom()
         a, b = self.expression(depth - 1), self.expression(depth - 1)
+        if self.chance(.2): return self.bit_int_expression(a, b)
         unsigned = self.random.choice(["(unsigned)", "(unsigned long long)", "(unsigned long long)"])
         roll = self.random.random()
         if roll < .45: return f"({unsigned}({a}) {self.random.choice('+-*&|^')} {unsigned}({b}))"
@@ -143,7 +174,7 @@ class Generator:
         elif roll < .86: return f"({unsigned}({a}) {self.random.choice('/%')} ({unsigned}({b}) | 1))"
         elif roll < .89: return f"((long long)({a}) {self.random.choice('/%')} ((long long)({b}) & 0xffffffffff | 1))"
         elif roll < .94: return f"(({a}) ? ({b}) : ({self.expression(depth - 1)}))"
-        return f"(({self.random.choice(INTEGER_TYPES)})({a}))"
+        return f"(({self.random.choice(self.integers)})({a}))"
 
     def value(self, ctype, integer):
         """Returns a random expression of the type, built from the expressions returned by integer()."""
@@ -209,7 +240,7 @@ class Generator:
 
     def switch_statement(self):
         base = self.random.choice([0, 0, 1, -3, 100, -2])
-        ctype = self.random.choice(["int", "int", "long long", "signed char"])
+        ctype = self.random.choice(["int", "int", "long long", "signed char", "_BitInt(9)"])
         cases = "".join(f"case {base + index}: {self.random.choice(self.variables)} += {index * 37 + 1};"
                         f"{self.random.choice([' break;', ' break;', ''])}\n"
                         for index in range(self.random.randint(4, 11)) if self.chance(.9))
@@ -260,7 +291,7 @@ class Generator:
             size = self.random.choice([700, 3000])
             text += f"volatile int padding[{size}];\npadding[{size - 1}] = 5;\nwords[4] ^= padding[{size - 1}];\n"
         # Sometimes gives every local one type, so that the copies of a rotation form a cycle.
-        integers = self.random.choice([INTEGER_TYPES, INTEGER_TYPES, ["int"], ["long long"]])
+        integers = self.random.choice([self.integers, self.integers, ["int"], ["long long"]])
         for variable in range(self.random.choice([2, 5, 9, 20, 34, 45])):
             value = self.expression(1) if self.variables and variable < 6 else f"doubles[{variable % 8}] + {variable}"
             text += f"{self.random.choice(integers)} v{variable} = {value};\n"

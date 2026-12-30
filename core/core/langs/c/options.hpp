@@ -49,7 +49,8 @@ struct CompileOptions {
   // Set by -w. report() still records warnings, so a printer must drop them.
   bool suppress_warnings = false;
   bool warnings_as_errors = false;
-  bool gnu_keywords = true;
+  // Set for -std=gnuNN, and unset for -std=cNN.
+  bool gnu_mode = true;
   // Search directories in order. The index identifies the directory for #include_next.
   std::vector<IncludeDir> include_dirs;
 };

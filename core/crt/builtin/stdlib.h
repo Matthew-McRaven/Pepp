@@ -35,3 +35,8 @@ _Noreturn void exit(int status);
 // Does nothing, so malloc and calloc return null once a program has allocated a fixed number of bytes.
 void free(void *ptr);
 void *malloc(size_t size);
+size_t memalignment(const void *p);
+
+#if __STDC_VERSION__ >= 202311L
+#define __STDC_VERSION_STDLIB_H__ 202311L
+#endif

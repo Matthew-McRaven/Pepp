@@ -316,11 +316,16 @@ std::optional<DriverResult> assemble_file(const CcTask::Options &opts, const Sub
   return result;
 }
 
-// Returns the files of the resource directory. If the path does not exist, logs an error and returns null.
+// Returns the files of the resource directory. If opening it fails, logs an error and returns null.
 std::unique_ptr<pepp::bts::FilesystemProvider> open_resource_dir(spdlog::logger &log, const std::string &path) {
   std::error_code error;
-  if (std::filesystem::exists(path, error)) return pepp::make_figure_filesystem(path);
-  log.error("cannot find the resource directory '{}'", path);
+  if (!std::filesystem::exists(path, error)) {
+    log.error("cannot find the resource directory '{}'", path);
+    return nullptr;
+  }
+  auto files = pepp::open_figure_filesystem(path);
+  if (files) return std::move(*files);
+  log.error("cannot open the archive '{}': {}", path, pepp::bts::TarError::to_string(files.error().code));
   return nullptr;
 }
 

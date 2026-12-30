@@ -47,6 +47,14 @@
 
 namespace pepp::tc::c {
 
+// An intmax_t or uintmax_t value, sign- or zero-extended to 64 bits.
+struct PPValue {
+  u64 bits = 0;
+  bool is_unsigned = false;
+
+  bool is_negative() const noexcept { return !is_unsigned && static_cast<i64>(bits) < 0; }
+};
+
 /*
  * TODO: Replace this evaluator with langs/expr, so that the assembler, ld, and #if share one. That needs:
  *   - A ternary node. Kind is a bit mask the assembler matches on, so the printer, traversal, and evaluator change too.
@@ -57,7 +65,6 @@ namespace pepp::tc::c {
  *   - A token source, so the preprocessor does not rebuild text from its expanded list and map error locations back.
  * Tests of #if in test/core/langs/c/pp/preprocessor.cpp must keep passing.
  */
-// Evaluate the tokens of an #if or #elif expression as an intmax_t-wide value, which the caller tests against zero.
-i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end);
+PPValue evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end);
 
 } // namespace pepp::tc::c

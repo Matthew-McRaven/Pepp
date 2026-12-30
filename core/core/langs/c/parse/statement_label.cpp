@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include <utility>
-#include "core/langs/c/ast/constant_expression.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/statement.hpp"
@@ -29,9 +29,8 @@ namespace {
 Statement parse_case_label(ParserState &parser, const Token &keyword, SwitchInfo &switch_info) {
   const auto expression = parse_conditional_expression(parser);
   // The expression must be an integer constant expression (C23 6.8.4.2p3).
-  const auto value = evaluate_integer_constant(expression);
-  if (!value) throw to_parse_error(value.error());
-  const IntegerValue converted = convert_integer(*value, switch_info.type);
+  const IntegerValue value = require_integer_constant(expression, parser.ctx);
+  const IntegerValue converted = convert_integer(value, switch_info.type);
   // Consume the ':' before the duplicate check, since recovery resumes at the next token.
   expect_punct(parser.tokens, Punct::Colon);
   // After conversion, the case values of one switch must differ (C23 6.8.4.2p3).

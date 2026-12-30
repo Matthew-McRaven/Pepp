@@ -57,6 +57,21 @@ bool is_literal(const Token &tok) noexcept {
   else return tok.category == TokenCategory::StringLiteral || tok.category == TokenCategory::CharacterConstant;
 }
 
+// A token without text is a placemarker, which stands for an empty operand (C23 6.10.4.3p2).
+bool is_placemarker(const Token &tok) noexcept { return tok.text.empty(); }
+
+// Pass the white space before each placemarker to the next token.
+SubstitutedList remove_placemarkers(std::span<const Token> tokens) {
+  std::vector<Token> kept;
+  bool pending_space = false;
+  for (Token tok : tokens) {
+    if (pending_space) tok.set_flag(lex::TokenFlag::HasSpace);
+    pending_space = is_placemarker(tok) && tok.has_space();
+    if (!is_placemarker(tok)) kept.push_back(tok);
+  }
+  return {std::move(kept), pending_space};
+}
+
 // Join tokens into a string literal, escaping \ and " only within string literals and character constants
 // (C23 6.10.4.2p2).
 std::string stringize_text(std::span<const Token> tokens) {
@@ -82,6 +97,12 @@ Token Substitution::stringize(const Token &hash_tok, std::span<const Token> arg,
 }
 
 Token Substitution::paste_tokens(const Token &lhs, const Token &rhs, ExpansionID expansion) {
+  if (is_placemarker(rhs)) return lhs;
+  else if (is_placemarker(lhs)) {
+    Token tok = rhs;
+    tok.set_flag(lex::TokenFlag::HasSpace, lhs.has_space());
+    return tok;
+  }
   std::string combined;
   combined.reserve(lhs.text.size() + rhs.text.size());
   combined.append(lhs.text);
@@ -103,15 +124,14 @@ Token Substitution::with_expansion(Token tok, ExpansionID expansion) {
   return tok;
 }
 
-std::vector<Token> Substitution::substitute_argument_tokens(std::span<const Token> tokens, const Token &parameter,
-                                                            ExpansionID expansion) {
+void Substitution::append_argument(std::span<const Token> tokens, const Token &parameter, ExpansionID expansion,
+                                   std::vector<Token> &out) {
   struct ArgumentEntry {
     ExpansionID prior_expansion;
     ExpansionID entry;
   };
   std::vector<ArgumentEntry> entries;
-  std::vector<Token> out(tokens.begin(), tokens.end());
-  for (Token &tok : out) {
+  for (Token tok : tokens) {
     auto it = std::ranges::find(entries, tok.expansion, &ArgumentEntry::prior_expansion);
     if (it == entries.end()) {
       const auto entry = _ctx.locations().add_expansion(ArgumentExpansion{.parameter_site = parameter.location,
@@ -121,41 +141,9 @@ std::vector<Token> Substitution::substitute_argument_tokens(std::span<const Toke
       entries.push_back({tok.expansion, entry});
       it = entries.end() - 1;
     }
-    tok.expansion = it->entry;
+    out.push_back(with_expansion(tok, it->entry));
   }
-  return out;
 }
-
-// A replacement list whose empty substitutions pass their white space to the next token.
-class Substitution::ReplacementBuilder {
-public:
-  void append(Token tok) {
-    if (_pending_space) tok.set_flag(lex::TokenFlag::HasSpace);
-    _pending_space = false;
-    _out.push_back(tok);
-  }
-  void append_expansion(std::span<const Token> expanded, const Token &replaced) {
-    if (expanded.empty()) _pending_space |= replaced.has_space();
-    for (std::size_t i = 0; i < expanded.size(); ++i) {
-      Token tok = expanded[i];
-      if (i == 0) tok.set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
-      append(tok);
-    }
-  }
-  void apply_leading_space(std::vector<Token> &operand, const Token &replaced) {
-    if (operand.empty()) _pending_space |= replaced.has_space();
-    else operand.front().set_flag(lex::TokenFlag::HasSpace, replaced.has_space());
-  }
-  void append_va_opt(SubstitutedList operand, const Token &replaced) {
-    append_expansion(operand.tokens, replaced);
-    _pending_space |= operand.has_trailing_space;
-  }
-  SubstitutedList finish() { return {std::move(_out), _pending_space}; }
-
-private:
-  std::vector<Token> _out;
-  bool _pending_space = false;
-};
 
 namespace {
 
@@ -170,23 +158,26 @@ MacroArg *find_arg(std::span<MacroArg> args, IdentID id) {
 
 SubstitutedList Substitution::run(const Macro &macro, std::span<const Token> body, std::span<MacroArg> args,
                                   ExpansionID expansion) {
-  return substitute({macro, body, args, expansion});
+  std::vector<Token> out;
+  substitute({macro, body, args, expansion}, out);
+  return remove_placemarkers(out);
 }
 
-SubstitutedList Substitution::substitute(const Replacement &r) {
-  ReplacementBuilder builder;
-  for (std::size_t i = 0; i < r.body.size();) i = substitute_at(r, i, builder);
-  return builder.finish();
-}
-
-std::size_t Substitution::substitute_at(const Replacement &r, std::size_t i, ReplacementBuilder &builder) {
-  if (const auto resume = substitute_va_opt(r, i, builder)) return *resume;
-  if (const auto resume = substitute_gnu_comma(r, i, builder)) return *resume;
-  if (const auto resume = substitute_paste_chain(r, i, builder)) return *resume;
-  if (const auto resume = substitute_stringized(r, i, builder)) return *resume;
-  if (const auto resume = substitute_argument(r, i, builder)) return *resume;
-  builder.append(with_expansion(r.body[i], r.expansion));
-  return i + 1;
+// Apply each # before the ## that takes its result, and each ## from left to right (C23 6.10.4.2p2, 6.10.4.3p3).
+void Substitution::substitute(const Replacement &r, std::vector<Token> &out) {
+  for (std::size_t i = 0; i < r.body.size();) {
+    if (const auto resume = substitute_gnu_comma(r, i, out)) {
+      i = *resume;
+      continue;
+    }
+    i = append_operand(r, i, out);
+    while (token_at(r.body, i).is_punct(Punct::Hash2)) {
+      const auto rhs = out.size();
+      i = append_operand(r, i + 1, out);
+      out[rhs - 1] = paste_tokens(out[rhs - 1], out[rhs], r.expansion);
+      out.erase(out.begin() + rhs);
+    }
+  }
 }
 
 // Returns true if the variadic arguments are empty. Expands them first, so an argument that expands to nothing counts.
@@ -196,27 +187,9 @@ bool Substitution::va_is_empty(std::span<MacroArg> args) {
   return true;
 }
 
-// Expand a C23 __VA_OPT__(...) operand only when __VA_ARGS__ is non-empty.
-std::optional<std::size_t> Substitution::substitute_va_opt(const Replacement &r, std::size_t i,
-                                                           ReplacementBuilder &builder) {
-  if (!r.macro.is_variadic() || !r.body[i].is_ident(PPIdent::VaOpt) ||
-      !token_at(r.body, i + 1).is_punct(Punct::LParen))
-    return std::nullopt;
-  const std::size_t first = i + 2;
-  const auto operand = r.body.subspan(first, skip_until(r.body.subspan(first), Punct::RParen));
-  SubstitutedList expanded;
-  if (!va_is_empty(r.args)) {
-    auto replacement = r;
-    replacement.body = operand;
-    expanded = substitute(replacement);
-  }
-  builder.append_va_opt(std::move(expanded), r.body[i]);
-  return std::min(first + operand.size() + 1, r.body.size());
-}
-
 // As in GNU C, drop the comma of , ## __VA_ARGS__ if the invocation omits the variable arguments.
 std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement &r, std::size_t i,
-                                                              ReplacementBuilder &builder) {
+                                                              std::vector<Token> &out) {
   const Token &va_name = token_at(r.body, i + 2);
   if (!r.macro.is_variadic() || !r.body[i].is_punct(Punct::Comma) || !token_at(r.body, i + 1).is_punct(Punct::Hash2) ||
       !va_name.is_ident(r.macro.va_args_id))
@@ -224,87 +197,35 @@ std::optional<std::size_t> Substitution::substitute_gnu_comma(const Replacement 
   const auto *va = find_arg(r.args, r.macro.va_args_id);
   if (!va) return i + 3;
   // Pasting a placemarker (i.e., an empty argument) leaves the comma unchanged (C23 6.10.4.3p3).
-  if (!va->is_omitted) builder.append(with_expansion(r.body[i], r.expansion));
-  for (const Token &tok : substitute_argument_tokens(va->unexpanded, va_name, r.expansion)) builder.append(tok);
+  if (!va->is_omitted) out.push_back(with_expansion(r.body[i], r.expansion));
+  append_argument(va->unexpanded, va_name, r.expansion, out);
   return i + 3;
 }
 
-// Returns the unexpanded tokens of a paste operand (i.e., a parameter, a #parameter, or one token) and where it ends.
-Substitution::Operand Substitution::read_operand(const Replacement &r, std::size_t i) {
-  const Token &t = r.body[i];
-  const Token &name = token_at(r.body, i + 1);
-  if (t.is_punct(Punct::Hash) && name.category == TokenCategory::Identifier) {
-    if (const auto *arg = find_arg(r.args, name.ident_id()))
-      return {{stringize(t, arg->unexpanded, r.expansion)}, i + 1};
-  }
-  if (t.category == TokenCategory::Identifier) {
-    if (const auto *arg = find_arg(r.args, t.ident_id()))
-      return {substitute_argument_tokens(arg->unexpanded, t, r.expansion), i};
-  }
-  return {{with_expansion(t, r.expansion)}, i};
-}
-
-std::vector<Token> Substitution::paste_operands(std::vector<Token> lhs, std::vector<Token> rhs, ExpansionID expansion) {
-  if (lhs.empty()) {
-    // A paste takes its leading space from the first operand, even an empty one.
-    if (!rhs.empty()) rhs.front().set_flag(lex::TokenFlag::HasSpace, false);
-    return rhs;
-  }
-  if (!rhs.empty()) {
-    lhs.back() = paste_tokens(lhs.back(), rhs.front(), expansion);
-    lhs.insert(lhs.end(), rhs.begin() + 1, rhs.end());
-  }
-  return lhs;
-}
-
-// Paste lhs ## rhs, including chains (e.g., a ## b ## c) and empty operands. Evaluates each # just before the ## using
-// it, and each ## from left to right (C23 6.10.4.2p2, 6.10.4.3p3).
-std::optional<std::size_t> Substitution::substitute_paste_chain(const Replacement &r, std::size_t i,
-                                                                ReplacementBuilder &builder) {
-  const Token &t = r.body[i];
-  const Token &next = token_at(r.body, i + 1);
-  std::size_t operand_end = i;
-  if (t.is_punct(Punct::Hash) && next.category == TokenCategory::Identifier && find_arg(r.args, next.ident_id()))
-    operand_end = i + 1;
-  if (!token_at(r.body, operand_end + 1).is_punct(Punct::Hash2)) return std::nullopt;
-
-  Operand first = read_operand(r, i);
-  builder.apply_leading_space(first.tokens, t);
-  std::vector<Token> acc = std::move(first.tokens);
-  std::size_t last = first.last;
-  while (token_at(r.body, last + 1).is_punct(Punct::Hash2)) {
-    const std::size_t rhs_index = last + 2;
-    if (rhs_index >= r.body.size()) {
-      ++last;
-      break;
-    }
-    Operand rhs = read_operand(r, rhs_index);
-    acc = paste_operands(std::move(acc), std::move(rhs.tokens), r.expansion);
-    last = rhs.last;
-  }
-  for (const Token &tok : acc) builder.append(tok);
-  return last + 1;
-}
-
-// Stringize a #parameter.
-std::optional<std::size_t> Substitution::substitute_stringized(const Replacement &r, std::size_t i,
-                                                               ReplacementBuilder &builder) {
-  const Token &name = token_at(r.body, i + 1);
-  if (!r.body[i].is_punct(Punct::Hash) || name.category != TokenCategory::Identifier) return std::nullopt;
-  const auto *arg = find_arg(r.args, name.ident_id());
-  if (!arg) return std::nullopt;
-  builder.append(stringize(r.body[i], arg->unexpanded, r.expansion));
-  return i + 2;
-}
-
-// Substitute a parameter with its argument, macro-expanding the argument first.
-std::optional<std::size_t> Substitution::substitute_argument(const Replacement &r, std::size_t i,
-                                                             ReplacementBuilder &builder) {
-  if (r.body[i].category != TokenCategory::Identifier) return std::nullopt;
-  auto *arg = find_arg(r.args, r.body[i].ident_id());
-  if (!arg) return std::nullopt;
-  builder.append_expansion(substitute_argument_tokens(prescan_argument(*arg), r.body[i], r.expansion), r.body[i]);
-  return i + 1;
+std::size_t Substitution::append_operand(const Replacement &r, std::size_t i, std::vector<Token> &out) {
+  const Token &tok = r.body[i];
+  const auto start = out.size();
+  std::size_t end = i + 1;
+  MacroArg *arg = tok.category == TokenCategory::Identifier ? find_arg(r.args, tok.ident_id()) : nullptr;
+  if (r.macro.function_like && tok.is_punct(Punct::Hash)) {
+    std::vector<Token> substituted;
+    end = append_operand(r, i + 1, substituted);
+    out.push_back(stringize(tok, remove_placemarkers(substituted).tokens, r.expansion));
+  } else if (r.macro.is_variadic() && tok.is_ident(PPIdent::VaOpt)) {
+    auto replacement = r;
+    replacement.body = va_opt_operand(r.body, i).value();
+    end = i + va_opt_length(replacement.body);
+    if (!va_is_empty(r.args)) substitute(replacement, out);
+  } else if (arg) {
+    // Expand macros in the argument unless the parameter is an operand of # or ## (C23 6.10.4.1p4).
+    const Token &previous = i > 0 ? r.body[i - 1] : eof_token();
+    const bool is_hash_operand = previous.is_punct(Punct::Hash) || previous.is_punct(Punct::Hash2) ||
+                                 token_at(r.body, end).is_punct(Punct::Hash2);
+    append_argument(is_hash_operand ? arg->unexpanded : prescan_argument(*arg), tok, r.expansion, out);
+  } else out.push_back(with_expansion(tok, r.expansion));
+  if (out.size() == start) out.emplace_back();
+  out[start].set_flag(lex::TokenFlag::HasSpace, tok.has_space());
+  return end;
 }
 
 std::span<Token> Substitution::prescan_argument(MacroArg &arg) {

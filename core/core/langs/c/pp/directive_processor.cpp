@@ -40,12 +40,12 @@
 
 #include "core/langs/c/pp/directive_processor.hpp"
 #include <expected>
+#include <string>
 #include <string_view>
 #include <utility>
 #include "core/compile/conditional_stack.hpp"
 #include "core/io/vfs.hpp"
 #include "core/langs/c/context.hpp"
-#include "core/langs/c/pp/if_expr.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
 #include "core/macros.hpp"
@@ -91,8 +91,10 @@ std::expected<LineDirective, PPError> read_line_directive(std::span<const Token>
   const Token &number = token_at(tokens, 0);
   if (!number.is_category(Category::PPNumber))
     return std::unexpected(PPError(first, PPNullaryError::ExpectedLineNumber));
-  // A leading zero still denotes a decimal line number.
-  const auto value = bits::from_chars_exact<u32>(number.text);
+  // A line number is decimal even with a leading zero, and may hold digit separators (C23 6.10.5p4).
+  std::string digits(number.text);
+  std::erase(digits, '\'');
+  const auto value = bits::from_chars_exact<u32>(digits);
   // As in GCC, accept 0, although C23 6.10.5p4 forbids it.
   if (!value || *value > 2147483647) return std::unexpected(PPError(number, PPNullaryError::InvalidLineNumber));
 
@@ -148,6 +150,8 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Tok
   const Directive kind = directive_of(name);
   // A line marker has its number where a directive has its name.
   if (kind != Directive::LineMarker) cursor.advance();
+  // A replacement list may use __VA_ARGS__, so read_macro_definition() checks each #define.
+  if (kind != Directive::Define) check_variadic_identifiers(_ctx, line);
 
   switch (kind) {
   case Directive::Include:
@@ -253,10 +257,10 @@ void DirectiveProcessor::check_end_of_line(std::string_view directive, const Spa
 }
 
 bool DirectiveProcessor::evaluate_directive_expression(const SpanCursor &cursor) {
-  return evaluate_operands(cursor.rest(), cursor.line().back()) != 0;
+  return evaluate_operands(cursor.rest(), cursor.line().back()).bits != 0;
 }
 
-i64 DirectiveProcessor::evaluate_operands(std::span<Token> operands, const Token &last) {
+PPValue DirectiveProcessor::evaluate_operands(std::span<Token> operands, const Token &last) {
   const support::SourceLocation line_end{last.location.file, support::LocationInterval(last.location.span.upper())};
   const auto tokens = _expand(operands, ExpansionMode::Conditional);
   return evaluate_if(_ctx, tokens, line_end);

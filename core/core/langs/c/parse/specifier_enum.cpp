@@ -19,9 +19,9 @@
 #include <optional>
 #include <span>
 #include <vector>
-#include "core/langs/c/ast/constant_expression.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/parse/attribute_warning.hpp"
+#include "core/langs/c/parse/conversion.hpp"
 #include "core/langs/c/parse/expression.hpp"
 #include "core/langs/c/parse/gnu_attribute.hpp"
 #include "core/langs/c/parse/ordinary_identifier.hpp"
@@ -77,14 +77,13 @@ IntegerValue parse_enumerator_value(ParserState &parser, const EnumType &enumera
   }
   const auto expression = parse_conditional_expression(parser);
   // The expression must be an integer constant expression (C23 6.7.2.2p4).
-  const auto value = evaluate_integer_constant(expression);
-  if (!value) throw to_parse_error(value.error());
+  const IntegerValue value = require_integer_constant(expression, parser.ctx);
   // A fixed underlying type must represent the value (C23 6.7.2.2p3).
-  else if (has_fixed_type && !fits(*value, enumerated_type))
+  if (has_fixed_type && !fits(value, enumerated_type))
     throw ParseError{ParseErrorCode::EnumeratorTooLarge, expression.site, name.text};
-  else if (has_fixed_type) return convert_integer(*value, enumerated_type);
-  else if (fits(*value, int_type)) return convert_integer(*value, int_type);
-  else return *value;
+  else if (has_fixed_type) return convert_integer(value, enumerated_type);
+  else if (fits(value, int_type)) return convert_integer(value, int_type);
+  else return value;
 }
 
 // <enumerator> ::= <enumeration-constant> [<attribute-specifier-sequence>] <gnu-attributes>

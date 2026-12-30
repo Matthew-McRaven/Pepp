@@ -17,6 +17,7 @@
 #include "dumptex.hpp"
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <spdlog/spdlog.h>
 #include <system_error>
 #include "core/math/bitmanip/strings.hpp"
@@ -32,7 +33,7 @@ int DumpTexTask::run() {
   const std::filesystem::path base_output_path(_dir);
   std::error_code ec;
   if (!std::filesystem::exists(base_output_path, ec)) {
-    SPDLOG_WARN("Output directory does not exist: {}", base_output_path.string());
+    std::cerr << "Output directory does not exist: " << base_output_path.string() << std::endl;
     return 1;
   }
   auto books = pepp::registry_with_toolchains(pepp::TarFilesystemProvider::embedded());
@@ -47,7 +48,7 @@ int DumpTexTask::run() {
       const auto trimmed = bits::rtrimmed_view(raw);
       std::ofstream file(disk_path, std::ios::trunc);
       if (!file) {
-        SPDLOG_WARN("Failed to open file for writing: {}", disk_path.string());
+        std::cerr << "Failed to open file for writing: " << disk_path.string() << std::endl;
         return 1;
       }
       SPDLOG_DEBUG("Writing to file: {}", disk_path.string());

@@ -198,13 +198,16 @@ TEST_CASE("C parser reads constexpr objects as named constants",
                "constexpr union W cw = {.f = 1.0f}; static_assert(cw.i == 0);\n"
                "constexpr int ba[2] = {1, 2}; static_assert(ba[0] == 1);\n"
                "struct Y { int a; union W u; }; constexpr struct Y cy = {1}; static_assert(cy.u.f == 0);\n"
-               "struct R sr = {1}; constexpr struct R cr3 = sr;\n");
+               "struct R sr = {1}; constexpr struct R cr3 = sr;\n"
+               "struct BF { unsigned a : 3; int b : 3; }; constexpr struct BF ok = {7, -4}, wide = {8};\n"
+               "constexpr struct BF past = {.b = 4};\n");
   check_messages(bad_ctx, ConstexprRequiresInitializer, ConstexprInvalidType, ConstexprNotRepresentable,
                  ConstexprNotRepresentable, ConstexprNotRepresentable, ConstexprNotRepresentable, NotConstant,
                  ConstexprPointerNotNull, NotConstantInitializer, to_string(AppearsInOwnInitializer, "self"),
                  ConstexprNotVariable, TooManyBracesAroundScalar, AddressOfRegister, ConstexprInvalidType,
                  ConstexprNotRepresentable, ConstexprNotRepresentable, ConstexprPointerNotNull, NotConstantInitializer,
-                 NotConstant, NotConstant, NotConstant, NotConstantInitializer);
+                 NotConstant, NotConstant, NotConstant, NotConstantInitializer, ConstexprNotRepresentable,
+                 ConstexprNotRepresentable);
 }
 
 TEST_CASE("C parser accepts a named constant as a structure initializer",
@@ -255,6 +258,19 @@ TEST_CASE("C parser diagnoses malformed static assertions",
                                       "static_assert(1, \"ok\"); int tail;\n");
   CHECK(unit.declarations.size() == 2);
   check_messages(ctx, NotConstant, ExpectedStringLiteral, ExpectedLeftParen);
+  // C23 6.6p8 restricts even an operand that is not evaluated. A null pointer constant requires an integer constant
+  // expression (C23 6.3.2.3p3), and so do the operand of 'alignas' and a 'constexpr' integer.
+  for (const bool gnu_mode : {false, true}) {
+    CAPTURE(gnu_mode);
+    CompileContext skipped_ctx(rv32_data_layout(), {.gnu_mode = gnu_mode});
+    parse_source(skipped_ctx, "int i; enum { e = 1 ? 2 : i, f = 0 ? 1.5 > i : 1 / 1, g = 1 ? 2 : 1 / 0 };\n"
+                              "struct S { int m : 1 || i; }; static_assert(!(0 && i)); int a[1 ? 2 : i];\n"
+                              "int *p = 1 ? 0 : i; alignas(1 ? 8 : i) int q; constexpr int c = 1 ? 2 : i;\n");
+    if (gnu_mode) check_messages(skipped_ctx, InvalidAssignment, NotConstant, NotConstant);
+    else
+      check_messages(skipped_ctx, NotConstant, NotConstant, NotConstant, NotConstant, InvalidAssignment, NotConstant,
+                     NotConstant);
+  }
 }
 
 TEST_CASE("C parser diagnoses invalid bit-precise integer types",

@@ -16,16 +16,32 @@
  */
 #include <assert.h>
 #include <iso646.h>
-#include <stdarg.h>
+#include <limits.h>
 #include <stdalign.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <stdnoreturn.h>
+#include <string.h>
 
 #if __STDC_VERSION__ >= 202311L
 _Static_assert(sizeof(nullptr_t) == sizeof(char *), "nullptr_t");
+_Static_assert(__STDC_VERSION_ASSERT_H__ == 202311L && __STDC_VERSION_LIMITS_H__ == 202311L &&
+               __STDC_VERSION_STDARG_H__ == 202311L && __STDC_VERSION_STDDEF_H__ == 202311L &&
+               __STDC_VERSION_STDINT_H__ == 202311L && __STDC_VERSION_STDIO_H__ == 202311L &&
+               __STDC_VERSION_STDLIB_H__ == 202311L && __STDC_VERSION_STRING_H__ == 202311L);
 #endif
 static_assert(alignof(max_align_t) >= alignof(long long), "max_align_t");
+
+#if __STDC_VERSION__ >= 202311L
+int require_positive(int value) {
+  if (value > 0) return value;
+  unreachable();
+}
+#endif
 
 struct pair {
   char first[3], second;

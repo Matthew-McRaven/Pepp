@@ -39,8 +39,11 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedParameterComma: return "expected ',' in macro parameter list";
   case PPNullaryError::ExpectedParameterName: return "expected macro parameter name";
   case PPNullaryError::UnterminatedParameterList: return "unterminated macro parameter list";
+  case PPNullaryError::NamedVariadicMacro: return "ISO C does not permit named variadic macros";
   case PPNullaryError::HashWithoutParameter: return "'#' is not followed by a macro parameter";
   case PPNullaryError::PasteAtEdge: return "'##' cannot appear at either end of a macro expansion";
+  case PPNullaryError::UnterminatedVaOpt: return "unterminated __VA_OPT__";
+  case PPNullaryError::NestedVaOpt: return "__VA_OPT__ may not appear in a __VA_OPT__";
   case PPNullaryError::ExpectedLineNumber: return "expected line number in #line directive";
   case PPNullaryError::InvalidLineNumber: return "invalid line number in #line directive";
   case PPNullaryError::PragmaOperand: return "_Pragma takes a parenthesized string literal";
@@ -51,6 +54,7 @@ std::string to_string(PPNullaryError err) {
   case PPNullaryError::ExpectedColonInIf: return "expected ':' in #if ternary expression";
   case PPNullaryError::ExpectedExpressionInIf: return "expected expression in #if";
   case PPNullaryError::ExpectedRParenInIf: return "expected ')' in #if expression";
+  case PPNullaryError::OverflowInIf: return "integer overflow in #if expression";
   case PPNullaryError::DivisionByZeroInIf: return "division by zero in #if expression";
   case PPNullaryError::ModuloByZeroInIf: return "modulo by zero in #if expression";
   }
@@ -69,6 +73,8 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::CannotOpenSource: return fmt::format("cannot open source file '{}'", arg);
   case PPUnaryError::SourceAlreadyRead: return fmt::format("source '{}' was already read", arg);
   case PPUnaryError::DuplicateParameter: return fmt::format("duplicate macro parameter '{}'", arg);
+  case PPUnaryError::MisplacedVariadicIdentifier:
+    return fmt::format("{} can only appear in the expansion of a variadic macro", arg);
   case PPUnaryError::MacroRedefined: return fmt::format("'{}' redefined", arg);
   case PPUnaryError::UndefiningMacro: return fmt::format("undefining '{}'", arg);
   case PPUnaryError::UnterminatedInvocation: return fmt::format("unterminated invocation of macro '{}'", arg);
@@ -76,6 +82,8 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::TooManyArguments: return fmt::format("too many arguments to macro '{}'", arg);
   case PPUnaryError::ExpectedLParenAfter: return fmt::format("expected '(' after {}", arg);
   case PPUnaryError::ExpectedRParenAfterOperand: return fmt::format("expected ')' after {} operand", arg);
+  case PPUnaryError::ExpectedIdentifier: return fmt::format("'{}' requires an identifier", arg);
+  case PPUnaryError::ExpectedHeaderName: return fmt::format("'{}' requires a header name", arg);
   case PPUnaryError::InvalidIntegerInIf: return fmt::format("invalid integer constant '{}' in #if", arg);
   case PPUnaryError::UnexpectedTokenInIf: return fmt::format("unexpected token '{}' in #if", arg);
   }

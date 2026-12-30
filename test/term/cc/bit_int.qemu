@@ -1,0 +1,5 @@
+#name: QEMU runs a program using _BitInt types
+#run: cc -march=rv32i -O0 -o bit_int bit_int.c
+#run: qemu-riscv32 -march=rv32i bit_int
+#run: cc -march=rv32i -O1 -o bit_int bit_int.c
+#run: qemu-riscv32 -march=rv32i bit_int

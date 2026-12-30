@@ -39,11 +39,13 @@
  */
 #include "core/langs/c/pp/if_expr.hpp"
 #include <algorithm>
+#include <expected>
 #include <utility>
 #include "core/langs/c/lex/constant_integer.hpp"
 #include "core/langs/c/lex/token_operator.hpp"
 #include "core/langs/c/pp/error.hpp"
 #include "core/langs/c/pp/span_cursor.hpp"
+#include "core/math/bitmanip/arithmetic.hpp"
 #include "core/math/bitmanip/mask.hpp"
 
 namespace pepp::tc::c {
@@ -51,22 +53,16 @@ namespace {
 
 using lex::TokenCategory;
 
-// An intmax_t or uintmax_t value, sign- or zero-extended to 64 bits.
-struct PPValue {
-  u64 bits = 0;
-  bool is_unsigned = false;
-};
-
 // The evaluator for #if and #elif expressions, computed at the width of intmax_t.
 class ConstExprEval {
 public:
   ConstExprEval(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end)
       : _ctx(ctx), _cursor(tokens, line_end), _width(ctx.layout().int_spec(ctx.layout().intmax_type).size) {}
 
-  i64 evaluate() {
+  PPValue evaluate() {
     const PPValue val = parse_conditional();
     if (!_cursor.at_end()) report_at_next_token(PPNullaryError::ExtraTokensInIf);
-    return static_cast<i64>(val.bits);
+    return val;
   }
 
 private:
@@ -79,6 +75,11 @@ private:
   // Unlike the cursor's location, the next token keeps its macro expansion.
   void report_at_next_token(PPNullaryError error) {
     report_error(_ctx, {_cursor.at_end() ? SourceSite(_cursor.location()) : SourceSite(_cursor.peek()), error});
+  }
+  u8 width_bits() const noexcept { return _width * 8; }
+  // Warn if the result of an evaluated operation is out of range (C23 6.6p4).
+  void warn_on_overflow(const Token &op, const std::expected<u64, bits::IntegerError> &result) {
+    if (_eval_active && !result) report_error(_ctx, {op, PPNullaryError::OverflowInIf}, Severity::Warning);
   }
   // Wrap a bit pattern to the width of intmax_t.
   PPValue wrap(u64 bits, bool is_unsigned) const noexcept {
@@ -130,7 +131,6 @@ PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
   // The usual arithmetic conversions make the result unsigned if either operand is.
   const bool is_unsigned = lhs.is_unsigned || rhs.is_unsigned;
   const auto a = static_cast<i64>(lhs.bits), b = static_cast<i64>(rhs.bits);
-  const u64 width_bits = u64{_width} * 8;
   switch (op.punct()) {
   case Punct::Pipe2: return truth(lhs.bits != 0 || rhs.bits != 0);
   case Punct::Amp2: return truth(lhs.bits != 0 && rhs.bits != 0);
@@ -143,15 +143,25 @@ PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
   case Punct::LAngleEq: return truth(is_unsigned ? lhs.bits <= rhs.bits : a <= b);
   case Punct::RAngle: return truth(is_unsigned ? lhs.bits > rhs.bits : a > b);
   case Punct::RAngleEq: return truth(is_unsigned ? lhs.bits >= rhs.bits : a >= b);
-  // Counts past the width are undefined, so a left shift yields 0 instead of shifting.
-  case Punct::LAngle2: return wrap(rhs.bits < width_bits ? lhs.bits << rhs.bits : 0, lhs.is_unsigned);
+  case Punct::LAngle2:
+    warn_on_overflow(op, lhs.is_unsigned ? bits::shl(lhs.bits, rhs.bits, width_bits())
+                                         : bits::checked_sshl(lhs.bits, rhs.bits, width_bits()));
+    // Counts past the width are undefined, so yield 0 for them.
+    return wrap(rhs.bits < width_bits() ? lhs.bits << rhs.bits : 0, lhs.is_unsigned);
   case Punct::RAngle2:
-    if (lhs.is_unsigned) return wrap(rhs.bits < width_bits ? lhs.bits >> rhs.bits : 0, true);
+    warn_on_overflow(op, bits::lshr(lhs.bits, rhs.bits, width_bits()));
+    if (lhs.is_unsigned) return wrap(rhs.bits < width_bits() ? lhs.bits >> rhs.bits : 0, true);
     // Clamp the count so that a signed shift past the width keeps only the sign.
     return wrap(static_cast<u64>(a >> std::min<u64>(rhs.bits, 63)), false);
-  case Punct::Plus: return wrap(lhs.bits + rhs.bits, is_unsigned);
-  case Punct::Minus: return wrap(lhs.bits - rhs.bits, is_unsigned);
-  case Punct::Star: return wrap(lhs.bits * rhs.bits, is_unsigned);
+  case Punct::Plus:
+    if (!is_unsigned) warn_on_overflow(op, bits::checked_sadd(lhs.bits, rhs.bits, width_bits()));
+    return wrap(lhs.bits + rhs.bits, is_unsigned);
+  case Punct::Minus:
+    if (!is_unsigned) warn_on_overflow(op, bits::checked_ssub(lhs.bits, rhs.bits, width_bits()));
+    return wrap(lhs.bits - rhs.bits, is_unsigned);
+  case Punct::Star:
+    if (!is_unsigned) warn_on_overflow(op, bits::checked_smul(lhs.bits, rhs.bits, width_bits()));
+    return wrap(lhs.bits * rhs.bits, is_unsigned);
   case Punct::Slash:
   case Punct::Percent: {
     const bool is_div = op.is_punct(Punct::Slash);
@@ -161,6 +171,7 @@ PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
       return {0, is_unsigned};
     }
     if (is_unsigned) return wrap(is_div ? lhs.bits / rhs.bits : lhs.bits % rhs.bits, true);
+    if (is_div) warn_on_overflow(op, bits::checked_sdiv(lhs.bits, rhs.bits, width_bits()));
     // Dividing the minimum intmax_t by -1 overflows, so negate in unsigned arithmetic instead.
     if (b == -1) return wrap(is_div ? 0 - lhs.bits : 0, false);
     return wrap(static_cast<u64>(is_div ? a / b : a % b), false);
@@ -171,8 +182,9 @@ PPValue ConstExprEval::apply(const Token &op, PPValue lhs, PPValue rhs) {
 
 PPValue ConstExprEval::parse_unary() {
   if (match(_cursor, Punct::Plus)) return parse_unary();
-  if (match(_cursor, Punct::Minus)) {
+  if (const Token *minus = match(_cursor, Punct::Minus)) {
     const PPValue val = parse_unary();
+    if (!val.is_unsigned) warn_on_overflow(*minus, bits::checked_ssub(0, val.bits, width_bits()));
     return wrap(0 - val.bits, val.is_unsigned);
   }
   if (match(_cursor, Punct::BitNot)) {
@@ -225,7 +237,7 @@ PPValue ConstExprEval::parse_primary() {
 
 } // namespace
 
-i64 evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end) {
+PPValue evaluate_if(CompileContext &ctx, std::span<const Token> tokens, support::SourceLocation line_end) {
   return ConstExprEval(ctx, tokens, line_end).evaluate();
 }
 

@@ -44,6 +44,7 @@
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/lex/literal_encoding.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
+#include "fmt/format.h"
 
 namespace pepp::tc::c {
 namespace {
@@ -98,6 +99,7 @@ void Lexer::open(support::SourceFileID file, SplicedSource source, bts::ObjectAr
   _source = std::move(source);
   _file = file;
   _text_arena = &text_arena;
+  _in_directive = false;
   resume_at(support::SeekableData(_source.text()));
 }
 
@@ -108,6 +110,7 @@ Token Lexer::lex_next() {
   auto token = input_remains() ? lex_preprocessing_token() : make_token(lex::TokenCategory::Eof);
   token.set_flag(lex::TokenFlag::AtBol, leading.at_bol || token.is_eof());
   token.set_flag(lex::TokenFlag::HasSpace, leading.has_space);
+  _in_directive = _in_directive || token.is_hash_at_bol();
   _cursor.skip(0);
   return token;
 }
@@ -122,16 +125,26 @@ Lexer::Leading Lexer::skip_blanks() {
     if (c == '\n') {
       _cursor.skip(1);
       _cursor.newline();
+      _in_directive = false;
       leading = {.at_bol = true, .has_space = false};
       continue;
     }
-    if (is_blank(c)) _cursor.skip(1);
-    else if (const auto text = _cursor.rest(); text.starts_with("//")) skip_line_comment();
+    if (is_blank(c)) {
+      if (_in_directive) check_directive_blank();
+      _cursor.skip(1);
+    } else if (const auto text = _cursor.rest(); text.starts_with("//")) skip_line_comment();
     else if (text.starts_with("/*")) skip_block_comment();
     else break;
     leading.has_space = true;
   }
   return leading;
+}
+
+void Lexer::check_directive_blank() {
+  const char c = _cursor.peek();
+  if (_ctx.options().gnu_mode || (c != '\f' && c != '\v')) return;
+  _ctx.report({_file, _source.interval(_cursor.start(), _cursor.start() + 1)}, Severity::Warning,
+              fmt::format("{} in preprocessing directive", c == '\f' ? "form feed" : "vertical tab"));
 }
 
 void Lexer::skip_line_comment() {
