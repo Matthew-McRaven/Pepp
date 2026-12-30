@@ -72,6 +72,8 @@ std::string to_string(PPUnaryError err, std::string_view arg) {
   case PPUnaryError::CannotOpenSource: return fmt::format("cannot open source file '{}'", arg);
   case PPUnaryError::SourceAlreadyRead: return fmt::format("source '{}' was already read", arg);
   case PPUnaryError::DuplicateParameter: return fmt::format("duplicate macro parameter '{}'", arg);
+  case PPUnaryError::MisplacedVariadicIdentifier:
+    return fmt::format("{} can only appear in the expansion of a variadic macro", arg);
   case PPUnaryError::MacroRedefined: return fmt::format("'{}' redefined", arg);
   case PPUnaryError::UndefiningMacro: return fmt::format("undefining '{}'", arg);
   case PPUnaryError::UnterminatedInvocation: return fmt::format("unterminated invocation of macro '{}'", arg);

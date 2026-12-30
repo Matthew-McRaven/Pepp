@@ -75,6 +75,7 @@ enum class PPUnaryError : u8 {
   CannotOpenSource,
   SourceAlreadyRead,
   DuplicateParameter,
+  MisplacedVariadicIdentifier,
   MacroRedefined,
   UndefiningMacro,
   UnterminatedInvocation,

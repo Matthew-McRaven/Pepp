@@ -182,6 +182,13 @@ std::optional<std::span<const Token>> va_opt_operand(std::span<const Token> toke
   return size == rest.size() ? std::nullopt : std::optional(rest.first(size));
 }
 
+void check_variadic_identifiers(CompileContext &ctx, std::span<const Token> tokens) {
+  for (const Token &tok : tokens) {
+    if (tok.is_ident(PPIdent::VaArgs) || tok.is_ident(PPIdent::VaOpt))
+      report_error(ctx, {tok, PPUnaryError::MisplacedVariadicIdentifier, tok.text}, Severity::Warning);
+  }
+}
+
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
                                       std::span<const Token> remaining) {
   std::vector<MacroArg> args;
@@ -248,6 +255,11 @@ std::expected<void, PPError> read_macro_definition(CompileContext &ctx, MacroTab
   else if (!params->function_like && !cursor.at_end() && !cursor.peek().has_space() &&
            ctx.options().std >= LangStandard::C99)
     return std::unexpected(PPError(**name, PPNullaryError::MissingSpaceAfterMacroName));
+
+  // As in GCC, a named parameter (e.g., x...) bars __VA_ARGS__ and __VA_OPT__ from the replacement list.
+  const bool has_va_args = params->va_args_id == id_of(PPIdent::VaArgs);
+  const std::span<const Token> line = cursor.line();
+  check_variadic_identifiers(ctx, has_va_args ? line.first(line.size() - cursor.rest().size()) : line);
 
   Macro macro;
   macro.function_like = params->function_like;

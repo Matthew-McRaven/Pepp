@@ -150,6 +150,8 @@ std::optional<std::span<Token>> DirectiveProcessor::run_directive_line(const Tok
   const Directive kind = directive_of(name);
   // A line marker has its number where a directive has its name.
   if (kind != Directive::LineMarker) cursor.advance();
+  // A replacement list may use __VA_ARGS__, so read_macro_definition() checks each #define.
+  if (kind != Directive::Define) check_variadic_identifiers(_ctx, line);
 
   switch (kind) {
   case Directive::Include:

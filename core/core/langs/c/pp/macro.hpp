@@ -106,6 +106,9 @@ std::optional<std::span<const Token>> va_opt_operand(std::span<const Token> toke
 // Returns the number of tokens in a __VA_OPT__ with this operand, including its parentheses.
 inline std::size_t va_opt_length(std::span<const Token> operand) { return operand.size() + 3; }
 
+// Warn of each __VA_ARGS__ or __VA_OPT__. Omit a variadic macro's replacement list from the tokens (C23 6.10.4p5).
+void check_variadic_identifiers(CompileContext &ctx, std::span<const Token> tokens);
+
 // Return spans into the tokens supplied between the invocation's parentheses.
 std::vector<MacroArg> bind_macro_args(CompileContext &ctx, const Macro &macro, const Token &call,
                                       std::span<const Token> remaining);

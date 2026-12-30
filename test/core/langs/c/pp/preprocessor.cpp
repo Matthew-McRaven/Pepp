@@ -248,6 +248,16 @@ TEST_CASE("C Preprocessor macro expansion, stringize, paste, and variadics",
                                                       to_string(PPNullaryError::HashWithoutParameter)});
   }
 
+  SECTION("__VA_ARGS__ and __VA_OPT__ outside a variadic macro get one warning each") {
+    const auto result = preprocess({{"/a.c", "#define E\nE __VA_ARGS__ E(__VA_OPT__)\n#define A(x) x\nA(__VA_ARGS__)\n"
+                                             "#undef __VA_OPT__\n#if defined __VA_ARGS__\n#endif\n"
+                                             "#define B(x...) x __VA_OPT__(,)\n#define C __VA_ARGS__\n"
+                                             "#define D(...) __VA_OPT__(__VA_ARGS__)\n#if 0\n__VA_ARGS__\n#endif\n"}});
+    const auto args = to_string(PPUnaryError::MisplacedVariadicIdentifier, "__VA_ARGS__");
+    const auto opt = to_string(PPUnaryError::MisplacedVariadicIdentifier, "__VA_OPT__");
+    CHECK(result.messages == std::vector<std::string>{args, opt, args, opt, args, opt, args});
+  }
+
   SECTION("directives inside an invocation run once and pragmas precede the replacement") {
     CompileContext ctx(rv32_data_layout());
     ctx.vfs().add_file("/main.c",

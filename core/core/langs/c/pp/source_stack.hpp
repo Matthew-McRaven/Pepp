@@ -131,6 +131,8 @@ private:
   void push_file(support::SourceFileID file);
   void pop();
   FileSource &top_file();
+  // Read a token of a text line, and warn of __VA_ARGS__ or __VA_OPT__ only on the first read.
+  Token *read_text_token(FileSource &file);
 
   CompileContext &_ctx;
   MacroTable &_macros;
