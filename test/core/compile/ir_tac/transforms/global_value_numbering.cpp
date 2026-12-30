@@ -100,6 +100,17 @@ TEST_CASE("IL global value numbering merges across blocks and replaces parameter
   CHECK(counter_value(record, GlobalValueNumberingCounter::CopiesReplaced) == 2);
   CHECK(counter_value(record, GlobalValueNumberingCounter::BlockParamsReplaced) == 4);
   CHECK_NOTHROW(run_pass(*record.text, pepp::tc::Pass::GlobalCodeMotion, TACForm::NonStrictSSA));
+
+  // Only %b, which has the class of %c, replaces it.
+  const auto classes_record = number_values(R"(define @g(%x: i16) -> i32 {
+^start:
+  brif %x, ^join(1, 1, 1), ^join(2, 2, 2)
+^join(%a: i16, %b: i32, %c: i32):
+  %r = add %b, %c : (i32, i32) -> i32
+  ret %r
+}
+)");
+  CHECK(classes_record.text->contains("  %r = add %b, %b : (i32, i32) -> i32\n"));
 }
 
 TEST_CASE("IL global value numbering uses branch conditions and folds jumps",

@@ -200,11 +200,13 @@ Ref only_argument(const ValueNumbering &numbering, std::span<const IncomingEdge>
   return ret;
 }
 
-// Returns the value of an earlier parameter with equal arguments on every edge, or null.
+// Returns the value of an earlier parameter with the same class and equal arguments on every edge, or null.
 Ref earlier_param(const ValueNumbering &numbering, std::span<const IncomingEdge> edges, const Block &block,
                   std::size_t index) {
+  const auto class_at = [&](std::size_t param) { return class_of(numbering.fn, Ref::tmp(block.params[param])); };
   for (std::size_t earlier = 0; earlier < index; ++earlier)
-    if (std::ranges::all_of(edges, [&](const IncomingEdge &edge) {
+    // A constant has no class, so parameters of different widths may receive the same one.
+    if (class_at(earlier) == class_at(index) && std::ranges::all_of(edges, [&](const IncomingEdge &edge) {
           return numbering.resolve(edge.incoming_value(earlier)) == numbering.resolve(edge.incoming_value(index));
         }))
       return numbering.resolve(Ref::tmp(block.params[earlier]));
