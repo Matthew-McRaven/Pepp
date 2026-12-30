@@ -18,3 +18,11 @@ const char rows[2][1] = {{1}, {2}}; const char *element = (const char[]){4};
 // An alignment specifier on any declaration aligns the definition.
 _Alignas(8) extern int before; int before = 8; int after = 9; _Alignas(8) extern int after;
 int none; _Alignas(8) extern int none;
+
+// A structure constant, named or a compound literal, initializes an object or an element.
+struct pair {
+  int a, b;
+};
+constexpr struct pair one = {1, 2};
+static struct pair copy = one;
+struct pair pairs[] = {one, (constexpr struct pair){3}};

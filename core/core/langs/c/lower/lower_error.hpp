@@ -35,7 +35,6 @@ enum class LowerErrorCode {
   FloatingInitializer,
   NotConstantInitializer,
   InitializerWithoutValueClass,
-  RecordInitializedByExpression,
   UndeclaredEntity,
   IncompleteRecord,
 };

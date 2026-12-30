@@ -15,6 +15,9 @@
 @element = global <\{ i16 @\.compoundliteral\.1 \}> \{align = 2\}
 @before = global <\{ i16 8 \}> \{align = 8\}
 @after = global <\{ i16 9 \}> \{align = 8\}
+@one = internal constant <\{ i16 1, i16 2 \}> \{align = 2\}
+@copy = internal global <\{ i16 1, i16 2 \}> \{align = 2\}
+@pairs = global <\{ i16 1, i16 2, i16 3, \[2 x i8\] zeroinitializer \}> \{align = 2\}
 @t = global <\{ \[2 x i8\] zeroinitializer \}> \{align = 2\}
 @none = global <\{ \[2 x i8\] zeroinitializer \}> \{align = 8\}
 define @greet\(\) -> i16 \{

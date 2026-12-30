@@ -34,7 +34,6 @@ std::string_view to_string(LowerErrorCode code) {
   case LowerErrorCode::FloatingInitializer: return "a floating initializer";
   case LowerErrorCode::NotConstantInitializer: return "an initializer that is not constant";
   case LowerErrorCode::InitializerWithoutValueClass: return "an initializer of a type with no value class";
-  case LowerErrorCode::RecordInitializedByExpression: return "a record initialized by an expression";
   case LowerErrorCode::UndeclaredEntity: return "the address of an undeclared entity";
   case LowerErrorCode::IncompleteRecord: return "an incomplete record";
   }

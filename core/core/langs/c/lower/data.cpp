@@ -223,7 +223,10 @@ void append_object(ModuleState &state, DataItems &data, u64 offset, QualifiedTyp
     } else throw std::logic_error("append_object: the initializer of an array is neither a list nor a string literal");
   } else if (const auto *record = get_as<RecordType>(type.type)) {
     if (list) return append_record(state, data, offset, *record, *list, site);
-    else if (!data.non_constant) throw LowerError{LowerErrorCode::RecordInitializedByExpression, site};
+    // A structure or union constant holds an initializer of its own (C23 6.6p13).
+    else if (const auto constant = named_constant_initializer(*expression))
+      return append_object(state, data, offset, type, **constant, site);
+    else if (!data.non_constant) throw std::logic_error("append_object: the initializer of a record is not constant");
     else data.non_constant->push_back({offset, expression, type});
     return;
   }

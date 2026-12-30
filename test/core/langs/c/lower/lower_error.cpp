@@ -40,7 +40,6 @@ TEST_CASE("C lowering reports unimplemented constructs",
       {FloatingInitializer, "double x = 1;"},
       {NotConstantInitializer, "void f(void) { int x[1] = {1 / 0}; }"},
       {InitializerWithoutValueClass, "void f(int n) { struct { double a; } x = {n}; }"},
-      {RecordInitializedByExpression, "struct s { int a; }; constexpr struct s c = {1}; struct s x = c;"},
       {UndeclaredEntity, "void f(void) { extern int x; static int *p = &x; }"},
   };
   for (const auto &[code, source] : sources) {
