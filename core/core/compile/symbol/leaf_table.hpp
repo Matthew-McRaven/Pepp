@@ -17,13 +17,14 @@
 #pragma once
 
 #include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
-#include "core/ds/packed_string_pool.hpp"
+#include "core/ds/alloc/object_arena.hpp"
+#include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
-namespace pepp::bts {
-class PackedStringPool;
-}
 namespace pepp::core::symbol {
 class Entry;
 /*
@@ -36,12 +37,9 @@ class Entry;
 class LeafTable : public std::enable_shared_from_this<LeafTable> {
 public:
   using entry_ptr_t = std::shared_ptr<symbol::Entry>;
-  using map_t = std::unordered_map<bts::PooledString, entry_ptr_t, bts::PooledString::Hash, bts::PooledString::Equals>;
+  using map_t = std::unordered_map<bts::StringID, entry_ptr_t, bts::handle_hash<bts::StringID>>;
 
-  // Create a PackedStringPool exclusively for this LeafTable.
   explicit LeafTable(u16 pointer_size) noexcept;
-  // Share a PackedStringPool with other users. That PackedStringPool must be append-only!
-  LeafTable(u16 pointer_size, std::shared_ptr<bts::PackedStringPool> pool) noexcept;
   ~LeafTable() noexcept = default;
 
   LeafTable(const LeafTable &) = delete;
@@ -72,13 +70,12 @@ public:
   // Return all symbols contained by the table. Mutable to allow transformations by visitors.
   auto entries() noexcept -> map_t &;
 
-  inline auto pool() const noexcept -> std::shared_ptr<const bts::PackedStringPool> { return _pool; }
-
 private:
   u16 _pointer_size;
 
-  // Symbols are often repeated between multiple tables, so allow a shared pool.
-  std::shared_ptr<bts::PackedStringPool> _pool;
+  // The arena must precede the pool that borrows it.
+  bts::ObjectArena _arena;
+  bts::HashedStringPool _names{_arena};
 
   map_t _entries;
   u32 _location_counters = 0;

@@ -22,13 +22,7 @@
 #include "core/compile/symbol/value.hpp"
 #include "fmt/format.h"
 
-pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size) noexcept
-    : _pointer_size(pointer_size), _pool(std::make_shared<bts::PackedStringPool>()),
-      _entries(0, bts::PooledString::Hash(_pool.get()), bts::PooledString::Equals(_pool.get())) {}
-
-pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size, std::shared_ptr<bts::PackedStringPool> pool) noexcept
-    : _pointer_size(pointer_size), _pool(pool),
-      _entries(0, bts::PooledString::Hash(_pool.get()), bts::PooledString::Equals(_pool.get())) {}
+pepp::core::symbol::LeafTable::LeafTable(u16 pointer_size) noexcept : _pointer_size(pointer_size) {}
 
 std::optional<pepp::core::symbol::LeafTable::entry_ptr_t> pepp::core::symbol::LeafTable::import(LeafTable &other,
                                                                                                 std::string_view name) {
@@ -43,12 +37,10 @@ std::optional<pepp::core::symbol::LeafTable::entry_ptr_t> pepp::core::symbol::Le
 }
 
 pepp::core::symbol::LeafTable::entry_ptr_t pepp::core::symbol::LeafTable::reference(std::string_view name) noexcept {
-  // Create a new entry if one does not already exist
-  auto pooled = _pool->insert(name);
-  if (auto it = _entries.find(pooled); it == _entries.end()) {
-    auto sv = _pool->find(pooled).value();
-    return _entries[pooled] = std::make_shared<symbol::Entry>(sv);
-  } else return it->second;
+  const auto id = _names.intern(name);
+  auto &entry = _entries[id];
+  if (!entry) entry = std::make_shared<symbol::Entry>(_names.text(id));
+  return entry;
 }
 
 pepp::core::symbol::LeafTable::entry_ptr_t pepp::core::symbol::LeafTable::define(std::string_view name) noexcept {
@@ -71,14 +63,12 @@ pepp::core::symbol::LeafTable::entry_ptr_t pepp::core::symbol::LeafTable::locati
 
 std::optional<pepp::core::symbol::LeafTable::entry_ptr_t>
 pepp::core::symbol::LeafTable::get(std::string_view name) const noexcept {
-  if (auto pooled = _pool->find(name); !pooled) return std::nullopt;
-  else if (auto item = _entries.find(*pooled); item != _entries.end()) return item->second;
-  else return std::nullopt;
+  if (const auto it = _entries.find(_names.find(name)); it != _entries.end()) return it->second;
+  return std::nullopt;
 }
 
 bool pepp::core::symbol::LeafTable::exists(std::string_view name) const noexcept {
-  if (auto pooled = _pool->find(name); !pooled) return false;
-  else return _entries.find(*pooled) != _entries.cend();
+  return _entries.contains(_names.find(name));
 }
 
 auto pepp::core::symbol::LeafTable::entries() const noexcept -> const pepp::core::symbol::LeafTable::map_t & {
