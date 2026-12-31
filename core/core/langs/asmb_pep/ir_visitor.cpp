@@ -16,11 +16,11 @@
  */
 
 #include "core/langs/asmb_pep/ir_visitor.hpp"
-#include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_empty.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
+#include "core/compile/ir_machine/line/comment.hpp"
+#include "core/compile/ir_machine/line/empty.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/langs/asmb_pep/ir_lines.hpp"
 
 void pepp::tc::asmb_pep::accept(IRVisitor &visitor, const MachineIR *line) {

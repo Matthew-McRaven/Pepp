@@ -20,7 +20,7 @@
 #include <fmt/format.h>
 #include <stdexcept>
 #include <string>
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/symbol/entry.hpp"
 
 namespace pepp::tc::asmb {

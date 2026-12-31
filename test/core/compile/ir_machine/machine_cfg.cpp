@@ -26,7 +26,7 @@
 #include "core/langs/asmb_pep/parser.hpp"
 #include "core/langs/asmb_pep/pep_control_flow.hpp"
 
-TEST_CASE("Control-flow graph of a hand-written program", "[scope:core][scope:core.langs][kind:unit][arch:pep10]") {
+TEST_CASE("Control-flow graph of a hand-written program", "[scope:core][scope:core.compile][kind:unit][arch:pep10]") {
   using namespace pepp::tc;
   asmb::Context ctx;
   DiagnosticTable diag;

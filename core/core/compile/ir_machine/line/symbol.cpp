@@ -1,4 +1,4 @@
-#include "line_symbol.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 
 pepp::tc::SymbolLine::SymbolLine(SymbolDeclaration symbol) : symbol(symbol) {}
 

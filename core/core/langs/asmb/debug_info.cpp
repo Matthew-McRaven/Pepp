@@ -21,7 +21,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/attr_symbol.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/context.hpp"

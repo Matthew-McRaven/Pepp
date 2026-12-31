@@ -25,7 +25,7 @@
 #include "core/compile/backend/riscv/instruction_selection.hpp"
 #include "core/compile/backend/riscv/register_allocation.hpp"
 #include "core/compile/backend/symbols.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
 
 namespace pepp::tc::backend::riscv {

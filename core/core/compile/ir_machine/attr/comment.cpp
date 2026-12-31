@@ -1,4 +1,4 @@
-#include "attr_comment.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
 
 int pepp::tc::Comment::type() const { return TYPE; }
 

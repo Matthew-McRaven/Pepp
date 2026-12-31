@@ -30,8 +30,8 @@
 #include <type_traits>
 #include <vector>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/formats/elf/packed_storage.hpp"

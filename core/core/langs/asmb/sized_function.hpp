@@ -19,9 +19,9 @@
 #include <optional>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/attr_debug_scope.hpp"
-#include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/attr/debug_scope.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/ir_program.hpp"
 #include "core/math/bitmanip/span.hpp"

@@ -25,7 +25,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/source/line_directives.hpp"

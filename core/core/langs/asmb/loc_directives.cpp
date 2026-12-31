@@ -18,8 +18,8 @@
 #include <algorithm>
 #include <span>
 #include <vector>
-#include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/langs/asmb/context.hpp"
 
 namespace pepp::tc::asmb {

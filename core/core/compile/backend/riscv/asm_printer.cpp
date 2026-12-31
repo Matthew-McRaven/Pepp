@@ -25,8 +25,8 @@
 #include "core/compile/backend/riscv/registers.hpp"
 #include "core/compile/backend/symbols.hpp"
 #include "core/compile/backend/unsupported.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/langs/asmb_riscv/expression_options.hpp"
 

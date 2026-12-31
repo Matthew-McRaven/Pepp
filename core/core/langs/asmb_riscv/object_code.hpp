@@ -21,7 +21,7 @@
 #include <span>
 #include <zpp_bits.h>
 #include "core/arch/riscv/isa/rv_extensions.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/elf_output.hpp"

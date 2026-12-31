@@ -26,8 +26,8 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/attr_debug_scope.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/attr/debug_scope.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/ir_machine/machine_liveness.hpp"
 #include "core/ds/aho_corasick.hpp"
 #include "core/integers.h"

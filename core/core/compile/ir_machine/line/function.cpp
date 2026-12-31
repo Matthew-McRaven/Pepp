@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "line_function.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 
 pepp::tc::MachineFunction::MachineFunction(std::span<MachineIR *const> lines) : lines(lines) {}
 

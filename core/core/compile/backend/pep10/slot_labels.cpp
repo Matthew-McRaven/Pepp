@@ -19,7 +19,7 @@
 #include <set>
 #include <unordered_map>
 #include <utility>
-#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
 #include "core/compile/ir_tac/traversal.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"

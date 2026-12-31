@@ -42,7 +42,7 @@
 #include "core/compile/backend/pep10/target.hpp"
 #include "core/compile/backend/static_data.hpp"
 #include "core/compile/backend/symbols.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/compile/ir_machine/machine_cfg.hpp"
 #include "core/compile/ir_tac/interpret/interpreter.hpp"
 #include "core/compile/regalloc/conflict_graph.hpp"

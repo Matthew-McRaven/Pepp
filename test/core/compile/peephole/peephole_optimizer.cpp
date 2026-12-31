@@ -18,8 +18,8 @@
 #include <algorithm>
 #include <array>
 #include <catch/catch.hpp>
-#include "core/compile/ir_machine/line_empty.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/line/empty.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 
 using namespace pepp::tc;
 using pepp::core::symbol::Entry;

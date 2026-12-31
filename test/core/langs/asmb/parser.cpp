@@ -17,9 +17,9 @@
 #include "core/langs/asmb_pep/parser.hpp"
 #include <memory>
 #include "asmb_parser.hpp"
-#include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/line/comment.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/parser_error.hpp"

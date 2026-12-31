@@ -24,7 +24,7 @@
 #include <variant>
 #include "core/compile/backend/symbols.hpp"
 #include "core/compile/backend/unsupported.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_tac/constant.hpp"
 #include "core/math/bitmanip/mask.hpp"

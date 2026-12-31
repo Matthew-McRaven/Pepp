@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include "core/compile/ir_machine/line_function.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
 #include "core/langs/asmb/context.hpp"
 
 namespace pepp::tc::backend::pep10 {

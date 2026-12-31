@@ -1,4 +1,4 @@
-#include "line_macro.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 
 pepp::tc::MacroInstantiation::MacroInstantiation(const MacroDefinition *d, std::span<const std::string_view> args)
     : macro(d), arguments(args) {}

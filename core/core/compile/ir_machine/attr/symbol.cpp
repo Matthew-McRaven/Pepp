@@ -1,4 +1,4 @@
-#include "attr_symbol.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
 
 pepp::tc::SymbolDeclaration::SymbolDeclaration(core::symbol::Entry *entry) : entry(entry) {}
 

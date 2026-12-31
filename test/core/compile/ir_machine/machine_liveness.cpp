@@ -16,8 +16,8 @@
  */
 #include "core/compile/ir_machine/machine_liveness.hpp"
 #include <catch/catch.hpp>
-#include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/langs/asmb/context.hpp"
 
 using namespace pepp::tc;

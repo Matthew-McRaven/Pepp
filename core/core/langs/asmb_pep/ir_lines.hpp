@@ -19,8 +19,8 @@
 #include <optional>
 #include <type_traits>
 #include "core/arch/pepx/isa/pep_instructions.hpp"
-#include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/integers.h"
 

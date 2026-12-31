@@ -20,10 +20,10 @@
 #include <unordered_set>
 #include <utility>
 #include <variant>
-#include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
-#include "core/compile/ir_machine/line_function.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
+#include "core/compile/ir_machine/line/function.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/ds/sorted_vector.hpp"
 #include "core/langs/expr/traversal.hpp"

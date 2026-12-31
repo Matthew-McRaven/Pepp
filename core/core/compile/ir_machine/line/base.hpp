@@ -3,7 +3,7 @@
 #include <span>
 #include <type_traits>
 #include <utility>
-#include "core/compile/ir_machine/attr_base.hpp"
+#include "core/compile/ir_machine/attr/base.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/source/source_table.hpp"
 #include "core/ds/alloc/object_arena.hpp"

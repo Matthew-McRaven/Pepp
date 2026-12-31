@@ -21,7 +21,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
-#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/ds/ragged_array.hpp"
 #include "core/integers.h"

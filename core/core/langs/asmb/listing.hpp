@@ -23,8 +23,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "core/compile/ir_machine/attr_comment.hpp"
-#include "core/compile/ir_machine/line_comment.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
+#include "core/compile/ir_machine/line/comment.hpp"
 #include "core/formats/dwarf/line_table.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/integers.h"

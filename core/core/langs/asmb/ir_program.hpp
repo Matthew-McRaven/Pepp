@@ -16,7 +16,7 @@
  */
 
 #pragma once
-#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 #include "flat/flat_map.hpp"
 
 namespace pepp::tc::asmb {

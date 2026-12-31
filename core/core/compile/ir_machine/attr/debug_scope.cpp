@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/compile/ir_machine/attr_debug_scope.hpp"
+#include "core/compile/ir_machine/attr/debug_scope.hpp"
 
 int pepp::tc::DebugScope::type() const { return TYPE; }
 

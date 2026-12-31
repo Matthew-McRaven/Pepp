@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 

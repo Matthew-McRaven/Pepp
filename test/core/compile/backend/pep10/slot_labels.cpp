@@ -19,7 +19,7 @@
 #include <catch/catch.hpp>
 #include <vector>
 #include "core/compile/backend/pep10/calling_convention.hpp"
-#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "lowering_info.hpp"
 #include "parse_function.hpp"

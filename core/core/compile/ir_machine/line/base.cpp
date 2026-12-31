@@ -1,5 +1,5 @@
-#include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/attr_base.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
+#include "core/compile/ir_machine/attr/base.hpp"
 
 const pepp::tc::AAttribute *pepp::tc::MachineIR::attribute(int type) const {
   for (const AAttributeListNode *it = extended_attributes; it != nullptr; it = it->next)

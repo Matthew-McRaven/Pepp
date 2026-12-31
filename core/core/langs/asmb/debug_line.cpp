@@ -18,7 +18,7 @@
 #include "core/langs/asmb/debug_line.hpp"
 #include <algorithm>
 #include <filesystem>
-#include "core/compile/ir_machine/attr_comment.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/macros.hpp"
 

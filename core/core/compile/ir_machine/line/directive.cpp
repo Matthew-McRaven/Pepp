@@ -1,4 +1,4 @@
-#include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include <algorithm>
 #include <fmt/format.h>
 #include "core/compile/symbol/entry.hpp"

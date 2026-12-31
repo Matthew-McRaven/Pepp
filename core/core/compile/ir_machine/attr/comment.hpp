@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string_view>
-#include "core/compile/ir_machine/attr_base.hpp"
+#include "core/compile/ir_machine/attr/base.hpp"
 
 namespace pepp::tc {
 struct Comment : public AAttribute {

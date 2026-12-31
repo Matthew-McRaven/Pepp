@@ -19,7 +19,7 @@
 #include <bit>
 #include <optional>
 #include <utility>
-#include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/compile/symbol/types.hpp"

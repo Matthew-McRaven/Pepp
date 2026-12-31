@@ -26,7 +26,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/macro/macro_replacement.hpp"
 #include "core/langs/asmb/conditionals.hpp"
 #include "core/langs/asmb/context.hpp"

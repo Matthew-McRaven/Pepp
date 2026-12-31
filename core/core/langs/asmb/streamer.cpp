@@ -17,10 +17,10 @@
 
 #include "core/langs/asmb/streamer.hpp"
 #include <stdexcept>
-#include "core/compile/ir_machine/attr_comment.hpp"
-#include "core/compile/ir_machine/attr_symbol.hpp"
-#include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
+#include "core/compile/ir_machine/attr/symbol.hpp"
+#include "core/compile/ir_machine/line/comment.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 
 namespace pepp::tc::asmb {
 

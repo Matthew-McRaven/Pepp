@@ -21,11 +21,11 @@
 #include <functional>
 #include <stdexcept>
 #include <string>
-#include "core/compile/ir_machine/attr_comment.hpp"
-#include "core/compile/ir_machine/line_comment.hpp"
-#include "core/compile/ir_machine/line_empty.hpp"
-#include "core/compile/ir_machine/line_macro.hpp"
-#include "core/compile/ir_machine/line_symbol.hpp"
+#include "core/compile/ir_machine/attr/comment.hpp"
+#include "core/compile/ir_machine/line/comment.hpp"
+#include "core/compile/ir_machine/line/empty.hpp"
+#include "core/compile/ir_machine/line/macro.hpp"
+#include "core/compile/ir_machine/line/symbol.hpp"
 #include "core/compile/macro/macro_table.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/macros.hpp"

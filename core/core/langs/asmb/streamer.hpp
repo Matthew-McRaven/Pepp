@@ -18,9 +18,9 @@
 
 #include <string_view>
 #include <utility>
-#include "core/compile/ir_machine/attr_debug_scope.hpp"
-#include "core/compile/ir_machine/line_base.hpp"
-#include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/attr/debug_scope.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
+#include "core/compile/ir_machine/line/directive.hpp"
 #include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/source/debug_location.hpp"

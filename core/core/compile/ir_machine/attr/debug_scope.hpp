@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "core/compile/ir_machine/attr_base.hpp"
+#include "core/compile/ir_machine/attr/base.hpp"
 #include "core/compile/source/debug_location.hpp"
 
 namespace pepp::tc {

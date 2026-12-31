@@ -19,7 +19,7 @@
 #include <optional>
 #include <span>
 #include <type_traits>
-#include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/line/base.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc {
