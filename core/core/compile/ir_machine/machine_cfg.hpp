@@ -22,9 +22,9 @@
 #include <unordered_map>
 #include <vector>
 #include "core/compile/ir_machine/line_base.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
-#include "core/langs/asmb/instruction.hpp"
 #include "core/math/geom/interval.hpp"
 
 namespace pepp::tc {

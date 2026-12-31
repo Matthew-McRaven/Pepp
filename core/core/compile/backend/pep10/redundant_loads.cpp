@@ -26,9 +26,9 @@
 #include "core/arch/pepx/isa/pep_opcodes.hpp"
 #include "core/compile/backend/pep10/calling_convention.hpp"
 #include "core/compile/backend/pep10/target.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/ds/sorted_vector.hpp"
-#include "core/langs/asmb/expression_operand.hpp"
 
 namespace pepp::tc::backend::pep10 {
 namespace {

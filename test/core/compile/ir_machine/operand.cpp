@@ -14,11 +14,11 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include "core/compile/ir_machine/operand.hpp"
 #include <array>
 #include <catch.hpp>
 #include "core/compile/symbol/entry.hpp"
 #include "core/compile/symbol/symbol_table.hpp"
-#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/expr/parser.hpp"
 
 namespace {
@@ -29,7 +29,7 @@ pepp::tc::expr::Tree tree_of(const char *source) {
 }
 } // namespace
 
-TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
   using namespace pepp::tc;
   pepp::core::symbol::SymbolTable symtab;
 

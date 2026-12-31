@@ -89,6 +89,16 @@ inline bool is_zero(const Operand &operand) {
   const auto *immediate = std::get_if<Immediate>(&operand);
   return immediate && immediate->value == 0;
 }
+// True if the operand is an immediate written in decimal or hexadecimal.
+inline bool is_integer(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->format != LiteralFormat::Character;
+}
+inline bool is_hexadecimal(const Operand &operand) {
+  const auto *immediate = std::get_if<Immediate>(&operand);
+  return immediate && immediate->format == LiteralFormat::Hexadecimal;
+}
+inline bool is_symbol(const Operand &operand) { return std::holds_alternative<SymbolReference>(operand); }
 // Returns the operand's symbol if the operand is a symbol without an offset, otherwise null.
 const core::symbol::Entry *lone_symbol(const Operand &operand);
 

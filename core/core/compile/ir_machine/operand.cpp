@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/asmb/instruction.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include <algorithm>
 #include <fmt/format.h>
 #include <iterator>

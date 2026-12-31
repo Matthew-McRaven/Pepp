@@ -22,8 +22,8 @@
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/integers.h"
-#include "core/langs/asmb/instruction.hpp"
 
 namespace pepp::tc::asmb_pep {
 enum class IRType : int { Instruction = static_cast<int>(MachineIR::Type::FirstUser), AnnotateDirective };

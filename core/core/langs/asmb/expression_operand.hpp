@@ -17,9 +17,9 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/source/location.hpp"
 #include "core/ds/alloc/object_arena.hpp"
-#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/asmb/lexer.hpp"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/evaluator.hpp"
@@ -49,17 +49,6 @@ std::expected<Operand, expr::Error> lower(bts::ObjectArena &arena, const expr::P
 // Decode the escape sequences of a string token into bytes in the arena. Throws std::logic_error for an invalid escape.
 String string_operand(bts::ObjectArena &arena, std::string_view text,
                       bits::NumericEscapes numeric = bits::NumericEscapes::TwoHexDigits);
-
-// True if the operand is an immediate written in decimal or hexadecimal.
-inline bool is_integer(const Operand &operand) {
-  const auto *immediate = std::get_if<Immediate>(&operand);
-  return immediate && immediate->format != LiteralFormat::Character;
-}
-inline bool is_hexadecimal(const Operand &operand) {
-  const auto *immediate = std::get_if<Immediate>(&operand);
-  return immediate && immediate->format == LiteralFormat::Hexadecimal;
-}
-inline bool is_symbol(const Operand &operand) { return std::holds_alternative<SymbolReference>(operand); }
 
 // The value of an argument which must be known as it is parsed (e.g., .EQUATE, .IF), or nullopt if it names a symbol
 // which is not yet a constant, or the location counter. consteval could fail because a symbolic argument refers to a

@@ -2,7 +2,7 @@
 
 #include <string>
 #include "core/compile/ir_machine/attr_base.hpp"
-#include "core/langs/asmb/instruction.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/text/escaping.hpp"
 
 namespace pepp::tc {

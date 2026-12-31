@@ -16,9 +16,9 @@
  */
 #pragma once
 #include <string_view>
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/instruction.hpp"
 #include "core/langs/expr/options.hpp"
 
 namespace pepp::tc::asmb_riscv {

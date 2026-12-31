@@ -21,10 +21,10 @@
 #include "core/compile/ir_machine/attr_debug_scope.hpp"
 #include "core/compile/ir_machine/line_base.hpp"
 #include "core/compile/ir_machine/line_directive.hpp"
+#include "core/compile/ir_machine/operand.hpp"
 #include "core/compile/ir_machine/section_flags.hpp"
 #include "core/compile/source/debug_location.hpp"
 #include "core/langs/asmb/context.hpp"
-#include "core/langs/asmb/instruction.hpp"
 
 namespace pepp::core::symbol {
 class Entry;
