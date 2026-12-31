@@ -80,7 +80,7 @@ Expression parse_member_access(ParserState &parser, const Expression &operand);
 // <postfix-expression> ::= <postfix-expression> ('++' | '--') (C23 6.5.2.4)
 // Returns an rvalue postfix increment or decrement of the operand's unqualified type, sited at the operator. The next
 // token must be the '++' or '--'.
-Expression parse_postfix_increment(Cursor &tokens, CompileContext &ctx, const Expression &operand);
+Expression parse_postfix_increment(Tokens &tokens, CompileContext &ctx, const Expression &operand);
 
 // '(' [<storage-class-specifiers>] <type-name> ')' [<braced-initializer> <postfix-suffix>*] (C23 6.5.2.5p1)
 // Returns the type name if no '{' follows it, otherwise the postfix expression starting with the compound literal. The

@@ -258,7 +258,7 @@ TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keywor
         });
 }
 
-bool starts_forward_declaration(Cursor &tokens, const CompileContext &ctx) {
+bool starts_forward_declaration(Tokens &tokens, const CompileContext &ctx) {
   const auto keyword = specifier_keyword_at(tokens.peek(), ctx);
   if (keyword != Keyword::Struct && keyword != Keyword::Union) return false;
   return next_is_name_then(tokens, ctx, Punct::Semi, 1);

@@ -58,7 +58,7 @@ std::optional<Declaration> Parser::next_declaration() {
   ParserState parser{_tokens, _ctx, _symbols, _pack};
   // Keep reading while a declaration yields nothing (e.g., a typedef, or an error before any declarator is declared).
   while (!_tokens.peek().is_eof()) {
-    Cursor::Mark mark(_tokens);
+    Tokens::Mark mark(_tokens);
     try {
       parse_declaration(parser, _pending_declarations, parse_attribute_specifier_sequence(_tokens, _ctx));
     } catch (const ParseError &error) {

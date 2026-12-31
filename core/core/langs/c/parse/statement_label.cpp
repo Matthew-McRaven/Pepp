@@ -41,7 +41,7 @@ Statement parse_case_label(ParserState &parser, const Token &keyword, SwitchInfo
 
 // ':' (C23 6.8.1)
 // Returns the default label with no statement, and records it in the switch.
-Statement parse_default_label(Cursor &tokens, const Token &keyword, SwitchInfo &switch_info) {
+Statement parse_default_label(Tokens &tokens, const Token &keyword, SwitchInfo &switch_info) {
   expect_punct(tokens, Punct::Colon);
   // A switch has at most one default label (C23 6.8.4.2p3).
   if (std::exchange(switch_info.has_default, true)) throw ParseError{ParseErrorCode::MultipleDefaultLabels, keyword};
@@ -123,7 +123,7 @@ AttributeSpecifiers parse_gnu_label_attributes(ParserState &parser, const Functi
 
 } // namespace
 
-bool starts_label(Cursor &tokens, const CompileContext &ctx) {
+bool starts_label(Tokens &tokens, const CompileContext &ctx) {
   const auto keyword = keyword_at(tokens.peek(), ctx);
   if (keyword == Keyword::Case || keyword == Keyword::Default) return true;
   else return next_is_name_then(tokens, ctx, Punct::Colon);

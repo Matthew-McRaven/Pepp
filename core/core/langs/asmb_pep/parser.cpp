@@ -92,7 +92,7 @@ std::optional<ParseError> mismatch(const pep::Dialect &dialect, const pep::Mnemo
 std::vector<pepp::tc::asmb::ExpressionResult> pepp::tc::asmb_pep::Parser::parse_operands() {
   std::vector<asmb::ExpressionResult> ret;
   // Operands are comma-separated, and only an addressing mode follows a comma.
-  while (ret.empty() || match_punct(active_cursor(), lex::Punct::Comma)) {
+  while (ret.empty() || match_punct(active_tokens(), lex::Punct::Comma)) {
     if (auto expression = parse_expression(); expression) ret.push_back(std::move(expression));
     else if (ret.empty()) break;
     else throw error(NullaryError::AddressingMode_Missing);
@@ -117,9 +117,9 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::match_alternative(const pep::Mn
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTable &diag) {
-  auto &cursor = active_cursor();
+  auto &tokens = active_tokens();
   auto &lexer = active_lexer();
-  const auto name = match(cursor, lex::TokenCategory::Identifier);
+  const auto name = match(tokens, lex::TokenCategory::Identifier);
   if (!name) return nullptr;
 
   // Determine if this matches an instruction and/or a macro. Names containing @ are never instructions.
@@ -129,7 +129,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
   const bool is_macro = _macros->contains(text);
   if (first == last && !is_macro) throw error(UnaryError::Mnemonic_Invalid, text);
   // A macro rereads everything after its name as text, even tokens already parsed as operands.
-  asmb::Cursor::Mark after_name(cursor);
+  asmb::Tokens::Mark after_name(tokens);
 
   // Parse the operands once and try to match them against each alternative. On failure, keep the error of the
   // alternative with the most operands, since it is the most general.
@@ -139,7 +139,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
     std::size_t problem_arity = 0;
     for (auto candidate = first; candidate != last; ++candidate) {
       const auto arity = candidate->second.operands().size();
-      if (auto why = mismatch(*_dialect, candidate->second, ops, {lexer.file(), matched_interval(cursor)}); !why)
+      if (auto why = mismatch(*_dialect, candidate->second, ops, {lexer.file(), matched_interval(tokens)}); !why)
         return match_alternative(*candidate, ops);
       else if (!mismatch_error || arity >= problem_arity)
         mismatch_error.emplace(std::move(*why)), problem_arity = arity;
@@ -152,8 +152,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol symbol) {
-  auto &cursor = active_cursor();
-  auto dot = match(cursor, asmb::Category::Directive);
+  auto &tokens = active_tokens();
+  auto dot = match(tokens, asmb::Category::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = _dialect->parse_directive(dot_str);
@@ -246,11 +246,11 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Cont
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(OptionalSymbol symbol) {
-  auto &cursor = active_cursor();
-  if (auto maybeSecName = match(cursor, lex::TokenCategory::StringLiteral); !maybeSecName)
+  auto &tokens = active_tokens();
+  if (auto maybeSecName = match(tokens, lex::TokenCategory::StringLiteral); !maybeSecName)
     throw error(NullaryError::Section_StringName);
-  else if (!match_punct(cursor, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
-  else if (auto maybeFlags = match(cursor, lex::TokenCategory::StringLiteral); !maybeFlags)
+  else if (!match_punct(tokens, lex::Punct::Comma)) throw error(NullaryError::Section_TwoArgs);
+  else if (auto maybeFlags = match(tokens, lex::TokenCategory::StringLiteral); !maybeFlags)
     throw error(NullaryError::Section_StringFlags);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else {

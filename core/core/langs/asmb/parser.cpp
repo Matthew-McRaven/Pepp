@@ -85,9 +85,9 @@ struct Restore {
 } // namespace
 
 void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector<MachineIR *> *lines) {
-  auto &cursor = active_cursor();
+  auto &tokens = active_tokens();
   const auto &lexer = active_lexer();
-  while (input_remains(cursor, lexer)) {
+  while (input_remains(tokens, lexer)) {
     try {
       if (auto *line = parse_statement(diag); line && lines) lines->push_back(line);
       else if (line) _streamer.append_line(line);
@@ -99,66 +99,66 @@ void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &diag) {
-  auto &cursor = active_cursor();
+  auto &tokens = active_tokens();
   auto &lexer = active_lexer();
   pepp::tc::MachineIR *ret = nullptr;
 
   {
     // End the mark before the skip loop, since release() throws while a mark is open.
-    Cursor::Mark mark(cursor);
-    if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, lexer, _ctx)) {
+    Tokens::Mark mark(tokens);
+    if (const auto next = tokens.peek(); match_line_end(tokens) || match_line_marker(tokens, lexer, _ctx)) {
       auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
       return line;
     }
-    if (auto comment = match(cursor, lex::TokenCategory::Comment); comment) {
+    if (auto comment = match(tokens, lex::TokenCategory::Comment); comment) {
       auto line = _ctx.make_line<CommentLine>(Comment(_ctx.arena().copy_text(comment->text)));
       line->location = comment->location;
       ret = line;
     } else {
-      auto symbol = match(cursor, Category::SymbolDeclaration);
+      auto symbol = match(tokens, Category::SymbolDeclaration);
       // The limit counts characters, so skip the continuation bytes of UTF-8.
       if (symbol && _options.max_symbol_length &&
           std::cmp_greater(std::ranges::count_if(symbol->text, std::not_fn(bts::is_continuation_byte)),
                            *_options.max_symbol_length))
         diag.add_message(
-            _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(cursor)}),
+            _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(tokens)}),
             to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
 
       auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
-      if (auto maybe_comment = match(cursor, lex::TokenCategory::Comment);
-          symbol_decl && (cursor.peek().ends_line() || maybe_comment)) {
+      if (auto maybe_comment = match(tokens, lex::TokenCategory::Comment);
+          symbol_decl && (tokens.peek().ends_line() || maybe_comment)) {
         ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
         if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
       } else ret = parse_line(diag, symbol_decl);
       if (!ret) {
         // The matched interval is invalid if the unrecognized token starts the line.
-        const auto matched = matched_interval(cursor);
+        const auto matched = matched_interval(tokens);
         throw ParseError(UnaryError::Token_Invalid,
-                         {lexer.file(), matched.valid() ? matched : cursor.peek().location.span},
-                         token_repr(cursor.peek()));
+                         {lexer.file(), matched.valid() ? matched : tokens.peek().location.span},
+                         token_repr(tokens.peek()));
       } else {
-        ret->location = {lexer.file(), matched_interval(cursor)};
+        ret->location = {lexer.file(), matched_interval(tokens)};
       }
     }
 
-    if (!match_line_end(cursor)) throw error(NullaryError::Token_MissingNewline);
+    if (!match_line_end(tokens)) throw error(NullaryError::Token_MissingNewline);
   }
   // Capture or skip after parsing the statement that starts it, so that a .MACRO's line excludes the body.
   if (_macro_capture.capturing()) {
-    if (const auto ok = _macro_capture.capture(cursor, lexer, _ctx); !ok) throw macro_error(ok.error(), lexer.file());
+    if (const auto ok = _macro_capture.capture(tokens, lexer, _ctx); !ok) throw macro_error(ok.error(), lexer.file());
   }
 
   const auto start_depth = _conditionals.depth();
   const auto start_ival = lexer.cursor().location();
   // Do not consume a directive which may end the skip, so that it is parsed and emits its IR line.
-  while (_conditionals.skipping() && input_remains(cursor, lexer) &&
-         !_conditionals.resumes_at(cursor.peek(), start_depth)) {
-    if (!match_line_marker(cursor, lexer, _ctx)) cursor.advance();
-    cursor.release();
+  while (_conditionals.skipping() && input_remains(tokens, lexer) &&
+         !_conditionals.resumes_at(tokens.peek(), start_depth)) {
+    if (!match_line_marker(tokens, lexer, _ctx)) tokens.advance();
+    tokens.release();
   }
 
-  if (!input_remains(cursor, lexer) && _conditionals.depth() > _conditional_floor)
+  if (!input_remains(tokens, lexer) && _conditionals.depth() > _conditional_floor)
     throw ParseError(NullaryError::Conditional_Unterminated, {lexer.file(), {start_ival, lexer.cursor().location()}});
 
   return ret;
@@ -167,13 +167,13 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, OptionalSymbol symbol) {
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
-  auto &cursor = active_cursor();
+  auto &tokens = active_tokens();
   pepp::tc::MachineIR *ret = nullptr;
   if (auto dot = parse_directive(symbol); dot) ret = dot;
   else if (auto instruction = parse_instruction(diag); instruction) ret = instruction;
   else return nullptr;
 
-  if (auto comment = match(cursor, lex::TokenCategory::Comment); comment)
+  if (auto comment = match(tokens, lex::TokenCategory::Comment); comment)
     ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
@@ -188,21 +188,21 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, O
   return ret;
 }
 
-std::vector<std::string> pepp::tc::asmb::Parser::split_arguments_after(Cursor::TokenIndex start) {
-  auto &cursor = active_cursor();
-  skip_to_line_end(cursor, true);
-  return split_arguments(cursor.matched_after(start), active_lexer());
+std::vector<std::string> pepp::tc::asmb::Parser::split_arguments_after(Tokens::TokenIndex start) {
+  auto &tokens = active_tokens();
+  skip_to_line_end(tokens, true);
+  return split_arguments(tokens.matched_after(start), active_lexer());
 }
 
 std::vector<std::string> pepp::tc::asmb::Parser::split_remaining_arguments() {
-  Cursor::Mark arguments(active_cursor());
+  Tokens::Mark arguments(active_tokens());
   return split_arguments_after(arguments.token_index());
 }
 
 pepp::tc::asmb::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
   const auto &options = _options.expressions;
   auto expression = asmb::parse_expression(
-      active_cursor(), active_lexer(), options, [this] { return location_counter(); },
+      active_tokens(), active_lexer(), options, [this] { return location_counter(); },
       constants_of(*_symtab, options.default_type));
   if (!expression) throw error(expression.error());
   return *std::move(expression);
@@ -222,7 +222,7 @@ pepp::tc::asmb::String pepp::tc::asmb::Parser::decode_string(std::string_view te
 pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_argument() {
   // Must try expression first, otherwise we might lex part of the expression searching for a string constant.
   if (const auto expression = parse_expression(); expression) return lower(*expression);
-  else if (const auto string = match(active_cursor(), lex::TokenCategory::StringLiteral); string)
+  else if (const auto string = match(active_tokens(), lex::TokenCategory::StringLiteral); string)
     return decode_string(string->text);
   return {};
 }
@@ -256,7 +256,7 @@ std::shared_ptr<pepp::core::symbol::Entry> pepp::tc::asmb::Parser::entry_of(cons
 }
 
 std::string_view pepp::tc::asmb::Parser::parse_string_argument() {
-  const auto string = match(active_cursor(), lex::TokenCategory::StringLiteral);
+  const auto string = match(active_tokens(), lex::TokenCategory::StringLiteral);
   if (!string) throw error(NullaryError::Argument_ExpectedString);
   return string->text;
 }
@@ -267,7 +267,7 @@ std::string pepp::tc::asmb::Parser::location_counter() {
 }
 
 pepp::tc::asmb::ParseError pepp::tc::asmb::Parser::error(ParseErrorCode code, std::string_view argument) {
-  return ParseError(code, {active_lexer().file(), matched_interval(active_cursor())}, argument);
+  return ParseError(code, {active_lexer().file(), matched_interval(active_tokens())}, argument);
 }
 
 pepp::tc::asmb::ParseError pepp::tc::asmb::Parser::error(const expr::Error &err) {
@@ -294,7 +294,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(OptionalSymbol symbol) {
 }
 
 u32 pepp::tc::asmb::Parser::parse_integer_constant() {
-  const auto number = match(active_cursor(), lex::TokenCategory::IntegerConstant);
+  const auto number = match(active_tokens(), lex::TokenCategory::IntegerConstant);
   if (!number) throw error(NullaryError::Argument_ExpectedInteger);
   else if (number->value > std::numeric_limits<u32>::max()) throw error(NullaryError::Argument_Exceeded4Bytes);
   return static_cast<u32>(number->value);
@@ -302,7 +302,7 @@ u32 pepp::tc::asmb::Parser::parse_integer_constant() {
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
   std::optional<u32> number;
-  if (active_cursor().peek().category == lex::TokenCategory::IntegerConstant) number = parse_integer_constant();
+  if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) number = parse_integer_constant();
   if (number == 0) throw error(NullaryError::File_NumberZero);
   const auto name = decode_string(parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
@@ -320,25 +320,25 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
   if (numbered == _ctx.files_by_number().end()) throw error(NullaryError::Loc_UnassignedFile);
   const u32 line = parse_integer_constant();
   std::optional<u32> column;
-  if (active_cursor().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
+  if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) column = parse_integer_constant();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   // Every line of an expansion has the location of its instantiation.
   else if (_instantiation_location) throw error(NullaryError::Loc_InMacro);
-  const support::SourceLocation location{active_lexer().file(), matched_interval(active_cursor())};
+  const support::SourceLocation location{active_lexer().file(), matched_interval(active_tokens())};
   _ctx.loc_directives().add(location.file, location.physical_line() + 1, {numbered->second, line});
   return _ctx.make_line<LocDirective>(number, line, column);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(OptionalSymbol symbol) {
   const auto name = parse_identifier_argument();
-  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   const auto size = parse_literal_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<SizeDirective>(entry_of(name).get(), Argument{size});
 }
 
 u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
-  const auto value = equate_value(arg, *_symtab, matched_interval(active_cursor()));
+  const auto value = equate_value(arg, *_symtab, matched_interval(active_tokens()));
   if (!value) throw error(value.error());
   else if (!*value) throw error(not_constant);
   return **value;
@@ -378,22 +378,22 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(OptionalSymbol symbol) 
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
-  auto &cursor = active_cursor();
+  auto &tokens = active_tokens();
   // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
-  auto name = match(cursor, lex::TokenCategory::Identifier);
+  auto name = match(tokens, lex::TokenCategory::Identifier);
   if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
-  Cursor::Mark parameters(cursor);
-  skip_to_line_end(cursor, false);
+  Tokens::Mark parameters(tokens);
+  skip_to_line_end(tokens, false);
   auto *definition = _ctx.make_line<InlineMacroDefinition>(
       _ctx.arena().copy_text(name->text),
-      _ctx.arena().copy_texts(split_arguments(cursor.matched_after(parameters.token_index()), active_lexer())));
+      _ctx.arena().copy_texts(split_arguments(tokens.matched_after(parameters.token_index()), active_lexer())));
   _macro_capture.begin(definition);
   return definition;
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,
                                                                        std::string_view written_name,
-                                                                       Cursor::TokenIndex arguments_start,
+                                                                       Tokens::TokenIndex arguments_start,
                                                                        const std::optional<ParseError> &operand_error) {
   const auto args = split_arguments_after(arguments_start);
   // A name may have one definition per number of parameters.
@@ -412,10 +412,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_instantiation(Diagnosti
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const MacroDefinition *definition,
                                                     std::span<const std::string> args) {
-  auto &cursor = active_cursor();
+  auto &tokens = active_tokens();
   if (_lexer_stack.size() > max_expansion_depth) throw error(NullaryError::Macro_ExcessiveRecursion);
   const auto enclosing = _instantiation_location;
-  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(cursor)};
+  if (!_instantiation_location) _instantiation_location = {active_lexer().file(), matched_interval(tokens)};
   auto replacements = _counters.counters_for(definition->name);
   for (std::size_t it = 0; it < definition->parameters.size(); it++) {
     const auto &parameter = definition->parameters[it];
@@ -444,14 +444,14 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::expand(DiagnosticTable &diag, const
 }
 
 void pepp::tc::asmb::Parser::synchronize() {
-  auto &cursor = active_cursor();
-  while (input_remains(cursor, active_lexer()) && !cursor.peek().ends_line()) {
-    cursor.advance();
-    cursor.release();
+  auto &tokens = active_tokens();
+  while (input_remains(tokens, active_lexer()) && !tokens.peek().ends_line()) {
+    tokens.advance();
+    tokens.release();
   }
 }
 
 void pepp::tc::asmb::Parser::push_lexer(support::SeekableData &&data, support::SourceFileID file) {
   auto lexer = std::make_shared<Lexer>(std::move(data), _options.lexer, file);
-  _lexer_stack.emplace(lexer, std::make_shared<Cursor>(*lexer));
+  _lexer_stack.emplace(lexer, std::make_shared<Tokens>(*lexer));
 }

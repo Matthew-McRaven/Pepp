@@ -71,12 +71,12 @@ struct AttributeSpecifiers {
 };
 
 // Returns true if the next tokens are '[' '['. Consumes nothing.
-bool starts_attribute_specifier(Cursor &tokens);
+bool starts_attribute_specifier(Tokens &tokens);
 
 // [<attribute-specifier-sequence>] (C23 6.7.12.1)
 // Returns the standard attributes. Warns about an unknown attribute, and treats a gnu:: attribute as
 // parse_gnu_attributes does.
-AttributeSpecifiers parse_attribute_specifier_sequence(Cursor &tokens, CompileContext &ctx);
+AttributeSpecifiers parse_attribute_specifier_sequence(Tokens &tokens, CompileContext &ctx);
 
 // Warn about each attribute that may not appertain to the subject (C23 6.7.12p3).
 void report_misplaced_attributes(const AttributeSpecifiers &attributes, AttributeSubject subject, CompileContext &ctx);

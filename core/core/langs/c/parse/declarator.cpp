@@ -64,13 +64,13 @@ struct Pointers {
 };
 
 // Consume and merge any GNU attributes, and return the qualifier at the token after them, if any.
-std::optional<Keyword> next_pointer_qualifier(Cursor &tokens, CompileContext &ctx, EntityAttributes &attributes) {
+std::optional<Keyword> next_pointer_qualifier(Tokens &tokens, CompileContext &ctx, EntityAttributes &attributes) {
   attributes.merge(parse_gnu_attributes(tokens, ctx).entity);
   return qualifier_at(tokens.peek(), ctx);
 }
 
 // Consume and return the leading pointers. Reject an _Atomic qualifier.
-Pointers parse_pointer(Cursor &tokens, CompileContext &ctx) {
+Pointers parse_pointer(Tokens &tokens, CompileContext &ctx) {
   Pointers result;
   while (const Token *star = match(tokens, Punct::Star)) {
     PointerDeclarator pointer{.site = *star};
@@ -87,7 +87,7 @@ Pointers parse_pointer(Cursor &tokens, CompileContext &ctx) {
 }
 
 // Returns true for a parameter list and false for a parenthesized declarator. Call just after the '('.
-bool starts_parameter_list(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+bool starts_parameter_list(Tokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   // A typedef name starts a parameter list, since C23 6.7.6.3p10 takes it as a type.
   return next_is(tokens, Punct::RParen) || next_is(tokens, Punct::Dot3) || starts_attribute_specifier(tokens) ||
          starts_specifier(tokens.peek(), ctx, symbols);
@@ -126,7 +126,7 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 }
 
 // Returns true and consumes the '*' if it is the whole size of an array.
-bool match_star_size(Cursor &tokens) {
+bool match_star_size(Tokens &tokens) {
   const bool is_whole_size = next_is(tokens, Punct::Star) && next_is(tokens, Punct::RBrack, 1);
   if (is_whole_size) tokens.advance();
   return is_whole_size;

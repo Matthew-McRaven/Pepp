@@ -94,12 +94,12 @@ protected:
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
-                                       Cursor::TokenIndex arguments_start,
+                                       Tokens::TokenIndex arguments_start,
                                        const std::optional<ParseError> &operand_error);
   // Consumes the line up to any comment, and returns its comma-separated arguments.
   std::vector<std::string> split_remaining_arguments();
   // Like split_remaining_arguments(), but the arguments start at an earlier token.
-  std::vector<std::string> split_arguments_after(Cursor::TokenIndex start);
+  std::vector<std::string> split_arguments_after(Tokens::TokenIndex start);
   // Returns nullptr without consuming anything if no expression starts here.
   ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
@@ -114,7 +114,7 @@ protected:
   std::shared_ptr<core::symbol::Entry> entry_of(const Operand &identifier);
   // Returns an integer constant. No separator ends it, so an expression could consume the next argument.
   u32 parse_integer_constant();
-  // The view is valid until the cursor releases the string's token.
+  // The view is valid until active_tokens() releases the string's token.
   std::string_view parse_string_argument();
   // Like string_operand(), with the numeric escapes of the lexer options.
   String decode_string(std::string_view text);
@@ -126,7 +126,7 @@ protected:
   ParseError error(const expr::Error &err);
 
   // The lexer for the text being parsed, either the source or a macro body expanded within it.
-  Cursor &active_cursor() { return *_lexer_stack.top().second; }
+  Tokens &active_tokens() { return *_lexer_stack.top().second; }
   Lexer &active_lexer() { return *_lexer_stack.top().first; }
 
   Context &_ctx;
@@ -153,7 +153,7 @@ private:
 
   const Options _options;
   StreamerBase _streamer;
-  std::stack<std::pair<std::shared_ptr<Lexer>, std::shared_ptr<Cursor>>> _lexer_stack;
+  std::stack<std::pair<std::shared_ptr<Lexer>, std::shared_ptr<Tokens>>> _lexer_stack;
   // Owns each macro expansion's body for its lexer. A deque keeps each string's address stable.
   std::deque<std::string> _expansion_text;
   // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.

@@ -42,6 +42,10 @@ TEST_CASE("ld script lexer", "[scope:core][scope:core.langs][kind:unit][arch:*]"
                                  "Identifier(.text.*)", "Punctuator())", "Identifier(-lc)", "InlineComment( c)",
                                  "BlockComment( d\n )", "StringLiteral(a b)", "Punctuator({)", "Punctuator(})",
                                  "Eof()"});
+  CHECK(reprs("<<= >>= += -= *= /= &= |= : , ;") ==
+        std::vector<std::string>{"Punctuator(<<=)", "Punctuator(>>=)", "Punctuator(+=)", "Punctuator(-=)",
+                                 "Punctuator(*=)", "Punctuator(/=)", "Punctuator(&=)", "Punctuator(|=)",
+                                 "Punctuator(:)", "Punctuator(,)", "Punctuator(;)", "Eof()"});
   // An unclosed string or comment consumes the rest of the input.
   CHECK(reprs("a \"b c") == std::vector<std::string>{"Identifier(a)", "Invalid(\"b c)", "Eof()"});
   CHECK(reprs("a /* b") == std::vector<std::string>{"Identifier(a)", "Invalid(/* b)", "Eof()"});

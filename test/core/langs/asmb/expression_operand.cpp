@@ -22,9 +22,9 @@
 TEST_CASE("An expression operand's token covers its parentheses", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace pepp::tc;
   asmb::Lexer lexer(support::SeekableData("LDWA  (1+2)*3,i\n"));
-  asmb::Cursor cursor(lexer);
-  cursor.advance();
-  REQUIRE(*asmb::parse_expression(cursor, lexer, {}));
-  CHECK(cursor.matched().back()->text == "(1+2)*3");
-  CHECK(cursor.matched().back()->location.span.lower().column == 6);
+  asmb::Tokens tokens(lexer);
+  tokens.advance();
+  REQUIRE(*asmb::parse_expression(tokens, lexer, {}));
+  CHECK(tokens.matched().back()->text == "(1+2)*3");
+  CHECK(tokens.matched().back()->location.span.lower().column == 6);
 }

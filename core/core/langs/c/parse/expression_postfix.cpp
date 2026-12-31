@@ -33,10 +33,10 @@ Expression subscript(const Token &open, const Expression &operand, const Express
 }
 
 // Returns true if the next token is a '.' or '->'.
-bool starts_member_access(Cursor &tokens) { return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow); }
+bool starts_member_access(Tokens &tokens) { return next_is(tokens, Punct::Dot) || next_is(tokens, Punct::Arrow); }
 
 // Returns true if the next token is a '[', '(', '.', '->', '++' or '--' (C23 6.5.2).
-bool starts_postfix_suffix(Cursor &tokens) {
+bool starts_postfix_suffix(Tokens &tokens) {
   return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::LParen) || starts_member_access(tokens) ||
          is_increment_op(tokens.peek());
 }

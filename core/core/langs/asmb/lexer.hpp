@@ -51,19 +51,19 @@ private:
   LexerOptions _opts;
 };
 
-using Cursor = lex::TokenBuffer<Token, Lexer>;
+using Tokens = lex::TokenBuffer<Token, Lexer>;
 
 // Returns true if declarations and operands both accept the text as a symbol. Excludes local labels (e.g., .L1).
 bool is_symbol_name(std::string_view text) noexcept;
 // Consume a newline or the end of input, and return false without consuming anything if neither is next.
-bool match_line_end(Cursor &cursor);
+bool match_line_end(Tokens &tokens);
 // Consume a line marker (e.g., # 7 "a.c" 1) and renumber the lines after it, or consume nothing and return false.
-bool match_line_marker(Cursor &cursor, const Lexer &lexer, Context &ctx);
+bool match_line_marker(Tokens &tokens, const Lexer &lexer, Context &ctx);
 // Consume tokens up to the end of the line, or optionally up to a comment.
-void skip_to_line_end(Cursor &cursor, bool before_comment);
-// True if the cursor holds unread tokens or the lexer holds unread text.
-bool input_remains(const Cursor &cursor, const Lexer &lexer);
+void skip_to_line_end(Tokens &tokens, bool before_comment);
+// True if the buffer holds unread tokens or the lexer holds unread text.
+bool input_remains(const Tokens &tokens, const Lexer &lexer);
 // The interval spanned by the tokens consumed since the last release().
-support::LocationInterval matched_interval(const Cursor &cursor);
+support::LocationInterval matched_interval(const Tokens &tokens);
 
 } // namespace pepp::tc::asmb

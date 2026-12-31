@@ -16,8 +16,7 @@
  */
 #include "core/langs/ucode/lexer.hpp"
 #include <cctype>
-#include <optional>
-#include <system_error>
+#include <utility>
 #include "core/compile/lex/punct.hpp"
 #include "core/ds/string_compare.hpp"
 #include "core/math/bitmanip/strings.hpp"
@@ -36,16 +35,7 @@ std::size_t identifier_length(std::string_view rest) noexcept {
   return len;
 }
 
-std::optional<Punct> punct_of(char c) noexcept {
-  switch (c) {
-  case '[': return Punct::LBrack;
-  case ']': return Punct::RBrack;
-  case '=': return Punct::Eq;
-  case ',': return Punct::Comma;
-  case ';': return Punct::Semi;
-  default: return std::nullopt;
-  }
-}
+constexpr Punct puncts[] = {Punct::LBrack, Punct::RBrack, Punct::Eq, Punct::Comma, Punct::Semi};
 } // namespace
 
 MicroLexer::MicroLexer(pepp::tc::support::SeekableData &&data) : LexerWithArena(std::move(data)) {}
@@ -81,8 +71,8 @@ MicroToken MicroLexer::lex_token() {
     _cursor.advance(1);
     _cursor.newline();
     ret = make_token(TokenCategory::Newline, start, _cursor.select());
-  } else if (const auto punct = punct_of(rest[0])) {
-    _cursor.advance(1);
+  } else if (const auto punct = pepp::tc::lex::match_punct(rest, puncts)) {
+    _cursor.advance(to_string(*punct).size());
     ret = make_token(TokenCategory::Punctuator, start, _cursor.select());
     ret.set_subcategory(*punct);
   } else if (const auto len = identifier_length(rest)) {

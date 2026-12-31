@@ -14,7 +14,6 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/ldscript/lexer.hpp"
-#include <utility>
 #include "core/math/bitmanip/strings.hpp"
 #include "fmt/format.h"
 
@@ -43,34 +42,11 @@ bool is_ident_char(char c) noexcept {
   }
 }
 
-std::optional<std::pair<Punct, std::size_t>> match_punct(std::string_view rest) noexcept {
-  if (rest.empty()) return std::nullopt;
-  // Match assignment operators before names, since * and - are in the identifier character set.
-  if (rest.starts_with("<<=")) return {{Punct::LAngle2Eq, 3}};
-  if (rest.starts_with(">>=")) return {{Punct::RAngle2Eq, 3}};
-  if (rest.size() >= 2 && rest[1] == '=') {
-    switch (rest[0]) {
-    case '+': return {{Punct::PlusEq, 2}};
-    case '-': return {{Punct::MinusEq, 2}};
-    case '*': return {{Punct::StarEq, 2}};
-    case '/': return {{Punct::SlashEq, 2}};
-    case '&': return {{Punct::AmpEq, 2}};
-    case '|': return {{Punct::PipeEq, 2}};
-    default: break;
-    }
-  }
-  switch (rest[0]) {
-  case '=': return {{Punct::Eq, 1}};
-  case '{': return {{Punct::LBrace, 1}};
-  case '}': return {{Punct::RBrace, 1}};
-  case '(': return {{Punct::LParen, 1}};
-  case ')': return {{Punct::RParen, 1}};
-  case ';': return {{Punct::Semi, 1}};
-  case ':': return {{Punct::Colon, 1}};
-  case ',': return {{Punct::Comma, 1}};
-  default: return std::nullopt;
-  }
-}
+constexpr Punct puncts[] = {
+    Punct::LAngle2Eq, Punct::RAngle2Eq, Punct::PlusEq, Punct::MinusEq, Punct::StarEq, Punct::SlashEq,
+    Punct::AmpEq,     Punct::PipeEq,    Punct::Eq,     Punct::LBrace,  Punct::RBrace, Punct::LParen,
+    Punct::RParen,    Punct::Semi,      Punct::Colon,  Punct::Comma,
+};
 
 } // namespace
 
@@ -118,9 +94,10 @@ Token Lexer::lex_token() {
   } else if (rest.starts_with("/*")) {
     if (auto body = scan_block_comment()) ret = make_comment(CommentKind::Block, start, *body);
     else ret = make_token(TokenCategory::Invalid, start, _cursor.select());
-  } else if (const auto punct = match_punct(rest)) {
-    _cursor.advance(punct->second);
-    ret = make_punct(punct->first, start, _cursor.select());
+  } else if (const auto punct = lex::match_punct(rest, puncts)) {
+    // Match *= and -= before names, since * and - are identifier characters.
+    _cursor.advance(to_string(*punct).size());
+    ret = make_punct(*punct, start, _cursor.select());
   } else if (rest[0] == '"') {
     std::size_t end = 1;
     while (end < rest.size() && rest[end] != '"' && rest[end] != '\n') ++end;

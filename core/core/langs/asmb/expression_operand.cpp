@@ -109,9 +109,9 @@ pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::LeafTable &
 }
 
 std::expected<pepp::tc::asmb::ExpressionResult, pepp::tc::expr::Error>
-pepp::tc::asmb::parse_expression(Cursor &cursor, Lexer &lexer, const expr::Options &options,
+pepp::tc::asmb::parse_expression(Tokens &tokens, Lexer &lexer, const expr::Options &options,
                                  const expr::NameLocationCounter &location_counter, const expr::ValueOf &constant_of) {
-  if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
+  if (const auto lookahead = tokens.lookahead(); !lookahead.empty()) {
     // The caller has a bug. Report it as an error in the source.
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
   }
@@ -123,7 +123,7 @@ pepp::tc::asmb::parse_expression(Cursor &cursor, Lexer &lexer, const expr::Optio
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return nullptr;
 
-  cursor.push(lexer.resume_after(parsed->after, start));
-  cursor.advance();
+  tokens.push(lexer.resume_after(parsed->after, start));
+  tokens.advance();
   return std::make_shared<const expr::Parsed>(std::move(*parsed));
 }

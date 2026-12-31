@@ -167,17 +167,17 @@ Token Lexer::lex_token() {
   return ret;
 }
 
-bool match_line_end(Cursor &cursor) {
-  if (!cursor.peek().ends_line()) return false;
-  cursor.advance();
+bool match_line_end(Tokens &tokens) {
+  if (!tokens.peek().ends_line()) return false;
+  tokens.advance();
   return true;
 }
 
-bool match_line_marker(Cursor &cursor, const Lexer &lexer, Context &ctx) {
-  Cursor::Mark mark(cursor);
-  const auto marker = match(cursor, Category::LineMarker);
+bool match_line_marker(Tokens &tokens, const Lexer &lexer, Context &ctx) {
+  Tokens::Mark mark(tokens);
+  const auto marker = match(tokens, Category::LineMarker);
   if (!marker) return false;
-  match_line_end(cursor);
+  match_line_end(tokens);
   // A macro expansion has no file to renumber.
   if (!marker->location.file) return true;
   const auto presumed_name = string_operand(ctx.arena(), marker->text, lexer.options().numeric_escapes).bytes;
@@ -187,19 +187,19 @@ bool match_line_marker(Cursor &cursor, const Lexer &lexer, Context &ctx) {
   return true;
 }
 
-void skip_to_line_end(Cursor &cursor, bool before_comment) {
-  while (!cursor.peek().ends_line() && !(before_comment && cursor.peek().category == lex::TokenCategory::Comment))
-    cursor.advance();
+void skip_to_line_end(Tokens &tokens, bool before_comment) {
+  while (!tokens.peek().ends_line() && !(before_comment && tokens.peek().category == lex::TokenCategory::Comment))
+    tokens.advance();
 }
 
-bool input_remains(const Cursor &cursor, const Lexer &lexer) {
-  return !cursor.lookahead().empty() || lexer.input_remains();
+bool input_remains(const Tokens &tokens, const Lexer &lexer) {
+  return !tokens.lookahead().empty() || lexer.input_remains();
 }
 
-support::LocationInterval matched_interval(const Cursor &cursor) {
-  const auto tokens = cursor.matched();
-  if (tokens.empty()) return {};
-  return {tokens.front()->location.span.lower(), tokens.back()->location.span.upper()};
+support::LocationInterval matched_interval(const Tokens &tokens) {
+  const auto matched = tokens.matched();
+  if (matched.empty()) return {};
+  return {matched.front()->location.span.lower(), matched.back()->location.span.upper()};
 }
 
 } // namespace pepp::tc::asmb

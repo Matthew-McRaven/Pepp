@@ -150,7 +150,7 @@ std::vector<pepp::tc::asmb_riscv::Operand> pepp::tc::asmb_riscv::Parser::parse_o
       // An omitted offset is zero (e.g., `lw a0, (a1)`).
       if (comma && register_of(expression->tree, true)) ret.push_back({make_zero(), std::exchange(comma, false)});
       ret.push_back({std::move(expression), std::exchange(comma, false)});
-    } else if (!comma && match_punct(active_cursor(), lex::Punct::Comma)) comma = true;
+    } else if (!comma && match_punct(active_tokens(), lex::Punct::Comma)) comma = true;
     else break;
   }
   if (comma) throw error(NullaryError::Operand_ExpectedIdentNumeric);
@@ -185,8 +185,8 @@ constexpr u64 max_alignment_exponent = 31;
 } // namespace
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbol symbol) {
-  auto &cursor = active_cursor();
-  auto dot = match(cursor, asmb::Category::Directive);
+  auto &tokens = active_tokens();
+  auto dot = match(tokens, asmb::Category::Directive);
   if (!dot) return nullptr;
   auto dot_str = bits::to_upper(dot->text);
   const auto directive = riscv::parse_directive(dot_str);
@@ -349,7 +349,7 @@ constexpr auto symbol_types = std::to_array<TypeArgument>({
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(OptionalSymbol symbol) {
   const auto name = parse_identifier_argument();
-  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto arguments = split_remaining_arguments();
   const auto written = arguments.size() == 1 ? std::string_view(arguments[0]) : std::string_view{};
@@ -396,7 +396,7 @@ std::optional<u64> attribute_tag(std::string_view name) {
 } // namespace
 
 pepp::tc::asmb_riscv::Parser::AttributeTag pepp::tc::asmb_riscv::Parser::parse_attribute_tag() {
-  if (const auto word = match(active_cursor(), lex::TokenCategory::Identifier); word) {
+  if (const auto word = match(active_tokens(), lex::TokenCategory::Identifier); word) {
     const auto tag = attribute_tag(word->text);
     if (!tag) throw error(UnaryError::Attribute_UnknownName, word->text);
     return {_ctx.arena().copy_text(word->text), *tag};
@@ -408,7 +408,7 @@ pepp::tc::asmb_riscv::Parser::AttributeTag pepp::tc::asmb_riscv::Parser::parse_a
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(OptionalSymbol symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto [name, tag] = parse_attribute_tag();
-  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   else if (tag % 2 == 0)
     return _ctx.make_line<AttributeDirective>(name, tag, asmb::Immediate{parse_integer_constant(), 4});
 
@@ -431,9 +431,9 @@ u32 default_common_alignment(u32 size) {
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common(OptionalSymbol symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto name = parse_identifier_argument();
-  if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+  if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   const u32 size = parse_integer_constant();
-  const bool aligned = match_punct(active_cursor(), lex::Punct::Comma) != nullptr;
+  const bool aligned = match_punct(active_tokens(), lex::Punct::Comma) != nullptr;
   const u32 alignment = aligned ? parse_integer_constant() : default_common_alignment(size);
   if (alignment != 0 && !std::has_single_bit(alignment)) throw error(NullaryError::Alignment_NotPowerOfTwo);
   const auto entry = _symtab->define(entry_of(name)->name);
@@ -444,7 +444,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(OptionalSymbol s
   using namespace pepp::core::symbol;
   if (!symbol) {
     symbol = _symtab->define(entry_of(parse_identifier_argument())->name);
-    if (!match_punct(active_cursor(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
+    if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   }
   auto &entry = **symbol;
   const auto arg = parse_argument();
@@ -469,8 +469,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(OptionalSymbol sy
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticTable &diag) {
-  auto &cursor = active_cursor();
-  const auto &name = cursor.peek();
+  auto &tokens = active_tokens();
+  const auto &name = tokens.peek();
   if (!name.is_category(lex::TokenCategory::Identifier)) return nullptr;
 
   const auto text = std::string(name.text);
@@ -481,9 +481,9 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticT
   const auto macro_name = _macros->contains(text) ? text : lowered;
   const bool is_macro = _macros->contains(macro_name);
   if (first == last && !is_macro) return nullptr;
-  cursor.advance();
+  tokens.advance();
   // A macro rereads everything after its name as text, even tokens already parsed as operands.
-  asmb::Cursor::Mark after_name(cursor);
+  asmb::Tokens::Mark after_name(tokens);
 
   std::optional<asmb::ParseError> mismatch_error;
   if (first != last) {

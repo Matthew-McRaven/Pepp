@@ -105,7 +105,7 @@ CompoundStatement parse_compound_statement(ParserState &parser, const FunctionSc
   const BracketScope bracket(parser);
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
-    Cursor::Mark mark(parser.tokens);
+    Tokens::Mark mark(parser.tokens);
     try {
       statements.push_back(parse_block_item(parser, function));
     } catch (const ParseError &error) {

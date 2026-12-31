@@ -51,7 +51,7 @@ std::optional<Punct> missing_closer(ParseErrorCode code) {
 }
 
 // Returns true if a closer matching the open bracket appears before the next ';' or brace. Consumes nothing.
-bool closes_within_declaration(Cursor &tokens, Punct closer) {
+bool closes_within_declaration(Tokens &tokens, Punct closer) {
   std::vector<Punct> closers{closer};
   bool ended = false;
   // Peeking may pull another token from the preprocessor, so test ended first.
@@ -148,7 +148,7 @@ struct RecoveryScan {
 
 } // namespace
 
-void synchronize(Cursor &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
+void synchronize(Tokens &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
                  const ScopedSymbolTable &symbols, ParseErrorCode code) {
   RecoveryScan scan;
   // Replay the consumed tokens to rebuild the scan's state. Continue past a ';' or '}' that precedes an 'else'.

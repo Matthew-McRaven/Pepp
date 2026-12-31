@@ -52,21 +52,21 @@ std::vector<std::string> pepp::tc::asmb::split_arguments(std::span<Token *const>
 void pepp::tc::asmb::MacroCapture::begin(InlineMacroDefinition *definition) { _definition = definition; }
 
 std::expected<void, pepp::tc::asmb::MacroCapture::Error>
-pepp::tc::asmb::MacroCapture::capture(Cursor &cursor, Lexer &lexer, Context &ctx) {
+pepp::tc::asmb::MacroCapture::capture(Tokens &tokens, Lexer &lexer, Context &ctx) {
   using Kind = Error::Kind;
   // Release the definition's tokens on every return, otherwise the next line's span includes them.
-  Cursor::Mark mark(cursor);
+  Tokens::Mark mark(tokens);
   const auto definition = std::exchange(_definition, nullptr);
   const std::string name(definition->name);
   const auto start = lexer.cursor().location();
   // Extent of the body's text, if it has any.
   std::optional<support::Location> first, last, end;
   for (int depth = 1; depth > 0;) {
-    if (!input_remains(cursor, lexer))
+    if (!input_remains(tokens, lexer))
       return std::unexpected(Error{Kind::Unterminated, {start, lexer.cursor().location()}, name});
     // Apply a marker now, since it also renumbers the lines after the definition.
-    if (match_line_marker(cursor, lexer, ctx)) continue;
-    const auto &token = cursor.advance();
+    if (match_line_marker(tokens, lexer, ctx)) continue;
+    const auto &token = tokens.advance();
     const auto location = token.location.span;
     if (token.is_category(Category::Directive)) {
       const auto dot = bits::to_upper(token.text);
@@ -81,8 +81,8 @@ pepp::tc::asmb::MacroCapture::capture(Cursor &cursor, Lexer &lexer, Context &ctx
     if (!token.ends_line()) last = location.upper();
   }
   // Nothing may follow .ENDM on its line.
-  if (input_remains(cursor, lexer))
-    if (const auto &newline = cursor.advance(); !newline.ends_line())
+  if (input_remains(tokens, lexer))
+    if (const auto &newline = tokens.advance(); !newline.ends_line())
       return std::unexpected(Error{Kind::MissingNewline, newline.location.span, name});
 
   auto macro = std::make_shared<MacroDefinition>();

@@ -28,7 +28,7 @@ namespace {
 
 // '(' [<balanced-token-sequence>] ')' (C23 6.7.12.1)
 // Consumes the clause. The next token must be the '('.
-void skip_balanced_tokens(Cursor &tokens) {
+void skip_balanced_tokens(Tokens &tokens) {
   std::vector<Punct> closers;
   do {
     const Token &token = tokens.peek();
@@ -44,7 +44,7 @@ void skip_balanced_tokens(Cursor &tokens) {
 
 // [<attribute-argument-clause>] (C23 6.7.12.1)
 // Returns the message, or an empty text without a string literal. Callers must consume the attribute token first.
-std::string_view parse_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, StandardAttribute attribute,
+std::string_view parse_attribute_argument_clause(Tokens &tokens, CompileContext &ctx, StandardAttribute attribute,
                                                  const Token &word) {
   if (!next_is(tokens, Punct::LParen)) return {};
   // The argument of nodiscard and deprecated is a string literal (C23 6.7.12.2p1, 6.7.12.4p2).
@@ -56,13 +56,13 @@ std::string_view parse_attribute_argument_clause(Cursor &tokens, CompileContext 
 }
 
 // Consumes an attribute token's identifier, which may be a keyword (C23 6.7.12.1p3).
-const Token &parse_attribute_identifier(Cursor &tokens) {
+const Token &parse_attribute_identifier(Tokens &tokens) {
   if (tokens.peek().category == lex::TokenCategory::Identifier) return tokens.advance();
   else throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
 }
 
 // <attribute> ::= <attribute-token> [<attribute-argument-clause>] (C23 6.7.12.1)
-void parse_attribute(Cursor &tokens, CompileContext &ctx, AttributeSpecifiers &attributes) {
+void parse_attribute(Tokens &tokens, CompileContext &ctx, AttributeSpecifiers &attributes) {
   const Token &word = parse_attribute_identifier(tokens);
   const auto standard = find_standard_attribute(word.text);
   if (match(tokens, Punct::Colon2)) {
@@ -109,12 +109,12 @@ bool may_appertain(StandardAttribute attribute, AttributeSubject subject) {
 
 } // namespace
 
-bool starts_attribute_specifier(Cursor &tokens) {
+bool starts_attribute_specifier(Tokens &tokens) {
   return next_is(tokens, Punct::LBrack) && next_is(tokens, Punct::LBrack, 1);
 }
 
 // <attribute-specifier> ::= '[' '[' [<attribute>] (',' [<attribute>])* ']' ']' (C23 6.7.12.1)
-AttributeSpecifiers parse_attribute_specifier_sequence(Cursor &tokens, CompileContext &ctx) {
+AttributeSpecifiers parse_attribute_specifier_sequence(Tokens &tokens, CompileContext &ctx) {
   AttributeSpecifiers attributes;
   while (starts_attribute_specifier(tokens)) {
     const Token &open = tokens.advance();

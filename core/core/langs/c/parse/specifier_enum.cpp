@@ -179,7 +179,7 @@ void check_redefinition(const EnumType &enumeration, std::span<const ParsedEnume
 }
 
 // Return the identifier after 'enum', or nullopt if '{' or a ':' starting an enum type specifier comes next.
-std::optional<Token> parse_optional_identifier(Cursor &tokens, CompileContext &ctx, const ScopedSymbolTable &symbols) {
+std::optional<Token> parse_optional_identifier(Tokens &tokens, CompileContext &ctx, const ScopedSymbolTable &symbols) {
   if (next_is(tokens, Punct::LBrace) || starts_type_name_after(tokens, Punct::Colon, ctx, symbols)) return std::nullopt;
   return expect_name(tokens, ctx);
 }

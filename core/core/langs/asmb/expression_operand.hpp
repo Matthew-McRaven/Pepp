@@ -35,7 +35,7 @@ namespace pepp::tc::asmb {
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
 // Parse and consume the expression starting the lexer's text, or return nullptr if none starts there.
-std::expected<ExpressionResult, expr::Error> parse_expression(Cursor &cursor, Lexer &lexer,
+std::expected<ExpressionResult, expr::Error> parse_expression(Tokens &tokens, Lexer &lexer,
                                                               const expr::Options &options,
                                                               const expr::NameLocationCounter &location_counter = {},
                                                               const expr::ValueOf &constant_of = {});

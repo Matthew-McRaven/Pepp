@@ -33,12 +33,12 @@ struct AdjacentStringLiterals {
 };
 
 // Returns true if the next token is a string literal without a preprocessing diagnostic.
-bool next_is_string(Cursor &tokens);
+bool next_is_string(Tokens &tokens);
 
 // <string> ::= <string-literal>+ (C23 6.4.5)
 // Returns the literals, even if their prefixes conflict. next_is_string must hold. The tokens and the returned array
 // live until the short arena resets.
-std::span<Token *const> parse_string_literals(Cursor &tokens, CompileContext &ctx);
+std::span<Token *const> parse_string_literals(Tokens &tokens, CompileContext &ctx);
 
 // Concatenate the literals and append a zero code unit. A literal without a prefix takes the prefix of the others.
 // Rejects differing prefixes (C23 6.4.5p2) and a literal the joined prefix cannot encode. Callers must pass at least

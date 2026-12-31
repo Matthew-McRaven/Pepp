@@ -152,7 +152,7 @@ std::vector<Parameter> Parser::parse_signature(Function &fn) {
   const AbiParam result = parse_signature_result();
   fn.signature = {fn.arena.copy_array<AbiParam>(params), result, variadic};
   if (match_keyword(Keyword::Attributes)) {
-    const auto location = _cursor.peek().location;
+    const auto location = _tokens.peek().location;
     parse_dictionary_attribute([&](AttributeKey key) {
       if (key == AttributeKey::NoInline) fn.is_noinline = true;
       else if (key == AttributeKey::Stack) parse_stack_slots(fn);
@@ -171,10 +171,10 @@ void Parser::parse_stack_slots(Function &fn) {
 }
 
 template <std::integral T> T Parser::parse_slot_bytes() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   if (next.category != TokenCategory::IntegerConstant || !std::in_range<T>(static_cast<i64>(next.value)))
     throw missing(NullaryError::SlotBytes_Expected);
-  return static_cast<T>(_cursor.advance().value);
+  return static_cast<T>(_tokens.advance().value);
 }
 
 StackSlot Parser::parse_stack_slot() {
@@ -198,7 +198,7 @@ void Parser::parse_entry_block(Body &body, std::span<const Parameter> params) {
 void Parser::parse_block(Body &body) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   Block *block = define_block(body, label);
-  if (_cursor.peek().is_punct(Punct::LParen)) {
+  if (_tokens.peek().is_punct(Punct::LParen)) {
     parse_parenthesized([&] {
       const Token name = expect(Category::ValueId, NullaryError::Value_Expected);
       expect_punct(Punct::Colon);
@@ -216,25 +216,25 @@ void Parser::parse_block_body(Body &body, Block *block, const support::SourceLoc
   auto &locations = body.locations.emplace_back();
   locations.push_back(label_location);
   while (at_instruction()) {
-    locations.push_back(_cursor.peek().location);
+    locations.push_back(_tokens.peek().location);
     parse_instruction(body);
   }
-  locations.push_back(_cursor.peek().location);
+  locations.push_back(_tokens.peek().location);
   parse_terminator(body, block);
 }
 
 void Parser::parse_instruction(Body &body) {
   std::optional<Token> result;
   if (at_value()) {
-    result = _cursor.advance();
+    result = _tokens.advance();
     expect_punct(Punct::Eq);
   }
   // Leave a bad token unread, so that synchronize() can stop at it if it is define or declare.
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   if (!is_bare_id(next)) throw missing(NullaryError::Operation_Expected);
   const auto opcode = find_opcode_name(next.text);
   if (!opcode) throw ParseError(UnaryError::Operation_Unknown, next.location, next.text);
-  const Token name = _cursor.advance();
+  const Token name = _tokens.advance();
   if (*opcode != Opcode::Call) parse_operation_instruction(body, result, name, *opcode);
   else if (name.text == opcode_info(*opcode).name) parse_call_instruction(body, result, name);
   else throw ParseError(UnaryError::Suffix_Invalid, name.location, name.text);
@@ -266,7 +266,7 @@ void Parser::parse_operation_instruction(Body &body, const std::optional<Token> 
   const Attributes attributes = parse_instruction_attributes(opcode);
   const std::vector<ValueClass> classes = parse_operand_classes();
   expect_punct(Punct::Arrow);
-  const auto where = _cursor.peek().location;
+  const auto where = _tokens.peek().location;
   const auto returned = parse_result_class();
   if (returned.has_value() != result.has_value()) throw ParseError(NullaryError::Result_Mismatch, where);
   const ValueClass cls = returned.value_or(ValueClass::None);
@@ -275,7 +275,7 @@ void Parser::parse_operation_instruction(Body &body, const std::optional<Token> 
 }
 
 void Parser::parse_comparison(Body &body, Terminator &terminator, Opcode opcode) {
-  const Token name = _cursor.advance();
+  const Token name = _tokens.advance();
   const std::vector<Operand> operands = parse_operand_list(opcode);
   const std::vector<ValueClass> classes = parse_operand_classes();
   const auto [operation, args] = bind_operands(body, name, opcode, operands, classes, ValueClass::I16, {});
@@ -340,7 +340,7 @@ void Parser::append_instruction(Body &body, const std::optional<Token> &result, 
 Attributes Parser::parse_instruction_attributes(Opcode opcode) {
   using namespace bits;
   Attributes ret;
-  if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
+  if (!_tokens.peek().is_punct(Punct::LBrace)) return ret;
   parse_dictionary_attribute([&](AttributeKey key) {
     const OperationFormat format = opcode_info(opcode).format;
     if (key == AttributeKey::Align && (format == OperationFormat::Alignment || format == OperationFormat::Size))
@@ -356,7 +356,7 @@ Attributes Parser::parse_instruction_attributes(Opcode opcode) {
 
 support::SourceLocation Parser::parse_terminator_location() {
   support::SourceLocation ret;
-  if (!_cursor.peek().is_punct(Punct::LBrace)) return ret;
+  if (!_tokens.peek().is_punct(Punct::LBrace)) return ret;
   parse_dictionary_attribute([&](AttributeKey key) {
     if (key != AttributeKey::Loc) return false;
     ret = parse_source_location();
@@ -366,18 +366,18 @@ support::SourceLocation Parser::parse_terminator_location() {
 }
 
 u32 Parser::parse_alignment() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   if (next.category != TokenCategory::IntegerConstant || !std::has_single_bit(next.value) ||
       next.value > std::numeric_limits<u32>::max())
     throw missing(NullaryError::Alignment_Expected);
-  return static_cast<u32>(_cursor.advance().value);
+  return static_cast<u32>(_tokens.advance().value);
 }
 
 u32 Parser::parse_size() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   if (next.category != TokenCategory::IntegerConstant || next.value > Operation::max_size)
     throw missing(NullaryError::Size_Expected);
-  return static_cast<u32>(_cursor.advance().value);
+  return static_cast<u32>(_tokens.advance().value);
 }
 
 support::SourceLocation Parser::parse_source_location() {
@@ -393,11 +393,11 @@ support::SourceLocation Parser::parse_source_location() {
 }
 
 u32 Parser::parse_line_or_column() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   // An IntegerConstant stores a negative value in two's complement, which exceeds Location::MAX.
   if (next.category != TokenCategory::IntegerConstant || next.value == 0 || next.value > support::Location::MAX)
     throw missing(NullaryError::LineColumn_Expected);
-  return static_cast<u32>(_cursor.advance().value);
+  return static_cast<u32>(_tokens.advance().value);
 }
 
 std::optional<ValueClass> Parser::parse_result_class() {
@@ -426,21 +426,21 @@ Signature Parser::parse_function_type() {
 }
 
 void Parser::parse_terminator(Body &body, Block *block) {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   const auto op = next.category == TokenCategory::Identifier ? find_terminator_op(next.text) : std::nullopt;
   if (!op) throw missing(NullaryError::Terminator_Expected);
-  _cursor.advance();
+  _tokens.advance();
   Terminator terminator{*op};
   const TerminatorInfo &info = terminator_info(*op);
   if (*op == TerminatorOp::Brif || info.has_cases) {
-    const Token &condition = _cursor.peek();
+    const Token &condition = _tokens.peek();
     const auto compare =
         *op == TerminatorOp::Brif && is_bare_id(condition) ? find_opcode_name(condition.text) : std::nullopt;
     if (compare) parse_comparison(body, terminator, *compare);
     else terminator.arg = operand_ref(body, parse_operand(), std::nullopt);
     expect_punct(Punct::Comma);
-  } else if (*op == TerminatorOp::Ret && !_cursor.peek().is_punct(Punct::RBrace) &&
-             !_cursor.peek().is_punct(Punct::LBrace) && !_cursor.peek().is_category(Category::CaretId)) {
+  } else if (*op == TerminatorOp::Ret && !_tokens.peek().is_punct(Punct::RBrace) &&
+             !_tokens.peek().is_punct(Punct::LBrace) && !_tokens.peek().is_category(Category::CaretId)) {
     // Only an attribute dictionary, the closing brace or a block can follow a ret without an operand.
     terminator.arg =
         operand_ref(body, parse_operand(), promoted_class(body.fn.signature.result.type, _module.subtarget.layout));
@@ -470,10 +470,10 @@ void Parser::parse_switch_cases(Body &body, Block *block, Terminator &terminator
 void Parser::parse_successor(Body &body, Block *from, std::size_t successor_index, BlockCall &call) {
   const Token label = expect(Category::CaretId, NullaryError::Block_Expected);
   call.block = block_entry(body, label).target;
-  if (!_cursor.peek().is_punct(Punct::LParen)) return;
+  if (!_tokens.peek().is_punct(Punct::LParen)) return;
   parse_parenthesized([&] {
     if (at_literal()) {
-      body.literals.push_back({from, successor_index, call.args.size(), _cursor.advance()});
+      body.literals.push_back({from, successor_index, call.args.size(), _tokens.advance()});
       call.args.push_back(Ref{});
     } else call.args.push_back(operand_ref(body, parse_operand(), std::nullopt));
   });
@@ -481,7 +481,7 @@ void Parser::parse_successor(Body &body, Block *from, std::size_t successor_inde
 
 Operand Parser::parse_operand() {
   if (!at_operand()) throw missing(NullaryError::Operand_Expected);
-  Operand ret{_cursor.advance()};
+  Operand ret{_tokens.advance()};
   if (!is_literal(ret.token) && !ret.token.is_keyword(Keyword::Undef)) ret.offset = parse_offset();
   return ret;
 }
@@ -515,18 +515,18 @@ Con Parser::operand_con(const Operand &operand, std::optional<ValueClass> cls) {
 }
 
 i64 Parser::parse_offset() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   if (next.has_space()) return 0;
   else if (next.category == TokenCategory::IntegerConstant && next.text.starts_with('-'))
-    return static_cast<i64>(_cursor.advance().value);
+    return static_cast<i64>(_tokens.advance().value);
   else if (!next.is_punct(Punct::Plus)) return 0;
-  _cursor.advance();
-  const Token &digits = _cursor.peek();
+  _tokens.advance();
+  const Token &digits = _tokens.peek();
   // An integer above the i64 range turns negative in this cast.
   if (digits.has_space() || digits.category != TokenCategory::IntegerConstant || digits.text.starts_with('-') ||
       static_cast<i64>(digits.value) < 0)
     throw missing(NullaryError::Offset_Expected);
-  return static_cast<i64>(_cursor.advance().value);
+  return static_cast<i64>(_tokens.advance().value);
 }
 
 bool Parser::finish(Body &body) {
@@ -596,20 +596,20 @@ Block *Parser::define_block(Body &body, const Token &label) {
 }
 
 bool Parser::at_instruction() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   if (is_bare_id(next)) return !find_terminator_op(next.text) && !starts_item(next);
   return at_value();
 }
 
 bool Parser::at_operand() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   return at_literal() || at_value() || next.is_category(Category::SymbolRefId) || next.is_keyword(Keyword::Undef);
 }
 
-bool Parser::at_literal() { return is_literal(_cursor.peek()); }
+bool Parser::at_literal() { return is_literal(_tokens.peek()); }
 
 bool Parser::at_value() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   return next.is_category(Category::ValueId) || next.is_category(Category::DollarId);
 }
 

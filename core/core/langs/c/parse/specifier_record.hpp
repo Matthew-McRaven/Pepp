@@ -34,7 +34,7 @@ TagSpecifier parse_struct_or_union_specifier(ParserState &parser, Keyword keywor
                                              bool has_attributes);
 
 // Returns true if the next tokens are 'struct' or 'union', a tag and ';'. Consumes nothing.
-bool starts_forward_declaration(Cursor &tokens, const CompileContext &ctx);
+bool starts_forward_declaration(Tokens &tokens, const CompileContext &ctx);
 
 // <struct-or-union> <identifier> ';' (C23 6.7.2.3)
 // Read a forward declaration, declaring the tag unless the innermost scope already has it. Callers must test

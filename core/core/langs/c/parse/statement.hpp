@@ -53,7 +53,7 @@ const Statement *parse_secondary_block(ParserState &parser, const FunctionScopeI
 Expression parse_controlling_expression(ParserState &parser);
 
 // Returns true if the next tokens start a <label> (C23 6.8.1p1). Consumes nothing.
-bool starts_label(Cursor &tokens, const CompileContext &ctx);
+bool starts_label(Tokens &tokens, const CompileContext &ctx);
 
 // <labeled-statement> ::= <label> <gnu-attributes> <statement> (C23 6.8.1)
 // Returns the label with its statement. The next tokens must start a label.
@@ -105,16 +105,16 @@ Statement parse_for_statement(ParserState &parser, const FunctionScopeInfo &func
 
 // 'goto' <identifier> ';' (C23 6.8.6)
 // Returns the statement, and records the target label in the function. The next token must be the 'goto'.
-Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
+Statement parse_goto_statement(Tokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
                                const FunctionScopeInfo &function);
 
 // 'continue' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'continue'.
-Statement parse_continue_statement(Cursor &tokens, const FunctionScopeInfo &function);
+Statement parse_continue_statement(Tokens &tokens, const FunctionScopeInfo &function);
 
 // 'break' ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'break'.
-Statement parse_break_statement(Cursor &tokens, const FunctionScopeInfo &function);
+Statement parse_break_statement(Tokens &tokens, const FunctionScopeInfo &function);
 
 // 'return' [<expression>] ';' (C23 6.8.6)
 // Returns the statement. The next token must be the 'return'.

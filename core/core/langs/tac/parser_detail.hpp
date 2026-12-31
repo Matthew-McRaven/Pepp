@@ -37,7 +37,7 @@
 // Private to parser*.cpp. Other code calls parse() from parser.hpp.
 namespace pepp::tc::tac::detail {
 using lex::TokenCategory;
-using Cursor = lex::TokenBuffer<Token, Lexer>;
+using Tokens = lex::TokenBuffer<Token, Lexer>;
 
 // An integer literal yields an i64 and a float literal a double, unless the class is floating-point. Rejects a float
 // literal in an integer class.
@@ -255,7 +255,7 @@ private:
   Module &_module;
   support::SourceFileTable &_sources;
   Lexer _lexer;
-  Cursor _cursor;
+  Tokens _tokens;
   // The names of the Module's declarations and definitions.
   std::unordered_set<bts::StringID, bts::handle_hash<bts::StringID>> _symbols;
   std::unordered_map<bts::StringID, TypeID, bts::handle_hash<bts::StringID>> _types;

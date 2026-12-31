@@ -59,7 +59,7 @@ private:
   CompileContext &_ctx;
   AlignPackStack _pack;
   PragmaFilter _pragma_filter;
-  Cursor _tokens;
+  Tokens _tokens;
   ScopedSymbolTable _symbols;
   std::vector<Declaration> _pending_declarations;
   std::size_t _next_pending_index = 0;

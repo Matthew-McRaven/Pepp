@@ -87,7 +87,7 @@ constexpr std::string_view unsupported_attributes[] = {
 };
 
 // Consume any '(' at the next token, through its matching ')'.
-void skip_gnu_attribute_arguments(Cursor &tokens) {
+void skip_gnu_attribute_arguments(Tokens &tokens) {
   std::size_t open_count = match(tokens, Punct::LParen) ? 1 : 0;
   while (open_count != 0) {
     if (tokens.peek().is_eof() || next_is(tokens, Punct::Semi))
@@ -101,7 +101,7 @@ void skip_gnu_attribute_arguments(Cursor &tokens) {
 // ['(' [<string-literal>+] ')']
 // Returns any deprecated, noinline, noreturn or warn_unused_result attribute, consuming a clause only after deprecated.
 // Callers must consume the attribute's name first.
-EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx, const Token &word) {
+EntityAttributes parse_gnu_entity_attribute(Tokens &tokens, CompileContext &ctx, const Token &word) {
   const auto name = strip_underscores(word.text);
   constexpr std::string_view deprecated = name_of(StandardAttribute::Deprecated);
   constexpr std::string_view unused_result = "warn_unused_result";
@@ -117,7 +117,7 @@ EntityAttributes parse_gnu_entity_attribute(Cursor &tokens, CompileContext &ctx,
 
 // <gnu-attrib> ::= [<any-word> ['(' <gnu-attribute-arguments> ')']]
 // <any-word> ::= <identifier> | <keyword>
-void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx, AttributeSpecifiers &attributes) {
+void parse_gnu_attrib(Tokens &tokens, CompileContext &ctx, AttributeSpecifiers &attributes) {
   if (next_is(tokens, Punct::Comma) || next_is(tokens, Punct::RParen)) return;
   else if (tokens.peek().category != lex::TokenCategory::Identifier)
     throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
@@ -131,7 +131,7 @@ void parse_gnu_attrib(Cursor &tokens, CompileContext &ctx, AttributeSpecifiers &
 
 } // namespace
 
-AttributeSpecifiers parse_gnu_attributes(Cursor &tokens, CompileContext &ctx) {
+AttributeSpecifiers parse_gnu_attributes(Tokens &tokens, CompileContext &ctx) {
   AttributeSpecifiers attributes;
   while (keyword_at(tokens.peek(), ctx) == Keyword::Attribute) {
     const Token &keyword = tokens.advance();
@@ -154,14 +154,14 @@ bool check_gnu_attribute(const Token &word, CompileContext &ctx) {
   return is_unsupported || std::ranges::contains(accepted_attributes, name);
 }
 
-void parse_gnu_attribute_argument_clause(Cursor &tokens, CompileContext &ctx, const Token &word,
+void parse_gnu_attribute_argument_clause(Tokens &tokens, CompileContext &ctx, const Token &word,
                                          AttributeSpecifiers &attributes) {
   if (strip_underscores(word.text) == name_of(StandardAttribute::Fallthrough))
     attributes.add(StandardAttribute::Fallthrough, word);
   attributes.entity.merge(parse_gnu_entity_attribute(tokens, ctx, word));
 }
 
-std::string_view parse_attribute_message(Cursor &tokens, CompileContext &ctx) {
+std::string_view parse_attribute_message(Tokens &tokens, CompileContext &ctx) {
   if (!next_is_string(tokens)) throw missing_syntax_at_next(ParseErrorCode::ExpectedStringLiteral, tokens);
   const auto literal = join_string_literals(parse_string_literals(tokens, ctx), ctx);
   if (literal.encoding != LiteralEncoding::None && literal.encoding != LiteralEncoding::Utf8) return {};

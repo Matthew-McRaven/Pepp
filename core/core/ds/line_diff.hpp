@@ -27,8 +27,8 @@ namespace pepp::bts {
 
 enum class DiffTag : u8 { Equal, Delete, Insert };
 
-// Consecutive lines kept, deleted or inserted by a diff, as in Python difflib's opcodes, with a delete and an insert
-// in place of replace. Starts are 0-based line indices.
+// Consecutive lines kept, deleted or inserted by a diff. Uses a delete and an insert rather than a replace. Starts are
+// 0-based line indices.
 struct DiffOpcode {
   DiffTag tag = DiffTag::Equal;
   u32 old_start = 0;
@@ -42,11 +42,12 @@ struct DiffOpcode {
 // E. W. Myers, "An O(ND) Difference Algorithm and Its Variations", Algorithmica 1 (1986), section 3.
 // The search takes O((N+M)D) time and O(D^2) memory for N and M input lines and D deleted or inserted lines.
 // For large texts with many differences, replace the search with the linear-space refinement of the paper's section 4,
-// as implemented in gnulib's diffseq.h and 3rd-party/zstd/contrib/match_finders/zstd_edist.c. The texts must outlive
+// as implemented in gnulib's diffseq.h and 3rd-party/zstd/contrib/match_finders/zstd_edist.c. The inputs must outlive
 // the diff.
 class LineDiff {
 public:
   // A final '\n' ends the last line of a text instead of starting an empty one.
+  // Eagerly computes diff.
   LineDiff(std::string_view old_text, std::string_view new_text);
 
   // Returns the opcodes of the edit script in order, each starting where the previous opcode ended in both texts. Each

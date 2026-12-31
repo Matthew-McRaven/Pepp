@@ -24,7 +24,7 @@ namespace {
 
 // ';' (C23 6.8.6)
 // Returns the jump statement. Recovery skips through the next ';', so callers must reject a misplaced jump first.
-Statement parse_jump_semicolon(Cursor &tokens, const Token &keyword, StatementNode node) {
+Statement parse_jump_semicolon(Tokens &tokens, const Token &keyword, StatementNode node) {
   expect_punct(tokens, Punct::Semi);
   return Statement{keyword, node};
 }
@@ -46,7 +46,7 @@ std::optional<Expression> parse_return_value(ParserState &parser, const Token &k
 
 } // namespace
 
-Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
+Statement parse_goto_statement(Tokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols,
                                const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   const auto name = expect_name(tokens, ctx);
@@ -56,14 +56,14 @@ Statement parse_goto_statement(Cursor &tokens, const CompileContext &ctx, const 
   return jump;
 }
 
-Statement parse_break_statement(Cursor &tokens, const FunctionScopeInfo &function) {
+Statement parse_break_statement(Tokens &tokens, const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   // A 'break' must be in a switch body or loop body (C23 6.8.6.3p1).
   if (!function.break_scope) throw ParseError{ParseErrorCode::BreakNotInLoopOrSwitch, keyword};
   else return parse_jump_semicolon(tokens, keyword, BreakStatement{});
 }
 
-Statement parse_continue_statement(Cursor &tokens, const FunctionScopeInfo &function) {
+Statement parse_continue_statement(Tokens &tokens, const FunctionScopeInfo &function) {
   const Token &keyword = tokens.advance();
   // A 'continue' must be in a loop body (C23 6.8.6.2p1).
   if (!function.continue_scope) throw ParseError{ParseErrorCode::ContinueNotInLoop, keyword};

@@ -27,7 +27,7 @@ namespace pepp::tc::c {
 // name outside all brackets. Inside brackets, stop there only if a ';' outside all braces precedes it. At block scope,
 // also skip each 'else' clause that follows, and stop before the closing '}'. Callers must pass the tokens consumed
 // since the failed item began, and the buffer must still hold them.
-void synchronize(Cursor &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
+void synchronize(Tokens &tokens, std::span<Token *const> consumed, const CompileContext &ctx,
                  const ScopedSymbolTable &symbols, ParseErrorCode code);
 
 } // namespace pepp::tc::c

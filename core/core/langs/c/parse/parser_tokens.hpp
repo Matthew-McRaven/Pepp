@@ -57,21 +57,21 @@ private:
   std::vector<Token> _line;
 };
 
-using Cursor = lex::TokenBuffer<Token, PragmaFilter>;
+using Tokens = lex::TokenBuffer<Token, PragmaFilter>;
 
 // Returns true if the token at the offset is the punctuator and has no preprocessing diagnostic.
-inline bool next_is(Cursor &tokens, Punct punct, std::size_t ahead = 0) {
+inline bool next_is(Tokens &tokens, Punct punct, std::size_t ahead = 0) {
   const auto &token = tokens.peek(ahead);
   return token.is_punct(punct) && !token.has_flag(TokenFlag::Diagnosed);
 }
 
 // Returns an error for syntax missing just past the last consumed token, which must exist.
-inline ParseError missing_syntax(ParseErrorCode code, const Cursor &tokens) {
+inline ParseError missing_syntax(ParseErrorCode code, const Tokens &tokens) {
   return missing_syntax(code, site_after_token(*tokens.matched().back()));
 }
 
 // Returns an error for syntax missing at the next token, or just past the last consumed token at EOF.
-inline ParseError missing_syntax_at_next(ParseErrorCode code, Cursor &tokens) {
+inline ParseError missing_syntax_at_next(ParseErrorCode code, Tokens &tokens) {
   return tokens.peek().is_eof() ? missing_syntax(code, tokens) : missing_syntax(code, tokens.peek());
 }
 
@@ -84,10 +84,10 @@ inline ParseError error_at(ParseErrorCode code, const Token &token, SourceSite p
 }
 
 // Consume the punctuator and return its token. Return null if it is missing.
-inline const Token *match(Cursor &tokens, Punct punct) { return next_is(tokens, punct) ? &tokens.advance() : nullptr; }
+inline const Token *match(Tokens &tokens, Punct punct) { return next_is(tokens, punct) ? &tokens.advance() : nullptr; }
 
 // Consume any ',' and return true if a list item follows it. Return false for a trailing ',' before a '}'.
-inline bool match_separator(Cursor &tokens) { return match(tokens, Punct::Comma) && !next_is(tokens, Punct::RBrace); }
+inline bool match_separator(Tokens &tokens) { return match(tokens, Punct::Comma) && !next_is(tokens, Punct::RBrace); }
 
 // The punctuators required by expect_punct, each paired with the code for its absence.
 inline constexpr std::pair<Punct, ParseErrorCode> missing_punct_codes[] = {
@@ -105,13 +105,13 @@ inline ParseErrorCode missing_punct_code(Punct punct) {
 }
 
 // Consume the punctuator. If it is missing, throw and leave the next token for recovery.
-inline void expect_punct(Cursor &tokens, Punct punct) {
+inline void expect_punct(Tokens &tokens, Punct punct) {
   if (!match(tokens, punct)) throw missing_syntax(missing_punct_code(punct), tokens);
 }
 
 // '(' <item> ')'
 // Returns the parsed <item>.
-template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) {
+template <class Parse> auto parse_parenthesized(Tokens &tokens, Parse parse) {
   expect_punct(tokens, Punct::LParen);
   auto item = parse();
   expect_punct(tokens, Punct::RParen);
@@ -119,25 +119,25 @@ template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) {
 }
 
 // Returns true if the token at the offset is a non-keyword identifier without a preprocessing diagnostic.
-inline bool next_is_name(Cursor &tokens, const CompileContext &ctx, std::size_t ahead = 0) {
+inline bool next_is_name(Tokens &tokens, const CompileContext &ctx, std::size_t ahead = 0) {
   const auto &token = tokens.peek(ahead);
   return token.category == lex::TokenCategory::Identifier && !token.has_flag(TokenFlag::Diagnosed) &&
          !keyword_at(token, ctx);
 }
 
 // Returns true if a name and the punctuator start at the offset.
-inline bool next_is_name_then(Cursor &tokens, const CompileContext &ctx, Punct punct, std::size_t ahead = 0) {
+inline bool next_is_name_then(Tokens &tokens, const CompileContext &ctx, Punct punct, std::size_t ahead = 0) {
   return next_is_name(tokens, ctx, ahead) && next_is(tokens, punct, ahead + 1);
 }
 
 // Returns true if the next token is an #embed resource without a preprocessing diagnostic.
-inline bool next_is_embed(Cursor &tokens) {
+inline bool next_is_embed(Tokens &tokens) {
   const auto &token = tokens.peek();
   return token.is_category(Category::Embed) && !token.has_flag(TokenFlag::Diagnosed);
 }
 
 // Read a non-keyword identifier. At EOF, place the error after the preceding token.
-inline Token expect_name(Cursor &tokens, const CompileContext &ctx) {
+inline Token expect_name(Tokens &tokens, const CompileContext &ctx) {
   if (next_is_name(tokens, ctx)) return tokens.advance();
   else throw missing_syntax_at_next(ParseErrorCode::ExpectedName, tokens);
 }

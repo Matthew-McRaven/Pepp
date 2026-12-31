@@ -49,7 +49,7 @@ public:
   void begin(InlineMacroDefinition *definition);
   bool capturing() const { return _definition != nullptr; }
   // Consume the body through the newline after the matching .ENDM, then register the macro.
-  std::expected<void, Error> capture(Cursor &cursor, Lexer &lexer, Context &ctx);
+  std::expected<void, Error> capture(Tokens &tokens, Lexer &lexer, Context &ctx);
 
 private:
   InlineMacroDefinition *_definition = nullptr;

@@ -46,7 +46,7 @@ Expression parse_prefix_increment(ParserState &parser) {
   return apply_increment(op, token, operand, parser.ctx);
 }
 
-Expression parse_postfix_increment(Cursor &tokens, CompileContext &ctx, const Expression &operand) {
+Expression parse_postfix_increment(Tokens &tokens, CompileContext &ctx, const Expression &operand) {
   const Token &token = tokens.advance();
   const auto op = token.is_punct(Punct::Plus2) ? IncrementOp::PostfixIncrement : IncrementOp::PostfixDecrement;
   return apply_increment(op, token, operand, ctx);

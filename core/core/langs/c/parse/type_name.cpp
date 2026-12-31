@@ -35,11 +35,11 @@ TypeName parse_type_name_with_specifiers(ParserState &parser) {
 
 } // namespace
 
-bool starts_type_name_after(Cursor &tokens, Punct punct, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+bool starts_type_name_after(Tokens &tokens, Punct punct, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   return next_is(tokens, punct) && starts_specifier(tokens.peek(1), ctx, symbols);
 }
 
-bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
+bool starts_parenthesized_type_name(Tokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
   return starts_type_name_after(tokens, Punct::LParen, ctx, symbols);
 }
 

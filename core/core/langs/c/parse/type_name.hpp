@@ -26,10 +26,10 @@
 namespace pepp::tc::c {
 
 // Returns true if the next tokens are the given punctuator and a specifier keyword or typedef name. Consumes nothing.
-bool starts_type_name_after(Cursor &tokens, Punct punct, const CompileContext &ctx, const ScopedSymbolTable &symbols);
+bool starts_type_name_after(Tokens &tokens, Punct punct, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
 // Returns true if the next tokens are a '(' and a specifier keyword or typedef name. Consumes nothing.
-bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols);
+bool starts_parenthesized_type_name(Tokens &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols);
 
 // A type name with the specifiers it was read with. Only a compound literal's type name may have an alignment specifier
 // (C23 6.7.5p2) or a storage-class specifier (C23 6.5.2.5p1).

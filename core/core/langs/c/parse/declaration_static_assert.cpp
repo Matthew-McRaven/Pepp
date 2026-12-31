@@ -25,7 +25,7 @@ namespace {
 
 // Consume an optional ',' and the adjacent string literals after it, and return the literals. Return no literals if
 // there is no ','. Reject a ',' with no string literal after it.
-std::span<Token *const> parse_message(Cursor &tokens, CompileContext &ctx) {
+std::span<Token *const> parse_message(Tokens &tokens, CompileContext &ctx) {
   if (!match(tokens, Punct::Comma)) return std::span<Token *const>{};
   else if (!next_is_string(tokens)) throw missing_syntax_at_next(ParseErrorCode::ExpectedStringLiteral, tokens);
   const auto literals = parse_string_literals(tokens, ctx);

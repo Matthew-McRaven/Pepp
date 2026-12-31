@@ -28,7 +28,7 @@ namespace pepp::tc::c {
 namespace {
 
 // Returns true if the next token starts a designator (C23 6.7.10p1).
-bool next_is_designator(Cursor &tokens) { return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::Dot); }
+bool next_is_designator(Tokens &tokens) { return next_is(tokens, Punct::LBrack) || next_is(tokens, Punct::Dot); }
 
 // '[' <constant-expression> ']' (C23 6.7.10p1)
 // Returns the designator of a nonnegative subscript. Callers must consume the '[' first.
@@ -48,7 +48,7 @@ Designator parse_array_designator(ParserState &parser, const Token &open) {
 
 // '.' <identifier> (C23 6.7.10p1)
 // Returns the designator for a member name. Callers must consume the '.' first.
-Designator parse_member_designator(Cursor &tokens, CompileContext &ctx, const Token &dot) {
+Designator parse_member_designator(Tokens &tokens, CompileContext &ctx, const Token &dot) {
   return Designator{dot, expect_name(tokens, ctx)};
 }
 

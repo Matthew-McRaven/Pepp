@@ -66,7 +66,7 @@ public:
   }
 };
 
-using Cursor = pepp::tc::lex::TokenBuffer<Token, Uncommented>;
+using Tokens = pepp::tc::lex::TokenBuffer<Token, Uncommented>;
 
 /*
  * Recursive descent parser for the subset of GNU ld's script language that we accept:
@@ -165,11 +165,11 @@ private:
 
   // Skip to the end of the command that failed, so that parsing resumes at the next command. A command ends at a ; or
   // at the } that closes it.
-  void synchronize(Cursor::TokenIndex start);
+  void synchronize(Tokens::TokenIndex start);
 
   pepp::tc::DiagnosticTable &_diag;
   Uncommented _lexer;
-  Cursor _cursor;
+  Tokens _tokens;
   const expr::Options _options = expression_options();
 };
 
@@ -179,29 +179,29 @@ template <auto rule> pepp::tc::ldscript::Script::Command Parser::as_command(cons
 
 template <typename Item> void Parser::parse_braced(Item &&item) {
   expect_punct(Punct::LBrace);
-  while (!_cursor.peek().is_punct(Punct::RBrace) && _cursor.peek().category != TokenCategory::Eof)
-    if (!match_punct(_cursor, Punct::Semi) && !item()) throw invalid();
+  while (!_tokens.peek().is_punct(Punct::RBrace) && _tokens.peek().category != TokenCategory::Eof)
+    if (!match_punct(_tokens, Punct::Semi) && !item()) throw invalid();
   expect_punct(Punct::RBrace);
 }
 
 template <typename Predicate> std::optional<Token> Parser::match_keyword(Predicate &&matches) {
-  const Token &identifier = _cursor.peek();
+  const Token &identifier = _tokens.peek();
   if (identifier.category != TokenCategory::Identifier || !matches(identifier.text)) return std::nullopt;
-  return _cursor.advance();
+  return _tokens.advance();
 }
 
 } // namespace
 
 Parser::Parser(pepp::tc::DiagnosticTable &diag, pepp::tc::support::SeekableData text)
-    : _diag(diag), _lexer(std::move(text)), _cursor(_lexer) {}
+    : _diag(diag), _lexer(std::move(text)), _tokens(_lexer) {}
 
 Script Parser::parse_script() {
   Script ret;
-  while (_cursor.peek().category != TokenCategory::Eof) {
+  while (_tokens.peek().category != TokenCategory::Eof) {
     // Keep the command's tokens buffered for synchronize(), which reads them after an error.
-    Cursor::Mark cmd_mark(_cursor);
+    Tokens::Mark cmd_mark(_tokens);
     try {
-      if (match_punct(_cursor, Punct::Semi)) continue;
+      if (match_punct(_tokens, Punct::Semi)) continue;
       else if (auto command = parse_command()) ret.commands.emplace_back(std::move(*command));
       else throw invalid();
     } catch (const ParseError &e) {
@@ -226,11 +226,11 @@ std::optional<pepp::tc::ldscript::Script::Command> Parser::parse_command() {
       {"PROVIDE_HIDDEN", &Parser::as_command<&Parser::parse_provide>},
       {"HIDDEN", &Parser::as_command<&Parser::parse_provide>},
   });
-  const Token &keyword = _cursor.peek();
+  const Token &keyword = _tokens.peek();
   if (keyword.category == TokenCategory::Identifier) {
     if (const auto rule = std::ranges::find(rules, keyword.text, &std::pair<std::string_view, Rule>::first);
         rule != rules.end()) {
-      const Token command_keyword = _cursor.advance();
+      const Token command_keyword = _tokens.advance();
       return (this->*rule->second)(command_keyword);
     }
   }
@@ -250,7 +250,7 @@ pepp::tc::ldscript::InputFiles Parser::parse_input_files(const Token &keyword) {
 pepp::tc::ldscript::OutputFormat Parser::parse_output_format(const Token &keyword) {
   expect_punct(Punct::LParen);
   OutputFormat ret{parse_format()};
-  if (match_punct(_cursor, Punct::Comma)) {
+  if (match_punct(_tokens, Punct::Comma)) {
     ret.big = parse_format();
     expect_punct(Punct::Comma);
     ret.little = parse_format();
@@ -290,14 +290,14 @@ pepp::tc::ldscript::Sections Parser::parse_sections(const Token &keyword) {
 }
 
 std::optional<pepp::tc::ldscript::Assignment> Parser::parse_assignment() {
-  if (!_cursor.peek().is_name()) return std::nullopt;
-  if (_cursor.lookahead().size() != 1)
+  if (!_tokens.peek().is_name()) return std::nullopt;
+  if (_tokens.lookahead().size() != 1)
     throw std::logic_error("Assignment parsing requires the symbol to be the only lookahead");
   auto *op = _lexer.lex_assignment_operator();
   if (!op) return std::nullopt;
-  const Token symbol = _cursor.advance();
-  _cursor.push(op);
-  _cursor.advance();
+  const Token symbol = _tokens.advance();
+  _tokens.push(op);
+  _tokens.advance();
   auto value = parse_expression();
   if (!value) throw missing(NullaryError::Expression_Expected);
   expect_punct(Punct::Semi);
@@ -356,14 +356,14 @@ std::optional<pepp::tc::ldscript::InputSectionDescription> Parser::parse_input_s
 std::optional<std::pair<pepp::tc::ldscript::Token, pepp::tc::ldscript::FilePattern>> Parser::parse_file_pattern() {
   using enum FilePattern::Match;
   using Ret = std::pair<Token, FilePattern>;
-  if (const auto colon = match_punct(_cursor, Punct::Colon)) {
+  if (const auto colon = match_punct(_tokens, Punct::Colon)) {
     const auto file = parse_name();
     if (!file) throw missing(NullaryError::Name_Expected);
     return Ret{*colon, {NotInArchive, std::string(file->text)}};
   }
   const auto first = parse_name();
   if (!first) return std::nullopt;
-  else if (!match_punct(_cursor, Punct::Colon)) return Ret{*first, {Name, std::string(first->text)}};
+  else if (!match_punct(_tokens, Punct::Colon)) return Ret{*first, {Name, std::string(first->text)}};
   else if (const auto member = parse_name())
     return Ret{*first, {Name, std::string(first->text) + ":" + std::string(member->text)}};
   return Ret{*first, {WholeArchive, std::string(first->text)}};
@@ -372,8 +372,8 @@ std::optional<std::pair<pepp::tc::ldscript::Token, pepp::tc::ldscript::FilePatte
 std::vector<std::string> Parser::parse_name_list() {
   expect_punct(Punct::LParen);
   std::vector<std::string> ret;
-  while (!_cursor.peek().is_punct(Punct::RParen) && _cursor.peek().category != TokenCategory::Eof) {
-    if (match_punct(_cursor, Punct::Comma)) continue;
+  while (!_tokens.peek().is_punct(Punct::RParen) && _tokens.peek().category != TokenCategory::Eof) {
+    if (match_punct(_tokens, Punct::Comma)) continue;
     const auto item = parse_name();
     if (!item) throw missing(NullaryError::Name_Expected);
     ret.emplace_back(item->text);
@@ -392,7 +392,7 @@ Token Parser::parse_parenthesized_name() {
 
 std::optional<expr::Tree> Parser::parse_expression() {
   const expr::NameLocationCounter dot = [] { return std::string("."); };
-  if (!_cursor.lookahead().empty()) throw std::logic_error("Expression parsing requires empty lookahead");
+  if (!_tokens.lookahead().empty()) throw std::logic_error("Expression parsing requires empty lookahead");
   _lexer.skip_comments();
   const auto start = _lexer.first_character();
   auto result = expr::parse(_lexer.cursor(), _options, dot);
@@ -400,41 +400,41 @@ std::optional<expr::Tree> Parser::parse_expression() {
     throw ParseError(UnaryError::Expression_Invalid, {_lexer.file(), error->location}, error->message());
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return std::nullopt;
-  _cursor.push(_lexer.resume_after(parsed->after, start));
-  _cursor.advance();
+  _tokens.push(_lexer.resume_after(parsed->after, start));
+  _tokens.advance();
   return std::move(parsed->tree);
 }
 
 std::optional<Token> Parser::parse_name() {
-  if (_cursor.peek().is_name()) return _cursor.advance();
+  if (_tokens.peek().is_name()) return _tokens.advance();
   return std::nullopt;
 }
 
 LocationInterval Parser::matched_since(const Token &first) const {
-  return LocationInterval(first.location.span.lower(), _cursor.end_location());
+  return LocationInterval(first.location.span.lower(), _tokens.end_location());
 }
 
 void Parser::expect_punct(Punct p) {
-  if (!match_punct(_cursor, p)) throw ParseError(UnaryError::Token_Expected, _cursor.peek().location, to_string(p));
+  if (!match_punct(_tokens, p)) throw ParseError(UnaryError::Token_Expected, _tokens.peek().location, to_string(p));
 }
 
-ParseError Parser::missing(NullaryError error) { return ParseError(error, _cursor.peek().location); }
+ParseError Parser::missing(NullaryError error) { return ParseError(error, _tokens.peek().location); }
 pepp::tc::ldscript::ParseError Parser::invalid() {
-  const Token &next = _cursor.peek();
+  const Token &next = _tokens.peek();
   return ParseError(UnaryError::Token_Invalid, next.location, token_repr(next));
 }
 
-void Parser::synchronize(Cursor::TokenIndex start) {
+void Parser::synchronize(Tokens::TokenIndex start) {
   // +1 if {, -1 if }, else 0.
   const auto nesting = [](const Token &tok) {
     return (tok.is_punct(Punct::LBrace) ? 1 : 0) - (tok.is_punct(Punct::RBrace) ? 1 : 0);
   };
   int depth = 0;
   // Figure out what how much depth has changed since parsing this command started.
-  for (const Token *tok : _cursor.matched_after(start)) depth += nesting(*tok);
+  for (const Token *tok : _tokens.matched_after(start)) depth += nesting(*tok);
   // ... then consume tokens until we reach our initial depth.
-  while (_cursor.peek().category != TokenCategory::Eof) {
-    const Token tok = _cursor.advance();
+  while (_tokens.peek().category != TokenCategory::Eof) {
+    const Token tok = _tokens.advance();
     depth += nesting(tok);
     if (depth <= 0 && (tok.is_punct(Punct::Semi) || tok.is_punct(Punct::RBrace))) return;
   }
