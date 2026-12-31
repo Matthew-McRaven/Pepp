@@ -2,6 +2,11 @@
 #include <QImage>
 #include <QPixmap>
 
+QString BluePrintPin::name() const { return QString(_pin.name().c_str()); }
+uint16_t BluePrintPin::pinId() const { return static_cast<uint16_t>(_pin.pinId().value); }
+BluePrintPin::PinType BluePrintPin::pinType() const { return static_cast<PinType>(_pin.pinType()); }
+BluePrintPin::PinDirection BluePrintPin::pinDirection() const { return static_cast<PinDirection>(_pin.pinDirection()); }
+
 BluePrintPinModel::BluePrintPinModel(QObject *parent) : QAbstractListModel(parent) {}
 
 int BluePrintPinModel::rowCount(const QModelIndex &parent) const { return _rows; }
@@ -135,6 +140,17 @@ void BluePrintPinModel::removeRowAt(const int row) {
   //  Notify listeners to model of removal change
   const auto index = createIndex(row, 0);
   emit dataChanged(index, index);
+}
+
+QList<BluePrintPin> BluePrintPinModel::pinList() {
+  QList<BluePrintPin> list;
+  list.reserve(_pins.size());
+
+  for (const auto &[id, pin] : _pins) {
+    list.emplace_back(pin);
+  }
+
+  return list;
 }
 
 /*void BluePrintPinModel::setBlueprint(u32 blueprint) {
