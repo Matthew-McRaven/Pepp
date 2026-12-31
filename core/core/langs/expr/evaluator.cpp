@@ -324,7 +324,7 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
   using namespace bits;
   using enum BinaryOp;
   // && and || are associative too, but moving a constant ahead of them would change what short-circuiting evaluates.
-  static constexpr std::array<Group, 5> groups{{
+  static constexpr std::array<AssociativeOp, 5> associative_ops{{
       {Add, Subtract, 0},
       {Multiply, std::nullopt, 1},
       {BitAnd, std::nullopt, ~u64{0}},
@@ -338,13 +338,13 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
   Tree ret;
   const auto rebuild = [&](const auto &self, NodeId id) -> NodeId {
     const auto copy = [&](NodeId operand) { return self(self, operand); };
-    // Does the current tree node match any of the groups that we know how to re-associate?
-    const auto group = std::ranges::find_if(groups, [&](const Group &g) { return any(tree.kinds()[id] & g.kinds()); });
-    // If not, then just emit the sub-tree to the output
-    if (group == groups.end() || values[id]) return ret.add(map_operands(tree[id], copy));
+    const auto associative = std::ranges::find_if(
+        associative_ops, [&](const AssociativeOp &op) { return any(tree.kinds()[id] & op.kinds()); });
+    // Copy a node outside every chain, or a constant subtree, which fold_constants computes whole.
+    if (associative == associative_ops.end() || values[id]) return ret.add(map_operands(tree[id], copy));
 
     // Recurse through our children to extract all of the sub-expressions which share our operator (or its inverse)
-    auto terms = flatten(tree, id, *group);
+    auto terms = linearize(tree, id, *associative);
     // Don't attempt to re-associate if the operands are of different sizes, since that could change the final result.
     const auto same_width = [&](const ChainOperand &term) { return types[term.id].bits == types[id].bits; };
     if (!std::ranges::all_of(terms, same_width)) return ret.add(map_operands(tree[id], copy));
@@ -355,12 +355,12 @@ pepp::tc::expr::Tree pepp::tc::expr::reassociate_constants(const Tree &tree, Typ
     std::optional<NodeId> acc;
     // Prefer to emit an identity constant if the chain would otherwise start with an inverted term, which can be
     // eliminated by constant folding.
-    if (terms.front().inverted) acc = ret.add(FoldedConstant{make(group->identity, types[id])});
+    if (terms.front().inverted) acc = ret.add(FoldedConstant{make(associative->identity, types[id])});
     for (const auto &term : terms) {
       // Apply rebuild to our operands (from left to right)
       const auto operand = copy(term.id);
-      // Join existing values into a tree combined via the group's operator.
-      acc = acc ? ret.add(Binary{term.inverted ? *group->inverse : group->op, *acc, operand}) : operand;
+      const auto op = term.inverted ? *associative->inverse : associative->op;
+      acc = acc ? ret.add(Binary{op, *acc, operand}) : operand;
     }
     // Return the fully re-associated tree to the caller.
     return *acc;

@@ -13,7 +13,7 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include <algorithm>
 #include <iterator>
 #include <limits>

@@ -20,7 +20,7 @@
 #include "core/integers.h"
 #include "core/langs/c/types/bit_int.hpp"
 #include "core/langs/c/types/type_table.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include "core/math/bitmanip/arithmetic.hpp"
 
 namespace pepp::tc::c {

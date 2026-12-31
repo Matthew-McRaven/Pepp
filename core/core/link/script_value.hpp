@@ -22,7 +22,7 @@
 #include <string_view>
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include "core/langs/ldscript/ir.hpp"
 
 namespace pepp::link {

@@ -20,7 +20,7 @@
 #include <variant>
 #include "core/compile/source/location.hpp"
 #include "core/integers.h"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 namespace pepp::tc::expr {
 

@@ -279,7 +279,7 @@ TEST_CASE("Expression evaluation", "[scope:core][scope:core.langs][kind:unit][ar
         {"5 - sym + 1", "5 1 + sym -", "6 sym -"},
         {"a - b + 1", "1 a + b -", "1 a + b -"}, // Other terms keep their order.
         {"k + sym + 1", "k 1 + sym +", "6 sym +"},
-        {"sym * 2 + 1", "1 2 sym * +", "1 2 sym * +"}, // Each chain is reassociated within its own group.
+        {"sym * 2 + 1", "1 2 sym * +", "1 2 sym * +"}, // Chains of different operators are reassociated separately.
         {"(1 + sym + 2) * 3", "3 1 2 + sym + *", "3 3 sym + *"},
         {"2 * sym * 3", "2 3 * sym *", "6 sym *"},
         {"sym & 0xFF & 0xF", "0xFF 0xF & sym &", "15 sym &"},

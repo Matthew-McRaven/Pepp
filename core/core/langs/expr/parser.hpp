@@ -24,7 +24,7 @@
 #include "core/compile/source/seekable.hpp"
 #include "core/langs/expr/error.hpp"
 #include "core/langs/expr/options.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 /*
  * Precedence climbing over a subset of C's binary operators, all assuming left-associativity.

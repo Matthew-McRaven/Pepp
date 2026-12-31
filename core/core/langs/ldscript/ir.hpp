@@ -24,7 +24,7 @@
 #include "core/formats/elf/enums_eheader.hpp"
 #include "core/formats/elf/enums_sections.hpp"
 #include "core/integers.h"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 // IR for GNU ld linker scripts.
 namespace pepp::tc::ldscript {

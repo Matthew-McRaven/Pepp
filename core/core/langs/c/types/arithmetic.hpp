@@ -19,7 +19,7 @@
 #include <expected>
 #include <optional>
 #include "core/langs/c/types/type_table.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 namespace pepp::tc::c {
 

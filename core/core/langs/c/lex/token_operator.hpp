@@ -17,7 +17,7 @@
 #pragma once
 #include <optional>
 #include "core/langs/c/lex/token.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 namespace pepp::tc::c {
 

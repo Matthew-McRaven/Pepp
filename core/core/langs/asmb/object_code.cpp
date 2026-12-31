@@ -20,7 +20,7 @@
 #include "core/compile/symbol/symbol_table.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
 #include "core/langs/expr/evaluator.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 
 namespace {
 using pepp::tc::asmb::SymbolOffset;

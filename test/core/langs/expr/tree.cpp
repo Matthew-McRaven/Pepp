@@ -13,12 +13,12 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include <catch.hpp>
 #include <vector>
 #include "core/langs/expr/parser.hpp"
 
-TEST_CASE("Expression parser IR", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
+TEST_CASE("Expression tree", "[scope:core][scope:core.langs][kind:unit][arch:*]") {
   using namespace bits;
   using namespace pepp::tc::expr;
   using Integer = pepp::tc::expr::Integer;

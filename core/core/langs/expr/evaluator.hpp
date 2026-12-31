@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/integers.h"
 #include "core/langs/expr/error.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include "core/langs/expr/value.hpp"
 
 // Values remain untyped (bits) until an operation requires a signedness (division, negation, shifts). If one operand

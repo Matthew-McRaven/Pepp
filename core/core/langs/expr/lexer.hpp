@@ -20,8 +20,8 @@
 #include "core/compile/lex/lexer_base.hpp"
 #include "core/compile/lex/punct.hpp"
 #include "core/compile/lex/token_header.hpp"
-#include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/options.hpp"
+#include "core/langs/expr/tree.hpp"
 
 namespace pepp::tc::expr {
 

@@ -38,7 +38,7 @@
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/ir_constraints.hpp"
 #include "core/langs/asmb/ir_program.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::asmb {

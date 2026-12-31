@@ -25,7 +25,7 @@
 #include "core/arch/riscv/isa/rv_base.hpp"
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/expr/error.hpp"
-#include "core/langs/expr/ir.hpp"
+#include "core/langs/expr/tree.hpp"
 #include "core/math/bitmanip/log2.hpp"
 
 namespace {

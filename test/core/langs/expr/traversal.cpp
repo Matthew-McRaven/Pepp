@@ -48,24 +48,24 @@ TEST_CASE("Expression tree traversal", "[scope:core][scope:core.langs][kind:unit
     // A node which is not descended into hides its operands.
     CHECK(order([](NodeId, const Node &node) { return !std::holds_alternative<Parens>(node); }) == "+*a()d");
   }
-  SECTION("Flatten expression chains") {
-    // Stops at any node outside the group, and the right of each inverse flips inversion.
-    const auto operands = [&](const char *source, const Group &group) {
+  SECTION("Linearize expression chains") {
+    // Stops at any node of another kind, and the right operand of each inverse flips inversion.
+    const auto operands = [&](const char *source, const AssociativeOp &op) {
       const auto t = strip_parens(tree(source));
       std::vector<std::string> ret;
-      for (const auto &[id, inverted] : flatten(t, t.root(), group)) {
+      for (const auto &[id, inverted] : linearize(t, t.root(), op)) {
         const auto *identifier = std::get_if<Identifier>(&t[id]);
         ret.push_back((inverted ? "~" : "") + (identifier ? identifier->name : "?"));
       }
       return ret;
     };
-    const Group add{BinaryOp::Add, BinaryOp::Subtract, 0}, multiply{BinaryOp::Multiply, std::nullopt, 1};
+    const AssociativeOp add{BinaryOp::Add, BinaryOp::Subtract, 0}, multiply{BinaryOp::Multiply, std::nullopt, 1};
     CHECK(operands("a - (b - c) + d * e", add) == std::vector<std::string>{"a", "~b", "c", "?"});
     CHECK(operands("a * (b * c) * (d + e)", multiply) == std::vector<std::string>{"a", "b", "c", "?"});
-    // A node outside the group is a single operand.
+    // A node of another kind is a single operand.
     CHECK(operands("a * b", add) == std::vector<std::string>{"?"});
-    // Parens are outside every group, so they end a chain unless stripped.
+    // Parens end a chain unless stripped.
     const auto t = tree("a - (b - c)");
-    CHECK(flatten(t, t.root(), add).size() == 2);
+    CHECK(linearize(t, t.root(), add).size() == 2);
   }
 }
