@@ -129,6 +129,10 @@ void assign_alias_sections(pepp::tc::DiagnosticTable &diag, std::span<pepp::tc::
     if (target.is_undefined())
       diag.add_message(line->location, E::to_string(E::UnaryError::Equate_UndefinedSymbol, target.name),
                        pepp::tc::Severity::Fatal);
+    // The linker places a common symbol, so an alias cannot share its section.
+    else if (target.value->type() == pepp::core::symbol::Type::Common)
+      diag.add_message(line->location, E::to_string(E::UnaryError::Equate_CommonSymbol, target.name),
+                       pepp::tc::Severity::Fatal);
     entry.section_index = target.section_index;
   }
 }

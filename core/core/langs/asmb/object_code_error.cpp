@@ -35,6 +35,7 @@ std::string pepp::tc::asmb::ObjectCodeError::to_string(UnaryError err, std::stri
   case UnaryError::Symbol_MultiplyDefined: return fmt::format("multiply defined symbol {}", arg);
   case UnaryError::Symbol_WeakCommon: return fmt::format("symbol {} cannot be both weak and common", arg);
   case UnaryError::Port_LocalLabel: return fmt::format("port {} cannot be a local label", arg);
+  case UnaryError::Equate_CommonSymbol: return fmt::format("cannot equate to common symbol {}", arg);
   case UnaryError::Equate_UndefinedSymbol: return fmt::format("cannot equate to undefined symbol {}", arg);
   case UnaryError::Size_UndefinedSymbol: return fmt::format("cannot set the size of undefined symbol {}", arg);
   case UnaryError::Size_NotConstant: return fmt::format("the size of {} is not constant", arg);

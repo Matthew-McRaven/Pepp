@@ -310,10 +310,12 @@ TEST_CASE("RISCV ASM aliases", "[scope:core][scope:core.langs][kind:unit][arch:r
   CHECK(symbols["here"].value == 12);
   CHECK(symbols["here"].section != symbols["f"].section);
 
-  const auto undefined = assemble<RISCVDriverOptions>(".set a, b\n.word a\n");
-  using enum asmb::ObjectCodeError::UnaryError;
-  CHECK(asmb_test::diagnostics_in(undefined.diagnostics) ==
-        std::vector<std::string>{"1: " + asmb::ObjectCodeError::to_string(Equate_UndefinedSymbol, "b")});
+  const auto invalid = assemble<RISCVDriverOptions>(".set a, b\n.word a\n.comm c, 8\n.set d, c + 4\n");
+  using E = asmb::ObjectCodeError;
+  using enum E::UnaryError;
+  CHECK(asmb_test::diagnostics_in(invalid.diagnostics) ==
+        std::vector<std::string>{"1: " + E::to_string(Equate_UndefinedSymbol, "b"),
+                                 "4: " + E::to_string(Equate_CommonSymbol, "c")});
 }
 
 TEST_CASE("RISCV ASM common symbols", "[scope:core][scope:core.langs][kind:unit][arch:rv]") {
