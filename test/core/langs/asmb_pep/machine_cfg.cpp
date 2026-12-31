@@ -99,7 +99,7 @@ again:   LDWA tbl2,i
     CHECK(std::ranges::equal(cfg.successors(i), successors));
     CHECK(std::ranges::equal(cfg.predecessors(i), predecessors));
   }
-  const auto label = [&](std::string_view name) { return ctx.symbol_table()->get(name).value().get(); };
+  const auto label = [&](std::string_view name) { return ctx.symbol_table()->get(name); };
   CHECK(cfg.find_block(label("sub")) == 4u);
   CHECK(cfg.find_block(label("entry")) == 4u);
   CHECK_FALSE(cfg.find_block(label("tbl")).has_value());

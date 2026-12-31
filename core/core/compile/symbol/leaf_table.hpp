@@ -16,9 +16,6 @@
  */
 #pragma once
 
-#include <memory>
-#include <optional>
-#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -36,8 +33,7 @@ class Entry;
 // The symbols of one assembly, indexed by name. A language with nested scopes needs a ScopedMap (ds/scoped_map.hpp).
 class LeafTable {
 public:
-  using entry_ptr_t = std::shared_ptr<symbol::Entry>;
-  using map_t = std::unordered_map<bts::StringID, entry_ptr_t, bts::handle_hash<bts::StringID>>;
+  using map_t = std::unordered_map<bts::StringID, Entry *, bts::handle_hash<bts::StringID>>;
 
   explicit LeafTable(u16 pointer_size) noexcept;
   ~LeafTable() noexcept = default;
@@ -48,14 +44,14 @@ public:
   LeafTable &operator=(LeafTable &&) noexcept = delete;
 
   // Either returns an existing symbol entry or creates a new, undefined one.
-  entry_ptr_t reference(std::string_view name) noexcept;
+  Entry *reference(std::string_view name) noexcept;
   // If name not already defined, creates a new, singly-defined symbol entry.
   // Otherwise, modifies the existing symbol to be multiply-defined.
-  entry_ptr_t define(std::string_view name) noexcept;
+  Entry *define(std::string_view name) noexcept;
   // Create a symbol for one line's location counter (`.`)
-  entry_ptr_t location_counter() noexcept;
-  // Unlike reference, will return nullopt if symbol not found.
-  std::optional<entry_ptr_t> get(std::string_view name) const noexcept;
+  Entry *location_counter() noexcept;
+  // Returns nullptr if the table lacks the name.
+  Entry *get(std::string_view name) const noexcept;
   // Returns true if this table contains the matching symbol.
   bool exists(std::string_view name) const noexcept;
 
@@ -78,6 +74,6 @@ private:
 bool is_location_counter(const Entry &entry) noexcept;
 
 // Fill a vector with all symbols within this table excluding location counters.
-void enumerate(LeafTable const &table, std::vector<std::shared_ptr<Entry>> &out);
+void enumerate(LeafTable const &table, std::vector<Entry *> &out);
 
 } // namespace pepp::core::symbol

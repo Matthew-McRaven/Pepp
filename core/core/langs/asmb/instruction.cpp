@@ -176,23 +176,23 @@ pepp::tc::expr::Value pepp::tc::asmb::symbol_value(const core::symbol::Entry &en
 
 pepp::tc::expr::ValueOf pepp::tc::asmb::constants_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::EvaluatedSymbol {
-    const auto entry = table->get(id.name);
+    const auto *entry = table->get(id.name);
     if (!entry) return {};
-    else if ((*entry)->is_constant()) return {(*entry)->state, symbol_value(**entry, default_type)};
-    return {(*entry)->state, std::nullopt};
+    else if (entry->is_constant()) return {entry->state, symbol_value(*entry, default_type)};
+    return {entry->state, std::nullopt};
   };
 }
 
 pepp::tc::expr::ValueOf pepp::tc::asmb::values_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::EvaluatedSymbol {
-    if (const auto entry = table->get(id.name)) return {(*entry)->state, symbol_value(**entry, default_type)};
+    if (const auto *entry = table->get(id.name)) return {entry->state, symbol_value(*entry, default_type)};
     return {};
   };
 }
 
 pepp::tc::expr::TypeOf pepp::tc::asmb::types_of(const core::symbol::LeafTable &symtab, expr::Type default_type) {
   return [table = &symtab, default_type](const expr::Identifier &id) -> expr::Type {
-    if (const auto entry = table->get(id.name)) return symbol_value(**entry, default_type).type;
+    if (const auto *entry = table->get(id.name)) return symbol_value(*entry, default_type).type;
     return {default_type.bits, Unsigned};
   };
 }

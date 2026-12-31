@@ -16,6 +16,7 @@
 #include "core/langs/asmb/object_code.hpp"
 #include <algorithm>
 #include <array>
+#include <stdexcept>
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
@@ -163,7 +164,9 @@ pepp::tc::asmb::simplify_operand(const Operand &operand, const core::symbol::Lea
       const auto &node = ret.tree[static_cast<expr::NodeId>(it)];
       const auto *identifier = std::get_if<expr::Identifier>(&node);
       const auto &name = identifier ? identifier->name : std::get<expr::LocationCounter>(node).name;
-      *symbol++ = symtab.get(name).value().get();
+      const auto *entry = symtab.get(name);
+      if (!entry) throw std::logic_error("simplify_operand: an identifier of the operand has no symbol");
+      *symbol++ = entry;
     }
   }
   // Sign extend addend so that ABS16 effectively wraps mod 2^16, which is important for expressions like `sym-2`.

@@ -30,7 +30,7 @@ TEST_CASE("Addresses of lexical blocks", "[scope:core][scope:core.langs][kind:un
   using enum Tags;
   using enum AttributeNames;
   pepp::core::symbol::LeafTable symbols(2);
-  const auto symbol = symbols.define("f");
+  auto *symbol = symbols.define("f");
   DebugInfoTree tree;
   const auto function = tree.append_child(tree.root(), DW_TAG_subprogram);
   const auto outer = tree.append_child(function, DW_TAG_lexical_block);
@@ -38,7 +38,7 @@ TEST_CASE("Addresses of lexical blocks", "[scope:core][scope:core.langs][kind:un
   const auto empty = tree.append_child(function, DW_TAG_lexical_block);
   const auto scope = [](DebugInfoTreeID entry) { return support::DebugScopeID{entry.value}; };
   // The outer block covers the line of unknown scope at 0x19, but not the one at 0x1F, before a line of the function.
-  const std::vector<asmb::detail::SizedFunction> functions{{.symbol = symbol.get(),
+  const std::vector<asmb::detail::SizedFunction> functions{{.symbol = symbol,
                                                             .size = 0x16,
                                                             .lines = {},
                                                             .object_offsets = {},

@@ -188,9 +188,9 @@ TEST_CASE("RISCV ASM parser directives",
                                             "w: .EQUATE 0x12345678");
     REQUIRE(results.size() == 2);
     CHECK(dynamic_cast<EquateDirective *>(results[0]));
-    auto masked = ctx.symbol_table()->get("s").value()->value->value();
+    auto masked = ctx.symbol_table()->get("s")->value->value();
     CHECK(masked() == 10);
-    CHECK(ctx.symbol_table()->get("w").value()->value->value()() == 0x12345678);
+    CHECK(ctx.symbol_table()->get("w")->value->value()() == 0x12345678);
   }
 
   SECTION(".HALF") { CHECK(parse_line<LiteralDirective, Parser>(ctx, ".HALF 0xFFFF")); }
@@ -260,7 +260,7 @@ TEST_CASE("RISCV ASM parser directives",
     CHECK(value_as<u16>(literal(1), *ctx.symbol_table()) == 0x100);
     CHECK(value_as<u8>(literal(2), *ctx.symbol_table()) == 'b');
     CHECK(value_as<u32>(literal(5), *ctx.symbol_table()) == 'a');
-    auto masked = ctx.symbol_table()->get("b").value()->value->value();
+    auto masked = ctx.symbol_table()->get("b")->value->value();
     CHECK(masked() == 6);
   }
   SECTION("Constant-evaluated functions") {
@@ -280,7 +280,7 @@ TEST_CASE("RISCV ASM parser directives",
       CAPTURE(expression);
       pepp::tc::asmb::Context local_ctx;
       (void)parse<Parser>(local_ctx, "k: .equ 6\nl: .byte 0\nr: .equ " + expression + "\nm:");
-      CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
+      CHECK(local_ctx.symbol_table()->get("r")->value->value()() == expected);
       // Arguments are not added to the symbol table.
       CHECK(!local_ctx.symbol_table()->exists("never"));
     }
@@ -297,7 +297,7 @@ TEST_CASE("RISCV ASM parser directives",
       CAPTURE(expression);
       pepp::tc::asmb::Context local_ctx;
       (void)parse<Parser>(local_ctx, "r: .equ " + expression);
-      CHECK(local_ctx.symbol_table()->get("r").value()->value->value()() == expected);
+      CHECK(local_ctx.symbol_table()->get("r")->value->value()() == expected);
     }
   }
 }

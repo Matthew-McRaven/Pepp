@@ -193,7 +193,7 @@ TEST_CASE("Pepp ASM parser directives", "[scope:core][scope:core.langs][level:as
   SECTION(".EQUATE may be used in a later .EQUATE's expression") {
     (void)parse<Parser>(ctx, "a: .EQUATE 2\nb: .EQUATE a * 3 + 1\nc: .EQUATE b");
     const auto value = [&](const char *name) {
-      auto masked = ctx.symbol_table()->get(name).value()->value->value();
+      auto masked = ctx.symbol_table()->get(name)->value->value();
       return masked();
     };
     CHECK(value("b") == 7);

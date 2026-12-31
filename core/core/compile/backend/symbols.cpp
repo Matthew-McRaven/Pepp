@@ -17,6 +17,7 @@
 
 #include "core/compile/backend/symbols.hpp"
 #include <fmt/format.h>
+#include <stdexcept>
 #include <string>
 #include "core/compile/ir_machine/attr_argument.hpp"
 #include "core/compile/ir_machine/attr_symbol.hpp"
@@ -36,14 +37,16 @@ std::string assembler_name(std::string_view name) {
 
 // The name must be defined by define_symbols().
 core::symbol::Entry *defined_symbol(asmb::Context &ctx, std::string_view name) {
-  return ctx.symbol_table()->get(assembler_name(name)).value().get();
+  auto *symbol = ctx.symbol_table()->get(assembler_name(name));
+  if (!symbol) throw std::logic_error("defined_symbol: no symbol has this name");
+  return symbol;
 }
 } // namespace
 
 asmb::SymbolReference symbol_reference(asmb::Context &ctx, const DataLayout &layout, std::string_view name,
                                        i64 offset) {
-  const auto symbol = ctx.symbol_table()->reference(assembler_name(name));
-  return {.target = {.symbol = symbol.get(), .addend = offset}, .size = layout.ptr_t.size};
+  const auto *symbol = ctx.symbol_table()->reference(assembler_name(name));
+  return {.target = {.symbol = symbol, .addend = offset}, .size = layout.ptr_t.size};
 }
 
 void define_symbols(asmb::Context &ctx, const tac::Module &module) {
@@ -70,7 +73,7 @@ void append_label(asmb::StreamerBase &streamer, const DataLayout &layout, std::s
 void append_function_size(asmb::StreamerBase &streamer, const DataLayout &layout, std::string_view name) {
   asmb::Context &ctx = streamer.context();
   core::symbol::Entry *symbol = defined_symbol(ctx, name);
-  core::symbol::Entry *counter = ctx.symbol_table()->location_counter().get();
+  core::symbol::Entry *counter = ctx.symbol_table()->location_counter();
   expr::Tree tree;
   const auto end = tree.add(expr::LocationCounter{std::string(counter->name)});
   const auto start = tree.add(expr::Identifier{std::string(symbol->name)});

@@ -184,7 +184,7 @@ namespace {
 constexpr u64 max_alignment_exponent = 31;
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(core::symbol::Entry *symbol) {
   auto &tokens = active_tokens();
   auto dot = match(tokens, asmb::Category::Directive);
   if (!dot) return nullptr;
@@ -210,7 +210,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_directive(OptionalSymbo
   case D::LOCAL: [[fallthrough]];
   case D::WEAK: {
     auto arg = parse_identifier_argument();
-    const auto entry = entry_of(arg);
+    auto *entry = entry_of(arg);
     SymbolDirective::Which w;
     if (*directive == D::GLOBAL) {
       w = SymbolDirective::Which::Global;
@@ -312,7 +312,7 @@ pepp::tc::SectionDirective *pepp::tc::asmb_riscv::Parser::select_section(std::st
   return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(name)), section->second);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_section(core::symbol::Entry *symbol) {
   const auto arguments = split_remaining_arguments();
   const auto name = arguments.empty() ? std::string_view{} : unquoted(arguments[0]);
   if (name.empty()) throw error(NullaryError::Section_MissingName);
@@ -347,7 +347,7 @@ constexpr auto symbol_types = std::to_array<TypeArgument>({
 });
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_type(core::symbol::Entry *symbol) {
   const auto name = parse_identifier_argument();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
@@ -365,7 +365,7 @@ constexpr auto accepted_options =
     std::to_array<std::string_view>({"nopic", "norelax", "norvc", "pop", "push", "relax"});
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_option(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_option(core::symbol::Entry *symbol) {
   const auto arguments = split_remaining_arguments();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto option = fmt::format("{}", fmt::join(arguments, ", "));
@@ -405,7 +405,7 @@ pepp::tc::asmb_riscv::Parser::AttributeTag pepp::tc::asmb_riscv::Parser::parse_a
   return {_ctx.arena().copy_text(std::to_string(tag)), tag};
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_attribute(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto [name, tag] = parse_attribute_tag();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
@@ -428,7 +428,7 @@ u32 default_common_alignment(u32 size) {
 }
 } // namespace
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   const auto name = parse_identifier_argument();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
@@ -436,17 +436,17 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_common(OptionalSymbol s
   const bool aligned = match_punct(active_tokens(), lex::Punct::Comma) != nullptr;
   const u32 alignment = aligned ? parse_integer_constant() : default_common_alignment(size);
   if (alignment != 0 && !std::has_single_bit(alignment)) throw error(NullaryError::Alignment_NotPowerOfTwo);
-  const auto entry = _symtab->define(entry_of(name)->name);
-  return _ctx.make_line<CommonDirective>(entry.get(), size, std::max(alignment, 1u));
+  auto *entry = _symtab->define(entry_of(name)->name);
+  return _ctx.make_line<CommonDirective>(entry, size, std::max(alignment, 1u));
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(core::symbol::Entry *symbol) {
   using namespace pepp::core::symbol;
   if (!symbol) {
     symbol = _symtab->define(entry_of(parse_identifier_argument())->name);
     if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   }
-  auto &entry = **symbol;
+  auto &entry = *symbol;
   const auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_ExpectedInteger);
   else if (minimum_size(arg, *_symtab) > 4) throw error(NullaryError::Argument_Exceeded4Bytes);
@@ -462,7 +462,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_equate(OptionalSymbol s
   return _ctx.make_line<EquateDirective>(SymbolDeclaration{&entry}, Argument{arg});
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(core::symbol::Entry *symbol) {
   const auto text = decode_string(parse_string_argument());
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<IdentDirective>(text);

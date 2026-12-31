@@ -52,7 +52,7 @@ core::symbol::Entry *Context::local_symbol() {
   do {
     name = fmt::format(".L{}", _next_local_number++);
   } while (_symtab->exists(name));
-  return _symtab->define(name).get();
+  return _symtab->define(name);
 }
 
 std::span<MachineIR *const> Context::lines() const noexcept { return _lines; }

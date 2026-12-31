@@ -29,7 +29,7 @@ TEST_CASE("RISCV ASM lines from a streamer", "[scope:core][scope:core.langs][kin
   using enum RvOp;
   auto context = std::make_unique<asmb::Context>();
   asmb::Streamer<asmb_riscv::Instruction> streamer{*context};
-  const auto f = context->symbol_table()->reference("f"), x = context->symbol_table()->reference("x");
+  const auto *f = context->symbol_table()->reference("f"), *x = context->symbol_table()->reference("x");
   const auto modified = [&](std::string_view modifier, const auto &symbol, i64 offset) {
     return asmb_riscv::modified_symbol(*context, modifier, *symbol, offset);
   };
@@ -38,7 +38,7 @@ TEST_CASE("RISCV ASM lines from a streamer", "[scope:core][scope:core.langs][kin
   streamer.append_instruction({.op = JALR, .rd = 1, .rs1 = 1, .imm = asmb::Immediate{.value = 0, .size = 4}});
   streamer.append_instruction({.op = LUI, .rd = 31, .imm = modified("%hi", x, -4)});
   streamer.append_instruction({.op = SW, .rs1 = 31, .rs2 = 10, .imm = modified("%lo", x, -4)});
-  streamer.append_instruction({.op = JAL, .imm = asmb::SymbolReference{.target = {.symbol = f.get()}, .size = 4}});
+  streamer.append_instruction({.op = JAL, .imm = asmb::SymbolReference{.target = {.symbol = f}, .size = 4}});
 
   auto result = assemble_riscv({}, riscv::Extensions::I, {.source = true}, std::move(context));
   CHECK(result.ok());

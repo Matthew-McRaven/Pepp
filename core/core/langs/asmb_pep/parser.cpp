@@ -151,7 +151,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
   return parse_macro_instantiation(diag, text, text, after_name.token_index(), mismatch_error);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(core::symbol::Entry *symbol) {
   auto &tokens = active_tokens();
   auto dot = match(tokens, asmb::Category::Directive);
   if (!dot) return nullptr;
@@ -179,8 +179,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
     // Equates are assigned values as they are parsed. Their symbolic arguments must already be defined.
     const auto value = constant_value(arg, NullaryError::Argument_SymbolicEquate);
     if (minimum_size(arg, *_symtab) > 2) throw error(NullaryError::Argument_Exceeded2Bytes);
-    (*symbol)->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 2);
-    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol->get()}, Argument{arg});
+    symbol->value = std::make_shared<pepp::core::symbol::ConstantValue>(value, 2);
+    return _ctx.make_line<EquateDirective>(SymbolDeclaration{symbol}, Argument{arg});
   }
   case D::END: {
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
@@ -228,7 +228,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol 
     if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
     // Define a global symbol which is not possible to write in source, assigning it the value of the BURN argument.
     // This will allow the linker access to the value.
-    auto burn = _symtab->define(".BURN");
+    auto *burn = _symtab->define(".BURN");
     burn->value = std::make_shared<pepp::core::symbol::ConstantValue>(value_as<u16>(arg, *_symtab), 2);
     burn->binding = pepp::core::symbol::Binding::Global;
     return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::BURN, Argument{arg});
@@ -245,7 +245,7 @@ std::vector<pepp::tc::MachineIR *> pepp::tc::asmb_pep::flatten_macros(asmb::Cont
   return asmb::flatten_macros(ctx, program, comments);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(core::symbol::Entry *symbol) {
   auto &tokens = active_tokens();
   if (auto maybeSecName = match(tokens, lex::TokenCategory::StringLiteral); !maybeSecName)
     throw error(NullaryError::Section_StringName);

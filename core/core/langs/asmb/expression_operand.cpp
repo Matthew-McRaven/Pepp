@@ -49,8 +49,7 @@ std::expected<pepp::tc::asmb::Operand, pepp::tc::expr::Error> pepp::tc::asmb::lo
   else if (expr::matches(kinds, lone_character))
     return Immediate{.value = std::get<expr::Character>(tree[0]).value, .size = 1, .format = LiteralFormat::Character};
   else if (expr::matches(kinds, lone_identifier))
-    return SymbolReference{.target = {symtab.reference(std::get<expr::Identifier>(tree[0]).name).get(), 0},
-                           .size = size};
+    return SymbolReference{.target = {symtab.reference(std::get<expr::Identifier>(tree[0]).name), 0}, .size = size};
   // Only a decimal may be signed. -0x10 is an expression.
   else if (expr::matches(kinds, signed_integer) && decimal && kinds[1] == K::Minus)
     return Immediate{.value = static_cast<u64>(-static_cast<i64>(integer->value)),

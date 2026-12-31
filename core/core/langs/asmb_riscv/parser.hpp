@@ -64,9 +64,9 @@ private:
   IntegerInstruction *match_alternative(const riscv::Mnemonic &entry, std::span<const Operand> ops);
   // A name may be both an instruction and a macro (e.g., lw). Reports the instruction's error if neither fits.
   MachineIR *parse_instruction(DiagnosticTable &) override;
-  MachineIR *parse_directive(OptionalSymbol symbol) override;
+  MachineIR *parse_directive(core::symbol::Entry *symbol) override;
   // Parse `.section NAME [, FLAGS [, TYPE [, ENTRY_SIZE]]]`.
-  MachineIR *parse_section(OptionalSymbol symbol);
+  MachineIR *parse_section(core::symbol::Entry *symbol);
   struct AttributeTag {
     // The name as written, or the tag in decimal.
     std::string_view name;
@@ -75,17 +75,17 @@ private:
   // Accepts a name or an integer.
   AttributeTag parse_attribute_tag();
   // Parse `.attribute TAG, VALUE`.
-  MachineIR *parse_attribute(OptionalSymbol symbol);
+  MachineIR *parse_attribute(core::symbol::Entry *symbol);
   // Parse `.comm NAME, SIZE[, ALIGNMENT]`.
-  MachineIR *parse_common(OptionalSymbol symbol);
+  MachineIR *parse_common(core::symbol::Entry *symbol);
   // Parse `.equ NAME, VALUE`, or `.equ VALUE` after a symbol declaration.
-  MachineIR *parse_equate(OptionalSymbol symbol);
+  MachineIR *parse_equate(core::symbol::Entry *symbol);
   // Parse `.ident "TEXT"`.
-  MachineIR *parse_ident(OptionalSymbol symbol);
+  MachineIR *parse_ident(core::symbol::Entry *symbol);
   // Parse `.option NAME`.
-  MachineIR *parse_option(OptionalSymbol symbol);
+  MachineIR *parse_option(core::symbol::Entry *symbol);
   // Parse `.type NAME, TYPE`.
-  MachineIR *parse_type(OptionalSymbol symbol);
+  MachineIR *parse_type(core::symbol::Entry *symbol);
   // Return a line selecting a section by its name alone.
   SectionDirective *select_section(std::string_view name);
 

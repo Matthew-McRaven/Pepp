@@ -96,7 +96,7 @@ TEST_CASE("Pep/9 .BURN", "[scope:core][scope:core.langs][kind:unit][arch:pep9]")
     CHECK(value_of(result, "b") == 2);
     CHECK(value_of(result, "c") == 3);
     CHECK(value_of(result, ".BURN") == 0xFFFF);
-    const auto entry = result.context->symbol_table()->get(".BURN").value();
+    const auto *entry = result.context->symbol_table()->get(".BURN");
     CHECK(entry->binding == pepp::core::symbol::Binding::Global);
   }
   SECTION("Lines before .BURN show no object code") {

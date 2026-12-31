@@ -83,10 +83,10 @@ void append_block_ranges(pepp::bts::DebugInfoTree &tree, const pepp::tc::asmb::d
 const pepp::core::symbol::Entry *pepp::tc::asmb::detail::find_placed_symbol(const pepp::core::symbol::LeafTable &table,
                                                                             std::string_view name) {
   using pepp::core::symbol::Type;
-  const auto entry = table.get(name);
-  if (!entry || (*entry)->is_undefined() || !(*entry)->value) return nullptr;
-  const auto type = (*entry)->value->type();
-  return type == Type::Code || type == Type::Object ? entry->get() : nullptr;
+  const auto *entry = table.get(name);
+  if (!entry || entry->is_undefined() || !entry->value) return nullptr;
+  const auto type = entry->value->type();
+  return type == Type::Code || type == Type::Object ? entry : nullptr;
 }
 
 pepp::bts::DebugInfoTree pepp::tc::asmb::detail::resolve_values(pepp::bts::DebugInfoTree tree,

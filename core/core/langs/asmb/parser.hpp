@@ -68,28 +68,27 @@ public:
   std::span<MachineIR *const> parse(DiagnosticTable &);
 
 protected:
-  using OptionalSymbol = std::optional<std::shared_ptr<core::symbol::Entry>>;
   Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file);
 
-  // Returns nullptr if the line does not start with a directive.
-  virtual MachineIR *parse_directive(OptionalSymbol symbol) = 0;
+  // Returns nullptr if the line does not start with a directive. The symbol is null unless the line declares one.
+  virtual MachineIR *parse_directive(core::symbol::Entry *symbol) = 0;
   // Returns nullptr if the line does not start with an identifier. For an unknown name, throws or returns nullptr.
   virtual MachineIR *parse_instruction(DiagnosticTable &) = 0;
   // Directives shared by the assemblers. A function taking a symbol throws if the line declares one.
   MachineIR *parse_ascii();
   MachineIR *parse_literal(LiteralDirective::Which width);
   MachineIR *parse_block();
-  MachineIR *parse_org(OptionalSymbol symbol);
-  MachineIR *parse_if(OptionalSymbol symbol);
-  MachineIR *parse_elseif(OptionalSymbol symbol);
-  MachineIR *parse_else(OptionalSymbol symbol);
-  MachineIR *parse_endif(OptionalSymbol symbol);
+  MachineIR *parse_org(core::symbol::Entry *symbol);
+  MachineIR *parse_if(core::symbol::Entry *symbol);
+  MachineIR *parse_elseif(core::symbol::Entry *symbol);
+  MachineIR *parse_else(core::symbol::Entry *symbol);
+  MachineIR *parse_endif(core::symbol::Entry *symbol);
   // Parse `.file NUMBER NAME`. Reject the directory and MD5 operands added by GNU as for DWARF 5.
-  MachineIR *parse_file(OptionalSymbol symbol);
+  MachineIR *parse_file(core::symbol::Entry *symbol);
   // Parse `.loc FILE LINE [COLUMN]`. Reject the options of GNU as (e.g., is_stmt).
-  MachineIR *parse_loc(OptionalSymbol symbol);
+  MachineIR *parse_loc(core::symbol::Entry *symbol);
   // Parse `.size NAME, EXPRESSION`.
-  MachineIR *parse_size(OptionalSymbol symbol);
+  MachineIR *parse_size(core::symbol::Entry *symbol);
   // Parse a .MACRO line. The parser captures the body from the lines that follow.
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
@@ -111,7 +110,7 @@ protected:
   Operand parse_hex_argument();
   Operand parse_identifier_argument();
   // The argument must come from parse_identifier_argument().
-  std::shared_ptr<core::symbol::Entry> entry_of(const Operand &identifier);
+  core::symbol::Entry *entry_of(const Operand &identifier);
   // Returns an integer constant. No separator ends it, so an expression could consume the next argument.
   u32 parse_integer_constant();
   // The view is valid until active_tokens() releases the string's token.
@@ -137,7 +136,7 @@ private:
   u8 address_size() const { return _options.expressions.default_type.bits / 8; }
   // The name of this line's location counter, created on first use.
   std::string location_counter();
-  MachineIR *parse_line(DiagnosticTable &, OptionalSymbol symbol);
+  MachineIR *parse_line(DiagnosticTable &, core::symbol::Entry *symbol);
   MachineIR *parse_statement(DiagnosticTable &);
   // Parse the rest of the top lexer's text. Append each line to the given vector, or to the streamer if there is none.
   void parse_statements(DiagnosticTable &, std::vector<MachineIR *> *lines);
@@ -164,7 +163,7 @@ private:
   // Depth of conditionals opened outside the current macro body.
   std::size_t _conditional_floor = 0;
   // The location counter (`.`) of the line being parsed. Null until the line uses it.
-  std::shared_ptr<core::symbol::Entry> _location_counter;
+  core::symbol::Entry *_location_counter = nullptr;
 };
 
 } // namespace pepp::tc::asmb

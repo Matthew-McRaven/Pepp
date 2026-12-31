@@ -60,9 +60,9 @@ inline std::vector<std::vector<pepp::bts::LineRow>> line_tables(DriverResult &re
 }
 
 inline u64 value_of(const DriverResult &result, const char *symbol) {
-  const auto entry = result.context->symbol_table()->get(symbol);
+  const auto *entry = result.context->symbol_table()->get(symbol);
   REQUIRE(entry);
-  return entry.value()->value->value()();
+  return entry->value->value()();
 }
 
 } // namespace asmb_test

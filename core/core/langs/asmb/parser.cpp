@@ -79,8 +79,8 @@ constexpr std::size_t max_expansion_depth = 4;
 
 // Restores the enclosing line's location counter on scope exit.
 struct Restore {
-  std::shared_ptr<pepp::core::symbol::Entry> &slot, saved;
-  ~Restore() { slot = std::move(saved); }
+  pepp::core::symbol::Entry *&slot, *saved;
+  ~Restore() { slot = saved; }
 };
 } // namespace
 
@@ -125,10 +125,10 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
             _instantiation_location.value_or(support::SourceLocation{lexer.file(), matched_interval(tokens)}),
             to_string(NullaryError::SymbolDeclaration_TooLong), Severity::Warning);
 
-      auto symbol_decl = symbol ? OptionalSymbol(_symtab->define(symbol->text)) : std::nullopt;
+      auto *symbol_decl = symbol ? _symtab->define(symbol->text) : nullptr;
       if (auto maybe_comment = match(tokens, lex::TokenCategory::Comment);
           symbol_decl && (tokens.peek().ends_line() || maybe_comment)) {
-        ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl->get()});
+        ret = _ctx.make_line<SymbolLine>(SymbolDeclaration{symbol_decl});
         if (maybe_comment) ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(maybe_comment->text));
       } else ret = parse_line(diag, symbol_decl);
       if (!ret) {
@@ -164,7 +164,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &di
   return ret;
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, core::symbol::Entry *symbol) {
   // This line gets its own location counter, and a macro expanded from it does not share the line's.
   Restore restore{_location_counter, std::exchange(_location_counter, nullptr)};
   auto &tokens = active_tokens();
@@ -177,13 +177,13 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, O
     ret->insert<Comment>(_ctx.arena(), _ctx.arena().copy_text(comment->text));
 
   // Avoid re-attaching existing symbol declaration (e.g., .EQUATE in parse_directive).
-  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol->get());
+  if (symbol && !ret->has_attribute<SymbolDeclaration>()) ret->insert<SymbolDeclaration>(_ctx.arena(), symbol);
 
   if (_location_counter) {
     // Alias the location counter to a declared symbol, except an equate's, which may have another address.
     if (symbol && ret->type() != EquateDirective::TYPE)
-      _location_counter->value = std::make_shared<core::symbol::AliasValue>(address_size(), symbol->get());
-    ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter.get());
+      _location_counter->value = std::make_shared<core::symbol::AliasValue>(address_size(), symbol);
+    ret->insert<LocationCounterDeclaration>(_ctx.arena(), _location_counter);
   }
   return ret;
 }
@@ -251,7 +251,7 @@ pepp::tc::asmb::Operand pepp::tc::asmb::Parser::parse_identifier_argument() {
   return arg;
 }
 
-std::shared_ptr<pepp::core::symbol::Entry> pepp::tc::asmb::Parser::entry_of(const Operand &identifier) {
+pepp::core::symbol::Entry *pepp::tc::asmb::Parser::entry_of(const Operand &identifier) {
   return _symtab->reference(std::get<SymbolReference>(identifier).target.symbol->name);
 }
 
@@ -287,7 +287,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_block() {
   return _ctx.make_line<BlockDirective>(Argument{parse_numeric_argument()});
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_org(core::symbol::Entry *symbol) {
   auto arg = parse_hex_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   return _ctx.make_line<OrgDirective>(OrgDirective::Behavior::ORG, Argument{arg});
@@ -300,7 +300,7 @@ u32 pepp::tc::asmb::Parser::parse_integer_constant() {
   return static_cast<u32>(number->value);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(core::symbol::Entry *symbol) {
   std::optional<u32> number;
   if (active_tokens().peek().category == lex::TokenCategory::IntegerConstant) number = parse_integer_constant();
   if (number == 0) throw error(NullaryError::File_NumberZero);
@@ -314,7 +314,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_file(OptionalSymbol symbol) {
   return _ctx.make_line<FileDirective>(number, Argument{name});
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(core::symbol::Entry *symbol) {
   const u32 number = parse_integer_constant();
   const auto numbered = _ctx.files_by_number().find(number);
   if (numbered == _ctx.files_by_number().end()) throw error(NullaryError::Loc_UnassignedFile);
@@ -329,12 +329,12 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_loc(OptionalSymbol symbol) {
   return _ctx.make_line<LocDirective>(number, line, column);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_size(core::symbol::Entry *symbol) {
   const auto name = parse_identifier_argument();
   if (!match_punct(active_tokens(), lex::Punct::Comma)) throw error(NullaryError::Token_MissingComma);
   const auto size = parse_literal_argument();
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
-  return _ctx.make_line<SizeDirective>(entry_of(name).get(), Argument{size});
+  return _ctx.make_line<SizeDirective>(entry_of(name), Argument{size});
 }
 
 u64 pepp::tc::asmb::Parser::constant_value(const Operand &arg, NullaryError not_constant) {
@@ -348,7 +348,7 @@ bool pepp::tc::asmb::Parser::condition_holds(const Operand &arg) {
   return (constant_value(arg, NullaryError::Conditional_NotConstant) & bits::mask(address_size())) != 0;
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(core::symbol::Entry *symbol) {
   auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
@@ -356,7 +356,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_if(OptionalSymbol symbol) {
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::IF, Argument{arg});
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(core::symbol::Entry *symbol) {
   auto arg = parse_argument();
   if (is_empty(arg)) throw error(NullaryError::Argument_Missing);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
@@ -365,13 +365,13 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_elseif(OptionalSymbol symbol)
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ELSEIF, Argument{arg});
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_else(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (const auto ok = _conditionals.on_else(); !ok) throw error(conditional_error(ok.error()));
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ELSE);
 }
 
-pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(OptionalSymbol symbol) {
+pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_endif(core::symbol::Entry *symbol) {
   if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else if (const auto ok = _conditionals.on_endif(); !ok) throw error(conditional_error(ok.error()));
   return _ctx.make_line<ConditionalDirective>(ConditionalDirective::Behavior::ENDIF);

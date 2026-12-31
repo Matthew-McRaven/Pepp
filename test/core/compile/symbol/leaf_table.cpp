@@ -22,9 +22,9 @@ TEST_CASE("Leaf symbol tables", "[scope:core][scope:core.compile][kind:unit][arc
   using namespace pepp::core::symbol;
   LeafTable table(2);
   SECTION("a name has one entry and is case sensitive") {
-    CHECK(table.get("hello") == std::nullopt);
+    CHECK(table.get("hello") == nullptr);
     CHECK(!table.exists("hello"));
-    const auto entry = table.reference("hello");
+    const auto *entry = table.reference("hello");
     CHECK(table.reference("hello") == entry);
     CHECK(table.define("hello") == entry);
     CHECK(table.get("hello") == entry);
@@ -33,7 +33,7 @@ TEST_CASE("Leaf symbol tables", "[scope:core][scope:core.compile][kind:unit][arc
     CHECK(table.define("Hello") != entry);
   }
   SECTION("only define() changes the definition state") {
-    const auto entry = table.reference("hello");
+    const auto *entry = table.reference("hello");
     table.reference("hello");
     CHECK(entry->state == DefinitionState::Undefined);
     table.define("hello");
@@ -45,14 +45,14 @@ TEST_CASE("Leaf symbol tables", "[scope:core][scope:core.compile][kind:unit][arc
     CHECK(entry->state == DefinitionState::Multiple);
   }
   SECTION("location counters are distinct across lines and not enumerated") {
-    const auto first = table.location_counter(), second = table.location_counter();
+    const auto *first = table.location_counter(), *second = table.location_counter();
     CHECK(first != second);
     CHECK(first->name.starts_with("<."));
     CHECK(is_location_counter(*first));
     CHECK(!first->is_undefined());
-    const auto label = table.define("label");
+    auto *label = table.define("label");
     CHECK(!is_location_counter(*label));
-    std::vector<std::shared_ptr<Entry>> symbols;
+    std::vector<Entry *> symbols;
     enumerate(table, symbols);
     CHECK(symbols == std::vector{label});
   }

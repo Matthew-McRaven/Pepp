@@ -411,7 +411,7 @@ TEST_CASE("Pepp ASM object code elf", "[scope:core][scope:core.langs][level:asmb
 )"));
     auto code = pepp::tc::asmb::flatten_macros(ctx, p.parse(diag));
     // A compiler builds a reference with an addend without parsing one.
-    const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table()->reference("u").get(), .addend = 6},
+    const asmb::SymbolReference reference{.target = {.symbol = ctx.symbol_table()->reference("u"), .addend = 6},
                                           .size = 2};
     code.push_back(ctx.make_line<LiteralDirective>(LiteralDirective::Which::Byte2, Argument{reference}));
     auto a = assemble_lines(ctx, diag, std::move(code), {});

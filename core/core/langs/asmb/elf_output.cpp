@@ -140,11 +140,11 @@ write_symbols(PackedGrowableElfFile<B, E> &elf,
               const std::set<const pepp::core::symbol::Entry *> &preserved) {
   using namespace pepp::core::symbol;
   using Symbol = PackedElfSymbol<B, E>;
-  std::vector<LeafTable::entry_ptr_t> symbols;
+  std::vector<Entry *> symbols;
   enumerate(table, symbols);
   // Erase local labels that are not referenced by relocations.
   std::erase_if(symbols, [&](const auto &entry) {
-    return !entry->is_undefined() && pepp::tc::asmb::is_local_label(*entry) && !preserved.contains(entry.get());
+    return !entry->is_undefined() && pepp::tc::asmb::is_local_label(*entry) && !preserved.contains(entry);
   });
   // ELF requires every local precede any non-local. Within partitions, sort by name to make output deterministic.
   std::sort(symbols.begin(), symbols.end(), [](const auto &lhs, const auto &rhs) {

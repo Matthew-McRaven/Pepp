@@ -133,7 +133,7 @@ pepp::tc::asmb::detail::defined_symbols(const std::vector<std::pair<SectionDescr
 }
 
 std::vector<std::string_view> pepp::tc::asmb::detail::undefined_symbols(const pepp::core::symbol::LeafTable &table) {
-  std::vector<std::shared_ptr<pepp::core::symbol::Entry>> entries;
+  std::vector<pepp::core::symbol::Entry *> entries;
   pepp::core::symbol::enumerate(table, entries);
   std::vector<std::string_view> ret;
   for (const auto &entry : entries)

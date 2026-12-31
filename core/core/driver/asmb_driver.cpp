@@ -51,7 +51,7 @@ std::expected<std::vector<std::string>, std::string> DriverResult::listing(asmb:
 void inject_symdefs(std::span<const std::pair<std::string, u32>> symdefs, core::symbol::LeafTable &symtab,
                     u8 byte_width) {
   for (const auto &[name, value] : symdefs) {
-    auto s = symtab.define(name);
+    auto *s = symtab.define(name);
     auto _bits = bits::MaskedBits{.byteCount = byte_width, .bitPattern = value, .mask = bits::mask(byte_width)};
     s->value = std::make_shared<core::symbol::ConstantValue>(_bits);
     s->binding = core::symbol::Binding::Weak;

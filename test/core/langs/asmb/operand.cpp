@@ -40,7 +40,7 @@ TEST_CASE("Operands format and evaluate", "[scope:core][scope:core.langs][kind:u
     CHECK(to_string(asmb::Immediate{
               .value = static_cast<u64>(-1), .size = 1, .format = asmb::LiteralFormat::SignedDecimal}) == "-1");
     CHECK(to_string(asmb::Immediate{.value = 'a', .size = 1, .format = asmb::LiteralFormat::Character}) == "'a'");
-    const auto target = asmb::SymbolOffset{.symbol = symtab.reference("main.0").get(), .addend = 4};
+    const auto target = asmb::SymbolOffset{.symbol = symtab.reference("main.0"), .addend = 4};
     CHECK(to_string(asmb::SymbolReference{.target = target, .size = 2}) == "main.0+4");
     CHECK(to_string(asmb::Operand{}) == "");
     CHECK(serialized_size(asmb::Operand{}) == 0);
