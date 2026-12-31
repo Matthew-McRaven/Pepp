@@ -85,7 +85,7 @@ public:
   // The short arena holds any retained pragma and any #embed token.
   std::optional<std::span<Token>> run_directive_line(const Token &hash, std::span<Token> line);
   // Returns the value of a limit clause, or nothing after an error, reporting a negative value as one.
-  std::optional<std::size_t> evaluate_embed_limit(std::span<Token> clause);
+  std::optional<u64> evaluate_embed_limit(std::span<Token> clause);
   // Returns the header name that starts the operands, or that starts their macro expansion, or nothing if neither does.
   // On success, moves the read position past the name, into the expansion when the name came from it.
   std::optional<HeaderName> read_header_operand(SpanCursor &cursor);

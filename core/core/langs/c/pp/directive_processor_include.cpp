@@ -112,7 +112,7 @@ void DirectiveProcessor::run_include(const Token &hash, SpanCursor &cursor, bool
   enter_include(hash, *resolved);
 }
 
-std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<Token> clause) {
+std::optional<u64> DirectiveProcessor::evaluate_embed_limit(std::span<Token> clause) {
   const auto error_count = _ctx.error_count();
   const PPValue limit = evaluate_operands(between_parentheses(clause), clause.back());
   if (_ctx.error_count() != error_count) return std::nullopt;
@@ -120,7 +120,7 @@ std::optional<std::size_t> DirectiveProcessor::evaluate_embed_limit(std::span<To
     report_error(_ctx, {clause[1], PPNullaryError::NegativeEmbedOperand});
     return std::nullopt;
   }
-  return static_cast<std::size_t>(limit.bits);
+  return limit.bits;
 }
 
 std::vector<Token> DirectiveProcessor::expand_parameter_clause(std::optional<std::span<Token>> clause) {
@@ -162,7 +162,7 @@ std::optional<std::span<Token>> DirectiveProcessor::run_embed(const Token &hash,
   if (parameters->limit) {
     const auto limit = evaluate_embed_limit(*parameters->limit);
     if (!limit) return std::nullopt;
-    bytes = bytes.substr(0, *limit);
+    else if (*limit < bytes.size()) bytes = bytes.substr(0, static_cast<std::size_t>(*limit));
   }
   const auto expanded = expand_embed(hash, _ctx.sources().name(id), bytes, *parameters);
   if (expanded.empty()) return std::nullopt;
