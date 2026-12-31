@@ -21,7 +21,7 @@
 #include <functional>
 #include <optional>
 #include "core/formats/elf/enums_sections.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/hex_dump.hpp"
 
 namespace {
 using namespace pepp::bts;

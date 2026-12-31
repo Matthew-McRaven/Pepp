@@ -24,7 +24,9 @@
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/math/bitmanip/enums.hpp"
 #include "core/math/bitmanip/log2.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 
 namespace {
 using namespace pepp::bts;

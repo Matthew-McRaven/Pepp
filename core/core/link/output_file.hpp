@@ -37,7 +37,7 @@
 #include "core/link/link_view.hpp"
 #include "core/link/section_relocations.hpp"
 #include "core/link/symtab.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace pepp::link {
 

@@ -29,7 +29,7 @@
 #include <vector>
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/elf/packed_elf.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 extern "C" {
 extern const uint8_t *const test_binutils_regular_a_data;

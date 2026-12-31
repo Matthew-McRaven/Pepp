@@ -49,7 +49,7 @@
 #include "core/langs/c/lex/escape.hpp"
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/mask.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace pepp::tc::c {
 namespace {

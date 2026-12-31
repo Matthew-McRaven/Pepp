@@ -49,7 +49,7 @@
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
 #include "core/macros.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::c {
 namespace {

@@ -29,7 +29,7 @@
 #include "core/compile/ir_tac/tac_form.hpp"
 #include "core/compile/target/register_info.hpp"
 #include "core/langs/tac/lexer.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 

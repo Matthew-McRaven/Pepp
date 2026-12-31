@@ -25,7 +25,7 @@
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/lexer.hpp"
 #include "core/langs/c/lex/pp_number.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 #include "fuzz-asm.hpp"
 
 namespace {

@@ -21,7 +21,7 @@
 #include <optional>
 #include <vector>
 #include "core/formats/ar/packed_archive.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace {
 using namespace pepp::bts;

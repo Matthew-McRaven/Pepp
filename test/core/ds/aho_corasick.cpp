@@ -19,7 +19,7 @@
 #include <catch.hpp>
 #include <string_view>
 #include <vector>
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 TEST_CASE("AhoCorasick", "[scope:core][scope:core.ds][kind:unit][arch:*]") {
   using pepp::bts::AhoCorasick;

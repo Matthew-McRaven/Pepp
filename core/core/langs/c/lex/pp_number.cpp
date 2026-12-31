@@ -43,7 +43,7 @@
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/identifier.hpp"
 #include "core/langs/c/options.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 namespace pepp::tc::c {
 namespace {

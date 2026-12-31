@@ -26,7 +26,7 @@
 #include "core/langs/expr/options.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/enums.hpp"
-#include "core/math/bitmanip/radix.hpp"
+#include "core/text/numbers.hpp"
 
 // Syntax of expressions shared by the assemblers and the debugger.
 namespace pepp::tc::expr {

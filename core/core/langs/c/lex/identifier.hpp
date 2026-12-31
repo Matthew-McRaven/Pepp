@@ -43,7 +43,7 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 namespace pepp::tc::c {
 

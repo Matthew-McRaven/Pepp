@@ -32,7 +32,7 @@
 #include "core/langs/c/types/layout.hpp"
 #include "core/langs/c/types/type_table.hpp"
 #include "core/math/bitmanip/copy.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace pepp::tc::c {
 

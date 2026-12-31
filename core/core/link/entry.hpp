@@ -22,7 +22,7 @@
 #include "core/langs/ldscript/ir.hpp"
 #include "core/link/diagnostics.hpp"
 #include "core/link/link_view.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::link {
 

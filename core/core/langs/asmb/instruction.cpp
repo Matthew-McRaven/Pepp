@@ -27,7 +27,7 @@
 #include "core/math/bitmanip/copy.hpp"
 #include "core/math/bitmanip/log2.hpp"
 #include "core/math/bitmanip/mask.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/escaping.hpp"
 #include "core/type_traits.hpp"
 
 namespace {

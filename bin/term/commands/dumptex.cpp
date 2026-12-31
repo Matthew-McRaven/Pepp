@@ -20,12 +20,12 @@
 #include <iostream>
 #include <spdlog/spdlog.h>
 #include <system_error>
-#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/figures/book.hpp"
 #include "core/resources/figures/figure.hpp"
 #include "core/resources/figures/fragment.hpp"
 #include "core/resources/figures/registry_toolchains.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
+#include "core/text/ascii.hpp"
 
 DumpTexTask::DumpTexTask(std::string dir) : _dir(std::move(dir)) {}
 

@@ -16,7 +16,8 @@
  */
 
 #include "./bytes.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include <algorithm>
+#include "core/text/hex_dump.hpp"
 
 struct Buffer {
   quint64 srcLength = 0, dstLength;

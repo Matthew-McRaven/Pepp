@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2026 J. Stanley Warford, Matthew McRaven
+ * Copyright (c) 2026 J. Stanley Warford, Matthew McRaven
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -15,65 +15,27 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
+#include <cmath>
+#include <locale>
+#include <sstream>
+#include <string>
 
-size_t bits::bytes_to_ascii_hex(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
-  static const u8 chars[] = "0123456789ABCDEF";
-  size_t outIt = 0;
-  for (size_t inIt = 0; inIt < in.size(); inIt++) {
-    if (outIt + 2 <= out.size()) {
-      out[outIt++] = chars[(in[inIt] >> 4) & 0x0f];
-      out[outIt++] = chars[in[inIt] & 0xf];
-    } else break;
-
-    if (outIt + 1 > out.size()) break;
-    for (auto &rule : separators) {
-      if (rule.modulus != 0 && (inIt + 1) % rule.modulus == 0) {
-        out[outIt++] = rule.separator;
-        break;
-      }
-    }
-  }
-  return outIt;
+template <std::floating_point T> std::expected<T, std::errc> bits::from_chars_exact(std::string_view text) {
+  std::istringstream in{std::string{text}};
+  in.imbue(std::locale::classic());
+  T value{};
+  in >> std::noskipws >> value;
+  if (text.empty() || !in.eof()) return std::unexpected(std::errc::invalid_argument);
+  // libc++ stores infinity on overflow and libstdc++ stores the maximum, so compare the magnitude. libc++ also sets
+  // failbit on underflow, which is a valid result.
+  else if (in.fail() && std::fabs(value) >= std::numeric_limits<T>::max())
+    return std::unexpected(std::errc::result_out_of_range);
+  return value;
 }
 
-size_t bits::bytes_to_printable_ascii(span<char> out, span<const u8> in, span<const SeparatorRule> separators) {
-  size_t outIt = 0;
-  for (size_t inIt = 0; inIt < in.size(); inIt++) {
-    char i = in[inIt];
-    if (outIt + 1 <= out.size()) {
-      out[outIt++] = std::isprint(i) ? i : '.';
-    } else break;
-
-    if (outIt + 1 > out.size()) break;
-    for (auto &rule : separators) {
-      if (rule.modulus != 0 && (inIt + 1) % rule.modulus == 0) {
-        out[outIt++] = rule.separator;
-        break;
-      }
-    }
-  }
-  return outIt;
-}
-
-std::optional<std::vector<u8>> bits::ascii_hex_to_byte(span<const char> in) {
-  std::vector<u8> ret = {};
-  // We typically expect 3 bytes per octet (hex char, hex char, space), so allocate storage for the common case.
-  ret.reserve(in.size() / 3 + 2);
-  size_t inIt = 0;
-  while (inIt < in.size()) {
-    // Consume all whitespace between octets
-    if (auto c = in[inIt]; c == ' ' || c == '\t' || c == '\n' || c == '\r') inIt++;
-    else if (inIt + 1 >= in.size()) return std::nullopt; // Not enough chars to make a byte.
-    else {
-      const auto high = from_hex(in[inIt]), low = from_hex(in[inIt + 1]);
-      if (!high || !low) return std::nullopt;
-      ret.push_back(static_cast<u8>(*high << 4 | *low));
-      inIt += 2;
-    }
-  }
-  return ret;
-}
+template std::expected<float, std::errc> bits::from_chars_exact<float>(std::string_view text);
+template std::expected<double, std::errc> bits::from_chars_exact<double>(std::string_view text);
 
 std::optional<bits::ParsedInteger> bits::c_integer(std::string_view word) {
   const bool hex = word.starts_with("0x") || word.starts_with("0X");

@@ -35,7 +35,8 @@
 #include "core/ds/line_diff.hpp"
 #include "core/langs/tac/parser.hpp"
 #include "core/langs/tac/printer.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 #include "frontend.hpp"
 
 namespace term {

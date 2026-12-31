@@ -17,6 +17,7 @@
 #include <catch.hpp>
 #include <elfio/elfio.hpp>
 #include <functional>
+#include <sstream>
 #include <string_view>
 #include "../../support/add_symbols.hpp"
 #include "core/formats/elf/packed_access_array.hpp"

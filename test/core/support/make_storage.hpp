@@ -20,7 +20,7 @@
 #include <memory>
 #include <string_view>
 #include "core/formats/elf/packed_storage.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 inline std::shared_ptr<const pepp::bts::AStorage> make_storage(std::string_view text) {
   auto storage = std::make_shared<pepp::bts::BlockStorage>();

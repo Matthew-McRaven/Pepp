@@ -33,7 +33,7 @@
 #include "core/ds/unicode/utf.hpp"
 #include "core/macros.hpp"
 #include "core/math/bitmanip/mask.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 pepp::tc::asmb::Parser::Parser(Context &ctx, support::SeekableData &&data, Options options, support::SourceFileID file)
     : _ctx(ctx), _symtab(ctx.symbol_table()), _macros(ctx.macros()), _options(std::move(options)), _streamer(ctx) {

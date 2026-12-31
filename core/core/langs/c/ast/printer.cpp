@@ -21,7 +21,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/types/integer_value.hpp"
 #include "core/macros.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {

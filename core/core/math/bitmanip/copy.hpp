@@ -17,6 +17,7 @@
 
 #pragma once
 #include <algorithm>
+#include <concepts>
 #include <cstring>
 #include <stdint.h>
 #include "core/math/bitmanip/order.hpp"

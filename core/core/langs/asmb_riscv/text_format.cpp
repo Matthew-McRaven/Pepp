@@ -34,7 +34,8 @@
 #include "core/langs/asmb/macros.hpp"
 #include "core/langs/asmb_riscv/ir_lines.hpp"
 #include "core/langs/asmb_riscv/ir_visitor.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/escaping.hpp"
 
 std::string pepp::tc::asmb_riscv::format_as_columns(const std::string &col0, const std::string &col1,
                                                     const std::string &col2, const std::string &col3) {

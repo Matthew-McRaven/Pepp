@@ -24,7 +24,7 @@
 #include "core/formats/elf/packed_fixup.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/formats/elf/string_table_builder.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 namespace pepp::bts {
 
 template <ElfBits B, ElfEndian E, bool Const>

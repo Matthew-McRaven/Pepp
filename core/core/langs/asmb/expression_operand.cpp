@@ -20,7 +20,8 @@
 #include "core/compile/symbol/leaf_table.hpp"
 #include "core/compile/symbol/value.hpp"
 #include "core/langs/expr/traversal.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/escaping.hpp"
+#include "core/text/numbers.hpp"
 
 namespace {
 namespace expr = pepp::tc::expr;

@@ -19,7 +19,7 @@
 #include <system_error>
 #include "core/formats/elf/packed_io.hpp"
 #include "core/io/mapped_file.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 std::string_view pepp::bts::InputGroupError::to_string(Code code) {
   switch (code) {

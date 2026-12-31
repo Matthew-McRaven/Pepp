@@ -19,7 +19,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include "core/math/bitmanip/radix.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::c {
 

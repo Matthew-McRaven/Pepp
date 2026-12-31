@@ -42,7 +42,8 @@
 #include <algorithm>
 #include <limits>
 #include "core/ds/unicode/utf.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/escaping.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::c {
 namespace {

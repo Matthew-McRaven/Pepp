@@ -24,7 +24,7 @@
 #include <string_view>
 #include <vector>
 #include "core/formats/tar/packed_tar.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 #include "make_storage.hpp"
 
 namespace {

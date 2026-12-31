@@ -32,7 +32,8 @@
 #include "core/langs/asmb_pep/ir_lines.hpp"
 #include "core/langs/asmb_pep/ir_visitor.hpp"
 #include "core/langs/asmb_pep/object_code.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/hex_dump.hpp"
 #include "fmt/ranges.h"
 
 std::string pepp::tc::asmb_pep::format_object_code(bits::span<const u8> bytes, u16 bytes_per_line, bool terminated) {

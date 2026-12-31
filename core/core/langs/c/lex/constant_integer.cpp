@@ -44,8 +44,8 @@
 #include <span>
 #include <string>
 #include "core/langs/c/lex/constant_digits.hpp"
-#include "core/math/bitmanip/radix.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::c {
 

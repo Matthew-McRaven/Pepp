@@ -24,7 +24,7 @@
 #include "core/formats/elf/packed_access_note.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace pepp::tc::asmb {
 // A named memory-mapped IO port.

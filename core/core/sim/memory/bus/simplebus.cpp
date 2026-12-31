@@ -1,10 +1,10 @@
 #include "simplebus.hpp"
 #include <algorithm>
 #include <nlohmann/json.hpp>
-#include "core/math/bitmanip/strings.hpp"
 #include "core/sim/memory/errors.hpp"
 #include "core/sim/system.hpp"
 #include "core/sim/systemparser.hpp"
+#include "core/text/ascii.hpp"
 
 namespace {
 AddressSpan parse_span(const nlohmann::json &obj, const std::string &prefix = "") {

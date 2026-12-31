@@ -19,7 +19,8 @@
 #include <utility>
 #include "core/compile/lex/punct.hpp"
 #include "core/ds/string_compare.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pep::ucode {
 namespace {

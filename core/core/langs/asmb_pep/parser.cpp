@@ -29,7 +29,7 @@
 #include "core/langs/asmb_pep/lexer.hpp"
 #include "core/langs/asmb_pep/text_format.hpp"
 #include "core/macros.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 namespace {
 using pepp::tc::asmb::NullaryError;
@@ -254,9 +254,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_section(OptionalSymbol sy
     throw error(NullaryError::Section_StringFlags);
   else if (symbol) throw error(NullaryError::SymbolDeclaration_Forbidden);
   else {
-    auto flags = bits::to_lower(maybeFlags->text);
-    using bits::contains;
-    bool r = contains(flags, "r"), w = contains(flags, "w"), x = contains(flags, "x"), z = contains(flags, "z");
+    const auto flags = bits::to_lower(maybeFlags->text);
+    bool r = flags.contains('r'), w = flags.contains('w'), x = flags.contains('x'), z = flags.contains('z');
     return _ctx.make_line<SectionDirective>(Identifier(_ctx.arena().copy_text(maybeSecName->text)),
                                             SectionFlags({.r = r, .w = w, .x = x, .z = z}));
   }

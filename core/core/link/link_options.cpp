@@ -23,7 +23,7 @@
 #include <stdexcept>
 #include "core/compile/diagnostic/diagnostic_table.hpp"
 #include "core/langs/ldscript/parser.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 
 namespace {
 pepp::tc::ldscript::Script parse_builtin_script(std::string_view text) {

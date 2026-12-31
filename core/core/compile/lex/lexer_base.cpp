@@ -16,7 +16,7 @@
  */
 
 #include "core/compile/lex/lexer_base.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 namespace pepp::tc::lex {
 

@@ -25,13 +25,14 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
 #include "core/formats/ar/extract_symbols.hpp"
 #include "core/formats/ar/packed_archive.hpp"
 #include "core/formats/elf/packed_access_headers.hpp"
 #include "core/formats/elf/packed_elf.hpp"
 #include "core/formats/elf/packed_io.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace {
 using namespace pepp::bts;

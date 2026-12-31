@@ -16,8 +16,9 @@
  */
 
 #pragma once
+#include <algorithm>
 #include <iostream>
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/hex_dump.hpp"
 #include "sim/api.hpp"
 #include "sim/trace/common.hpp"
 

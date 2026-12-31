@@ -1,4 +1,5 @@
 #pragma once
+#include <concepts>
 #include <string_view>
 #include "core/integers.h"
 #include "core/math/bitmanip/span.hpp"

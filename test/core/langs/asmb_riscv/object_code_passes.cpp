@@ -37,7 +37,7 @@
 #include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/parser.hpp"
 #include "core/langs/asmb_riscv/text_format.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 #include "elfio/elfio.hpp"
 
 namespace {

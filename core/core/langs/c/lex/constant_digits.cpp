@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/langs/c/lex/constant_digits.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::c {
 

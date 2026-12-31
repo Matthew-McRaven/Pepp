@@ -21,7 +21,7 @@
 #include <string_view>
 #include "core/compile/ir_tac/constant.hpp"
 #include "core/langs/tac/parser_detail.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::tac::detail {
 

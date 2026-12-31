@@ -27,7 +27,7 @@
 #include <algorithm>
 #include <bit>
 #include <cassert>
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 std::optional<Glob::Pattern> Glob::Pattern::compile(std::string_view pat, i64 value) {
   std::vector<Token> tokens;

@@ -18,7 +18,7 @@
 #include <catch.hpp>
 #include <qtypes.h>
 #include "core/math/bitmanip/copy.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/hex_dump.hpp"
 namespace {
 static const QList<bits::SeparatorRule> rules = {{.skipFirst = false, .separator = ' ', .modulus = 1}};
 }

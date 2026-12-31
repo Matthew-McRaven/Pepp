@@ -41,7 +41,7 @@
 #include "core/langs/c/lex/lexer_error.hpp"
 #include "core/langs/c/lex/escape.hpp"
 #include "core/langs/c/lex/identifier.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::c {

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "core/compile/lex/literal_length.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/escaping.hpp"
 
 namespace pepp::tc::lex {
 

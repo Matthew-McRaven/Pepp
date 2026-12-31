@@ -38,7 +38,7 @@
 #include "core/langs/asmb_riscv/object_code.hpp"
 #include "core/langs/asmb_riscv/pseudo_instructions.hpp"
 #include "core/math/bitmanip/log2.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 namespace {
 namespace expr = pepp::tc::expr;

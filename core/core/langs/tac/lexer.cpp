@@ -19,7 +19,9 @@
 #include <optional>
 #include "core/ds/unicode/utf.hpp"
 #include "core/langs/expr/lexer.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/escaping.hpp"
+#include "core/text/numbers.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::tac {

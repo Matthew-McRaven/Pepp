@@ -42,7 +42,7 @@
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/formats/elf/packed_ops.hpp"
 #include "core/math/bitmanip/span.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/hex_dump.hpp"
 
 ReadElfTask::ReadElfTask(Options &opts) : _opts(opts) {}
 

@@ -17,7 +17,8 @@
 #include "core/compile/lex/literal_length.hpp"
 #include "core/ds/unicode/utf.hpp"
 #include "core/ds/unicode/xid.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::expr {

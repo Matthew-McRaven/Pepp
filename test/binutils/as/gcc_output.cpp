@@ -32,7 +32,7 @@
 #include "core/formats/elf/packed_io.hpp"
 #include "core/link/relocations.hpp"
 #include "core/math/bitmanip/enums.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 #define DECLARE_BLOBS(level)                                                                                           \
   extern const uint8_t *const test_binutils_gcc_rv32_##level##_s_data;                                                 \

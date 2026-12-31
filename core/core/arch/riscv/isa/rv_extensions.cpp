@@ -24,7 +24,8 @@
 #include <ranges>
 #include <tuple>
 #include <utility>
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 
 namespace riscv {
 namespace {

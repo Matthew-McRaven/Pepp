@@ -18,7 +18,7 @@
 
 #include <cstddef>
 #include <string_view>
-#include "core/math/bitmanip/radix.hpp"
+#include "core/text/escaping.hpp"
 
 namespace pepp::tc::lex {
 

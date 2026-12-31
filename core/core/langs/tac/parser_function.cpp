@@ -30,7 +30,7 @@
 #include "core/compile/target/register_info.hpp"
 #include "core/langs/tac/parser_detail.hpp"
 #include "core/math/bitmanip/enums.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pepp::tc::tac::detail {
 

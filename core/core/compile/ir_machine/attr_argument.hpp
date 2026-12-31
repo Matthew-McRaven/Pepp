@@ -3,7 +3,7 @@
 #include <string>
 #include "core/compile/ir_machine/attr_base.hpp"
 #include "core/langs/asmb/instruction.hpp"
-#include "core/math/bitmanip/radix.hpp"
+#include "core/text/escaping.hpp"
 
 namespace pepp::tc {
 struct Argument : public AAttribute {

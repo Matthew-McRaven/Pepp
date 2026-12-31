@@ -19,7 +19,7 @@
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/expr/evaluator.hpp"
 #include "core/langs/expr/lexer.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/escaping.hpp"
 
 namespace {
 using namespace pepp::tc::expr;

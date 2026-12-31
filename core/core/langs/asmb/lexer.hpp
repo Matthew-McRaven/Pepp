@@ -23,7 +23,7 @@
 #include "core/compile/lex/token_buffer.hpp"
 #include "core/langs/asmb/token.hpp"
 #include "core/langs/expr/parser.hpp"
-#include "core/math/bitmanip/radix.hpp"
+#include "core/text/escaping.hpp"
 
 namespace pepp::tc::asmb {
 class Context;

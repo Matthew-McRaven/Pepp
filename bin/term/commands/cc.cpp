@@ -40,7 +40,7 @@
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 #include "core/link/linker_passes.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
 #include "core/version.hpp"
 #include "frontend.hpp"

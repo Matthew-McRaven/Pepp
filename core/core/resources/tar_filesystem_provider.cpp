@@ -27,7 +27,7 @@
 #include <system_error>
 #include <zstd.h>
 #include "core/io/disk_filesystem_provider.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 #include "core/resources/figures/embedded_books.hpp"
 
 namespace pepp {

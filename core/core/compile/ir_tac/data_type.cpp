@@ -16,7 +16,7 @@
  */
 
 #include "core/compile/ir_tac/data_type.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/numbers.hpp"
 #include "fmt/format.h"
 
 namespace pepp::tc::tac {

@@ -15,7 +15,7 @@
  */
 #include "core/langs/asmb/conditionals.hpp"
 #include "core/langs/asmb/token.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 bool pepp::tc::asmb::Conditionals::resumes_at(const Token &token, std::size_t skip_depth) {
   if (!token.is_category(Category::Directive)) return false;

@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <numeric>
 #include <ranges>
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace {
 // Order by reversed text, descending, so that each tail follows the names ending with it.

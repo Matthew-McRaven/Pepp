@@ -31,7 +31,7 @@
 #include "core/compile/symbol/entry.hpp"
 #include "core/langs/asmb/context.hpp"
 #include "core/langs/asmb/lexer.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 std::vector<std::string> pepp::tc::asmb::split_arguments(std::span<Token *const> tokens, const Lexer &lexer) {
   const auto is_comma = [](const Token *token) { return token->is_punct(lex::Punct::Comma); };

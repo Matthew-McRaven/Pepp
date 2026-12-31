@@ -17,7 +17,7 @@
 #pragma once
 #include <type_traits>
 #include "core/compile/lex/token_header.hpp"
-#include "core/math/bitmanip/radix.hpp"
+#include "core/text/numbers.hpp"
 
 namespace pep::ucode {
 

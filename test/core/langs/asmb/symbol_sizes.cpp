@@ -24,7 +24,7 @@
 #include "assemble.hpp"
 #include "core/formats/elf/packed_access_symbol.hpp"
 #include "core/langs/asmb/object_code_error.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/math/bitmanip/span.hpp"
 
 namespace {
 using namespace pepp::tc;

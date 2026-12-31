@@ -15,8 +15,9 @@
  */
 
 #include "core/arch/pep/isa/pep10.hpp"
+#include <algorithm>
 #include <bitset>
-#include "core/math/bitmanip/strings.hpp"
+#include <cctype>
 #include "pep_shared_utils.hpp"
 
 static auto register_maps() {

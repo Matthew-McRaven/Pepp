@@ -28,8 +28,8 @@
 #include "core/langs/expr/ir.hpp"
 #include "core/langs/expr/value.hpp"
 #include "core/math/bitmanip/order.hpp"
-#include "core/math/bitmanip/radix.hpp"
 #include "core/math/bitmanip/span.hpp"
+#include "core/text/escaping.hpp"
 
 namespace pepp::core::symbol {
 class Entry;

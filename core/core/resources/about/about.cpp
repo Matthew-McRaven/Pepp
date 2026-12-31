@@ -21,8 +21,9 @@
 #include <memory>
 #include <ranges>
 #include <spdlog/spdlog.h>
-#include "core/math/bitmanip/strings.hpp"
 #include "core/resources/tar_filesystem_provider.hpp"
+#include "core/text/ascii.hpp"
+#include "core/text/numbers.hpp"
 
 extern "C" {
 extern const u8 *const pepp_about_tar_zst_data;

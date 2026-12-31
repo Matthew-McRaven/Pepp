@@ -22,7 +22,7 @@
 #include "core/arch/pepx/uarch/pep9.hpp"
 #include "core/langs/ucode/parser.hpp"
 #include "core/langs/ucode/str.hpp"
-#include "core/math/bitmanip/strings.hpp"
+#include "core/text/ascii.hpp"
 
 MicroAsmTask::MicroAsmTask(int ed, std::string in, int busWidth) : ed(ed), busWidth(busWidth), in(in) {}
 
