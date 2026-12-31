@@ -2,6 +2,7 @@
 
 //  Qt Classes
 #include <QAbstractListModel>
+#include <QString>
 #include <Qt>
 #include <QtQml/qqmlregistration.h> // Required header for QML_ELEMENT
 #include <QtQmlIntegration>
@@ -35,7 +36,7 @@ public:
   Q_ENUM(PinType)
 };
 
-class BlueprintPinModel : public QAbstractListModel {
+class BluePrintPinModel : public QAbstractListModel {
   Q_OBJECT
   QML_ELEMENT
 
@@ -58,7 +59,7 @@ public:
   };
   Q_ENUM(Role)
 
-  explicit BlueprintPinModel(QObject *parent = nullptr);
+  explicit BluePrintPinModel(QObject *parent = nullptr);
 
   // Basic functionality:
   int rowCount(const QModelIndex &parent = QModelIndex()) const override;

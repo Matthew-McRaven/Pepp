@@ -1,12 +1,12 @@
-#include "BlueprintPinModel.hpp"
+#include "blueprintpinmodel.hpp"
 #include <QImage>
 #include <QPixmap>
 
-BlueprintPinModel::BlueprintPinModel(QObject *parent) : QAbstractListModel(parent) {}
+BluePrintPinModel::BluePrintPinModel(QObject *parent) : QAbstractListModel(parent) {}
 
-int BlueprintPinModel::rowCount(const QModelIndex &parent) const { return _rows; }
+int BluePrintPinModel::rowCount(const QModelIndex &parent) const { return _rows; }
 
-QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
+QVariant BluePrintPinModel::data(const QModelIndex &index, int role) const {
   const int row = index.row();
   if (!index.isValid() || row < 0 || row >= _rows) return {};
 
@@ -35,7 +35,7 @@ QVariant BlueprintPinModel::data(const QModelIndex &index, int role) const {
   return {};
 }
 
-QHash<int, QByteArray> BlueprintPinModel::roleNames() const {
+QHash<int, QByteArray> BluePrintPinModel::roleNames() const {
   return {
       {Role::Name, "name"},         {Role::Id, "id"},           {Role::ParentId, "parentId"},
       {Role::GlobalId, "globalId"}, {Role::PinType, "pinType"}, {Role::PinDirection, "pinDirection"},
@@ -43,7 +43,7 @@ QHash<int, QByteArray> BlueprintPinModel::roleNames() const {
   };
 }
 
-bool BlueprintPinModel::setData(const QModelIndex &index, const QVariant &value, int role) {
+bool BluePrintPinModel::setData(const QModelIndex &index, const QVariant &value, int role) {
   if (!index.isValid()) return {};
 
   // const int row = index.row();
@@ -59,14 +59,14 @@ bool BlueprintPinModel::setData(const QModelIndex &index, const QVariant &value,
 
   return true;
 }
-Qt::ItemFlags BlueprintPinModel::flags(const QModelIndex &index) const {
+Qt::ItemFlags BluePrintPinModel::flags(const QModelIndex &index) const {
   if (!index.isValid()) return Qt::NoItemFlags;
 
   return Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable;
 }
 
-const QModelIndex BlueprintPinModel::currentIndex() const { return _current; }
-void BlueprintPinModel::setCurrentIndex(const QModelIndex index) {
+const QModelIndex BluePrintPinModel::currentIndex() const { return _current; }
+void BluePrintPinModel::setCurrentIndex(const QModelIndex index) {
   if (index != _current) {
     //  Remove old selection
     clearSelected();
@@ -83,7 +83,7 @@ void BlueprintPinModel::setCurrentIndex(const QModelIndex index) {
 }
 
 // --- Remove Row ---
-void BlueprintPinModel::clearSelected() {
+void BluePrintPinModel::clearSelected() {
 
   const QModelIndex oldIndex = _current;
   _current = QModelIndex();
@@ -94,7 +94,7 @@ void BlueprintPinModel::clearSelected() {
     emit dataChanged(oldIndex, oldIndex);
 }
 
-void BlueprintPinModel::setRows(const int rows) {
+void BluePrintPinModel::setRows(const int rows) {
   if (rows < 0) return;
 
   beginResetModel();
@@ -103,7 +103,7 @@ void BlueprintPinModel::setRows(const int rows) {
   endResetModel();
 }
 
-void BlueprintPinModel::toggleSelected(const int row) {
+void BluePrintPinModel::toggleSelected(const int row) {
   if (_pins.contains(row)) {
     //  If pin exists, remove it
     removeRowAt(row);
@@ -113,7 +113,7 @@ void BlueprintPinModel::toggleSelected(const int row) {
   }
 }
 
-void BlueprintPinModel::insertRowAt(const int row, const QString &value) {
+void BluePrintPinModel::insertRowAt(const int row, const QString &value) {
   if (row < 0 || row >= _rows) return;
 
   //  Create default name, value is missing.
@@ -127,7 +127,7 @@ void BlueprintPinModel::insertRowAt(const int row, const QString &value) {
 }
 
 // --- Remove Row ---
-void BlueprintPinModel::removeRowAt(const int row) {
+void BluePrintPinModel::removeRowAt(const int row) {
   if (!_pins.contains(row)) return;
 
   _pins.erase(row);
@@ -137,7 +137,7 @@ void BlueprintPinModel::removeRowAt(const int row) {
   emit dataChanged(index, index);
 }
 
-/*void BlueprintPinModel::setBlueprint(u32 blueprint) {
+/*void BluePrintPinModel::setBlueprint(u32 blueprint) {
   if (_blueprintGroupId.value != blueprint) {
 
     _blueprintGroupId.value = blueprint;

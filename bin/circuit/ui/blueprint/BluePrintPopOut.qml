@@ -14,7 +14,7 @@ Item {
     property int colGridWidth: 5
     property string gateType: "qrc:/xor"
 
-    BlueprintPinModel {
+    BluePrintPinModel {
         id: pinModel
     }
 
