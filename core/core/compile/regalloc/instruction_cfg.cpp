@@ -38,7 +38,7 @@ InstructionCFG build_instruction_cfg(const tac::Function &fn) {
     for (const tac::Block *successor : tac::successor_blocks(fn, block->terminator))
       edges.emplace_back(terminator_vertex, first_vertices[successor->id]);
   }
-  bts::VecGraph<u32> graph(points.size(), edges);
+  bts::RaggedArray<u32> graph(points.size(), edges);
   return {std::move(points), std::move(graph)};
 }
 

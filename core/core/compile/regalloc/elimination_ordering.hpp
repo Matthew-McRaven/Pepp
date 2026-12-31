@@ -17,7 +17,7 @@
 #pragma once
 
 #include <vector>
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::regalloc {
@@ -26,6 +26,6 @@ namespace pepp::tc::regalloc {
 // "All Structured Programs have Small Tree-Width and Good Register Allocation", Appendix A). Vertices must follow
 // layout order, since the heuristic skips an edge from vertex i to i + 1 as falling through. Every edge must target a
 // vertex.
-std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg);
+std::vector<u32> thorup_elimination_ordering(const bts::RaggedArray<u32> &cfg);
 
 } // namespace pepp::tc::regalloc

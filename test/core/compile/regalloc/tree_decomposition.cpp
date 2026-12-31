@@ -30,7 +30,7 @@ using Node = pepp::tc::regalloc::TreeDecomposition::Node;
 
 bool holds(const Node &node, u32 vertex) { return std::ranges::binary_search(node.bag, vertex); }
 
-void check_decomposition(const pepp::bts::VecGraph<u32> &cfg, const std::vector<Node> &nodes) {
+void check_decomposition(const pepp::bts::RaggedArray<u32> &cfg, const std::vector<Node> &nodes) {
   REQUIRE_FALSE(nodes.empty());
   CHECK(nodes.front().bag.empty());
 
@@ -47,7 +47,7 @@ void check_decomposition(const pepp::bts::VecGraph<u32> &cfg, const std::vector<
   CHECK(parent_counts == expected_counts);
 
   for (u32 from = 0; from < cfg.size(); ++from)
-    for (const u32 to : cfg.successors(from))
+    for (const u32 to : cfg[from])
       CHECK(std::ranges::any_of(nodes, [&](const Node &node) { return holds(node, from) && holds(node, to); }));
 
   // The nodes holding a vertex form a forest of (nodes - edges) trees, so they are connected if that count is 1.
@@ -87,7 +87,7 @@ TEST_CASE("Tree decomposition", "[scope:core][scope:core.compile][kind:unit][arc
 
   // A while inside a do-while, whose ordering depends on both sets of maximal chains.
   const std::array<std::pair<u32, u32>, 7> nested_loops{{{0, 1}, {1, 2}, {1, 4}, {2, 3}, {3, 1}, {4, 0}, {4, 5}}};
-  const pepp::bts::VecGraph<u32> cfg(6, nested_loops);
+  const pepp::bts::RaggedArray<u32> cfg(6, nested_loops);
   const std::vector<u32> ordering = thorup_elimination_ordering(cfg);
   CHECK(ordering == std::vector<u32>{2, 3, 1, 0, 4, 5});
   const TreeDecomposition tree = build_tree_decomposition(cfg, ordering);

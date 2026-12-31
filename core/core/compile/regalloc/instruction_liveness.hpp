@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/compile/ir_tac/analysis/liveness.hpp"
 #include "core/compile/ir_tac/function.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::regalloc {
@@ -42,9 +42,9 @@ private:
   // terminators in layout order.
   std::vector<u32> _first_positions;
   // Indexed by position.
-  bts::VecGraph<tac::TmpID> _live_after;
+  bts::RaggedArray<tac::TmpID> _live_after;
   // Indexed by Block::id.
-  bts::VecGraph<tac::TmpID> _live_in;
+  bts::RaggedArray<tac::TmpID> _live_in;
 };
 
 } // namespace pepp::tc::regalloc

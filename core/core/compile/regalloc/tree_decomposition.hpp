@@ -18,7 +18,7 @@
 
 #include <span>
 #include <vector>
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::regalloc {
@@ -37,7 +37,7 @@ struct TreeDecomposition {
 };
 
 // The ordering must list every vertex of the graph once.
-TreeDecomposition build_tree_decomposition(const bts::VecGraph<u32> &cfg, std::span<const u32> elimination_ordering);
+TreeDecomposition build_tree_decomposition(const bts::RaggedArray<u32> &cfg, std::span<const u32> elimination_ordering);
 
 // Returns an equivalent nice tree decomposition (Krause, "Optimal Register Allocation in Polynomial Time", CC 2013,
 // Definition 5). A leaf has an empty bag, an introduce node adds a vertex to its child's bag, a forget node drops one,

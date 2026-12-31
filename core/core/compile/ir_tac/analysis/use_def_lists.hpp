@@ -19,7 +19,7 @@
 #include <span>
 #include <vector>
 #include "core/compile/ir_tac/function.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::tac {
@@ -66,7 +66,7 @@ private:
   // Indexed by TmpID.
   std::vector<DefInfo> _defs;
   // Indexed by TmpID.
-  bts::VecGraph<Use> _uses;
+  bts::RaggedArray<Use> _uses;
 };
 
 } // namespace pepp::tc::tac

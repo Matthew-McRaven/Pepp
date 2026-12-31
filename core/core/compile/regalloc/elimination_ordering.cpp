@@ -31,17 +31,16 @@
 namespace pepp::tc::regalloc {
 
 namespace {
-// Thorup's algorithm E. Takes the highest target or neighbor of each vertex, or the vertex itself, and returns a graph
-// with an edge from the last vertex of each maximal chain to its first.
-bts::VecGraph<u32> maximal_chains(std::span<const u32> highest) {
+// Thorup's algorithm E. Returns the first vertices of the maximal chains, indexed by their last vertex.
+bts::RaggedArray<u32> maximal_chains(std::span<const u32> highest) {
   struct Chain {
     u32 first, last;
   };
   // A stack of the open chains. The bottom one is a sentinel ending past the last vertex, so no vertex closes it.
   std::vector<Chain> chains{{0, static_cast<u32>(highest.size())}};
-  std::vector<std::pair<u32, u32>> edges;
+  std::vector<std::pair<u32, u32>> closed;
   const auto close = [&] {
-    edges.emplace_back(chains.back().last, chains.back().first);
+    closed.emplace_back(chains.back().last, chains.back().first);
     chains.pop_back();
   };
   for (u32 vertex = 0; vertex < highest.size(); ++vertex)
@@ -57,12 +56,12 @@ bts::VecGraph<u32> maximal_chains(std::span<const u32> highest) {
     }
   // Close the chains still open, since each is maximal too. Thorup's paper omits this step.
   while (chains.size() > 1) close();
-  return bts::VecGraph<u32>(highest.size(), edges);
+  return bts::RaggedArray<u32>(highest.size(), closed);
 }
 
 // Thorup's algorithm D. Visits the vertices from the last to the first, listing each and then the first vertex of every
 // maximal chain ending there. Lists each vertex once.
-std::vector<u32> reverse_elimination_ordering(const bts::VecGraph<u32> &both, const bts::VecGraph<u32> &jumps) {
+std::vector<u32> reverse_elimination_ordering(const bts::RaggedArray<u32> &both, const bts::RaggedArray<u32> &jumps) {
   std::vector<u32> ret;
   std::vector<bool> listed(both.size());
   const auto list = [&](u32 vertex) {
@@ -72,21 +71,21 @@ std::vector<u32> reverse_elimination_ordering(const bts::VecGraph<u32> &both, co
   };
   for (u32 vertex = static_cast<u32>(both.size()); vertex-- > 0;) {
     list(vertex);
-    for (const u32 first : both.successors(vertex)) list(first);
-    for (const u32 first : jumps.successors(vertex)) list(first);
+    for (const u32 first : both[vertex]) list(first);
+    for (const u32 first : jumps[vertex]) list(first);
   }
   return ret;
 }
 } // namespace
 
-std::vector<u32> thorup_elimination_ordering(const bts::VecGraph<u32> &cfg) {
+std::vector<u32> thorup_elimination_ordering(const bts::RaggedArray<u32> &cfg) {
   // Indexed by vertex. The highest target of the vertex's forward jumps, or the vertex itself.
   std::vector<u32> jumps(cfg.size());
   std::iota(jumps.begin(), jumps.end(), u32{0});
   // The highest vertex that a jump in either direction joins to the vertex, or the vertex itself.
   std::vector<u32> both = jumps;
   for (u32 from = 0; from < cfg.size(); ++from)
-    for (const u32 to : cfg.successors(from))
+    for (const u32 to : cfg[from])
       if (to != from + 1) {
         both.at(to) = std::max(both.at(to), from);
         both[from] = std::max(both[from], to);

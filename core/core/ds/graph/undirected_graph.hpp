@@ -24,7 +24,7 @@
 
 namespace pepp::bts {
 
-// An undirected graph over nodes numbered from zero. Takes edges one at a time, unlike VecGraph.
+// An undirected graph over nodes numbered from zero.
 class UndirectedGraph {
 public:
   explicit UndirectedGraph(std::size_t nodes) : _neighbors(nodes) {}

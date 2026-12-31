@@ -21,7 +21,7 @@
 #include <vector>
 #include "core/compile/ir_tac/function.hpp"
 #include "core/ds/dynamic_bitset.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 
 namespace pepp::tc::tac {
 
@@ -79,8 +79,8 @@ public:
   u32 rpo_number(const Block *block) const;
 
 private:
-  // Indexed by Block::id. Each edge points from a block to a predecessor.
-  bts::VecGraph<Block *> _preds;
+  // Indexed by Block::id.
+  bts::RaggedArray<Block *> _preds;
   // Indexed by Block::id.
   std::vector<u32> _rpo_numbers;
 };

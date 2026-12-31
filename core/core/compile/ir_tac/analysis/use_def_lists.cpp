@@ -44,7 +44,7 @@
 namespace pepp::tc::tac {
 
 UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
-  std::vector<std::pair<u32, Use>> edges;
+  std::vector<std::pair<u32, Use>> uses;
   for (const Block *block : fn.blocks) {
     const auto define = [&](u32 tmp, const Ins *ins) {
       DefInfo &info = _defs.at(tmp);
@@ -53,7 +53,7 @@ UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
       info.ins = ins;
     };
     const auto add_use = [&](Ref ref, UseKind kind, u32 index) {
-      if (ref.is_tmp()) edges.emplace_back(ref.index, Use{kind, {block, index}});
+      if (ref.is_tmp()) uses.emplace_back(ref.index, Use{kind, {block, index}});
     };
 
     for (const TmpID param : block->params) define(param.value, nullptr);
@@ -67,7 +67,7 @@ UseDefLists::UseDefLists(const Function &fn) : _defs(fn.tmps.size()) {
     for (const BlockCall &successor : block->terminator.successors)
       for (const Ref arg : successor.args) add_use(arg, UseKind::SuccessorArgument, terminator_index);
   }
-  _uses = bts::VecGraph<Use>(fn.tmps.size(), edges);
+  _uses = bts::RaggedArray<Use>(fn.tmps.size(), uses);
 }
 
 u32 UseDefLists::def_count(TmpID tmp) const { return _defs.at(tmp.value).count; }
@@ -76,6 +76,6 @@ const Block *UseDefLists::def_block(TmpID tmp) const { return _defs.at(tmp.value
 
 const Ins *UseDefLists::def_ins(TmpID tmp) const { return _defs.at(tmp.value).ins; }
 
-std::span<const Use> UseDefLists::uses(TmpID tmp) const { return _uses.successors(tmp.value); }
+std::span<const Use> UseDefLists::uses(TmpID tmp) const { return _uses[tmp.value]; }
 
 } // namespace pepp::tc::tac

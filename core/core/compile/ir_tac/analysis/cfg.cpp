@@ -139,10 +139,10 @@ ControlFlowGraph::ControlFlowGraph(const Function &fn) : rpo(post_order(fn)), _r
   std::vector<std::pair<u32, Block *>> edges;
   for (Block *block : fn.blocks)
     for (const Block *to : unique_successors(fn, block->terminator)) edges.emplace_back(to->id, block);
-  _preds = bts::VecGraph<Block *>(fn.blocks.size(), edges);
+  _preds = bts::RaggedArray<Block *>(fn.blocks.size(), edges);
 }
 
-std::span<Block *const> ControlFlowGraph::preds(const Block *block) const { return _preds.successors(block->id); }
+std::span<Block *const> ControlFlowGraph::preds(const Block *block) const { return _preds[block->id]; }
 
 std::vector<IncomingEdge> ControlFlowGraph::incoming_edges(const Block *block) const {
   std::vector<IncomingEdge> ret;

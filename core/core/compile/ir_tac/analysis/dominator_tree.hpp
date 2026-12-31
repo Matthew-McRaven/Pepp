@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/compile/ir_tac/analysis/cfg.hpp"
 #include "core/compile/ir_tac/function.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 
 namespace pepp::tc::tac {
 
@@ -55,8 +55,8 @@ private:
 
   // Indexed by Block::id.
   std::vector<DominatorTreeNode> _nodes;
-  // Indexed by Block::id. Each edge points from a block to a child.
-  bts::VecGraph<Block *> _children;
+  // Indexed by Block::id.
+  bts::RaggedArray<Block *> _children;
 };
 
 } // namespace pepp::tc::tac

@@ -53,7 +53,7 @@ TEST_CASE("Instruction control flow graph", "[scope:core][scope:core.compile][ki
   REQUIRE(cfg.graph.size() == expected.size());
   REQUIRE(cfg.points.size() == expected.size());
   for (u32 vertex = 0; vertex < expected.size(); ++vertex)
-    CHECK(std::ranges::equal(cfg.graph.successors(vertex), expected[vertex]));
+    CHECK(std::ranges::equal(cfg.graph[vertex], expected[vertex]));
 
   const tac::Block *loop = fn.blocks[1];
   CHECK(cfg.points[2] == tac::ProgramPoint{loop, 0});

@@ -65,7 +65,7 @@ TEST_CASE("Conflict graph", "[scope:core][scope:core.compile][kind:unit][arch:*]
   const std::vector<std::vector<u32>> alive{{0, 1, 2}, {2, 3}, {2, 3}, {2, 3}, {2, 3, 4}, {2, 3, 4},
                                             {2, 4, 5}, {5},    {5},    {5},    {5}};
   for (u32 vertex = 0; vertex < alive.size(); ++vertex)
-    CHECK(std::ranges::equal(conflicts.alive.successors(vertex), alive[vertex]));
+    CHECK(std::ranges::equal(conflicts.alive[vertex], alive[vertex]));
 
   // %a and %b conflict on entry. %u conflicts with %w at its second write, which nothing reads.
   const std::vector<std::vector<u32>> neighbors{{1}, {0}, {3, 4}, {2, 4}, {2, 3}, {}};
@@ -92,7 +92,7 @@ define @f() {
 )",
                                                cmp_module, sources);
   const regalloc::ConflictGraph cmp_conflicts = build_conflicts(cmp_fn);
-  CHECK(std::ranges::equal(cmp_conflicts.alive.successors(3), std::vector<u32>{0, 1}));
+  CHECK(std::ranges::equal(cmp_conflicts.alive[3], std::vector<u32>{0, 1}));
   CHECK(std::ranges::equal(cmp_conflicts.graph.neighbors(0), std::vector<u32>{1}));
 
   // Wide temporaries have no variables, so pass them directly. %a, %b, %s and %t are TmpIDs 1 to 4, listed with %s

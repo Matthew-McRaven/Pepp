@@ -20,7 +20,7 @@
 #include "core/compile/ir_tac/analysis/cfg.hpp"
 #include "core/compile/ir_tac/analysis/dominator_tree.hpp"
 #include "core/compile/ir_tac/function.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 
 namespace pepp::tc::tac {
 
@@ -34,8 +34,8 @@ public:
   std::span<Block *const> find(const Block *block) const;
 
 private:
-  // Indexed by Block::id. Each edge points from a block to a member of its frontier.
-  bts::VecGraph<Block *> _frontiers;
+  // Indexed by Block::id.
+  bts::RaggedArray<Block *> _frontiers;
 };
 
 } // namespace pepp::tc::tac

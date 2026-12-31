@@ -185,9 +185,9 @@ MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::o
     if (mentioned.contains(label->name)) graph.blocks[block].has_unknown_predecessors = true;
 
   bts::sort_unique(graph.edges);
-  _successors = bts::VecGraph<u32>(graph.blocks.size(), graph.edges);
+  _successors = bts::RaggedArray<u32>(graph.blocks.size(), graph.edges);
   for (auto &[from, to] : graph.edges) std::swap(from, to);
-  _predecessors = bts::VecGraph<u32>(graph.blocks.size(), graph.edges);
+  _predecessors = bts::RaggedArray<u32>(graph.blocks.size(), graph.edges);
   for (const u32 block : graph.blocks_after_data)
     if (predecessors(block).empty()) graph.blocks[block].has_unknown_predecessors = true;
   _blocks = std::move(graph.blocks);
@@ -196,9 +196,9 @@ MachineCFG::MachineCFG(std::span<MachineIR *const> lines, std::span<const std::o
 
 std::span<const MachineBlock> MachineCFG::blocks() const { return _blocks; }
 
-std::span<const u32> MachineCFG::successors(u32 block) const { return _successors.successors(block); }
+std::span<const u32> MachineCFG::successors(u32 block) const { return _successors[block]; }
 
-std::span<const u32> MachineCFG::predecessors(u32 block) const { return _predecessors.successors(block); }
+std::span<const u32> MachineCFG::predecessors(u32 block) const { return _predecessors[block]; }
 
 std::optional<u32> MachineCFG::find_block(const core::symbol::Entry *label) const {
   const auto block = _blocks_by_label.find(label);

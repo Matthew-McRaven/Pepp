@@ -52,7 +52,7 @@ std::vector<std::optional<u32>> tmp_positions(const tac::Function &fn, std::span
   return ret;
 }
 
-void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive, std::size_t variable_count) {
+void check_connected(const InstructionCFG &cfg, const bts::RaggedArray<u32> &alive, std::size_t variable_count) {
   // Indexed by vertex. The position of its first variable, counting the variables of all vertices in order.
   std::vector<u32> first_entries(cfg.graph.size());
   // Indexed by variable. The number of disjoint sets holding its entries.
@@ -60,16 +60,16 @@ void check_connected(const InstructionCFG &cfg, const bts::VecGraph<u32> &alive,
   u32 entry_count = 0;
   for (u32 vertex = 0; vertex < cfg.graph.size(); ++vertex) {
     first_entries[vertex] = entry_count;
-    const std::span<const u32> row = alive.successors(vertex);
+    const std::span<const u32> row = alive[vertex];
     entry_count += static_cast<u32>(row.size());
     for (const u32 variable : row) ++set_counts[variable];
   }
 
   bts::DisjointSet sets(entry_count);
   for (u32 from = 0; from < cfg.graph.size(); ++from) {
-    const std::span<const u32> from_row = alive.successors(from);
-    for (const u32 to : cfg.graph.successors(from)) {
-      const std::span<const u32> to_row = alive.successors(to);
+    const std::span<const u32> from_row = alive[from];
+    for (const u32 to : cfg.graph[from]) {
+      const std::span<const u32> to_row = alive[to];
       // The rows are sorted, so one merge pass finds the variables alive at both ends of the edge.
       for (u32 i = 0, j = 0; i < from_row.size() && j < to_row.size();) {
         if (from_row[i] < to_row[j]) ++i;
@@ -176,7 +176,7 @@ ConflictGraph build_conflict_graph(const tac::Function &fn, const InstructionCFG
     for (const u32 variable : point_variables) alive.emplace_back(vertex, variable);
   }
 
-  ConflictGraph ret{std::move(tmps), bts::VecGraph<u32>(cfg.points.size(), alive), std::move(graph)};
+  ConflictGraph ret{std::move(tmps), bts::RaggedArray<u32>(cfg.points.size(), alive), std::move(graph)};
   check_connected(cfg, ret.alive, ret.tmps.size());
   return ret;
 }

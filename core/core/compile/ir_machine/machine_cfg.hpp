@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 #include "core/compile/ir_machine/line_base.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 #include "core/langs/asmb/instruction.hpp"
 #include "core/math/geom/interval.hpp"
@@ -89,7 +89,7 @@ private:
   MachineCFG(std::span<MachineIR *const> lines, std::span<const std::optional<LineControlFlow>> flows);
 
   std::vector<MachineBlock> _blocks;
-  bts::VecGraph<u32> _successors, _predecessors;
+  bts::RaggedArray<u32> _successors, _predecessors;
   std::unordered_map<const core::symbol::Entry *, u32> _blocks_by_label;
 };
 

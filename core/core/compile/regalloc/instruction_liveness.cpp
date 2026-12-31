@@ -24,14 +24,14 @@ namespace pepp::tc::regalloc {
 InstructionLiveness::InstructionLiveness(const tac::Function &fn, const tac::Liveness &liveness)
     : _first_positions(fn.blocks.size()) {
   u32 position_count = 0;
-  std::vector<std::pair<u32, tac::TmpID>> edges, entry_edges;
+  std::vector<std::pair<u32, tac::TmpID>> live_after, live_in;
   for (const tac::Block *block : fn.blocks) {
     _first_positions[block->id] = position_count;
     const auto terminator_index = static_cast<u32>(block->ins.size());
     bts::DynamicBitset live = liveness.live_out(block);
     const auto record = [&](u32 index) {
       for (const std::size_t tmp : live.set_bits())
-        edges.emplace_back(position_count + index, tac::TmpID{static_cast<u32>(tmp)});
+        live_after.emplace_back(position_count + index, tac::TmpID{static_cast<u32>(tmp)});
     };
 
     record(terminator_index);
@@ -48,19 +48,17 @@ InstructionLiveness::InstructionLiveness(const tac::Function &fn, const tac::Liv
       });
     }
     for (const std::size_t tmp : liveness.live_in(block).set_bits())
-      entry_edges.emplace_back(block->id, tac::TmpID{static_cast<u32>(tmp)});
+      live_in.emplace_back(block->id, tac::TmpID{static_cast<u32>(tmp)});
     position_count += terminator_index + 1;
   }
-  _live_after = bts::VecGraph<tac::TmpID>(position_count, edges);
-  _live_in = bts::VecGraph<tac::TmpID>(static_cast<u32>(fn.blocks.size()), entry_edges);
+  _live_after = bts::RaggedArray<tac::TmpID>(position_count, live_after);
+  _live_in = bts::RaggedArray<tac::TmpID>(static_cast<u32>(fn.blocks.size()), live_in);
 }
 
 std::span<const tac::TmpID> InstructionLiveness::live_after(tac::ProgramPoint point) const {
-  return _live_after.successors(_first_positions.at(point.block->id) + point.index);
+  return _live_after[_first_positions.at(point.block->id) + point.index];
 }
 
-std::span<const tac::TmpID> InstructionLiveness::live_in(const tac::Block &block) const {
-  return _live_in.successors(block.id);
-}
+std::span<const tac::TmpID> InstructionLiveness::live_in(const tac::Block &block) const { return _live_in[block.id]; }
 
 } // namespace pepp::tc::regalloc

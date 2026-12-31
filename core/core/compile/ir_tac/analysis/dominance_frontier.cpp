@@ -44,7 +44,7 @@
 namespace pepp::tc::tac {
 
 DominanceFrontier::DominanceFrontier(const Function &fn, const ControlFlowGraph &cfg, const DominatorTree &tree) {
-  std::vector<std::pair<u32, Block *>> edges;
+  std::vector<std::pair<u32, Block *>> frontiers;
   // The last block added to each frontier, indexed by Block::id.
   std::vector<const Block *> added(fn.blocks.size(), nullptr);
   for (Block *block : fn.blocks)
@@ -53,12 +53,12 @@ DominanceFrontier::DominanceFrontier(const Function &fn, const ControlFlowGraph 
       // frontier and to each frontier above it.
       for (const Block *runner = pred; added[runner->id] != block && !tree.properly_dominates(runner, block);
            runner = tree.idom(runner)) {
-        edges.emplace_back(runner->id, block);
+        frontiers.emplace_back(runner->id, block);
         added[runner->id] = block;
       }
-  _frontiers = bts::VecGraph<Block *>(fn.blocks.size(), edges);
+  _frontiers = bts::RaggedArray<Block *>(fn.blocks.size(), frontiers);
 }
 
-std::span<Block *const> DominanceFrontier::find(const Block *block) const { return _frontiers.successors(block->id); }
+std::span<Block *const> DominanceFrontier::find(const Block *block) const { return _frontiers[block->id]; }
 
 } // namespace pepp::tc::tac

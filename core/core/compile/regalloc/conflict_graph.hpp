@@ -25,7 +25,7 @@
 #include "core/compile/regalloc/instruction_cfg.hpp"
 #include "core/compile/regalloc/instruction_liveness.hpp"
 #include "core/ds/graph/undirected_graph.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::regalloc {
@@ -36,7 +36,7 @@ struct ConflictGraph {
   // Indexed by variable, in increasing order.
   std::vector<tac::TmpID> tmps;
   // Indexed by InstructionCFG vertex. The variables alive after it, read or written by it, in increasing order.
-  bts::VecGraph<u32> alive;
+  bts::RaggedArray<u32> alive;
   // An edge joins two variables that cannot share a register.
   bts::UndirectedGraph graph;
 };

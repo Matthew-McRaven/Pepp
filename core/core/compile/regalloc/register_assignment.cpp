@@ -209,7 +209,7 @@ void drop_worst_assignments(AssignmentList &list, std::size_t max_kept, Spare &s
 // Sets the vector to the variables alive at some vertex of the bag, in increasing order.
 void set_bag_variables(std::vector<u32> &variables, const ConflictGraph &conflicts, std::span<const u32> bag) {
   variables.clear();
-  for (const u32 vertex : bag) std::ranges::copy(conflicts.alive.successors(vertex), std::back_inserter(variables));
+  for (const u32 vertex : bag) std::ranges::copy(conflicts.alive[vertex], std::back_inserter(variables));
   bts::sort_unique(variables);
 }
 
@@ -219,7 +219,7 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
                std::size_t max_assignments, Spare &spare) {
   // Adding a variable multiplies the number of candidates by at most this, one for memory and one for each register.
   const std::size_t growth = register_count + std::size_t{1};
-  for (const u32 variable : conflicts.alive.successors(vertex)) {
+  for (const u32 variable : conflicts.alive[vertex]) {
     if (std::ranges::binary_search(list.variables, variable)) continue;
     if (list.size * growth > max_assignments)
       drop_worst_assignments(list, std::max<std::size_t>(1, max_assignments / growth), spare);
@@ -244,7 +244,7 @@ void introduce(AssignmentList &list, u32 vertex, std::size_t position, const Con
 
   // Compute the cost here, so that later introductions copy only valid candidates. The cost must depend only on the
   // registers of the variables alive at the vertex, so candidates that agree on those registers share one call.
-  const std::span<const u32> alive = conflicts.alive.successors(vertex);
+  const std::span<const u32> alive = conflicts.alive[vertex];
   find_columns(spare.columns, alive, list.variables);
   const auto differs = [&](std::size_t a, std::size_t b) {
     return compare_registers(list.register_row(a), list.register_row(b), spare.columns) != 0;

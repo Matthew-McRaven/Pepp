@@ -45,7 +45,7 @@
 namespace pepp::tc::tac {
 
 LoopInfo::LoopInfo(const Function &fn, const ControlFlowGraph &cfg) : _weights(fn.blocks.size(), 1) {
-  std::vector<std::pair<u32, Block *>> edges;
+  std::vector<std::pair<u32, Block *>> members;
   // Indexed by Block::id. Each entry is the header of the last loop found to contain the block.
   std::vector<const Block *> marked(fn.blocks.size(), nullptr);
   std::vector<const Block *> work;
@@ -66,15 +66,15 @@ LoopInfo::LoopInfo(const Function &fn, const ControlFlowGraph &cfg) : _weights(f
     if (heads_loop)
       for (Block *block : fn.blocks)
         if (marked[block->id] == header) {
-          edges.emplace_back(header->id, block);
+          members.emplace_back(header->id, block);
           // Saturate, since a 20th nested loop overflows u64.
           _weights[block->id] = std::min(_weights[block->id], std::numeric_limits<u64>::max() / 10) * 10;
         }
   }
-  _blocks = bts::VecGraph<Block *>(fn.blocks.size(), edges);
+  _blocks = bts::RaggedArray<Block *>(fn.blocks.size(), members);
 }
 
-std::span<Block *const> LoopInfo::blocks(const Block *header) const { return _blocks.successors(header->id); }
+std::span<Block *const> LoopInfo::blocks(const Block *header) const { return _blocks[header->id]; }
 
 u64 LoopInfo::loop_weight(const Block *block) const { return _weights.at(block->id); }
 

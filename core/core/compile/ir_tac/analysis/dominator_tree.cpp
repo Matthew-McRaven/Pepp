@@ -124,15 +124,15 @@ DominatorTree::DominatorTree(const Function &fn, const ControlFlowGraph &cfg) : 
     next_preorders[block->id] = child.preorder + 1;
   }
 
-  std::vector<std::pair<u32, Block *>> edges;
+  std::vector<std::pair<u32, Block *>> children;
   for (Block *block : fn.blocks)
-    if (const Block *parent = node(block).idom) edges.emplace_back(parent->id, block);
-  _children = bts::VecGraph<Block *>(fn.blocks.size(), edges);
+    if (const Block *parent = node(block).idom) children.emplace_back(parent->id, block);
+  _children = bts::RaggedArray<Block *>(fn.blocks.size(), children);
 }
 
 Block *DominatorTree::idom(const Block *block) const { return node(block).idom; }
 
-std::span<Block *const> DominatorTree::children(const Block *block) const { return _children.successors(block->id); }
+std::span<Block *const> DominatorTree::children(const Block *block) const { return _children[block->id]; }
 
 u32 DominatorTree::level(const Block *block) const { return node(block).level; }
 

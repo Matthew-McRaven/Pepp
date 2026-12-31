@@ -19,7 +19,7 @@
 #include <span>
 #include <unordered_map>
 #include "core/compile/ir_tac/module.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::tac {
@@ -36,7 +36,7 @@ public:
   std::size_t component_count() const noexcept { return _components.size(); }
   // Returns one strongly connected component. A call between components goes from the higher index to the lower, so
   // visit indices in ascending order to reach callees first.
-  std::span<Function *const> component(u32 index) const { return _components.successors(index); }
+  std::span<Function *const> component(u32 index) const { return _components[index]; }
   // Returns null for an instruction other than a direct call, or if the Module lacks the callee's body.
   Function *direct_callee(const Function &caller, const Ins &ins) const;
 
@@ -63,8 +63,8 @@ private:
 
   // Keyed by Function::name.
   std::unordered_map<bts::StringID, CallGraphNode, bts::handle_hash<bts::StringID>> _nodes;
-  // Each edge points from a component to one of its functions.
-  bts::VecGraph<Function *> _components;
+  // Indexed by component number.
+  bts::RaggedArray<Function *> _components;
 };
 
 } // namespace pepp::tc::tac

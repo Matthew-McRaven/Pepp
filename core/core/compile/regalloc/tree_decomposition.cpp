@@ -33,10 +33,11 @@
 
 namespace pepp::tc::regalloc {
 
-TreeDecomposition build_tree_decomposition(const bts::VecGraph<u32> &cfg, std::span<const u32> elimination_ordering) {
+TreeDecomposition build_tree_decomposition(const bts::RaggedArray<u32> &cfg,
+                                           std::span<const u32> elimination_ordering) {
   bts::UndirectedGraph graph(cfg.size());
   for (u32 from = 0; from < cfg.size(); ++from)
-    for (const u32 to : cfg.successors(from)) graph.add_edge(from, to);
+    for (const u32 to : cfg[from]) graph.add_edge(from, to);
 
   // Indexed by vertex. The neighbors eliminated after the vertex.
   std::vector<std::vector<u32>> later_neighbors(cfg.size());

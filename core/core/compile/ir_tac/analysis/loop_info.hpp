@@ -20,7 +20,7 @@
 #include <vector>
 #include "core/compile/ir_tac/analysis/cfg.hpp"
 #include "core/compile/ir_tac/function.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::tac {
@@ -40,8 +40,8 @@ public:
   void sort_by_weight(std::span<Block *> blocks) const;
 
 private:
-  // Indexed by Block::id. Each edge points from a header to a block of its loop.
-  bts::VecGraph<Block *> _blocks;
+  // Indexed by the Block::id of a header. The blocks of its loop.
+  bts::RaggedArray<Block *> _blocks;
   // Indexed by Block::id.
   std::vector<u64> _weights;
 };

@@ -19,7 +19,7 @@
 #include <vector>
 #include "core/compile/ir_tac/block.hpp"
 #include "core/compile/ir_tac/function.hpp"
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::tc::regalloc {
@@ -30,7 +30,7 @@ struct InstructionCFG {
   // Indexed by vertex. The instruction or terminator at the vertex.
   std::vector<tac::ProgramPoint> points;
   // The successors of each vertex.
-  bts::VecGraph<u32> graph;
+  bts::RaggedArray<u32> graph;
 };
 
 // Keeps duplicate edges. Throws std::logic_error if a successor is outside the function.

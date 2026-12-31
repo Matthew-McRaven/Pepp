@@ -69,18 +69,18 @@ CallGraph::CallGraph(const Module &module) {
   }
   for_each_address_use(module.data, mark_address_taken);
 
-  const bts::VecGraph<u32> calls(module.functions.size(), edges);
-  const bts::VecGraph<u32> components = bts::strongly_connected_components(calls);
+  const bts::RaggedArray<u32> calls(module.functions.size(), edges);
+  const bts::RaggedArray<u32> components = bts::strongly_connected_components(calls);
   std::vector<std::pair<u32, Function *>> members;
   for (u32 component = 0; component < components.size(); ++component) {
-    const std::span<const u32> indices = components.successors(component);
+    const std::span<const u32> indices = components[component];
     for (const u32 index : indices) {
       Function &fn = *module.functions[index];
       members.emplace_back(component, &fn);
-      _nodes.at(fn.name).recursive = indices.size() > 1 || std::ranges::contains(calls.successors(index), index);
+      _nodes.at(fn.name).recursive = indices.size() > 1 || std::ranges::contains(calls[index], index);
     }
   }
-  _components = bts::VecGraph<Function *>(components.size(), members);
+  _components = bts::RaggedArray<Function *>(components.size(), members);
 }
 
 Function *CallGraph::direct_callee(const Function &caller, const Ins &ins) const {

@@ -19,15 +19,14 @@
 #include <algorithm>
 #include <utility>
 #include <vector>
-#include "core/ds/graph/vec_graph.hpp"
+#include "core/ds/ragged_array.hpp"
 #include "core/integers.h"
 
 namespace pepp::bts {
 
-// Returns a graph from each strongly connected component to its nodes (Tarjan 1972). Component numbers follow reverse
-// topological order, so an input edge between two components goes from the higher number to the lower. Throws
-// std::out_of_range if a successor is not less than the node count.
-inline VecGraph<u32> strongly_connected_components(const VecGraph<u32> &graph) {
+// Takes the successors of each node. Returns the nodes of each strongly connected component (Tarjan 1972), numbered in
+// reverse topological order. Throws std::out_of_range if a successor is not less than the node count.
+inline RaggedArray<u32> strongly_connected_components(const RaggedArray<u32> &graph) {
   // Tarjan's NUMBER and LOWLINK, indexed by node. NUMBER 0 marks an unvisited node.
   std::vector<u32> numbers(graph.size()), lowlinks(graph.size());
   std::vector<bool> on_stack(graph.size());
@@ -51,7 +50,7 @@ inline VecGraph<u32> strongly_connected_components(const VecGraph<u32> &graph) {
         stack.push_back(node);
         on_stack[node] = true;
       }
-      if (const auto successors = graph.successors(node); next < successors.size()) {
+      if (const auto successors = graph[node]; next < successors.size()) {
         const u32 to = successors[next++];
         if (!numbers.at(to)) path.push_back({to});
         else if (on_stack[to]) lowlinks[node] = std::min(lowlinks[node], numbers[to]);
@@ -73,7 +72,7 @@ inline VecGraph<u32> strongly_connected_components(const VecGraph<u32> &graph) {
       }
     }
   }
-  return VecGraph<u32>(component_count, members);
+  return RaggedArray<u32>(component_count, members);
 }
 
 } // namespace pepp::bts
