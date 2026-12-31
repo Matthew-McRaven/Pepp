@@ -121,9 +121,13 @@ std::string parent_path(const std::string &path) { return std::filesystem::path(
 
 // Returns the file's text without '\r', since a checkout may convert line endings to CRLF.
 std::optional<std::string> read_text(const pepp::bts::FilesystemProvider &fs, const std::string &path) {
-  auto text = fs.read_file(path);
-  if (!text) SPDLOG_WARN("Failed to read {}", path);
-  else std::erase(*text, '\r');
+  const auto contents = fs.read_file(path);
+  if (!contents) {
+    SPDLOG_WARN("Failed to read {}", path);
+    return std::nullopt;
+  }
+  auto text = *contents;
+  std::erase(text, '\r');
   return text;
 }
 

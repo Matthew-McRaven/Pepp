@@ -83,12 +83,11 @@ std::expected<DriverResult, std::string> compile_to_object(const Files &files, c
 
 std::expected<DriverResult, std::string> assemble_file(const Files &files, const std::string &path,
                                                        const Subtarget &target, bool debug_info) {
-  auto source = files.read_file(path);
+  const auto source = files.read_file(path);
   if (!source) return std::unexpected(fmt::format("{} is missing", path));
   const asmb::DebugLineFiles debug_files{.source = path, .debug_info = debug_info};
-  if (target.layout.arch == Architecture::PEP10)
-    return assemble_pep10({.debug_files = debug_files}, {}, std::move(*source));
-  return assemble_riscv({.debug_files = debug_files, .extensions = target.extensions}, {}, std::move(*source));
+  if (target.layout.arch == Architecture::PEP10) return assemble_pep10({.debug_files = debug_files}, {}, *source);
+  return assemble_riscv({.debug_files = debug_files, .extensions = target.extensions}, {}, *source);
 }
 
 // Returns an ELF object built from C or assembly source.

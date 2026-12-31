@@ -42,7 +42,7 @@
 #include <filesystem>
 #include <string_view>
 #include <utility>
-#include "core/io/vfs.hpp"
+#include "core/io/in_memory_filesystem_provider.hpp"
 #include "core/langs/c/context.hpp"
 
 namespace pepp::tc::c {
@@ -72,6 +72,13 @@ std::optional<HeaderName> read_header_name(SpanCursor &cursor) {
   return HeaderName{std::move(path), true};
 }
 
+namespace {
+// Returns the path in the form used to index the virtual filesystem.
+std::filesystem::path normalized_path(std::string_view path) {
+  return bts::InMemoryFilesystemProvider::normalize_path(path);
+}
+} // namespace
+
 std::optional<ResolvedHeader> resolve_header(const CompileContext &ctx, const HeaderName &header, bool is_next,
                                              support::SourceFileID includer, bool is_main_file,
                                              std::optional<std::size_t> search_index) {
@@ -84,21 +91,20 @@ std::optional<ResolvedHeader> resolve_header(const CompileContext &ctx, const He
     if (!contents) return std::nullopt;
     return ResolvedHeader{std::move(path), directory_index, std::move(contents)};
   };
-  const std::filesystem::path header_path(bts::VirtualFS::normalize_path(header.path));
+  const auto header_path = normalized_path(header.path);
   if (header_path.is_absolute()) return find_header(header_path, std::nullopt);
   // The main file has no search directory, so #include_next acts as #include there.
   const bool is_continuing = is_next && !is_main_file;
   if (!header.is_angled && !is_continuing) {
     const auto includer_path = includer ? ctx.sources().name(includer) : std::string_view{};
-    const auto includer_dir = std::filesystem::path(bts::VirtualFS::normalize_path(includer_path)).parent_path();
+    const auto includer_dir = normalized_path(includer_path).parent_path();
     if (auto found = find_header(includer_dir / header_path, std::nullopt)) return found;
   }
   const auto &dirs = ctx.options().include_dirs;
   const std::size_t start = is_continuing && search_index ? *search_index + 1 : 0;
   for (std::size_t i = start; i < dirs.size(); ++i) {
     if (header.is_angled && dirs[i].quote_only) continue;
-    if (auto found = find_header(std::filesystem::path(bts::VirtualFS::normalize_path(dirs[i].path)) / header_path, i))
-      return found;
+    if (auto found = find_header(normalized_path(dirs[i].path) / header_path, i)) return found;
   }
   return std::nullopt;
 }

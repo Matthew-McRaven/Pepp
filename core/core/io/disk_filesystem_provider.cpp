@@ -38,14 +38,14 @@ std::optional<std::filesystem::path> DiskFilesystemProvider::resolve(const std::
   return target;
 }
 
-std::optional<std::string> DiskFilesystemProvider::read_file(const std::string &path) const {
+std::shared_ptr<const std::string> DiskFilesystemProvider::read_file(const std::string &path) const {
   const auto resolved = resolve(path);
   std::error_code ec;
   // On POSIX, is_open() is also true for a directory.
-  if (!resolved || !std::filesystem::is_regular_file(*resolved, ec)) return std::nullopt;
+  if (!resolved || !std::filesystem::is_regular_file(*resolved, ec)) return nullptr;
   std::ifstream file(*resolved, std::ios::binary);
-  if (!file.is_open()) return std::nullopt;
-  return std::string{std::istreambuf_iterator<char>(file), {}};
+  if (!file.is_open()) return nullptr;
+  return std::make_shared<const std::string>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 
 std::vector<std::string> DiskFilesystemProvider::enumerate_files(const std::string &directory) const {

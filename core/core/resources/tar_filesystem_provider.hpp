@@ -52,7 +52,7 @@ public:
   // Index an open TAR archive. Caller-owned bytes backing the archive must outlive the provider.
   static std::expected<std::unique_ptr<TarFilesystemProvider>, bts::TarError> from_tar(bts::PackedInputTar tar);
 
-  std::optional<std::string> read_file(const std::string &path) const override;
+  std::shared_ptr<const std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
 
   // Collapse '.', '..', and slashes into a root-relative path, or return std::nullopt above the root.

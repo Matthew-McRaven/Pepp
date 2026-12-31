@@ -72,7 +72,7 @@ void add_default_include_paths(c::CompileContext &ctx, const std::string &resour
       auto text = sources.read_file(path);
       if (!text) throw std::logic_error(fmt::format("cannot read the standard header {}", path));
       const auto name = std::filesystem::path(path).filename().string();
-      ctx.vfs().add_file(fmt::format("{}/{}", include_dir, name), std::move(*text));
+      ctx.vfs().add_file(fmt::format("{}/{}", include_dir, name), std::move(text));
     }
   } else include_dir = (std::filesystem::path(resource_dir) / "builtin").generic_string();
   ctx.options().include_dirs.push_back({.path = std::move(include_dir), .is_system = true});

@@ -44,7 +44,7 @@
 #include <string_view>
 #include <utility>
 #include "core/compile/conditional_stack.hpp"
-#include "core/io/vfs.hpp"
+#include "core/io/in_memory_filesystem_provider.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/macro.hpp"
 #include "core/langs/c/pp/source_stack.hpp"
@@ -279,7 +279,7 @@ void DirectiveProcessor::run_undef(const Token &hash, SpanCursor &cursor) {
 std::optional<std::span<Token>> DirectiveProcessor::run_pragma(const Token &hash, SpanCursor &cursor) {
   if (match_ident(cursor, PPIdent::Once)) {
     if (hash.location.file)
-      _pragma_once.insert(bts::VirtualFS::normalize_path(_ctx.sources().name(hash.location.file)));
+      _pragma_once.insert(bts::InMemoryFilesystemProvider::normalize_path(_ctx.sources().name(hash.location.file)));
     return std::nullopt;
   }
   // Keep any other pragma for later stages and -E output.

@@ -16,7 +16,7 @@
  */
 #pragma once
 
-#include <optional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -25,8 +25,8 @@ namespace pepp::bts {
 // A source of files addressed by path (e.g., a directory or a TAR archive).
 struct FilesystemProvider {
   virtual ~FilesystemProvider() = default;
-  // Returns nullopt if reading the file fails.
-  virtual std::optional<std::string> read_file(const std::string &path) const = 0;
+  // Returns nullptr if reading the file fails.
+  virtual std::shared_ptr<const std::string> read_file(const std::string &path) const = 0;
   // Returns the root-relative paths of a directory's files and subdirectories. Returns nothing for a file.
   virtual std::vector<std::string> enumerate_files(const std::string &directory) const = 0;
 };

@@ -62,9 +62,9 @@ bits::span<const u8> embedded_about_tar_zst() noexcept {
 }
 
 std::optional<std::string> read_resource(std::string_view path) {
-  auto text = about_fs().read_file(archive_path(path));
-  if (!text) SPDLOG_WARN("Failed to read about resource {}", path);
-  return text;
+  if (const auto text = about_fs().read_file(archive_path(path))) return *text;
+  SPDLOG_WARN("Failed to read about resource {}", path);
+  return std::nullopt;
 }
 
 std::vector<Dependency> dependencies() {

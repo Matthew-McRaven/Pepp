@@ -206,12 +206,12 @@ std::optional<std::string> TarFilesystemProvider::normalize_path(std::string_vie
   return clean_path;
 }
 
-std::optional<std::string> TarFilesystemProvider::read_file(const std::string &path) const {
+std::shared_ptr<const std::string> TarFilesystemProvider::read_file(const std::string &path) const {
   const auto clean_path = normalize_path(path);
-  if (!clean_path) return std::nullopt;
+  if (!clean_path) return nullptr;
   const auto it = _index->files.find(*clean_path);
-  if (it == _index->files.end()) return std::nullopt;
-  return std::string{bits::as_string_view(it->second)};
+  if (it == _index->files.end()) return nullptr;
+  return std::make_shared<const std::string>(bits::as_string_view(it->second));
 }
 
 std::vector<std::string> TarFilesystemProvider::enumerate_files(const std::string &directory) const {

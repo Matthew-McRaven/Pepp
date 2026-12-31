@@ -25,7 +25,7 @@
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/ds/hashed_string_pool.hpp"
 #include "core/integers.h"
-#include "core/io/vfs.hpp"
+#include "core/io/in_memory_filesystem_provider.hpp"
 #include "core/langs/c/entity_id.hpp"
 #include "core/langs/c/lex/keywords.hpp"
 #include "core/langs/c/options.hpp"
@@ -61,8 +61,8 @@ public:
   bts::ObjectArena &short_arena() noexcept;
   support::SourceFileTable &sources() noexcept;
   const support::SourceFileTable &sources() const noexcept;
-  bts::VirtualFS &vfs() noexcept;
-  const bts::VirtualFS &vfs() const noexcept;
+  bts::InMemoryFilesystemProvider &vfs() noexcept;
+  const bts::InMemoryFilesystemProvider &vfs() const noexcept;
   // Interns each distinct identifier under one ID.
   bts::HashedStringPool &idents() noexcept;
   const bts::HashedStringPool &idents() const noexcept;
@@ -101,7 +101,7 @@ private:
   TypeTable *_types = nullptr;
   bts::ObjectArena _short_arena;
   support::SourceFileTable _sources;
-  bts::VirtualFS _vfs;
+  bts::InMemoryFilesystemProvider _vfs;
   SourceManager _locations;
   bts::HashedStringPool _idents{_long_arena};
   KeywordTable _keywords{_idents};

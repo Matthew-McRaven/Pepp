@@ -51,7 +51,7 @@ struct CSource {
   c::CompileOptions options;
   CDriverOptions driver_options;
   // Files for #include besides the standard headers.
-  bts::VirtualFS vfs;
+  bts::InMemoryFilesystemProvider vfs;
   std::string source;
 };
 

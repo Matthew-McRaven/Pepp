@@ -61,7 +61,7 @@ struct CDriverOptions {
 };
 
 // Appends the directory of the standard headers to the include search path. Call before opening the source. A resource
-// directory needs a VirtualFS fallback which reads the disk.
+// directory needs a fallback provider which reads the disk.
 void add_default_include_paths(c::CompileContext &ctx, const std::string &resource_dir = {});
 
 // Generates an object for the module's target, or returns the errors of codegen_module(). Rewrites a RISC-V module.

@@ -63,8 +63,8 @@ TEST_CASE("TarFilesystemProvider drives BuiltinRegistry", "[scope:core][scope:co
   REQUIRE(tar.has_value());
 
   auto provider = pepp::TarFilesystemProvider::from_tar(std::move(*tar)).value();
-  CHECK(!provider->read_file("csde/../../escape").has_value());
-  CHECK(provider->read_file("csde/empty.txt") == "");
+  CHECK(provider->read_file("csde/../../escape") == nullptr);
+  CHECK(*provider->read_file("csde/empty.txt") == "");
 
   pepp::BuiltinRegistry reg(std::move(provider));
   REQUIRE(reg.books().size() == 1);

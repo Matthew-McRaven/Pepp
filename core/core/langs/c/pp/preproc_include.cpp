@@ -38,7 +38,7 @@
  * SOFTWARE.
  */
 
-#include "core/io/vfs.hpp"
+#include "core/io/in_memory_filesystem_provider.hpp"
 #include "core/langs/c/pp/embed_parameters.hpp"
 #include "core/langs/c/pp/header_search.hpp"
 #include "core/langs/c/pp/preproc.hpp"

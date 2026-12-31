@@ -41,7 +41,7 @@ struct IncludeDir {
   bool is_system = false;
 };
 
-// A VirtualFS directory with no copy on disk.
+// The directory of the embedded standard headers, which has no copy on disk.
 inline constexpr std::string_view builtin_include_dir = "<built-in>";
 
 struct CompileOptions {

@@ -18,6 +18,7 @@
 #pragma once
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,7 +31,7 @@ public:
   // An empty base allows any file and resolves relative paths against the working directory.
   explicit DiskFilesystemProvider(std::filesystem::path base_path);
 
-  std::optional<std::string> read_file(const std::string &path) const override;
+  std::shared_ptr<const std::string> read_file(const std::string &path) const override;
   std::vector<std::string> enumerate_files(const std::string &directory) const override;
 
 private:

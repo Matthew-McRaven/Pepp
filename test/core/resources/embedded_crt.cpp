@@ -24,5 +24,7 @@ TEST_CASE("Embedded crt.tar.zst supplies the C runtime's source", "[scope:core][
   const auto files = sources.enumerate_files("compiler-rt");
   CHECK(std::ranges::contains(files, "compiler-rt/int_lib.h"));
   CHECK(std::ranges::contains(files, "compiler-rt/mulhi3.c"));
-  CHECK(sources.read_file("compiler-rt/mulhi3.c").value_or("").contains("__mulhi3"));
+  const auto source = sources.read_file("compiler-rt/mulhi3.c");
+  REQUIRE(source != nullptr);
+  CHECK(source->contains("__mulhi3"));
 }

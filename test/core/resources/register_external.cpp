@@ -79,18 +79,18 @@ TEST_CASE("Registry using external data", "[scope:core][scope:core.io][kind:unit
     write_file(dir.path / "books" / "empty.txt", "");
     write_file(dir.path / "outer.txt", "outer\r\n");
     auto fs = pepp::make_figure_filesystem(dir.path / "books");
-    CHECK(fs->read_file("inner.txt") == "inner");
-    CHECK(fs->read_file((dir.path / "books" / "inner.txt").string()) == "inner");
-    CHECK(fs->read_file("empty.txt") == "");
-    CHECK(!fs->read_file(".").has_value());
-    CHECK(!fs->read_file("../outer.txt").has_value());
-    CHECK(!fs->read_file((dir.path / "outer.txt").string()).has_value());
+    CHECK(*fs->read_file("inner.txt") == "inner");
+    CHECK(*fs->read_file((dir.path / "books" / "inner.txt").string()) == "inner");
+    CHECK(*fs->read_file("empty.txt") == "");
+    CHECK(fs->read_file(".") == nullptr);
+    CHECK(fs->read_file("../outer.txt") == nullptr);
+    CHECK(fs->read_file((dir.path / "outer.txt").string()) == nullptr);
     CHECK(fs->enumerate_files("..").empty());
     const pepp::bts::DiskFilesystemProvider disk({});
-    CHECK(disk.read_file((dir.path / "outer.txt").string()) == "outer\r\n");
+    CHECK(*disk.read_file((dir.path / "outer.txt").string()) == "outer\r\n");
     const auto children = disk.enumerate_files(dir.path.string());
     REQUIRE(children.size() == 2);
-    CHECK(disk.read_file(children.back()) == "outer\r\n");
+    CHECK(*disk.read_file(children.back()) == "outer\r\n");
   }
 }
 

@@ -55,8 +55,8 @@ const bts::HashedStringPool &CompileContext::idents() const noexcept { return _i
 const KeywordTable &CompileContext::keywords() const noexcept { return _keywords; }
 SourceManager &CompileContext::locations() noexcept { return _locations; }
 const SourceManager &CompileContext::locations() const noexcept { return _locations; }
-bts::VirtualFS &CompileContext::vfs() noexcept { return _vfs; }
-const bts::VirtualFS &CompileContext::vfs() const noexcept { return _vfs; }
+bts::InMemoryFilesystemProvider &CompileContext::vfs() noexcept { return _vfs; }
+const bts::InMemoryFilesystemProvider &CompileContext::vfs() const noexcept { return _vfs; }
 const DiagnosticTable &CompileContext::diagnostics() const noexcept { return _diagnostics; }
 
 void CompileContext::report(support::SourceLocation location, Severity severity, std::string message) {

@@ -17,7 +17,7 @@
 
 #include "core/langs/c/pp/dependencies.hpp"
 #include <catch/catch.hpp>
-#include "core/io/vfs.hpp"
+#include "core/io/in_memory_filesystem_provider.hpp"
 #include "core/langs/c/context.hpp"
 #include "core/langs/c/pp/preproc.hpp"
 

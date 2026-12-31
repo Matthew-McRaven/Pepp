@@ -110,7 +110,8 @@ bool term::parse_tac(tac::Module &module, support::SourceFileTable &sources, std
 }
 
 std::optional<std::string> term::read_text(std::string_view path) {
-  return pepp::bts::DiskFilesystemProvider({}).read_file(std::string(path));
+  if (const auto text = pepp::bts::DiskFilesystemProvider({}).read_file(std::string(path))) return *text;
+  else return std::nullopt;
 }
 
 std::string term::display_name(const std::string &input_file) { return input_file == "-" ? "<stdin>" : input_file; }

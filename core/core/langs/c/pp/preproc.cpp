@@ -163,7 +163,7 @@ Token *Preprocessor::try_read_token() {
 }
 
 std::expected<void, PPError> Preprocessor::open_file(std::string_view path, std::span<const std::string> includes) {
-  const auto id = load_file(bts::VirtualFS::normalize_path(path));
+  const auto id = load_file(bts::InMemoryFilesystemProvider::normalize_path(path));
   if (!id) return std::unexpected(PPError({}, PPUnaryError::CannotOpenSource, path));
   open(id, includes);
   return {};

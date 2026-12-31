@@ -61,7 +61,7 @@ TEST_CASE("C CompileContext diagnostics and reset",
     CHECK(!ctx.has_errors());
     CHECK(ctx.next_counter() == 0);
     CHECK(ctx.layout().byte_order == bits::Order::BigEndian);
-    CHECK(ctx.vfs().exists("/sys/stdbool.h"));
+    CHECK(ctx.vfs().read_file("/sys/stdbool.h") != nullptr);
   }
 }
 
