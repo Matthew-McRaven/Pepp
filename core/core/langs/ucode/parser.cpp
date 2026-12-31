@@ -94,8 +94,8 @@ void Parser::synchronize() {
 bool Parser::parse_line(pep::ucode::Line &line, std::string &error) {
   using Type = pep::ucode::Line::Type;
   _group = _signals_in_group = 0;
-  // Hold a checkpoint so that matched() lists only the tokens of this line.
-  Cursor::Checkpoint cp(_cursor);
+  // Release this line's tokens on every return, so matched() starts empty on the next line.
+  Cursor::Mark mark(_cursor);
   const auto at_line_start = [this] { return _cursor.matched().empty(); };
   while (input_remains()) {
     if (at_line_start() && match(_cursor, MicroCategory::LineNumber)) continue;

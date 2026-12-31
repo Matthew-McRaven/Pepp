@@ -893,25 +893,6 @@ TEST_CASE("C Preprocessor feeds TokenBuffer and writes optional line markers",
   CHECK(ctx.diagnostics().begin()->second.message == to_string(PPUnaryError::HeaderNotFound, "missing.h"));
 }
 
-TEST_CASE("C preprocessor counter output survives token buffer rollback",
-          "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
-  CompileContext ctx(rv32_data_layout());
-  Preprocessor pp(ctx);
-  REQUIRE(pp.open_string("main.c", "__COUNTER__ __COUNTER__"));
-  lex::TokenBuffer<Token, Preprocessor> tokens(pp);
-
-  {
-    lex::TokenBuffer<Token, Preprocessor>::Savepoint savepoint(tokens);
-    CHECK(tokens.advance().text == "0");
-    savepoint.rollback();
-  }
-
-  CHECK(tokens.advance().text == "0");
-  CHECK(tokens.advance().text == "1");
-  CHECK(tokens.peek().is_eof());
-  CHECK_FALSE(ctx.has_errors());
-}
-
 TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
           "[scope:core][scope:core.langs][scope:core.langs.c][kind:int][arch:*]") {
   constexpr int count = 500;
@@ -927,7 +908,7 @@ TEST_CASE("C Preprocessor frees the tokens of each finished declaration",
   Tokens tokens(pp);
   int matching = 0;
   while (!tokens.peek().is_eof()) {
-    Tokens::Checkpoint checkpoint(tokens);
+    Tokens::Mark mark(tokens);
     std::string text;
     do text += tokens.advance().text;
     while (!text.ends_with(';'));

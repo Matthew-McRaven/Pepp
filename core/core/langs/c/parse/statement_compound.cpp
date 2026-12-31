@@ -105,7 +105,7 @@ CompoundStatement parse_compound_statement(ParserState &parser, const FunctionSc
   const BracketScope bracket(parser);
   std::vector<Statement> statements;
   while (!parser.tokens.peek().is_eof() && !next_is(parser.tokens, Punct::RBrace)) {
-    Cursor::Checkpoint checkpoint(parser.tokens);
+    Cursor::Mark mark(parser.tokens);
     try {
       statements.push_back(parse_block_item(parser, function));
     } catch (const ParseError &error) {
@@ -113,7 +113,7 @@ CompoundStatement parse_compound_statement(ParserState &parser, const FunctionSc
       if (parser.tokens.peek().is_eof()) throw;
       report_error(parser.ctx, error, parser.tokens.peek());
       // The loop advances, since parse_declaration reads a leading specifier and recovery skips any other token.
-      synchronize(parser.tokens, parser.tokens.matched_after(checkpoint.token_index()), parser.ctx, parser.symbols,
+      synchronize(parser.tokens, parser.tokens.matched_after(mark.token_index()), parser.ctx, parser.symbols,
                   error.code);
     }
   }

@@ -17,8 +17,6 @@
 
 #include <catch/catch.hpp>
 #include <cstddef>
-#include <limits>
-#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -55,62 +53,7 @@ struct StubLexer {
 };
 } // namespace
 
-TEST_CASE("TokenBuffer rejects invalid operations", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
-  using Buffer = TokenBuffer<TokenHeader, StubLexer>;
-  StubLexer lexer({10, 20});
-  Buffer buffer(lexer);
-
-  SECTION("rejects lookahead offsets before adding them to the cursor") {
-    const auto &first = buffer.advance();
-    buffer.peek();
-    CHECK_THROWS_AS(buffer.split(std::numeric_limits<std::size_t>::max(), {}), std::out_of_range);
-    CHECK(buffer.matched().front() == &first);
-    CHECK(buffer.advance().value == 20);
-  }
-
-  SECTION("rejects rollback after an ancestor discards the saved rewrites") {
-    const auto *original = &buffer.peek();
-    Buffer::Savepoint outer(buffer);
-    TokenHeader *const halves[] = {lexer.arena.make<TokenHeader>(*original), lexer.arena.make<TokenHeader>(*original)};
-    buffer.split(0, halves);
-    CHECK(&buffer.advance() == halves[0]);
-    CHECK(&buffer.advance() == halves[1]);
-    Buffer::Savepoint inner(buffer);
-
-    outer.rollback();
-    REQUIRE_THROWS_AS(inner.rollback(), std::logic_error);
-    CHECK(buffer.matched().empty());
-    CHECK(&buffer.peek() == original);
-
-    TokenHeader *const reversed[] = {halves[1], halves[0]};
-    buffer.split(0, reversed);
-    REQUIRE_THROWS_AS(inner.rollback(), std::logic_error);
-    CHECK(buffer.matched().empty());
-    CHECK(&buffer.peek() == halves[1]);
-  }
-
-  SECTION("rejects early checkpoint destruction") {
-    Buffer::Checkpoint oldest(buffer);
-    auto middle = std::make_unique<Buffer::Checkpoint>(buffer);
-    Buffer::Savepoint youngest(buffer);
-    CHECK_THROWS_AS(buffer.release(), std::logic_error);
-    CHECK_THROWS_AS(delete middle.release(), std::logic_error);
-  }
-
-  SECTION("preserves the original exception during early checkpoint destruction") {
-    std::unique_ptr<Buffer::Savepoint> inner;
-    const auto unwind = [&] {
-      Buffer::Checkpoint outer(buffer);
-      inner = std::make_unique<Buffer::Savepoint>(buffer);
-      throw std::runtime_error("Original error");
-    };
-    CHECK_THROWS_AS(unwind(), std::runtime_error);
-    REQUIRE(inner);
-    CHECK_NOTHROW(delete inner.release());
-  }
-}
-
-TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile][kind:unit][arch:*]") {
+TEST_CASE("TokenBuffer release and marks", "[scope:core][scope:core.compile][kind:unit][arch:*][!throws]") {
   StubLexer lexer({10, 20, 30, 40});
   TokenBuffer<TokenHeader, StubLexer> buffer(lexer);
 
@@ -147,86 +90,31 @@ TEST_CASE("TokenBuffer savepoints and release", "[scope:core][scope:core.compile
     CHECK(match_punct(buffer, Punct::Comma) == &comma);
   }
 
-  SECTION("rolls back inside nested savepoints") {
+  SECTION("peek() buffers up to an offset without consuming") {
+    CHECK(buffer.advance().value == 10);
+    buffer.release();
+    CHECK(buffer.peek(1).value == 30);
+    CHECK(buffer.peek().value == 20);
+    CHECK(buffer.lookahead().size() == 2);
+    CHECK(buffer.matched().empty());
+    CHECK(buffer.advance().value == 20);
+    CHECK(buffer.peek(1).value == 40);
+  }
+
+  SECTION("release() throws until the outermost mark ends, which releases the tokens") {
     {
-      TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
-      const auto outer_start = outer.token_index();
+      TokenBuffer<TokenHeader, StubLexer>::Mark outer(buffer);
       CHECK(buffer.advance().value == 10);
       {
-        TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
+        TokenBuffer<TokenHeader, StubLexer>::Mark inner(buffer);
         CHECK(buffer.advance().value == 20);
-        CHECK(buffer.advance().value == 30);
-        inner.rollback();
+        const auto inner_tokens = buffer.matched_after(inner.token_index());
+        REQUIRE(inner_tokens.size() == 1);
+        CHECK(inner_tokens.front()->value == 20);
+        CHECK_THROWS_AS(buffer.release(), std::logic_error);
       }
-      CHECK(buffer.peek().value == 20);
-      CHECK(buffer.matched_after(outer_start).size() == 1);
-      CHECK(buffer.advance().value == 20);
-      CHECK(buffer.advance().value == 30);
-      CHECK(buffer.matched().size() == 3);
-    }
-    buffer.release();
-    CHECK(buffer.matched().empty());
-    CHECK(buffer.peek().value == 40);
-  }
-
-  SECTION("a checkpoint releases the consumed tokens when the outermost one ends") {
-    {
-      TokenBuffer<TokenHeader, StubLexer>::Checkpoint outer(buffer);
-      {
-        TokenBuffer<TokenHeader, StubLexer>::Checkpoint inner(buffer);
-        CHECK(buffer.advance().value == 10);
-      }
-      CHECK(buffer.matched().size() == 1);
+      CHECK(buffer.matched().size() == 2);
     }
     CHECK(buffer.matched().empty());
-  }
-
-  SECTION("rolls back an outer checkpoint while an inner checkpoint is alive when tokens were only read") {
-    TokenBuffer<TokenHeader, StubLexer>::Checkpoint outer(buffer);
-    CHECK(buffer.advance().value == 10);
-    {
-      TokenBuffer<TokenHeader, StubLexer>::Checkpoint inner(buffer);
-      CHECK(buffer.advance().value == 20);
-      outer.rollback();
-    }
-    CHECK(buffer.matched().empty());
-    CHECK(buffer.peek().value == 10);
-  }
-
-  SECTION("replays a pushed token after a rollback") {
-    TokenBuffer<TokenHeader, StubLexer>::Savepoint cp(buffer);
-    CHECK(buffer.advance().value == 10);
-    CHECK(buffer.lookahead().empty());
-    TokenHeader pushed;
-    pushed.category = TokenCategory::Identifier;
-    buffer.push(&pushed);
-    CHECK(buffer.lookahead().size() == 1);
-    CHECK(buffer.advance().category == TokenCategory::Identifier);
-    CHECK(buffer.matched().size() == 2);
-    cp.rollback();
-    CHECK(buffer.matched().empty());
-    CHECK(buffer.advance().value == 10);
-    CHECK(buffer.advance().category == TokenCategory::Identifier);
-    CHECK(buffer.advance().value == 20);
-  }
-
-  SECTION("rolls back splits, innermost first, through a moved, committed savepoint") {
-    const auto *original = &buffer.peek();
-    TokenHeader *const single[] = {lexer.arena.make<TokenHeader>(*original)};
-    TokenHeader *const halves[] = {lexer.arena.make<TokenHeader>(*original), lexer.arena.make<TokenHeader>(*original)};
-    TokenBuffer<TokenHeader, StubLexer>::Savepoint outer(buffer);
-    {
-      TokenBuffer<TokenHeader, StubLexer>::Savepoint inner(buffer);
-      buffer.split(0, single);
-      inner.commit();
-      buffer.split(0, halves);
-      auto moved = std::move(inner);
-      moved.rollback();
-    }
-    CHECK(&buffer.peek() == single[0]);
-    CHECK(buffer.lookahead().size() == 1);
-    outer.rollback();
-    CHECK(&buffer.advance() == original);
-    CHECK(buffer.advance().value == 20);
   }
 }

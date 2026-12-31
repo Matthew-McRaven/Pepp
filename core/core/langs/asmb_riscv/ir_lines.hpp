@@ -69,7 +69,6 @@ struct ParsedOperands {
   asmb::Operand imm;
 };
 
-// Returns nullptr if the descriptor is invalid.
 IntegerInstruction *make_instruction(asmb::Context &ctx, std::string_view name, const riscv::MnemonicDescriptor &desc,
                                      const ParsedOperands &operands);
 

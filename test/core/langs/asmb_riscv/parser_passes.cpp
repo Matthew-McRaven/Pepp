@@ -121,7 +121,6 @@ TEST_CASE("RISCV ASM parser", "[scope:core][scope:core.langs][level:asmb3][level
     CHECK(dynamic_cast<asmb_riscv::IntegerInstruction *>(results[1])->rs1 == 3);
     // A signed decimal is still parsed as before.
     CHECK(std::get<asmb::Immediate>(imm(2)).radix == asmb::Radix::SignedDecimal);
-    // Both forms of jal reach the expression, though one is tried and rolled back first.
     CHECK(to_string(imm(3)) == "l + 4");
     CHECK(to_string(imm(4)) == "l + 4");
     // A register tried as an immediate does not linger as a symbol.

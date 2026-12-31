@@ -47,16 +47,10 @@ void LexerBase::skip_whitespace(bool skip_newlines) {
   _cursor.skip(0);
   while (_cursor.input_remains()) {
     const char next = _cursor.peek();
-    if (next == ' ' || next == '\t') {
-      _cursor.skip(1);
-    } else if (skip_newlines && next == '\r') {
-      _cursor.skip(1);
-    } else if (skip_newlines && next == '\n') {
-      _cursor.skip(1);
-      _cursor.newline();
-    } else {
-      break;
-    }
+    if (next == ' ' || next == '\t') _cursor.skip(1);
+    else if (skip_newlines && next == '\r') _cursor.skip(1);
+    else if (skip_newlines && next == '\n') _cursor.skip(1), _cursor.newline();
+    else break;
   }
 }
 

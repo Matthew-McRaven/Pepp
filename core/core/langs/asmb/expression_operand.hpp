@@ -17,7 +17,6 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <vector>
 #include "core/compile/source/location.hpp"
 #include "core/ds/alloc/object_arena.hpp"
 #include "core/langs/asmb/instruction.hpp"
@@ -35,27 +34,11 @@ namespace pepp::tc::asmb {
 // An operand parsed as an expression, but not yet given a meaning. lower() converts it to an Operand.
 using ExpressionResult = std::shared_ptr<const expr::Parsed>;
 
-// Drops the expressions cached since construction, which frees a statement's expressions and keeps an enclosing
-// statement's (e.g., around a macro expansion).
-class ExpressionScope {
-public:
-  explicit ExpressionScope(std::vector<ExpressionResult> &cache) : _cache(cache), _mark(cache.size()) {}
-  ~ExpressionScope() { _cache.erase(_cache.begin() + _mark, _cache.end()); }
-  ExpressionScope(const ExpressionScope &) = delete;
-  ExpressionScope &operator=(const ExpressionScope &) = delete;
-
-private:
-  std::vector<ExpressionResult> &_cache;
-  std::size_t _mark;
-};
-
-// Parse an expression from lexer's text, which must start at cursor's next token. Returns nullptr if none starts there.
-// Otherwise consumes an ExpressionPlaceholder token to force &lexer to skip over the text lexer by child parser, and
-// stores the expression in the cache. If a rollback replays that token, return the same expression. Errors if cursor
-// holds a lookahead other than the placeholder. Remaining args passed to expression parser.
-std::expected<ExpressionResult, expr::Error>
-parse_expression(Cursor &cursor, Lexer &lexer, std::vector<ExpressionResult> &cache, const expr::Options &options,
-                 const expr::NameLocationCounter &location_counter = {}, const expr::ValueOf &constant_of = {});
+// Parse and consume the expression starting the lexer's text, or return nullptr if none starts there.
+std::expected<ExpressionResult, expr::Error> parse_expression(Cursor &cursor, Lexer &lexer,
+                                                              const expr::Options &options,
+                                                              const expr::NameLocationCounter &location_counter = {},
+                                                              const expr::ValueOf &constant_of = {});
 
 // Lower a parsed expression to the most specific Operand. Add each identifier to the symbol table. If no specific
 // pattern matches, make an Expression over a copy of the tree in the arena. Return an error if a symbol-free expression

@@ -174,7 +174,7 @@ bool match_line_end(Cursor &cursor) {
 }
 
 bool match_line_marker(Cursor &cursor, const Lexer &lexer, Context &ctx) {
-  Cursor::Checkpoint cp(cursor);
+  Cursor::Mark mark(cursor);
   const auto marker = match(cursor, Category::LineMarker);
   if (!marker) return false;
   match_line_end(cursor);

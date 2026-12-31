@@ -25,7 +25,7 @@
 
 namespace pepp::tc::lex {
 
-// The read position in a lexer's input text.
+// A share base between all lexical analyzers across the project.
 class LexerBase {
 public:
   explicit LexerBase(support::SeekableData &&data, support::SourceFileID file = {});
@@ -48,8 +48,7 @@ protected:
   // nothing.
   std::optional<std::string_view> scan_block_comment();
   support::LocationInterval since(support::Location start) const noexcept;
-  // Returns the text from start, an earlier copy of the cursor, to the cursor. Slices by byte offset, since view()
-  // counts rows from the top of the input.
+  // Returns the text from start to the current cursor. Slices by byte offset to avoid O(n) scanning of newlines
   std::string_view text_since(const support::SeekableData &start) const noexcept;
   TokenHeader make_header(TokenCategory category, support::Location start, std::string_view text) const noexcept;
   TokenHeader make_header(TokenCategory category, support::LocationInterval interval,
@@ -59,15 +58,16 @@ protected:
   support::SourceFileID _file;
 };
 
+// Subclass which contains a private arena allocator for tokens.
 template <BufferToken Token> class LexerWithArena : public LexerBase {
 public:
   using LexerBase::LexerBase;
 
   bts::ObjectArena &token_arena() noexcept { return _token_arena; }
-  // The buffer calls this after discarding its token pointers.
+  // All tokens are invalidated. A TokenBuffer will call this after discarding its local copies.
   void release_tokens() noexcept { _token_arena.reset(); }
-  // Resume lexing where a sub-parser stopped, and return a token for the text it consumed, valid until
-  // release_tokens() frees it.
+  // Resume lexing where a sub-parser stopped, and return a placeholder token for the text it consumed. That token is
+  // valid until release_tokens() frees it.
   Token *resume_after(support::SeekableData after, const support::SeekableData &start) {
     resume_at(std::move(after));
     return _token_arena.make<Token>(

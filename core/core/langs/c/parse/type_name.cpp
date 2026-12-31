@@ -36,13 +36,7 @@ TypeName parse_type_name_with_specifiers(ParserState &parser) {
 } // namespace
 
 bool starts_type_name_after(Cursor &tokens, Punct punct, const CompileContext &ctx, const ScopedSymbolTable &symbols) {
-  if (!next_is(tokens, punct)) return false;
-  Cursor::Savepoint lookahead(tokens);
-  tokens.advance();
-  const auto &token = tokens.peek();
-  const bool starts = starts_specifier(token, ctx, symbols);
-  lookahead.rollback();
-  return starts;
+  return next_is(tokens, punct) && starts_specifier(tokens.peek(1), ctx, symbols);
 }
 
 bool starts_parenthesized_type_name(Cursor &tokens, const CompileContext &ctx, const ScopedSymbolTable &symbols) {

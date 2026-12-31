@@ -59,9 +59,9 @@ private:
 
 using Cursor = lex::TokenBuffer<Token, PragmaFilter>;
 
-// Returns true if the next token is the given punctuator and has no preprocessing diagnostic.
-inline bool next_is(Cursor &tokens, Punct punct) {
-  const auto &token = tokens.peek();
+// Returns true if the token at the offset is the punctuator and has no preprocessing diagnostic.
+inline bool next_is(Cursor &tokens, Punct punct, std::size_t ahead = 0) {
+  const auto &token = tokens.peek(ahead);
   return token.is_punct(punct) && !token.has_flag(TokenFlag::Diagnosed);
 }
 
@@ -118,21 +118,16 @@ template <class Parse> auto parse_parenthesized(Cursor &tokens, Parse parse) {
   return item;
 }
 
-// Returns true if the next token is a non-keyword identifier without a preprocessing diagnostic.
-inline bool next_is_name(Cursor &tokens, const CompileContext &ctx) {
-  const auto &token = tokens.peek();
+// Returns true if the token at the offset is a non-keyword identifier without a preprocessing diagnostic.
+inline bool next_is_name(Cursor &tokens, const CompileContext &ctx, std::size_t ahead = 0) {
+  const auto &token = tokens.peek(ahead);
   return token.category == lex::TokenCategory::Identifier && !token.has_flag(TokenFlag::Diagnosed) &&
          !keyword_at(token, ctx);
 }
 
-// Returns true if the next two tokens are a name and the punctuator. Consumes nothing.
-inline bool next_is_name_then(Cursor &tokens, const CompileContext &ctx, Punct punct) {
-  if (!next_is_name(tokens, ctx)) return false;
-  Cursor::Savepoint lookahead(tokens);
-  tokens.advance();
-  const bool follows = next_is(tokens, punct);
-  lookahead.rollback();
-  return follows;
+// Returns true if a name and the punctuator start at the offset.
+inline bool next_is_name_then(Cursor &tokens, const CompileContext &ctx, Punct punct, std::size_t ahead = 0) {
+  return next_is_name(tokens, ctx, ahead) && next_is(tokens, punct, ahead + 1);
 }
 
 // Returns true if the next token is an #embed resource without a preprocessing diagnostic.

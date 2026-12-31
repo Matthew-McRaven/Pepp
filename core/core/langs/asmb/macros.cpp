@@ -55,7 +55,7 @@ std::expected<void, pepp::tc::asmb::MacroCapture::Error>
 pepp::tc::asmb::MacroCapture::capture(Cursor &cursor, Lexer &lexer, Context &ctx) {
   using Kind = Error::Kind;
   // Release the definition's tokens on every return, otherwise the next line's span includes them.
-  Cursor::Checkpoint cp(cursor);
+  Cursor::Mark mark(cursor);
   const auto definition = std::exchange(_definition, nullptr);
   const std::string name(definition->name);
   const auto start = lexer.cursor().location();

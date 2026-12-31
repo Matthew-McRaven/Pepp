@@ -99,14 +99,13 @@ void pepp::tc::asmb::Parser::parse_statements(DiagnosticTable &diag, std::vector
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_statement(DiagnosticTable &diag) {
-  const ExpressionScope expressions(_expressions);
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
   pepp::tc::MachineIR *ret = nullptr;
 
   {
-    // Close the checkpoint before the skip loop so the buffer can release tokens.
-    Cursor::Checkpoint cp(cursor);
+    // End the mark before the skip loop, since release() throws while a mark is open.
+    Cursor::Mark mark(cursor);
     if (const auto next = cursor.peek(); match_line_end(cursor) || match_line_marker(cursor, lexer, _ctx)) {
       auto line = _ctx.make_line<EmptyLine>();
       line->location = next.location;
@@ -189,17 +188,21 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_line(DiagnosticTable &diag, O
   return ret;
 }
 
-std::vector<std::string> pepp::tc::asmb::Parser::split_remaining_arguments() {
+std::vector<std::string> pepp::tc::asmb::Parser::split_arguments_after(Cursor::TokenIndex start) {
   auto &cursor = active_cursor();
-  Cursor::Checkpoint arguments(cursor);
   skip_to_line_end(cursor, true);
-  return split_arguments(cursor.matched_after(arguments.token_index()), active_lexer());
+  return split_arguments(cursor.matched_after(start), active_lexer());
+}
+
+std::vector<std::string> pepp::tc::asmb::Parser::split_remaining_arguments() {
+  Cursor::Mark arguments(active_cursor());
+  return split_arguments_after(arguments.token_index());
 }
 
 pepp::tc::asmb::ExpressionResult pepp::tc::asmb::Parser::parse_expression() {
   const auto &options = _options.expressions;
   auto expression = asmb::parse_expression(
-      active_cursor(), active_lexer(), _expressions, options, [this] { return location_counter(); },
+      active_cursor(), active_lexer(), options, [this] { return location_counter(); },
       constants_of(*_symtab, options.default_type));
   if (!expression) throw error(expression.error());
   return *std::move(expression);
@@ -376,7 +379,7 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
   // A macro's name is not a symbol, and may use characters which expressions cannot (e.g., @TEST).
   auto name = match(cursor, lex::TokenCategory::Identifier);
   if (!name) throw error(NullaryError::Argument_ExpectedIdentifier);
-  Cursor::Checkpoint parameters(cursor);
+  Cursor::Mark parameters(cursor);
   skip_to_line_end(cursor, false);
   auto *definition = _ctx.make_line<InlineMacroDefinition>(
       _ctx.arena().copy_text(name->text),
@@ -387,9 +390,9 @@ pepp::tc::MachineIR *pepp::tc::asmb::Parser::parse_macro_definition() {
 
 pepp::tc::MachineIR *
 pepp::tc::asmb::Parser::parse_macro_instantiation(DiagnosticTable &diag, const std::string &macro,
-                                                  std::string_view written_name,
+                                                  std::string_view written_name, Cursor::TokenIndex arguments_start,
                                                   const std::optional<ParserError> &operand_error) {
-  const auto args = split_remaining_arguments();
+  const auto args = split_arguments_after(arguments_start);
   // A name may have one definition per number of parameters.
   const auto definition = _macros->find(macro, args.size());
   if (!definition && operand_error) throw *operand_error;

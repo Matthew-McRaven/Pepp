@@ -94,9 +94,12 @@ protected:
   MachineIR *parse_macro_definition();
   // Expands a macro. If an instruction shares its name, pass the operand error to throw if the macro fails too.
   MachineIR *parse_macro_instantiation(DiagnosticTable &, const std::string &macro, std::string_view written_name,
+                                       Cursor::TokenIndex arguments_start,
                                        const std::optional<ParserError> &operand_error);
   // Consumes the line up to any comment, and returns its comma-separated arguments.
   std::vector<std::string> split_remaining_arguments();
+  // Like split_remaining_arguments(), but the arguments start at an earlier token.
+  std::vector<std::string> split_arguments_after(Cursor::TokenIndex start);
   // Returns nullptr without consuming anything if no expression starts here.
   ExpressionResult parse_expression();
   // Adds each identifier in the expression to the symbol table.
@@ -156,8 +159,6 @@ private:
   // The outermost macro instantiation being parsed. Report diagnostics from its expansion here.
   std::optional<support::SourceLocation> _instantiation_location;
   MacroCounters _counters;
-  // Indexed by the value of an ExpressionPlaceholder token. Each nested statement has its own ExpressionScope.
-  std::vector<ExpressionResult> _expressions;
   MacroCapture _macro_capture;
   Conditionals _conditionals;
   // Depth of conditionals opened outside the current macro body.

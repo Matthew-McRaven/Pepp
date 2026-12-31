@@ -198,15 +198,15 @@ Parser::Parser(pepp::tc::DiagnosticTable &diag, pepp::tc::support::SeekableData 
 Script Parser::parse_script() {
   Script ret;
   while (_cursor.peek().category != TokenCategory::Eof) {
-    // Keep tokens in buffer until the entire command succeeds or synchronize() finishes.
-    Cursor::Checkpoint cmd_cp(_cursor);
+    // Keep the command's tokens buffered for synchronize(), which reads them after an error.
+    Cursor::Mark cmd_mark(_cursor);
     try {
       if (match_punct(_cursor, Punct::Semi)) continue;
       else if (auto command = parse_command()) ret.commands.emplace_back(std::move(*command));
       else throw invalid();
     } catch (const ParserError &e) {
       _diag.add_message(e.location, e.what(), pepp::tc::Severity::Fatal);
-      synchronize(cmd_cp.token_index());
+      synchronize(cmd_mark.token_index());
     }
   }
   return ret;
@@ -290,13 +290,12 @@ pepp::tc::ldscript::Sections Parser::parse_sections(const Token &keyword) {
 }
 
 std::optional<pepp::tc::ldscript::Assignment> Parser::parse_assignment() {
-  Cursor::Checkpoint cp(_cursor);
-  const auto symbol = parse_name();
-  if (!symbol) return std::nullopt;
-  if (!_cursor.lookahead().empty())
-    throw std::logic_error("Assignment parsing requires empty lookahead after the symbol");
+  if (!_cursor.peek().is_name()) return std::nullopt;
+  if (_cursor.lookahead().size() != 1)
+    throw std::logic_error("Assignment parsing requires the symbol to be the only lookahead");
   auto *op = _lexer.lex_assignment_operator();
-  if (!op) return cp.rollback(), std::nullopt;
+  if (!op) return std::nullopt;
+  const Token symbol = _cursor.advance();
   _cursor.push(op);
   _cursor.advance();
   auto value = parse_expression();
@@ -304,8 +303,8 @@ std::optional<pepp::tc::ldscript::Assignment> Parser::parse_assignment() {
   expect_punct(Punct::Semi);
   const auto compound =
       op->punct() == Punct::Eq ? std::nullopt : expr::binary_op(op->text.substr(0, op->text.size() - 1));
-  return Assignment{Assignment::Kind::Plain, std::string(symbol->text), compound, std::move(*value),
-                    matched_since(*symbol)};
+  return Assignment{Assignment::Kind::Plain, std::string(symbol.text), compound, std::move(*value),
+                    matched_since(symbol)};
 }
 
 pepp::tc::ldscript::Assignment Parser::parse_provide(const Token &keyword) {

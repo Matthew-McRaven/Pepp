@@ -109,14 +109,10 @@ pepp::tc::asmb::equate_value(const Operand &arg, const core::symbol::LeafTable &
 }
 
 std::expected<pepp::tc::asmb::ExpressionResult, pepp::tc::expr::Error>
-pepp::tc::asmb::parse_expression(Cursor &cursor, Lexer &lexer, std::vector<ExpressionResult> &cache,
-                                 const expr::Options &options, const expr::NameLocationCounter &location_counter,
-                                 const expr::ValueOf &constant_of) {
+pepp::tc::asmb::parse_expression(Cursor &cursor, Lexer &lexer, const expr::Options &options,
+                                 const expr::NameLocationCounter &location_counter, const expr::ValueOf &constant_of) {
   if (const auto lookahead = cursor.lookahead(); !lookahead.empty()) {
-    // Re-use the previously-parsed result.
-    if (lookahead.front()->is_category(lex::TokenCategory::ExpressionPlaceholder)) return cache[cursor.advance().value];
-    // Host lexer already consumed some text. Expression parser can't "unwind" the parent. This is a bug in the caller,
-    // but is reported as an error in the source rather than ending the program.
+    // The caller has a bug. Report it as an error in the source.
     return std::unexpected(expr::Error{lookahead.front()->location.span, expr::NullaryError::Syntax_BufferedToken});
   }
 
@@ -127,13 +123,7 @@ pepp::tc::asmb::parse_expression(Cursor &cursor, Lexer &lexer, std::vector<Expre
   auto *parsed = std::get_if<expr::Parsed>(&result);
   if (!parsed) return nullptr;
 
-  const auto after = parsed->after;
-  auto tree = std::make_shared<const expr::Parsed>(std::move(*parsed));
-  // Force host lexer to skip over the text consumed by the child.
-  auto *placeholder = lexer.resume_after(after, start);
-  placeholder->value = cache.size();
-  cache.push_back(tree);
-  cursor.push(placeholder);
+  cursor.push(lexer.resume_after(parsed->after, start));
   cursor.advance();
-  return tree;
+  return std::make_shared<const expr::Parsed>(std::move(*parsed));
 }

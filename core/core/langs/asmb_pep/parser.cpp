@@ -119,9 +119,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::match_alternative(const pep::Mn
 pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
   auto &lexer = active_lexer();
-  asmb::Cursor::Checkpoint cp(cursor);
   const auto name = match(cursor, lex::TokenCategory::Identifier);
-  if (!name) return cp.rollback(), nullptr;
+  if (!name) return nullptr;
 
   // Determine if this matches an instruction and/or a macro. Names containing @ are never instructions.
   const auto text = std::string(name->text);
@@ -129,8 +128,8 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
   const auto [first, last] = text.contains('@') ? none : _dialect->alternatives(text);
   const bool is_macro = _macros->contains(text);
   if (first == last && !is_macro) throw error(UnaryError::Mnemonic_Invalid, text);
-  // Instructions and macros parse arguments differently, so we may need to backtrack to this marker.
-  asmb::Cursor::Checkpoint after_name(cursor);
+  // A macro rereads everything after its name as text, even tokens already parsed as operands.
+  asmb::Cursor::Mark after_name(cursor);
 
   // Parse the operands once and try to match them against each alternative. On failure, keep the error of the
   // alternative with the most operands, since it is the most general.
@@ -149,8 +148,7 @@ pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_instruction(DiagnosticTab
     if (!is_macro) throw *mismatch_error;
   }
 
-  after_name.rollback();
-  return parse_macro_instantiation(diag, text, text, mismatch_error);
+  return parse_macro_instantiation(diag, text, text, after_name.token_index(), mismatch_error);
 }
 
 pepp::tc::MachineIR *pepp::tc::asmb_pep::Parser::parse_directive(OptionalSymbol symbol) {

@@ -110,12 +110,7 @@ bool may_appertain(StandardAttribute attribute, AttributeSubject subject) {
 } // namespace
 
 bool starts_attribute_specifier(Cursor &tokens) {
-  if (!next_is(tokens, Punct::LBrack)) return false;
-  Cursor::Savepoint lookahead(tokens);
-  tokens.advance();
-  const bool starts = next_is(tokens, Punct::LBrack);
-  lookahead.rollback();
-  return starts;
+  return next_is(tokens, Punct::LBrack) && next_is(tokens, Punct::LBrack, 1);
 }
 
 // <attribute-specifier> ::= '[' '[' [<attribute>] (',' [<attribute>])* ']' ']' (C23 6.7.12.1)

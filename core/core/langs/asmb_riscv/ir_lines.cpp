@@ -16,6 +16,7 @@
  */
 
 #include "core/langs/asmb_riscv/ir_lines.hpp"
+#include <stdexcept>
 
 pepp::tc::asmb_riscv::IntegerInstruction::IntegerInstruction(std::string_view name, riscv::MnemonicDescriptor desc,
                                                              u8 rd, u8 rs1, u8 rs2, asmb::Operand imm)
@@ -65,7 +66,8 @@ pepp::tc::asmb_riscv::IntegerInstruction *pepp::tc::asmb_riscv::make_instruction
                                                                                  std::string_view name,
                                                                                  const riscv::MnemonicDescriptor &desc,
                                                                                  const ParsedOperands &operands) {
-  if (desc.type() == riscv::MnemonicDescriptor::Type::INVALID) return nullptr;
+  if (desc.type() == riscv::MnemonicDescriptor::Type::INVALID)
+    throw std::logic_error("make_instruction: the descriptor is invalid");
   asmb::Operand imm = operands.imm;
   using Dest = riscv::Operand::Destination;
   // A fence packs its predecessor and successor sets into the immediate, beside any preset bits on the descriptor.

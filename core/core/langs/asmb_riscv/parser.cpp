@@ -177,7 +177,6 @@ pepp::tc::asmb_riscv::Parser::match_alternative(const riscv::Mnemonic &entry, st
     default: break;
     }
   }
-  // Returns nullptr for an INVALID mnemonic.
   return make_instruction(_ctx, entry.name, entry.mn, values);
 }
 
@@ -472,40 +471,33 @@ pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_ident(OptionalSymbol sy
 
 pepp::tc::MachineIR *pepp::tc::asmb_riscv::Parser::parse_instruction(DiagnosticTable &diag) {
   auto &cursor = active_cursor();
-  asmb::Cursor::Checkpoint cp(cursor);
-  const auto name = match(cursor, lex::TokenCategory::Identifier);
-  if (!name) return cp.rollback(), nullptr;
+  const auto &name = cursor.peek();
+  if (!name.is_category(lex::TokenCategory::Identifier)) return nullptr;
 
-  // Determine if this matches an instruction and/or a macro.
-  const auto text = std::string(name->text);
+  const auto text = std::string(name.text);
   auto lowered = text;
   bits::to_lower_inplace(lowered);
   const auto [first, last] = riscv::string_to_mnemonic.equal_range(lowered);
   // If there's an exact match for the macro name, prefer it over the lowercase of instructions.
   const auto macro_name = _macros->contains(text) ? text : lowered;
   const bool is_macro = _macros->contains(macro_name);
-  if (first == last && !is_macro) return cp.rollback(), nullptr;
-  // Argument parsing behaves slightly differently for instructions vs macros, so we may need to backtrack to this marker.
-  asmb::Cursor::Checkpoint after_name(cursor);
+  if (first == last && !is_macro) return nullptr;
+  cursor.advance();
+  // A macro rereads everything after its name as text, even tokens already parsed as operands.
+  asmb::Cursor::Mark after_name(cursor);
 
-  // Parse the operands once and try to match them against any possible candidate.
-  // mismatch_error is set when there is at least one candidate and the most recent alternative reports an error.
   std::optional<ParserError> mismatch_error;
   if (first != last) {
     const auto ops = parse_operands();
     std::optional<NullaryError> problem;
-    bool fit = false;
     for (auto candidate = first; candidate != last; ++candidate) {
       if (const auto why = mismatch(candidate->mn, ops)) problem = why;
-      else if (fit = true; auto built = match_alternative(*candidate, ops)) return built;
+      else return match_alternative(*candidate, ops);
     }
-    // A pattern fit but could not be built, so report the name as an unrecognized token.
-    if (fit) return cp.rollback(), nullptr;
     mismatch_error = error(UnaryError::Operand_Mismatch, fmt::format("{}: {}", text, asmb::to_string(*problem)));
     // If the mnemonic is not also a macro name, this is an unambiguous failure.
     if (!is_macro) throw *mismatch_error;
   }
 
-  after_name.rollback();
-  return parse_macro_instantiation(diag, macro_name, text, mismatch_error);
+  return parse_macro_instantiation(diag, macro_name, text, after_name.token_index(), mismatch_error);
 }

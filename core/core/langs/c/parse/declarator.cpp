@@ -127,11 +127,8 @@ std::optional<Keyword> bracket_keyword_at(const Token &token, const CompileConte
 
 // Returns true and consumes the '*' if it is the whole size of an array.
 bool match_star_size(Cursor &tokens) {
-  if (!next_is(tokens, Punct::Star)) return false;
-  Cursor::Savepoint lookahead(tokens);
-  tokens.advance();
-  const bool is_whole_size = next_is(tokens, Punct::RBrack);
-  if (!is_whole_size) lookahead.rollback();
+  const bool is_whole_size = next_is(tokens, Punct::Star) && next_is(tokens, Punct::RBrack, 1);
+  if (is_whole_size) tokens.advance();
   return is_whole_size;
 }
 

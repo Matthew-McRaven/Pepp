@@ -343,11 +343,7 @@ void Parser::synchronize() {
 bool Parser::at_definition() {
   const Token &next = _cursor.peek();
   if (!next.is_category(Category::SymbolRefId) && !next.is_category(Category::TypeAlias)) return false;
-  Cursor::Checkpoint checkpoint(_cursor);
-  _cursor.advance();
-  const bool ret = _cursor.peek().is_punct(Punct::Eq);
-  checkpoint.rollback();
-  return ret;
+  return _cursor.peek(1).is_punct(Punct::Eq);
 }
 
 } // namespace detail

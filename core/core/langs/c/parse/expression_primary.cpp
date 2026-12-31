@@ -125,7 +125,7 @@ void expand_embed(ParserState &parser) {
     if (!constants.empty()) constants.push_back(make_synthetic_punct(arena, embed, Punct::Comma));
     constants.push_back(make_synthetic_int(arena, embed, static_cast<u8>(byte)));
   }
-  parser.tokens.split(0, constants);
+  parser.tokens.replace_next(constants);
 }
 
 // Returns the array 'static const char __func__[] = "function-name";' (C23 6.4.2.2p1).

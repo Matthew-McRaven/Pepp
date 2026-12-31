@@ -52,16 +52,14 @@ std::optional<Punct> missing_closer(ParseErrorCode code) {
 
 // Returns true if a closer matching the open bracket appears before the next ';' or brace. Consumes nothing.
 bool closes_within_declaration(Cursor &tokens, Punct closer) {
-  Cursor::Savepoint lookahead(tokens);
   std::vector<Punct> closers{closer};
   bool ended = false;
-  // Peeking pulls the next token from the preprocessor, so test ended first.
-  while (!ended && !closers.empty() && !tokens.peek().is_eof()) {
-    const Token &token = tokens.advance();
+  // Peeking may pull another token from the preprocessor, so test ended first.
+  for (std::size_t ahead = 0; !ended && !closers.empty() && !tokens.peek(ahead).is_eof(); ++ahead) {
+    const Token &token = tokens.peek(ahead);
     ended = token.is_punct(Punct::Semi) || token.is_punct(Punct::LBrace) || token.is_punct(Punct::RBrace);
     track_brackets(token, closers);
   }
-  lookahead.rollback();
   return closers.empty();
 }
 
